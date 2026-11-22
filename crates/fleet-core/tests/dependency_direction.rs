@@ -279,6 +279,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("supervisor::collector", Plugin),
             ("supervisor::command", Plugin),
             ("supervisor::endpoint", Adapter),
+            ("supervisor::glpi", Plugin),
             // The core's side of the Plugin port, over the process runner.
             ("supervisor::host", Adapter),
             // A Plugin's roots and the file operations in them, through the no-follow adapter.
