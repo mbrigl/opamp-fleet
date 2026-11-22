@@ -339,11 +339,11 @@ Eleven crates in one workspace
   changes with `post-quantum`: `main` passes `hivevm_pki::ml_dsa::available` to `package` and
   `pki`, which refuse every ML-DSA option where it answers "absent"
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). `gpgv` verifies an
-  upstream's OpenPGP signature (OPS-operator-program-fleetctl §29); no command calls it yet.
-  `fetch` reads every download within a cap, and `fetch::upstream` holds the parsers of what
-  upstream sends; the crate has no library, so the fuzz targets `checksum_file` and
-  `release_listing` compile that file by its path (Q-2). What it holds in memory it reads with
-  `hivevm_transport::response::read_within`, and it
+  upstream's OpenPGP signature (OPS-operator-program-fleetctl §29); `fetch` calls it for
+  Telegraf's `.asc` (CLT-telegraf-kind). `fetch` reads every download within a cap, and
+  `fetch::upstream` holds the parsers of what upstream sends; the crate has no library, so the fuzz
+  targets `checksum_file`, `release_listing` and `release_notes` compile that file by its path
+  (Q-2). What it holds in memory it reads with `hivevm_transport::response::read_within`, and it
   names `hivevm-transport` with `response` alone, so it links no WebSocket and no server stack
   through it. It builds its HTTPS clients with `hivevm-tls` and names neither `hivevm-opamp` nor
   `hivevm-opamp-connect`. The crate

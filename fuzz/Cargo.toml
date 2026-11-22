@@ -184,3 +184,10 @@ path = "fuzz_targets/connect_answer.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "release_notes"
+path = "fuzz_targets/release_notes.rs"
+test = false
+doc = false
+bench = false
