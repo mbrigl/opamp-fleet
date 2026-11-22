@@ -323,8 +323,10 @@ Ten crates in one workspace
   ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). `gpgv` verifies an
   upstream's OpenPGP signature (OPS-operator-program-fleetctl §29); no command calls it yet.
   `fetch` reads every download within a cap, and `fetch::upstream` holds the parsers of what
-  upstream sends; the crate has no library, so the fuzz targets `checksum_file` and
-  `release_listing` compile that file by its path (Q-2). What it holds in memory it reads with
+  upstream sends; the crate has no library, so the fuzz targets `checksum_file`, `release_listing`
+  and `appimage_header` compile that file by its path (Q-2). The GLPI Agent's Linux artifact is the
+  one repack `fetch` makes: it reads the AppImage's headers there and extracts its file system with
+  `unsquashfs`, never running it (CLT-glpi-agent-kind). What it holds in memory it reads with
   `fleet_transport::response::read_within`, and it
   names `fleet-transport` with `response` alone, so it links no WebSocket and no server stack
   through it. It builds its HTTPS clients with `fleet-tls` and names neither `opamp` nor
@@ -648,7 +650,9 @@ nowhere and the test does not exempt it.
   acts only through the host functions it is handed
   ([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). The Plugins
   are the two Supervisors this project brings, the Collector's in `supervisor::collector` and the
-  example Custom Supervisor in `supervisor::command`. `supervisor::host` is the core's side of
+  example Custom Supervisor in `supervisor::command`, and the wrapped kinds the build's features
+  carry, the GLPI Agent's in `supervisor::glpi`
+  ([CLT-glpi-agent-kind](adr/CLT-glpi-agent-kind.md)). `supervisor::host` is the core's side of
   that port, an adapter: it feeds an instance its inputs one at a time, answers what the instance
   leaves unanswered, and carries out each host function over the process runner, the files in
   the Supervisor's own roots through `supervisor::host::files` and the timers through
