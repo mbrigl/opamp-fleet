@@ -160,9 +160,11 @@ Six crates in one workspace
   — its `pki` commands make the fleet's certificates and, through
   `token`, the CA keys and the audit key on a PKCS#11 token, and `pki p12-extract` takes a pair out
   of a PKCS#12 file (OPS-operator-program-fleetctl). `gpgv` verifies an upstream's OpenPGP signature
-  (OPS-operator-program-fleetctl §29); no command calls it yet. `fetch` reads every download
-  within a cap, and `fetch::upstream` holds the parsers of what upstream sends; the crate has no
-  library, so the fuzz targets `checksum_file` and `release_listing` compile that file by its path
+  (OPS-operator-program-fleetctl §29); the Icinga 2 repack calls it on Icinga's and Debian's signed
+  indexes (CLT-icinga2-repacked-kind). `fetch` reads every download within a cap, and
+  `fetch::upstream` holds the parsers of what upstream sends, `fetch::debian` those of what Debian's
+  archives send; the crate has no library, so the fuzz targets `checksum_file`, `release_listing`,
+  `deb_release`, `deb_index`, `deb_alternatives` and `elf_needed` compile those files by their path
   (Q-2). The crate depends on neither end: what it
   shares with the Client — the 7z Unix-mode convention (`archive::unix_mode_attributes`; its tests
   also use the unpacker), the links a tree package keeps (`tree::KeptLink`, `tree::is_kept`), the
@@ -435,10 +437,12 @@ nowhere and the test does not exempt it.
   acts only through the host functions it is handed
   ([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). The Plugins
   are the two Supervisors this project brings, the Collector's in `supervisor::collector` and the
-  example Custom Supervisor in `supervisor::command`. `supervisor::host` is the core's side of
-  that port, an adapter: it feeds an instance its inputs one at a time, answers what the instance
-  leaves unanswered, and carries out each host function over the process runner, the files in
-  the Supervisor's own roots through `supervisor::host::files` and the timers through
+  example Custom Supervisor in `supervisor::command`, and the wrapped kinds the build's features
+  carry, Icinga 2's in `supervisor::icinga2`
+  ([CLT-icinga2-repacked-kind](adr/CLT-icinga2-repacked-kind.md)). `supervisor::host` is the
+  core's side of that port, an adapter: it feeds an instance its inputs one at a time, answers what
+  the instance leaves unanswered, and carries out each host function over the process runner, the
+  files in the Supervisor's own roots through `supervisor::host::files` and the timers through
   `supervisor::host::timers`. `supervisor::ports` holds the commands and events between the core
   and a Supervisor's adapter task and the registry's port, and `shutdown` the handle every task
   stops on. How a `[[supervisor]]` block is
