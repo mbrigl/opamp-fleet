@@ -20,7 +20,8 @@ path = "src/main.rs"
 # CLT-plugins-act-through-the-core §14: each wrapped Supervisor kind is a feature named after its `type`, all of them
 # in the published build. `collector` and `command` are the core's own and always compiled in.
 [features]
-default = []
+default = ["telegraf"]
+telegraf = []
 # PKG-signatures-hybrid-ml-dsa §14: ML-DSA-65 only in a build with this feature, off by default and
 # on in the release artifacts. Without it `[packages] verification_key_ml_dsa` fails the start.
 # Not a wrapped kind: scripts/check-rust.sh leaves it out of the kinds it lints one by one.
@@ -214,3 +215,8 @@ fleet-server = { path = "../fleet-server" }
 syn.workspace = true
 quote.workspace = true
 proc-macro2.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+# On Windows a test builds the `.zip` fixture the Client then installs, as the Unix tests build
+# `.tar.gz` ones; the unpacker itself is `fleet-util`'s (DEV-six-crates-tokio-axum-socket2).
+zip.workspace = true
