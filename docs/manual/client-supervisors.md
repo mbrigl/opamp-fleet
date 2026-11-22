@@ -153,7 +153,7 @@ that.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `type` | required | `"collector"` or `"command"` |
+| `type` | required | `"collector"`, `"command"`, or a wrapper: `"telegraf"` |
 | `name` | required | The Agent's `service.instance.name` and its directory. 1–32 lowercase letters, digits and `-`, unique in the file. A Managed Process never overwrites it. |
 | `service_name` | the program's file name | The Agent type, `service.name`. A type the process reports, such as a Collector's `dist.name`, is dropped with a warning. May be a reverse FQDN; only empty is refused. |
 | `endpoint_port` | `0` (ephemeral) | The Supervisor Endpoint's port on `127.0.0.1`. It always comes up; pin it when something connects. |
@@ -166,7 +166,7 @@ that.
 
 `collector` and `command` know nothing about the agent they run, so their blocks say everything.
 Every other kind is a **wrapper**: it knows its agent's program, layout and invocation. This release
-carries no wrapper.
+carries one, [`telegraf`](#type--telegraf).
 
 - A block of a wrapper takes no key the wrapper supplies. Such a key is refused by name, in the file
   and in an offered set, before any process is touched.
@@ -278,6 +278,47 @@ FLB_LOG_LEVEL = "info"
 ```
 
 `fluent-bit-conf` is the name of the Configuration on the Server, and so the name of the file.
+
+## `type = "telegraf"`
+
+For Telegraf. Two lines:
+
+```toml
+[[supervisor]]
+type = "telegraf"
+name = "telegraf"
+```
+
+- The kind knows the program's name per platform and points `--config` at the Configuration named
+  `telegraf-conf`.
+- It asks `--version`.
+- It applies a configuration with **`SIGHUP`** where signals exist and with a restart where they do
+  not. That is why the kind exists: no block may name a reload signal, so a `command` block would
+  restart Telegraf on every apply.
+- Listed in `remote_config_disabled`, it runs on the `telegraf-conf` you place in its `config/`
+  directory. Without one, Telegraf exits and is reported.
+- Telegraf leads its own process group, so a stop also ends the programs its `exec` and `execd`
+  plugins started.
+
+Telegraf runs under the Client's account. Under the account a Linux package creates, an input that
+needs root (`smart`, `ipmi_sensor`) works only with `use_sudo = true` and a `sudoers` rule for that
+account. Running the Client as root is your choice per host, with
+`opamp-fleet service install --run-as root`
+([Running it under its own account](client-install.md#running-it-under-its-own-account)). Where a
+[process account](client-process-account.md) is registered, Telegraf runs under that account
+instead, which is never root. The `sudoers` rule then names the process account, and an input that
+needs root fails without one even where the Client runs as root.
+
+**A `telegraf-conf` from the Server runs code on this host.** Telegraf's configuration can run
+commands and write files: `inputs.exec`, `inputs.execd`, `outputs.exec`, `outputs.execd` and
+`outputs.file`. Whoever writes the `telegraf-conf` the Server delivers runs those commands as the
+account Telegraf runs under. That is root where the Client runs with `--run-as root`, or where a
+`sudoers` rule for `use_sudo` lets it. On a host where the Server must not run code, list the
+Supervisor in `remote_config_disabled`
+([Switching remote configuration off for one Supervisor](#switching-remote-configuration-off-for-one-supervisor),
+[the hardening guide](../HARDENING.md#the-channels-that-put-code-on-the-host)).
+
+The artifact is [`docs/artifacts/telegraf.md`](../artifacts/telegraf.md).
 
 ## How a block names its program
 
