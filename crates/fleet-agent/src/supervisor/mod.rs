@@ -12,6 +12,8 @@ pub mod collector;
 pub mod command;
 pub mod delivered;
 pub mod endpoint;
+#[cfg(feature = "glpi")]
+pub mod glpi;
 pub mod host;
 pub mod port;
 pub mod ports;
@@ -47,7 +49,12 @@ pub const SELF_AGENT_OFFSET: usize = SELF_AGENT_INDEX + 1;
 /// follow from this one list.
 ///
 fn registry() -> Vec<Box<dyn Plugin>> {
-    vec![Box::new(collector::Collector), Box::new(command::Command)]
+    vec![
+        Box::new(collector::Collector),
+        Box::new(command::Command),
+        #[cfg(feature = "glpi")]
+        Box::new(glpi::Glpi),
+    ]
 }
 
 /// The [`registry`] of a run: its plugins with the [`Spawner`] the composition root chose from the
@@ -688,7 +695,7 @@ mod tests {
     }
 
     /// The wrapped kinds, each with whether this build's features carry it (CLT-plugins-act-through-the-core §14).
-    const WRAPPED: &[(&str, bool)] = &[];
+    const WRAPPED: &[(&str, bool)] = &[("glpi", cfg!(feature = "glpi"))];
 
     /// A build's kinds are the core's two and the wrapped ones its features name — no more, so a
     /// Selector aimed at `supervisor.kind.<type>` never reaches a build without it, and no fewer

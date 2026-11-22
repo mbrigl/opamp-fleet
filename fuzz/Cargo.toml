@@ -184,3 +184,10 @@ path = "fuzz_targets/connect_answer.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "appimage_header"
+path = "fuzz_targets/appimage_header.rs"
+test = false
+doc = false
+bench = false
