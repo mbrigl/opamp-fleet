@@ -722,10 +722,12 @@ role nowhere and the test does not exempt it.
   acts only through the host functions it is handed
   ([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). The Plugins
   are the two Supervisors this project brings, the Collector's in `supervisor::collector` and the
-  example Custom Supervisor in `supervisor::command`. `supervisor::host` is the core's side of
-  that port, an adapter: it feeds an instance its inputs one at a time, answers what the instance
-  leaves unanswered, and carries out each host function over the process runner, the files in
-  the Supervisor's own roots through `supervisor::host::files` and the timers through
+  example Custom Supervisor in `supervisor::command`, and the wrapped kinds the build's features
+  carry, Icinga 2's in `supervisor::icinga2`
+  ([CLT-icinga2-repacked-kind](adr/CLT-icinga2-repacked-kind.md)). `supervisor::host` is the
+  core's side of that port, an adapter: it feeds an instance its inputs one at a time, answers what
+  the instance leaves unanswered, and carries out each host function over the process runner, the
+  files in the Supervisor's own roots through `supervisor::host::files` and the timers through
   `supervisor::host::timers`. `supervisor::ports` holds the commands and events between the core
   and a Supervisor's adapter task and the registry's port, and `shutdown` the handle every task
   stops on. How a `[[supervisor]]` block is
