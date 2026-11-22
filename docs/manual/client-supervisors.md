@@ -10,7 +10,7 @@ manages nothing.
 
 | | |
 |---|---|
-| Kinds | `collector` for an OpenTelemetry Collector, `command` for any other program (a Foreign Agent) |
+| Kinds | `collector` for an OpenTelemetry Collector, `icinga2` for Icinga 2, `command` for any other program (a Foreign Agent) |
 | Program | a bare file name in `<supervisor_dir>/<name>/program/`, delivered as a package |
 | Who writes the blocks | you, and the Server through a Configuration for `supervisor`, unless `server_manages_set = false` |
 | A local edit | lasts until the Server's next offer |
@@ -60,7 +60,9 @@ before anything is written. A delivered block:
 - never sets a variable that steers which code loads: `PATH`, `PATHEXT`, `COMSPEC`, `LD_*`,
   `DYLD_*`, `JAVA_TOOL_OPTIONS`, `PYTHONPATH`, `PERL5LIB`, `RUBYLIB`, `NODE_PATH` and the like;
 - never points into the Supervisors' own directories, by `${config_dir}`, `${supervisor_dir}` or
-  a path under their root.
+  a path under their root;
+- names a file, such as Icinga's `ticket_file`, only inside its own `config/` directory, and pins
+  the Icinga parent by `trusted_cert_file`.
 
 ```toml
 [supervisors]
@@ -153,7 +155,7 @@ that.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `type` | required | `"collector"` or `"command"` |
+| `type` | required | `"collector"`, `"command"` or `"icinga2"` |
 | `name` | required | The Agent's `service.instance.name` and its directory. 1–32 lowercase letters, digits and `-`, unique in the file. A Managed Process never overwrites it. |
 | `service_name` | the program's file name | The Agent type, `service.name`. A type the process reports, such as a Collector's `dist.name`, is dropped with a warning. May be a reverse FQDN; only empty is refused. |
 | `endpoint_port` | `0` (ephemeral) | The Supervisor Endpoint's port on `127.0.0.1`. It always comes up; pin it when something connects. |
@@ -166,12 +168,14 @@ that.
 
 `collector` and `command` know nothing about the agent they run, so their blocks say everything.
 Every other kind is a **wrapper**: it knows its agent's program, layout and invocation. This release
-carries no wrapper.
+carries one wrapper, [`icinga2`](#type--icinga2). Its block says which host runs it and little
+else: two lines, and up to six for an Icinga 2 node that enrols.
 
 - A block of a wrapper takes no key the wrapper supplies. Such a key is refused by name, in the file
   and in an offered set, before any process is touched.
 - A wrapper corrects `stop_timeout_secs`, `apply_grace_secs` and `retain_previous_secs` where its
-  agent needs it, and refuses them in a block.
+  agent needs it, and refuses them in a block. Icinga 2 needs sixty seconds to drain its checks and
+  close its cluster connections, a property of Icinga and not of any host.
 - The Client Agent reports one attribute per kind it carries, such as
   `supervisor.kind.collector = "true"`. A Deployment's Selector aims a set at Clients that run it.
 - A block, or an offered set, naming a kind the build lacks fails as an unknown `type`, naming the
@@ -279,6 +283,50 @@ FLB_LOG_LEVEL = "info"
 
 `fluent-bit-conf` is the name of the Configuration on the Server, and so the name of the file.
 
+## `type = "icinga2"`
+
+For Icinga 2 in the Agent role. It needs more than a program and arguments:
+
+- it must be told where its state, its template library and its account are on **every**
+  invocation;
+- it creates none of those directories itself;
+- it obtains a certificate from an Icinga master before it can do anything.
+
+It is the one wrapper that keeps any keys. It keeps exactly the four that describe the
+**installation this host is joining**. Nothing here can compute them: the ticket was minted on the
+parent for one common name, and a node that differs from it does not enrol.
+
+| Key | Meaning |
+|---|---|
+| `parent_host` | The Icinga master or satellite, as `host` or `host:port`; the port defaults to Icinga's 5665. Absent means a standalone node: no enrolment, no certificate, only local checks. |
+| `node_name` | This node's `NodeName`, its certificate's common name and its Endpoint name. Icinga requires the three to be the same string. Defaults to this **host's FQDN**, which is what an operator following Icinga's own instructions feeds `pki ticket --cn`. Where no qualified name resolves, this Supervisor's name stands in. |
+| `ticket_file` | The file holding this host's enrolment ticket, delivered as a `supplementary` Configuration in a Deployment aimed at this one Agent. Absent means the signing request waits for `icinga2 ca sign` on the parent. |
+| `trusted_cert_file` | The parent's **own** certificate, not the CA that signed it, which the request compares against what the parent presents. Not named at all falls back to trust on first sight, which is logged as such. A named file that is not there makes enrolment wait for it, never fall back. |
+
+Everything else is the kind's, because it is a property of the artifact or of Icinga:
+
+- the daemon's name and place in the tree, and the Agent type it presents;
+- its state, log, cache, spool and run directories beside the tree;
+- the template library and check plugins inside it, and the `LD_LIBRARY_PATH` that makes the
+  tree's own libraries win;
+- the account it runs under and the console severity;
+- the certificate renewal thirty days before expiry, and the sixty-second stop.
+
+A block stating one of them is refused by name.
+
+**Which delivered Configuration is Icinga's root** is stated by the fleet, not by this file. The
+root Configuration carries `role = "main"`. Where the fleet marks none, the conventional name
+`icinga2-conf` stands in. Two entries marked `main` are a reason not to start, naming both.
+
+Listed in `remote_config_disabled`, it runs on the `role = "main"` entry or `icinga2-conf` you place
+in its `config/` directory, and waits without one, saying so. A delivered block that adds it names
+nothing beyond `type` and `name`: its other keys name the parent it enrols with and the
+certificate it pins.
+
+The recipe with everything around it is [Rolling out and managing Icinga 2](icinga2.md): building
+the artifact, the ticket, the configuration, and what the fleet view shows. The artifact itself is
+[`docs/artifacts/icinga2.md`](../artifacts/icinga2.md).
+
 ## How a block names its program
 
 `binary` and `command` take a **bare file name**, such as `otelcol-contrib`. It names a file in
@@ -287,13 +335,15 @@ and every Agent declares `AcceptsPackages` while `[packages] verification_key` i
 
 - A path separator — `/usr/local/bin/otelcol`, `./x`, `bin/x` — fails the start, naming the rule.
 - The name is **not** looked up in `$PATH`. The first copy arrives by package like every later one.
-- To manage a program a package manager installed, repack it and deliver it from the Server.
+- To manage a program a package manager installed, repack it and deliver it from the Server. The
+  [Icinga 2](icinga2.md) recipe shows that for a real agent.
 - The start log names the program each Supervisor resolved to.
 
 ## Path placeholders
 
 An absolute path in a command line goes stale when `supervisor_dir` moves or a Supervisor is
-renamed. Placeholders expand in a `collector`'s or `command`'s `args` and `[supervisor.env]`:
+renamed. Placeholders expand in a `collector`'s or `command`'s `args` and `[supervisor.env]`, and
+in the four keys of an `icinga2` block:
 
 | Placeholder | Expands to |
 |---|---|
