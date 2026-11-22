@@ -460,6 +460,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("supervisor::process", Adapter),
             // The tombstone an uninstall fills, through the no-follow adapter.
             ("supervisor::uninstall", Adapter),
+            ("supervisor::telegraf", Plugin),
             ("observability::telemetry", Adapter),
             // Test-only: the log capture the unit tests share, bound to `tracing_subscriber`.
             ("test_support", Adapter),
