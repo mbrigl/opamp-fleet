@@ -195,6 +195,8 @@ args = ["-c", "${config_dir}/fluent-bit-conf"]
   count is logged.
 - **Use `.tar.gz` for a tree on Unix.** It carries file modes. A `.7z` or `.zip` stores Windows
   attributes, so only the program becomes executable.
+  That costs nothing for a tree that runs on Windows, which is why the GLPI Agent's portable
+  Windows build ships as the `.zip` upstream published ([GLPI Agent recipe](glpi-agent.md)).
 
 One bad member refuses the whole archive, before anything is written:
 
