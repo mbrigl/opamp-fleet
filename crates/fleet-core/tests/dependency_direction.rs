@@ -525,6 +525,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("fetch", Adapter),
             // A library's error with the causes it leaves to `source()`, as the program prints it.
             ("error", Adapter),
+            ("fetch::debian", Adapter),
             ("fetch::upstream", Adapter),
             ("gpgv", Adapter),
             ("package", Adapter),

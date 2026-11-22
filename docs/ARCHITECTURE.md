@@ -350,10 +350,12 @@ Twelve crates in one workspace
   changes with `post-quantum`: `main` passes `hivevm_pki::ml_dsa::available` to `package` and
   `pki`, which refuse every ML-DSA option where it answers "absent"
   ([SEC-post-quantum-hybrid](adr/SEC-post-quantum-hybrid.md)). `gpgv` verifies an
-  upstream's OpenPGP signature (OPS-operator-program-fleetctl §29); no command calls it yet.
-  `fetch` reads every download within a cap, and `fetch::upstream` holds the parsers of what
-  upstream sends; the crate has no library, so the fuzz targets `checksum_file` and
-  `release_listing` compile that file by its path (Q-2). What it holds in memory it reads with
+  upstream's OpenPGP signature (OPS-operator-program-fleetctl §29); the Icinga 2 repack calls it on
+  Icinga's and Debian's signed indexes (CLT-icinga2-repacked-kind). `fetch` reads every download
+  within a cap, and `fetch::upstream` holds the parsers of what upstream sends, `fetch::debian`
+  those of what Debian's archives send; the crate has no library, so the fuzz targets
+  `checksum_file`, `release_listing`, `deb_release`, `deb_index`, `deb_alternatives` and
+  `elf_needed` compile those files by their path (Q-2). What it holds in memory it reads with
   `hivevm_transport::response::read_within`, and it
   names `hivevm-transport` with `response` alone, so it links no WebSocket and no server stack
   through it. It builds its HTTPS clients with `hivevm-tls` and names neither `hivevm-opamp` nor
