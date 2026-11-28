@@ -207,6 +207,10 @@ pub struct Manifest {
     pub reload_signal: Option<Signal>,
     /// Whether its Managed Process leads its own process group and is stopped as a group (§32).
     pub own_process_group: bool,
+    /// Whether its Managed Process is handed the Supervisor Endpoint token. `false` declares a
+    /// program that never connects to its Endpoint, so the token would serve no connection and
+    /// reach whatever the program starts (CLT-modes-and-gateway §28).
+    pub endpoint_token: bool,
     /// The directories its agent writes into, relative to the [`Root::Data`] root: the core
     /// creates them before every spawn (§6).
     pub data_dirs: &'static [&'static str],
@@ -222,6 +226,7 @@ impl Manifest {
             defaults: KindDefaults::none(),
             reload_signal: None,
             own_process_group: false,
+            endpoint_token: true,
             data_dirs: &[],
         }
     }

@@ -31,6 +31,20 @@ use timers::{Fired, Timers};
 
 pub use files::{DATA_DIR, READ_LIMIT, STATE_DIR};
 
+/// The Endpoint token the Runner hands the Managed Process: the Supervisor's, or none where the
+/// manifest declares a program that never connects to its Endpoint (CLT-modes-and-gateway §28).
+/// An empty token is one the Runner does not set.
+fn handed_token(
+    manifest: &port::Manifest,
+    token: &zeroize::Zeroizing<String>,
+) -> zeroize::Zeroizing<String> {
+    if manifest.endpoint_token {
+        token.clone()
+    } else {
+        zeroize::Zeroizing::default()
+    }
+}
+
 /// Starts the Supervisor `ctx` describes on `plugin`: makes its instance, the `Runner` of its
 /// Managed Process with programs started through `spawner` (CLT-accounts-service-runs-under §18),
 /// and the tasks that feed the instance its inputs and carry out its host functions.
@@ -74,7 +88,7 @@ pub fn start(
     let (to_runner, runner_commands) = mpsc::channel(16);
     let built = Arc::clone(&spec);
     let runner = Runner {
-        endpoint_token: ctx.endpoint_token.clone(),
+        endpoint_token: handed_token(&manifest, &ctx.endpoint_token),
         name: ctx.name.clone(),
         stop_timeout: ctx.stop_timeout,
         apply_grace: ctx.apply_grace,
@@ -685,6 +699,21 @@ mod tests {
 
     /// A host that does nothing and answers every call.
     struct Idle;
+
+    /// A manifest hands its program the Endpoint token unless it declares a program that never
+    /// connects to its Endpoint; then the Runner is handed an empty token, which it does not set.
+    /// Verifies: CLT-modes-and-gateway
+    #[test]
+    fn a_manifest_that_declares_no_connection_hands_no_token() {
+        let token = zeroize::Zeroizing::new("the token".to_string());
+        let connects = port::Manifest::of("kind", "command");
+        assert_eq!(handed_token(&connects, &token).as_str(), "the token");
+        let silent = port::Manifest {
+            endpoint_token: false,
+            ..connects
+        };
+        assert!(handed_token(&silent, &token).is_empty());
+    }
 
     impl Host for Idle {
         fn start(&self, _spec: Spec) -> Call<'_, ()> {
