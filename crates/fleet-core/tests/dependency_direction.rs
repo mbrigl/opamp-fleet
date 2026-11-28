@@ -816,6 +816,11 @@ fn the_core_depends_on_no_adapter_and_no_technology() {
 /// and the kind's defaults too.
 const PLUGIN_REACH: &[&str] = &["supervisor::port"];
 
+/// The items of another workspace crate the Plugin port's own types carry, by crate and path: a
+/// Plugin that names one names the port's vocabulary, and no crate re-exports a `fleet_util` item
+/// for it to be reached through the port's path instead.
+const PLUGIN_PORT_TYPES: &[(&str, &str)] = &[("fleet-util", "tree::KeptLink")];
+
 /// The modules of the standard library a Plugin must not name beyond a core's: its I/O, since a
 /// Plugin performs none (CLT-wrappers-act-through-the-core §1).
 const PLUGIN_STD_TECHNOLOGY: &[&str] = &["io"];
@@ -844,9 +849,10 @@ fn plugin_breaks(
             match resolve(krate, module, &segments) {
                 Target::Internal(target, segments) => {
                     let named = segments.join("::");
-                    let reached = target == krate
+                    let reached = (target == krate
                         && (within(&named, module)
-                            || PLUGIN_REACH.iter().any(|port| within(&named, port)));
+                            || PLUGIN_REACH.iter().any(|port| within(&named, port))))
+                        || PLUGIN_PORT_TYPES.contains(&(target, named.as_str()));
                     (!reached).then(|| "beyond the Plugin port".to_owned())
                 }
                 Target::External(path) => {
@@ -913,7 +919,8 @@ fn a_plugin_names_only_the_port() {
 }
 
 /// The Plugin rule fails a Plugin that names a file, process or network module, the runtime, a
-/// system call or the storage module, and passes one that names the port and its settings.
+/// system call, the storage module or another item of a workspace crate, and passes one that
+/// names the port, its settings and a type the port's own types carry.
 #[test]
 fn the_plugin_rule_finds_what_reaches_past_the_port() {
     let locked: BTreeSet<String> = ["tokio", "toml", "serde", "libc", "reqwest"]
@@ -933,6 +940,8 @@ fn the_plugin_rule_finds_what_reaches_past_the_port() {
         use crate::supervisor::ports::SupervisorContext;
         fn h() { std::time::Instant::now(); }
         use std::io::Write;
+        use fleet_util::tree::KeptLink;
+        use fleet_util::tree::unpack;
     "#;
     let found = plugin_breaks(
         "fleet-agent",
@@ -946,7 +955,7 @@ fn the_plugin_rule_finds_what_reaches_past_the_port() {
         .collect();
     assert_eq!(
         lines,
-        ["6", "7", "8", "9", "9", "9", "10", "11", "12", "13", "14"],
+        ["6", "7", "8", "9", "9", "9", "10", "11", "12", "13", "14", "16"],
         "{found:#?}"
     );
 }

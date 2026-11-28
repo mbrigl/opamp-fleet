@@ -16,6 +16,12 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
+/// A program's own version number written as Semantic Versioning, the rule a Package version is
+/// written by (PKG-versions-high-water-mark-floor §6). A function of the text alone: a Plugin that
+/// reads its version with a [`ReadVersion`] of its own reaches it through the port, so what it
+/// reports agrees with the Package `opamp-fleetctl package fetch` names.
+pub use fleet_core::version::written_as_semver;
+
 /// A future a [`Host`] function or an [`Instance`] handler returns.
 pub type Call<'a, T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send + 'a>>;
 
