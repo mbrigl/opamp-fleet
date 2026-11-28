@@ -131,6 +131,10 @@ pub enum Value {
     Template(String),
     /// A file, which the core expands to its absolute path when it starts the program.
     Rooted(RootPath),
+    /// A file behind a fixed text in one argument, as `-D DataDir=` and the path an agent's own
+    /// syntax joins to it: the core expands the file as for [`Value::Rooted`] and writes the text
+    /// in front of it.
+    Prefixed { prefix: String, file: RootPath },
 }
 
 /// How the Managed Process is started: its program is the one the core resolved for the

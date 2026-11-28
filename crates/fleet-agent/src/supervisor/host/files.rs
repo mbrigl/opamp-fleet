@@ -100,6 +100,9 @@ impl Roots {
             Value::Text(text) => Ok(text.clone()),
             Value::Template(text) => Ok(self.expand(text)),
             Value::Rooted(file) => Ok(self.path(file)?.to_string_lossy().into_owned()),
+            Value::Prefixed { prefix, file } => {
+                Ok(format!("{prefix}{}", self.path(file)?.to_string_lossy()))
+            }
         }
     }
 
@@ -427,6 +430,33 @@ mod tests {
             roots.value(&Value::Template("${config_dir}".to_string())),
             Ok(config)
         );
+    }
+
+    /// A file behind a fixed text is the text and the file's absolute path in one argument, and a
+    /// path that would leave its root is refused as for a file alone.
+    /// Verifies: CLT-wrappers-act-through-the-core
+    #[test]
+    fn a_prefixed_file_is_its_text_and_its_path_in_one_argument() {
+        let roots = placed("opt");
+        let file = RootPath {
+            root: Root::Data,
+            path: "lib".to_string(),
+        };
+        assert_eq!(
+            roots.value(&Value::Prefixed {
+                prefix: "DataDir=".to_string(),
+                file: file.clone(),
+            }),
+            Ok(format!("DataDir={}", roots.data.join("lib").display()))
+        );
+        let outside = Value::Prefixed {
+            prefix: "DataDir=".to_string(),
+            file: RootPath {
+                root: Root::Data,
+                path: "../config".to_string(),
+            },
+        };
+        assert!(roots.value(&outside).is_err());
     }
 
     /// Anything else is left exactly as written: a Foreign Agent's own configuration language may
