@@ -228,6 +228,259 @@ fn set_bridge(provider: Option<&SdkLoggerProvider>) {
 
 pub use crate::engine::SamplingTarget;
 
+/// The names of the events this Client counts (CLT-agent-reports-and-measures §15). No semantic
+/// convention covers an agent supervisor's events, so they are this project's vocabulary, under a
+/// namespace of its own, as the operation span names are.
+const RESTARTS: &str = "opamp_fleet.agent.restarts";
+const APPLY_DURATION: &str = "opamp_fleet.apply.duration";
+const SELF_UPDATE_RESULTS: &str = "opamp_fleet.self_update.results";
+const CONNECTION_UP: &str = "opamp_fleet.connection.up";
+const CONNECTION_RECONNECTS: &str = "opamp_fleet.connection.reconnects";
+
+/// Who a per-Agent event is about: the three names a sample carries too, for the same reason
+/// (see [`SamplingTarget`]).
+#[derive(Debug, Clone, Copy)]
+pub struct AgentIds<'a> {
+    pub uid: &'a str,
+    pub instance_name: &'a str,
+    pub service_name: &'a str,
+}
+
+impl AgentIds<'_> {
+    fn attributes(&self) -> [KeyValue; 3] {
+        [
+            KeyValue::new(
+                opentelemetry_semantic_conventions::attribute::SERVICE_INSTANCE_ID,
+                self.uid.to_string(),
+            ),
+            KeyValue::new(SERVICE_INSTANCE_NAME, self.instance_name.to_string()),
+            KeyValue::new(SERVICE_NAME, self.service_name.to_string()),
+        ]
+    }
+}
+
+pub use crate::supervisor::ports::ApplyKind;
+
+/// How a self-update ended, as the process that learns it counts it
+/// (CLT-agent-reports-and-measures §15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateResult {
+    /// The new version committed itself.
+    Committed,
+    /// The new version did not stay up and the previous one is back.
+    RolledBack,
+    /// The new version never took over.
+    Failed,
+}
+
+impl UpdateResult {
+    fn name(self) -> &'static str {
+        match self {
+            UpdateResult::Committed => "committed",
+            UpdateResult::RolledBack => "rolled_back",
+            UpdateResult::Failed => "failed",
+        }
+    }
+}
+
+/// The instruments of the counted events, built from the meter provider in force and dropped with
+/// it.
+struct Instruments {
+    restarts: opentelemetry::metrics::Counter<u64>,
+    apply: opentelemetry::metrics::Histogram<f64>,
+    self_update: opentelemetry::metrics::Counter<u64>,
+    up: opentelemetry::metrics::Gauge<u64>,
+    reconnects: opentelemetry::metrics::Counter<u64>,
+}
+
+impl Instruments {
+    fn new(provider: &SdkMeterProvider) -> Self {
+        let meter = provider.meter(SCOPE);
+        Instruments {
+            restarts: meter
+                .u64_counter(RESTARTS)
+                .with_unit("{restart}")
+                .with_description("Starts of a Managed Process after its Supervisor's first")
+                .build(),
+            apply: meter
+                .f64_histogram(APPLY_DURATION)
+                .with_unit("s")
+                .with_description(
+                    "From the hand-over of a configuration or a package to a Supervisor to the \
+                     result it reports",
+                )
+                .build(),
+            self_update: meter
+                .u64_counter(SELF_UPDATE_RESULTS)
+                .with_unit("{update}")
+                .with_description("Self-updates of the Client, by how they ended")
+                .build(),
+            up: meter
+                .u64_gauge(CONNECTION_UP)
+                .with_unit("1")
+                .with_description("1 while the Client hears from the Server, 0 otherwise")
+                .build(),
+            reconnects: meter
+                .u64_counter(CONNECTION_RECONNECTS)
+                .with_unit("{connection}")
+                .with_description("The connection to the Server coming up again after it was down")
+                .build(),
+        }
+    }
+}
+
+/// The counted events' state: the instruments in force, a self-update result that waits for them,
+/// and the connection's state, which outlives any one destination.
+///
+/// One per process, like the `tracing` slots: an event is counted where it happens, deep in the
+/// Engine, the transport or the update, and none of them holds the [`Telemetry`]. With no metrics
+/// destination, counting one is a look at an empty slot (CLT-agent-reports-and-measures §15).
+struct Counted {
+    instruments: std::sync::RwLock<Option<Instruments>>,
+    /// A self-update's result is learnt as the process starts, before any destination is in force,
+    /// so it waits here for one (CLT-agent-reports-and-measures §15).
+    held: std::sync::Mutex<Vec<UpdateResult>>,
+    up: std::sync::atomic::AtomicBool,
+    /// Whether the connection has been up yet: coming up again after that is a reconnect.
+    ever_up: std::sync::atomic::AtomicBool,
+}
+
+impl Counted {
+    const fn new() -> Self {
+        Counted {
+            instruments: std::sync::RwLock::new(None),
+            held: std::sync::Mutex::new(Vec::new()),
+            up: std::sync::atomic::AtomicBool::new(false),
+            ever_up: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+
+    fn with(&self, record: impl FnOnce(&Instruments)) {
+        let instruments = self
+            .instruments
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(instruments) = instruments.as_ref() {
+            record(instruments);
+        }
+    }
+
+    /// Puts `instruments` in force, or takes them out, and counts what waited for them.
+    fn install(&self, instruments: Option<Instruments>) {
+        let mut slot = self
+            .instruments
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(instruments) = &instruments {
+            let held = std::mem::take(
+                &mut *self
+                    .held
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner),
+            );
+            for result in held {
+                instruments
+                    .self_update
+                    .add(1, &[KeyValue::new("update.outcome", result.name())]);
+            }
+        }
+        *slot = instruments;
+    }
+
+    fn restart(&self, agent: AgentIds<'_>, cause: &'static str) {
+        self.with(|i| {
+            let [a, b, c] = agent.attributes();
+            i.restarts
+                .add(1, &[a, b, c, KeyValue::new("restart.cause", cause)]);
+        });
+    }
+
+    fn apply(&self, agent: AgentIds<'_>, kind: ApplyKind, ok: bool, took: Duration) {
+        self.with(|i| {
+            let [a, b, c] = agent.attributes();
+            i.apply.record(
+                took.as_secs_f64(),
+                &[
+                    a,
+                    b,
+                    c,
+                    KeyValue::new("apply.kind", kind.name()),
+                    KeyValue::new("apply.outcome", if ok { "ok" } else { "failed" }),
+                ],
+            );
+        });
+    }
+
+    fn self_update(&self, result: UpdateResult) {
+        let instruments = self
+            .instruments
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match instruments.as_ref() {
+            Some(i) => i
+                .self_update
+                .add(1, &[KeyValue::new("update.outcome", result.name())]),
+            None => self
+                .held
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(result),
+        }
+    }
+
+    /// The connection's state, and a reconnect where it comes up again after it was down: the same
+    /// on a WebSocket, whose connection ends, and on plain HTTP, whose exchange fails.
+    fn set_up(&self, up: bool) {
+        use std::sync::atomic::Ordering;
+        let was = self.up.swap(up, Ordering::Relaxed);
+        let reconnect = up && !was && self.ever_up.swap(true, Ordering::Relaxed);
+        self.with(|i| {
+            i.up.record(u64::from(up), &[]);
+            if reconnect {
+                i.reconnects.add(1, &[]);
+            }
+        });
+    }
+
+    /// Records the connection's state again, so a destination put in force after it changed still
+    /// learns it.
+    fn sample(&self) {
+        let up = self.up.load(std::sync::atomic::Ordering::Relaxed);
+        self.with(|i| i.up.record(u64::from(up), &[]));
+    }
+}
+
+static COUNTED: Counted = Counted::new();
+
+/// Records what an adapter measured of an Agent: a restart by its cause, or an apply by its kind,
+/// outcome and duration (CLT-agent-reports-and-measures §15).
+pub fn record(measured: &crate::engine::Measured) {
+    let agent = AgentIds {
+        uid: &measured.uid,
+        instance_name: &measured.instance_name,
+        service_name: &measured.service_name,
+    };
+    match measured.measure {
+        crate::supervisor::ports::Measure::Restarted(cause) => COUNTED.restart(agent, cause.name()),
+        crate::supervisor::ports::Measure::Applied { kind, ok, took } => {
+            COUNTED.apply(agent, kind, ok, took);
+        }
+    }
+}
+
+/// Counts how a self-update ended, holding the count until a metrics destination is in force
+/// (CLT-agent-reports-and-measures §15).
+pub fn count_self_update(result: UpdateResult) {
+    COUNTED.self_update(result);
+}
+
+/// Whether the Client hears from the Server: up on a reply, down when an exchange fails, a
+/// connection ends or the run ends; up again after down is a reconnect
+/// (CLT-agent-reports-and-measures §15).
+pub fn connection_up(up: bool) {
+    COUNTED.set_up(up);
+}
+
 /// The providers currently in force, if any.
 ///
 /// Held rather than left to the SDK's globals because the destination is not a startup decision: it
@@ -319,7 +572,10 @@ impl Telemetry {
             match check(settings, "own_metrics")
                 .and_then(|()| metric_provider(settings, resource.clone(), config))
             {
-                Ok(provider) => this.meters = Some(provider),
+                Ok(provider) => {
+                    COUNTED.install(Some(Instruments::new(&provider)));
+                    this.meters = Some(provider);
+                }
                 Err(e) => refused.push(e),
             }
         }
@@ -382,14 +638,12 @@ impl Telemetry {
         // the same reason — one identifies the series, one makes it readable, and one says what the
         // Agent is. `service.name` in particular means two different things on the two levels: on
         // the Resource it is the Client's type (`supervisor`), here it is the sampled Agent's.
-        let attributes = [
-            KeyValue::new(
-                opentelemetry_semantic_conventions::attribute::SERVICE_INSTANCE_ID,
-                target.uid.clone(),
-            ),
-            KeyValue::new(SERVICE_INSTANCE_NAME, target.instance_name.clone()),
-            KeyValue::new(SERVICE_NAME, target.service_name.clone()),
-        ];
+        let attributes = AgentIds {
+            uid: &target.uid,
+            instance_name: &target.instance_name,
+            service_name: &target.service_name,
+        }
+        .attributes();
         // Gauges rather than counters: what is sampled is a level, and the exporter's periodic
         // reader is what turns a series of levels into a time series.
         meter
@@ -407,6 +661,12 @@ impl Telemetry {
             .with_unit("s")
             .build()
             .record(process.run_time(), &attributes);
+    }
+
+    /// Records what the Client samples of itself beside its processes: the connection's state
+    /// (CLT-agent-reports-and-measures §15).
+    pub fn sample_client(&self) {
+        COUNTED.sample();
     }
 
     /// The interval between samples — the caller owns the timer, this owns the number.
@@ -449,6 +709,9 @@ impl Providers {
             tracers: self.tracers.take(),
             loggers: self.loggers.take(),
         };
+        if retired.meters.is_some() {
+            COUNTED.install(None);
+        }
         if retired.tracers.is_some() {
             set_spans(None);
         }
@@ -1472,6 +1735,156 @@ mod tests {
             body.contains("the artifact would not start"),
             "the recorded status description travels with it"
         );
+    }
+
+    /// A stub OTLP receiver at `path`: the endpoint to offer, and the first request it receives,
+    /// read whole.
+    async fn receiving_one(path: &str) -> (String, tokio::sync::oneshot::Receiver<Vec<u8>>) {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}{path}", listener.local_addr().unwrap());
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        tokio::spawn(async move {
+            let (mut connection, _) = listener.accept().await.expect("the exporter connects");
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                if let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&request[..end]).to_ascii_lowercase();
+                    let length = head
+                        .lines()
+                        .find_map(|line| line.strip_prefix("content-length:"))
+                        .and_then(|value| value.trim().parse::<usize>().ok())
+                        .expect("the request names its length");
+                    if request.len() >= end + 4 + length {
+                        break;
+                    }
+                }
+                match connection.read(&mut chunk).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) => request.extend_from_slice(&chunk[..read]),
+                }
+            }
+            let _ = connection
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                .await;
+            let _ = tx.send(request);
+        });
+        (endpoint, rx)
+    }
+
+    /// A metrics provider exporting to a stub receiver, and what the receiver got once the
+    /// provider is shut down with `record` done in between.
+    async fn exported(record: impl FnOnce(&SdkMeterProvider)) -> String {
+        opamp::tls::install_ring_provider();
+        let (endpoint, rx) = receiving_one("/v1/metrics").await;
+        let provider = metric_provider(
+            &destination(&endpoint),
+            Resource::builder_empty().build(),
+            &ClientConfig::default(),
+        )
+        .expect("the provider builds");
+        record(&provider);
+        let flushed = provider.clone();
+        tokio::task::spawn_blocking(move || flushed.shutdown())
+            .await
+            .expect("the flush thread")
+            .expect("the exporter flushes");
+        let request = tokio::time::timeout(Duration::from_secs(5), rx)
+            .await
+            .expect("the exporter posts within the export timeout")
+            .expect("the stub answers");
+        String::from_utf8_lossy(&request).into_owned()
+    }
+
+    fn agent() -> AgentIds<'static> {
+        AgentIds {
+            uid: "0123456789abcdef",
+            instance_name: "collector-a",
+            service_name: "otelcol",
+        }
+    }
+
+    /// Each event the Client counts reaches the offered destination under its own name, with its
+    /// attributes: a restart and its cause, an apply and its outcome, a self-update's result, the
+    /// connection's state and a reconnect (CLT-agent-reports-and-measures §15).
+    /// Verifies: CLT-agent-reports-and-measures
+    #[tokio::test]
+    async fn the_events_the_client_counts_reach_the_offered_destination() {
+        let counted = Counted::new();
+        let body = exported(|provider| {
+            counted.install(Some(Instruments::new(provider)));
+            counted.restart(agent(), "command");
+            counted.apply(
+                agent(),
+                ApplyKind::Package,
+                false,
+                Duration::from_millis(1500),
+            );
+            counted.self_update(UpdateResult::Committed);
+            counted.set_up(true);
+            counted.set_up(false);
+            counted.set_up(true);
+        })
+        .await;
+        for name in [
+            RESTARTS,
+            APPLY_DURATION,
+            SELF_UPDATE_RESULTS,
+            CONNECTION_UP,
+            CONNECTION_RECONNECTS,
+        ] {
+            assert!(body.contains(name), "{name} is exported");
+        }
+        for value in [
+            "command",
+            "package",
+            "failed",
+            "committed",
+            "collector-a",
+            "otelcol",
+        ] {
+            assert!(body.contains(value), "{value} travels as an attribute");
+        }
+    }
+
+    /// A self-update's result is learnt before any destination is in force, so it waits for one
+    /// instead of being lost (CLT-agent-reports-and-measures §15).
+    /// Verifies: CLT-agent-reports-and-measures
+    #[tokio::test]
+    async fn a_self_update_result_waits_for_a_metrics_destination() {
+        let counted = Counted::new();
+        counted.self_update(UpdateResult::RolledBack);
+        counted.restart(agent(), "exit");
+        assert_eq!(counted.held.lock().unwrap().len(), 1, "held, not lost");
+        let body = exported(|provider| {
+            counted.install(Some(Instruments::new(provider)));
+        })
+        .await;
+        assert!(
+            counted.held.lock().unwrap().is_empty(),
+            "counted once in force"
+        );
+        assert!(body.contains(SELF_UPDATE_RESULTS) && body.contains("rolled_back"));
+        assert!(
+            !body.contains(RESTARTS),
+            "nothing else waits: a restart with no destination is not counted"
+        );
+    }
+
+    /// The connection came up before the metrics destination was in force: the next sample still
+    /// records it (CLT-agent-reports-and-measures §15).
+    /// Verifies: CLT-agent-reports-and-measures
+    #[tokio::test]
+    async fn the_connection_state_is_recorded_on_every_sample() {
+        let counted = Counted::new();
+        counted.set_up(true);
+        let body = exported(|provider| {
+            counted.install(Some(Instruments::new(provider)));
+            counted.sample();
+        })
+        .await;
+        assert!(body.contains(CONNECTION_UP), "the sample records the state");
     }
 
     /// CLT-what-an-agent-reports §21: an operation that outlives the process it started in stays **one** trace.

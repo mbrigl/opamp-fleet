@@ -20,7 +20,7 @@ use fleet_agent::config::TREE_DIR;
 use fleet_agent::shutdown::{shutdown_channel, Shutdown};
 use fleet_agent::supervisor::ports::{EventSender, InstallTarget, ProcessCommand, ProcessEvent};
 use fleet_agent::supervisor::process::{
-    probe_version, Preflight, ProcessSpec, Runner, Spawner, VersionProbe,
+    probe_version, Measures, Preflight, ProcessSpec, Runner, Spawner, VersionProbe,
 };
 use opamp::proto::{AgentRemoteConfig, ComponentHealth};
 use tokio::sync::mpsc;
@@ -261,6 +261,7 @@ fn runner_at(
         events: EventSender::new(0, event_tx),
         commands: command_rx,
         build: Box::new(build),
+        measures: Measures::default(),
     };
     let (task, service) = launch(via, runner, shutdown);
     Harness {
@@ -1039,6 +1040,7 @@ async fn the_managed_process_is_handed_the_endpoint_token(via: Via) {
                 ensure_dirs: Vec::new(),
             })
         }),
+        measures: Measures::default(),
     };
     let (task, _service) = launch(via, runner, shutdown);
     wait_until_started(&marker).await;
@@ -1087,6 +1089,7 @@ async fn a_managed_process_whose_kind_declares_no_token_finds_none(via: Via) {
                 ensure_dirs: Vec::new(),
             })
         }),
+        measures: Measures::default(),
     };
     let (task, _service) = launch(via, runner, shutdown);
     wait_until_started(&marker).await;
@@ -2288,6 +2291,7 @@ mod an_apply_while_the_second_service_is_away {
             events: EventSender::new(0, event_tx),
             commands: command_rx,
             build: Box::new(move || Some(spec(&live))),
+            measures: Measures::default(),
         };
         let task = tokio::spawn(runner.run(shutdown));
         Away {
@@ -3020,6 +3024,7 @@ mod an_apply_while_the_second_service_is_away {
             events: EventSender::new(0, event_tx),
             commands: command_rx,
             build: Box::new(move || Some(spec(&live))),
+            measures: Measures::default(),
         };
         let task = tokio::spawn(runner.run(shutdown));
         // A refusal is met again until the reconnect window ends.

@@ -5,6 +5,7 @@
 //! reply to the owning Agent by `instance_uid` alone, never by connection. With one self-Agent
 //! it behaves exactly like the single-Agent Client did; with Supervisors it multiplexes them.
 
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use opamp::proto::{AgentRemoteConfig, AgentToServer, ConnectionSettingsOffers, ServerToAgent};
@@ -15,7 +16,7 @@ use tracing::{info, warn};
 use crate::supervisor::agent::PackageDownload;
 use crate::supervisor::agent::{AgentState, Handled};
 use crate::supervisor::ports::{
-    HighWaterMarks, PackageFloors, PluginRegistry, ProcessCommand, ProcessEvent,
+    HighWaterMarks, Measure, PackageFloors, PluginRegistry, ProcessCommand, ProcessEvent,
 };
 use crate::update::{SelfInstall, SelfUpdate, SelfUpdater};
 
@@ -43,6 +44,19 @@ pub struct SamplingTarget {
     /// Supervisor-backed one.
     pub pid: u32,
 }
+
+/// What an adapter measured, with the names of the Agent it measured, as the sampler records it
+/// (CLT-agent-reports-and-measures §15).
+#[derive(Debug, Clone)]
+pub struct Measured {
+    pub uid: String,
+    pub instance_name: String,
+    pub service_name: String,
+    pub measure: Measure,
+}
+
+/// How many measures wait for the sampler at most.
+const MEASURED_HELD: usize = 1024;
 
 /// One Agent as [`Engine::with_processes`] takes it: the protocol state machine plus the handles
 /// the Engine drives its Supervisor with — all `None` for the self-Agent.
@@ -118,6 +132,10 @@ pub struct Engine {
     /// The sampling targets, shared with the own-telemetry sampler (CLT-what-an-agent-reports), which runs beside
     /// a transport that holds this Engine mutably for the whole of a connection.
     sampling: Arc<Mutex<Vec<SamplingTarget>>>,
+    /// What the adapters measured, with the Agent's names as they stand, waiting for the sampler
+    /// to record it (CLT-agent-reports-and-measures §15). Bounded: with no metrics destination
+    /// nothing records it, and the oldest goes first.
+    measured: Arc<Mutex<VecDeque<Measured>>>,
     /// The certificate request last queued on this connection (SEC-admission-by-client-certificate): a new one goes out at
     /// once, the same one again only with the next report.
     last_csr: Option<Vec<u8>>,
@@ -173,6 +191,7 @@ impl Engine {
             pending_package_downloads: Vec::new(),
             self_update: SelfUpdate::default(),
             sampling: Arc::new(Mutex::new(Vec::new())),
+            measured: Arc::new(Mutex::new(VecDeque::new())),
             last_csr: None,
             high_water: None,
             floors: None,
@@ -293,6 +312,12 @@ impl Engine {
     /// Refreshed whenever a pid changes, so a Managed Process that restarts is followed.
     pub fn sampling_handle(&self) -> Arc<Mutex<Vec<SamplingTarget>>> {
         self.sampling.clone()
+    }
+
+    /// A handle on what the adapters measured, which the sampler drains
+    /// (CLT-agent-reports-and-measures §15).
+    pub fn measured_handle(&self) -> Arc<Mutex<VecDeque<Measured>>> {
+        self.measured.clone()
     }
 
     fn refresh_sampling(&self) {
@@ -795,12 +820,30 @@ impl Engine {
             warn!(index, "dropping an event for an unknown agent");
             return;
         };
+
         // A retired Agent's adapter may still flush its last events (its process going down);
         // they are nobody's news — the goodbye already went out (CLT-wrappers-act-through-the-core).
         if agent.retired {
             return;
         }
         match event {
+            // A measure is the Client's own, not the Agent's: it is handed on with the names the
+            // Agent has now and owes the Server nothing (CLT-agent-reports-and-measures §15).
+            ProcessEvent::Measured(measure) => {
+                let measured = Measured {
+                    uid: agent.state.uid().to_string(),
+                    instance_name: agent.state.instance_name().to_string(),
+                    service_name: agent.state.service_name().to_string(),
+                    measure,
+                };
+                if let Ok(mut queue) = self.measured.lock() {
+                    if queue.len() >= MEASURED_HELD {
+                        queue.pop_front();
+                    }
+                    queue.push_back(measured);
+                }
+                return;
+            }
             ProcessEvent::Description(description) => {
                 agent.state.set_process_description(description);
             }
@@ -1123,6 +1166,50 @@ mod tests {
                 "round {round}: the answer was left for after the retirement"
             );
         }
+    }
+
+    /// What an adapter measured is handed on with the names its Agent has, and owes the Server
+    /// nothing (CLT-agent-reports-and-measures §15).
+    /// Verifies: CLT-agent-reports-and-measures
+    #[test]
+    fn a_measure_is_handed_on_with_its_agents_names() {
+        use crate::supervisor::ports::{Measure, RestartCause};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let supervised = AgentState::supervised(
+            "otelcol".to_string(),
+            "otelcol".to_string(),
+            Storage::new(dir.path().join("otelcol")).expect("storage"),
+            crate::host::SystemHost,
+        )
+        .expect("agent");
+        let uid = supervised.uid().to_string();
+        let (event_tx, events) = mpsc::channel(8);
+        let mut engine = Engine::with_processes(
+            vec![EngineAgent {
+                state: supervised,
+                commands: None,
+                stop: None,
+                block_name: Some("otelcol".to_string()),
+            }],
+            events,
+            event_tx,
+        );
+        engine.absorb(
+            0,
+            ProcessEvent::Measured(Measure::Restarted(RestartCause::Exit)),
+        );
+        let measured: Vec<Measured> = engine
+            .measured_handle()
+            .lock()
+            .expect("measured")
+            .drain(..)
+            .collect();
+        assert_eq!(measured.len(), 1);
+        assert_eq!(measured[0].uid, uid);
+        assert_eq!(measured[0].instance_name, "otelcol");
+        assert_eq!(measured[0].service_name, "otelcol");
+        assert_eq!(measured[0].measure, Measure::Restarted(RestartCause::Exit));
+        assert!(!engine.agents[0].owes_report, "a measure is no report");
     }
 
     #[test]

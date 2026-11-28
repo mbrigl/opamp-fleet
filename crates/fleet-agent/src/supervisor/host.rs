@@ -23,7 +23,7 @@ use crate::supervisor::port::{
 };
 use crate::supervisor::ports::{EventSender, ProcessCommand, ProcessEvent, SupervisorContext};
 use crate::supervisor::process::{
-    Launch, Preflight, ProcessSpec, Runner, Spawner, VersionProbe, STAGED,
+    Launch, Measures, Preflight, ProcessSpec, Runner, Spawner, VersionProbe, STAGED,
 };
 
 use files::Roots;
@@ -106,6 +106,7 @@ pub fn start(
         events: ctx.events.clone(),
         commands: runner_commands,
         build: Box::new(move || built.lock().ok()?.clone()),
+        measures: Measures::default(),
     };
     let (timers, fired) = Timers::new();
     let config_dir = roots.config.clone();

@@ -52,6 +52,11 @@ pub trait Session {
     /// An exchange was lost: the Server may be missing state, so the next reports are full ones.
     fn exchange_failed(&mut self);
 
+    /// A connection ended and the driver goes on to open the next one. Nothing has to be done:
+    /// the next connection begins with [`connected`](Self::connected). For an application that
+    /// tracks whether it hears from the Server.
+    fn disconnected(&mut self) {}
+
     /// The connection is ending: stop what the Agents run, before their goodbyes go out. Also
     /// called when a run ends while disconnected, with no goodbyes to send.
     async fn stop(&mut self);

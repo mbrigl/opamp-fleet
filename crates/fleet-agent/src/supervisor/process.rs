@@ -20,8 +20,10 @@ use tracing::{info, instrument, warn, Instrument as _};
 
 use crate::install;
 use crate::shutdown::Shutdown;
+use crate::supervisor::channel::{log_line, Lines, Stream};
 use crate::supervisor::ports::{
-    EventSender, InstallTarget, ProcessCommand, ProcessEvent, REFUSED, UNREACHABLE,
+    ApplyKind, EventSender, InstallTarget, Measure, ProcessCommand, ProcessEvent, RestartCause,
+    REFUSED, UNREACHABLE,
 };
 use crate::supervisor::restart::{AfterFailure, RestartPolicy};
 use opamp::client::Backoff;
@@ -151,10 +153,10 @@ impl Spawner {
     /// Returns why the program did not start, keeping the OS error either way, so a missing
     /// program and one momentarily busy are still told apart.
     pub async fn spawn(&self, supervisor: &str, launch: Launch) -> std::io::Result<ManagedChild> {
-        // The name is for the channel, which logs a program's output under it; a program the
-        // Client starts itself writes to the Client's own streams.
+        // The name is what a program's output is logged under, whoever starts the program
+        // (CLT-agent-reports-and-measures §16).
         match self {
-            Spawner::Local => spawn_local(&launch).map(ManagedChild::Local),
+            Spawner::Local => spawn_local(supervisor, &launch).map(ManagedChild::Local),
             Spawner::Channel(channel) => channel
                 .start(supervisor, launch)
                 .await
@@ -253,9 +255,15 @@ fn local_command(launch: &Launch) -> Command {
     command
 }
 
-fn spawn_local(launch: &Launch) -> std::io::Result<Child> {
+fn spawn_local(supervisor: &str, launch: &Launch) -> std::io::Result<Child> {
     let mut command = Command::new(&launch.program);
     command.args(&launch.args);
+    // Its output is the Client's to log, line by line under the Supervisor's name, as the second
+    // service's is (CLT-agent-reports-and-measures §16); its input is closed.
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
     launch.set_env(&mut command);
     if let Some(dir) = &launch.working_dir {
         command.current_dir(dir);
@@ -269,7 +277,24 @@ fn spawn_local(launch: &Launch) -> std::io::Result<Child> {
     if launch.own_process_group {
         command.process_group(0);
     }
-    command.spawn()
+    let mut child = command.spawn()?;
+    if let Some(pipe) = child.stdout.take() {
+        tokio::spawn(log_output(supervisor.to_string(), Stream::Stdout, pipe));
+    }
+    if let Some(pipe) = child.stderr.take() {
+        tokio::spawn(log_output(supervisor.to_string(), Stream::Stderr, pipe));
+    }
+    Ok(child)
+}
+
+/// Logs what a program the Client started writes on one of its streams, until the pipe closes
+/// (CLT-agent-reports-and-measures §16). Read at all times, so the program waits on the pipe only
+/// while the Client's own log does; a long line is logged in pieces.
+async fn log_output(supervisor: String, stream: Stream, pipe: impl tokio::io::AsyncRead + Unpin) {
+    let mut lines = Lines::new(pipe);
+    while let Some(line) = lines.next().await {
+        log_line(&supervisor, stream, &line);
+    }
 }
 
 /// Whether `error` says that the second service was not reached, rather than that the program did
@@ -793,6 +818,80 @@ pub struct Runner {
     pub events: EventSender,
     pub commands: mpsc::Receiver<ProcessCommand>,
     pub build: Box<dyn Fn() -> Option<ProcessSpec> + Send + Sync>,
+    /// What it measures of the Managed Process (CLT-agent-reports-and-measures §15).
+    pub measures: Measures,
+}
+
+/// What a Runner measures of its Managed Process (CLT-agent-reports-and-measures §15): whether it
+/// has started yet and the cause of its next start, and when the apply in flight was handed over.
+///
+/// The cause is set where the run loop decides what it does, and read where a start succeeds: the
+/// starts happen in eight places, the decisions in a handful.
+#[derive(Default)]
+pub struct Measures {
+    started: std::sync::atomic::AtomicBool,
+    cause: std::sync::atomic::AtomicU8,
+    /// The configuration and the package handed over and not yet answered, each with its hash and
+    /// when it arrived.
+    handed: std::sync::Mutex<[Option<Handed>; 2]>,
+}
+
+/// An apply handed over: its hash, and when it arrived.
+type Handed = (Vec<u8>, Instant);
+
+impl Measures {
+    /// What the starts from here on are for.
+    fn because(&self, cause: RestartCause) {
+        let code = match cause {
+            RestartCause::Exit => 0,
+            RestartCause::Apply => 1,
+            RestartCause::Command => 2,
+        };
+        self.cause.store(code, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// A start succeeded: its cause, unless it is the first.
+    fn started(&self) -> Option<RestartCause> {
+        use std::sync::atomic::Ordering;
+        if !self.started.swap(true, Ordering::Relaxed) {
+            return None;
+        }
+        Some(match self.cause.load(Ordering::Relaxed) {
+            1 => RestartCause::Apply,
+            2 => RestartCause::Command,
+            _ => RestartCause::Exit,
+        })
+    }
+
+    fn slot(kind: ApplyKind) -> usize {
+        match kind {
+            ApplyKind::Config => 0,
+            ApplyKind::Package => 1,
+        }
+    }
+
+    /// An apply of `kind` for `hash` was handed over now; a newer one replaces it.
+    fn handed(&self, kind: ApplyKind, hash: &[u8]) {
+        let mut handed = self
+            .handed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        handed[Self::slot(kind)] = Some((hash.to_vec(), Instant::now()));
+    }
+
+    /// The answer for `hash` arrived: how long its apply took, if it is the one handed over. An
+    /// answer for another hash is not its answer.
+    fn answered(&self, kind: ApplyKind, hash: &[u8]) -> Option<Duration> {
+        let mut handed = self
+            .handed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let slot = &mut handed[Self::slot(kind)];
+        if slot.as_ref().is_some_and(|(h, _)| h.as_slice() == hash) {
+            return slot.take().map(|(_, at)| at.elapsed());
+        }
+        None
+    }
 }
 
 impl Runner {
@@ -838,6 +937,13 @@ impl Runner {
                 // first (CLT-accounts-service-runs-under §17). A package that waits for it is what is started then,
                 // and a configuration owed its acknowledgement is decided by this start.
                 () = s.waiting.due(), if retry => {
+                    // What waits decides the start: a package or a configuration is applied by
+                    // it, otherwise the program is back after it went with the second service.
+                    self.measures.because(if s.parked.is_some() || s.owed.is_some() {
+                        RestartCause::Apply
+                    } else {
+                        RestartCause::Exit
+                    });
                     if let Some(package) = s.parked.take() {
                         if self.install(package, &mut s, &mut shutdown).await {
                             break;
@@ -856,6 +962,8 @@ impl Runner {
                 }
                 command = self.commands.recv() => match command {
                     Some(ProcessCommand::ApplyConfig { config, span }) => {
+                        self.measures.because(RestartCause::Apply);
+                        self.measures.handed(ApplyKind::Config, &config.config_hash);
                         s.policy.fresh_chance(); // a new configuration (PKG-signed-packages-and-delivery)
                         s.backoff.reset();
                         // A configuration still owed its acknowledgement is superseded by this
@@ -880,8 +988,8 @@ impl Runner {
                         {
                             Reloaded::Applied => {
                                 crate::telemetry::succeeded(&span);
-                                self.events
-                                    .send(ProcessEvent::ConfigApplied {
+                                self
+                                    .answer(ProcessEvent::ConfigApplied {
                                         hash: config.config_hash,
                                         result: Ok(()),
                                     })
@@ -908,6 +1016,8 @@ impl Runner {
                         }
                     }
                     Some(ProcessCommand::ApplyPackage { staged, version, hash, span }) => {
+                        self.measures.because(RestartCause::Apply);
+                        self.measures.handed(ApplyKind::Package, &hash);
                         // A newer offer replaces the one that waits for the second service: what
                         // was staged for it goes, and nothing is reported for it — the Agent
                         // reports the newer one (CLT-accounts-service-runs-under §17).
@@ -929,8 +1039,8 @@ impl Runner {
                             Err(e) => {
                                 warn!(supervisor = %self.name, version = %version, error = %e, "refusing a package that will not run here");
                                 crate::telemetry::failed(&span, &e);
-                                self.events
-                                    .send(ProcessEvent::PackageApplied { hash, result: Err(e) })
+                                self
+                                    .answer(ProcessEvent::PackageApplied { hash, result: Err(e) })
                                     .await;
                                 continue;
                             }
@@ -955,6 +1065,7 @@ impl Runner {
                     // second service. Unless it found the service away, the retry for what waits
                     // is due at once (CLT-accounts-service-runs-under §17).
                     Some(ProcessCommand::Restart) => {
+                        self.measures.because(RestartCause::Command);
                         stop(&mut s.child, self.stop_timeout, &self.name).await;
                         s.policy.fresh_chance(); // an operator restart (PKG-signed-packages-and-delivery)
                         s.backoff.reset();
@@ -972,6 +1083,7 @@ impl Runner {
                     Some(ProcessCommand::Shutdown | ProcessCommand::Uninstall) | None => break,
                 },
                 status = exited => {
+                    self.measures.because(RestartCause::Exit);
                     // The program went with the second service, which the service manager brings
                     // back: no exit of the program's, and nothing to hold (CLT-accounts-service-runs-under §17).
                     if status.as_ref().is_err_and(is_unreachable) {
@@ -1012,6 +1124,28 @@ impl Runner {
         // again.
         if let Some(package) = s.parked.take() {
             self.discard(&package);
+        }
+    }
+
+    /// Reports the answer to an apply, with how long the apply took when it is the answer to the
+    /// one handed over (CLT-agent-reports-and-measures §15).
+    async fn answer(&self, event: ProcessEvent) {
+        let took = match &event {
+            ProcessEvent::ConfigApplied { hash, result } => self
+                .measures
+                .answered(ApplyKind::Config, hash)
+                .map(|took| (ApplyKind::Config, result.is_ok(), took)),
+            ProcessEvent::PackageApplied { hash, result } => self
+                .measures
+                .answered(ApplyKind::Package, hash)
+                .map(|took| (ApplyKind::Package, result.is_ok(), took)),
+            _ => None,
+        };
+        self.events.send(event).await;
+        if let Some((kind, ok, took)) = took {
+            self.events
+                .send(ProcessEvent::Measured(Measure::Applied { kind, ok, took }))
+                .await;
         }
     }
 
@@ -1138,12 +1272,11 @@ impl Runner {
                 // the Client restarts.
                 self.probe_version();
                 crate::telemetry::succeeded(&span);
-                self.events
-                    .send(ProcessEvent::PackageApplied {
-                        hash,
-                        result: Ok(version),
-                    })
-                    .await;
+                self.answer(ProcessEvent::PackageApplied {
+                    hash,
+                    result: Ok(version),
+                })
+                .await;
                 // The start that survived is the owed configuration's too.
                 if let Some(config) = s.owed.take() {
                     self.settle(config, Ok(())).await;
@@ -1152,12 +1285,11 @@ impl Runner {
             }
             GraceOutcome::Failed(error) => {
                 crate::telemetry::failed(&span, &error);
-                self.events
-                    .send(ProcessEvent::PackageApplied {
-                        hash,
-                        result: Err(error),
-                    })
-                    .await;
+                self.answer(ProcessEvent::PackageApplied {
+                    hash,
+                    result: Err(error),
+                })
+                .await;
                 // The package's start failed, and counts as a failed start (PKG-signed-packages-and-delivery §60):
                 // what runs now — the predecessor, rolled back, or a first install kept in place
                 // — is started again once, unless the streak holds it, and stays supervised
@@ -1224,12 +1356,11 @@ impl Runner {
                 warn!(supervisor = %self.name, version = %package.version, error = %e, "refusing a package that will not run here");
                 self.discard(&package);
                 crate::telemetry::failed(&package.span, &e);
-                self.events
-                    .send(ProcessEvent::PackageApplied {
-                        hash: package.hash,
-                        result: Err(e),
-                    })
-                    .await;
+                self.answer(ProcessEvent::PackageApplied {
+                    hash: package.hash,
+                    result: Err(e),
+                })
+                .await;
                 if s.owed.is_none() {
                     return Checked::Done(false);
                 }
@@ -1386,12 +1517,11 @@ impl Runner {
             Ok(()) => crate::telemetry::succeeded(&config.span),
             Err(e) => crate::telemetry::failed(&config.span, e),
         }
-        self.events
-            .send(ProcessEvent::ConfigApplied {
-                hash: config.hash,
-                result,
-            })
-            .await;
+        self.answer(ProcessEvent::ConfigApplied {
+            hash: config.hash,
+            result,
+        })
+        .await;
     }
 
     /// Takes in a program just started — by an apply, by the retry after the second service was
@@ -1486,6 +1616,9 @@ impl Runner {
     /// A start that finds the second service unreachable is no failed start: it is left to
     /// `waiting`, and the streak is not counted for it (CLT-accounts-service-runs-under §17).
     async fn respawn_or_hold(&self, s: &mut Supervision, shutdown: &mut Shutdown) -> bool {
+        // Only ever a respawn after the process ended: a start that follows an apply's start and
+        // its crash is the crash's (CLT-agent-reports-and-measures §15).
+        self.measures.because(RestartCause::Exit);
         let delay = match s.policy.failed() {
             AfterFailure::Retry => s.backoff.advance(),
             AfterFailure::Hold(failures) => {
@@ -1768,6 +1901,11 @@ impl Runner {
         match self.spawner.spawn(&self.name, launch).await {
             Ok(child) => {
                 info!(supervisor = %self.name, program = %spec.program.display(), "process started");
+                if let Some(cause) = self.measures.started() {
+                    self.events
+                        .send(ProcessEvent::Measured(Measure::Restarted(cause)))
+                        .await;
+                }
                 // Before the health report, so a sampler that wakes on it already has the pid.
                 self.events.send(ProcessEvent::Pid(child.id())).await;
                 self.events
@@ -2625,6 +2763,195 @@ mod tests {
         assert_eq!(statuses(&mut events), vec!["spawn failed".to_string()]);
     }
 
+    /// Every line a program the Client started writes is logged under its Supervisor's name, from
+    /// both streams, escaped: a program cannot write a line that reads as one of the Client's
+    /// (CLT-agent-reports-and-measures §16).
+    /// Verifies: CLT-agent-reports-and-measures
+    #[cfg(unix)]
+    #[test]
+    fn what_a_program_the_client_starts_writes_is_logged_under_its_supervisor() {
+        let ((), log) = crate::test_support::capture_logs(|| {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime");
+            runtime.block_on(async {
+                let mut launch = shell("echo 'out line'; printf 'x\\nINFO forged\\n' >&2");
+                launch.own_process_group = false;
+                let mut child = Spawner::Local
+                    .spawn("collector-a", launch)
+                    .await
+                    .expect("started");
+                child.wait().await.expect("it ends");
+                // The readers log on their own tasks: wait for their lines, bounded.
+                let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+                while crate::test_support::captured_so_far()
+                    .matches("collector-a")
+                    .count()
+                    < 3
+                {
+                    assert!(
+                        tokio::time::Instant::now() < deadline,
+                        "{}",
+                        crate::test_support::captured_so_far()
+                    );
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            });
+        });
+        let lines: Vec<&str> = log.lines().filter(|l| l.contains("output")).collect();
+        assert_eq!(lines.len(), 3, "{log}");
+        assert!(
+            lines.iter().all(|l| l.contains("supervisor=collector-a")),
+            "{log}"
+        );
+        assert!(
+            log.contains("stream=stdout") && log.contains("line=\"out line\""),
+            "{log}"
+        );
+        assert!(
+            log.contains("stream=stderr") && log.contains("line=\"INFO forged\""),
+            "{log}"
+        );
+        assert!(
+            !log.lines().any(|line| line.starts_with("INFO forged")),
+            "{log}"
+        );
+    }
+
+    /// Every start after the first says why it happened: the Restart command, a configuration
+    /// applied by restarting, and an exit of the process's own. The first start is no restart
+    /// (CLT-agent-reports-and-measures §15).
+    /// Verifies: CLT-agent-reports-and-measures
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_restart_names_its_cause() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let live = dir.path().join("program");
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::write(&live, "#!/bin/sh\nexec sleep 300\n").expect("a program");
+            std::fs::set_permissions(&live, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        }
+        let (event_tx, mut events) = mpsc::channel(64);
+        let (commands, command_rx) = mpsc::channel(4);
+        let runner = package_runner(live, Duration::ZERO, event_tx, command_rx);
+        let (shutdown_tx, shutdown) = crate::shutdown::shutdown_channel();
+        let run = tokio::spawn(runner.run(shutdown));
+
+        // Until the next pid, the restart causes seen on the way.
+        async fn next_pid(
+            events: &mut mpsc::Receiver<(usize, ProcessEvent)>,
+        ) -> (u32, Vec<RestartCause>) {
+            let mut causes = Vec::new();
+            loop {
+                let (_, event) = tokio::time::timeout(Duration::from_secs(30), events.recv())
+                    .await
+                    .expect("an event in time")
+                    .expect("an event");
+                match event {
+                    ProcessEvent::Measured(Measure::Restarted(cause)) => causes.push(cause),
+                    ProcessEvent::Pid(Some(pid)) => return (pid, causes),
+                    _ => {}
+                }
+            }
+        }
+
+        let (_, first) = next_pid(&mut events).await;
+        assert!(first.is_empty(), "the first start is no restart: {first:?}");
+        commands
+            .send(ProcessCommand::Restart)
+            .await
+            .expect("the runner listens");
+        let (_, commanded) = next_pid(&mut events).await;
+        assert_eq!(commanded, vec![RestartCause::Command]);
+        commands
+            .send(ProcessCommand::ApplyConfig {
+                config: opamp::proto::AgentRemoteConfig {
+                    config_hash: vec![1],
+                    ..Default::default()
+                },
+                span: tracing::Span::none(),
+            })
+            .await
+            .expect("the runner listens");
+        let (pid, applied) = next_pid(&mut events).await;
+        assert_eq!(applied, vec![RestartCause::Apply]);
+        // SAFETY: a plain kill(2) of the child this Runner started.
+        assert_eq!(unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) }, 0);
+        let (_, exited) = next_pid(&mut events).await;
+        assert_eq!(exited, vec![RestartCause::Exit]);
+
+        shutdown_tx.send(true).expect("request the shutdown");
+        tokio::time::timeout(Duration::from_secs(10), run)
+            .await
+            .expect("the Runner ends on the shutdown")
+            .expect("cleanly");
+    }
+
+    /// An apply is timed from its hand-over to the Runner to the answer the Runner reports for the
+    /// same hash, and the measure follows the answer (CLT-agent-reports-and-measures §15).
+    /// Verifies: CLT-agent-reports-and-measures
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_apply_is_timed_from_its_hand_over() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let live = dir.path().join("program");
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::write(&live, "#!/bin/sh\nexec sleep 300\n").expect("a program");
+            std::fs::set_permissions(&live, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        }
+        let (event_tx, mut events) = mpsc::channel(64);
+        let (commands, command_rx) = mpsc::channel(4);
+        let runner = package_runner(live, Duration::ZERO, event_tx, command_rx);
+        let (shutdown_tx, shutdown) = crate::shutdown::shutdown_channel();
+        let run = tokio::spawn(runner.run(shutdown));
+        commands
+            .send(ProcessCommand::ApplyConfig {
+                config: opamp::proto::AgentRemoteConfig {
+                    config_hash: vec![9],
+                    ..Default::default()
+                },
+                span: tracing::Span::none(),
+            })
+            .await
+            .expect("the runner listens");
+        let mut answered = false;
+        let measure = loop {
+            let (_, event) = tokio::time::timeout(Duration::from_secs(30), events.recv())
+                .await
+                .expect("an event in time")
+                .expect("an event");
+            match event {
+                ProcessEvent::ConfigApplied { hash, result } => {
+                    assert_eq!(hash, vec![9]);
+                    assert!(result.is_ok(), "{result:?}");
+                    answered = true;
+                }
+                ProcessEvent::Measured(measure @ Measure::Applied { .. }) => break measure,
+                _ => {}
+            }
+        };
+        assert!(answered, "the answer goes first");
+        assert!(
+            matches!(
+                measure,
+                Measure::Applied {
+                    kind: ApplyKind::Config,
+                    ok: true,
+                    ..
+                }
+            ),
+            "{measure:?}"
+        );
+        shutdown_tx.send(true).expect("request the shutdown");
+        tokio::time::timeout(Duration::from_secs(10), run)
+            .await
+            .expect("the Runner ends on the shutdown")
+            .expect("cleanly");
+    }
+
     /// A Runner that installs packages over `live` and runs what is there.
     #[cfg(unix)]
     fn package_runner(
@@ -2660,6 +2987,7 @@ mod tests {
                     own_process_group: false,
                 })
             }),
+            measures: Measures::default(),
         }
     }
 
@@ -2768,6 +3096,7 @@ mod tests {
             events: EventSender::new(0, event_tx),
             commands: command_rx,
             build: Box::new(|| None),
+            measures: Measures::default(),
         };
         let (shutdown_tx, mut shutdown) = crate::shutdown::shutdown_channel();
         let mut child = Some(ManagedChild::Remote(child));
@@ -2842,6 +3171,7 @@ mod tests {
                     own_process_group: false,
                 })
             }),
+            measures: Measures::default(),
         };
         (runner, events, commands)
     }

@@ -204,6 +204,9 @@ pub async fn run_from<S: Session, X: StopSignal>(
             Err(Connect::InvalidEndpoint(e)) => return Err(e),
         }
 
+        // No connection stands until the next one is open, whether this one was lost, was
+        // throttled, or never opened.
+        session.disconnected();
         let delay = next_delay(&mut backoff, lost, retry_after);
         if lost {
             // The delay drawn is logged, so that a fleet's spread can be read back.
@@ -851,6 +854,100 @@ mod tests {
             back >= Duration::from_millis(drawn),
             "back after {back:?}, before the {drawn} ms drawn"
         );
+    }
+
+    /// A session that records what the driver tells it, and stops the run once it is told the
+    /// connection ended.
+    struct Told {
+        heard: std::sync::Arc<std::sync::Mutex<Vec<&'static str>>>,
+        stop: tokio::sync::watch::Sender<bool>,
+    }
+
+    impl Session for Told {
+        fn connected(&mut self) -> Vec<AgentToServer> {
+            vec![AgentToServer::default()]
+        }
+        fn routine(&mut self) -> Vec<AgentToServer> {
+            Vec::new()
+        }
+        fn owed(&mut self) -> Vec<AgentToServer> {
+            Vec::new()
+        }
+        fn on_reply(&mut self, _: &ServerToAgent) -> Option<Duration> {
+            self.heard.lock().expect("heard").push("reply");
+            None
+        }
+        async fn after_reply<K: ReportSink>(&mut self, _: &mut K) -> AfterReply {
+            AfterReply::Continue
+        }
+        async fn changed(&mut self) {
+            std::future::pending().await
+        }
+        fn exchange_failed(&mut self) {}
+        fn disconnected(&mut self) {
+            self.heard.lock().expect("heard").push("disconnected");
+            let _ = self.stop.send(true);
+        }
+        async fn stop(&mut self) {}
+        fn goodbyes(&mut self) -> Vec<AgentToServer> {
+            Vec::new()
+        }
+    }
+
+    struct Watched(tokio::sync::watch::Receiver<bool>);
+
+    impl StopSignal for Watched {
+        fn requested(&mut self) -> impl std::future::Future<Output = ()> + Send {
+            let mut stop = self.0.clone();
+            async move {
+                let _ = stop.wait_for(|stop| *stop).await;
+            }
+        }
+    }
+
+    /// A lost connection is told to the session before the driver waits to open the next one, so
+    /// an application that tracks whether it hears from the Server learns that it does not
+    /// (CLT-agent-reports-and-measures §15).
+    /// Verifies: CLT-agent-reports-and-measures
+    #[tokio::test]
+    async fn a_lost_connection_is_told_to_the_session() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.expect("accept");
+            let mut socket = accept_async(stream).await.expect("handshake");
+            let _ = socket.next().await;
+            let reply =
+                crate::frame::encode_within(&ServerToAgent::default(), 4096).expect("encode");
+            socket
+                .send(Message::Binary(reply.into()))
+                .await
+                .expect("reply");
+            // Gone without a close: the connection is lost.
+            drop(socket);
+        });
+        let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (stop, stopped) = tokio::sync::watch::channel(false);
+        let mut session = Told {
+            heard: heard.clone(),
+            stop,
+        };
+        let ended = tokio::time::timeout(
+            Duration::from_secs(10),
+            run(
+                &reconnecting_settings(addr),
+                &mut session,
+                &mut Watched(stopped),
+            ),
+        )
+        .await
+        .expect("the run ends once the loss is told")
+        .expect("run");
+        assert!(matches!(ended, Ended::Stopped));
+        server.await.expect("server");
+        assert_eq!(*heard.lock().expect("heard"), vec!["reply", "disconnected"]);
     }
 
     /// A session that asks to reconnect after its first reply, as one does on verified connection

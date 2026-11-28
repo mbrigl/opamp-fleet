@@ -120,6 +120,65 @@ pub enum ProcessEvent {
     /// Agent's goodbye carries no status, so the outcome is a log line — but an `Err` names what
     /// the retired kind could not undo, which the operator otherwise learns from nothing.
     Uninstalled { result: Result<(), String> },
+    /// What the adapter measured of its Managed Process, for the Client's own metrics
+    /// (CLT-agent-reports-and-measures §15). The core hands it on with the Agent's names; it changes
+    /// nothing the Agent reports.
+    Measured(Measure),
+}
+
+/// What an adapter measures of its Managed Process (CLT-agent-reports-and-measures §15). Measured
+/// where the clock is, in the adapter, and handed on as plain data, since the core reads none.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Measure {
+    /// A start after the Supervisor's first, and why.
+    Restarted(RestartCause),
+    /// An apply, from its hand-over to the Supervisor to the result the Supervisor reports.
+    Applied {
+        kind: ApplyKind,
+        ok: bool,
+        took: Duration,
+    },
+}
+
+/// What was handed to a Supervisor to apply (CLT-agent-reports-and-measures §15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApplyKind {
+    Config,
+    Package,
+}
+
+impl ApplyKind {
+    /// The value of the `apply.kind` attribute.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            ApplyKind::Config => "config",
+            ApplyKind::Package => "package",
+        }
+    }
+}
+
+/// Why a Managed Process was started again (CLT-agent-reports-and-measures §15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestartCause {
+    /// It ended on its own, or went with the second service.
+    Exit,
+    /// A configuration or a package was applied by restarting it.
+    Apply,
+    /// The Server sent the Restart command.
+    Command,
+}
+
+impl RestartCause {
+    /// The value of the `restart.cause` attribute.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            RestartCause::Exit => "exit",
+            RestartCause::Apply => "apply",
+            RestartCause::Command => "command",
+        }
+    }
 }
 
 /// The adapter's way back into the core: events tagged with the owning Agent's index on the

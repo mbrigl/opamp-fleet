@@ -92,6 +92,7 @@ impl Session for Upstream<'_> {
     }
 
     fn on_reply(&mut self, reply: &ServerToAgent) -> Option<Duration> {
+        crate::telemetry::connection_up(true);
         if self.enrolling()
             && reply.error_response.as_ref().is_some_and(|error| {
                 error.r#type == opamp::proto::ServerErrorResponseType::BadRequest as i32
@@ -125,12 +126,18 @@ impl Session for Upstream<'_> {
     }
 
     fn exchange_failed(&mut self) {
+        crate::telemetry::connection_up(false);
         // A refusal is judged again: a Gateway marked since, or a window opened, may take it now.
         self.enrolment_refused = false;
         self.engine.force_full_all();
     }
 
+    fn disconnected(&mut self) {
+        crate::telemetry::connection_up(false);
+    }
+
     async fn stop(&mut self) {
+        crate::telemetry::connection_up(false);
         self.engine.shutdown_processes().await;
     }
 

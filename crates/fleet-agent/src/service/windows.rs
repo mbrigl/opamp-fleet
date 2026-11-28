@@ -103,9 +103,11 @@ fn service_main(_arguments: Vec<OsString>) {
             .cloned()
             .ok_or_else(|| "the service spec was not initialised".to_string())?;
         let tokio_runtime = runtime::daemon_runtime()?;
-        tokio_runtime.block_on(runtime::on_a_worker(runtime::run_until_shutdown(
+        let ran = tokio_runtime.block_on(runtime::on_a_worker(runtime::run_until_shutdown(
             spec, shutdown,
-        )))
+        )));
+        tokio_runtime.shutdown_timeout(runtime::RUNTIME_SHUTDOWN);
+        ran
     });
     if let Err(e) = served {
         error!(error = %e, "Windows service exited with an error");

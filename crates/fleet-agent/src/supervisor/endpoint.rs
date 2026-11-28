@@ -363,6 +363,7 @@ mod tests {
                 ProcessEvent::ConfigApplied { .. } => "applied",
                 ProcessEvent::PackageApplied { .. } => "package",
                 ProcessEvent::Uninstalled { .. } => "uninstalled",
+                ProcessEvent::Measured(_) => "measured",
             });
         }
         assert_eq!(

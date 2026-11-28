@@ -273,12 +273,19 @@ pub(crate) enum Stream {
 }
 
 impl Stream {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Stream::Stdout => "stdout",
             Stream::Stderr => "stderr",
         }
     }
+}
+
+/// Logs one line a Managed Process wrote, under its Supervisor's name and escaped, so a program
+/// cannot pass a line of its own off as one of the Client's (CLT-agent-reports-and-measures §16).
+/// The same for a program the second service relayed and one the Client started itself.
+pub(crate) fn log_line(supervisor: &str, stream: Stream, line: &str) {
+    info!(supervisor = %supervisor, stream = %stream.name(), line = ?line, "output");
 }
 
 /// The build both ends must share (CLT-accounts-service-runs-under §20).
@@ -1360,21 +1367,41 @@ fn send_signal(pid: u32, signal: i32, group: bool) -> io::Result<()> {
 
 /// Relays a program's output, line by line, until the pipe closes or the connection is gone.
 async fn relay(id: u64, stream: Stream, pipe: impl AsyncRead + Unpin, replies: Replies) {
-    let mut reader = tokio::io::BufReader::new(pipe);
-    let mut line = Vec::new();
-    loop {
-        line.clear();
-        match read_line_bounded(&mut reader, &mut line, MAX_LINE).await {
-            Ok(0) | Err(_) => break,
-            Ok(_) => {}
-        }
-        if line.last() == Some(&b'\n') {
-            line.pop();
-        }
-        let line = String::from_utf8_lossy(&line).into_owned();
+    let mut lines = Lines::new(pipe);
+    while let Some(line) = lines.next().await {
         if !replies.output(Reply::Output { id, stream, line }).await {
             break;
         }
+    }
+}
+
+/// A program's output stream as lines: each without its line end, at most [`MAX_LINE`] bytes, a
+/// longer one in pieces, read as UTF-8 with what is not replaced. The one reader of a program's
+/// output, whether the second service relays it or the Client logs it.
+pub(crate) struct Lines<R> {
+    reader: tokio::io::BufReader<R>,
+    line: Vec<u8>,
+}
+
+impl<R: AsyncRead + Unpin> Lines<R> {
+    pub(crate) fn new(pipe: R) -> Self {
+        Lines {
+            reader: tokio::io::BufReader::new(pipe),
+            line: Vec::new(),
+        }
+    }
+
+    /// The next line, or `None` once the pipe is closed or cannot be read.
+    pub(crate) async fn next(&mut self) -> Option<String> {
+        self.line.clear();
+        match read_line_bounded(&mut self.reader, &mut self.line, MAX_LINE).await {
+            Ok(0) | Err(_) => return None,
+            Ok(_) => {}
+        }
+        if self.line.last() == Some(&b'\n') {
+            self.line.pop();
+        }
+        Some(String::from_utf8_lossy(&self.line).into_owned())
     }
 }
 
@@ -2085,9 +2112,7 @@ impl Connection {
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .push(stream, &line),
-                    Some((supervisor, None)) => {
-                        info!(supervisor = %supervisor, stream = %stream.name(), line = ?line, "output");
-                    }
+                    Some((supervisor, None)) => log_line(&supervisor, stream, &line),
                     // A process the program left behind, still writing after the program's end.
                     None => {
                         info!(program = id, stream = %stream.name(), line = ?line, "output after the program ended");

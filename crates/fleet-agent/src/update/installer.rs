@@ -102,6 +102,26 @@ pub struct UpdateOutcome {
     pub package_hash_hex: String,
     /// `None` is `Installed`; `Some(reason)` is `InstallFailed`.
     pub error: Option<String>,
+    /// Whether the failure was a rollback: the new version took over and did not stay up. Read by
+    /// the process that reports the outcome, which counts it (CLT-agent-reports-and-measures §15);
+    /// an outcome an older version wrote has none, and counts as a failure.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rolled_back: bool,
+}
+
+impl UpdateOutcome {
+    /// How the update ended, as the process that reports it counts it. A commit is counted by the
+    /// version that committed itself, so an `Installed` outcome counts nothing here.
+    #[must_use]
+    pub fn failure(&self) -> Option<crate::telemetry::UpdateResult> {
+        self.error.as_ref().map(|_| {
+            if self.rolled_back {
+                crate::telemetry::UpdateResult::RolledBack
+            } else {
+                crate::telemetry::UpdateResult::Failed
+            }
+        })
+    }
 }
 
 /// The span in which the process that came up after the restart finishes what a previous process
@@ -470,7 +490,7 @@ fn on_start_as(state_dir: &Path, exe: &Path, running_version: &str) -> Result<St
         crate::telemetry::failed(&span, &reason);
         drop(span);
         return Ok(Startup::Outcome(
-            finish(state_dir, &marker, Some(reason)).into(),
+            finish(state_dir, &marker, Some(reason), false).into(),
         ));
     }
 
@@ -494,7 +514,7 @@ fn on_start_as(state_dir: &Path, exe: &Path, running_version: &str) -> Result<St
         let (layout, _) = Layout::enclosing(exe).expect("checked above");
         layout.set_current(&marker.previous_dir)?;
         crate::telemetry::failed(&span, &reason);
-        finish(state_dir, &marker, Some(reason));
+        finish(state_dir, &marker, Some(reason), true);
         return Ok(Startup::RolledBack(marker.into()));
     }
 
@@ -539,19 +559,26 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) {
     );
     let _committing = span.enter();
     crate::telemetry::succeeded(&span);
-    finish(state_dir, marker, None);
+    finish(state_dir, marker, None, false);
+    crate::telemetry::count_self_update(crate::telemetry::UpdateResult::Committed);
     info!(version = %marker.version, "the new Client version committed itself");
 }
 
 /// Ends the update the marker describes: the marker goes, and the outcome the Server is owed —
 /// failed when `error` says why — is recorded and handed back. Handed back rather than read back
 /// from disk, because recording it can fail, and the outcome is still this run's to report.
-fn finish(state_dir: &Path, marker: &UpdateMarker, error: Option<String>) -> UpdateOutcome {
+fn finish(
+    state_dir: &Path,
+    marker: &UpdateMarker,
+    error: Option<String>,
+    rolled_back: bool,
+) -> UpdateOutcome {
     let _ = std::fs::remove_file(marker_path(state_dir));
     let outcome = UpdateOutcome {
         version: marker.version.clone(),
         package_hash_hex: marker.package_hash_hex.clone(),
         error,
+        rolled_back,
     };
     store_outcome(state_dir, &outcome);
     outcome
@@ -609,7 +636,7 @@ mod tests {
                 & 0o7777
         };
         assert_eq!(mode(&marker_path(dir.path())), 0o600);
-        finish(dir.path(), &written, None);
+        finish(dir.path(), &written, None, false);
         assert_eq!(mode(&dir.path().join(OUTCOME_FILE)), 0o600);
     }
 
