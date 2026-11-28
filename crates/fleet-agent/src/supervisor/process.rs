@@ -2018,8 +2018,8 @@ enum Reloaded {
 }
 
 /// The number of the signal a manifest names, where the platform has signals, and `None` where it
-/// has none: the Runner then applies by restart, so one manifest serves every platform
-/// (CLT-wrappers-act-through-the-core §7).
+/// has none: a reload that cannot be delivered falls back to a restart
+/// (CLT-wrappers-act-through-the-core §7), so one manifest serves every platform.
 #[cfg(unix)]
 pub(crate) fn signal_number(signal: super::port::Signal) -> Option<i32> {
     match signal {

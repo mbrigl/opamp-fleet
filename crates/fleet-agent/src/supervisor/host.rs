@@ -700,21 +700,6 @@ mod tests {
     /// A host that does nothing and answers every call.
     struct Idle;
 
-    /// A manifest hands its program the Endpoint token unless it declares a program that never
-    /// connects to its Endpoint; then the Runner is handed an empty token, which it does not set.
-    /// Verifies: CLT-modes-and-gateway
-    #[test]
-    fn a_manifest_that_declares_no_connection_hands_no_token() {
-        let token = zeroize::Zeroizing::new("the token".to_string());
-        let connects = port::Manifest::of("kind", "command");
-        assert_eq!(handed_token(&connects, &token).as_str(), "the token");
-        let silent = port::Manifest {
-            endpoint_token: false,
-            ..connects
-        };
-        assert!(handed_token(&silent, &token).is_empty());
-    }
-
     impl Host for Idle {
         fn start(&self, _spec: Spec) -> Call<'_, ()> {
             Box::pin(async { Ok(()) })
@@ -731,6 +716,21 @@ mod tests {
         fn uninstall(&self) -> Call<'_, ()> {
             Box::pin(async { Ok(()) })
         }
+    }
+
+    /// A manifest hands its program the Endpoint token unless it declares a program that never
+    /// connects to its Endpoint; then the Runner is handed an empty token, which it does not set.
+    /// Verifies: CLT-modes-and-gateway
+    #[test]
+    fn a_manifest_that_declares_no_connection_hands_no_token() {
+        let token = zeroize::Zeroizing::new("the token".to_string());
+        let connects = port::Manifest::of("kind", "command");
+        assert_eq!(handed_token(&connects, &token).as_str(), "the token");
+        let silent = port::Manifest {
+            endpoint_token: false,
+            ..connects
+        };
+        assert!(handed_token(&silent, &token).is_empty());
     }
 
     impl Settles for Idle {}

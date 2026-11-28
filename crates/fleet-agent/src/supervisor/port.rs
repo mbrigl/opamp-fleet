@@ -22,6 +22,14 @@ use std::time::Duration;
 /// reports agrees with the Package `opamp-fleetctl package fetch` names.
 pub use fleet_core::version::written_as_semver;
 
+/// A link a delivered tree keeps, for [`KindDefaults::tree_links`], made through the port so a
+/// Plugin names neither the type's crate nor a re-export of it. A `const fn`, so a kind builds its
+/// list in a `const` block.
+#[must_use]
+pub const fn kept_link(path: &'static str, target: &'static str) -> fleet_util::tree::KeptLink {
+    fleet_util::tree::KeptLink { path, target }
+}
+
 /// A future a [`Host`] function or an [`Instance`] handler returns.
 pub type Call<'a, T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send + 'a>>;
 
@@ -191,8 +199,9 @@ pub struct Facts {
 }
 
 /// A signal a Plugin names by its meaning, never by its number: the number differs between
-/// platforms, and the core translates it where a platform has signals. Where it has none, the core
-/// applies by restart instead (CLT-wrappers-act-through-the-core §7).
+/// platforms, and the core translates it where a platform has signals. Where it has none, the
+/// reload cannot be delivered, and it falls back to a restart (CLT-wrappers-act-through-the-core
+/// §7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
     /// The hangup, `SIGHUP`, on which a daemon re-reads its configuration by convention.
