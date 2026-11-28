@@ -45,8 +45,8 @@ whose every value is plain data maps onto a WIT interface one to one. A port tha
 Wasmtime implements WASI 0.3.0 with Component Model async enabled by default from version 46 on.
 Wasmtime 43 to 45 implement a release candidate and cannot run components built against 0.3.0.
 
-**Take-over.** A host may already run an agent installed by its package manager, such as an
-agent with its configuration, certificates and system service. Clause 29 brings such an agent
+**Take-over.** A host may already run an agent installed by its package manager, with
+its configuration, certificates and system service. Clause 29 brings such an agent
 in by repacking. What it leaves open is the installation already on the host. Its configuration
 could be taken over into the Supervisor, and the existing service stopped, disabled or removed at
 the end. That needs access outside the Supervisor's directory and rights the sandbox of this ADR
@@ -828,7 +828,7 @@ None.
   factory avoided. Timing between handler calls is the core's to keep honest.
 - Negative / trade-offs: reading a large file through the port copies its bytes into the Plugin.
 - Negative / trade-offs: a wrapped kind that does its own I/O is rewritten against the port. The
-  others change their wiring only. Every feature branch must follow this ADR before it lands.
+  others change their wiring only. Every wrapped kind's branch must follow this ADR before it lands.
 - Negative / trade-offs: each Supervisor's directory holds two more directories, `data` and
   `state` ([CLT-accounts-service-runs-under §24](CLT-accounts-service-runs-under.md)), and the
   module roles a fourth, `Plugin` ([DEV-ports-and-adapters](DEV-ports-and-adapters.md)).
