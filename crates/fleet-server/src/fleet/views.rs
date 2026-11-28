@@ -1284,7 +1284,7 @@ mod tests {
         let mut typed_os = record_with(0);
         typed_os.description = described(
             &[
-                ("service.name", "telegraf"),
+                ("service.name", "metrics-agent"),
                 ("service.version", "0.9.0"),
                 ("host.arch", "aarch64"),
             ],
@@ -1344,7 +1344,7 @@ mod tests {
         swapped.host = Some("h1".to_string());
         swapped.description = Some(AgentDescription {
             identifying_attributes: pairs(&[("service.instance.name", "edge-2")]),
-            non_identifying_attributes: pairs(&[("service.name", "telegraf")]),
+            non_identifying_attributes: pairs(&[("service.name", "metrics-agent")]),
         });
         let (first, second) = (InstanceUid([0xe1; 16]), InstanceUid([0xe2; 16]));
         for (uid, record) in [(first, placed), (second, swapped)] {
