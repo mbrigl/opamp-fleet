@@ -131,6 +131,10 @@ pub enum Value {
     Template(String),
     /// A file, which the core expands to its absolute path when it starts the program.
     Rooted(RootPath),
+    /// The account a program runs under, or its primary group, behind a fixed text in one
+    /// argument: the core writes the name in when it starts the program, and the Plugin never
+    /// learns it (CLT-plugins-act-through-the-core §2).
+    Identity { prefix: String, of: Identity },
     /// A file behind a fixed text in one argument, as `-D DataDir=` and the path an agent's own
     /// syntax joins to it: the core expands the file as for [`Value::Rooted`] and writes the text
     /// in front of it.
@@ -172,6 +176,20 @@ pub enum EntryKind {
     Other,
 }
 
+/// Which name a [`Value::Identity`] stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Identity {
+    /// The account the Supervisor's programs run under.
+    Account,
+    /// That account's primary group; the account's name where the platform has no group.
+    Group,
+}
+
+/// The bound of a run that names none, and the most a run may name, in milliseconds
+/// (CLT-plugins-act-through-the-core §4).
+pub const RUN_BOUND_DEFAULT_MS: u64 = 5_000;
+pub const RUN_BOUND_CAP_MS: u64 = 120_000;
+
 /// A program a Plugin runs once from its [`Root::Program`] root, under the same account and
 /// through the same path as the Managed Process (CLT-wrappers-act-through-the-core §4).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -182,6 +200,10 @@ pub struct Run {
     pub env: Vec<(String, Value)>,
     /// `None` runs it in the directory the Managed Process starts in.
     pub working_dir: Option<RootPath>,
+    /// How long it may run, in milliseconds, before the core stops it and the call fails: capped
+    /// at [`RUN_BOUND_CAP_MS`], and [`RUN_BOUND_DEFAULT_MS`] where it names none
+    /// (CLT-plugins-act-through-the-core §4).
+    pub bound_ms: Option<u64>,
 }
 
 /// How a program run once ended.
@@ -293,8 +315,12 @@ pub struct Health {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
     /// The Supervisor starts, on the configuration entries already written: the instance starts
-    /// its Managed Process, where it has something to run on.
-    Start { entries: Vec<Entry> },
+    /// its Managed Process, where it has something to run on. It carries the time now, in whole
+    /// seconds since the Unix epoch (CLT-plugins-act-through-the-core §1).
+    Start {
+        entries: Vec<Entry>,
+        now_unix_secs: u64,
+    },
     /// A remote configuration was received and its entries written: apply it.
     ApplyConfig { hash: Vec<u8>, entries: Vec<Entry> },
     /// A verified package waits to be installed.
@@ -304,8 +330,8 @@ pub enum Input {
     /// The Supervisor is retired for good, and its Managed Process has stopped: undo within the
     /// roots what installing did, and answer (§9).
     Uninstall,
-    /// The timer the instance set under `id` fired.
-    Timer { id: u64 },
+    /// The timer the instance set under `id` fired, at the time it carries.
+    Timer { id: u64, now_unix_secs: u64 },
 }
 
 /// The host functions an instance acts through (CLT-wrappers-act-through-the-core §4). Each
@@ -363,6 +389,12 @@ pub trait Host: Send + Sync {
     /// Cancels the timer `id`: it never arrives, even where it fired already.
     fn cancel_timer(&self, _id: u64) -> Call<'_, ()> {
         refused("cancel_timer")
+    }
+    /// Replaces the process specification the core spawns the Managed Process on, without
+    /// starting or stopping it: every later spawn uses it. `None` holds every spawn until a
+    /// specification is given again (CLT-plugins-act-through-the-core §4).
+    fn set_spec(&self, _spec: Option<Spec>) -> Call<'_, ()> {
+        refused("set_spec")
     }
     /// The host facts.
     fn facts(&self) -> Call<'_, Facts> {
@@ -445,7 +477,7 @@ pub trait Instance: Send {
     /// kind needs that only states how its program runs (CLT-wrappers-act-through-the-core §5).
     fn handle<'a>(&'a mut self, input: Input, host: &'a dyn Host) -> Call<'a, ()> {
         let spec = match &input {
-            Input::Start { entries } | Input::ApplyConfig { entries, .. } => self.spec(entries),
+            Input::Start { entries, .. } | Input::ApplyConfig { entries, .. } => self.spec(entries),
             _ => None,
         };
         Box::pin(default_handling(input, spec, host))

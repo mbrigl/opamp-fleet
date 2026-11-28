@@ -168,6 +168,7 @@ mod tests {
         for input in [
             Input::Start {
                 entries: Vec::new(),
+                now_unix_secs: 0,
             },
             Input::ApplyConfig {
                 hash: vec![1],

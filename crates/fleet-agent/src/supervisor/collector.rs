@@ -220,6 +220,7 @@ mod tests {
                 .handle(
                     Input::Start {
                         entries: entries.clone(),
+                        now_unix_secs: 0,
                     },
                     &host,
                 )

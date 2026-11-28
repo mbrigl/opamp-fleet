@@ -100,6 +100,12 @@ impl Roots {
             Value::Text(text) => Ok(text.clone()),
             Value::Template(text) => Ok(self.expand(text)),
             Value::Rooted(file) => Ok(self.path(file)?.to_string_lossy().into_owned()),
+            // Written in where a program starts, which knows the account
+            // (CLT-plugins-act-through-the-core §2); a probe names none.
+            Value::Identity { .. } => Err(Failure::new(
+                FailureKind::Refused,
+                "an account or its group is written in only where a program starts",
+            )),
             Value::Prefixed { prefix, file } => {
                 Ok(format!("{prefix}{}", self.path(file)?.to_string_lossy()))
             }

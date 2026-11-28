@@ -18,8 +18,8 @@ use tracing::{debug, warn};
 
 use crate::shutdown::Shutdown;
 use crate::supervisor::port::{
-    self, Call, Entry, EntryKind, Facts, Failure, Health, Host, Input, Instance, Probe, Ran, Root,
-    RootPath, Run, Spec, Value,
+    self, Call, Entry, EntryKind, Facts, Failure, Health, Host, Identity, Input, Instance, Probe,
+    Ran, Root, RootPath, Run, Spec, Value,
 };
 use crate::supervisor::ports::{EventSender, ProcessCommand, ProcessEvent, SupervisorContext};
 use crate::supervisor::process::{
@@ -123,7 +123,7 @@ pub fn start(
         packages: Mutex::new(HashMap::new()),
         spawner: spawner.clone(),
         timers: Arc::clone(&timers),
-        account: tokio::sync::OnceCell::new(),
+        names: tokio::sync::OnceCell::new(),
     });
     let (commands, command_rx) = mpsc::channel(16);
     let (to_instance, inputs) = mpsc::channel(16);
@@ -178,13 +178,98 @@ fn probe_parts(roots: &Roots, probe: &Probe) -> Result<ProbeParts, Failure> {
     Ok((args, env, working_dir))
 }
 
+/// The bound of a program a Plugin runs: the one it names, capped, or the default
+/// (CLT-plugins-act-through-the-core §4).
+fn run_bound(named_ms: Option<u64>) -> Duration {
+    Duration::from_millis(
+        named_ms
+            .unwrap_or(port::RUN_BOUND_DEFAULT_MS)
+            .min(port::RUN_BOUND_CAP_MS),
+    )
+}
+
+/// The bound of a query the core runs itself, as the account query.
+const PROBE_BOUND: Duration = Duration::from_secs(5);
+
+/// Whether `value` is one the core writes the account or its group into.
+fn is_identity(value: &Value) -> bool {
+    matches!(value, Value::Identity { .. })
+}
+
+/// Whether `spec` names the account or its group anywhere.
+fn names_an_identity(spec: &Spec) -> bool {
+    spec.args
+        .iter()
+        .chain(spec.env.iter().map(|(_, value)| value))
+        .any(is_identity)
+}
+
+/// The time now, in whole seconds since the Unix epoch, as the start and a timer carry it
+/// (CLT-plugins-act-through-the-core §1). A clock before the epoch reads as the epoch.
+fn now_unix_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_secs())
+        .unwrap_or_default()
+}
+
+/// The account the Supervisor's programs run under and its primary group, as the core writes
+/// them into a value (CLT-plugins-act-through-the-core §2). `None` where a program is started
+/// that knows no account, as a probe.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Names {
+    account: Option<String>,
+    group: Option<String>,
+}
+
+impl Names {
+    /// The name `of` stands for: the group, or the account's name where the platform has none.
+    fn of(&self, of: Identity) -> Option<&str> {
+        match of {
+            Identity::Account => self.account.as_deref(),
+            Identity::Group => self.group.as_deref().or(self.account.as_deref()),
+        }
+    }
+}
+
+fn value(roots: &Roots, names: Option<&Names>, value: &Value) -> Result<String, Failure> {
+    match value {
+        Value::Identity { prefix, of } => names
+            .and_then(|names| names.of(*of))
+            .map(|name| format!("{prefix}{name}"))
+            .ok_or_else(|| {
+                Failure::new(
+                    port::FailureKind::Refused,
+                    "the account a program runs under is not known here",
+                )
+            }),
+        other => roots.value(other),
+    }
+}
+
 fn values(roots: &Roots, values: &[Value]) -> Result<Vec<String>, Failure> {
-    values.iter().map(|v| roots.value(v)).collect()
+    values_with(roots, None, values)
+}
+
+fn values_with(
+    roots: &Roots,
+    names: Option<&Names>,
+    values: &[Value],
+) -> Result<Vec<String>, Failure> {
+    values.iter().map(|v| value(roots, names, v)).collect()
 }
 
 fn environment(roots: &Roots, env: &[(String, Value)]) -> Result<Vec<(String, String)>, Failure> {
+    environment_with(roots, None, env)
+}
+
+fn environment_with(
+    roots: &Roots,
+    names: Option<&Names>,
+    env: &[(String, Value)],
+) -> Result<Vec<(String, String)>, Failure> {
     env.iter()
-        .map(|(k, v)| Ok((k.clone(), roots.value(v)?)))
+        .map(|(k, v)| Ok((k.clone(), value(roots, names, v)?)))
         .collect()
 }
 
@@ -251,14 +336,38 @@ struct CoreHost {
     /// (CLT-accounts-service-runs-under §18).
     spawner: Spawner,
     timers: Arc<Timers>,
-    /// The account the Supervisor's programs run under, asked once.
-    account: tokio::sync::OnceCell<Option<String>>,
+    /// The account the Supervisor's programs run under and its primary group, asked once
+    /// they are answered.
+    names: tokio::sync::OnceCell<Names>,
 }
 
 impl CoreHost {
-    fn resolve(&self, spec: &Spec) -> Result<ProcessSpec, Failure> {
-        let args = values(&self.roots, &spec.args)?;
-        let env = environment(&self.roots, &spec.env)?;
+    /// The account and its group, asked once they are answered: a first ask the second service
+    /// could not answer yet is asked again at the next call.
+    async fn names(&self) -> Names {
+        if let Some(names) = self.names.get() {
+            return names.clone();
+        }
+        let names = self.ask_names().await;
+        if names.account.is_some() {
+            let _ = self.names.set(names.clone());
+        }
+        names
+    }
+
+    /// `spec` resolved, with the account and its group written in where it names them.
+    async fn resolve_named(&self, spec: &Spec) -> Result<ProcessSpec, Failure> {
+        let names = if names_an_identity(spec) {
+            Some(self.names().await)
+        } else {
+            None
+        };
+        self.resolve(spec, names.as_ref())
+    }
+
+    fn resolve(&self, spec: &Spec, names: Option<&Names>) -> Result<ProcessSpec, Failure> {
+        let args = values_with(&self.roots, names, &spec.args)?;
+        let env = environment_with(&self.roots, names, &spec.env)?;
         let working_dir = spec
             .working_dir
             .as_ref()
@@ -301,9 +410,9 @@ impl CoreHost {
             .map_err(|_| Failure::from("the file operation was cut short"))?
     }
 
-    /// Runs `launch` once through the spawner and answers how it ended.
-    async fn run_once(&self, launch: Launch, what: &str) -> Result<Ran, Failure> {
-        match self.spawner.output(&self.name, &launch).await {
+    /// Runs `launch` once through the spawner, within `bound`, and answers how it ended.
+    async fn run_once(&self, launch: Launch, what: &str, bound: Duration) -> Result<Ran, Failure> {
+        match self.spawner.output_within(&self.name, &launch, bound).await {
             Some(Ok(output)) => Ok(Ran {
                 status: output.status.code(),
                 stdout: output.stdout,
@@ -314,15 +423,32 @@ impl CoreHost {
         }
     }
 
-    /// The account a program of this Supervisor runs under, as that program itself states it.
-    async fn ask_account(&self) -> Option<String> {
+    /// The account a program of this Supervisor runs under and its primary group, as that program
+    /// itself states them. Windows names no primary group a program drops to.
+    async fn ask_names(&self) -> Names {
         #[cfg(unix)]
-        let (program, args) = (PathBuf::from("/usr/bin/id"), vec!["-un".to_string()]);
+        {
+            let id = PathBuf::from("/usr/bin/id");
+            Names {
+                account: self.ask(id.clone(), vec!["-un".to_string()]).await,
+                group: self.ask(id, vec!["-gn".to_string()]).await,
+            }
+        }
         #[cfg(windows)]
-        let (program, args) = (
-            PathBuf::from(std::env::var_os("SystemRoot")?).join(r"System32\whoami.exe"),
-            Vec::new(),
-        );
+        {
+            let Some(root) = std::env::var_os("SystemRoot") else {
+                return Names::default();
+            };
+            let whoami = PathBuf::from(root).join(r"System32\whoami.exe");
+            Names {
+                account: self.ask(whoami, Vec::new()).await,
+                group: None,
+            }
+        }
+    }
+
+    /// What `program` prints on one line, run once as a program of this Supervisor runs.
+    async fn ask(&self, program: PathBuf, args: Vec<String>) -> Option<String> {
         let launch = Launch {
             program,
             args,
@@ -331,7 +457,10 @@ impl CoreHost {
             working_dir: None,
             own_process_group: false,
         };
-        let ran = self.run_once(launch, "the account query").await.ok()?;
+        let ran = self
+            .run_once(launch, "the account query", PROBE_BOUND)
+            .await
+            .ok()?;
         let name = String::from_utf8_lossy(&ran.stdout).trim().to_string();
         (ran.status == Some(0) && !name.is_empty()).then_some(name)
     }
@@ -364,7 +493,7 @@ impl CoreHost {
 impl Host for CoreHost {
     fn start(&self, spec: Spec) -> Call<'_, ()> {
         Box::pin(async move {
-            self.set(Some(self.resolve(&spec)?))?;
+            self.set(Some(self.resolve_named(&spec).await?))?;
             if self.running.load(Ordering::SeqCst) {
                 self.send(ProcessCommand::Restart).await?;
             }
@@ -376,7 +505,10 @@ impl Host for CoreHost {
     /// reason once the handler has returned ([`Settles::settle`]).
     fn apply_config(&self, hash: Vec<u8>, spec: Option<Spec>) -> Call<'_, ()> {
         Box::pin(async move {
-            let resolved = spec.as_ref().map(|spec| self.resolve(spec)).transpose()?;
+            let resolved = match spec.as_ref() {
+                Some(spec) => Some(self.resolve_named(spec).await?),
+                None => None,
+            };
             let command = Self::take(&self.configs, &hash, "configuration")?;
             self.set(resolved)?;
             self.send(command).await
@@ -434,8 +566,18 @@ impl Host for CoreHost {
                 root: Root::Program,
                 path: run.program.clone(),
             })?;
-            let args = values(&self.roots, &run.args)?;
-            let env = environment(&self.roots, &run.env)?;
+            let names = if run
+                .args
+                .iter()
+                .chain(run.env.iter().map(|(_, v)| v))
+                .any(is_identity)
+            {
+                Some(self.names().await)
+            } else {
+                None
+            };
+            let args = values_with(&self.roots, names.as_ref(), &run.args)?;
+            let env = environment_with(&self.roots, names.as_ref(), &run.env)?;
             let working_dir = match &run.working_dir {
                 Some(dir) => self.roots.path(dir)?,
                 None => self.roots.program.clone(),
@@ -448,8 +590,25 @@ impl Host for CoreHost {
                 working_dir: Some(working_dir),
                 own_process_group: false,
             };
-            self.run_once(launch, &format!("program:{}", run.program))
-                .await
+            self.run_once(
+                launch,
+                &format!("program:{}", run.program),
+                run_bound(run.bound_ms),
+            )
+            .await
+        })
+    }
+
+    /// The specification every later spawn uses, a watchdog respawn and the start after an
+    /// install among them, without starting or stopping anything (CLT-plugins-act-through-the-core
+    /// §4).
+    fn set_spec(&self, spec: Option<Spec>) -> Call<'_, ()> {
+        Box::pin(async move {
+            let resolved = match spec.as_ref() {
+                Some(spec) => Some(self.resolve_named(spec).await?),
+                None => None,
+            };
+            self.set(resolved)
         })
     }
 
@@ -469,11 +628,7 @@ impl Host for CoreHost {
                 .await
                 .ok()
                 .flatten();
-            let account = self
-                .account
-                .get_or_init(|| self.ask_account())
-                .await
-                .clone();
+            let account = self.names().await.account;
             Ok(Facts { host_name, account })
         })
     }
@@ -649,6 +804,7 @@ async fn drive<H: Settles + 'static>(
     } = fed;
     let first = Input::Start {
         entries: entries_of(config).await,
+        now_unix_secs: now_unix_secs(),
     };
     let outcome = tokio::select! {
         outcome = instance.handle(first, &*host) => outcome,
@@ -668,7 +824,10 @@ async fn drive<H: Settles + 'static>(
                 if !timers.take(timer) {
                     continue;
                 }
-                Input::Timer { id: timer.0 }
+                Input::Timer {
+                    id: timer.0,
+                    now_unix_secs: now_unix_secs(),
+                }
             }
             () = shutdown.requested() => return,
         };
@@ -939,7 +1098,7 @@ mod tests {
             packages: Mutex::new(HashMap::new()),
             spawner,
             timers,
-            account: tokio::sync::OnceCell::new(),
+            names: tokio::sync::OnceCell::new(),
         };
         (host, commands, reported)
     }
@@ -1120,7 +1279,7 @@ mod tests {
         let (mut host, _commands, _reported) = wired(roots, Spawner::Local);
         host.own_process_group = true;
         host.ensure_dirs.clone_from(&dirs);
-        let spec = host.resolve(&Spec::default()).expect("resolved");
+        let spec = host.resolve(&Spec::default(), None).expect("resolved");
         assert!(spec.own_process_group);
         assert_eq!(spec.ensure_dirs, dirs);
     }
@@ -1352,7 +1511,7 @@ mod tests {
                         tokio::time::sleep(Duration::from_millis(50)).await;
                         host.cancel_timer(3).await?;
                     }
-                    Input::Timer { id } => self.0.lock().expect("log").push(id),
+                    Input::Timer { id, .. } => self.0.lock().expect("log").push(id),
                     _ => {}
                 }
                 Ok(())
@@ -1385,5 +1544,193 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(*log.lock().expect("log"), vec![1]);
         driven.abort();
+    }
+
+    /// An instance that records the time each start and timer carries, and sets one timer at its
+    /// start.
+    struct Clocked(Arc<Mutex<Vec<(&'static str, u64)>>>);
+
+    impl Instance for Clocked {
+        fn process(&self) -> Process {
+            Process::default()
+        }
+        fn spec(&self, _entries: &[Entry]) -> Option<Spec> {
+            None
+        }
+        fn handle<'a>(&'a mut self, input: Input, host: &'a dyn Host) -> Call<'a, ()> {
+            Box::pin(async move {
+                match input {
+                    Input::Start { now_unix_secs, .. } => {
+                        self.0.lock().expect("log").push(("start", now_unix_secs));
+                        host.set_timer(1, 0).await?;
+                    }
+                    Input::Timer { now_unix_secs, .. } => {
+                        self.0.lock().expect("log").push(("timer", now_unix_secs));
+                    }
+                    _ => {}
+                }
+                Ok(())
+            })
+        }
+    }
+
+    /// The start and a timer carry the time now, so a Plugin weighs a date without a clock of its
+    /// own.
+    /// Verifies: CLT-plugins-act-through-the-core
+    #[tokio::test]
+    async fn a_start_and_a_timer_carry_the_time() {
+        let before = now_unix_secs();
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let (timers, fired) = Timers::new();
+        let (_stop, shutdown) = shutdown_channel();
+        let (_to_instance, inputs) = mpsc::channel(4);
+        let driven = tokio::spawn(drive(
+            Box::new(Clocked(Arc::clone(&log))),
+            Arc::new(Timed(Arc::clone(&timers))),
+            || {},
+            Fed {
+                config: PathBuf::from("no-config-here"),
+                inputs,
+                timers,
+                fired,
+            },
+            shutdown,
+        ));
+        // timed: the timer is set to 0 ms; this is the waiter's own deadline.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while log.lock().expect("log").len() < 2 {
+            assert!(std::time::Instant::now() < deadline, "the timer arrives");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let after = now_unix_secs();
+        let log = log.lock().expect("log").clone();
+        assert_eq!(
+            log.iter().map(|(what, _)| *what).collect::<Vec<_>>(),
+            ["start", "timer"]
+        );
+        assert!(
+            log.iter().all(|(_, at)| (before..=after).contains(at)),
+            "{log:?} within {before}..={after}"
+        );
+        driven.abort();
+    }
+
+    /// A value naming the account or its group is written in by the core when it starts a
+    /// program; a probe, which starts none on the account, refuses it.
+    /// Verifies: CLT-plugins-act-through-the-core
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_account_value_is_written_in_by_the_core() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let id = |flag: &str| {
+            let out = std::process::Command::new("/usr/bin/id")
+                .arg(flag)
+                .output()
+                .expect("id");
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let roots = made_roots(dir.path());
+        let identity = |prefix: &str, of| Value::Identity {
+            prefix: prefix.to_string(),
+            of,
+        };
+        let spec = Spec {
+            args: vec![
+                identity("RunAsUser=", Identity::Account),
+                identity("RunAsGroup=", Identity::Group),
+            ],
+            ..Spec::default()
+        };
+        let host = core_host(roots.clone(), Spawner::Local);
+        host.start(spec).await.expect("started");
+        let set = host.spec.lock().expect("spec").clone().expect("a spec");
+        assert_eq!(
+            set.args,
+            [
+                format!("RunAsUser={}", id("-un")),
+                format!("RunAsGroup={}", id("-gn"))
+            ]
+        );
+        let probe = Probe {
+            args: vec![identity("RunAsUser=", Identity::Account)],
+            ..Probe::default()
+        };
+        assert!(
+            probe_parts(&roots, &probe).is_err(),
+            "a probe names no account"
+        );
+        assert_eq!(
+            Names {
+                account: Some("svc".to_string()),
+                group: None,
+            }
+            .of(Identity::Group),
+            Some("svc"),
+            "without a group the account's name stands in"
+        );
+    }
+
+    /// A replaced specification is the one every later spawn uses, and the replacement starts and
+    /// stops nothing; none holds every spawn.
+    /// Verifies: CLT-plugins-act-through-the-core
+    #[tokio::test]
+    async fn a_replaced_specification_holds_every_later_spawn() {
+        let (host, mut commands, _reported) = wired(unmade(), Spawner::Local);
+        host.running.store(true, Ordering::SeqCst);
+        let spec = Spec {
+            args: vec![Value::Text("held".to_string())],
+            ..Spec::default()
+        };
+        host.set_spec(Some(spec)).await.expect("replaced");
+        let set = host.spec.lock().expect("spec").clone().expect("a spec");
+        assert_eq!(set.args, ["held"]);
+        assert!(
+            commands.try_recv().is_err(),
+            "nothing is started or stopped"
+        );
+        host.set_spec(None).await.expect("held");
+        assert!(host.spec.lock().expect("spec").is_none());
+        assert!(
+            commands.try_recv().is_err(),
+            "nothing is started or stopped"
+        );
+    }
+
+    /// A run is bounded as it names, within the core's cap, and by default where it names none; a
+    /// program that outlives its bound fails the call.
+    /// Verifies: CLT-plugins-act-through-the-core
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_run_is_bounded_as_it_names_within_the_cap() {
+        use std::os::unix::fs::PermissionsExt as _;
+        assert_eq!(
+            run_bound(None),
+            Duration::from_millis(port::RUN_BOUND_DEFAULT_MS)
+        );
+        assert_eq!(run_bound(Some(30_000)), Duration::from_secs(30));
+        assert_eq!(
+            run_bound(Some(u64::MAX)),
+            Duration::from_millis(port::RUN_BOUND_CAP_MS)
+        );
+        let dir = tempfile::tempdir().expect("tempdir");
+        let roots = made_roots(dir.path());
+        let slow = roots.program.join("slow");
+        std::fs::write(
+            &slow,
+            "#!/bin/sh
+sleep 2
+",
+        )
+        .expect("slow");
+        std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        let host = core_host(roots, Spawner::Local);
+        let cut = host
+            .run(Run {
+                program: "slow".to_string(),
+                bound_ms: Some(100),
+                ..Run::default()
+            })
+            .await;
+        assert!(cut.is_err(), "it outlived its bound: {cut:?}");
     }
 }

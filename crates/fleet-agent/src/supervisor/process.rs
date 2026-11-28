@@ -205,6 +205,18 @@ impl Spawner {
         supervisor: &str,
         launch: &Launch,
     ) -> Option<std::io::Result<std::process::Output>> {
+        self.output_within(supervisor, launch, PROBE_TIMEOUT).await
+    }
+
+    /// Runs `launch` to its end as [`Self::output`] does, within `bound` instead of
+    /// [`PROBE_TIMEOUT`]: a program a Plugin runs names its own (CLT-plugins-act-through-the-core
+    /// §4).
+    pub(crate) async fn output_within(
+        &self,
+        supervisor: &str,
+        launch: &Launch,
+        bound: Duration,
+    ) -> Option<std::io::Result<std::process::Output>> {
         // Reached first, outside the bound: a start may wait for the second service to come back,
         // and a wait for it that the bound cut short would read as a program that did not answer.
         if let Err(e) = self.reach().await {
@@ -218,7 +230,7 @@ impl Spawner {
                     Spawner::Channel(channel) => channel.output(supervisor, launch.clone()).await,
                 }
             };
-            match tokio::time::timeout(PROBE_TIMEOUT, run).await {
+            match tokio::time::timeout(bound, run).await {
                 Err(_) => return None,
                 Ok(Err(e)) if install::is_text_file_busy(&e) && attempt < install::BUSY_RETRIES => {
                     attempt += 1;
