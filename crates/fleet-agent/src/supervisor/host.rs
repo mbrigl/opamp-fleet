@@ -83,7 +83,9 @@ pub fn start(
         archive_key: ctx.archive_key,
         version_probe,
         preflight,
-        reload_signal: manifest.reload_signal,
+        reload_signal: manifest
+            .reload_signal
+            .and_then(super::process::signal_number),
         spawner: spawner.clone(),
         process_account_group: ctx.process_account_group,
         supervisor_dir: ctx.supervisor_dir,

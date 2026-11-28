@@ -184,6 +184,15 @@ pub struct Facts {
     pub account: Option<String>,
 }
 
+/// A signal a Plugin names by its meaning, never by its number: the number differs between
+/// platforms, and the core translates it where a platform has signals. Where it has none, the core
+/// applies by restart instead (CLT-wrappers-act-through-the-core §7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signal {
+    /// The hangup, `SIGHUP`, on which a daemon re-reads its configuration by convention.
+    Hangup,
+}
+
 /// What a kind states about itself, the same for every block of it
 /// (CLT-wrappers-act-through-the-core §6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,7 +204,7 @@ pub struct Manifest {
     /// What the kind knows about its agent's artifact, name and timing.
     pub defaults: KindDefaults,
     /// The signal its program re-reads its configuration on; `None` applies by restart (§7).
-    pub reload_signal: Option<i32>,
+    pub reload_signal: Option<Signal>,
     /// Whether its Managed Process leads its own process group and is stopped as a group (§32).
     pub own_process_group: bool,
     /// The directories its agent writes into, relative to the [`Root::Data`] root: the core

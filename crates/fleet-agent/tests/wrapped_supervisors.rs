@@ -10,7 +10,7 @@ mod wrapped;
 
 use fleet_agent::supervisor::port::{
     Call, Entry, Health, Host, Input, Instance, Manifest, Plugin, Probe, Process, Root, RootPath,
-    Spec, Value,
+    Signal, Spec, Value,
 };
 use fleet_agent::supervisor::ports::ProcessEvent;
 use std::sync::{Arc, Mutex};
@@ -100,7 +100,7 @@ async fn the_stub_records_each_sighup_and_survives_it() {
 /// by recording what `watch` says of its Managed Process, writing into its `state` root, and
 /// failing with what it left undone.
 struct Steady {
-    reload_signal: Option<i32>,
+    reload_signal: Option<Signal>,
     watch: Watch,
 }
 
@@ -288,7 +288,7 @@ async fn the_manifests_reload_signal_applies_a_configuration() {
     let hups = marker_dir.path().join("hups");
     let mut harness = wrapped::start(
         &Steady {
-            reload_signal: Some(libc::SIGHUP),
+            reload_signal: Some(Signal::Hangup),
             watch: Watch::default(),
         },
         "steady",

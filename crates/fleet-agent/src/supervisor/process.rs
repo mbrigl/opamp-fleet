@@ -2017,30 +2017,24 @@ enum Reloaded {
     ShuttingDown,
 }
 
-/// `SIGHUP` where the platform has signals, `None` where it has none — the reload a kind declares
-/// for an agent that re-reads its configuration on `SIGHUP` (CLT-wrappers-act-through-the-core). Off Unix the Runner then
-/// applies by restarting, so one block serves every platform.
+/// The number of the signal a manifest names, where the platform has signals, and `None` where it
+/// has none: the Runner then applies by restart, so one manifest serves every platform
+/// (CLT-wrappers-act-through-the-core §7).
 #[cfg(unix)]
-#[allow(
-    dead_code,
-    reason = "only a wrapped kind that reloads by signal calls it, and the core carries none"
-)]
-pub(crate) fn sighup() -> Option<i32> {
-    Some(libc::SIGHUP)
+pub(crate) fn signal_number(signal: super::port::Signal) -> Option<i32> {
+    match signal {
+        super::port::Signal::Hangup => Some(libc::SIGHUP),
+    }
 }
 
 #[cfg(not(unix))]
-#[allow(
-    dead_code,
-    reason = "only a wrapped kind that reloads by signal calls it, and the core carries none"
-)]
-pub(crate) fn sighup() -> Option<i32> {
+pub(crate) fn signal_number(_signal: super::port::Signal) -> Option<i32> {
     None
 }
 
-/// Delivers the reload signal (CLT-wrappers-act-through-the-core). Unix-only in substance: a kind declares one only
-/// through [`sighup`], which names none anywhere else, so the other arm exists for the compiler,
-/// not for a host.
+/// Delivers the reload signal (CLT-wrappers-act-through-the-core). Unix-only in substance: a
+/// manifest's signal reaches the Runner only through [`signal_number`], which names none anywhere
+/// else, so the other arm exists for the compiler, not for a host.
 #[cfg(unix)]
 fn send_reload_signal(pid: u32, signal: i32) -> Result<(), String> {
     // SAFETY: plain kill(2) on the child's pid; no memory is touched.
