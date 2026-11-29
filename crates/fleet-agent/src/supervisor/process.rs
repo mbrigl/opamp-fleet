@@ -4173,8 +4173,7 @@ mod tests {
     #[tokio::test]
     async fn a_managed_process_starts_with_the_soft_core_limit_the_client_found() {
         let found = crate::process_marks::found_for_tests();
-        // `ulimit -c` of a POSIX shell counts in blocks of 512 bytes.
-        let expected = format!("{}\n", found / 512);
+        let expected = crate::process_marks::ulimit_c_for_tests(found);
 
         let probed = Spawner::Local
             .output("test", &shell("ulimit -c"))

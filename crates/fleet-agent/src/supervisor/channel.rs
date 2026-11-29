@@ -3017,10 +3017,9 @@ mod tests {
             .expect("connect");
         let output = channel.output("test", sh("ulimit -c")).await.expect("ran");
         assert!(output.status.success(), "{output:?}");
-        // `ulimit -c` of a POSIX shell counts in blocks of 512 bytes.
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
-            format!("{}\n", found / 512)
+            crate::process_marks::ulimit_c_for_tests(found)
         );
     }
 

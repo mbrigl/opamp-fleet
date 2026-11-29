@@ -122,6 +122,14 @@ pub(crate) fn keep_their_core_limit(command: &mut tokio::process::Command) {
     }
 }
 
+/// What `ulimit -c` of the platform's `/bin/sh` prints for a soft core limit of `bytes`. POSIX
+/// counts it in blocks of 512 bytes, as Linux's shells do; the `/bin/sh` of macOS counts in KiB.
+#[cfg(all(test, unix))]
+pub(crate) fn ulimit_c_for_tests(bytes: libc::rlim_t) -> String {
+    let block: libc::rlim_t = if cfg!(target_os = "macos") { 1024 } else { 512 };
+    format!("{}\n", bytes / block)
+}
+
 /// Records, for the unit tests, a found soft core limit other than this process's own and other
 /// than zero, and returns it: what a program the tests start must get back. The same value for
 /// every test of the binary, since a process finds its limit once.
@@ -130,13 +138,13 @@ pub(crate) fn found_for_tests() -> libc::rlim_t {
     const MIB: libc::rlim_t = 1024 * 1024;
     let found = FOUND.get_or_init(|| {
         let own = core_limit().expect("read this test's core limit");
-        // A multiple of 512 bytes, the unit `ulimit -c` of a POSIX shell reads it in.
+        // A multiple of 1 KiB, so `ulimit -c` reads it whole in either unit a shell counts in.
         let soft = if own.rlim_cur == 3 * MIB {
             MIB
         } else {
             3 * MIB
         };
-        let soft = soft.min(own.rlim_max - own.rlim_max % 512);
+        let soft = soft.min(own.rlim_max - own.rlim_max % 1024);
         assert!(
             soft != 0 && soft != own.rlim_cur,
             "this host's core limits leave no other soft limit to restore: {} {}",
