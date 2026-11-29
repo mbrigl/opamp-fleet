@@ -35,6 +35,12 @@ carries a date once its tag exists.
 
 ### Changed
 
+- **The Linux Client and `opamp-fleetctl` are static musl binaries**
+  ([OPS-releases-static-linux-installers §1](docs/adr/OPS-releases-static-linux-installers.md)).
+  They needed glibc 2.34 or newer and did not start on RHEL 8, Debian 11, Ubuntu 20.04 or
+  SLES 15; they now run on any Linux of their architecture. The file names do not change, and a
+  host that self-updates moves to the static build like to any other version. The Server and its
+  image stay as they were.
 - **A self-update waits while a Supervisor installs**
   ([CLT-self-update-waits-for-installs](docs/adr/CLT-self-update-waits-for-installs.md)). A
   self-update verified while a Supervisor of the same Client installs a package used to restart

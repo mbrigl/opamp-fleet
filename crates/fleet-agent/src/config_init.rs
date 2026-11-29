@@ -1,7 +1,7 @@
 //! The configuration file the questionnaire writes and edits — `service install --interactive`
 //! and `service config` (CLT-installed-service-and-state).
 //!
-//! A release artifact is the bare binary (OPS-releases-image-probed-by-plane), so a fresh host has nothing to copy from, and
+//! A release artifact is the bare binary (OPS-releases-static-linux-installers), so a fresh host has nothing to copy from, and
 //! [`ClientConfig::load`](crate::config::ClientConfig::load) answers a missing file with the
 //! development defaults — a service that installs, starts, dials `127.0.0.1`, and manages nothing.
 //! This module is the way out of that state: it asks the handful of questions a fresh host cannot

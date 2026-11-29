@@ -139,7 +139,7 @@ impl AgentKind {
             },
             // This repository's own releases. The Client is an Agent like any other (CLT-self-update-signed-package), so
             // the artifact that updates it is fetched the way every other agent's is — and by
-            // OPS-releases-image-probed-by-plane it is named and packed like one too, which is what makes that possible.
+            // OPS-releases-static-linux-installers it is named and packed like one too, which is what makes that possible.
             AgentKind::Supervisor => Source {
                 service_name: "supervisor",
                 repo: "mbrigl/opamp-fleet",
@@ -825,7 +825,7 @@ const SUPERVISOR_PLATFORMS: [(&str, &str); 5] = [
 ];
 
 /// This fleet's own Client, as its release publishes it: one `.tar.gz` per platform named
-/// `supervisor_<version>_<os>_<arch>` (OPS-releases-image-probed-by-plane), holding the binary under the name it is installed
+/// `supervisor_<version>_<os>_<arch>` (OPS-releases-static-linux-installers), holding the binary under the name it is installed
 /// as. Nothing is repacked — the artifact *is* the package, which is the point of packing the
 /// release with this project's own packer.
 ///
@@ -1993,7 +1993,7 @@ mod tests {
 
     /// The release also carries the operator tool's archives, named like the Client's
     /// (OPS-operator-program-fleetctl §3); they are selected by stem, never by version and platform alone, so none
-    /// of them becomes the `supervisor` Package's entry for its platform (OPS-releases-image-probed-by-plane §5).
+    /// of them becomes the `supervisor` Package's entry for its platform (OPS-releases-static-linux-installers §5).
     // Verifies: OPS-operator-program-fleetctl
     #[test]
     fn the_supervisor_passes_over_the_operator_tools_archives() {
@@ -2008,7 +2008,7 @@ mod tests {
         assert_eq!(names, ["supervisor_1.2.3_linux_amd64.tar.gz"]);
     }
 
-    /// This project's own release is fetched like any other agent's (OPS-releases-image-probed-by-plane): the `.tar.gz` per
+    /// This project's own release is fetched like any other agent's (OPS-releases-static-linux-installers): the `.tar.gz` per
     /// platform is the package, the installers beside it are not, and the one `SHA256SUMS` the
     /// publish job writes is what every artifact is verified against.
     #[test]
