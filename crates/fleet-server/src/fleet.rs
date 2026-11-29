@@ -735,7 +735,7 @@ pub struct AppState {
     floors: Option<Arc<crate::floors::PackageFloors>>,
     /// The audit record every security decision goes to (SEC-append-only-audit-record); `None` only in tests.
     audit: Option<Arc<dyn Audit>>,
-    /// How often an admitted peer may be heard (SEC-tls13-bounded-input-chosen-planes); `None` only in tests.
+    /// How often an admitted peer may be heard (SEC-tls13-bounded-input-capped-waits); `None` only in tests.
     agent_rate: Option<Arc<crate::agent_rate::AgentRate>>,
     /// When an Agent is heard from, and how long ago that was.
     clock: Box<dyn Clock>,
@@ -1072,7 +1072,7 @@ impl AppState {
         self.audit.as_ref()
     }
 
-    /// Arms the rate limit on the Agent plane (SEC-tls13-bounded-input-chosen-planes).
+    /// Arms the rate limit on the Agent plane (SEC-tls13-bounded-input-capped-waits).
     #[must_use]
     pub fn with_agent_rate(
         mut self,

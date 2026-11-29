@@ -76,7 +76,7 @@ sysinfo = { workspace = true, features = ["network"] }
 axum.workspace = true
 # SEC-secrets-wiped-on-drop: the Client's keys, the password and bytes of a `bootstrap.p12` and the Supervisor
 # Endpoint token are held in buffers wiped on drop. No TLS or crypto backend comes with it
-# (SEC-tls13-bounded-input-chosen-planes).
+# (SEC-tls13-bounded-input-capped-waits).
 zeroize.workspace = true
 
 # CLT-plugins-act-through-the-core: the graceful SIGTERM → wait → kill stop of Managed Processes. Not compiled on Windows,

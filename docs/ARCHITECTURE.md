@@ -43,7 +43,7 @@ than anywhere else, and none beats one that has stopped being true.
   ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md)).
 - **Clients** reach the Agent plane over OpAMP — WebSocket or plain HTTP — admitted by the client
   certificate in the TLS 1.3 handshake alone
-  ([SEC-tls13-bounded-input-chosen-planes](adr/SEC-tls13-bounded-input-chosen-planes.md),
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md),
   SEC-admission-by-client-certificate). A Client in Gateway Mode carries other Clients' Agents over
   its own upstream connections and refuses what the Server revoked
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)).
@@ -321,12 +321,12 @@ nowhere and the test does not exempt it.
   material each plane serves with — the Agent plane requiring a client certificate in the
   handshake, the Operator plane asking for none and serving `[rest.tls]`'s certificate when the
   section is present
-  ([SEC-tls13-bounded-input-chosen-planes](adr/SEC-tls13-bounded-input-chosen-planes.md)) — and
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)) — and
   tells a member's certificate from a bootstrap one by its
   issuer. `tls` reads the files of both planes on every instance, whichever it opens. An instance
   binds and serves the planes it opens and no other, and `listen` serves them on one handle with
   one drain and a connection cap each
-  ([SEC-tls13-bounded-input-chosen-planes](adr/SEC-tls13-bounded-input-chosen-planes.md)). `pki` is
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)). `pki` is
   `server pki status` and the running Server's warnings before a certificate it depends on ends
   (OPS-operator-program-fleetctl).
 - **Server admission** — `agent_cases::Admission` requires the client certificate on every request
@@ -348,7 +348,7 @@ nowhere and the test does not exempt it.
   marked Gateway, and the Gateway as a whole are heard, in the bounded tables of
   `fleet_core::rate`; `agent_cases` takes a token for each
   message before anything else is done with it and for each download in its guard
-  ([SEC-tls13-bounded-input-chosen-planes](adr/SEC-tls13-bounded-input-chosen-planes.md)).
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)).
 - **Audit record** — `audit` is the port every security decision is recorded through;
   `audit_log` chains the entries by hash and `fs::FsAuditStore` keeps them under `data_dir/audit/`
   ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)).

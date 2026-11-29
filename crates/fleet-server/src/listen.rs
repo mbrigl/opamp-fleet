@@ -1,6 +1,6 @@
-//! How the planes an instance opens are served (SEC-tls13-bounded-input-chosen-planes §15). The listener, its TLS
+//! How the planes an instance opens are served (SEC-tls13-bounded-input-capped-waits §15). The listener, its TLS
 //! and its bounds on connection setup are `opamp`'s (DEV-six-crates-tokio-axum); what is the Server's is that the
-//! planes it opens share one handle and one idea of shutting down (SEC-tls13-bounded-input-chosen-planes §17).
+//! planes it opens share one handle and one idea of shutting down (SEC-tls13-bounded-input-capped-waits §17).
 
 use std::net::TcpListener;
 use std::sync::Arc;
@@ -10,8 +10,8 @@ use opamp::server::listen::{Handle, Listener};
 use rustls::ServerConfig;
 
 /// A plane on an already-bound listener, over TLS when `tls` is given, holding at most
-/// `max_connections` at once (SEC-tls13-bounded-input-chosen-planes). `handle` is shared by every plane the instance
-/// opens, so one signal drains them all (SEC-tls13-bounded-input-chosen-planes §17).
+/// `max_connections` at once (SEC-tls13-bounded-input-capped-waits). `handle` is shared by every plane the instance
+/// opens, so one signal drains them all (SEC-tls13-bounded-input-capped-waits §17).
 #[must_use]
 pub fn plane(
     listener: TcpListener,

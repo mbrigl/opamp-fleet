@@ -192,7 +192,7 @@ impl AppState {
         }
     }
 
-    /// The control loop for one report, shared by both transports (SEC-tls13-bounded-input-chosen-planes): update what we know,
+    /// The control loop for one report, shared by both transports (SEC-tls13-bounded-input-capped-waits): update what we know,
     /// then answer with what the Agent still lacks — the config offer gated by the hash comparison.
     /// `conn` identifies the WebSocket connection that carried the report; `None` for plain HTTP.
     ///
@@ -1437,7 +1437,7 @@ mod tests {
     /// Every `Unavailable` — a full enrolment queue, the record ceiling, an audit record that cannot
     /// be written — tells the Agent when to ask again, so it retries instead of giving up or
     /// hammering (SEC-bootstrap-certificates-and-enrolment §9, SEC-append-only-audit-record §5).
-    /// Verifies: SEC-admission-by-client-certificate, SEC-append-only-audit-record, SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-admission-by-client-certificate, SEC-append-only-audit-record, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn unavailable_tells_the_agent_when_to_retry() {
         let reply = unavailable(&[7; 16], "busy");

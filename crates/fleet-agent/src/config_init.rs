@@ -208,13 +208,13 @@ impl Beside {
 /// that is right on a fresh host, and is written as a comment rather than as a value (SEC-bootstrap-certificates-and-enrolment).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answers {
-    /// The Server's OpAMP endpoint; its scheme selects the transport (SEC-tls13-bounded-input-chosen-planes).
+    /// The Server's OpAMP endpoint; its scheme selects the transport (SEC-tls13-bounded-input-capped-waits).
     pub endpoint: String,
     /// The operator's name for this Client, reported as `service.instance.name` (CLT-agent-reports-and-measures) — which
     /// of the fleet's Clients this is. Not its `service.name`: that is the Agent *type*, the
     /// constant `supervisor` (CLT-installed-service-and-state), the same on every host and nothing to ask about.
     pub name: String,
-    /// The CA that signed the Server's certificate, for a `wss://` / `https://` endpoint (SEC-tls13-bounded-input-chosen-planes).
+    /// The CA that signed the Server's certificate, for a `wss://` / `https://` endpoint (SEC-tls13-bounded-input-capped-waits).
     /// The questionnaire always asks for it there; `None` for a loopback `ws://` / `http://`
     /// endpoint, or where no question was put — a packaged install.
     pub ca_file: Option<PathBuf>,

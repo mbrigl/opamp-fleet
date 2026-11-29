@@ -969,8 +969,8 @@ fn takes(port: u16) -> bool {
 /// instance of the Operator plane writes no presence batch while the instance of the Agent plane
 /// beside it writes them. A bind that fails names the plane
 /// (SRV-instance-opens-chosen-planes §1, §24, §25 and §26,
-/// SEC-tls13-bounded-input-chosen-planes §14).
-// Verifies: SRV-instance-opens-chosen-planes, SEC-tls13-bounded-input-chosen-planes
+/// SEC-tls13-bounded-input-capped-waits §14).
+// Verifies: SRV-instance-opens-chosen-planes, SEC-tls13-bounded-input-capped-waits
 #[test]
 fn an_instance_of_one_plane_serves_that_plane_alone_and_runs_every_other_task() {
     opamp::tls::install_ring_provider();

@@ -1,9 +1,9 @@
 //! Entry point: load the configuration from `server.toml` and the environment (SRV-configuration-toml-and-environment), bind the
-//! two listeners (plain or TLS) — the Agent plane and the Operator plane (SEC-tls13-bounded-input-chosen-planes) — and serve
+//! two listeners (plain or TLS) — the Agent plane and the Operator plane (SEC-tls13-bounded-input-capped-waits) — and serve
 //! both until interrupted.
 //!
 //! Both planes are served the same way whether or not TLS is configured, so that what bounds a
-//! connection before it becomes a request holds on all four surfaces (SEC-tls13-bounded-input-chosen-planes). Only the acceptor
+//! connection before it becomes a request holds on all four surfaces (SEC-tls13-bounded-input-capped-waits). Only the acceptor
 //! differs.
 
 use std::net::SocketAddr;
@@ -624,7 +624,7 @@ async fn serve() {
         ))
         .init();
 
-    // One TLS provider for the whole process (SEC-tls13-bounded-input-chosen-planes): ring, never a system library.
+    // One TLS provider for the whole process (SEC-tls13-bounded-input-capped-waits): ring, never a system library.
     opamp::tls::install_ring_provider();
 
     // The clock a lease and a sweep measure on counts a suspend of the host
@@ -639,7 +639,7 @@ async fn serve() {
     info!("{}", opens.startup_line());
 
     // The TLS material first: a Server that cannot serve it does not start, and admission needs
-    // to know which CA issued what (SEC-tls13-bounded-input-chosen-planes, SEC-admission-by-client-certificate).
+    // to know which CA issued what (SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate).
     let planes = match config
         .tls
         .as_ref()
@@ -1060,7 +1060,7 @@ async fn serve() {
         }
     });
     if let Some(warning) = config.rate_limit_warning() {
-        // SEC-tls13-bounded-input-chosen-planes §23.
+        // SEC-tls13-bounded-input-capped-waits §23.
         warn!("{warning}");
     }
     let agent_rate = Arc::new(fleet_server::agent_rate::AgentRate::new(
@@ -1110,7 +1110,7 @@ async fn serve() {
             std::process::exit(1);
         }
     }
-    // Two planes, two listeners (SEC-tls13-bounded-input-chosen-planes): Agents reach the OpAMP endpoint and the package
+    // Two planes, two listeners (SEC-tls13-bounded-input-capped-waits): Agents reach the OpAMP endpoint and the package
     // downloads their offers point at; operators reach the REST API, its docs, and the UI. Each
     // plane's use cases and router are built only where the instance opens that plane
     // (SRV-instance-opens-chosen-planes §24).
@@ -1153,7 +1153,7 @@ async fn serve() {
     let operators = opens.operator.then(|| {
         if operator_auth.is_some() {
             // SEC-admission-by-client-certificate. Both planes serve TLS, so the password never crosses a network in clear
-            // (SEC-tls13-bounded-input-chosen-planes).
+            // (SEC-tls13-bounded-input-capped-waits).
             info!("the REST API and the UI require authentication");
         }
         fleet_server::operator_app(state.clone(), operator_auth)
@@ -1189,7 +1189,7 @@ async fn serve() {
     // sent as soon as the log says so drains the planes rather than ending the process.
     let shutdown = shutdown_signal();
     // Every listener the instance opens is bound before any serves, and none other
-    // (SEC-tls13-bounded-input-chosen-planes §14).
+    // (SEC-tls13-bounded-input-capped-waits §14).
     let agent_listener = agents
         .as_ref()
         .map(|_| bind(config.listen, "the Agent plane"));
@@ -1203,7 +1203,7 @@ async fn serve() {
         info!(listen = %config.rest.listen, "serving the REST API, the API docs, and the UI over TLS");
     }
     // One signal, every plane the instance opens: the interrupt is watched once, and the planes
-    // drain together within a bounded window (SEC-tls13-bounded-input-chosen-planes §17).
+    // drain together within a bounded window (SEC-tls13-bounded-input-capped-waits §17).
     let served = fleet_server::instance::serve(
         fleet_server::instance::Planes {
             agent: agents.zip(agent_listener).map(|(router, listener)| {

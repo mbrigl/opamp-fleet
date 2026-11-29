@@ -180,7 +180,7 @@ pub async fn run_from<S: Session, X: StopSignal>(
                     "admission failed: the server refused this client (HTTP 401)"
                 );
             }
-            // Throttled (SEC-tls13-bounded-input-chosen-planes §4): the Server asked
+            // Throttled (SEC-tls13-bounded-input-capped-waits §4): the Server asked
             // to be given this long, and is given at least that.
             Err(Connect::Refused(WsError::Http(response)))
                 if response.status() == StatusCode::SERVICE_UNAVAILABLE
@@ -539,7 +539,7 @@ async fn serve<S: Session, X: StopSignal>(
                         };
                         if let Some(delay) = session.on_reply(&reply) {
                             // The server is throttling: drop the connection and come back after
-                            // the wait it named (SEC-tls13-bounded-input-chosen-planes's *Context*).
+                            // the wait it named (SEC-tls13-bounded-input-capped-waits's *Context*).
                             let _ = socket.close(None).await;
                             return Served::Throttled {
                                 wait: delay,
@@ -684,7 +684,7 @@ mod tests {
     /// A refused upgrade waits its `Retry-After` or the next exponential step, whichever is
     /// longer, and one of zero or without the header waits the step; a connection that stood and
     /// was lost draws its first reconnect over `[0, 30 s)`.
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn a_refused_upgrade_waits_its_retry_after_or_the_next_step() {
         let mut backoff = Backoff::new();
@@ -1149,10 +1149,10 @@ mod tests {
     /// An `Unavailable` the Client honours keeps it away the wait the Server named, or the next
     /// backoff step when that is longer, and no draw over the window after a lost connection is
     /// added on top: the Client closed the connection itself, the Server did not lose it, so the
-    /// wait is the one a refused upgrade waits (SEC-tls13-bounded-input-chosen-planes's *Context* and clause 4's refused upgrade). Twice in a
+    /// wait is the one a refused upgrade waits (SEC-tls13-bounded-input-capped-waits's *Context* and clause 4's refused upgrade). Twice in a
     /// row, so a draw over `[0, 30 s)` on top cannot pass by landing low; each connection handles
     /// a reply first, so each starts the steps again.
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[tokio::test]
     async fn an_honoured_unavailable_waits_the_named_wait_and_draws_nothing_on_top() {
         const WAIT: Duration = Duration::from_secs(1);
@@ -1221,8 +1221,8 @@ mod tests {
     /// Consecutive `Unavailable`s grow along the backoff: a named wait of zero, as a Server that
     /// leaves `retry_after_nanoseconds` unset sends, is not a reconnect a second for ever. A named
     /// wait longer than the step is waited, not added to it. A connection whose reply was handled
-    /// before the next `Unavailable` starts the steps again (SEC-tls13-bounded-input-chosen-planes §4).
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// before the next `Unavailable` starts the steps again (SEC-tls13-bounded-input-capped-waits §4).
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[tokio::test]
     async fn consecutive_unavailables_grow_along_the_backoff_until_a_reply_is_handled() {
         const NAMED: Duration = Duration::from_millis(2500);

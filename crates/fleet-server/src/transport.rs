@@ -1,4 +1,4 @@
-//! The OpAMP endpoint — both transports on one path (SEC-tls13-bounded-input-chosen-planes) — and the
+//! The OpAMP endpoint — both transports on one path (SEC-tls13-bounded-input-capped-waits) — and the
 //! rest of the Agent plane: the package download, the Gateways' revocation list and the package
 //! floors.
 //!
@@ -268,7 +268,7 @@ async fn package_floors(State(cases): State<Arc<AgentCases>>, request: Request) 
     }
 }
 
-/// The answer to a download past the sender's rate (SEC-tls13-bounded-input-chosen-planes §26): `429`, retry in 30 s.
+/// The answer to a download past the sender's rate (SEC-tls13-bounded-input-capped-waits §26): `429`, retry in 30 s.
 fn over_rate() -> Response {
     (
         StatusCode::TOO_MANY_REQUESTS,

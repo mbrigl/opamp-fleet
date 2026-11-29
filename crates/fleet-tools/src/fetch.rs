@@ -83,7 +83,7 @@ pub struct Args {
     #[arg(long, default_value = ".")]
     out_dir: PathBuf,
     /// Upload to this Server when the artifacts are ready, e.g. `https://127.0.0.1:4321`. The
-    /// Operator plane serves TLS 1.3 only (SEC-tls13-bounded-input-chosen-planes).
+    /// Operator plane serves TLS 1.3 only (SEC-tls13-bounded-input-capped-waits).
     #[arg(long, value_name = "URL")]
     server: Option<String>,
     /// The CA certificate (PEM) the Server's certificate chains to, such as the `server-ca.pem`
@@ -1545,7 +1545,7 @@ fn server_http(cacert: Option<&Path>) -> Result<reqwest::Client, String> {
 
 fn client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
-        // TLS 1.3 alone, as every connection of this project (SEC-tls13-bounded-input-chosen-planes).
+        // TLS 1.3 alone, as every connection of this project (SEC-tls13-bounded-input-capped-waits).
         .tls_version_min(reqwest::tls::Version::TLS_1_3)
         // Release hosts redirect to their CDN, so redirects are followed — but never to http.
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
@@ -2676,7 +2676,7 @@ mod tests {
     async fn a_refusal_lost_with_the_upload_is_asked_for_again() {
         use std::io::Write;
 
-        // What `main` does before anything builds a client (SEC-tls13-bounded-input-chosen-planes).
+        // What `main` does before anything builds a client (SEC-tls13-bounded-input-capped-waits).
         opamp::tls::install_ring_provider();
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -2888,7 +2888,7 @@ mod tests {
     /// signed: with it the Server is trusted, and without it the same Server is refused for the
     /// reason the operator would otherwise meet — a certificate no system root vouches for.
     ///
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[tokio::test]
     async fn a_server_signed_by_the_named_ca_is_trusted_and_only_then() {
         use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
@@ -2998,7 +2998,7 @@ mod tests {
     fn stand_in(head: String, body: Vec<u8>, hold: bool) -> String {
         use std::io::Write;
 
-        // What `main` does before anything builds a client (SEC-tls13-bounded-input-chosen-planes).
+        // What `main` does before anything builds a client (SEC-tls13-bounded-input-capped-waits).
         opamp::tls::install_ring_provider();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!("http://{}/artifact", listener.local_addr().expect("addr"));

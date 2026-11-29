@@ -55,7 +55,7 @@ or a site without bound, or without a sign:
 ## Existing behaviour
 
 - Reconnect delays:
-  [SEC-tls13-bounded-input-chosen-planes §4](../../adr/SEC-tls13-bounded-input-chosen-planes.md)
+  [SEC-tls13-bounded-input-capped-waits §4](../../adr/SEC-tls13-bounded-input-capped-waits.md)
   decides the jitter and the
   backoff, and that a named wait is honoured as named. The backoff stays; only the named wait
   gets a cap. The tests of the opamp crate's backoff and WebSocket driver pin it.
@@ -170,7 +170,7 @@ or a site without bound, or without a sign:
 ## ADR impact
 
 - Binding: the ADRs `scripts/sensor-binding-adrs.sh` lists for the Client crate and the opamp
-  crate's client, among them SEC-tls13-bounded-input-chosen-planes, CLT-modes-and-gateway,
+  crate's client, among them SEC-tls13-bounded-input-capped-waits, CLT-modes-and-gateway,
   API-silent-websocket-is-ended, CLT-self-update-signed-package, CLT-self-update-waits-for-installs,
   CLT-accounts-service-runs-under, SEC-secrets-wiped-on-drop, SEC-admission-by-client-certificate,
   CLT-agent-reports-and-measures, CLT-gateway-and-download-measures, and the `NUC-` ADRs.

@@ -1208,8 +1208,8 @@ impl Instance {
 /// that listener, and once it holds a new lease it opens that one again and no other. Its drain at
 /// a stop closes that listener and ends its WebSocket sessions with `1001`
 /// (SRV-instance-opens-chosen-planes §1 and §3,
-/// SEC-tls13-bounded-input-chosen-planes §14 and §17).
-/// Verifies: SRV-instance-opens-chosen-planes, SEC-tls13-bounded-input-chosen-planes
+/// SEC-tls13-bounded-input-capped-waits §14 and §17).
+/// Verifies: SRV-instance-opens-chosen-planes, SEC-tls13-bounded-input-capped-waits
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_instance_of_one_plane_opens_closes_and_drains_that_plane_alone() {
     let Some(schema) = Schema::named() else {
