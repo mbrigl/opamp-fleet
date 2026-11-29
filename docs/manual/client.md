@@ -1147,9 +1147,9 @@ known platform gap: on macOS `service status` is advisory and `install` does not
 
 ### When the Client panics
 
-A panic is a bug in the Client. On any thread, it ends the whole process with **exit code 101**
-([CLT-panic-ends-the-client](../adr/CLT-panic-ends-the-client.md)). The Client does not run on
-without the part that failed, such as a Supervisor's watchdog or the connection's reconnect.
+A panic is a bug in the Client. On any thread, it ends the whole process with **exit code 101**.
+The Client does not run on without the part that failed, such as a Supervisor's watchdog or the
+connection's reconnect.
 
 - **The log says where.** The panic's message, its place in the source and the thread go to stderr
   and to the Client's log file, as an `ERROR` line that starts with
@@ -1166,8 +1166,7 @@ crash loop. The panic line in the log names the place to report.
 ### No core dumps, and debugging as root
 
 Every process of the program keeps itself out of core dumps from its first line: the service, the
-second service and every CLI command alike
-([SEC-client-out-of-core-dumps](../adr/SEC-client-out-of-core-dumps.md)). The Client holds its
+second service and every CLI command alike. The Client holds its
 private key and its tokens in memory, and a core dump or a process of its own account could carry
 them off the host.
 
