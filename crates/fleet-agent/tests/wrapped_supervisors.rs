@@ -285,16 +285,27 @@ async fn a_refused_call_fails_alone_and_the_plugin_keeps_running() {
 #[tokio::test]
 async fn the_manifests_reload_signal_applies_a_configuration() {
     let marker_dir = tempfile::tempdir().expect("tempdir");
-    let hups = marker_dir.path().join("hups");
+    let (started, hups) = (
+        marker_dir.path().join("started"),
+        marker_dir.path().join("hups"),
+    );
     let mut harness = wrapped::start(
         &Steady {
             reload_signal: Some(Signal::Hangup),
             watch: Watch::default(),
         },
         "steady",
-        &["--record-hup".to_string(), hups.display().to_string()],
+        &[
+            "--touch".to_string(),
+            started.display().to_string(),
+            "--record-hup".to_string(),
+            hups.display().to_string(),
+        ],
     );
-    wrapped::wait_for_running_version(&mut harness).await;
+    let (_, pid) = wrapped::wait_for_running_version(&mut harness).await;
+    // The handler is installed before the marker is written, so the reload's signal cannot reach
+    // the stub before it and end it.
+    wrapped::wait_for_file(&started, &format!("pid={pid}")).await;
     let (result, spawned) = wrapped::apply_config(&mut harness).await;
     assert_eq!(result, Ok(()));
     assert!(spawned.is_empty(), "applied in place: {spawned:?}");
