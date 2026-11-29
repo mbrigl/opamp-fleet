@@ -238,6 +238,10 @@ impl SelfUpdater for Installer {
             commit(&self.state_dir, &marker);
         }
     }
+
+    fn discard(&self, staged: &Path) {
+        let _ = std::fs::remove_file(staged);
+    }
 }
 
 /// Installs a verified artifact as a new version of *this Client* and points `current` at it

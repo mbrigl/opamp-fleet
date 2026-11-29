@@ -213,7 +213,13 @@ pub async fn after_reply<S: ReportSink>(
     {
         return AfterReply::ConnectionLost;
     }
+    // A self-update held for the Supervisors' installs goes ahead once the last has ended
+    // (CLT-self-update-waits-for-installs §3).
+    engine.install_held_self_update();
     if engine.restart_for_update() {
+        if flush_owed(engine, sink).await.is_err() {
+            return AfterReply::ConnectionLost;
+        }
         return AfterReply::End;
     }
     if process_self_configuration(engine, config, shutdown, sink).await
@@ -802,6 +808,57 @@ mod tests {
             !failed,
             "nothing is reported for a download a shutdown ended"
         );
+    }
+
+    /// A self-update held for a Supervisor's install goes ahead after the first reply that follows
+    /// the Supervisor's outcome, and ends the run there; before it, a reply leaves the run going
+    /// (CLT-self-update-waits-for-installs §3).
+    /// Verifies: CLT-self-update-waits-for-installs
+    #[tokio::test]
+    async fn a_held_self_update_installs_after_the_reply_that_follows_the_last_outcome() {
+        let mut updating = crate::engine::updating::updating(1);
+        updating.verified(1);
+        updating.verified(crate::engine::SELF_AGENT_INDEX);
+        let mut config = ClientConfig {
+            state_dir: updating.dir.path().to_path_buf(),
+            ..ClientConfig::default()
+        };
+        let telemetry = crate::telemetry::Telemetry::new();
+        let (_tx, shutdown) = crate::shutdown::shutdown_channel();
+        let mut sink = Recorder(Vec::new());
+
+        let after = after_reply(
+            &mut updating.engine,
+            &mut config,
+            &shutdown,
+            &telemetry,
+            &mut sink,
+            true,
+            None,
+        )
+        .await;
+        assert!(
+            matches!(after, AfterReply::Continue),
+            "the Supervisor still installs"
+        );
+        assert_eq!(updating.installs(), 0);
+
+        updating.installed(1);
+        let after = after_reply(
+            &mut updating.engine,
+            &mut config,
+            &shutdown,
+            &telemetry,
+            &mut sink,
+            true,
+            None,
+        )
+        .await;
+        assert!(
+            matches!(after, AfterReply::End),
+            "the staged self-update ends the run"
+        );
+        assert_eq!(updating.installs(), 1);
     }
 
     /// A package download is measured where it runs, on success and on failure: its outcome, its

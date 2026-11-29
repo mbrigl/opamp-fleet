@@ -41,6 +41,11 @@ pub trait SelfUpdater: Send {
     /// Commits this process as the new version if it is one on probation; nothing otherwise, and
     /// nothing a second time.
     fn commit_probation(&mut self);
+
+    /// Deletes a verified artifact the Engine will not install: a self-update held when the run
+    /// ends, or a Supervisor's package that arrived after a self-update was staged
+    /// (CLT-self-update-waits-for-installs §4, §5).
+    fn discard(&self, staged: &Path);
 }
 
 /// What installing a new version of this Client came to.
@@ -111,6 +116,15 @@ impl SelfUpdate {
         Ok(installed)
     }
 
+    /// Deletes a verified artifact the Engine will not install, through the armed updater
+    /// (CLT-self-update-waits-for-installs §4, §5). Unarmed, there is none: neither a held nor a
+    /// staged self-update exists without one.
+    pub fn discard(&self, staged: &Path) {
+        if let Some(updater) = &self.updater {
+            updater.discard(staged);
+        }
+    }
+
     /// Whether an install has moved the `current` pointer and the run must therefore end, so the
     /// service manager restarts into the new version.
     #[must_use]
@@ -137,6 +151,7 @@ mod tests {
         fn commit_probation(&mut self) {
             self.commits.fetch_add(1, Ordering::SeqCst);
         }
+        fn discard(&self, _: &Path) {}
     }
 
     fn armed(outcome: fn() -> Result<SelfInstall, String>) -> (SelfUpdate, Arc<AtomicUsize>) {

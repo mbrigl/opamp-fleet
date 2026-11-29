@@ -35,6 +35,12 @@ carries a date once its tag exists.
 
 ### Changed
 
+- **A self-update waits while a Supervisor installs**
+  ([CLT-self-update-waits-for-installs](docs/adr/CLT-self-update-waits-for-installs.md)). A
+  self-update verified while a Supervisor of the same Client installs a package used to restart
+  the Client at once and cut that install short. It now waits, its status naming the Supervisor,
+  and installs after the last install has ended. A Supervisor's package that arrives after the
+  self-update is staged is installed by the new version.
 - **A supervised process's output is logged by the Client, whoever started the process**
   ([CLT-agent-reports-and-measures §16](docs/adr/CLT-agent-reports-and-measures.md)). A program
   the Client started itself wrote to the Client's stderr raw. Every line it writes is now an event

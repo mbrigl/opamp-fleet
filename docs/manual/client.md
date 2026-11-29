@@ -2417,6 +2417,16 @@ outcome across that restart: the new version commits itself once it reaches the 
 will not stay up is rolled back to its predecessor after three attempts. Either outcome is reported
 to the Server by whichever version came up.
 
+**A self-update waits while a supervised program installs.** A rollout may offer this Client and
+one of its Supervisors a package in the same round. When the Client's own artifact is verified
+while a Supervisor is still installing its package, the Client holds it: its status stays
+`Installing`, with `waiting for the install of <supervisor>` as its message. Once the last install
+has reported its outcome, the self-update goes ahead after the Server's next reply. The other way
+round, a Supervisor's package verified after the self-update has moved `current` is not installed:
+the Server keeps offering it, and the new version installs it. A run that ends while a self-update
+waits installs nothing, and the Server offers it again
+([CLT-self-update-waits-for-installs](../adr/CLT-self-update-waits-for-installs.md)).
+
 Self-update therefore requires an installed service — it is the service manager that performs the
 restart.
 
