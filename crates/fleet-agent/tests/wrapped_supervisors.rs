@@ -1,5 +1,5 @@
 //! The harness every kind's integration tests share ([`wrapped`]), and the stub features they rely
-//! on, held through the core's own `command` kind (CLT-wrappers-act-through-the-core): a kind that knows its agent states
+//! on, held through the core's own `command` kind (CLT-plugins-act-through-the-core): a kind that knows its agent states
 //! the arguments itself, so the stub takes the flags a test needs from a file beside it, and a kind
 //! that reloads by signal needs a stub that shows the signal arrived. A Plugin of this test tree,
 //! on the port alone, shows what the core does for any kind: a refused call fails alone, the
@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 /// The harness starts a kind as the core does, the program where the install puts it, and the stub
 /// adds the flags of its `<program>.args` side-file to its own: the marker it writes holds them.
 /// The `command` kind reports the probed version and applies a Configuration by restarting.
-/// Verifies: CLT-wrappers-act-through-the-core
+/// Verifies: CLT-plugins-act-through-the-core
 #[tokio::test]
 async fn the_harness_drives_a_kind_and_the_stub_reads_its_side_file() {
     let marker_dir = tempfile::tempdir().expect("tempdir");
@@ -52,7 +52,7 @@ async fn the_harness_drives_a_kind_and_the_stub_reads_its_side_file() {
 
 /// `--record-hup` keeps the stub running through `SIGHUP` and counts each one in a file, so a test
 /// of a kind that reloads by signal sees that the signal reached the process.
-/// Verifies: CLT-wrappers-act-through-the-core
+/// Verifies: CLT-plugins-act-through-the-core
 #[cfg(unix)]
 #[tokio::test]
 async fn the_stub_records_each_sighup_and_survives_it() {
@@ -244,7 +244,7 @@ async fn health_starting(harness: &mut wrapped::Harness, prefix: &str) -> String
 /// A Plugin of the test tree that names a file outside the roots it may write is refused that call
 /// alone: it learns why, without a host path, and goes on to start its program and handle the
 /// next input. The data directories of its manifest are there before its program runs.
-/// Verifies: CLT-wrappers-act-through-the-core
+/// Verifies: CLT-plugins-act-through-the-core
 #[tokio::test]
 async fn a_refused_call_fails_alone_and_the_plugin_keeps_running() {
     let mut harness = wrapped::start(
@@ -280,7 +280,7 @@ async fn a_refused_call_fails_alone_and_the_plugin_keeps_running() {
 }
 
 /// The reload signal a manifest names applies a Configuration by signal, without a restart.
-/// Verifies: CLT-wrappers-act-through-the-core
+/// Verifies: CLT-plugins-act-through-the-core
 #[cfg(unix)]
 #[tokio::test]
 async fn the_manifests_reload_signal_applies_a_configuration() {
@@ -304,8 +304,8 @@ async fn the_manifests_reload_signal_applies_a_configuration() {
 
 /// An uninstall reaches the Plugin once the core has stopped its Managed Process. What the Plugin
 /// writes while handling it is there before the answer, the answer carries the Plugin's `Err`, and
-/// the adapter's channel closes after it (CLT-wrappers-act-through-the-core §9).
-/// Verifies: CLT-wrappers-act-through-the-core
+/// the adapter's channel closes after it (CLT-plugins-act-through-the-core §9).
+/// Verifies: CLT-plugins-act-through-the-core
 #[cfg(unix)]
 #[tokio::test]
 async fn an_uninstall_reaches_the_plugin_after_the_stop_and_carries_its_answer() {

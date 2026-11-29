@@ -43,7 +43,7 @@ pub async fn apply(
     shutdown: &Shutdown,
 ) -> Vec<AgentToServer> {
     let hash = offer.config_hash.clone();
-    // The outcome the Server is told is the outcome the trace carries (CLT-what-an-agent-reports), including the
+    // The outcome the Server is told is the outcome the trace carries (CLT-agent-reports-and-measures), including the
     // distinction this module exists to keep: a refusal touched nothing, a failure did.
     let span = tracing::Span::current();
     match apply_inner(engine, config, &offer, shutdown).await {

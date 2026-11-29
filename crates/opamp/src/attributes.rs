@@ -2,7 +2,7 @@
 //!
 //! An `AgentDescription` carries its identity as `KeyValue` pairs, and the keys are fixed strings
 //! the Baseline names. Both ends match on the same ones —
-//! [CLT-what-an-agent-reports](../../../docs/adr/CLT-what-an-agent-reports.md)
+//! [CLT-agent-reports-and-measures](../../../docs/adr/CLT-agent-reports-and-measures.md)
 //! gives `service.name` and `service.instance.name` their meaning, and
 //! [PKG-signed-packages-and-delivery](../../../docs/adr/PKG-signed-packages-and-delivery.md) makes them
 //! decide *which binary a host is offered*.
@@ -14,14 +14,15 @@
 use crate::proto::{any_value, AgentDescription, AnyValue, ArrayValue, KeyValue};
 
 /// The Agent *type* — a Collector distribution, this Client — never an operator's name for one
-/// (CLT-what-an-agent-reports). A package is matched against it (PKG-signed-packages-and-delivery).
+/// (CLT-agent-reports-and-measures). A package is matched against it
+/// (PKG-signed-packages-and-delivery).
 pub const SERVICE_NAME: &str = "service.name";
 /// The namespace a Managed Process may state its own attributes in, and the only one it may
-/// (CLT-what-an-agent-reports): every key it reports outside it is dropped.
+/// (CLT-agent-reports-and-measures): every key it reports outside it is dropped.
 pub const SERVICE_PREFIX: &str = "service.";
-/// The Agent's identity — the Supervisor's uid, never a Managed Process's word (CLT-what-an-agent-reports).
+/// The Agent's identity — the Supervisor's uid, never a Managed Process's word (CLT-agent-reports-and-measures).
 pub const SERVICE_INSTANCE_ID: &str = "service.instance.id";
-/// The operator's name for one Agent (CLT-what-an-agent-reports).
+/// The operator's name for one Agent (CLT-agent-reports-and-measures).
 pub const SERVICE_INSTANCE_NAME: &str = "service.instance.name";
 /// The namespace an Agent runs in, reported only where the environment uses one.
 pub const SERVICE_NAMESPACE: &str = "service.namespace";
@@ -29,14 +30,14 @@ pub const SERVICE_NAMESPACE: &str = "service.namespace";
 pub const SERVICE_VERSION: &str = "service.version";
 /// The namespace that is the Supervisor's own statement — the kinds a Client carries, the version
 /// of the Package a Supervisor installed — which neither a Managed Process nor an operator's
-/// `[attributes]` may state (CLT-what-an-agent-reports §8 and §10).
+/// `[attributes]` may state (CLT-agent-reports-and-measures §8 and §10).
 pub const SUPERVISOR_PREFIX: &str = "supervisor.";
 /// The prefix of the kinds a Client's own Agent reports, one `supervisor.kind.<kind> = "true"` per
-/// kind its build carries (CLT-wrappers-act-through-the-core §24). Only the Client Agent reports a key under it, and
+/// kind its build carries (CLT-plugins-act-through-the-core §24). Only the Client Agent reports a key under it, and
 /// the Server recognises the Client Agent by it (SRV-fleet-record-agents-hosts §19).
 pub const SUPERVISOR_KIND_PREFIX: &str = "supervisor.kind.";
 /// The version of the Package a Supervisor installed for its Managed Process — the Supervisor's
-/// statement, never the process's (CLT-what-an-agent-reports §8) — and what a Package is held against
+/// statement, never the process's (CLT-agent-reports-and-measures §8) — and what a Package is held against
 /// where it is reported (SRV-deployments-and-pinned-rollouts §14 and §25).
 pub const SUPERVISOR_PACKAGE_VERSION: &str = "supervisor.package.version";
 /// The operating system in the semantic-convention spelling (`linux`, `darwin`, `windows`) — half
@@ -79,7 +80,7 @@ pub fn reported<'a>(description: &'a AgentDescription, key: &str) -> Option<&'a 
 }
 
 /// The Agent type an Agent reports: its `service.name`, read from the identifying attributes
-/// alone (CLT-what-an-agent-reports §1). A `service.name` among the non-identifying attributes
+/// alone (CLT-agent-reports-and-measures §1). A `service.name` among the non-identifying attributes
 /// is no type: the list, the filter, the Configurations and the Packages all read this one.
 #[must_use]
 pub fn agent_type(description: &AgentDescription) -> Option<&str> {
@@ -87,7 +88,7 @@ pub fn agent_type(description: &AgentDescription) -> Option<&str> {
 }
 
 /// The version an Agent reports for itself: its `service.version`, read from the identifying
-/// attributes alone, where the Agent type is (CLT-what-an-agent-reports §4).
+/// attributes alone, where the Agent type is (CLT-agent-reports-and-measures §4).
 #[must_use]
 pub fn agent_version(description: &AgentDescription) -> Option<&str> {
     string_value(&description.identifying_attributes, SERVICE_VERSION)
@@ -212,8 +213,8 @@ mod tests {
 
     /// The kind prefix is the wire spelling both ends share, and it sits inside the Supervisor's
     /// namespace, so refusing every `supervisor.*` key of `[attributes]` also refuses a forged kind
-    /// (CLT-what-an-agent-reports §10, SRV-fleet-record-agents-hosts §19).
-    // Verifies: CLT-what-an-agent-reports
+    /// (CLT-agent-reports-and-measures §10, SRV-fleet-record-agents-hosts §19).
+    // Verifies: CLT-agent-reports-and-measures
     #[test]
     fn the_kind_prefix_lies_in_the_supervisors_namespace() {
         assert_eq!(SUPERVISOR_KIND_PREFIX, "supervisor.kind.");

@@ -210,7 +210,7 @@ impl Beside {
 pub struct Answers {
     /// The Server's OpAMP endpoint; its scheme selects the transport (SEC-tls13-bounded-input-chosen-planes).
     pub endpoint: String,
-    /// The operator's name for this Client, reported as `service.instance.name` (CLT-what-an-agent-reports) — which
+    /// The operator's name for this Client, reported as `service.instance.name` (CLT-agent-reports-and-measures) — which
     /// of the fleet's Clients this is. Not its `service.name`: that is the Agent *type*, the
     /// constant `supervisor` (CLT-installed-service-and-state), the same on every host and nothing to ask about.
     pub name: String,

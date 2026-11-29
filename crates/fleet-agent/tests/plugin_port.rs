@@ -1,4 +1,4 @@
-//! The Plugin port is plain data (CLT-wrappers-act-through-the-core §2).
+//! The Plugin port is plain data (CLT-plugins-act-through-the-core §2).
 //!
 //! What it decides: no type of `supervisor::port`, nor the struct of another crate it embeds,
 //! names a host resource: a path, a handle, a channel, a task, a span, a time read or a secret. A
@@ -18,7 +18,7 @@ use std::path::Path;
 mod source;
 
 /// The names a type of the Plugin port must not hold: a host path, a file or other handle, a
-/// channel, a task, a span, a time read or a secret (CLT-wrappers-act-through-the-core §2).
+/// channel, a task, a span, a time read or a secret (CLT-plugins-act-through-the-core §2).
 const HOST_RESOURCES: &[&str] = &[
     "PathBuf",
     "Path",
@@ -81,7 +81,7 @@ fn host_resources(names: &[String]) -> Vec<String> {
 
 /// The Plugin port is plain data: no type of it, nor the struct of another crate it embeds, names
 /// a host resource, so a WebAssembly component can implement it.
-/// Verifies: CLT-wrappers-act-through-the-core, Q-5
+/// Verifies: CLT-plugins-act-through-the-core, Q-5
 #[test]
 fn the_port_carries_no_host_resource() {
     let read = |path: &str| {

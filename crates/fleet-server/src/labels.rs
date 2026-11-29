@@ -18,7 +18,7 @@
 //! can speak in the Server's name**: `fleet.*` is the Server's own, filled from the Host's
 //! certificate (SRV-fleet-record-agents-hosts §18 and §20). **Nor can a label speak in a Supervisor's**:
 //! `supervisor.*` is what a Supervisor states about its Client and the Package it installed
-//! (CLT-what-an-agent-reports §10), and a label is refused there as in
+//! (CLT-agent-reports-and-measures §10), and a label is refused there as in
 //! `fleet.*` (SRV-fleet-record-agents-hosts §20). A label already stored
 //! with a key in either space is ignored: it enters no effective description and nothing inherits
 //! it, and the fleet row lists it as ignored.
@@ -230,7 +230,7 @@ pub fn ignored_labels(labels: &BTreeMap<String, String>) -> Vec<String> {
         .collect()
 }
 
-/// Whether this is a Client's own Agent: it alone reports `supervisor.kind.*` (CLT-wrappers-act-through-the-core §24,
+/// Whether this is a Client's own Agent: it alone reports `supervisor.kind.*` (CLT-plugins-act-through-the-core §24,
 /// SRV-fleet-record-agents-hosts §19).
 pub fn is_client_agent(description: Option<&AgentDescription>) -> bool {
     description.is_some_and(|description| {

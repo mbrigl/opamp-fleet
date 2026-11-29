@@ -1,4 +1,4 @@
-//! Drives a Supervisor kind through the core's host the way the core drives it (CLT-wrappers-act-through-the-core), with
+//! Drives a Supervisor kind through the core's host the way the core drives it (CLT-plugins-act-through-the-core), with
 //! the stub standing in for its agent — the harness each kind's integration tests share.
 //!
 //! The unit tests in each module check what a kind *builds* — the program's name per platform, the
@@ -59,7 +59,7 @@ pub fn start(plugin: &dyn Plugin, name: &str, stub_args: &[String]) -> Harness {
 ///
 /// The program is put where the kind's `defaults()` say the install puts it: inside the unpacked
 /// tree for a kind that names a `program_path`, else as a single file named `name` in this
-/// Supervisor's own `program/` directory (CLT-wrappers-act-through-the-core), found in its archive at the place the kind
+/// Supervisor's own `program/` directory (CLT-plugins-act-through-the-core), found in its archive at the place the kind
 /// names (PKG-signed-packages-and-delivery §55). This is the install's side of the
 /// same agreement, so a kind whose path disagreed with the install would spawn nothing here.
 ///
@@ -148,7 +148,7 @@ pub async fn wait_for_running_version(harness: &mut Harness) -> (String, u32) {
             ProcessEvent::Pid(Some(reported)) => pid = Some(reported),
             ProcessEvent::Description(description) => {
                 // What a kind reports of its process is the process's own `service.*` alone;
-                // where it runs is the Supervisor's to state (CLT-what-an-agent-reports).
+                // where it runs is the Supervisor's to state (CLT-agent-reports-and-measures).
                 for attribute in description
                     .identifying_attributes
                     .iter()

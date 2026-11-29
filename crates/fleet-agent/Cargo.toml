@@ -17,7 +17,7 @@ publish.workspace = true
 name = "supervisor"
 path = "src/main.rs"
 
-# CLT-wrappers-act-through-the-core §14: each wrapped Supervisor kind is a feature named after its `type`, all of them
+# CLT-plugins-act-through-the-core §14: each wrapped Supervisor kind is a feature named after its `type`, all of them
 # in the published build. `collector` and `command` are the core's own and always compiled in.
 [features]
 default = []
@@ -68,7 +68,7 @@ tracing-opentelemetry.workspace = true
 opentelemetry-http.workspace = true
 async-trait.workspace = true
 # `network` on top of the workspace's `system`: the interface enumeration behind `host.ip` and
-# `host.mac` (CLT-what-an-agent-reports).
+# `host.mac` (CLT-agent-reports-and-measures).
 sysinfo = { workspace = true, features = ["network"] }
 # The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway) is `opamp::server`'s, an axum router;
 # its WebSocket upgrade is `opamp`'s own (DEV-six-crates-tokio-axum). The HTTP engine under it — hyper, tower,
@@ -79,7 +79,7 @@ axum.workspace = true
 # (SEC-tls13-bounded-input-chosen-planes).
 zeroize.workspace = true
 
-# CLT-wrappers-act-through-the-core: the graceful SIGTERM → wait → kill stop of Managed Processes. Not compiled on Windows,
+# CLT-plugins-act-through-the-core: the graceful SIGTERM → wait → kill stop of Managed Processes. Not compiled on Windows,
 # which has no SIGTERM equivalent (there, kill is the stop).
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
@@ -168,7 +168,7 @@ rustls.workspace = true
 # `fleet-util`'s (DEV-six-crates-tokio-axum).
 flate2.workspace = true
 tar.workspace = true
-# CLT-wrappers-act-through-the-core: the end-to-end test runs the real Server in-process against the real Client binary.
+# CLT-plugins-act-through-the-core: the end-to-end test runs the real Server in-process against the real Client binary.
 fleet-server = { path = "../fleet-server" }
 # The test of the Client's two homes for `*at` system calls reads its sources and `fleet-util`'s
 # as a syntax tree, and the test of the Plugin port reads the port's.

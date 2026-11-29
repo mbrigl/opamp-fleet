@@ -255,7 +255,7 @@ pub async fn process_package_downloads<S: ReportSink>(
         );
         let progress = crate::packages::Progress::default();
         let started = std::time::Instant::now();
-        // The install's trace (CLT-what-an-agent-reports), opened here because this is where the operation begins:
+        // The install's trace (CLT-agent-reports-and-measures), opened here because this is where the operation begins:
         // the download and the verification are this task's, the staging and the swap are the
         // Supervisor's, and the span travels to it with the artifact so the two are one trace.
         let span = tracing::info_span!(
@@ -265,9 +265,9 @@ pub async fn process_package_downloads<S: ReportSink>(
             otel.status_code = tracing::field::Empty,
             otel.status_description = tracing::field::Empty,
         );
-        // Each Agent stages into its own directory (CLT-wrappers-act-through-the-core), so the Supervisor's install is a
+        // Each Agent stages into its own directory (CLT-plugins-act-through-the-core), so the Supervisor's install is a
         // rename beside the download rather than a copy across filesystems. Keyed by the block
-        // name behind the Agent, never by index — the Agent set can change at runtime (CLT-wrappers-act-through-the-core).
+        // name behind the Agent, never by index — the Agent set can change at runtime (CLT-plugins-act-through-the-core).
         let staging_dir = config.staging_dir_for(engine.block_name(index));
         let download =
             crate::packages::download_and_verify(&package, config, &staging_dir, &progress)
@@ -369,7 +369,7 @@ pub enum OfferOutcome {
 ///    would otherwise compare against `metrics: None, traces: None, logs: None` and
 ///    tear down exporters the Server never mentioned. `merge` is what puts those back. What it no
 ///    longer puts back is a signal left out of an offer that *does* name one: that is a stop, and
-///    CLT-what-an-agent-reports is where the difference is decided.
+///    CLT-agent-reports-and-measures is where the difference is decided.
 /// 3. **One acknowledgement for the whole message** (SEC-connection-settings-never-plaintext §7). The Baseline hashes all
 ///    settings together, so the Agent answers the message, not its parts: a single status whose
 ///    `error_message` names everything dropped across both halves.
@@ -386,7 +386,7 @@ pub async fn process_connection_offer(
         return OfferOutcome::None;
     };
     // Opened here rather than on the function, which is called once per exchange and would
-    // otherwise trace every poll that had nothing to do (CLT-what-an-agent-reports §20). What follows is one
+    // otherwise trace every poll that had nothing to do (CLT-agent-reports-and-measures §20). What follows is one
     // operation with an outcome the Server is told about, which is what a span is for here.
     //
     // `reconnect` is a field and not a phase: the reconnection itself happens after this returns,
@@ -581,7 +581,7 @@ mod tests {
         opamp::tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut engine, config, uid) = engine_with_state_dir(&dir);
-        // Loopback is the cleartext exception (CLT-what-an-agent-reports) — nothing leaves the machine.
+        // Loopback is the cleartext exception (CLT-agent-reports-and-measures) — nothing leaves the machine.
         engine.handle(&telemetry_only_offer(
             uid,
             "http://127.0.0.1:4318/v1/metrics",
@@ -623,13 +623,13 @@ mod tests {
 
     /// And a destination this Client refuses is reported `FAILED` naming the reason, on the same
     /// offer — not warned to a log while the Server is told everything applied.
-    /// Verifies: CLT-what-an-agent-reports
+    /// Verifies: CLT-agent-reports-and-measures
     #[tokio::test]
     async fn a_refused_telemetry_destination_is_reported_failed_on_the_same_offer() {
         opamp::tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut engine, config, uid) = engine_with_state_dir(&dir);
-        // Cleartext to a public host name: the Baseline's "MAY refuse", taken (CLT-what-an-agent-reports).
+        // Cleartext to a public host name: the Baseline's "MAY refuse", taken (CLT-agent-reports-and-measures).
         engine.handle(&telemetry_only_offer(
             uid,
             "http://collector.example:4318/v1/metrics",

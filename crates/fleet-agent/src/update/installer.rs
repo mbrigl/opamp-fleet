@@ -58,7 +58,7 @@ pub struct UpdateMarker {
     /// How many times a process has started and found this marker.
     pub attempts: u32,
     /// The trace the install belongs to, and the span inside it that staged this version
-    /// (CLT-what-an-agent-reports §21) — hex, as OpenTelemetry writes them.
+    /// (CLT-agent-reports-and-measures §21) — hex, as OpenTelemetry writes them.
     ///
     /// **Why a telemetry field is in an operational file.** The install necessarily completes in a
     /// different process than the one that started it, so the span that staged the version is gone
@@ -125,7 +125,7 @@ impl UpdateOutcome {
 }
 
 /// The span in which the process that came up after the restart finishes what a previous process
-/// started — a continuation of that install's trace when the marker carries one (CLT-what-an-agent-reports §21),
+/// started — a continuation of that install's trace when the marker carries one (CLT-agent-reports-and-measures §21),
 /// and an ordinary root span when it does not.
 fn continued(marker: &UpdateMarker, span: tracing::Span) -> tracing::Span {
     if let Some(trace) = &marker.trace {
@@ -313,7 +313,7 @@ pub fn install(
         info!(version = %version, "the offered version is the one already running");
         return Ok(SelfInstall::AlreadyRunning);
     }
-    // The update's own span (CLT-what-an-agent-reports). It sits under the install that downloaded the artifact
+    // The update's own span (CLT-agent-reports-and-measures). It sits under the install that downloaded the artifact
     // when there is one, which there always is today — this is only ever reached from a package
     // offer — and it is the span the *next* process continues from.
     //
@@ -547,7 +547,7 @@ fn took_over(running_version: &str, running_dir: Option<&Path>, marker: &UpdateM
 /// Declares the version this process runs good: the marker goes, and the Server is owed
 /// `Installed`. Called once the Client is up and has reached the Server.
 pub fn commit(state_dir: &Path, marker: &UpdateMarker) {
-    // The last phase of an install that began in a process that no longer exists (CLT-what-an-agent-reports).
+    // The last phase of an install that began in a process that no longer exists (CLT-agent-reports-and-measures).
     let span = continued(
         marker,
         tracing::info_span!(
@@ -656,14 +656,14 @@ mod tests {
         );
     }
 
-    /// The trace the install belongs to rides in the marker (CLT-what-an-agent-reports §21) — and a marker
+    /// The trace the install belongs to rides in the marker (CLT-agent-reports-and-measures §21) — and a marker
     /// written before that field existed still parses.
     ///
     /// The second half is the load-bearing one: an update in flight across a version bump is
     /// exactly when this file is read by a *different* build than the one that wrote it, and a
     /// marker that failed to parse there would put a Client on probation forever over a field that
     /// only decorates a trace.
-    /// Verifies: CLT-what-an-agent-reports
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn a_marker_carries_its_trace_and_one_written_without_it_still_parses() {
         let dir = tempfile::tempdir().expect("tempdir");

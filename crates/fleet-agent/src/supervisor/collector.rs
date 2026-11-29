@@ -1,5 +1,5 @@
 //! The `collector` plugin: the Collector Supervisor, on the Plugin port of
-//! CLT-wrappers-act-through-the-core. It owns an OpenTelemetry Collector: started with one
+//! CLT-plugins-act-through-the-core. It owns an OpenTelemetry Collector: started with one
 //! `--config` flag per written configuration entry (the Collector merges multiple configs itself,
 //! so no YAML is touched here) and restarted when a new remote configuration arrives. Until a
 //! configuration exists nothing runs and the Agent reports "awaiting configuration".
@@ -9,7 +9,7 @@
 //! outside. Either way it is the same plugin (goal 16 versus plain supervision).
 //!
 //! The kind lists no directory and starts no program: the core hands it the written entries, and
-//! it answers with the process specification that names them (CLT-wrappers-act-through-the-core
+//! it answers with the process specification that names them (CLT-plugins-act-through-the-core
 //! §10).
 
 use std::collections::BTreeMap;
@@ -25,7 +25,7 @@ use crate::supervisor::port::{
 /// DEV-six-crates-tokio-axum.
 ///
 /// `binary` is not among them: the core takes it out and resolves it
-/// (CLT-wrappers-act-through-the-core §27).
+/// (CLT-plugins-act-through-the-core §27).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CollectorSettings {
@@ -35,7 +35,7 @@ struct CollectorSettings {
     /// Additional environment for the Collector process. Environment is not a `command`-only
     /// feature — a Collector's config reads `${env:VAR}` too — so it is honoured here just as the
     /// command plugin honours it, values expanded through the same placeholders
-    /// (CLT-wrappers-act-through-the-core §31).
+    /// (CLT-plugins-act-through-the-core §31).
     #[serde(default)]
     env: BTreeMap<String, String>,
 }
@@ -50,7 +50,7 @@ impl Plugin for Collector {
         // exception: something *does* connect to a Collector's Endpoint, the `opampextension`, so
         // pinning its port is a decision that has a place. One process with no worker of its
         // own, applied by restart, writing nowhere the core prepares
-        // (CLT-wrappers-act-through-the-core §6, §7 and §32).
+        // (CLT-plugins-act-through-the-core §6, §7 and §32).
         Manifest {
             defaults: KindDefaults {
                 endpoint_port: true,
@@ -79,7 +79,7 @@ impl Instance for CollectorInstance {
     /// The Collector states its version on `--version`, so even one without the opampextension,
     /// which never self-reports, shows its own version rather than none. The same `--version` is
     /// asked of a staged program before the running one is stopped
-    /// (CLT-wrappers-act-through-the-core §33): a build the host cannot run is refused before
+    /// (CLT-plugins-act-through-the-core §33): a build the host cannot run is refused before
     /// anything stops.
     fn process(&self) -> Process {
         Process {
@@ -181,7 +181,7 @@ mod tests {
     /// The process specification `collector` asks the host for, per set of written entries: one
     /// `--config` per entry that is configuration, in order, then the block's arguments; nothing
     /// to start while no entry is configuration.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn the_spec_names_each_configuration_entry() {
         let table: toml::Table =

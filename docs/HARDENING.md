@@ -16,7 +16,7 @@ The link this document is about is **Client ↔ Server**. In this project's voca
 lives *inside* the Client
 ([`crates/fleet-agent/src/supervisor/`](../crates/fleet-agent/src/supervisor/)) and
 does not speak to the Server itself — the Client carries every Supervisor's Agent over its one
-connection (CLT-modes-and-gateway, CLT-wrappers-act-through-the-core). Where other OpAMP material
+connection (CLT-modes-and-gateway, CLT-plugins-act-through-the-core). Where other OpAMP material
 says "Supervisor ↔ Server", this is the link it means.
 
 One adjacent surface is in scope because it terminates on the same host and carries the same

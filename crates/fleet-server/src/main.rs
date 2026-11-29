@@ -798,7 +798,7 @@ async fn serve() {
         .map(fleet_server::fleet::TelemetryOffer::from_config)
         .unwrap_or_default();
     if config.telemetry_offer.is_some() {
-        // CLT-what-an-agent-reports.
+        // CLT-agent-reports-and-measures.
         info!("offering the fleet somewhere to send its own telemetry");
     }
     // What the client CA signed and what is revoked (SEC-admission-by-client-certificate), kept beside the fleet's records.

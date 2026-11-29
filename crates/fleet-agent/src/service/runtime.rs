@@ -272,7 +272,7 @@ fn tls_posture(config: &ClientConfig) -> (String, String) {
 ///
 /// Without this, the net catches everything except the one failure a *new* version is most likely
 /// to bring: a file it refuses. A removed configuration key is exactly that
-/// ([CLT-wrappers-act-through-the-core](../../../../docs/adr/CLT-wrappers-act-through-the-core.md)),
+/// ([CLT-plugins-act-through-the-core](../../../../docs/adr/CLT-plugins-act-through-the-core.md)),
 /// and for some kinds there is no block both versions accept, so the cutover per host cannot be avoided — only caught.
 fn unreadable_config(spec: &RunSpec, error: String) -> Result<Exit, String> {
     let state_dir = recovery_state_dir(spec);
@@ -415,7 +415,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         );
         crate::update::installer::clear_outcome(&config.state_dir);
     }
-    // Own telemetry (CLT-what-an-agent-reports) is owned here rather than by a transport loop, because the
+    // Own telemetry (CLT-agent-reports-and-measures) is owned here rather than by a transport loop, because the
     // destinations outlive a connection: a reconnect must not tear the exporters down, and a
     // verified new offer is what replaces them.
     let telemetry = crate::telemetry::Telemetry::new();
@@ -440,7 +440,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             // And the Server hears about it. The line above just reported these settings APPLIED;
             // saying nothing here would have this Client claim, on every reconnect for the life of
             // the state directory, that a destination is in force which it refused to use
-            // (CLT-what-an-agent-reports: refused *and reported*).
+            // (CLT-agent-reports-and-measures: refused *and reported*).
             let error = refused.join("; ");
             tracing::warn!(reason = %error, "not reporting own telemetry");
             engine.connection_settings_outcome(&stored.hash, Err(&error));
@@ -530,7 +530,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
 }
 
 /// Drives `transport` to its end, calling `sample` every `interval` while `reporting` says a
-/// destination is in force (CLT-what-an-agent-reports).
+/// destination is in force (CLT-agent-reports-and-measures).
 ///
 /// `reporting` is asked on every tick, not once: a destination offered over the connection that is
 /// running comes into force halfway through `transport`. Asked once — as a `select!` precondition,

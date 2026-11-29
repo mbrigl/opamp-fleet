@@ -442,7 +442,7 @@ impl Drop for Supervised {
     }
 }
 
-/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-what-an-agent-reports). The Client's
+/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-agent-reports-and-measures). The Client's
 /// configured `name` is its *instance* name; its `service.name` is the constant type `supervisor`
 /// (CLT-installed-service-and-state), the same on every host in the fleet, which is what a Selector aiming the Client's own
 /// package matches on.
@@ -486,7 +486,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
     let artifact = std::fs::read(newer).expect("read the newer client binary");
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    // The Client's own Agent reports the constant type `supervisor` (CLT-what-an-agent-reports, CLT-installed-service-and-state), and a Set
+    // The Client's own Agent reports the constant type `supervisor` (CLT-agent-reports-and-measures, CLT-installed-service-and-state), and a Set
     // reaches only Agents of its type — the type is part of its identity (PKG-signed-packages-and-delivery). Its name is
     // the same string, which is what the consent below is narrowed to.
     let set = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
@@ -536,7 +536,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
 
     // The configured `name` names this instance; the type is the constant `supervisor`, the same
     // for every Client in the fleet, so one Selector aims the Client's package at all of them
-    // without naming a host (CLT-what-an-agent-reports, CLT-installed-service-and-state).
+    // without naming a host (CLT-agent-reports-and-measures, CLT-installed-service-and-state).
     assert_eq!(
         view(&state.snapshot(), "self-updating-client")
             .expect("the client's own agent")
@@ -609,7 +609,7 @@ async fn managed_processes_stop_cleanly_on_the_self_update_restart() {
 
     // A supervised Managed Process that stays up and records its pid — rewritten with a fresh one
     // every time it is (re)started. Placed in the Supervisor's own `program/` directory and named
-    // by a bare file name, the only shape a block may carry (CLT-wrappers-act-through-the-core): a Managed Process is always
+    // by a bare file name, the only shape a block may carry (CLT-plugins-act-through-the-core): a Managed Process is always
     // one this Client installed.
     let stub = {
         let program_dir = state_dir.join("supervisors/managed/program");

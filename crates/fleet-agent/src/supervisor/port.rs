@@ -1,9 +1,9 @@
-//! The Plugin port of CLT-wrappers-act-through-the-core: what a Supervisor Plugin is, as plain
+//! The Plugin port of CLT-plugins-act-through-the-core: what a Supervisor Plugin is, as plain
 //! data and asynchronous calls, and nothing of the host it runs on.
 //!
 //! A Plugin states a [`Manifest`], checks a block's settings, and makes an [`Instance`] per
 //! Supervisor. The instance is an event handler: the core feeds it one [`Input`] at a time and the
-//! instance acts only through the [`Host`] it is handed (CLT-wrappers-act-through-the-core §1). It
+//! instance acts only through the [`Host`] it is handed (CLT-plugins-act-through-the-core §1). It
 //! performs no I/O of its own and names files by [`Root`] and relative path (§3).
 //!
 //! Every type here is plain data, so that a WebAssembly component can implement the port later
@@ -34,7 +34,7 @@ pub const fn kept_link(path: &'static str, target: &'static str) -> fleet_util::
 pub type Call<'a, T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send + 'a>>;
 
 /// Why a host function or a handler failed: its kind, which a Plugin tells failures apart by, and
-/// a reason for the log that names no host path (CLT-wrappers-act-through-the-core §4). Plain
+/// a reason for the log that names no host path (CLT-plugins-act-through-the-core §4). Plain
 /// data, as the rest of the port.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
@@ -88,7 +88,7 @@ impl From<&str> for Failure {
     }
 }
 
-/// The directories a Plugin may name a file in (CLT-wrappers-act-through-the-core §3). The core
+/// The directories a Plugin may name a file in (CLT-plugins-act-through-the-core §3). The core
 /// resolves each to the Supervisor's own directory; a Plugin never learns where that is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Root {
@@ -106,7 +106,7 @@ pub enum Root {
 }
 
 impl Root {
-    /// Whether a Plugin may write in this root (CLT-wrappers-act-through-the-core §3).
+    /// Whether a Plugin may write in this root (CLT-plugins-act-through-the-core §3).
     #[must_use]
     pub fn writable(self) -> bool {
         matches!(self, Root::Data | Root::State)
@@ -127,7 +127,7 @@ pub enum Value {
     Text(String),
     /// Written by the operator: the core expands the placeholders naming the Supervisor's own
     /// directories in it, `${supervisor_dir}` and `${config_dir}`, and passes everything else as
-    /// written (CLT-wrappers-act-through-the-core §31).
+    /// written (CLT-plugins-act-through-the-core §31).
     Template(String),
     /// A file, which the core expands to its absolute path when it starts the program.
     Rooted(RootPath),
@@ -142,18 +142,18 @@ pub enum Value {
 }
 
 /// How the Managed Process is started: its program is the one the core resolved for the
-/// Supervisor (CLT-wrappers-act-through-the-core §27), started with these arguments and this
+/// Supervisor (CLT-plugins-act-through-the-core §27), started with these arguments and this
 /// environment.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Spec {
     pub args: Vec<Value>,
     pub env: Vec<(String, Value)>,
-    /// `None` starts the program in the directory it lives in (CLT-wrappers-act-through-the-core §6).
+    /// `None` starts the program in the directory it lives in (CLT-plugins-act-through-the-core §6).
     pub working_dir: Option<RootPath>,
 }
 
 /// A written configuration entry, as the core hands it to an instance
-/// (CLT-wrappers-act-through-the-core §10). The file lies in the [`Root::Config`] root under
+/// (CLT-plugins-act-through-the-core §10). The file lies in the [`Root::Config`] root under
 /// `name`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -191,7 +191,7 @@ pub const RUN_BOUND_DEFAULT_MS: u64 = 5_000;
 pub const RUN_BOUND_CAP_MS: u64 = 120_000;
 
 /// A program a Plugin runs once from its [`Root::Program`] root, under the same account and
-/// through the same path as the Managed Process (CLT-wrappers-act-through-the-core §4).
+/// through the same path as the Managed Process (CLT-plugins-act-through-the-core §4).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Run {
     /// The program's path in the `program` root.
@@ -215,7 +215,7 @@ pub struct Ran {
     pub stderr: Vec<u8>,
 }
 
-/// The host facts a Plugin may ask for (CLT-wrappers-act-through-the-core §4).
+/// The host facts a Plugin may ask for (CLT-plugins-act-through-the-core §4).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Facts {
     /// The host's fully qualified name, or its plain name where the host knows no domain.
@@ -226,7 +226,7 @@ pub struct Facts {
 
 /// A signal a Plugin names by its meaning, never by its number: the number differs between
 /// platforms, and the core translates it where a platform has signals. Where it has none, the
-/// reload cannot be delivered, and it falls back to a restart (CLT-wrappers-act-through-the-core
+/// reload cannot be delivered, and it falls back to a restart (CLT-plugins-act-through-the-core
 /// §7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
@@ -235,7 +235,7 @@ pub enum Signal {
 }
 
 /// What a kind states about itself, the same for every block of it
-/// (CLT-wrappers-act-through-the-core §6).
+/// (CLT-plugins-act-through-the-core §6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Manifest {
     /// The TOML `type` value this Plugin serves.
@@ -274,7 +274,7 @@ impl Manifest {
 }
 
 /// How the program is asked for its version, and how a staged package is proved before the swap
-/// (CLT-wrappers-act-through-the-core §33 and §34). A path in the [`Root::Program`] root names the
+/// (CLT-plugins-act-through-the-core §33 and §34). A path in the [`Root::Program`] root names the
 /// live program for the version probe and the staged one for the preflight.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Probe {
@@ -285,7 +285,7 @@ pub struct Probe {
 }
 
 /// The reading of a version out of what the probe printed: `None` where it holds none
-/// (CLT-wrappers-act-through-the-core §11). A function of the text alone, so the core calls it
+/// (CLT-plugins-act-through-the-core §11). A function of the text alone, so the core calls it
 /// while the instance handles an input.
 pub type ReadVersion = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
@@ -300,7 +300,7 @@ pub struct Process {
     pub read_version: Option<ReadVersion>,
 }
 
-/// A Managed Process's health as a Plugin reports it (CLT-wrappers-act-through-the-core §4).
+/// A Managed Process's health as a Plugin reports it (CLT-plugins-act-through-the-core §4).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Health {
     pub healthy: bool,
@@ -311,7 +311,7 @@ pub struct Health {
 }
 
 /// What happened, as the core feeds it to an instance, one at a time
-/// (CLT-wrappers-act-through-the-core §1 and §5).
+/// (CLT-plugins-act-through-the-core §1 and §5).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
     /// The Supervisor starts, on the configuration entries already written: the instance starts
@@ -334,7 +334,7 @@ pub enum Input {
     Timer { id: u64, now_unix_secs: u64 },
 }
 
-/// The host functions an instance acts through (CLT-wrappers-act-through-the-core §4). Each
+/// The host functions an instance acts through (CLT-plugins-act-through-the-core §4). Each
 /// answers with its outcome or with the reason the core refused it.
 pub trait Host: Send + Sync {
     /// Starts the Managed Process on `spec`, or restarts it on `spec` where it runs.
@@ -416,7 +416,7 @@ fn refused<'a, T: Send + 'a>(function: &'static str) -> Call<'a, T> {
     })
 }
 
-/// A Supervisor Plugin: the kind, as compiled into the Client (CLT-wrappers-act-through-the-core §1).
+/// A Supervisor Plugin: the kind, as compiled into the Client (CLT-plugins-act-through-the-core §1).
 pub trait Plugin: Send + Sync {
     /// What the kind states about itself.
     fn manifest(&self) -> Manifest;
@@ -463,7 +463,7 @@ pub trait Plugin: Send + Sync {
     fn instantiate(&self, name: &str, settings: toml::Table) -> Result<Box<dyn Instance>, String>;
 }
 
-/// One Supervisor's Plugin instance: the event handler (CLT-wrappers-act-through-the-core §1).
+/// One Supervisor's Plugin instance: the event handler (CLT-plugins-act-through-the-core §1).
 pub trait Instance: Send {
     /// How the program is run, read once before the first input.
     fn process(&self) -> Process;
@@ -474,7 +474,7 @@ pub trait Instance: Send {
 
     /// Handles one input through `host`. The default answers every input with the host
     /// function of the same name, the start and the apply on [`spec`](Self::spec), which is all a
-    /// kind needs that only states how its program runs (CLT-wrappers-act-through-the-core §5).
+    /// kind needs that only states how its program runs (CLT-plugins-act-through-the-core §5).
     fn handle<'a>(&'a mut self, input: Input, host: &'a dyn Host) -> Call<'a, ()> {
         let spec = match &input {
             Input::Start { entries, .. } | Input::ApplyConfig { entries, .. } => self.spec(entries),
@@ -545,7 +545,7 @@ pub(crate) mod recorded {
     }
 }
 
-/// What a kind knows about its own agent, so a block does not have to say it (CLT-wrappers-act-through-the-core).
+/// What a kind knows about its own agent, so a block does not have to say it (CLT-plugins-act-through-the-core).
 ///
 /// Every field is a `&'static str` resolved **per platform** at compile time, which is the point:
 /// a constant can be asserted against the artifact this project packs, where a path written in a
@@ -557,7 +557,7 @@ pub(crate) mod recorded {
 /// quietly differs from what the fleet believes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KindDefaults {
-    /// The program's file name in this Supervisor's own `program/` directory (CLT-wrappers-act-through-the-core).
+    /// The program's file name in this Supervisor's own `program/` directory (CLT-plugins-act-through-the-core).
     /// `None` leaves it to the block's program key.
     pub program: Option<&'static str>,
     /// Where the program sits inside an unpacked package tree (PKG-signed-packages-and-delivery); `None` is a single-file
@@ -572,11 +572,11 @@ pub struct KindDefaults {
     /// links leading out that `opamp-fleetctl` packs
     /// (PKG-signed-packages-and-delivery §57). Empty for nearly every kind.
     pub tree_links: &'static [fleet_util::tree::KeptLink],
-    /// The Agent *type* this kind presents (CLT-what-an-agent-reports). `None` falls back to the program's file
+    /// The Agent *type* this kind presents (CLT-agent-reports-and-measures). `None` falls back to the program's file
     /// name, which is what the block already said.
     pub service_name: Option<&'static str>,
     /// What this kind corrects about the fleet's timing policy, and whether its block may state
-    /// any of it at all (CLT-wrappers-act-through-the-core). `None` — an unwrapped kind — leaves the three keys in the
+    /// any of it at all (CLT-plugins-act-through-the-core). `None` — an unwrapped kind — leaves the three keys in the
     /// block, because no kind exists there to hold a value; `Some` takes them out of the block and
     /// states the kind's own corrections, each `None` meaning "the fleet's number is right".
     pub timing: Option<KindTiming>,
@@ -586,7 +586,7 @@ pub struct KindDefaults {
     pub endpoint_port: bool,
 }
 
-/// What a wrapped kind says about timing, over the fleet's own policy (CLT-wrappers-act-through-the-core).
+/// What a wrapped kind says about timing, over the fleet's own policy (CLT-plugins-act-through-the-core).
 ///
 /// Every field is an *agent's* property rather than a host's: how long it needs to shut down, how
 /// long a restart of it has to hold before the fleet may believe it, how long its superseded
@@ -620,7 +620,7 @@ impl KindDefaults {
 }
 
 /// The strict second-stage parse of a block's plugin settings, shared by every plugin's
-/// instance and its [`check`](Plugin::check) so the two cannot disagree (CLT-wrappers-act-through-the-core).
+/// instance and its [`check`](Plugin::check) so the two cannot disagree (CLT-plugins-act-through-the-core).
 ///
 /// A key the kind has `retired` is refused by name first, with what answers it now — a block
 /// carrying one was written against a Client that needed it, and the operator deleting the line

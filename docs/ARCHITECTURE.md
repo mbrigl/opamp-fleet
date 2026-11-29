@@ -161,7 +161,7 @@ its **ports**, **adapters** that bind a port to a technology, and a **compositio
 `main.rs`, and on the Client `supervisor`, `service::runtime` and `service::enrol` — that wires the
 two. On the Client a fourth role, the **Plugin**, is a Supervisor kind: it names the Plugin port
 and nothing of the host
-([CLT-wrappers-act-through-the-core](adr/CLT-wrappers-act-through-the-core.md)). Every module's
+([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). Every module's
 role is listed in
 [`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs), which fails when a
 core module names an adapter or a technology, when a Plugin names more than its port, when a
@@ -413,7 +413,7 @@ nowhere and the test does not exempt it.
 - **Client supervision** — `supervisor::port` is the Plugin port, plain data and asynchronous
   calls: a Plugin states its manifest and makes an instance per Supervisor, an event handler that
   acts only through the host functions it is handed
-  ([CLT-wrappers-act-through-the-core](adr/CLT-wrappers-act-through-the-core.md)). The Plugins
+  ([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). The Plugins
   are the two Supervisors this project brings, the Collector's in `supervisor::collector` and the
   example Custom Supervisor in `supervisor::command`. `supervisor::host` is the core's side of
   that port, an adapter: it feeds an instance its inputs one at a time, answers what the instance
@@ -576,7 +576,7 @@ that, or signals it where the kind's manifest names a reload signal; the Agent r
 Configuration typed for the Client
 itself carries `[[supervisor]]` blocks, which `reconfigure` checks and writes into
 `supervisor.toml` before it starts or stops anything
-([CLT-wrappers-act-through-the-core](adr/CLT-wrappers-act-through-the-core.md)).
+([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)).
 
 **An Agent is placed under its Host.** Each Agent record names the Host it last arrived over — its
 own, or the Gateway's behind one. `fleet` derives from it, per Agent, what its effective description
@@ -686,7 +686,7 @@ under `state_dir`: the issued certificate and key, the connection settings the S
 and per Supervisor a directory with `config/` and `program/`, and, once its kind or its Plugin
 first needs them, `data/`, which the Managed Process writes into, and `state/`, the Plugin's own
 and the Client's alone
-([CLT-wrappers-act-through-the-core](adr/CLT-wrappers-act-through-the-core.md)). An installed
+([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). An installed
 Client runs from
 `versions/<version>/` through the `current` pointer
 ([CLT-accounts-service-runs-under](adr/CLT-accounts-service-runs-under.md)).

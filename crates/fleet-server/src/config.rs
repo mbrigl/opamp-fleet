@@ -55,7 +55,7 @@ pub struct ServerConfig {
     /// Optional certificate authority for signing Agent CSRs (SEC-admission-by-client-certificate); absent means the Server
     /// issues nothing and does not declare `AcceptsConnectionSettingsRequest`.
     pub client_ca: Option<ClientCaConfig>,
-    /// Optional destinations for the Agents' own telemetry (CLT-what-an-agent-reports); absent means none is
+    /// Optional destinations for the Agents' own telemetry (CLT-agent-reports-and-measures); absent means none is
     /// offered and no Agent reports any.
     pub telemetry_offer: Option<TelemetryOfferConfig>,
     /// Refused at startup, like `config_dir` (SRV-state-stores-contract-pair). Read only so that a leftover key can be
@@ -1120,13 +1120,13 @@ impl ConnectionOfferConfig {
     }
 }
 
-/// The `[telemetry_offer]` section (CLT-what-an-agent-reports): where Agents send their own telemetry.
+/// The `[telemetry_offer]` section (CLT-agent-reports-and-measures): where Agents send their own telemetry.
 ///
 /// The endpoints are full OTLP/HTTP URLs *with path*, which is what the Baseline requires of them;
 /// this Server does not append `/v1/metrics` for you, because guessing a receiver's routing is how
 /// telemetry disappears into a 404 nobody looks at.
 ///
-/// **What this section says, it says about all three signals** (CLT-what-an-agent-reports). A signal left out is
+/// **What this section says, it says about all three signals** (CLT-agent-reports-and-measures). A signal left out is
 /// offered no destination and is *stopped* on an Agent that was reporting it, and an endpoint set
 /// to the empty string is an explicit withdrawal — the one way to say "stop all three", since a
 /// Server that offers nothing at all is a Server that says nothing at all. Removing the section
@@ -1151,7 +1151,8 @@ impl TelemetryOfferConfig {
     /// meant, and an endpoint that is not an OTLP/HTTP URL would be refused by every Agent.
     ///
     /// An endpoint set to the empty string passes both tests deliberately — it is a withdrawal
-    /// (CLT-what-an-agent-reports), which is a thing to be said rather than a URL to be checked.
+    /// (CLT-agent-reports-and-measures), which is a thing to be said rather than a URL to be
+    /// checked.
     fn check(&self) -> Result<(), String> {
         let endpoints = [
             ("metrics_endpoint", &self.metrics_endpoint),
@@ -2163,7 +2164,7 @@ impl ConnectionOffer {
     }
 }
 
-/// The `[telemetry_offer]` section as the destinations the fleet offers (CLT-what-an-agent-reports).
+/// The `[telemetry_offer]` section as the destinations the fleet offers (CLT-agent-reports-and-measures).
 impl TelemetryOffer {
     pub fn from_config(config: &TelemetryOfferConfig) -> Self {
         let headers = (!config.headers.is_empty()).then(|| Headers {
@@ -2181,7 +2182,7 @@ impl TelemetryOffer {
                 .as_ref()
                 .map(|endpoint| TelemetryConnectionSettings {
                     destination_endpoint: endpoint.clone(),
-                    // A withdrawal names nothing else (CLT-what-an-agent-reports): an empty endpoint stops that
+                    // A withdrawal names nothing else (CLT-agent-reports-and-measures): an empty endpoint stops that
                     // signal, and the backend's credential travelling with it would be a token
                     // handed out for a connection nobody is going to open.
                     headers: headers.clone().filter(|_| !endpoint.is_empty()),
@@ -2431,9 +2432,9 @@ mod tests {
     }
 
     /// The three shapes `[telemetry_offer]` admits: a destination, a withdrawal, and a mistake.
-    /// The withdrawal is the one CLT-what-an-agent-reports adds — an empty endpoint is a thing to say, not a URL to
+    /// The withdrawal is the one CLT-agent-reports-and-measures adds — an empty endpoint is a thing to say, not a URL to
     /// check — and it must not be waved through for a value that is merely wrong.
-    /// Verifies: CLT-what-an-agent-reports
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn an_empty_endpoint_is_a_withdrawal_and_a_wrong_one_is_still_an_error() {
         let section = |body: &str| {

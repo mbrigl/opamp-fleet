@@ -1,4 +1,4 @@
-//! The core's side of the Plugin port (CLT-wrappers-act-through-the-core §1, §4 and §5): it feeds
+//! The core's side of the Plugin port (CLT-plugins-act-through-the-core §1, §4 and §5): it feeds
 //! a Plugin instance its inputs, one at a time, and carries out the host functions the instance
 //! calls over the [`Runner`], which keeps the whole lifecycle of the Managed Process.
 //!
@@ -150,7 +150,7 @@ pub fn start(
 }
 
 /// The directories a kind's agent writes into, beneath the `data` root
-/// (CLT-wrappers-act-through-the-core §6). The `Runner` makes each with every directory on the way.
+/// (CLT-plugins-act-through-the-core §6). The `Runner` makes each with every directory on the way.
 fn data_dirs(roots: &Roots, named: &[&str]) -> Result<Vec<PathBuf>, Failure> {
     named
         .iter()
@@ -282,7 +282,7 @@ async fn entries_of(config_dir: PathBuf) -> Vec<Entry> {
 }
 
 /// The configuration entries written in `config_dir`, by name, each with its role and digest
-/// (CLT-wrappers-act-through-the-core §10). An unreadable directory holds none.
+/// (CLT-plugins-act-through-the-core §10). An unreadable directory holds none.
 fn entries(config_dir: &Path) -> Vec<Entry> {
     let roles = crate::storage::entry_roles(config_dir);
     let configuration = crate::storage::config_entries(config_dir)
@@ -317,7 +317,7 @@ struct CoreHost {
     name: String,
     roots: Roots,
     program: PathBuf,
-    /// The kind leads its own process group (CLT-wrappers-act-through-the-core §32).
+    /// The kind leads its own process group (CLT-plugins-act-through-the-core §32).
     own_process_group: bool,
     /// What the core creates before every spawn (§6).
     ensure_dirs: Vec<PathBuf>,
@@ -330,7 +330,7 @@ struct CoreHost {
     running: AtomicBool,
     /// The commands an input stands for, by hash, until the instance asks for them: the
     /// configuration and the span of an apply, and the staged file of a package stay in the core
-    /// (CLT-wrappers-act-through-the-core §2).
+    /// (CLT-plugins-act-through-the-core §2).
     configs: Mutex<HashMap<Vec<u8>, ProcessCommand>>,
     packages: Mutex<HashMap<Vec<u8>, ProcessCommand>>,
     /// What starts a program the instance runs once: the same as starts the Managed Process
@@ -651,7 +651,7 @@ impl Host for CoreHost {
 }
 
 /// What the core does once the handler has returned from an input: it answers what the instance
-/// left unanswered (CLT-wrappers-act-through-the-core §5).
+/// left unanswered (CLT-plugins-act-through-the-core §5).
 trait Settles: Host {
     fn settle<'a>(&'a self, _input: &'a Input, _outcome: &'a Result<(), Failure>) -> Call<'a, ()> {
         Box::pin(async { Ok(()) })
@@ -707,7 +707,7 @@ impl Settles for CoreHost {
 /// host. A shutdown goes to the `Runner` directly: stopping is the core's, not a Plugin's.
 ///
 /// An uninstall stops the Managed Process first, by the `Runner`'s bounded stop, and only then
-/// reaches the instance (CLT-wrappers-act-through-the-core §9).
+/// reaches the instance (CLT-plugins-act-through-the-core §9).
 ///
 /// It holds the core's command channel until the `Runner` has exited, stopped or shut down, or
 /// was never started, and on an uninstall until the instance's driver has answered it and ended:
@@ -788,7 +788,7 @@ struct Fed {
 
 /// Feeds `instance` its inputs, one at a time: the start first, on the entries written, then
 /// `started`, then each input once the call before it has returned and the core has settled it
-/// (CLT-wrappers-act-through-the-core §1). A shutdown cancels the call in progress; the `Runner`
+/// (CLT-plugins-act-through-the-core §1). A shutdown cancels the call in progress; the `Runner`
 /// stops the Managed Process on the same signal.
 async fn drive<H: Settles + 'static>(
     mut instance: Box<dyn Instance>,
@@ -950,7 +950,7 @@ mod tests {
 
     /// The core calls the handler with one input at a time: an input that arrives during a call
     /// waits until that call has returned.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn the_handler_is_never_called_twice_at_once() {
         let (instance, log, gate) = recording();
@@ -985,7 +985,7 @@ mod tests {
 
     /// A shutdown cancels the call in progress, so a handler that never returns does not hold up
     /// the Client's stop.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn a_shutdown_cancels_the_handler_in_progress() {
         let (instance, log, _gate) = recording();
@@ -1130,7 +1130,7 @@ mod tests {
     /// An apply the instance leaves unanswered, or answers with a specification the core refuses,
     /// is answered as failed by the core, so the Agent does not stay `APPLYING`; one the instance
     /// handed on is not answered twice.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn the_core_answers_an_apply_the_plugin_left() {
         let (host, mut commands, mut reported) = wired(unmade(), Spawner::Local);
@@ -1185,7 +1185,7 @@ mod tests {
     /// The core stops the process on an uninstall before the instance receives it, whatever the
     /// Plugin then does, answers the uninstall with the handler's outcome, and ends its channel
     /// only after that answer (§9).
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn the_core_stops_the_process_on_an_uninstall_the_plugin_left() {
         let (host, mut runner, mut reported) = wired(unmade(), Spawner::Local);
@@ -1225,7 +1225,7 @@ mod tests {
     }
 
     /// A health a Plugin reports is the Supervisor's Agent's health.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn a_reported_health_reaches_the_agent() {
         let (host, _commands, mut reported) = wired(unmade(), Spawner::Local);
@@ -1245,8 +1245,8 @@ mod tests {
     }
 
     /// A host function the host does not carry out fails as `Unsupported`, which a Plugin tells
-    /// from a refusal and from a missing file (CLT-wrappers-act-through-the-core §4).
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// from a refusal and from a missing file (CLT-plugins-act-through-the-core §4).
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn a_function_the_host_does_not_carry_out_is_unsupported() {
         let failed = Idle
@@ -1262,7 +1262,7 @@ mod tests {
 
     /// The manifest's process group and data directories reach every specification the core
     /// starts; a data directory that would leave its root fails the start.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn the_manifest_reaches_the_process_specification() {
         let roots = unmade();
@@ -1286,8 +1286,8 @@ mod tests {
     }
 
     /// A probe's path in the `program` root names the live program for the version probe and the
-    /// staged one for the preflight (CLT-wrappers-act-through-the-core §34).
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// staged one for the preflight (CLT-plugins-act-through-the-core §34).
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_probe_asks_the_live_program_and_the_preflight_the_staged_one() {
         let roots = unmade();
@@ -1410,7 +1410,7 @@ mod tests {
     /// Where a process account is registered, a program a Plugin runs goes through the second
     /// service, as the Managed Process does (CLT-accounts-service-runs-under §18): once the
     /// service is gone, the program does not run, where the Client could start it itself.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[cfg(unix)]
     #[tokio::test]
     async fn a_program_a_plugin_runs_goes_through_the_second_service() {
@@ -1437,7 +1437,7 @@ mod tests {
 
     /// The host facts name the host and the account a program runs under, as that program states
     /// it.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[cfg(unix)]
     #[tokio::test]
     async fn the_facts_name_the_host_and_the_account() {
@@ -1521,7 +1521,7 @@ mod tests {
     }
 
     /// A timer arrives as an input; a cancelled one never does, even one that fired already.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn a_timer_arrives_as_an_input_and_a_cancelled_one_never() {
         let log = Arc::new(Mutex::new(Vec::new()));
