@@ -18,7 +18,7 @@ and logs a warning on each renewal check once renewal is overdue.
 - Touches: `crates/fleet-agent/src/csr.rs` (`renewal_due`), `crates/fleet-agent/src/telemetry.rs`,
   `docs/manual/client.md`
 - ADRs: CLT-certificate-expiry-measured (proposed with this spec),
-  CLT-agent-reports-and-measures §15, SEC-admission-by-client-certificate §10.
+  CLT-agent-reports-and-measures clause 15, SEC-admission-by-client-certificate clause 10.
 - Seam: the telemetry module's in-process OTLP receiver.
 
 ## Blocked by
@@ -27,4 +27,7 @@ and logs a warning on each renewal check once renewal is overdue.
 
 ## Mode
 
-with the human: the tickets of this spec are worked in sequence on the one branch `feat/client-bounds`, after the human has reviewed the commit of ADRs, and land in one pull request (the human's choice). Stop: two failed attempts at a criterion hand off with the state written here.
+with the human: the tickets of this spec are worked in sequence on the one branch
+`feat/client-bounds`, after the human has reviewed the commit of ADRs, and land in one pull
+request (the human's choice). Stop: two failed attempts at a criterion hand off with the state
+written here.

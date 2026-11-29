@@ -28,4 +28,7 @@ as it holds one for an install, with the same exclusions. The Client's own Agent
 
 ## Mode
 
-with the human: the tickets of this spec are worked in sequence on the one branch `feat/client-bounds`, after the human has reviewed the commit of ADRs, and land in one pull request (the human's choice). Stop: two failed attempts at a criterion hand off with the state written here.
+with the human: the tickets of this spec are worked in sequence on the one branch
+`feat/client-bounds`, after the human has reviewed the commit of ADRs, and land in one pull
+request (the human's choice). Stop: two failed attempts at a criterion hand off with the state
+written here.

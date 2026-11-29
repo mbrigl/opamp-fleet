@@ -1,4 +1,4 @@
-# Spec: Client bounds — waits, overload, probation, applies, panics, core dumps, certificate expiry
+# Spec: Client bounds — waits, overload, probation, applies, panics, core dumps, certificates
 
 ## Problem
 
@@ -38,9 +38,9 @@ or a site without bound, or without a sign:
 
 ## Existing behaviour
 
-- Reconnect delays: SEC-tls13-bounded-input-chosen-planes §4 decides the jitter and the backoff,
-  and that a named wait is honoured as named. The backoff stays; only the named wait gets a cap. The
-  tests of the opamp crate's backoff and WebSocket driver pin it.
+- Reconnect delays: SEC-tls13-bounded-input-chosen-planes clause 4 decides the jitter and the
+  backoff, and that a named wait is honoured as named. The backoff stays; only the named wait
+  gets a cap. The tests of the opamp crate's backoff and WebSocket driver pin it.
 - Gateway: CLT-modes-and-gateway decides the downstream endpoint, `max_carried_agents` per
   connection, the pool and the routing by `instance_uid`. All of it stays. The Gateway's own tests
   and the package-cache suite pin it. A peer whose connection ends reconnects and sends a full
@@ -49,9 +49,10 @@ or a site without bound, or without a sign:
   the first reply; CLT-self-update-waits-for-installs decides the wait for an install. Both stay.
   The Engine's unit tests and the self-update end-to-end test pin them.
 - Panics: the release profile keeps unwinding; no hook is set today.
-- Core dumps: CLT-accounts-service-runs-under §19 marks the second service not dumpable. It stays.
-- Certificate renewal: SEC-admission-by-client-certificate §10 decides renewal at two thirds of the
-  validity. It stays. The own measures of CLT-agent-reports-and-measures and
+- Core dumps: CLT-accounts-service-runs-under clause 19 marks the second service not dumpable. It
+  stays.
+- Certificate renewal: SEC-admission-by-client-certificate clause 10 decides renewal at two thirds
+  of the validity. It stays. The own measures of CLT-agent-reports-and-measures and
   CLT-gateway-and-download-measures stay; a new one joins them.
 - Migration: none. Every new key has a default, and no stored format changes.
 
@@ -135,7 +136,7 @@ or a site without bound, or without a sign:
   CLT-agent-reports-and-measures, CLT-gateway-and-download-measures, and the `NUC-` ADRs.
 - New, proposed before implementation:
   - a successor of SEC-tls13-bounded-input-chosen-planes that caps a named wait and caps the
-    Gateway's downstream connections, since §4 honours a named wait as named;
+    Gateway's downstream connections, since its clause 4 honours a named wait as named;
   - a record beside API-silent-websocket-is-ended that disconnects a slow downstream peer;
   - a record beside CLT-self-update-signed-package that ends probation at a deadline;
   - a record beside CLT-self-update-waits-for-installs that waits for an apply too;

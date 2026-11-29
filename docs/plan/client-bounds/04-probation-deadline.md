@@ -24,7 +24,7 @@ version, as a version past its attempts does, and the previous version reports t
   `crates/fleet-agent/src/config.rs`, `crates/fleet-agent/src/service/runtime.rs`,
   `docs/manual/client.md`
 - ADRs: CLT-self-update-probation-deadline (proposed with this spec),
-  CLT-self-update-signed-package §7 to §10.
+  CLT-self-update-signed-package, clauses 7 to 10.
 - Seam: the installer's marker tests; the self-update end-to-end test.
 
 ## Blocked by
@@ -33,4 +33,7 @@ version, as a version past its attempts does, and the previous version reports t
 
 ## Mode
 
-with the human: the tickets of this spec are worked in sequence on the one branch `feat/client-bounds`, after the human has reviewed the commit of ADRs, and land in one pull request (the human's choice). Stop: two failed attempts at a criterion hand off with the state written here.
+with the human: the tickets of this spec are worked in sequence on the one branch
+`feat/client-bounds`, after the human has reviewed the commit of ADRs, and land in one pull
+request (the human's choice). Stop: two failed attempts at a criterion hand off with the state
+written here.

@@ -12,8 +12,8 @@ sets its core limit to zero before anything else, on the platforms that have the
       place, and the process exits with a failure code.
 - [ ] Given a Client on probation after a self-update, when it panics, then the next start counts
       the run as a failed attempt.
-- [ ] Given a Client started on Linux, when its process is inspected, then it is not dumpable and its
-      core limit is zero.
+- [ ] Given a Client started on Linux, when its process is inspected, then it is not dumpable and
+      its core limit is zero.
 - [ ] Given a Client started on macOS, when its core limit is read, then it is zero.
 
 ## Read first
@@ -22,7 +22,7 @@ sets its core limit to zero before anything else, on the platforms that have the
   `crates/fleet-agent/src/service/runtime.rs`, `crates/fleet-agent/src/supervisor/channel.rs`
   (`mark_not_dumpable`, the golden path), `crates/fleet-agent/tests/`
 - ADRs: CLT-panic-ends-the-client, SEC-client-out-of-core-dumps (proposed with this spec),
-  CLT-accounts-service-runs-under §19, CLT-self-update-signed-package §9.
+  CLT-accounts-service-runs-under clause 19, CLT-self-update-signed-package clause 9.
 - Seam: a test binary that panics in a spawned task; a Linux unit test reading `prctl` and
   `getrlimit`.
 
@@ -32,4 +32,7 @@ sets its core limit to zero before anything else, on the platforms that have the
 
 ## Mode
 
-with the human: the tickets of this spec are worked in sequence on the one branch `feat/client-bounds`, after the human has reviewed the commit of ADRs, and land in one pull request (the human's choice). Stop: two failed attempts at a criterion hand off with the state written here.
+with the human: the tickets of this spec are worked in sequence on the one branch
+`feat/client-bounds`, after the human has reviewed the commit of ADRs, and land in one pull
+request (the human's choice). Stop: two failed attempts at a criterion hand off with the state
+written here.

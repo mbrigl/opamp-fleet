@@ -20,7 +20,7 @@ with the next message at once. The peer reconnects and sends a full status repor
 - Touches: `crates/fleet-agent/src/gateway/registry.rs` (`deliver`),
   `crates/fleet-agent/src/gateway/pool.rs`, `crates/fleet-agent/src/gateway/mod.rs`,
   `crates/fleet-agent/src/telemetry.rs`
-- ADRs: CLT-gateway-drops-slow-downstreams (proposed with this spec),
+- ADRs: CLT-gateway-bounds-downstreams (proposed with this spec),
   API-silent-websocket-is-ended, CLT-modes-and-gateway, CLT-gateway-and-download-measures.
 - Seam: the Gateway's in-process tests with real sockets.
 
@@ -30,4 +30,7 @@ with the next message at once. The peer reconnects and sends a full status repor
 
 ## Mode
 
-with the human: the tickets of this spec are worked in sequence on the one branch `feat/client-bounds`, after the human has reviewed the commit of ADRs, and land in one pull request (the human's choice). Stop: two failed attempts at a criterion hand off with the state written here.
+with the human: the tickets of this spec are worked in sequence on the one branch
+`feat/client-bounds`, after the human has reviewed the commit of ADRs, and land in one pull
+request (the human's choice). Stop: two failed attempts at a criterion hand off with the state
+written here.

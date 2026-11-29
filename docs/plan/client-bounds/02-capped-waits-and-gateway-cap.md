@@ -24,8 +24,8 @@ range, and counts the refusal among its measures.
   `crates/opamp/src/client/protocol.rs`, `crates/fleet-agent/src/gateway/mod.rs`,
   `crates/fleet-agent/src/config.rs`, `crates/fleet-agent/src/telemetry.rs`,
   `config/`, `docs/manual/client.md`
-- ADRs: the successor of SEC-tls13-bounded-input-chosen-planes (proposed with this spec),
-  CLT-modes-and-gateway §4, CLT-gateway-and-download-measures.
+- ADRs: SEC-tls13-bounded-input-capped-waits and CLT-gateway-bounds-downstreams (proposed with
+  this spec), CLT-modes-and-gateway clause 4, CLT-gateway-and-download-measures.
 - Golden path: the Server's `max_new_connections_per_sec` refusal; the reconnect-delay tests in
   the opamp crate.
 
@@ -35,4 +35,7 @@ range, and counts the refusal among its measures.
 
 ## Mode
 
-with the human: the tickets of this spec are worked in sequence on the one branch `feat/client-bounds`, after the human has reviewed the commit of ADRs, and land in one pull request (the human's choice). Stop: two failed attempts at a criterion hand off with the state written here.
+with the human: the tickets of this spec are worked in sequence on the one branch
+`feat/client-bounds`, after the human has reviewed the commit of ADRs, and land in one pull
+request (the human's choice). Stop: two failed attempts at a criterion hand off with the state
+written here.
