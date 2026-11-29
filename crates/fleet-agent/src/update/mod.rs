@@ -1,4 +1,4 @@
-//! The Client updating itself (CLT-self-update-signed-package): the decisions, apart from the host that carries them out.
+//! The Client updating itself (CLT-self-update-commits-with-supervisors): the decisions, apart from the host that carries them out.
 //!
 //! The Client's own Agent accepts a package like any Supervisor's, but nothing outlives the
 //! process that installs it. So the install is split across a restart. Before it, the
@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 /// be some other program; this is what only this program answers.
 pub const SELF_CHECK_TOKEN: &str = "supervisor self-check ok version=";
 
-/// The exit code that asks the service manager for a restart (CLT-self-update-signed-package). Non-zero on purpose:
+/// The exit code that asks the service manager for a restart (CLT-self-update-commits-with-supervisors). Non-zero on purpose:
 /// "restart on failure" is what all three managers offer, and there is no "restart on success".
 pub const EXIT_RESTART_FOR_UPDATE: i32 = 10;
 
@@ -25,8 +25,9 @@ pub const EXIT_RESTART_FOR_UPDATE: i32 = 10;
 /// [`SelfUpdate`] decides when; the adapter stages, proves and points at the version directory.
 pub trait SelfUpdater: Send {
     /// Installs the verified artifact `staged` as `version`, the package `hash` of the offer whose
-    /// aggregate is `all_packages_hash`. The staged file has served its purpose whatever the
-    /// outcome, and is gone afterwards.
+    /// aggregate is `all_packages_hash`. The marker names `healthy`, the Supervisors whose Agent
+    /// reported healthy at the switch (CLT-self-update-commits-with-supervisors §7). The staged
+    /// file has served its purpose whatever the outcome, and is gone afterwards.
     ///
     /// # Errors
     /// Returns an error — with the previous version still current and still running — when the
@@ -37,7 +38,13 @@ pub trait SelfUpdater: Send {
         version: &str,
         hash: &[u8],
         all_packages_hash: &[u8],
+        healthy: &[String],
     ) -> Result<SelfInstall, String>;
+
+    /// The Supervisors that must report healthy again before this process commits, as the marker
+    /// of a version on probation names them (CLT-self-update-commits-with-supervisors §9). None
+    /// otherwise, and none in a marker an older Client wrote.
+    fn named_supervisors(&self) -> &[String];
 
     /// Commits this process as the new version if it is one on probation; nothing otherwise, and
     /// nothing a second time.
@@ -66,13 +73,16 @@ pub enum SelfInstall {
 }
 
 /// The self-update state of one run: the armed [`SelfUpdater`], if `[packages] self_update` consents,
-/// and the two facts that decide what it does next.
+/// and the facts that decide what it does next.
 #[derive(Default)]
 pub struct SelfUpdate {
     updater: Option<Box<dyn SelfUpdater>>,
-    /// Set once the Server has answered at all. Reaching the Server is what a new version has to
-    /// do to prove itself: a binary that starts, connects, and is spoken to is running.
+    /// Set once the Server has answered at all. Reaching the Server is the first fact a new
+    /// version needs to commit (CLT-self-update-commits-with-supervisors §9).
     server_answered: bool,
+    /// Set once this run has committed, or has found its probation settled by the deadline: no
+    /// later fact commits anything.
+    settled: bool,
     /// Set once an install has moved the `current` pointer: the run must end for the service
     /// manager to start the new version.
     restart: bool,
@@ -126,14 +136,41 @@ impl SelfUpdate {
         self.updater = Some(Box::new(updater));
     }
 
-    /// The Server answered this process. The first answer commits a version on probation;
-    /// committing here rather than on a timer makes the bar "it works", not "it survived a clock".
-    pub fn server_answered(&mut self) {
+    /// The Server answered this process: the first of the two facts a version on probation needs
+    /// to commit (CLT-self-update-commits-with-supervisors §9). `supervisors_back` is the second:
+    /// whether every Supervisor the marker names, and the set still holds, reports healthy.
+    pub fn server_answered(&mut self, supervisors_back: bool) {
+        self.server_answered = true;
+        self.commit_once(supervisors_back);
+    }
+
+    /// A named Supervisor's health changed, or the set changed: `supervisors_back` says whether
+    /// every Supervisor the marker names, and the set still holds, reports healthy now. Commits
+    /// once the Server has answered too (CLT-self-update-commits-with-supervisors §9).
+    pub fn supervisors_changed(&mut self, supervisors_back: bool) {
         if self.server_answered {
+            self.commit_once(supervisors_back);
+        }
+    }
+
+    /// The Supervisors the marker of this version on probation names; none when unarmed or not on
+    /// probation (CLT-self-update-commits-with-supervisors §9).
+    #[must_use]
+    pub fn named_supervisors(&self) -> &[String] {
+        self.updater
+            .as_ref()
+            .map_or(&[], |updater| updater.named_supervisors())
+    }
+
+    /// Commits a version on probation once both facts hold, and only once. Committing on facts
+    /// rather than on a timer makes the bar "it reached the Server, and what ran before runs
+    /// again", not "it survived a clock".
+    fn commit_once(&mut self, supervisors_back: bool) {
+        if self.settled || !supervisors_back {
             return;
         }
-        self.server_answered = true;
-        // A deadline that passed first has the version rolled back; a reply after it commits
+        self.settled = true;
+        // A deadline that passed first has the version rolled back; a commit after it commits
         // nothing (CLT-self-update-probation-deadline §4).
         if self
             .probation
@@ -148,7 +185,7 @@ impl SelfUpdate {
     }
 
     /// Starts the watch on the deadline of a version on probation
-    /// (CLT-self-update-probation-deadline §4). A reply and the returned watch race to settle it.
+    /// (CLT-self-update-probation-deadline §4). A commit and the returned watch race to settle it.
     /// When the watch passes first, [`roll_back_past_deadline`](Self::roll_back_past_deadline)
     /// rolls back.
     pub fn watch_probation(&mut self) -> ProbationWatch {
@@ -159,7 +196,7 @@ impl SelfUpdate {
 
     /// Rolls the version on probation back once its watch has passed the deadline, and turns
     /// [`restart_requested`](Self::restart_requested) true. Returns whether it did: false while
-    /// the deadline has not passed, or after a reply committed the version.
+    /// the deadline has not passed, or after the version committed.
     pub fn roll_back_past_deadline(&mut self) -> bool {
         let passed = self.probation.as_ref().is_some_and(|probation| {
             let mut phase = probation
@@ -192,6 +229,7 @@ impl SelfUpdate {
         version: &str,
         hash: &[u8],
         all_packages_hash: &[u8],
+        healthy: &[String],
     ) -> Result<SelfInstall, String> {
         // Unreachable while the capability is only declared with the consent of `[packages] self_update`, but a refusal
         // that says so beats an install that should not have been offered.
@@ -199,7 +237,7 @@ impl SelfUpdate {
             .updater
             .as_ref()
             .ok_or_else(|| "self-update is not enabled".to_string())?;
-        let installed = updater.install(staged, version, hash, all_packages_hash)?;
+        let installed = updater.install(staged, version, hash, all_packages_hash, healthy)?;
         if installed == SelfInstall::Staged {
             self.restart = true;
         }
@@ -236,8 +274,18 @@ mod tests {
     }
 
     impl SelfUpdater for Fake {
-        fn install(&self, _: &Path, _: &str, _: &[u8], _: &[u8]) -> Result<SelfInstall, String> {
+        fn install(
+            &self,
+            _: &Path,
+            _: &str,
+            _: &[u8],
+            _: &[u8],
+            _: &[String],
+        ) -> Result<SelfInstall, String> {
             (self.outcome)()
+        }
+        fn named_supervisors(&self) -> &[String] {
+            &[]
         }
         fn commit_probation(&mut self) {
             self.commits.fetch_add(1, Ordering::SeqCst);
@@ -290,7 +338,7 @@ mod tests {
         );
         assert!(!update.roll_back_past_deadline(), "and only once");
 
-        update.server_answered();
+        update.server_answered(true);
         assert_eq!(commits.load(Ordering::SeqCst), 0);
     }
 
@@ -302,7 +350,7 @@ mod tests {
         let (mut update, commits, rollbacks) = armed_counting(|| Ok(SelfInstall::Staged));
         let watch = update.watch_probation();
 
-        update.server_answered();
+        update.server_answered(true);
         assert_eq!(commits.load(Ordering::SeqCst), 1, "the reply commits");
 
         assert!(!watch.pass(), "the watch has ended");
@@ -314,8 +362,8 @@ mod tests {
     #[test]
     fn only_the_first_answer_of_the_server_commits_a_probation() {
         let (mut update, commits) = armed(|| Ok(SelfInstall::Staged));
-        update.server_answered();
-        update.server_answered();
+        update.server_answered(true);
+        update.server_answered(true);
         assert_eq!(commits.load(Ordering::SeqCst), 1);
     }
 
@@ -324,18 +372,18 @@ mod tests {
         let path = Path::new("staged");
         let (mut update, _) = armed(|| Ok(SelfInstall::AlreadyRunning));
         assert_eq!(
-            update.install(path, "1.0.0", b"h", b"a"),
+            update.install(path, "1.0.0", b"h", b"a", &[]),
             Ok(SelfInstall::AlreadyRunning)
         );
         assert!(!update.restart_requested());
 
         let (mut update, _) = armed(|| Err("no".into()));
-        assert!(update.install(path, "1.0.0", b"h", b"a").is_err());
+        assert!(update.install(path, "1.0.0", b"h", b"a", &[]).is_err());
         assert!(!update.restart_requested());
 
         let (mut update, _) = armed(|| Ok(SelfInstall::Staged));
         assert_eq!(
-            update.install(path, "1.0.0", b"h", b"a"),
+            update.install(path, "1.0.0", b"h", b"a", &[]),
             Ok(SelfInstall::Staged)
         );
         assert!(update.restart_requested());
@@ -345,7 +393,7 @@ mod tests {
     fn an_install_without_self_update_is_refused() {
         let mut update = SelfUpdate::default();
         assert_eq!(
-            update.install(Path::new("staged"), "1.0.0", b"h", b"a"),
+            update.install(Path::new("staged"), "1.0.0", b"h", b"a", &[]),
             Err("self-update is not enabled".to_string())
         );
         assert!(!update.restart_requested());

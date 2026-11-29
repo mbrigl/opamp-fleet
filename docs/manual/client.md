@@ -1607,7 +1607,7 @@ probation_deadline_secs = 1800
 | `self_update` | Consent for the Server to replace this Client's own binary. `true` by default, and an absent key or `[packages]` section is the consent; `false` withdraws it, and the Supervisors keep taking their packages. It takes effect only while `verification_key` is set. See [Updating the Client itself](#updating-the-client-itself). |
 | `verification_key` | **Required to take any package.** Every Server-offered package must carry a valid Ed25519 signature over its artifact, and the signature must verify against this key. Without it, no Agent of this Client declares `AcceptsPackages` — neither a Supervisor nor the Client's own Agent — and the Client says so once at startup. A package offered regardless is refused before anything is downloaded and reported `InstallFailed`, naming the key. A malformed key fails startup. Generate the key with `opamp-fleetctl package keygen` (see [the Server](server.md#packages-and-deployments-distributing-software)). |
 | `archive_key` | Opens an encrypted `.7z` artifact. One secret for the fleet — a single archive serves every Agent. The Server never learns this key; the artifact stays encrypted wherever it is stored and is opened only on the host that runs it. |
-| `probation_deadline_secs` | How long a new version of this Client has, from the switch, to reach the Server. `1800` (30 minutes) by default. A version that has had no reply by then rolls back to the previous one. The new version reads the key from its own file. `0` fails startup. See [Updating the Client itself](#updating-the-client-itself). |
+| `probation_deadline_secs` | How long a new version of this Client has, from the switch, to commit: to reach the Server and see its Supervisors healthy again. `1800` (30 minutes) by default. A version that has not committed by then rolls back to the previous one. The new version reads the key from its own file. `0` fails startup. See [Updating the Client itself](#updating-the-client-itself). |
 
 Note what is *not* here: which artifact a Supervisor receives is the Server's decision, expressed as
 the Deployment that holds the package, never a key in this file — and where it comes from is not
@@ -2507,12 +2507,21 @@ and is it actually an OpAMP Fleet Agent at the version offered. The process then
 as an ordinary stop does — Managed Processes stopped gracefully, the goodbyes sent — and
 exits, asking the service manager to restart it; it does not restart itself. A marker in `state_dir`
 carries the
-outcome across that restart: the new version commits itself once it reaches the Server, and one that
-will not stay up is rolled back to its predecessor after three attempts. Either outcome is reported
-to the Server by whichever version came up.
+outcome across that restart. The new version commits itself once it reaches the Server and every
+Supervisor that was healthy at the switch reports healthy again. One that will not stay up is
+rolled back to its predecessor after three attempts. Either outcome is reported to the Server by
+whichever version came up.
 
-**A new version that never reaches the Server rolls back too.** It has
-`[packages] probation_deadline_secs` from the switch, 30 minutes by default, to get a reply. The
+**A new version commits only once the Supervisors run again.** The marker names each Supervisor
+whose program was healthy when `current` moved. A new version that reaches the Server while one
+of them is still down waits, and its package stays `Installing`. A Supervisor that was already
+down at the switch is not named and holds nothing. A named Supervisor that the Server removes from
+the set no longer counts. A marker that an older Client wrote names none, so the reply alone
+commits it.
+
+**A new version that never commits rolls back too.** It has
+`[packages] probation_deadline_secs` from the switch, 30 minutes by default, to get a reply and its
+Supervisors back. The
 marker records the time of the switch, so a restart does not reset the deadline. A version
 without a reply by then points `current` back and exits as for an update. The previous version
 starts and reports the package failed with `did not reach the Server within <n> s`. It counts as a

@@ -38,6 +38,15 @@ carries a date once its tag exists.
 
 ### Changed
 
+- **A new Client version commits only once its Supervisors run again**
+  ([CLT-self-update-commits-with-supervisors](docs/adr/CLT-self-update-commits-with-supervisors.md)).
+  A self-updated Client used to commit on the Server's first reply. A version that reached the
+  Server but broke the start of the supervised programs stayed. Now the update marker names the
+  Supervisors that were healthy at the switch. The new version commits once the Server has
+  replied and each of them still in the set is healthy again. Until then its package stays
+  `Installing`. A version that does not commit within `[packages] probation_deadline_secs` rolls
+  back. A Supervisor already down at the switch holds nothing. Nothing is configured.
+
 - **A self-update waits while a Supervisor applies a configuration**
   ([CLT-self-update-waits-for-applies](docs/adr/CLT-self-update-waits-for-applies.md)). A
   rollout that released a Configuration and a Client version in one round could restart the

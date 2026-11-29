@@ -1107,6 +1107,7 @@ mod tests {
             all_packages_hash_hex: String::new(),
             attempts: 1,
             switched_at: None,
+            supervisors: Vec::new(),
             trace: None,
         };
         // `update::installer` owns this file name; the test names it to prove the file was consumed.

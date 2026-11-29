@@ -619,9 +619,16 @@ impl Engine {
             return;
         };
         let all_packages_hash = agent.state.offered_all_packages_hash().to_vec();
+        // The marker names the Supervisors that run now; the new version commits once they run
+        // again (CLT-self-update-commits-with-supervisors §7).
+        let healthy: Vec<String> = self
+            .live_supervisors()
+            .filter(|agent| agent.state.process_healthy())
+            .filter_map(|agent| agent.block_name.clone())
+            .collect();
         match self
             .self_update
-            .install(staged, &version, &hash, &all_packages_hash)
+            .install(staged, &version, &hash, &all_packages_hash, &healthy)
         {
             // `Installing` is already the reported status and the caller flushes it before the run
             // ends. What comes after the restart reports the outcome.
@@ -637,6 +644,32 @@ impl Engine {
                 self.agents[SELF_AGENT_INDEX].package_applied(hash, Err(e));
             }
         }
+    }
+
+    /// The Supervisors of the set: neither retired nor the Client's own Agent, which has no
+    /// adapter.
+    fn live_supervisors(&self) -> impl Iterator<Item = &SupervisedAgent> {
+        self.agents
+            .iter()
+            .filter(|agent| !agent.retired && agent.commands.is_some())
+    }
+
+    /// Whether every Supervisor the marker of this version on probation names reports healthy.
+    /// A named Supervisor that has left the set no longer counts, and one the marker does not name
+    /// never counts (CLT-self-update-commits-with-supervisors §9).
+    fn named_supervisors_back(&self) -> bool {
+        self.self_update.named_supervisors().iter().all(|name| {
+            self.live_supervisors()
+                .filter(|agent| agent.block_name.as_ref() == Some(name))
+                .all(|agent| agent.state.process_healthy())
+        })
+    }
+
+    /// Commits this version on probation once the Server has answered and the Supervisors it
+    /// names are back (CLT-self-update-commits-with-supervisors §9).
+    fn commit_when_supervisors_back(&mut self) {
+        let back = self.named_supervisors_back();
+        self.self_update.supervisors_changed(back);
     }
 
     /// A package download or verification failed (PKG-signed-packages-and-delivery): the owning Agent reports
@@ -732,9 +765,10 @@ impl Engine {
             warn!(agent = %uid, "dropping a reply for an unknown agent");
             return Handled::default();
         };
-        // The Server answered, so this version connected and is being spoken to — which is what a
-        // freshly installed one has to manage to stop being on probation (CLT-self-update-signed-package).
-        self.self_update.server_answered();
+        // The Server answered, so this version connected and is being spoken to: the first fact a
+        // freshly installed one needs to commit (CLT-self-update-commits-with-supervisors §9).
+        let back = self.named_supervisors_back();
+        self.self_update.server_answered(back);
         let agent = &mut self.agents[index];
         let mut handled = agent.state.handle(reply);
         if handled.send_report {
@@ -938,8 +972,10 @@ impl Engine {
             goodbyes.push(agent.state.disconnect_message());
         }
         // A retired Supervisor installs nothing more, so a held self-update may proceed
-        // (CLT-self-update-waits-for-installs §3).
+        // (CLT-self-update-waits-for-installs §3). Nor does it hold a commit any longer
+        // (CLT-self-update-commits-with-supervisors §9).
         self.name_held_wait();
+        self.commit_when_supervisors_back();
         self.refresh_sampling();
         goodbyes
     }
@@ -991,6 +1027,8 @@ impl Engine {
         // Set when the event moved a pid: the shared sampling view is refreshed after the
         // borrow of `agent` ends, since refreshing reads every Agent.
         let mut refresh = false;
+        // Set when the event moved a health, for the same reason.
+        let mut commit = false;
         let Some(agent) = self.agents.get_mut(index) else {
             warn!(index, "dropping an event for an unknown agent");
             return;
@@ -1015,7 +1053,12 @@ impl Engine {
                 agent.state.set_process_pid(pid);
                 refresh = true;
             }
-            ProcessEvent::Health(health) => agent.state.set_process_health(health),
+            ProcessEvent::Health(health) => {
+                agent.state.set_process_health(health);
+                // A named Supervisor healthy again may be the last fact a commit waits for
+                // (CLT-self-update-commits-with-supervisors §9).
+                commit = true;
+            }
             ProcessEvent::EffectiveConfig(config) => {
                 agent.state.set_process_effective_config(config);
             }
@@ -1051,6 +1094,9 @@ impl Engine {
         self.name_held_wait();
         if refresh {
             self.refresh_sampling();
+        }
+        if commit {
+            self.commit_when_supervisors_back();
         }
     }
 
@@ -1123,10 +1169,14 @@ pub(crate) mod updating {
             _: &str,
             _: &[u8],
             _: &[u8],
+            _: &[String],
         ) -> Result<SelfInstall, String> {
             let _ = std::fs::remove_file(staged);
             self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Ok(SelfInstall::Staged)
+        }
+        fn named_supervisors(&self) -> &[String] {
+            &[]
         }
         fn commit_probation(&mut self) {}
         fn roll_back_probation(&mut self) {}
@@ -1571,6 +1621,237 @@ mod tests {
             "the apply is named once the install is done"
         );
         assert_eq!(updating.installs(), 0);
+    }
+
+    /// A `SelfUpdater` of a version on probation whose marker names `named`: it counts the
+    /// commits and the rollbacks, and records the Supervisors an install named healthy
+    /// (CLT-self-update-commits-with-supervisors).
+    struct OnProbation {
+        named: Vec<String>,
+        healthy: Arc<Mutex<Vec<String>>>,
+        commits: Arc<std::sync::atomic::AtomicUsize>,
+        rollbacks: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl crate::update::SelfUpdater for OnProbation {
+        fn install(
+            &self,
+            staged: &std::path::Path,
+            _: &str,
+            _: &[u8],
+            _: &[u8],
+            healthy: &[String],
+        ) -> Result<SelfInstall, String> {
+            let _ = std::fs::remove_file(staged);
+            *self.healthy.lock().expect("healthy") = healthy.to_vec();
+            Ok(SelfInstall::Staged)
+        }
+        fn named_supervisors(&self) -> &[String] {
+            &self.named
+        }
+        fn commit_probation(&mut self) {
+            self.commits
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        fn roll_back_probation(&mut self) {
+            self.rollbacks
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        fn discard(&self, staged: &std::path::Path) {
+            let _ = std::fs::remove_file(staged);
+        }
+    }
+
+    /// The Engine and the counters of an [`OnProbation`] updater.
+    struct Probation {
+        engine: Engine,
+        healthy: Arc<Mutex<Vec<String>>>,
+        commits: Arc<std::sync::atomic::AtomicUsize>,
+        rollbacks: Arc<std::sync::atomic::AtomicUsize>,
+        commands: Vec<mpsc::Receiver<ProcessCommand>>,
+        dir: tempfile::TempDir,
+    }
+
+    impl Probation {
+        fn commits(&self) -> usize {
+            self.commits.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        /// The Supervisor `otelcol-<n>` reports `healthy`.
+        fn health(&mut self, n: usize, healthy: bool) {
+            self.engine.absorb(
+                n + 1,
+                ProcessEvent::Health(opamp::proto::ComponentHealth {
+                    healthy,
+                    ..Default::default()
+                }),
+            );
+        }
+
+        /// The Server replies to the Client's own Agent.
+        fn reply(&mut self) {
+            let uid = self.engine.agents[SELF_AGENT_INDEX]
+                .state
+                .uid()
+                .as_bytes()
+                .to_vec();
+            self.engine.handle(&ServerToAgent {
+                instance_uid: uid,
+                ..Default::default()
+            });
+        }
+    }
+
+    /// The Client's own Agent beside the Supervisors `otelcol-0` to `otelcol-<supervisors - 1>`,
+    /// none healthy yet, armed with an updater whose marker names `named`.
+    fn on_probation(supervisors: usize, named: &[&str]) -> Probation {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let own = AgentState::new(
+            "client".to_string(),
+            Storage::new(dir.path().join("client")).expect("storage"),
+            crate::host::SystemHost,
+        )
+        .expect("agent");
+        let mut agents = vec![EngineAgent {
+            state: own,
+            commands: None,
+            stop: None,
+            block_name: None,
+        }];
+        let mut commands = Vec::new();
+        for n in 0..supervisors {
+            let name = format!("otelcol-{n}");
+            let state = AgentState::supervised(
+                name.clone(),
+                "otelcol".to_string(),
+                Storage::new(dir.path().join(&name)).expect("storage"),
+                crate::host::SystemHost,
+            )
+            .expect("agent");
+            let (tx, rx) = mpsc::channel(8);
+            commands.push(rx);
+            agents.push(EngineAgent {
+                state,
+                commands: Some(tx),
+                stop: None,
+                block_name: Some(name),
+            });
+        }
+        let (event_tx, events) = mpsc::channel(8);
+        let mut engine = Engine::with_processes(agents, events, event_tx);
+        let healthy = Arc::new(Mutex::new(Vec::new()));
+        let commits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let rollbacks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        engine.arm_self_update(OnProbation {
+            named: named.iter().map(ToString::to_string).collect(),
+            healthy: healthy.clone(),
+            commits: commits.clone(),
+            rollbacks: rollbacks.clone(),
+        });
+        Probation {
+            engine,
+            healthy,
+            commits,
+            rollbacks,
+            commands,
+            dir,
+        }
+    }
+
+    /// A reply alone commits nothing while a Supervisor the marker names is down; when it never
+    /// recovers, the deadline rolls the version back (CLT-self-update-commits-with-supervisors §9,
+    /// CLT-self-update-probation-deadline §4).
+    /// Verifies: CLT-self-update-commits-with-supervisors
+    #[test]
+    fn a_reply_alone_does_not_commit_while_a_named_supervisor_is_down() {
+        let mut probation = on_probation(2, &["otelcol-0", "otelcol-1"]);
+        let watch = probation.engine.watch_probation();
+        probation.health(0, true);
+        probation.reply();
+        probation.reply();
+        assert_eq!(probation.commits(), 0, "otelcol-1 is not healthy yet");
+
+        probation.health(1, false);
+        assert_eq!(probation.commits(), 0, "still down");
+        assert!(watch.pass(), "the deadline passed before a commit");
+        assert!(probation.engine.roll_back_past_deadline());
+        assert_eq!(
+            probation
+                .rollbacks
+                .load(std::sync::atomic::Ordering::SeqCst),
+            1
+        );
+        assert!(probation.engine.restart_for_update());
+        probation.health(1, true);
+        assert_eq!(probation.commits(), 0, "too late to commit");
+    }
+
+    /// The commit follows the reply once every named Supervisor reports healthy again, whichever
+    /// comes last. A named Supervisor that left the set no longer counts
+    /// (CLT-self-update-commits-with-supervisors §9).
+    /// Verifies: CLT-self-update-commits-with-supervisors
+    #[tokio::test]
+    async fn the_commit_follows_once_every_named_supervisor_is_healthy() {
+        let mut probation = on_probation(2, &["otelcol-0", "otelcol-1"]);
+        probation.reply();
+        probation.health(0, true);
+        assert_eq!(probation.commits(), 0, "otelcol-1 is not back yet");
+        probation.health(1, true);
+        assert_eq!(probation.commits(), 1, "both are back");
+        probation.reply();
+        probation.health(1, true);
+        assert_eq!(probation.commits(), 1, "and only once");
+
+        // Healthy before the reply: the reply commits.
+        let mut probation = on_probation(1, &["otelcol-0"]);
+        probation.health(0, true);
+        assert_eq!(probation.commits(), 0, "no reply yet");
+        probation.reply();
+        assert_eq!(probation.commits(), 1);
+
+        // A named Supervisor that leaves the set holds nothing.
+        let mut probation = on_probation(2, &["otelcol-0", "otelcol-1"]);
+        probation.health(0, true);
+        probation.reply();
+        assert_eq!(probation.commits(), 0);
+        probation.commands.clear();
+        let _ = probation
+            .engine
+            .retire_supervisors(&["otelcol-1".to_string()], &[])
+            .await;
+        assert_eq!(probation.commits(), 1, "otelcol-1 left the set");
+    }
+
+    /// A switch names only the Supervisors healthy at it, so one already down is not named, and a
+    /// Supervisor the marker does not name never holds the commit
+    /// (CLT-self-update-commits-with-supervisors §7, §9).
+    /// Verifies: CLT-self-update-commits-with-supervisors
+    #[test]
+    fn a_supervisor_not_named_in_the_marker_never_holds_the_commit() {
+        let mut switching = on_probation(2, &[]);
+        switching.health(0, true);
+        switching.health(1, false);
+        let staged = switching.dir.path().join("self.staged");
+        std::fs::write(&staged, b"bytes").expect("staged");
+        switching.engine.apply_package(
+            SELF_AGENT_INDEX,
+            staged,
+            "2.0.0".to_string(),
+            b"pkg".to_vec(),
+            &tracing::Span::none(),
+        );
+        assert!(switching.engine.restart_for_update(), "the switch happened");
+        assert_eq!(
+            *switching.healthy.lock().expect("healthy"),
+            vec!["otelcol-0".to_string()],
+            "the marker names the healthy one alone"
+        );
+
+        let mut probation = on_probation(2, &["otelcol-0"]);
+        probation.health(0, true);
+        probation.health(1, false);
+        probation.reply();
+        assert_eq!(probation.commits(), 1, "otelcol-1 is not named");
     }
 
     fn engine_of_two(dir: &std::path::Path) -> Engine {

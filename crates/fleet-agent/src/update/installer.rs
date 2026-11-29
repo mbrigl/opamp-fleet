@@ -71,6 +71,12 @@ pub struct UpdateMarker {
     /// an older Client wrote; the first start that finds it so writes its own time.
     #[serde(default)]
     pub switched_at: Option<u64>,
+    /// The `[[supervisor]]` blocks whose Agent reported healthy at the switch: each must report
+    /// healthy again before the new version commits, unless it has left the set
+    /// (CLT-self-update-commits-with-supervisors §7, §9). Absent in a marker an older Client
+    /// wrote, which names none: the Server's reply alone commits it.
+    #[serde(default)]
+    pub supervisors: Vec<String>,
     /// The trace the install belongs to, and the span inside it that staged this version
     /// (CLT-agent-reports-and-measures §21) — hex, as OpenTelemetry writes them.
     ///
@@ -87,6 +93,32 @@ pub struct UpdateMarker {
 }
 
 impl UpdateMarker {
+    /// The marker of a switch from `previous_dir` to `new_dir`, written now: no attempt counted
+    /// yet, the switch time, the Supervisors `healthy` at the switch
+    /// (CLT-self-update-commits-with-supervisors §7), and the trace of the install, if any.
+    #[must_use]
+    pub fn at_switch(
+        previous_dir: PathBuf,
+        new_dir: PathBuf,
+        version: &str,
+        package_hash: &[u8],
+        all_packages_hash: &[u8],
+        healthy: &[String],
+    ) -> Self {
+        UpdateMarker {
+            previous_dir,
+            new_dir,
+            version: version.to_string(),
+            package_hash_hex: hex::encode(package_hash),
+            all_packages_hash_hex: hex::encode(all_packages_hash),
+            attempts: 0,
+            switched_at: Some(unix_now()),
+            supervisors: healthy.to_vec(),
+            trace: crate::telemetry::current_trace()
+                .map(|(trace_id, span_id)| TraceRef { trace_id, span_id }),
+        }
+    }
+
     /// How long is left at `now` until the deadline `deadline` from the switch passes; zero once it
     /// has (CLT-self-update-probation-deadline §4). A marker without a switch time has the whole
     /// deadline left. A clock stepped back gives no more than the whole deadline.
@@ -258,6 +290,7 @@ impl SelfUpdater for Installer {
         version: &str,
         hash: &[u8],
         all_packages_hash: &[u8],
+        healthy: &[String],
     ) -> Result<SelfInstall, String> {
         let floor = match &self.floors {
             Some((agent_type, floors)) => floors.floor(agent_type),
@@ -269,12 +302,19 @@ impl SelfUpdater for Installer {
             version,
             hash,
             all_packages_hash,
+            healthy,
             self.archive_key.as_deref().map(String::as_str),
             floor,
         );
         // Whatever the outcome, the staged artifact has served its purpose.
         let _ = std::fs::remove_file(staged);
         installed
+    }
+
+    fn named_supervisors(&self) -> &[String] {
+        self.probation
+            .as_ref()
+            .map_or(&[], |marker| marker.supervisors.as_slice())
     }
 
     fn commit_probation(&mut self) {
@@ -301,6 +341,9 @@ impl SelfUpdater for Installer {
 /// Installs a verified artifact as a new version of *this Client* and points `current` at it
 /// (CLT-self-update-signed-package).
 ///
+/// `healthy` names the Supervisors whose Agent reported healthy at the switch, for the marker
+/// (CLT-self-update-commits-with-supervisors §7).
+///
 /// `floor` is what the floors say of this Client's own Agent type (PKG-versions-high-water-mark-floor §21): its floor,
 /// none, or why the floors cannot be read.
 ///
@@ -309,12 +352,15 @@ impl SelfUpdater for Installer {
 /// offered version is not SemVer, orders below the running build or below `floor`, or `floor` is
 /// unreadable; when this executable is not in an CLT-accounts-service-runs-under layout; when the artifact cannot be
 /// staged; or when the staged binary does not answer for itself.
+// Each argument is one fact of the offer or of the host; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 pub fn install(
     state_dir: &Path,
     artifact: &Path,
     version: &str,
     package_hash: &[u8],
     all_packages_hash: &[u8],
+    healthy: &[String],
     archive_key: Option<&str>,
     floor: Result<Option<String>, String>,
 ) -> Result<SelfInstall, String> {
@@ -407,24 +453,28 @@ pub fn install(
         probe(&new_dir.join(BINARY_FILENAME), version)?;
     }
 
-    let marker = UpdateMarker {
-        previous_dir: running_dir,
-        new_dir: new_dir.clone(),
-        version: version.to_string(),
-        package_hash_hex: hex::encode(package_hash),
-        all_packages_hash_hex: hex::encode(all_packages_hash),
-        attempts: 0,
-        switched_at: Some(unix_now()),
-        trace: crate::telemetry::current_trace()
-            .map(|(trace_id, span_id)| TraceRef { trace_id, span_id }),
-    };
-    // The marker is written *before* the switch: a crash between the two leaves a marker naming a
-    // switch that did not happen, which the next start resolves by pointing at what it names.
-    store_marker(state_dir, &marker)?;
-    layout.set_current(&new_dir)?;
+    let marker = UpdateMarker::at_switch(
+        running_dir,
+        new_dir.clone(),
+        version,
+        package_hash,
+        all_packages_hash,
+        healthy,
+    );
+    switch(state_dir, &layout, &marker)?;
     info!(version = %version, dir = %new_dir.display(), "staged a new Client version; restarting into it");
     drop(update);
     Ok(SelfInstall::Staged)
+}
+
+/// Writes `marker` and then points `current` of `layout` at the version it names
+/// (CLT-self-update-commits-with-supervisors §7).
+///
+/// The marker is written *before* the switch: a crash between the two leaves a marker naming a
+/// switch that did not happen, which the next start resolves by pointing at what it names.
+fn switch(state_dir: &Path, layout: &Layout, marker: &UpdateMarker) -> Result<(), String> {
+    store_marker(state_dir, marker)?;
+    layout.set_current(&marker.new_dir)
 }
 
 /// Unpacks the artifact into `dir` as this platform's binary and writes the CLT-accounts-service-runs-under manifest.
@@ -761,6 +811,7 @@ mod tests {
             all_packages_hash_hex: "ef01".to_string(),
             attempts,
             switched_at: Some(1_000),
+            supervisors: Vec::new(),
         }
     }
 
@@ -874,8 +925,17 @@ mod tests {
             r"1.0.0+a\b",
             "latest",
         ] {
-            let err = install(dir.path(), &artifact, bad, b"\x00", b"", None, Ok(None))
-                .expect_err("a path-escaping version must be refused");
+            let err = install(
+                dir.path(),
+                &artifact,
+                bad,
+                b"\x00",
+                b"",
+                &[],
+                None,
+                Ok(None),
+            )
+            .expect_err("a path-escaping version must be refused");
             assert!(
                 err.contains("not a valid version"),
                 "{bad:?} was not refused as a version: {err}"
@@ -899,6 +959,7 @@ mod tests {
             "1.0.0-01",
             b"\x00",
             b"",
+            &[],
             None,
             Ok(None),
         )
@@ -917,8 +978,17 @@ mod tests {
         let artifact = dir.path().join("artifact");
         std::fs::write(&artifact, b"payload").expect("write the artifact");
 
-        let err = install(dir.path(), &artifact, "0.0.1", b"\x00", b"", None, Ok(None))
-            .expect_err("an older release must be refused");
+        let err = install(
+            dir.path(),
+            &artifact,
+            "0.0.1",
+            b"\x00",
+            b"",
+            &[],
+            None,
+            Ok(None),
+        )
+        .expect_err("an older release must be refused");
         assert!(
             err.contains("refusing to downgrade"),
             "an older version was not refused as a downgrade: {err}"
@@ -942,6 +1012,7 @@ mod tests {
             "99.0.0",
             b"\x00",
             b"",
+            &[],
             None,
             Ok(Some("100.0.0".to_string())),
         )
@@ -956,6 +1027,7 @@ mod tests {
             "100.0.0",
             b"\x00",
             b"",
+            &[],
             None,
             Ok(Some("100.0.0".to_string())),
         )
@@ -970,11 +1042,46 @@ mod tests {
             "100.0.0",
             b"\x00",
             b"",
+            &[],
             None,
             Err("the package floors file x/package-floors.json cannot be read".to_string()),
         )
         .expect_err("unreadable floors");
         assert!(unreadable.contains("package-floors.json"), "{unreadable}");
+    }
+
+    /// The marker written before the switch names the Supervisors that were healthy then, and a
+    /// marker an older Client wrote names none.
+    /// Verifies: CLT-self-update-commits-with-supervisors
+    #[test]
+    fn the_marker_names_the_supervisors_healthy_at_the_switch() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let state = root.path().join("state");
+        let (previous, _, _) = switched(root.path(), &state);
+        let healthy = ["otelcol".to_string(), "telegraf".to_string()];
+        let marker = UpdateMarker::at_switch(
+            previous.previous_dir.clone(),
+            previous.new_dir.clone(),
+            "2.0.0",
+            b"\xab",
+            b"\xef",
+            &healthy,
+        );
+
+        switch(&state, &Layout::new(root.path()), &marker).expect("switch");
+        let written = load_marker(&state).expect("the marker is written");
+        assert_eq!(written.supervisors, healthy);
+
+        let older = serde_json::json!({
+            "previous_dir": root.path().join("previous"),
+            "new_dir": root.path().join("new"),
+            "version": "9.9.9",
+            "package_hash_hex": "abcd",
+            "attempts": 1,
+        });
+        std::fs::write(marker_path(&state), older.to_string()).expect("write");
+        let loaded = load_marker(&state).expect("a marker without Supervisors still loads");
+        assert!(loaded.supervisors.is_empty(), "the reply alone commits it");
     }
 
     #[test]
@@ -1249,7 +1356,7 @@ mod tests {
         // A reply first ends the watch, and the timer never resolves.
         let mut answered = super::super::SelfUpdate::default();
         let timer = tokio::spawn(watch_deadline(answered.watch_probation(), left));
-        answered.server_answered();
+        answered.server_answered(true);
         assert!(
             tokio::time::timeout(left * 2, timer).await.is_err(),
             "the watch has ended"

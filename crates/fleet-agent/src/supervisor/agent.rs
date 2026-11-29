@@ -389,6 +389,12 @@ impl AgentState {
         self.name_the_wait();
     }
 
+    /// Whether the Managed Process reports healthy now. A Supervisor that has heard nothing yet is
+    /// starting, not healthy (CLT-self-update-commits-with-supervisors §9).
+    pub fn process_healthy(&self) -> bool {
+        self.local.process_health().healthy
+    }
+
     /// What waits for the second service says so (CLT-accounts-service-runs-under §17): while the Supervisor's
     /// health says that the service is not reached, a configuration that is `APPLYING` and a
     /// package that is `Installing` name that as the reason, and nothing once it is reached.

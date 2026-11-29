@@ -206,7 +206,8 @@ What a 0.5 fleet has to get right:
 3. **Watch the Client's own Agent** on the **Agents** tab: `Downloading`, `Installing`, then
    `Installed` and the new `service.version`. On the host, the 0.5 Client stages the new binary
    beside the running one, runs its `self-check`, and exits so the service manager starts it with
-   the same command line. The new version commits itself once it reaches the Server.
+   the same command line. The new version commits itself once it reaches the Server and its
+   Supervisors run again.
 4. **Read an `InstallFailed`.** A failure before the switch names its reason in the report: the
    signature, the version, the platform. After a rollback the host runs 0.5 again, and the reason
    is in the new version's lines of the Client's log

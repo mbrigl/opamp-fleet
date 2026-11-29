@@ -553,13 +553,16 @@ nowhere and the test does not exempt it.
   the soft core limit it found
   ([SEC-client-out-of-core-dumps](adr/SEC-client-out-of-core-dumps.md)).
 - **Client self-update** — `update` is the Client updating itself
-  ([CLT-self-update-signed-package](adr/CLT-self-update-signed-package.md)). It owns the port
+  ([CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md)).
+  It owns the port
   `SelfUpdater` and
   `SelfUpdate`, the state the Engine keeps about it: armed or not, probation committed, restart
   due. `update::installer` implements the port on the version directories and holds the start-up
   check of the process that follows an install. The run watches the probation deadline beside
-  the transport. A deadline that passes before a reply rolls the version back
-  ([CLT-self-update-probation-deadline](adr/CLT-self-update-probation-deadline.md)).
+  the transport. A deadline that passes before the commit rolls the version back
+  ([CLT-self-update-probation-deadline](adr/CLT-self-update-probation-deadline.md)). The commit
+  needs the Server's reply and the Supervisors the marker names healthy again; the Engine tells
+  `SelfUpdate` when they are.
   The Engine holds a verified self-update while a Supervisor installs, and the transport
   installs it after the reply that follows the last outcome
   ([CLT-self-update-waits-for-installs](adr/CLT-self-update-waits-for-installs.md)). A
