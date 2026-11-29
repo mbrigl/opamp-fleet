@@ -26,6 +26,7 @@ pub mod host;
 pub mod install;
 pub mod logging;
 pub mod packages;
+pub mod process_marks;
 pub mod product;
 pub mod reconfigure;
 pub mod service;

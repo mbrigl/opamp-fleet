@@ -1145,6 +1145,29 @@ what an uninstall leaves behind, is [On-disk layout](#on-disk-layout).
 After a crash the service manager restarts the service; after an explicit stop it stays down. A
 known platform gap: on macOS `service status` is advisory and `install` does not auto-start.
 
+### No core dumps, and debugging as root
+
+Every process of the program keeps itself out of core dumps from its first line: the service, the
+second service and every CLI command alike
+([SEC-client-out-of-core-dumps](../adr/SEC-client-out-of-core-dumps.md)). The Client holds its
+private key and its tokens in memory, and a core dump or a process of its own account could carry
+them off the host.
+
+- **On Linux the process is not dumpable** (`prctl(PR_SET_DUMPABLE, 0)`). It writes no core dump,
+  and no process of its account without `CAP_SYS_PTRACE` attaches to it or reads its memory. Its
+  files under `/proc/<pid>` belong to root, so a monitoring agent of the same account reads less
+  about the Client there.
+- **On Linux and macOS the soft core limit is zero.** The hard limit stays as the service manager
+  set it.
+- **The Managed Processes keep their own settings.** Each starts with the soft core limit the Client
+  found, and is dumpable as usual. A `LimitCORE=` in a systemd drop-in still reaches them.
+- **On Windows** nothing changes: Windows writes no dump of a service unless an administrator turns
+  on Windows Error Reporting's local dumps.
+
+A crash of the Client therefore leaves no core file. To debug a running Client, attach as root,
+for example `sudo gdb -p <pid>`; root is not kept out. Where a mark cannot be set, the Client logs a
+warning that names the call and runs on.
+
 ### Windows needs an elevated shell, and says so before it writes
 
 Registering a machine-wide service needs Administrator, and a running process cannot raise its own

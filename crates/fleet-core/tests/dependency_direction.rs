@@ -252,6 +252,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("install", Adapter),
             ("logging", Adapter),
             ("packages", Adapter),
+            // The marks a process of the Client sets on itself at its start (SEC-client-out-of-core-dumps).
+            ("process_marks", Adapter),
             ("reconfigure", Adapter),
             ("service", Adapter),
             ("service::layout", Adapter),

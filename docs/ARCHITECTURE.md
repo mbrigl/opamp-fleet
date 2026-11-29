@@ -548,7 +548,10 @@ nowhere and the test does not exempt it.
   former account's grants, and `service::withdrawal` keeps the record
   of what an install left to finish — the former accounts to withdraw and the services to start
   again — under `HKLM\SOFTWARE\<PRODUCT_NAME>\WithdrawalPending`; the install lock that serialises
-  `service install`, `uninstall`, `start` and `stop` is in `win32`.
+  `service install`, `uninstall`, `start` and `stop` is in `win32`. `process_marks` keeps every
+  process of the program out of core dumps from its first line, and gives a Managed Process back
+  the soft core limit it found
+  ([SEC-client-out-of-core-dumps](adr/SEC-client-out-of-core-dumps.md)).
 - **Client self-update** — `update` is the Client updating itself
   ([CLT-self-update-signed-package](adr/CLT-self-update-signed-package.md)). It owns the port
   `SelfUpdater` and

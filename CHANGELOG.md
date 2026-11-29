@@ -17,6 +17,16 @@ carries a date once its tag exists.
 
 ## [0.8.9]
 
+### Security
+
+- **Every process of the Client keeps itself out of core dumps**
+  ([SEC-client-out-of-core-dumps](docs/adr/SEC-client-out-of-core-dumps.md)). On Linux the
+  service, the second service and every CLI command mark themselves not dumpable at their start,
+  so no process of the same account attaches to them or reads their memory. On Linux and macOS the
+  soft core limit is zero. A crash of the Client leaves no core file; debug a running Client as
+  root. The Managed Processes start with the core limit the Client found, and stay dumpable.
+  Nothing is configured on the host.
+
 ## [0.8.8] - 2026-11-29
 
 ### Added

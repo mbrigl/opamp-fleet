@@ -244,7 +244,8 @@ impl Spawner {
     }
 }
 
-/// `launch` as the Client runs it to its end itself.
+/// `launch` as the Client starts it itself: taken along when its runner is dropped without a
+/// graceful stop, and with the soft core limit the Client found (SEC-client-out-of-core-dumps §5).
 fn local_command(launch: &Launch) -> Command {
     let mut command = Command::new(&launch.program);
     command.args(&launch.args).kill_on_drop(true);
@@ -252,24 +253,19 @@ fn local_command(launch: &Launch) -> Command {
     if let Some(dir) = &launch.working_dir {
         command.current_dir(dir);
     }
+    #[cfg(unix)]
+    crate::process_marks::keep_their_core_limit(&mut command);
     command
 }
 
 fn spawn_local(supervisor: &str, launch: &Launch) -> std::io::Result<Child> {
-    let mut command = Command::new(&launch.program);
-    command.args(&launch.args);
+    let mut command = local_command(launch);
     // Its output is the Client's to log, line by line under the Supervisor's name, as the second
     // service's is (CLT-agent-reports-and-measures §16); its input is closed.
     command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
-    launch.set_env(&mut command);
-    if let Some(dir) = &launch.working_dir {
-        command.current_dir(dir);
-    }
-    // If the runner is dropped without a graceful stop, take the process along.
-    command.kill_on_drop(true);
     // Its own process group, so `stop` can signal the group and leave no worker behind
     // (CLT-plugins-act-through-the-core). Unix-only: what Windows offers instead is a job object, which the stop
     // there does not use yet.
@@ -4167,5 +4163,37 @@ mod tests {
             panic!("a preflight that did not reach the service refused or passed the package");
         };
         assert!(is_unreachable(&e), "{e}");
+    }
+
+    /// A Managed Process the Client starts gets back the soft core limit the Client found at its
+    /// start, not the zero the Client set for itself: the program the Supervisor runs and the
+    /// probe that runs it to its end alike (SEC-client-out-of-core-dumps §5).
+    /// Verifies: SEC-client-out-of-core-dumps
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_managed_process_starts_with_the_soft_core_limit_the_client_found() {
+        let found = crate::process_marks::found_for_tests();
+        // `ulimit -c` of a POSIX shell counts in blocks of 512 bytes.
+        let expected = format!("{}\n", found / 512);
+
+        let probed = Spawner::Local
+            .output("test", &shell("ulimit -c"))
+            .await
+            .expect("in time")
+            .expect("ran");
+        assert!(probed.status.success(), "{probed:?}");
+        assert_eq!(String::from_utf8_lossy(&probed.stdout), expected);
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let written = dir.path().join("limit");
+        let mut child = Spawner::Local
+            .spawn("test", shell(&format!("ulimit -c > {}", written.display())))
+            .await
+            .expect("started");
+        assert!(child.wait().await.expect("ended").success());
+        assert_eq!(
+            std::fs::read_to_string(&written).expect("the program wrote its limit"),
+            expected
+        );
     }
 }

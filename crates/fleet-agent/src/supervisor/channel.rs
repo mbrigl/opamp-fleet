@@ -504,8 +504,8 @@ pub fn run_service(socket: &Path, client_uid: u32) -> Result<Served, String> {
 }
 
 /// Whether the command line `args`, the program's name left out, runs the second service
-/// (`run --agents`): read before anything else, so that its program marks itself not dumpable
-/// first ([`mark_not_dumpable`]).
+/// (`run --agents`): read before anything else, so that its program closes itself on Windows
+/// first.
 pub fn runs_the_second_service(mut args: impl Iterator<Item = std::ffi::OsString>) -> bool {
     args.any(|arg| {
         arg == "--agents" || arg.to_str().is_some_and(|arg| arg.starts_with("--agents="))
@@ -527,18 +527,6 @@ pub fn named_client_sid(mut args: impl Iterator<Item = std::ffi::OsString>) -> O
         }
     }
     None
-}
-
-/// Closes the second service's process to the Managed Processes (CLT-accounts-service-runs-under §19): marked not
-/// dumpable, no process of its account without `CAP_SYS_PTRACE` attaches to it, reads or writes its
-/// memory, or takes its descriptors, whatever `kernel.yama.ptrace_scope` says. The first thing its
-/// program does, before it parses its command line or sets up its log; the programs it starts are
-/// dumpable as usual, since `execve(2)` resets the mark. [`run_service`] does not listen where the
-/// mark is not set.
-#[cfg(target_os = "linux")]
-pub fn mark_not_dumpable() {
-    // SAFETY: prctl(2) with an integer argument; no memory is touched.
-    unsafe { libc::prctl(libc::PR_SET_DUMPABLE, libc::c_ulong::from(0u8)) };
 }
 
 /// Whether the second service's process is closed (CLT-accounts-service-runs-under §19): it is not dumpable, and no
@@ -1026,7 +1014,9 @@ fn start(launch: &Launch) -> io::Result<(Child, Tree)> {
     }
     // The program keeps the service's own umask, never one widened for the Client's sake
     // (CLT-accounts-service-runs-under §20): what it makes that the Client cannot remove, the service removes for
-    // it when the Supervisor is purged (`Request::Purge`).
+    // it when the Supervisor is purged (`Request::Purge`). It gets back the soft core limit the
+    // service found, not the zero the service set for itself (SEC-client-out-of-core-dumps §5).
+    crate::process_marks::keep_their_core_limit(&mut command);
     let child = command.spawn()?;
     let group = child.id();
     Ok((child, Tree(group)))
@@ -3015,6 +3005,25 @@ mod tests {
         assert_eq!(mode(&made.join("file")), mode(&reference.join("file")));
     }
 
+    /// A program the second service starts gets back the soft core limit the service found at its
+    /// start, not the zero the service set for itself (SEC-client-out-of-core-dumps §5).
+    /// Verifies: SEC-client-out-of-core-dumps
+    #[tokio::test]
+    async fn a_program_starts_with_the_soft_core_limit_the_service_found() {
+        let found = crate::process_marks::found_for_tests();
+        let service = service(own_uid());
+        let channel = Channel::connect(&service.socket, own_uid(), this_process())
+            .await
+            .expect("connect");
+        let output = channel.output("test", sh("ulimit -c")).await.expect("ran");
+        assert!(output.status.success(), "{output:?}");
+        // `ulimit -c` of a POSIX shell counts in blocks of 512 bytes.
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!("{}\n", found / 512)
+        );
+    }
+
     /// A Supervisor's directory as a Managed Process leaves it under the process account: a data
     /// directory the Client shares for writing, holding a directory it made with `MkdirAll`'s
     /// `0755`, a read-only one inside it as a Go module cache makes them, files, and a link out of
@@ -3948,7 +3957,7 @@ mod tests {
     }
 
     /// The second service's command line is told by `--agents` alone, before it is parsed, so
-    /// that its program marks itself not dumpable first; the Client's `--agents-socket` is not it
+    /// that its program closes itself on Windows first; the Client's `--agents-socket` is not it
     /// (CLT-accounts-service-runs-under §19).
     /// Verifies: CLT-accounts-service-runs-under
     #[test]

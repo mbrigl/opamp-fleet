@@ -14,15 +14,14 @@ use fleet_agent::service::{
 use fleet_agent::update;
 
 fn main() {
-    // The second service marks itself not dumpable before it does anything else: before its command
-    // line is parsed or its log set up, no process of its account may reach into it for longer than
-    // it must (CLT-accounts-service-runs-under §19). `run_service` does not listen where the mark is not set.
-    #[cfg(target_os = "linux")]
-    if fleet_agent::supervisor::channel::runs_the_second_service(std::env::args_os().skip(1)) {
-        fleet_agent::supervisor::channel::mark_not_dumpable();
-    }
-    // On Windows it closes its process and its threads to the process account first, as Linux
-    // marks it: a protected DACL that leaves its account only to ask about it and wait for it
+    // Every process of the program keeps itself out of core dumps before it does anything else:
+    // before its command line is parsed, before its log is set up, and before it reads a secret
+    // (SEC-client-out-of-core-dumps). Not dumpable on Linux, so no process of its account reaches
+    // into it either; the second service does not listen where that mark is not set
+    // (CLT-accounts-service-runs-under §19). What fails is logged once the log is up, below.
+    fleet_agent::process_marks::mark();
+    // On Windows the second service closes its process and its threads to the process account
+    // first, as Linux marks it not dumpable: a protected DACL that leaves its account only to ask about it and wait for it
     // (CLT-accounts-service-runs-under). `run` does not listen where one differs.
     #[cfg(windows)]
     if fleet_agent::supervisor::channel::runs_the_second_service(std::env::args_os().skip(1)) {
@@ -66,6 +65,7 @@ fn main() {
                 .with_writer(fleet_agent::logging::LogFile),
         )
         .init();
+    fleet_agent::process_marks::log_failures();
 
     // One TLS provider for the whole process (SEC-tls13-bounded-input-chosen-planes): ring, never a system library.
     opamp::tls::install_ring_provider();
