@@ -23,13 +23,20 @@ pub const EXIT_RESTART_FOR_UPDATE: i32 = 10;
 /// What installs a new version of this Client and closes out one that is on probation.
 /// [`SelfUpdate`] decides when; the adapter stages, proves and points at the version directory.
 pub trait SelfUpdater: Send {
-    /// Installs the verified artifact `staged` as `version`. The staged file has served its purpose
-    /// whatever the outcome, and is gone afterwards.
+    /// Installs the verified artifact `staged` as `version`, the package `hash` of the offer whose
+    /// aggregate is `all_packages_hash`. The staged file has served its purpose whatever the
+    /// outcome, and is gone afterwards.
     ///
     /// # Errors
     /// Returns an error — with the previous version still current and still running — when the
     /// artifact cannot be installed.
-    fn install(&self, staged: &Path, version: &str, hash: &[u8]) -> Result<SelfInstall, String>;
+    fn install(
+        &self,
+        staged: &Path,
+        version: &str,
+        hash: &[u8],
+        all_packages_hash: &[u8],
+    ) -> Result<SelfInstall, String>;
 
     /// Commits this process as the new version if it is one on probation; nothing otherwise, and
     /// nothing a second time.
@@ -89,6 +96,7 @@ impl SelfUpdate {
         staged: &Path,
         version: &str,
         hash: &[u8],
+        all_packages_hash: &[u8],
     ) -> Result<SelfInstall, String> {
         // Unreachable while the capability is only declared with the consent of `[packages] self_update`, but a refusal
         // that says so beats an install that should not have been offered.
@@ -96,7 +104,7 @@ impl SelfUpdate {
             .updater
             .as_ref()
             .ok_or_else(|| "self-update is not enabled".to_string())?;
-        let installed = updater.install(staged, version, hash)?;
+        let installed = updater.install(staged, version, hash, all_packages_hash)?;
         if installed == SelfInstall::Staged {
             self.restart = true;
         }
@@ -123,7 +131,7 @@ mod tests {
     }
 
     impl SelfUpdater for Fake {
-        fn install(&self, _: &Path, _: &str, _: &[u8]) -> Result<SelfInstall, String> {
+        fn install(&self, _: &Path, _: &str, _: &[u8], _: &[u8]) -> Result<SelfInstall, String> {
             (self.outcome)()
         }
         fn commit_probation(&mut self) {
@@ -154,17 +162,20 @@ mod tests {
         let path = Path::new("staged");
         let (mut update, _) = armed(|| Ok(SelfInstall::AlreadyRunning));
         assert_eq!(
-            update.install(path, "1.0.0", b"h"),
+            update.install(path, "1.0.0", b"h", b"a"),
             Ok(SelfInstall::AlreadyRunning)
         );
         assert!(!update.restart_requested());
 
         let (mut update, _) = armed(|| Err("no".into()));
-        assert!(update.install(path, "1.0.0", b"h").is_err());
+        assert!(update.install(path, "1.0.0", b"h", b"a").is_err());
         assert!(!update.restart_requested());
 
         let (mut update, _) = armed(|| Ok(SelfInstall::Staged));
-        assert_eq!(update.install(path, "1.0.0", b"h"), Ok(SelfInstall::Staged));
+        assert_eq!(
+            update.install(path, "1.0.0", b"h", b"a"),
+            Ok(SelfInstall::Staged)
+        );
         assert!(update.restart_requested());
     }
 
@@ -172,7 +183,7 @@ mod tests {
     fn an_install_without_self_update_is_refused() {
         let mut update = SelfUpdate::default();
         assert_eq!(
-            update.install(Path::new("staged"), "1.0.0", b"h"),
+            update.install(Path::new("staged"), "1.0.0", b"h", b"a"),
             Err("self-update is not enabled".to_string())
         );
         assert!(!update.restart_requested());

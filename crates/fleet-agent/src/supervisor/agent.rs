@@ -2661,6 +2661,33 @@ mod tests {
         assert_eq!(statuses.server_provided_all_packages_hash, b"agg-2");
     }
 
+    /// A self-update ends in the process after the one that was offered it: the outcome that
+    /// process reports echoes the aggregate of the earlier offer, which it never received, so the
+    /// Server does not offer a version that was rolled back again.
+    /// Verifies: CLT-self-update-signed-package
+    #[test]
+    fn an_outcome_of_an_earlier_process_echoes_the_offer_it_was_made_on() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
+        let mut agent = AgentState::supervised(
+            "supervisor".to_string(),
+            "supervisor".to_string(),
+            storage,
+            crate::host::SystemHost,
+        )
+        .expect("agent");
+        agent.accept_packages();
+        assert!(
+            agent.offered_all_packages_hash().is_empty(),
+            "a fresh process took no offer"
+        );
+
+        agent.offered_earlier(b"agg-earlier".to_vec());
+        agent.package_applied(b"bad".to_vec(), Err("did not stay up".to_string()));
+        let statuses = agent.next_report().package_statuses.expect("statuses");
+        assert_eq!(statuses.server_provided_all_packages_hash, b"agg-earlier");
+    }
+
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
     fn a_connection_offer_is_acknowledged_applying_and_handed_to_the_transport() {

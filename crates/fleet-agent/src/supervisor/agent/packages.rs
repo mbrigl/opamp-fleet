@@ -148,6 +148,22 @@ impl AgentState {
         self.protocol.package_status_changed();
     }
 
+    /// The aggregate of the last offer this Agent took (`all_packages_hash`), which a package
+    /// applied after it echoes.
+    #[must_use]
+    pub fn offered_all_packages_hash(&self) -> &[u8] {
+        &self.local.offered_all_packages_hash
+    }
+
+    /// Takes the aggregate of an offer an earlier process of this Client took, as the one the next
+    /// [`package_applied`](Self::package_applied) echoes (CLT-self-update-signed-package §10). A
+    /// self-update ends in the process after the one that was offered it; echoing nothing there
+    /// leaves the Server offering the same bytes again, and a version rolled back installs the
+    /// failed one once more.
+    pub fn offered_earlier(&mut self, all_packages_hash: Vec<u8>) {
+        self.local.offered_all_packages_hash = all_packages_hash;
+    }
+
     /// Closes a package's lifecycle the Supervisor applied (PKG-signed-packages-and-delivery): `Ok(version)` records it
     /// Installed and persists it; `Err` reports InstallFailed (the binary was rolled back). Either
     /// way the offered aggregate is echoed, so the Server stops re-offering the same bytes — a

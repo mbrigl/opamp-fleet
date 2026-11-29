@@ -265,10 +265,16 @@ impl Engine {
     /// necessarily completes across a restart, so the terminal status is owed by whichever
     /// version came up — the new one saying `Installed`, or the old one saying why it is back.
     /// `result` is the version now running, or why the install failed.
-    pub fn report_self_update_outcome(&mut self, hash: Vec<u8>, result: Result<String, String>) {
+    pub fn report_self_update_outcome(
+        &mut self,
+        hash: Vec<u8>,
+        all_packages_hash: Vec<u8>,
+        result: Result<String, String>,
+    ) {
         let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) else {
             return;
         };
+        agent.state.offered_earlier(all_packages_hash);
         agent.package_applied(hash, result);
     }
 
@@ -473,7 +479,11 @@ impl Engine {
             return;
         };
         agent.state.package_downloaded();
-        match self.self_update.install(staged, &version, &hash) {
+        let all_packages_hash = agent.state.offered_all_packages_hash().to_vec();
+        match self
+            .self_update
+            .install(staged, &version, &hash, &all_packages_hash)
+        {
             // `Installing` is already the reported status and the caller flushes it before the run
             // ends. What comes after the restart reports the outcome.
             Ok(SelfInstall::Staged) => {}

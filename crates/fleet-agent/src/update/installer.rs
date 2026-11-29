@@ -55,6 +55,12 @@ pub struct UpdateMarker {
     /// The offered package hash, hex-encoded: the status reported after the restart has to name
     /// the package it is about, and the Agent state machine is gone by then.
     pub package_hash_hex: String,
+    /// The aggregate of the offer the package came in (`all_packages_hash`), hex-encoded: the
+    /// process that reports the terminal status echoes it (CLT-self-update-signed-package §10), and
+    /// it never saw the offer. Without it a version rolled back is offered the failed one again,
+    /// installs it again, and the host loops. Absent in a marker an older Client wrote.
+    #[serde(default)]
+    pub all_packages_hash_hex: String,
     /// How many times a process has started and found this marker.
     pub attempts: u32,
     /// The trace the install belongs to, and the span inside it that staged this version
@@ -100,6 +106,9 @@ pub enum Startup {
 pub struct UpdateOutcome {
     pub version: String,
     pub package_hash_hex: String,
+    /// The aggregate of the offer, as [`UpdateMarker::all_packages_hash_hex`] carries it to here.
+    #[serde(default)]
+    pub all_packages_hash_hex: String,
     /// `None` is `Installed`; `Some(reason)` is `InstallFailed`.
     pub error: Option<String>,
     /// Whether the failure was a rollback: the new version took over and did not stay up. Read by
@@ -199,7 +208,13 @@ impl Installer {
 }
 
 impl SelfUpdater for Installer {
-    fn install(&self, staged: &Path, version: &str, hash: &[u8]) -> Result<SelfInstall, String> {
+    fn install(
+        &self,
+        staged: &Path,
+        version: &str,
+        hash: &[u8],
+        all_packages_hash: &[u8],
+    ) -> Result<SelfInstall, String> {
         let floor = match &self.floors {
             Some((agent_type, floors)) => floors.floor(agent_type),
             None => Ok(None),
@@ -209,6 +224,7 @@ impl SelfUpdater for Installer {
             staged,
             version,
             hash,
+            all_packages_hash,
             self.archive_key.as_deref().map(String::as_str),
             floor,
         );
@@ -240,6 +256,7 @@ pub fn install(
     artifact: &Path,
     version: &str,
     package_hash: &[u8],
+    all_packages_hash: &[u8],
     archive_key: Option<&str>,
     floor: Result<Option<String>, String>,
 ) -> Result<SelfInstall, String> {
@@ -337,6 +354,7 @@ pub fn install(
         new_dir: new_dir.clone(),
         version: version.to_string(),
         package_hash_hex: hex::encode(package_hash),
+        all_packages_hash_hex: hex::encode(all_packages_hash),
         attempts: 0,
         trace: crate::telemetry::current_trace()
             .map(|(trace_id, span_id)| TraceRef { trace_id, span_id }),
@@ -577,6 +595,7 @@ fn finish(
     let outcome = UpdateOutcome {
         version: marker.version.clone(),
         package_hash_hex: marker.package_hash_hex.clone(),
+        all_packages_hash_hex: marker.all_packages_hash_hex.clone(),
         error,
         rolled_back,
     };
@@ -614,6 +633,7 @@ mod tests {
             new_dir: dir.join("versions/opamp-client-2.0.0-bbbbbbb"),
             version: "2.0.0".to_string(),
             package_hash_hex: "abcd".to_string(),
+            all_packages_hash_hex: "ef01".to_string(),
             attempts,
         }
     }
@@ -707,7 +727,7 @@ mod tests {
             r"1.0.0+a\b",
             "latest",
         ] {
-            let err = install(dir.path(), &artifact, bad, b"\x00", None, Ok(None))
+            let err = install(dir.path(), &artifact, bad, b"\x00", b"", None, Ok(None))
                 .expect_err("a path-escaping version must be refused");
             assert!(
                 err.contains("not a valid version"),
@@ -726,8 +746,16 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let artifact = dir.path().join("artifact");
         std::fs::write(&artifact, b"payload").expect("write the artifact");
-        let err = install(dir.path(), &artifact, "1.0.0-01", b"\x00", None, Ok(None))
-            .expect_err("a version that is not SemVer must be refused");
+        let err = install(
+            dir.path(),
+            &artifact,
+            "1.0.0-01",
+            b"\x00",
+            b"",
+            None,
+            Ok(None),
+        )
+        .expect_err("a version that is not SemVer must be refused");
         assert!(err.contains("SemVer"), "{err}");
     }
 
@@ -742,7 +770,7 @@ mod tests {
         let artifact = dir.path().join("artifact");
         std::fs::write(&artifact, b"payload").expect("write the artifact");
 
-        let err = install(dir.path(), &artifact, "0.0.1", b"\x00", None, Ok(None))
+        let err = install(dir.path(), &artifact, "0.0.1", b"\x00", b"", None, Ok(None))
             .expect_err("an older release must be refused");
         assert!(
             err.contains("refusing to downgrade"),
@@ -766,6 +794,7 @@ mod tests {
             &artifact,
             "99.0.0",
             b"\x00",
+            b"",
             None,
             Ok(Some("100.0.0".to_string())),
         )
@@ -779,6 +808,7 @@ mod tests {
             &artifact,
             "100.0.0",
             b"\x00",
+            b"",
             None,
             Ok(Some("100.0.0".to_string())),
         )
@@ -792,6 +822,7 @@ mod tests {
             &artifact,
             "100.0.0",
             b"\x00",
+            b"",
             None,
             Err("the package floors file x/package-floors.json cannot be read".to_string()),
         )
@@ -817,6 +848,10 @@ mod tests {
         let outcome = load_outcome(dir.path()).expect("an outcome is owed");
         assert_eq!(outcome.version, "2.0.0");
         assert_eq!(outcome.error, None, "committing reports Installed");
+        assert_eq!(
+            outcome.all_packages_hash_hex, "ef01",
+            "the offer's aggregate reaches the process that reports the outcome"
+        );
 
         // The next start reports it, then it is gone.
         assert!(matches!(
