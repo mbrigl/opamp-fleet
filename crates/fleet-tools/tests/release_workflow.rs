@@ -1189,6 +1189,37 @@ fn the_installers_job_renders_from_the_checksums_and_holds_no_write_permission()
     }
 }
 
+/// Every installer's checksum is written as `<hash>  <name>`, the form the archive's takes, on
+/// every runner. The installers job finds the `.msi`'s checksum by its name in the second field.
+/// On Windows, Git Bash's `sha256sum` writes `<hash> *<name>`, so its raw output named no `.msi`
+/// and the winget manifest failed to render (the 0.8.8 dry run).
+// Verifies: OPS-releases-glibc-floor-installers
+#[test]
+fn every_installer_checksum_is_written_in_the_form_the_installers_job_reads() {
+    let workflow = workflow();
+    let checksum = step(&workflow, "Checksum the installers");
+    assert!(
+        checksum.contains("sha=$(sha256sum \"$f\" | cut -d' ' -f1)"),
+        "{checksum}"
+    );
+    assert!(
+        checksum.contains("echo \"$sha  $f\" > \"$f.sha256\""),
+        "{checksum}"
+    );
+    assert!(
+        !checksum.contains("sha256sum \"$f\" > \"$f.sha256\""),
+        "the raw output of sha256sum in {checksum}"
+    );
+    let render = step(
+        job(&workflow, "installers"),
+        "Render the install script and the winget manifest",
+    );
+    assert!(
+        render.contains("sha=$(awk -v name=\"$msi\" '$2 == name { print $1 }' checksums)"),
+        "{render}"
+    );
+}
+
 /// The pull-request job that builds the Client against the floor installs the Zig and the
 /// cargo-zigbuild the release rows install, with the x86_64 checksum they state, so the job and
 /// the release cannot drift apart (OPS-releases-glibc-floor-installers §1).

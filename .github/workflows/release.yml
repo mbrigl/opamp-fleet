@@ -512,9 +512,12 @@ jobs:
           set -euo pipefail
           # The archive already has its checksum, from the packer's own stdout — that one is the
           # content hash an Agent verifies (PKG-signed-packages-and-delivery) and is not recomputed here.
+          # Written as `<hash>  <name>`, as the archive's is. On the Windows runner Git Bash's
+          # `sha256sum` writes `<hash> *<name>`, and the installers job looks the `.msi` up by name.
           for f in "$STEM".deb "$STEM".rpm "$STEM".msi; do
             [ -f "$f" ] || continue
-            sha256sum "$f" > "$f.sha256"
+            sha=$(sha256sum "$f" | cut -d' ' -f1)
+            echo "$sha  $f" > "$f.sha256"
           done
           ls -l "$STEM"*
 
