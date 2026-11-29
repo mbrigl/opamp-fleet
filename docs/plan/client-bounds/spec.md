@@ -31,6 +31,17 @@ or a site without bound, or without a sign:
   applied, and the Server never sends it again.
 - A large download over a link that drops starts from the first byte on every attempt.
 - The Client's private key in the `opamp` crate's identity stays readable in freed memory.
+- A rollback after a Server outage is final. The operator offers the version again, host by host.
+- A panic shows only in the host's log. In the fleet view the Client looks reconnected.
+- The Client's unit may start before the network is up, and the packages declare no account to
+  `systemd-sysusers`.
+- On Windows the command line on `Path`, if any, is not the binary the service runs.
+- A swapped page can hold the Client's long-lived secrets on disk.
+- Only the log tells of the Client's security decisions, and nothing shows an edit of it.
+- A Gateway's package cache fills without a sign until artifacts stop fitting.
+- A Client's log level changes only on the host, with a restart.
+- Windows has no one-line checked install without winget, and an archive install has no clean
+  removal.
 
 ## Solution
 
@@ -51,6 +62,15 @@ or a site without bound, or without a sign:
   Server answers.
 - A broken download resumes by range within its attempt.
 - The key of the `opamp` identity is wiped on drop.
+- A rolled-back self-update is offered once more after a delay.
+- The run after a panic reports it in the fleet view and counts it.
+- The Client's unit waits for the network; the packages declare the account to `systemd-sysusers`.
+- On Windows the machine `Path` names the Client through `current`.
+- The Client locks the pages of its long-lived secrets against swap.
+- The Client keeps a hash-chained record of its security decisions, which a subcommand checks.
+- A Gateway reports how full its package cache is.
+- The Server raises a Client's log level for a bounded time.
+- `install.ps1` installs a checked `.msi`; `service uninstall --purge` removes an install for good.
 
 ## Existing behaviour
 
@@ -84,7 +104,8 @@ or a site without bound, or without a sign:
   that waits for an apply, a panic that restarts.
 - G-15 — a Gateway scales connections: it stays up under a runaway or slow peer.
 - G-17 — the connection is secured: a certificate's end is seen before it cuts the host off.
-- Q-1 — secure by default: secrets stay out of core dumps.
+- Q-1 — secure by default: secrets stay out of core dumps and out of swap.
+- G-2, again: a panic, a cache filling up and the Client's own decisions become visible.
 - Q-2 — untrusted input is bounded: a named wait and a downstream's backlog are bounded.
 
 ## User stories
@@ -117,6 +138,19 @@ or a site without bound, or without a sign:
     that a rollout reaches the site.
 14. As a security officer, I want the Client's private key wiped when the library drops it, so that
     freed memory does not hold it.
+15. As an operator, I want a rollout cut short by a Server outage to complete by itself, so that I
+    do not offer it again per host.
+16. As an operator, I want a Client's panic in the fleet view, so that a crashing host is seen.
+17. As an operator, I want the Client to start once the network is up, and its account declared,
+    so that boots and images behave.
+18. As a Windows operator, I want `supervisor` on `Path` to be the running binary, so that I
+    diagnose the right one.
+19. As a security officer, I want the Client's long-lived secrets kept out of swap, and its
+    decisions on a record that shows an edit, so that an incident can be traced.
+20. As an operator, I want to see a Gateway's cache fill and to raise a Client's log level from the
+    Server, so that I act before and during a fault.
+21. As a Windows operator, I want a one-line checked install; as any operator, a removal that
+    leaves nothing, so that both ends of a host's life are one command.
 
 ## Implementation decisions
 
@@ -143,6 +177,14 @@ or a site without bound, or without a sign:
   switch; the log uses a writer of the Client's own with parts at 100 MiB and a total of 1 GiB,
   both configurable; a local edit runs until the Server answers, then the Server's set wins.
 - A download resumes within its attempt only, so a failure still leaves no partial file.
+- Clarified by the human, third round: a rolled-back self-update is retried once after a delay of
+  six hours by default, then never for that offer; a panic is reported in `last_error` until the
+  next update, and counted; the Server raises the log level through the Client Agent's remote
+  configuration, and it falls back after an hour by default; the audit record is a local
+  hash-chained file with a subcommand that checks it; the key buffers are locked and a failed lock
+  warns; `--purge` is an opt-in flag without a prompt; all of it lands in the same pull request.
+- The retry withdraws the echo of the offer's aggregate, so the Server decides what it offers again.
+- The raised level is not written to the file and not restored at start.
 
 ## Testing decisions
 
@@ -156,10 +198,16 @@ or a site without bound, or without a sign:
 - Core dumps: a Linux test that reads the dumpable flag and the core limit of the process.
 - Certificate expiry: the telemetry module's in-process OTLP receiver, as the existing measures'
   tests do, and the renewal check with generated certificates.
+- Retry, panic report and audit record: the installer's and the Engine's unit seams under a paused
+  clock, with a temporary state directory.
+- Log level: the reconfigure module's unit tests with a reloadable filter.
+- Unit, `sysusers.d` and `Path`: the rendered text and string tests, as the unit's tests do; the
+  Windows `Path` and `install.ps1` by Windows CI.
+- Locked buffers: a test that reads the lock state of the pages on Linux, and a forced failure.
 
 ## Out of scope
 
-- Keeping secret pages out of swap (`mlock`), and Windows error reporting dumps.
+- Locking the whole process in memory (`mlockall`), and Windows error reporting dumps.
 - A deadline or bound on an install's or an apply's own duration beyond what bounds it today.
 - Showing a certificate's end, or a held self-update, in the Server's fleet view.
 - A connection cap per downstream host; CLT-gateway-rate-limits-hosts bounds each host's rate.
@@ -190,5 +238,26 @@ or a site without bound, or without a sign:
   - CLT-supervisor-set-reconciled-at-start, beside CLT-server-manages-the-supervisor-set;
   - PKG-download-resumes-within-its-attempt, beside PKG-signed-packages-and-delivery;
   - DEV-six-crates-tokio-axum-zeroize, superseding DEV-six-crates-tokio-axum.
+- New in the third round, proposed before implementation:
+  - CLT-self-update-retries-once, beside CLT-self-update-commits-with-supervisors;
+  - CLT-panic-reported-after-restart, beside CLT-panic-ends-the-client;
+  - CLT-log-level-raised-remotely, with CLT-server-manages-set-and-logging superseding
+    CLT-server-manages-the-supervisor-set, whose clause 1 ignores every key but the blocks;
+  - SEC-client-audit-record-chained, beside SEC-append-only-audit-record;
+  - SEC-secrets-wiped-and-locked, superseding SEC-secrets-wiped-on-drop, whose clause 2 admits no
+    wrapper type;
+  - CLT-gateway-cache-size-measured, beside CLT-gateway-and-download-measures;
+  - CLT-uninstall-purges-on-request, with CLT-installed-service-capped-log, still proposed, amended
+    in its clauses 17 and 19;
+  - CLT-accounts-network-and-sysusers, superseding CLT-accounts-service-runs-under, whose clause 4
+    ships no `sysusers.d` entry and whose clause 7 fixes the unit's text;
+  - CLT-windows-path-through-current and CLT-install-script-for-windows.
 - Each ticket that lands a successor moves the `Verifies:` markers and citations of the record it
   supersedes.
+- Notes for the next normalization, since accepted records change only by supersession:
+  - SEC-tls13-bounded-input-capped-waits names the downloader honouring `Retry-After` as a
+    follow-up. The Client's download already waits out a `429` or `503` with `Retry-After`.
+  - API-silent-websocket-is-ended names a bound on `deliver` as a follow-up.
+    CLT-gateway-bounds-downstreams settles it.
+  - CLT-gateway-and-download-measures lists four refusal reasons. CLT-gateway-bounds-downstreams
+    adds `connection_cap` and `slow_reader`, and CLT-gateway-cache-size-measured two gauges.

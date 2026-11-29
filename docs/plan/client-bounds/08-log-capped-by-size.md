@@ -27,6 +27,11 @@ A writer of the Client's own splits a day's log file into numbered parts at
 - ADRs: CLT-installed-service-capped-log (supersedes CLT-installed-service-and-state),
   CLT-panic-ends-the-client.
 - Seam: the logging module's unit tests on a temporary directory.
+- The third round amended
+  [CLT-installed-service-capped-log §17](../../adr/CLT-installed-service-capped-log.md) and
+  [CLT-installed-service-capped-log §19](../../adr/CLT-installed-service-capped-log.md) for
+  `--purge` (docs/plan/client-bounds/19-uninstall-purges-on-request.md). Its flip waits until the
+  human has accepted that amendment.
 
 ## Blocked by
 
