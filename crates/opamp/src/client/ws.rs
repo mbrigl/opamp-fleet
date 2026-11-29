@@ -746,6 +746,18 @@ mod tests {
         }
     }
 
+    /// How long a step of a test may take before only a defect explains it.
+    const DEFECT: Duration = Duration::from_secs(60);
+
+    /// Awaits `step`, and fails the test naming `what` where it is not done within [`DEFECT`]: a
+    /// hang under load fails the test that hung instead of holding the run for hours.
+    async fn bounded<F: std::future::Future>(what: &str, step: F) -> F::Output {
+        // timed: a deadline only a defect reaches
+        tokio::time::timeout(DEFECT, step)
+            .await
+            .unwrap_or_else(|_| panic!("{what} within {DEFECT:?}"))
+    }
+
     /// A connection opened from a named local address reaches the server from that address
     /// (SRV-instance-opens-chosen-planes §20).
     /// Verifies: SRV-instance-opens-chosen-planes
@@ -761,12 +773,15 @@ mod tests {
             peer
         });
         let local: IpAddr = "127.0.0.7".parse().expect("address");
-        let _socket = connect_from(
-            &format!("ws://localhost:{}/v1/opamp", addr.port()),
-            &HeaderMap::new(),
-            None,
-            4096,
-            Some(local),
+        let _socket = bounded(
+            "the connection",
+            connect_from(
+                &format!("ws://localhost:{}/v1/opamp", addr.port()),
+                &HeaderMap::new(),
+                None,
+                4096,
+                Some(local),
+            ),
         )
         .await
         .expect("connect");
@@ -946,7 +961,7 @@ mod tests {
         .expect("the run ends once the loss is told")
         .expect("run");
         assert!(matches!(ended, Ended::Stopped));
-        server.await.expect("server");
+        bounded("the server", server).await.expect("server");
         assert_eq!(*heard.lock().expect("heard"), vec!["reply", "disconnected"]);
     }
 
@@ -1035,12 +1050,15 @@ mod tests {
             .expect("bind");
         let addr = listener.local_addr().expect("addr");
         let server = tokio::spawn(closing_server(listener, Some(Duration::from_millis(300))));
-        let ended = run(&reconnecting_settings(addr), &mut Reconnecting, &mut Never)
-            .await
-            .expect("run");
+        let ended = bounded(
+            "the run",
+            run(&reconnecting_settings(addr), &mut Reconnecting, &mut Never),
+        )
+        .await
+        .expect("run");
         let left = std::time::Instant::now();
         assert!(matches!(ended, Ended::Reconnect));
-        let (_, answered) = server.await.expect("server");
+        let (_, answered) = bounded("the server", server).await.expect("server");
         let answered = answered.expect("answered");
         assert!(
             left >= answered,
@@ -1058,9 +1076,12 @@ mod tests {
         let addr = listener.local_addr().expect("addr");
         let server = tokio::spawn(closing_server(listener, None));
         let started = std::time::Instant::now();
-        let ended = run(&reconnecting_settings(addr), &mut Reconnecting, &mut Never)
-            .await
-            .expect("run");
+        let ended = bounded(
+            "the run",
+            run(&reconnecting_settings(addr), &mut Reconnecting, &mut Never),
+        )
+        .await
+        .expect("run");
         let took = started.elapsed();
         assert!(matches!(ended, Ended::Reconnect));
         assert!(took >= CLOSE_ANSWER, "{took:?}");
@@ -1359,9 +1380,12 @@ mod tests {
         });
         let heartbeat = Duration::from_millis(200);
         let settings = settings_for(addr, heartbeat);
-        let (socket, _) = tokio_tungstenite::connect_async(&settings.endpoint)
-            .await
-            .expect("connect");
+        let (socket, _) = bounded(
+            "the connection",
+            tokio_tungstenite::connect_async(&settings.endpoint),
+        )
+        .await
+        .expect("connect");
         let replies = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let mut busy = Busy {
             busy: heartbeat * 3,
@@ -1461,9 +1485,12 @@ mod tests {
         let (addr, _held) = frozen_server().await;
         let heartbeat = Duration::from_millis(500);
         let settings = settings_for(addr, heartbeat);
-        let (socket, _) = tokio_tungstenite::connect_async(&settings.endpoint)
-            .await
-            .expect("connect");
+        let (socket, _) = bounded(
+            "the connection",
+            tokio_tungstenite::connect_async(&settings.endpoint),
+        )
+        .await
+        .expect("connect");
         let opened = tokio::time::Instant::now();
         let outcome = tokio::time::timeout(
             Duration::from_secs(10),
@@ -1515,9 +1542,12 @@ mod tests {
         });
         let heartbeat = Duration::from_millis(200);
         let settings = settings_for(addr, heartbeat);
-        let (socket, _) = tokio_tungstenite::connect_async(&settings.endpoint)
-            .await
-            .expect("connect");
+        let (socket, _) = bounded(
+            "the connection",
+            tokio_tungstenite::connect_async(&settings.endpoint),
+        )
+        .await
+        .expect("connect");
         let opened = tokio::time::Instant::now();
         let (mut quiet, mut never) = (Quiet, Never);
         let seen = tokio::time::timeout(Duration::from_secs(10), async {
@@ -1622,7 +1652,9 @@ mod tests {
             took < interval + WITHIN,
             "and the second was tried right after it: {took:?}"
         );
-        let (_socket, host) = server.await.expect("the server task");
+        let (_socket, host) = bounded("the server", server)
+            .await
+            .expect("the server task");
         assert_eq!(
             host.as_deref(),
             Some("fleet.example:4320"),
@@ -1741,7 +1773,9 @@ mod tests {
             "without waiting out the first address's interval: {:?}",
             started.elapsed()
         );
-        server.await.expect("the server task");
+        bounded("the server", server)
+            .await
+            .expect("the server task");
     }
 
     /// A `wss` endpoint opened to an address carries the endpoint's name as the TLS server name,
@@ -1795,7 +1829,9 @@ mod tests {
             opened.is_ok(),
             "the certificate for the name is accepted: {opened:?}"
         );
-        let name = server.await.expect("the server task");
+        let name = bounded("the server", server)
+            .await
+            .expect("the server task");
         assert_eq!(
             name.as_deref(),
             Some("fleet.example"),
@@ -1842,11 +1878,18 @@ mod tests {
             max_message_size: LIMIT,
             heartbeat: None,
         };
-        let (socket, _) = tokio_tungstenite::connect_async(&settings.endpoint)
-            .await
-            .expect("connect");
+        let (socket, _) = bounded(
+            "the connection",
+            tokio_tungstenite::connect_async(&settings.endpoint),
+        )
+        .await
+        .expect("connect");
 
-        let outcome = serve(socket, &settings, &mut Quiet, &mut Never).await;
+        let outcome = bounded(
+            "the serve",
+            serve(socket, &settings, &mut Quiet, &mut Never),
+        )
+        .await;
         assert!(
             matches!(outcome, Served::ConnectionLost),
             "an oversized message ends the connection"
