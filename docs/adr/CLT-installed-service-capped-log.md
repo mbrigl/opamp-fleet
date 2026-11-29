@@ -368,7 +368,8 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
     - **On launchd, `install` does not start the service** and says so, printing the follow-up
       `service start`. launchd `status` is advisory.
     - **`uninstall` deregisters only.** It never deletes the layout, the configuration or the
-      state.
+      state, unless the operator passes `--purge`
+      ([CLT-uninstall-purges-on-request](CLT-uninstall-purges-on-request.md)).
 
 18. **Under the manager the daemon is the same `run` loop.**
     - On Linux and macOS it is a plain foreground process.
@@ -388,8 +389,8 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
     - The Client writes the file on Linux and macOS too, although the journal already holds stderr
       there. "Where are the logs" thus has one answer everywhere, a container included.
     - The file lives in `<state dir>/logs/` as `supervisor.<date>.log`. The state directory
-      survives self-updates and `uninstall`, so a log explaining a failed start is still there
-      afterwards.
+      survives self-updates and an `uninstall` without `--purge`, so a log explaining a failed
+      start is still there afterwards.
 
 20. **The log is bounded, and `[logging]` is the machine's.**
     - The log rotates daily and keeps a fixed number of days, 7 by default.
@@ -881,7 +882,6 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
 - Follow-ups:
   - The service smoke test excludes hosts with SELinux or AppArmor in the way. Nothing automated
     exercises the reason of clause 12, and the manual checklist covers it.
-  - Whether `uninstall` is to offer to remove the configuration and log it created.
   - Remotely raising a Client's log level, as a decision of its own.
   - apt and yum repositories; Linux endpoint preseeding; a macOS `.pkg`.
   - A `PATH` entry through `current` on Windows, where the delivered payload and the running binary
