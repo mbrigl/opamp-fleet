@@ -358,7 +358,7 @@ fn only_the_publish_job_may_attest() {
 
     let publish = job(&workflow, "publish");
     let permissions = permissions(publish);
-    // `packages: write` pushes the image's attestation and tags the image (OPS-releases-image-probed-by-plane §10).
+    // `packages: write` pushes the image's attestation and tags the image (OPS-releases-static-linux-installers §10).
     for grant in [
         "id-token: write",
         "attestations: write",
@@ -730,7 +730,7 @@ fn the_containerfile_copies_the_release_binary_onto_a_pinned_distroless_base_and
 
     // It sets nothing but the two listen addresses: no data directory, which a Server on
     // PostgreSQL and S3 refuses, and no secret
-    // (OPS-releases-image-probed-by-plane §16).
+    // (OPS-releases-static-linux-installers §16).
     let env: Vec<&str> = all(&instructions, "ENV")
         .iter()
         .flat_map(|args| args.split_whitespace())
