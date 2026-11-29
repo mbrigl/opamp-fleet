@@ -301,14 +301,17 @@ pub enum Refusal {
     ForeignAgent,
     /// An enrolling peer's message that is not one plain enrolment request.
     Enrolment,
+    /// A downstream connection past `[gateway] max_connections` (CLT-gateway-bounds-downstreams §4).
+    ConnectionCap,
 }
 
 impl Refusal {
-    const ALL: [Refusal; 4] = [
+    const ALL: [Refusal; 5] = [
         Refusal::RateLimit,
         Refusal::Revoked,
         Refusal::ForeignAgent,
         Refusal::Enrolment,
+        Refusal::ConnectionCap,
     ];
 
     /// The value of the `refusal.reason` attribute.
@@ -319,6 +322,7 @@ impl Refusal {
             Refusal::Revoked => "revoked",
             Refusal::ForeignAgent => "foreign_agent",
             Refusal::Enrolment => "enrolment",
+            Refusal::ConnectionCap => "connection_cap",
         }
     }
 }
@@ -363,7 +367,7 @@ impl DownloadAnswer {
 pub struct GatewayCounts {
     armed: std::sync::atomic::AtomicBool,
     connections: std::sync::atomic::AtomicI64,
-    refusals: [std::sync::atomic::AtomicU64; 4],
+    refusals: [std::sync::atomic::AtomicU64; Refusal::ALL.len()],
     answers: [std::sync::atomic::AtomicU64; 3],
 }
 
@@ -376,7 +380,7 @@ impl GatewayCounts {
         GatewayCounts {
             armed: std::sync::atomic::AtomicBool::new(false),
             connections: std::sync::atomic::AtomicI64::new(0),
-            refusals: [ZERO; 4],
+            refusals: [ZERO; Refusal::ALL.len()],
             answers: [ZERO; 3],
         }
     }
@@ -2197,6 +2201,7 @@ mod tests {
             "refusal.reason",
             "enrolment",
             "rate_limit",
+            "connection_cap",
             "download.result",
             "fetching",
             "download.outcome",

@@ -813,6 +813,11 @@ pub struct GatewayConfig {
     /// is refused at load.
     #[serde(default = "default_max_carried_agents")]
     pub max_carried_agents: usize,
+    /// The most downstream connections this Gateway holds at once, counted from the accept until
+    /// the connection closes (CLT-gateway-bounds-downstreams §1). A connection past it is answered
+    /// `503` with a spread `Retry-After` and closed. `0` is refused at load.
+    #[serde(default = "default_max_connections")]
+    pub max_connections: usize,
     /// The most bytes of package artifacts this Gateway holds for the Agents behind it
     /// (PKG-signed-packages-and-delivery §45), under `<state_dir>/gateway-packages`. An artifact larger than this, or
     /// than `max_artifact_size_bytes`, is not cached and not delivered through the Gateway. `0` is
@@ -896,6 +901,13 @@ impl GatewayConfig {
             return Err(
                 "[gateway] max_carried_agents must be at least 1 — it bounds routing state, not a \
                  switch"
+                    .to_string(),
+            );
+        }
+        if self.max_connections == 0 {
+            return Err(
+                "[gateway] max_connections must be at least 1 — it caps the downstream \
+                 connections, and a Gateway that admits none carries nothing"
                     .to_string(),
             );
         }
@@ -1004,6 +1016,12 @@ fn default_upstream_connections() -> usize {
 /// Generous enough for a nested Gateway carrying a real sub-fleet, small enough that a single
 /// hostile connection cannot grow the routing maps without bound.
 fn default_max_carried_agents() -> usize {
+    10_000
+}
+
+/// The Server's Agent plane holds as many: a site behind one Gateway is a fleet of its own
+/// (CLT-gateway-bounds-downstreams §1).
+fn default_max_connections() -> usize {
     10_000
 }
 
@@ -1645,6 +1663,35 @@ mod tests {
         .expect("write");
         let err = ClientConfig::load(&path).expect_err("zero must fail startup");
         assert!(err.contains("max_carried_agents"), "{err}");
+    }
+
+    /// A Gateway holds at most 10 000 downstream connections by default, and a cap of zero, which
+    /// would admit nothing, fails startup naming the key.
+    /// Verifies: CLT-gateway-bounds-downstreams
+    #[test]
+    fn a_gateway_max_connections_of_zero_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let tls = "[gateway.tls]\ncert_file = \"g.pem\"\nkey_file = \"g-key.pem\"\n\
+                   client_ca_file = \"ca.pem\"\n";
+        std::fs::write(
+            &path,
+            format!("endpoint = \"wss://s/v1/opamp\"\n[gateway]\nlisten = \"127.0.0.1:9\"\n{tls}"),
+        )
+        .expect("write");
+        let config = ClientConfig::load(&path).expect("loads with the default cap");
+        assert_eq!(config.gateway.expect("gateway").max_connections, 10_000);
+
+        std::fs::write(
+            &path,
+            format!(
+                "endpoint = \"wss://s/v1/opamp\"\n[gateway]\nlisten = \"127.0.0.1:9\"\n\
+                 max_connections = 0\n{tls}"
+            ),
+        )
+        .expect("write");
+        let err = ClientConfig::load(&path).expect_err("zero must fail startup");
+        assert!(err.contains("[gateway] max_connections"), "{err}");
     }
 
     /// The Gateway's package cache holds ten gibibytes by default, and zero is a bound that could

@@ -328,14 +328,32 @@ pub async fn run_on_timed(
         .merge(floors::router(floors));
 
     let upstream_cap = gateway.upstream_connections;
+    let max_connections = gateway.max_connections;
     let config = server_tls
         .rustls_config()
         .map_err(|e| format!("the gateway endpoint: {e}"))?;
     let handle = Handle::new();
+    // Past the cap a peer is answered `503` with a spread `Retry-After` rather than closed on, so
+    // that a site comes back spread out; the refusal is logged and counted
+    // (CLT-gateway-bounds-downstreams §2, §4).
     let downstream = Listener::new(listener, handle.clone())
         .with_tls(config)
-        .with_header_read_timeout(header_read_timeout);
-    info!(%listen, upstream_cap, "gateway listening over mutual TLS");
+        .with_header_read_timeout(header_read_timeout)
+        .with_max_connections(max_connections)
+        .answering_past_the_cap(move |peer, certificate| {
+            let host = certificate
+                .and_then(|certificate| cache::speaker_of(certificate.as_ref()))
+                .unwrap_or_else(|| "unknown".to_string());
+            let peer = peer.map_or_else(|| "unknown".to_string(), |peer| peer.to_string());
+            counts.refused(Refusal::ConnectionCap);
+            warn!(
+                %host,
+                %peer,
+                max_connections,
+                "refusing a downstream connection past [gateway] max_connections"
+            );
+        });
+    info!(%listen, upstream_cap, max_connections, "gateway listening over mutual TLS");
     // The listener drains rather than drops: on shutdown in-flight exchanges finish, up to the
     // grace, instead of every downstream connection being torn down mid-message.
     let mut shutdown = shutdown;

@@ -1654,6 +1654,7 @@ them over mutual TLS 1.3 only, and `[gateway.tls]` with its `client_ca_file` is 
 [gateway]
 listen = "0.0.0.0:4320"
 upstream_connections = 10          # a cap, not a count
+max_connections = 10000            # downstream connections held at once; 0 fails startup
 package_cache_bytes = 10737418240  # the package cache's bound, 10 GiB
 [gateway.tls]
 cert_file = "gateway.pem"          # what this Gateway presents to its Agents
@@ -1742,6 +1743,14 @@ is not relayed.
 front of three Agents holds three, and each Agent stays on its connection while that lives. Any
 connection carries any Agent: every one presents this Gateway's own certificate upstream, so
 nothing the Gateway sends depends on which downstream peer an Agent came through.
+
+`max_connections` caps the **downstream** connections the Gateway holds at once, 10 000 by
+default; `0` fails startup. A connection counts from its accept until it closes. One past the cap
+completes its TLS handshake and is answered `503` with a `Retry-After` of 1 to 30 seconds, drawn
+at random, so that the hosts behind a restarted Gateway come back spread out. The connections
+already open keep working. Each refusal is logged with the peer's host and counted under
+`connection_cap`. A site larger than 10 000 connections behind one Gateway raises the key
+together with the process's limit on open files.
 
 This mode composes with `[[supervisor]]` blocks: one host may supervise its own processes *and*
 gateway for others.
@@ -2593,7 +2602,9 @@ restart. A `429` means the Server is throttling this host's address after repeat
 admissions; fix the certificate, and the back-off ends by itself.
 
 **Reconnecting.** A dropped connection is retried with capped exponential backoff, and the Client
-honours the Server's `UNAVAILABLE` retry hints.
+honours the Server's `UNAVAILABLE` retry hints and a `Retry-After`. It waits at most five minutes
+for either, however long the Server or a Gateway names, and never less than the next backoff
+step.
 
 **Server-offered connection settings**. When
 the Server offers a new heartbeat interval, endpoint, or certificate, the Client
@@ -2637,7 +2648,7 @@ Client builds no exporter and sends nothing.
   | `opamp_fleet.package.download.duration` | Seconds from a package download's first request to its verified artifact or its failure, per Agent, waits on `Retry-After` included; `download.outcome` is `ok` or `failed`. |
   | `opamp_fleet.package.download.size` | Bytes a package download received, per Agent, on success and on failure. |
   | `opamp_fleet.gateway.connections` | Downstream connections a [Gateway](#gateway-mode-carrying-other-clients) holds open now; a plain-HTTP exchange counts while it runs. Only a Client that runs a Gateway reports it, and the next two. |
-  | `opamp_fleet.gateway.refusals` | What the Gateway refused a host behind it; `refusal.reason` is `rate_limit` (past the host's rate limit), `revoked` (a revoked certificate), `foreign_agent` (a report for another host's Agent, or past the host's bindings) or `enrolment` (an enrolling peer's message that is not one enrolment request). The log names the host. |
+  | `opamp_fleet.gateway.refusals` | What the Gateway refused a host behind it; `refusal.reason` is `rate_limit` (past the host's rate limit), `revoked` (a revoked certificate), `foreign_agent` (a report for another host's Agent, or past the host's bindings), `enrolment` (an enrolling peer's message that is not one enrolment request) or `connection_cap` (a connection past `[gateway] max_connections`). The log names the host. |
   | `opamp_fleet.gateway.downloads` | Answers of the Gateway's download route; `download.result` is `served`, `fetching` (`503` while it fetches the artifact) or `refused` (`404`, not offered to that host through this Gateway). |
 
 - **A supervised process's output:** what it writes on its standard output and standard error is

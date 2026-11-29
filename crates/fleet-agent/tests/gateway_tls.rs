@@ -149,15 +149,24 @@ async fn spawn_tls_gateway(
     tokio::sync::watch::Sender<bool>,
     tempfile::TempDir,
 ) {
-    spawn_bounded_gateway(server, pki, opamp::server::listen::HEADER_READ_TIMEOUT, 4).await
+    spawn_bounded_gateway(
+        server,
+        pki,
+        opamp::server::listen::HEADER_READ_TIMEOUT,
+        4,
+        "",
+    )
+    .await
 }
 
-/// [`spawn_tls_gateway`], with the header bound tightened to `header_read_timeout`.
+/// [`spawn_tls_gateway`], with the header bound tightened to `header_read_timeout`, and
+/// `gateway_keys` added to its `[gateway]` section.
 async fn spawn_bounded_gateway(
     server: SocketAddr,
     pki: &Pki,
     header_read_timeout: Duration,
     upstream_connections: usize,
+    gateway_keys: &str,
 ) -> (
     SocketAddr,
     tokio::sync::watch::Sender<bool>,
@@ -171,7 +180,11 @@ async fn spawn_bounded_gateway(
     // Bound here and handed over, so no parallel test can take the port before the Gateway uses it.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let listen = listener.local_addr().expect("addr");
-    let toml = gateway_toml(server, listen, pki, dir.path(), true, upstream_connections);
+    let toml = gateway_toml(server, listen, pki, dir.path(), true, upstream_connections).replacen(
+        "[gateway]\n",
+        &format!("[gateway]\n{gateway_keys}\n"),
+        1,
+    );
     let config: ClientConfig = toml::from_str(&toml).expect("gateway config");
     let (tx, shutdown) = shutdown_channel();
     tokio::spawn(async move {
@@ -260,8 +273,14 @@ async fn a_downstream_agent_with_a_certificate_reaches_the_server_over_tls() {
 async fn downstream_peers_with_different_certificates_share_one_upstream_connection() {
     let (server, state, seen, _server_dir) = spawn_watched_server().await;
     let pki = Pki::new();
-    let (gateway, _stop, _dir) =
-        spawn_bounded_gateway(server, &pki, opamp::server::listen::HEADER_READ_TIMEOUT, 1).await;
+    let (gateway, _stop, _dir) = spawn_bounded_gateway(
+        server,
+        &pki,
+        opamp::server::listen::HEADER_READ_TIMEOUT,
+        1,
+        "",
+    )
+    .await;
 
     let mut uids = Vec::new();
     for name in ["edge-01", "edge-02"] {
@@ -549,7 +568,7 @@ async fn a_downstream_connection_that_never_finishes_its_headers_is_hung_up_on()
     let (server, _state, _server_dir) = spawn_server().await;
     let pki = Pki::new();
     let (listen, _shutdown, _dir) =
-        spawn_bounded_gateway(server, &pki, Duration::from_secs(1), 4).await;
+        spawn_bounded_gateway(server, &pki, Duration::from_secs(1), 4, "").await;
     let (cert, key) = pki.issue("edge-01");
     let ca = pki.ca_pem.clone();
     let (read, elapsed) = tokio::task::spawn_blocking(move || {
@@ -646,4 +665,139 @@ async fn the_gateway_serves_no_artifact_it_relayed_no_offer_for() {
         response.bytes().await.expect("body").as_ref(),
         b"the-binary"
     );
+}
+
+/// A Gateway whose `[gateway] max_connections` is 2, in front of a real Server.
+async fn spawn_capped_gateway(
+    pki: &Pki,
+) -> (
+    SocketAddr,
+    tokio::sync::watch::Sender<bool>,
+    tempfile::TempDir,
+    tempfile::TempDir,
+) {
+    let (server, _state, server_dir) = spawn_server().await;
+    let (gateway, stop, dir) = spawn_bounded_gateway(
+        server,
+        pki,
+        opamp::server::listen::HEADER_READ_TIMEOUT,
+        4,
+        "max_connections = 2",
+    )
+    .await;
+    (gateway, stop, dir, server_dir)
+}
+
+/// A downstream peer of its own: a client with a certificate of `name`, which keeps the
+/// connection of its first exchange open for as long as it lives.
+///
+/// It waits until the Gateway admits it: the probe that saw the Gateway listen holds a slot
+/// until the Gateway notices that it went.
+async fn holding_peer(pki: &Pki, gateway: SocketAddr, name: &str) -> reqwest::Client {
+    let peer = client(pki, Some(pki.issue(name)));
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let response = exchange(&peer, gateway).await;
+        if response.status().is_success() {
+            return peer;
+        }
+        spread_retry_after(&response);
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "{name} is never admitted"
+        );
+        // timed: the poll's own pace while the Gateway sees the probe go.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// One plain-HTTP report of a new Agent through the Gateway.
+async fn exchange(peer: &reqwest::Client, gateway: SocketAddr) -> reqwest::Response {
+    peer.post(format!("https://{gateway}/v1/opamp"))
+        .header(reqwest::header::CONTENT_TYPE, "application/x-protobuf")
+        .body(report(&InstanceUid::default()).encode_to_vec())
+        .send()
+        .await
+        .expect("the TLS request reaches the gateway")
+}
+
+/// The `Retry-After` of a refusal past the cap: whole seconds from 1 to 30.
+fn spread_retry_after(response: &reqwest::Response) -> u64 {
+    assert_eq!(response.status(), reqwest::StatusCode::SERVICE_UNAVAILABLE);
+    let seconds: u64 = response
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .expect("a Retry-After")
+        .to_str()
+        .expect("text")
+        .parse()
+        .expect("whole seconds");
+    assert!((1..=30).contains(&seconds), "{seconds}");
+    seconds
+}
+
+/// With `max_connections = 2` and two downstream connections open, a third peer is answered `503`
+/// with a `Retry-After` drawn from 1 to 30 seconds, and the refusal is counted under
+/// `connection_cap`. The two connections already open keep working.
+/// Verifies: CLT-gateway-bounds-downstreams
+#[tokio::test]
+async fn a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after() {
+    let pki = Pki::new();
+    let (gateway, _stop, _dir, _server_dir) = spawn_capped_gateway(&pki).await;
+    let first = holding_peer(&pki, gateway, "edge-01").await;
+    let second = holding_peer(&pki, gateway, "edge-02").await;
+
+    let counts = &fleet_agent::telemetry::GATEWAY;
+    let before = counts.refusals(fleet_agent::telemetry::Refusal::ConnectionCap);
+    let third = client(&pki, Some(pki.issue("edge-03")));
+    // Draws over a range: ten refusals in a row do not all name one value.
+    let mut drawn = std::collections::HashSet::new();
+    for _ in 0..10 {
+        drawn.insert(spread_retry_after(&exchange(&third, gateway).await));
+    }
+    assert!(
+        drawn.len() > 1,
+        "one Retry-After for every refusal: {drawn:?}"
+    );
+    assert!(
+        counts.refusals(fleet_agent::telemetry::Refusal::ConnectionCap) >= before + 10,
+        "each refusal is counted"
+    );
+    for (name, peer) in [("edge-01", &first), ("edge-02", &second)] {
+        let response = exchange(peer, gateway).await;
+        assert!(
+            response.status().is_success(),
+            "{name}: {:?}",
+            response.status()
+        );
+    }
+}
+
+/// Once one of the two connections a Gateway with `max_connections = 2` holds closes, a new peer
+/// is admitted.
+/// Verifies: CLT-gateway-bounds-downstreams
+#[tokio::test]
+async fn a_closed_connection_makes_room_for_a_new_one() {
+    let pki = Pki::new();
+    let (gateway, _stop, _dir, _server_dir) = spawn_capped_gateway(&pki).await;
+    let first = holding_peer(&pki, gateway, "edge-01").await;
+    let _second = holding_peer(&pki, gateway, "edge-02").await;
+    let third = client(&pki, Some(pki.issue("edge-03")));
+    spread_retry_after(&exchange(&third, gateway).await);
+
+    drop(first);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let response = exchange(&third, gateway).await;
+        if response.status().is_success() {
+            break;
+        }
+        spread_retry_after(&response);
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "no room after a connection closed"
+        );
+        // timed: the poll's own pace while the Gateway sees the closed connection go.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }

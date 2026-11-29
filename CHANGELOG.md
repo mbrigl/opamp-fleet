@@ -19,6 +19,13 @@ carries a date once its tag exists.
 
 ### Changed
 
+- **A Client waits at most five minutes for a wait the Server names**
+  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)). A
+  `Retry-After` on a refused connection or poll, and the retry hint of an `Unavailable`, used to
+  be waited as long as they named. A Server or a Gateway that named a day kept its Clients away
+  for a day. Now the Client waits at most 300 seconds, on both transports, and never less than
+  its next backoff step. Nothing is configured.
+
 - **A panic ends the Client with exit code 101, logged first**
   ([CLT-panic-ends-the-client](docs/adr/CLT-panic-ends-the-client.md)). A panic on any thread of
   the Client used to end only the task it happened in, and the Client ran on without it. Now the
@@ -28,6 +35,17 @@ carries a date once its tag exists.
   restarts with exit code 101 has hit a bug; the log line names the place to report.
 
 ### Security
+
+- **A Gateway caps its downstream connections**
+  ([CLT-gateway-bounds-downstreams](docs/adr/CLT-gateway-bounds-downstreams.md)). The new key
+  `[gateway] max_connections` caps the connections a Gateway holds at once, 10 000 by default;
+  `0` fails startup. A connection past the cap completes its handshake and is answered `503`
+  with a `Retry-After` drawn from 1 to 30 seconds, then closed. The connections already open keep
+  working. Each refusal is logged with the peer's host and counted in
+  `opamp_fleet.gateway.refusals` with `refusal.reason` `connection_cap`. A Gateway used to hold
+  as many connections as its process could open, so one runaway host behind it could exhaust its
+  descriptors. A site larger than 10 000 connections raises the key with the process's limit on
+  open files.
 
 - **Every process of the Client keeps itself out of core dumps**
   ([SEC-client-out-of-core-dumps](docs/adr/SEC-client-out-of-core-dumps.md)). On Linux the

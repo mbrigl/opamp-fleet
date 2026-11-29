@@ -254,6 +254,11 @@ impl PeerCertificate {
     }
 }
 
+/// What a listener that answers a connection past its cap tells the application of each one: the
+/// peer's address and the certificate it presented ([`Listener::answering_past_the_cap`]).
+pub type PastTheCap =
+    Arc<dyn Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>) + Send + Sync>;
+
 /// A bound TCP listener, ready to serve a router.
 pub struct Listener {
     listener: std::net::TcpListener,
@@ -263,6 +268,7 @@ pub struct Listener {
     max_connections: usize,
     pace: (Duration, u64),
     max_new_per_sec: Option<u32>,
+    past_the_cap: Option<PastTheCap>,
 }
 
 impl Listener {
@@ -277,6 +283,7 @@ impl Listener {
             pace: (PACE_WINDOW, MIN_PACE_BYTES),
             max_connections: DEFAULT_MAX_CONNECTIONS,
             max_new_per_sec: None,
+            past_the_cap: None,
         }
     }
 
@@ -313,6 +320,21 @@ impl Listener {
         self
     }
 
+    /// Answers a connection past the cap instead of closing it on accept. It completes its TLS
+    /// handshake and is offered HTTP/1.1 alone. Every request on it is answered `503` with a
+    /// `Retry-After` of whole seconds drawn from 1 to 30, and the connection is closed after it.
+    /// It holds no place of the cap and takes none of the rate of new connections. `refused` is
+    /// told of each such connection once its handshake is done
+    /// (CLT-gateway-bounds-downstreams §2).
+    #[must_use]
+    pub fn answering_past_the_cap(
+        mut self,
+        refused: impl Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>) + Send + Sync + 'static,
+    ) -> Self {
+        self.past_the_cap = Some(Arc::new(refused));
+        self
+    }
+
     /// Takes at most `rate` new connections a second
     /// (SEC-tls13-bounded-input-chosen-planes §4). A connection past it is served
     /// nothing but `503` with a `Retry-After` of whole seconds drawn from 1 to 30, so a fleet that
@@ -346,7 +368,12 @@ impl Listener {
         // The runtime polls the listener; a blocking one would stall the worker it accepts on.
         self.listener.set_nonblocking(true)?;
         let server = axum_server::from_tcp(self.listener)?.handle(self.handle.server.clone());
-        let slots = Slots::new(self.max_connections, self.pace, self.max_new_per_sec);
+        let slots = Slots::new(
+            self.max_connections,
+            self.pace,
+            self.max_new_per_sec,
+            self.past_the_cap,
+        );
         let sessions = Sessions {
             shutdown: self.handle.shutdown.subscribe(),
             spread: self.handle.spread.clone(),
@@ -435,6 +462,18 @@ struct Slots {
     max: usize,
     pace: (Duration, u64),
     new: Option<Arc<std::sync::Mutex<Bucket>>>,
+    /// Told of a connection past the cap, which is answered rather than closed; `None` closes it.
+    past_the_cap: Option<PastTheCap>,
+}
+
+/// What a listener does with a connection it accepted.
+enum Taken {
+    /// Within the cap: it holds a slot until it is dropped.
+    Held(Counted),
+    /// Past the cap, on a listener that answers it: `503`, then closed, holding no slot.
+    Answered(Counted),
+    /// Past the cap: closed on accept.
+    Full,
 }
 
 /// The new connections a listener may still take: `rate` a second, at most `rate` at once.
@@ -468,12 +507,18 @@ impl Bucket {
 }
 
 impl Slots {
-    fn new(max: usize, pace: (Duration, u64), max_new_per_sec: Option<u32>) -> Self {
+    fn new(
+        max: usize,
+        pace: (Duration, u64),
+        max_new_per_sec: Option<u32>,
+        past_the_cap: Option<PastTheCap>,
+    ) -> Self {
         Slots {
             held: Arc::new(AtomicUsize::new(0)),
             max,
             pace,
             new: max_new_per_sec.map(|rate| Arc::new(std::sync::Mutex::new(Bucket::new(rate)))),
+            past_the_cap,
         }
     }
 
@@ -487,17 +532,28 @@ impl Slots {
         })
     }
 
-    /// One slot for `stream`, or `None` when the listener is full and the stream is to be closed.
-    fn take(&self, stream: TcpStream) -> Option<Counted> {
+    /// One slot for `stream`; past the cap, the stream to answer, or [`Taken::Full`] when it is
+    /// to be closed.
+    fn take(&self, stream: TcpStream) -> Taken {
         let held = self.held.fetch_add(1, Ordering::AcqRel);
         if held >= self.max {
             self.held.fetch_sub(1, Ordering::AcqRel);
-            return None;
+            return match self.past_the_cap {
+                Some(_) => Taken::Answered(Counted { stream, held: None }),
+                None => Taken::Full,
+            };
         }
-        Some(Counted {
+        Taken::Held(Counted {
             stream,
-            held: self.held.clone(),
+            held: Some(self.held.clone()),
         })
+    }
+
+    /// Tells the application of a connection past the cap that is being answered.
+    fn refused(&self, peer: Option<SocketAddr>, certificate: Option<&CertificateDer<'static>>) {
+        if let Some(refused) = &self.past_the_cap {
+            refused(peer, certificate);
+        }
     }
 
     /// The floor every connection of this listener is held to.
@@ -516,15 +572,18 @@ fn full() -> io::Error {
     )
 }
 
-/// A stream that holds one slot of its listener until it is dropped.
+/// A stream that holds one slot of its listener until it is dropped, or none when it is past the
+/// cap and only answered.
 struct Counted {
     stream: TcpStream,
-    held: Arc<AtomicUsize>,
+    held: Option<Arc<AtomicUsize>>,
 }
 
 impl Drop for Counted {
     fn drop(&mut self) {
-        self.held.fetch_sub(1, Ordering::AcqRel);
+        if let Some(held) = &self.held {
+            held.fetch_sub(1, Ordering::AcqRel);
+        }
     }
 }
 
@@ -611,9 +670,9 @@ impl Accept<TcpStream, Router> for Plain {
 
     fn accept(&self, stream: TcpStream, service: Router) -> Self::Future {
         let peer = stream.peer_addr().ok();
-        // A connection the cap closes takes no place in the rate.
+        // A connection past the cap takes no place in the rate.
         std::future::ready(match self.0.take(stream) {
-            Some(stream) => {
+            Taken::Held(stream) => {
                 let service = if self.0.within_rate() {
                     service
                 } else {
@@ -621,7 +680,14 @@ impl Accept<TcpStream, Router> for Plain {
                 };
                 Ok((stream, with_connection(service, peer, None, self.0.pace())))
             }
-            None => Err(full()),
+            Taken::Answered(stream) => {
+                self.0.refused(peer, None);
+                Ok((
+                    stream,
+                    with_connection(throttled(), peer, None, self.0.pace()),
+                ))
+            }
+            Taken::Full => Err(full()),
         })
     }
 }
@@ -643,18 +709,24 @@ impl Accept<TcpStream, Router> for Tls {
     fn accept(&self, stream: TcpStream, service: Router) -> Self::Future {
         let peer = stream.peer_addr().ok();
         // The slot is taken before the handshake: a peer that never completes one still counts.
-        let counted = self.slots.take(stream);
-        // So is its place in the rate of new connections, unless the cap closes it; one past the
-        // rate completes the handshake and is answered `503`, so the peer learns when to come back.
-        let within = counted.is_some() && self.slots.within_rate();
+        let taken = self.slots.take(stream);
+        // So is its place in the rate of new connections, unless it is past the cap; one past the
+        // rate completes the handshake and is answered `503`, so the peer learns when to come back,
+        // and so does one past the cap on a listener that answers it.
+        let within = matches!(taken, Taken::Held(_)) && self.slots.within_rate();
         let (inner, service) = if within {
             (self.served.clone(), service)
         } else {
             (self.throttled.clone(), throttled())
         };
         let pace = self.slots.pace();
+        let slots = self.slots.clone();
         Box::pin(async move {
-            let stream = counted.ok_or_else(full)?;
+            let (stream, past_the_cap) = match taken {
+                Taken::Held(stream) => (stream, false),
+                Taken::Answered(stream) => (stream, true),
+                Taken::Full => return Err(full()),
+            };
             // The acceptor completes the handshake alone: what it would wrap the service in
             // (`TlsService`, axum-server 0.9) hands the router no extensions of this connection, so
             // it wraps nothing, and the router is the one chosen above.
@@ -666,6 +738,9 @@ impl Accept<TcpStream, Router> for Tls {
                 .1
                 .peer_certificates()
                 .and_then(|chain| chain.first().cloned());
+            if past_the_cap {
+                slots.refused(peer, certificate.as_ref());
+            }
             Ok((stream, with_connection(service, peer, certificate, pace)))
         })
     }

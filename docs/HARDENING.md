@@ -321,7 +321,8 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
 - **Client → Server**, outbound (`opamp::client::connection`,
   DEV-six-crates-tokio-axum).
   - ✅ request timeout 30 s on the polling transport · ✅ redirects refused outright ·
-    ✅ reconnect backoff · ✅ message size in both directions
+    ✅ reconnect backoff · ✅ message size in both directions · ✅ a wait the Server or a Gateway
+    names capped at 300 s (SEC-tls13-bounded-input-capped-waits)
 - **Gateway endpoint** — the Client serving OpAMP downstream (CLT-modes-and-gateway).
   - ✅ TLS handshake ≤ 10 s · ✅ headers ≤ 30 s (HTTP/1), from the listener every OpAMP endpoint
     is served on
@@ -331,6 +332,9 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
     carries the Gateway's own certificate alone (CLT-modes-and-gateway)
   - ✅ a downstream peer that never finishes its headers after the handshake is hung up on
     ([`gateway_tls.rs`](../crates/fleet-agent/tests/gateway_tls.rs))
+  - ✅ downstream connections capped (`[gateway] max_connections`, 10 000); one past the cap is
+    answered `503` with a `Retry-After` of 1 to 30 s, logged and counted
+    (CLT-gateway-bounds-downstreams)
   - ✅ every downstream report, enrolment request and package download rate-limited per host
     before anything else is done with it, an enrolling peer per address and an IPv6 one per /64,
     `[gateway.rate_limit]`, in at most 1 000 000 buckets, so one host cannot drain the aggregate

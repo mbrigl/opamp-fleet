@@ -102,6 +102,8 @@ state_dir = "client-state"
 # [gateway]
 # listen = "0.0.0.0:4320"
 # upstream_connections = 10
+# max_connections = 10000            # downstream connections held at once, the default; past it
+#                                    # a peer is answered 503 with Retry-After; 0 fails startup
 # package_cache_bytes = 10737418240  # 10 GiB, the default; 0 fails startup
 # [gateway.tls]
 # cert_file = "gateway.pem"
