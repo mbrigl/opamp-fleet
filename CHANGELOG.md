@@ -35,6 +35,18 @@ carries a date once its tag exists.
   reaches an `own_logs` destination with the rest of the log. A log pipeline that parsed those raw
   lines out of the journal now finds them in the field `line` of the Client's `output` events.
 
+### Fixed
+
+- **A self-update that is rolled back is not installed again**
+  ([CLT-self-update-signed-package §10](docs/adr/CLT-self-update-signed-package.md)). A new Client
+  version that did not stay up was rolled back and reported `InstallFailed`, but the version the
+  host went back to then took the same offer again, installed it again, and rolled back again: the
+  host stayed in that loop until the Package left its ring. The version that reports the failure
+  now acknowledges the offer, and the Server offers it no more. **What to do:** nothing. The fix
+  lies in the version that reports the failure, so it holds for a host that runs 0.8.8 or later
+  when the update arrives; a host on an older release still loops until the Package leaves its
+  ring.
+
 ## [0.8.7] - 2026-11-25
 
 ### Added
