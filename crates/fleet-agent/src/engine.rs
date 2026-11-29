@@ -556,10 +556,19 @@ impl Engine {
         if self.held_self_update.is_none() {
             return false;
         }
+        // A retired Supervisor, and one whose adapter has ended, installs nothing more: neither
+        // will report an outcome (CLT-self-update-waits-for-installs §1).
         let waiting_for = self
             .agents
             .iter()
-            .find(|agent| agent.installing && !agent.retired)
+            .find(|agent| {
+                agent.installing
+                    && !agent.retired
+                    && agent
+                        .commands
+                        .as_ref()
+                        .is_some_and(|commands| !commands.is_closed())
+            })
             .map(|agent| agent.block_name.clone().unwrap_or_default());
         let reason = waiting_for
             .as_ref()
@@ -1273,6 +1282,24 @@ mod tests {
             opamp::proto::PackageStatusEnum::Installing as i32
         );
         assert_eq!(status.error_message, "waiting for the install of otelcol-0");
+    }
+
+    /// A Supervisor whose adapter ended without reporting its install's outcome holds no
+    /// self-update: the next reply installs it (CLT-self-update-waits-for-installs §1).
+    /// Verifies: CLT-self-update-waits-for-installs
+    #[test]
+    fn a_supervisor_whose_adapter_ended_holds_no_self_update() {
+        let mut updating = updating(1);
+        updating.verified(1);
+        updating.verified(SELF_AGENT_INDEX);
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 0, "held while the adapter runs");
+
+        // The adapter is gone: its command channel closes, and no outcome will come.
+        drop(updating.commands.remove(0));
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 1);
+        assert!(updating.engine.restart_for_update());
     }
 
     /// The held self-update waits for every installing Supervisor, and installs after the reply
