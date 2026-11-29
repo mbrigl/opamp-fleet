@@ -1,6 +1,6 @@
 # OPS-releases-glibc-floor-installers: Releases with Linux binaries built against an old glibc, one-line installers, attested, and the Server's image
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** `.github/workflows/release.yml` (the `version`, `build`, `sbom`, `image` and `publish` jobs, their permissions, the release files they attach, the rendering of the install script and the winget manifest, and the release notes), `packaging/container/Containerfile`, the image `ghcr.io/mbrigl/opamp-fleet-server`, `.github/dependabot.yml`, `crates/fleet-tools/tests/release_workflow.rs`, the names of every release file, the fleet view's reading of an artifact's file name, and every document that tells an operator how to download, check or run a release file or the Server's image (`README.md`, `docs/manual/`, `CHANGELOG.md`)
@@ -69,8 +69,8 @@ The Server runs in a container:
 The Client and the operator tool run on the hosts an operator already has. A binary for a GNU
 target links glibc dynamically. A plain `cargo build` asks for the glibc of the build host's symbol
 versions: on a Debian 12 host the Client already asks for `GLIBC_2.34`, read with `objdump -T` on
-2026-11-29. RHEL 8, Debian 10 and 11, Ubuntu 20.04 and SLES 15 ship an older glibc, so that Client
-does not start there.
+2026-11-29. RHEL 8, Debian 10 and 11, Ubuntu 20.04 and SLES 15 SP4 ship an older glibc, so that
+Client does not start there.
 
 [OPS-releases-static-linux-installers](OPS-releases-static-linux-installers.md) answered this with
 static musl binaries. musl reads accounts from `/etc/passwd` alone, because it has no Name Service
@@ -91,7 +91,7 @@ results:
 
 Such a binary keeps glibc's Name Service Switch, resolver and allocator. It starts on every glibc
 at or above the floor. The maintainer chose 2.28 as the floor: RHEL 8, Debian 10, Ubuntu 20.04,
-SLES 15 and newer. Rust's own floor for these targets is glibc 2.17.
+SLES 15 SP4 and newer. Rust's own floor for these targets is glibc 2.17.
 
 The self-update picks an archive by `<os>` and `<arch>` alone
 ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)). A build against the floor
