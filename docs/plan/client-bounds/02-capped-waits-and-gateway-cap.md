@@ -17,6 +17,9 @@ range, and counts the refusal among its measures.
       peer connects, then it is answered `503` with a `Retry-After`, and the refusal is counted.
 - [ ] Given that Gateway, when one connection closes, then a new peer is admitted.
 - [ ] Given `max_connections = 0`, when the Client loads its configuration, then it refuses it.
+- [ ] Given SEC-tls13-bounded-input-capped-waits is accepted, when the ticket lands, then every
+      `Verifies:` marker and every citation of SEC-tls13-bounded-input-chosen-planes moves to it,
+      and the old record's status line and index row say superseded.
 
 ## Read first
 

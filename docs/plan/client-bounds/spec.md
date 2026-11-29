@@ -22,6 +22,15 @@ or a site without bound, or without a sign:
   dumped or traced by any process of its account, a Managed Process included.
 - When the Client cannot renew its certificate, nothing warns before the certificate expires. The
   host then falls out of the fleet without a sign.
+- A new version that connects but breaks the Managed Processes is committed on the first reply,
+  and stays.
+- The log is bounded by days, not by size. A Client in an error loop can fill its disk.
+- On Windows each step of an install or a self-update opens the layout root anew. Between two
+  steps a process of the account can swap the root for a junction.
+- A local edit of the Supervisor blocks drifts silently: the Client reports the Server's set as
+  applied, and the Server never sends it again.
+- A large download over a link that drops starts from the first byte on every attempt.
+- The Client's private key in the `opamp` crate's identity stays readable in freed memory.
 
 ## Solution
 
@@ -35,6 +44,13 @@ or a site without bound, or without a sign:
 - The Client's main process is kept out of core dumps and out of reach of other processes of its
   account.
 - The Client warns before its certificate expires, and measures how long it has left.
+- A new version commits once the Server has replied and the Supervisors that ran before run again.
+- The log is capped per file and in total, beside the days it keeps.
+- On Windows the layout root is held from the first write to the last.
+- A local edit of the Supervisor blocks is logged at start, and the Server's set returns once the
+  Server answers.
+- A broken download resumes by range within its attempt.
+- The key of the `opamp` identity is wiped on drop.
 
 ## Existing behaviour
 
@@ -63,6 +79,7 @@ or a site without bound, or without a sign:
 
 ## Goals served
 
+- G-2 — the Server knows the fleet's state: a local edit of the set no longer hides.
 - G-11 — the Client runs and updates itself as an OS service: a probation that ends, a self-update
   that waits for an apply, a panic that restarts.
 - G-15 — a Gateway scales connections: it stays up under a runaway or slow peer.
@@ -88,6 +105,18 @@ or a site without bound, or without a sign:
    Managed Processes, so that a crash or a compromised agent does not leak them.
 8. As an operator, I want a warning and a metric before a Client's certificate expires, so that I
    repair renewal before the host falls out.
+9. As an operator, I want a Client release that breaks my agents to roll back by itself, so that a
+   bad release cannot take a site's telemetry down.
+10. As an operator, I want the Client's log to stay within a size, so that a failing Client cannot
+    fill the disk.
+11. As a security officer, I want an install on Windows to write only into the root it checked, so
+    that another program of the account cannot redirect it.
+12. As an operator, I want a local edit of the Supervisor set to be logged and replaced by the
+    Server's set, so that the fleet view tells the truth.
+13. As an operator at a remote site, I want a large download to resume after a dropped link, so
+    that a rollout reaches the site.
+14. As a security officer, I want the Client's private key wiped when the library drops it, so that
+    freed memory does not hold it.
 
 ## Implementation decisions
 
@@ -110,6 +139,10 @@ or a site without bound, or without a sign:
 - Clarified by the human: one branch and one pull request; the deadline is 30 minutes and
   configurable; a panic is logged and ends the process; a slow downstream is disconnected; the
   Gateway's connection cap defaults to 10 000.
+- Clarified by the human, second round: the commit counts only the Supervisors healthy at the
+  switch; the log uses a writer of the Client's own with parts at 100 MiB and a total of 1 GiB,
+  both configurable; a local edit runs until the Server answers, then the Server's set wins.
+- A download resumes within its attempt only, so a failure still leaves no partial file.
 
 ## Testing decisions
 
@@ -131,6 +164,8 @@ or a site without bound, or without a sign:
 - Showing a certificate's end, or a held self-update, in the Server's fleet view.
 - A connection cap per downstream host; CLT-gateway-rate-limits-hosts bounds each host's rate.
 - Panic behaviour of the Server and the operator tool.
+- Keeping a partial download across attempts or restarts.
+- A connection cap per Supervisor Endpoint, and job objects on Windows without a process account.
 
 ## ADR impact
 
@@ -148,3 +183,12 @@ or a site without bound, or without a sign:
   - a record that a panic ends the Client's process;
   - a record beside SEC-secrets-wiped-on-drop that keeps the main process out of core dumps;
   - a record beside CLT-agent-reports-and-measures that measures the certificate's end.
+- New in the second round, proposed before implementation:
+  - CLT-self-update-commits-with-supervisors, superseding CLT-self-update-signed-package;
+  - CLT-installed-service-capped-log, superseding CLT-installed-service-and-state;
+  - CLT-layout-root-held-on-windows, beside CLT-accounts-service-runs-under;
+  - CLT-supervisor-set-reconciled-at-start, beside CLT-server-manages-the-supervisor-set;
+  - PKG-download-resumes-within-its-attempt, beside PKG-signed-packages-and-delivery;
+  - DEV-six-crates-tokio-axum-zeroize, superseding DEV-six-crates-tokio-axum.
+- Each ticket that lands a successor moves the `Verifies:` markers and citations of the record it
+  supersedes.
