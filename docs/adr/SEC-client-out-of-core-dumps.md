@@ -1,6 +1,6 @@
 # SEC-client-out-of-core-dumps: Every process of the Client keeps itself out of core dumps and out of reach of its account's processes
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** the start of every process of the `opamp-fleet-agent` program in `crates/fleet-agent/src/main.rs`, the marks and the restored core limit in `crates/fleet-agent/src/process_marks.rs`, the starts of a Managed Process in `crates/fleet-agent/src/supervisor/process.rs` and `crates/fleet-agent/src/supervisor/channel.rs`, and every document that tells an operator how to debug or collect a crash of the Client
