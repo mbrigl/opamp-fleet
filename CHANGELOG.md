@@ -83,10 +83,12 @@ carries a date once its tag exists.
 - **A Client that cannot read its identity no longer becomes a new Agent**
   ([CLT-accounts-service-runs-under](docs/adr/CLT-accounts-service-runs-under.md)). Any failure to
   read `instance-uid`, such as a denied access or an I/O error, made the Client write a fresh
-  identity, and the Server then listed the host twice. Only a missing file, or a link at its name,
-  now makes a fresh identity. Any other failure stops the start and names the file. **What to do:**
-  if a Client refuses to start on `instance-uid`, fix the file's access or the disk, then start it
-  again.
+  identity, and the Server then listed the host twice. So did a file that held no identity. Only a
+  missing file, or a link at its name, now makes a fresh identity. Any other failure stops the
+  start and names the file. **What to do:** if a Client refuses to start on `instance-uid`, find
+  what holds or damaged the file: its access, the disk, or on Windows a scanner or backup tool that
+  keeps it open. Restore the file from a backup to keep the host's Agent. Remove it only to make
+  the host a new Agent.
 - **A changed own-telemetry offer takes effect without a restart**
   ([CLT-agent-reports-and-measures §28](docs/adr/CLT-agent-reports-and-measures.md)). The Client
   rebuilt its exporters only when an offered endpoint changed. A rotated header in
