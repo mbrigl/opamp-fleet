@@ -111,10 +111,10 @@ These tests will carry `Verifies: CLT-self-update-probation-deadline`:
 - [`crates/fleet-agent/src/update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs):
   - `a_start_past_the_deadline_points_current_back` (clause 3);
   - `a_marker_without_a_switch_time_gets_one_on_start` (clause 2);
-  - `the_outcome_of_a_deadline_rollback_names_the_deadline` (clause 5).
+  - `the_outcome_of_a_deadline_rollback_names_the_deadline` (clause 5);
+  - `the_watch_passes_when_the_deadline_runs_out` (clause 4), under a paused clock.
 - [`crates/fleet-agent/src/update/mod.rs`](../../crates/fleet-agent/src/update/mod.rs):
-  - `a_run_on_probation_without_a_reply_rolls_back_at_the_deadline` (clause 4), under a paused
-    clock;
+  - `a_run_on_probation_without_a_reply_rolls_back_at_the_deadline` (clause 4);
   - `a_reply_before_the_deadline_commits_and_ends_the_watch` (clause 4).
 - [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
   `a_probation_deadline_of_zero_is_refused` (clause 1).
