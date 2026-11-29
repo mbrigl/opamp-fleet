@@ -41,7 +41,7 @@ impl AppState {
                     .unwrap_or_default()
                     .to_string()
             };
-            // The names as the list derives them (CLT-what-an-agent-reports §1 and §2), so the two cannot
+            // The names as the list derives them (CLT-agent-reports-and-measures §1 and §2), so the two cannot
             // differ.
             let (service_name, service_instance_name) =
                 crate::listing::names(record.description.as_ref());
@@ -382,12 +382,12 @@ pub struct HostAgentView {
 pub struct AgentView {
     pub instance_uid: String,
     /// The Agent *type* — the Baseline's "reverse FQDN that uniquely identifies the Agent type"
-    /// (CLT-what-an-agent-reports). For a Supervisor-backed Agent this is the type its Supervisor states, never one
+    /// (CLT-agent-reports-and-measures). For a Supervisor-backed Agent this is the type its Supervisor states, never one
     /// its Managed Process reports, so every Agent of one configured type reports the same value.
     /// It answers "what is this", never "which one is this": that is
     /// [`service_instance_name`](Self::service_instance_name).
     pub service_name: String,
-    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-what-an-agent-reports). Empty
+    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-agent-reports-and-measures). Empty
     /// for a foreign OpAMP client that reports no `service.instance.name`, which is why the UI
     /// falls back through the type to the UID rather than showing a blank row.
     pub service_instance_name: String,
@@ -1284,7 +1284,7 @@ mod tests {
         let mut typed_os = record_with(0);
         typed_os.description = described(
             &[
-                ("service.name", "telegraf"),
+                ("service.name", "metrics-agent"),
                 ("service.version", "0.9.0"),
                 ("host.arch", "aarch64"),
             ],
@@ -1321,9 +1321,9 @@ mod tests {
 
     /// The Hosts view shows an Agent's service name and instance name as its listed record does:
     /// the service name only from the identifying attributes, the instance name only from the
-    /// non-identifying ones (CLT-what-an-agent-reports §1 and §2), so an Agent that reports either in the
+    /// non-identifying ones (CLT-agent-reports-and-measures §1 and §2), so an Agent that reports either in the
     /// other set shows it in neither view.
-    /// Verifies: CLT-what-an-agent-reports, SRV-fleet-record-agents-hosts
+    /// Verifies: CLT-agent-reports-and-measures, SRV-fleet-record-agents-hosts
     #[test]
     fn the_hosts_view_shows_an_agents_names_as_its_listed_record() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1344,7 +1344,7 @@ mod tests {
         swapped.host = Some("h1".to_string());
         swapped.description = Some(AgentDescription {
             identifying_attributes: pairs(&[("service.instance.name", "edge-2")]),
-            non_identifying_attributes: pairs(&[("service.name", "telegraf")]),
+            non_identifying_attributes: pairs(&[("service.name", "metrics-agent")]),
         });
         let (first, second) = (InstanceUid([0xe1; 16]), InstanceUid([0xe2; 16]));
         for (uid, record) in [(first, placed), (second, swapped)] {

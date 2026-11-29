@@ -17,6 +17,24 @@ carries a date once its tag exists.
 
 ## [0.8.8]
 
+### Added
+
+- **The Client counts restarts, applies, its self-update and its connection**
+  ([CLT-agent-reports-and-measures §15](docs/adr/CLT-agent-reports-and-measures.md)). Where the
+  Server offers an `own_metrics` destination, five metrics join the process metrics:
+  `opamp_fleet.agent.restarts` by cause, `opamp_fleet.apply.duration` by kind and outcome,
+  `opamp_fleet.self_update.results`, `opamp_fleet.connection.up` and
+  `opamp_fleet.connection.reconnects`. Nothing is configured on the host.
+
+### Changed
+
+- **A supervised process's output is logged by the Client, whoever started the process**
+  ([CLT-agent-reports-and-measures §16](docs/adr/CLT-agent-reports-and-measures.md)). A program
+  the Client started itself wrote to the Client's stderr raw. Every line it writes is now an event
+  of the Client's log under its Supervisor's name, as for a program behind a process account, and
+  reaches an `own_logs` destination with the rest of the log. A log pipeline that parsed those raw
+  lines out of the journal now finds them in the field `line` of the Client's `output` events.
+
 ## [0.8.7] - 2026-11-25
 
 ### Added

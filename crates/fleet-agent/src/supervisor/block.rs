@@ -1,4 +1,4 @@
-//! How one `[[supervisor]]` block is read (CLT-wrappers-act-through-the-core): the plugin its `type` selects, the
+//! How one `[[supervisor]]` block is read (CLT-plugins-act-through-the-core): the plugin its `type` selects, the
 //! program it runs, the Agent type it presents and the timings it keeps — the rules the supervision
 //! core applies to every kind alike, apart from the registry that knows the kinds and from
 //! anything that touches the disk.
@@ -51,7 +51,7 @@ pub fn resolve<'a>(
 }
 
 /// Pinning the Supervisor Endpoint's port is a decision only where something connects to it
-/// (CLT-wrappers-act-through-the-core).
+/// (CLT-plugins-act-through-the-core).
 ///
 /// The Endpoint itself is bound for every Supervisor and stays that way (CLT-modes-and-gateway) — what is
 /// refused is *naming* its port for a kind whose Managed Process speaks no OpAMP, where the value
@@ -89,7 +89,7 @@ pub fn find_plugin<'a>(
         })
 }
 
-/// Takes the program key out of the block's settings and resolves it (CLT-wrappers-act-through-the-core) — the
+/// Takes the program key out of the block's settings and resolves it (CLT-plugins-act-through-the-core) — the
 /// path rule belongs to the core, so no plugin can resolve its program differently. Returns the
 /// remaining plugin settings, the resolved program, and where the program sits inside a package
 /// tree, if it does.
@@ -103,7 +103,7 @@ pub fn take_program(
     let named = settings.remove(key);
     let program_name = match (named, plugin.defaults().program) {
         // A wrapped kind knows its program, so writing it is naming a value this Client computes
-        // (CLT-wrappers-act-through-the-core §20) — refused with what supplies it now, never quietly overridden.
+        // (CLT-plugins-act-through-the-core §20) — refused with what supplies it now, never quietly overridden.
         (Some(_), Some(derived)) => {
             return Err(format!(
                 "supervisor {:?}: `{key}` is no longer a supervisor key for type {:?} — the kind \
@@ -137,7 +137,7 @@ pub fn take_program(
 }
 
 /// Where the program sits inside a package tree (PKG-signed-packages-and-delivery): the block's answer, or the one the kind
-/// knows (CLT-wrappers-act-through-the-core). A kind that knows it refuses a block that states it, for the reason
+/// knows (CLT-plugins-act-through-the-core). A kind that knows it refuses a block that states it, for the reason
 /// [`take_program`] refuses a program name.
 ///
 /// # Errors
@@ -159,7 +159,7 @@ pub fn effective_program_path(
 }
 
 /// What this Supervisor's three timings are, and whether its block was allowed to say anything
-/// about them (CLT-wrappers-act-through-the-core).
+/// about them (CLT-plugins-act-through-the-core).
 ///
 /// Three layers, outermost first: the fleet's policy in `[supervisors]` and `[updates]`, a wrapped
 /// kind's correction of it, and — only where no kind exists to hold the value — the block. A block
@@ -219,12 +219,12 @@ pub struct Timing {
     pub retain_previous: Duration,
 }
 
-/// The Agent type this Supervisor presents, whatever its Managed Process reports (CLT-what-an-agent-reports): the
+/// The Agent type this Supervisor presents, whatever its Managed Process reports (CLT-agent-reports-and-measures): the
 /// kind's, the block's, else the program's file name.
 ///
 /// The file-name fallback is what the operator already wrote in this very block; it is read from
 /// configuration and never parsed out of a program's output, where a name has no grammar to
-/// recognise it by. A kind that states its type refuses a block that restates it (CLT-wrappers-act-through-the-core).
+/// recognise it by. A kind that states its type refuses a block that restates it (CLT-plugins-act-through-the-core).
 pub fn effective_service_name(
     block: &SupervisorBlock,
     plugin: &dyn Plugin,

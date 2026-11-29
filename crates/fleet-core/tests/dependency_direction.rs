@@ -29,7 +29,7 @@ enum Role {
     /// Composition root: wires adapters to the core and may depend on everything.
     Root,
     /// A Supervisor Plugin: names the Plugin port and nothing of the host
-    /// (CLT-wrappers-act-through-the-core §1); [`a_plugin_names_only_the_port`] holds it.
+    /// (CLT-plugins-act-through-the-core §1); [`a_plugin_names_only_the_port`] holds it.
     Plugin,
 }
 use Role::*;
@@ -227,7 +227,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("supervisor::agent::remote_config", Core),
             ("supervisor::block", Core),
             ("supervisor::delivered", Core),
-            // The Plugin port of CLT-wrappers-act-through-the-core: plain data and calls.
+            // The Plugin port of CLT-plugins-act-through-the-core: plain data and calls.
             ("supervisor::port", Core),
             ("supervisor::ports", Core),
             ("supervisor::restart", Core),
@@ -310,10 +310,10 @@ const CORE_CRATES: &[&str] = &[
 ];
 
 /// What the core may name of a technology, by path prefix. `tokio::sync` is channels, which need
-/// no runtime and do no I/O — and CLT-wrappers-act-through-the-core makes a Port a message pair over them; `tokio::select`
+/// no runtime and do no I/O — and CLT-plugins-act-through-the-core makes a Port a message pair over them; `tokio::select`
 /// and `tokio::pin` are how the core waits on several of them, control flow over futures that
 /// starts no task and touches nothing outside the process. `toml::Table` and
-/// `toml::Value` are the configuration's values (SRV-configuration-toml-and-environment §1), which CLT-wrappers-act-through-the-core hands a
+/// `toml::Value` are the configuration's values (SRV-configuration-toml-and-environment §1), which CLT-plugins-act-through-the-core hands a
 /// Plugin as its block; reading and parsing the file stays at the edge. An address is a value, and
 /// `env::consts` is fixed at compile time.
 const CORE_PREFIXES: &[&[&str]] = &[
@@ -817,7 +817,7 @@ fn the_core_depends_on_no_adapter_and_no_technology() {
 const PLUGIN_REACH: &[&str] = &["supervisor::port"];
 
 /// The modules of the standard library a Plugin must not name beyond a core's: its I/O, since a
-/// Plugin performs none (CLT-wrappers-act-through-the-core §1).
+/// Plugin performs none (CLT-plugins-act-through-the-core §1).
 const PLUGIN_STD_TECHNOLOGY: &[&str] = &["io"];
 
 /// The crates a Plugin may name: the settings it parses are TOML through serde.
@@ -874,8 +874,8 @@ fn plugin_breaks(
 }
 
 /// A Plugin names the Plugin port and nothing of the host: no file, process, network or storage
-/// module, no runtime, no system call (CLT-wrappers-act-through-the-core §1).
-/// Verifies: CLT-wrappers-act-through-the-core, Q-5
+/// module, no runtime, no system call (CLT-plugins-act-through-the-core §1).
+/// Verifies: CLT-plugins-act-through-the-core, Q-5
 #[test]
 fn a_plugin_names_only_the_port() {
     let locked = locked_crates();
@@ -913,7 +913,8 @@ fn a_plugin_names_only_the_port() {
 }
 
 /// The Plugin rule fails a Plugin that names a file, process or network module, the runtime, a
-/// system call or the storage module, and passes one that names the port and its settings.
+/// system call, the storage module or an item of another workspace crate, and passes one that
+/// names the port and its settings.
 #[test]
 fn the_plugin_rule_finds_what_reaches_past_the_port() {
     let locked: BTreeSet<String> = ["tokio", "toml", "serde", "libc", "reqwest"]
@@ -933,6 +934,7 @@ fn the_plugin_rule_finds_what_reaches_past_the_port() {
         use crate::supervisor::ports::SupervisorContext;
         fn h() { std::time::Instant::now(); }
         use std::io::Write;
+        use fleet_util::tree::KeptLink;
     "#;
     let found = plugin_breaks(
         "fleet-agent",
@@ -946,7 +948,7 @@ fn the_plugin_rule_finds_what_reaches_past_the_port() {
         .collect();
     assert_eq!(
         lines,
-        ["6", "7", "8", "9", "9", "9", "10", "11", "12", "13", "14"],
+        ["6", "7", "8", "9", "9", "9", "10", "11", "12", "13", "14", "15"],
         "{found:#?}"
     );
 }
@@ -964,8 +966,8 @@ fn implements_plugin(tokens: &[(Token, usize)]) -> bool {
 
 /// A module whose shipped code implements `Plugin` has the role `Plugin`, so a new kind cannot
 /// escape [`a_plugin_names_only_the_port`] by a role that does not hold it to the port
-/// (CLT-wrappers-act-through-the-core §1).
-/// Verifies: CLT-wrappers-act-through-the-core
+/// (CLT-plugins-act-through-the-core §1).
+/// Verifies: CLT-plugins-act-through-the-core
 #[test]
 fn a_module_that_implements_a_plugin_has_the_role_plugin() {
     let mut found = Vec::new();

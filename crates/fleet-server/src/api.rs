@@ -460,12 +460,12 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for SameOrigin {
 struct AgentResponse {
     instance_uid: String,
     /// The Agent *type* — the Baseline's "reverse FQDN that uniquely identifies the Agent type"
-    /// (CLT-what-an-agent-reports). For a Supervisor-backed Agent this is the type its Supervisor states, never one
+    /// (CLT-agent-reports-and-measures). For a Supervisor-backed Agent this is the type its Supervisor states, never one
     /// its Managed Process reports, so every Agent of one configured type reports the same value.
     /// It answers "what is this", never "which one is this": that is
     /// [`service_instance_name`](Self::service_instance_name).
     service_name: String,
-    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-what-an-agent-reports). Empty
+    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-agent-reports-and-measures). Empty
     /// for a foreign OpAMP client that reports no `service.instance.name`, which is why the UI
     /// falls back through the type to the UID rather than showing a blank row.
     service_instance_name: String,

@@ -2541,9 +2541,26 @@ nothing to configure in `supervisor.toml`: the Server offers a destination per s
 Client builds no exporter and sends nothing.
 
 - **What it sends:** every 10 seconds the memory, CPU and uptime of its own process and of every
-  process it supervises, each under that Agent's identity; its own log output; and a trace for each
-  fleet operation — a package installed, a configuration applied, connection settings applied, a
-  self-update.
+  process it supervises, each under that Agent's identity; its own log output, which includes every
+  line a supervised process writes; and a trace for each fleet operation — a package installed, a
+  configuration applied, connection settings applied, a self-update.
+- **What it counts:** beside those levels, the Client counts what happens, as it happens:
+
+  | Metric | What it says |
+  |---|---|
+  | `opamp_fleet.agent.restarts` | A supervised process was started again, per Agent, recorded at the next 10-second tick; `restart.cause` is `exit` (it ended on its own), `apply` (a configuration or a package was applied by restarting it) or `command` (the Server sent the Restart command). |
+  | `opamp_fleet.apply.duration` | Seconds from handing a configuration or a package to the Supervisor to its result, per Agent; `apply.kind` is `config` or `package`, `apply.outcome` is `ok` or `failed`. A package's download is not part of it. |
+  | `opamp_fleet.self_update.results` | A self-update ended; `update.outcome` is `committed`, `rolled_back` or `failed`. It is counted by the version that runs afterwards, once a metrics destination is in force. |
+  | `opamp_fleet.connection.up` | `1` while the Client hears from the Server, `0` otherwise, recorded every 10 seconds. |
+  | `opamp_fleet.connection.reconnects` | The connection came up again after it was down: a new WebSocket connection that is answered, or on plain HTTP the first answer after a failed poll. |
+
+- **A supervised process's output:** what it writes on its standard output and standard error is
+  logged by the Client, one event per line, under its Supervisor's name with `stream=stdout` or
+  `stream=stderr`. It therefore lands in stderr, in the log file and at the `own_logs` destination
+  like the Client's own lines, and a log filter above `info` (`RUST_LOG=warn`) drops them. A line
+  longer than 16 KiB arrives in pieces. A program that writes a
+  great deal fills the log destination's queue, which then drops records, the Client's own among
+  them.
 - **How:** OTLP over HTTP. A destination is `https://`, in TLS 1.3, or `http://` to `127.0.0.1` or
   `::1` alone; anything else is refused, and the offer is reported `FAILED` naming why.
 - **When the destination is down:** the Client runs on. Exports leave on threads of their own,

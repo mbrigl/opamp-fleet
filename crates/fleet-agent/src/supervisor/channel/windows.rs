@@ -6,7 +6,7 @@
 //!
 //! Windows has no signals: a stop ends a program's job, and a signal is refused. A kind that would
 //! reload its agent by a signal reloads it by a restart there, as it does without a process account
-//! ([`crate::supervisor::process::sighup`]).
+//! ([`crate::supervisor::process::signal_number`]).
 
 use std::future::Future;
 use std::io;

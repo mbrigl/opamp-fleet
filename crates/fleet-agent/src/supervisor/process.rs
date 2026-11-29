@@ -1,11 +1,11 @@
 //! The shared child runner every plugin drives — the generic implementation of the whole
-//! lifecycle vocabulary (CLT-wrappers-act-through-the-core): spawn, watch, restart with backoff, apply a new
+//! lifecycle vocabulary (CLT-plugins-act-through-the-core): spawn, watch, restart with backoff, apply a new
 //! configuration by respawning — or, when the plugin declared a reload mechanism, in place —
 //! stop gracefully within the budget, and answer an uninstall before the core purges. Plus the
 //! version probe a plugin uses to learn a Managed Process's own version, run at startup and
 //! after every swap.
 //!
-//! Mirrors the reference `opampsupervisor` (CLT-wrappers-act-through-the-core): SIGTERM → bounded wait → kill on Unix,
+//! Mirrors the reference `opampsupervisor` (CLT-plugins-act-through-the-core): SIGTERM → bounded wait → kill on Unix,
 //! `Child::kill` on Windows (which has no SIGTERM equivalent), and exponential backoff for a
 //! process that keeps exiting.
 
@@ -20,8 +20,10 @@ use tracing::{info, instrument, warn, Instrument as _};
 
 use crate::install;
 use crate::shutdown::Shutdown;
+use crate::supervisor::channel::{log_line, Lines, Stream};
 use crate::supervisor::ports::{
-    EventSender, InstallTarget, ProcessCommand, ProcessEvent, REFUSED, UNREACHABLE,
+    ApplyKind, EventSender, InstallTarget, Measure, ProcessCommand, ProcessEvent, RestartCause,
+    REFUSED, UNREACHABLE,
 };
 use crate::supervisor::restart::{AfterFailure, RestartPolicy};
 use opamp::client::Backoff;
@@ -33,7 +35,7 @@ pub struct ProcessSpec {
     pub args: Vec<String>,
     pub env: Vec<(String, String)>,
     /// Where the process starts. `None` means **the directory the program lives in**, which the
-    /// spawn resolves (CLT-wrappers-act-through-the-core): a single-file package's `program/`, a tree package's tree root —
+    /// spawn resolves (CLT-plugins-act-through-the-core): a single-file package's `program/`, a tree package's tree root —
     /// the latter being exactly what some agents' own Windows launchers do by hand. Before
     /// that rule the process inherited whatever directory the service manager left this Client in,
     /// typically `/`: a default nobody chose. A kind that needs another directory still names one.
@@ -56,7 +58,7 @@ pub struct ProcessSpec {
     /// outside `program/` precisely because a package swap replaces that whole.
     pub ensure_dirs: Vec<PathBuf>,
     /// Start the process as the leader of its own process group, so the bounded stop can signal
-    /// the **group** rather than one pid (CLT-wrappers-act-through-the-core §32). A daemon that runs a worker of its
+    /// the **group** rather than one pid (CLT-plugins-act-through-the-core §32). A daemon that runs a worker of its
     /// own, as an umbrella process does, otherwise leaves that worker orphaned and running when the
     /// stop escalates to a kill, holding the very state directory and port the Supervisor manages.
     /// Off by default: a process with no children of its own gains nothing from it.
@@ -151,10 +153,10 @@ impl Spawner {
     /// Returns why the program did not start, keeping the OS error either way, so a missing
     /// program and one momentarily busy are still told apart.
     pub async fn spawn(&self, supervisor: &str, launch: Launch) -> std::io::Result<ManagedChild> {
-        // The name is for the channel, which logs a program's output under it; a program the
-        // Client starts itself writes to the Client's own streams.
+        // The name is what a program's output is logged under, whoever starts the program
+        // (CLT-agent-reports-and-measures §16).
         match self {
-            Spawner::Local => spawn_local(&launch).map(ManagedChild::Local),
+            Spawner::Local => spawn_local(supervisor, &launch).map(ManagedChild::Local),
             Spawner::Channel(channel) => channel
                 .start(supervisor, launch)
                 .await
@@ -205,6 +207,18 @@ impl Spawner {
         supervisor: &str,
         launch: &Launch,
     ) -> Option<std::io::Result<std::process::Output>> {
+        self.output_within(supervisor, launch, PROBE_TIMEOUT).await
+    }
+
+    /// Runs `launch` to its end as [`Self::output`] does, within `bound` instead of
+    /// [`PROBE_TIMEOUT`]: a program a Plugin runs names its own (CLT-plugins-act-through-the-core
+    /// §4).
+    pub(crate) async fn output_within(
+        &self,
+        supervisor: &str,
+        launch: &Launch,
+        bound: Duration,
+    ) -> Option<std::io::Result<std::process::Output>> {
         // Reached first, outside the bound: a start may wait for the second service to come back,
         // and a wait for it that the bound cut short would read as a program that did not answer.
         if let Err(e) = self.reach().await {
@@ -218,7 +232,7 @@ impl Spawner {
                     Spawner::Channel(channel) => channel.output(supervisor, launch.clone()).await,
                 }
             };
-            match tokio::time::timeout(PROBE_TIMEOUT, run).await {
+            match tokio::time::timeout(bound, run).await {
                 Err(_) => return None,
                 Ok(Err(e)) if install::is_text_file_busy(&e) && attempt < install::BUSY_RETRIES => {
                     attempt += 1;
@@ -241,9 +255,15 @@ fn local_command(launch: &Launch) -> Command {
     command
 }
 
-fn spawn_local(launch: &Launch) -> std::io::Result<Child> {
+fn spawn_local(supervisor: &str, launch: &Launch) -> std::io::Result<Child> {
     let mut command = Command::new(&launch.program);
     command.args(&launch.args);
+    // Its output is the Client's to log, line by line under the Supervisor's name, as the second
+    // service's is (CLT-agent-reports-and-measures §16); its input is closed.
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
     launch.set_env(&mut command);
     if let Some(dir) = &launch.working_dir {
         command.current_dir(dir);
@@ -251,13 +271,30 @@ fn spawn_local(launch: &Launch) -> std::io::Result<Child> {
     // If the runner is dropped without a graceful stop, take the process along.
     command.kill_on_drop(true);
     // Its own process group, so `stop` can signal the group and leave no worker behind
-    // (CLT-wrappers-act-through-the-core). Unix-only: what Windows offers instead is a job object, which the stop
+    // (CLT-plugins-act-through-the-core). Unix-only: what Windows offers instead is a job object, which the stop
     // there does not use yet.
     #[cfg(unix)]
     if launch.own_process_group {
         command.process_group(0);
     }
-    command.spawn()
+    let mut child = command.spawn()?;
+    if let Some(pipe) = child.stdout.take() {
+        tokio::spawn(log_output(supervisor.to_string(), Stream::Stdout, pipe));
+    }
+    if let Some(pipe) = child.stderr.take() {
+        tokio::spawn(log_output(supervisor.to_string(), Stream::Stderr, pipe));
+    }
+    Ok(child)
+}
+
+/// Logs what a program the Client started writes on one of its streams, until the pipe closes
+/// (CLT-agent-reports-and-measures §16). Read at all times, so the program waits on the pipe only
+/// while the Client's own log does; a long line is logged in pieces.
+async fn log_output(supervisor: String, stream: Stream, pipe: impl tokio::io::AsyncRead + Unpin) {
+    let mut lines = Lines::new(pipe);
+    while let Some(line) = lines.next().await {
+        log_line(&supervisor, stream, &line);
+    }
 }
 
 /// Whether `error` says that the second service was not reached, rather than that the program did
@@ -422,7 +459,7 @@ impl ManagedChild {
     }
 
     /// Sends `signal` to the process — with `group`, to its whole process group where it leads
-    /// one (CLT-wrappers-act-through-the-core). Nothing to do once it has been waited for.
+    /// one (CLT-plugins-act-through-the-core). Nothing to do once it has been waited for.
     async fn signal(&self, signal: i32, group: bool) -> Result<(), String> {
         match self {
             ManagedChild::Local(child) => {
@@ -515,7 +552,7 @@ impl InstallTarget {
 
     /// Unpacks the verified artifact **beside** what runs, without touching it.
     ///
-    /// Splitting this from [`commit`](Self::commit) is what buys the preflight of CLT-wrappers-act-through-the-core §33: the
+    /// Splitting this from [`commit`](Self::commit) is what buys the preflight of CLT-plugins-act-through-the-core §33: the
     /// staged program can be proved to run *before* the running one is stopped, so a package that
     /// could never have worked costs no downtime at all.
     ///
@@ -668,7 +705,7 @@ impl InstallTarget {
 /// What an unpacked, not-yet-installed package looks like on disk.
 ///
 /// It exists so the two halves of an install — unpack beside, then rename over — can be separated
-/// by a check (CLT-wrappers-act-through-the-core).
+/// by a check (CLT-plugins-act-through-the-core).
 #[derive(Debug, Clone)]
 pub struct Staged {
     /// The staged tree's root, or the staged file's directory. [`STAGED`] in a [`Preflight`]
@@ -685,13 +722,13 @@ pub struct Staged {
 /// The check is a start, because a start is the definition of "does this run here": it catches a
 /// library the host does not have and a libc too old for the build in one go, and the dynamic
 /// linker's own message — *"version `GLIBC_2.39' not found"* — is what the fleet gets told
-/// (CLT-wrappers-act-through-the-core). Whatever is run must be cheap and must not touch state; `--version` is the shape.
+/// (CLT-plugins-act-through-the-core). Whatever is run must be cheap and must not touch state; `--version` is the shape.
 ///
 /// [`STAGED`] resolves to the staged tree's root wherever it appears — in an argument, in a value
 /// of the environment, in the working directory — so a tree carrying its own libraries, or a
 /// program that is handed paths into its own tree, is checked against **those** rather than
 /// against the ones the running version happens to leave behind
-/// (CLT-wrappers-act-through-the-core §34).
+/// (CLT-plugins-act-through-the-core §34).
 pub struct Preflight {
     pub args: Vec<String>,
     /// Environment for the check.
@@ -706,7 +743,7 @@ pub struct Preflight {
 pub const STAGED: &str = "${staged}";
 
 /// The health status while `build` yields no process. It carries no reason of its own — the Runner
-/// does not know why — so a kind that does may add one on its way to the core (CLT-wrappers-act-through-the-core).
+/// does not know why — so a kind that does may add one on its way to the core (CLT-plugins-act-through-the-core).
 pub const AWAITING_CONFIGURATION: &str = "awaiting configuration";
 
 /// A reading of a version out of what a program printed, shared by every probe of one Supervisor.
@@ -720,17 +757,17 @@ pub struct VersionProbe {
     pub args: Vec<String>,
     /// Where the probe starts; `None` inherits. A kind whose program needs its tree root to run at
     /// all names it here as it does for the start, or the probe asks a program that is not the
-    /// one the Supervisor runs (CLT-wrappers-act-through-the-core §34).
+    /// one the Supervisor runs (CLT-plugins-act-through-the-core §34).
     pub working_dir: Option<PathBuf>,
     /// How to read a version out of what the program printed. `None` is [`find_semver`], the strict
     /// Semantic Versioning read. A program whose version banner is not SemVer, such as
     /// `r2.14.6-1`, would report none at all, so a kind that knows its program's convention says
-    /// so here (CLT-wrappers-act-through-the-core).
+    /// so here (CLT-plugins-act-through-the-core).
     pub parse: Option<ReadsVersion>,
     /// Environment for the probe, empty by default. A kind whose start hands its program an
     /// environment it needs to run at all — a tree's own library path — hands the probe the same,
     /// or the probe asks a program that cannot start
-    /// (CLT-wrappers-act-through-the-core §34).
+    /// (CLT-plugins-act-through-the-core §34).
     pub env: Vec<(String, String)>,
 }
 
@@ -750,7 +787,7 @@ pub struct Runner {
     pub endpoint_token: zeroize::Zeroizing<String>,
     pub stop_timeout: Duration,
     /// How long a freshly (re)started process must survive before `ApplyConfig` is acknowledged
-    /// (CLT-wrappers-act-through-the-core's health-gated acknowledgement); zero acknowledges on start.
+    /// (CLT-plugins-act-through-the-core's health-gated acknowledgement); zero acknowledges on start.
     pub apply_grace: Duration,
     /// What an `ApplyPackage` swap replaces (PKG-signed-packages-and-delivery) — one file, or a whole tree (PKG-signed-packages-and-delivery).
     /// `None` for a plugin with nothing swappable, which then reports a package `InstallFailed`.
@@ -762,10 +799,10 @@ pub struct Runner {
     pub archive_key: Option<zeroize::Zeroizing<String>>,
     /// How to learn the Managed Process's own version, when the plugin knows how to ask.
     pub version_probe: Option<VersionProbe>,
-    /// How to prove a staged package runs before it replaces what does (CLT-wrappers-act-through-the-core §33). `None` proves
+    /// How to prove a staged package runs before it replaces what does (CLT-plugins-act-through-the-core §33). `None` proves
     /// nothing in advance: the swap is the first thing that finds out.
     pub preflight: Option<Preflight>,
-    /// The signal that makes the running process re-read its configuration in place (CLT-wrappers-act-through-the-core);
+    /// The signal that makes the running process re-read its configuration in place (CLT-plugins-act-through-the-core);
     /// `None` — the generic behaviour — applies a configuration by restarting. A reload that
     /// fails, or a process that dies on it, falls back to the restart (`reload-or-restart`).
     pub reload_signal: Option<i32>,
@@ -775,12 +812,86 @@ pub struct Runner {
     /// directories the Managed Process writes into and the preflight's staging belong to it
     /// (CLT-accounts-service-runs-under §21).
     pub process_account_group: Option<crate::supervisor::ports::ProcessAccountGroup>,
-    /// The Supervisor's own directory (CLT-wrappers-act-through-the-core): beneath it, no link is followed on the way to a
+    /// The Supervisor's own directory (CLT-plugins-act-through-the-core): beneath it, no link is followed on the way to a
     /// directory the Managed Process writes into.
     pub supervisor_dir: PathBuf,
     pub events: EventSender,
     pub commands: mpsc::Receiver<ProcessCommand>,
     pub build: Box<dyn Fn() -> Option<ProcessSpec> + Send + Sync>,
+    /// What it measures of the Managed Process (CLT-agent-reports-and-measures §15).
+    pub measures: Measures,
+}
+
+/// What a Runner measures of its Managed Process (CLT-agent-reports-and-measures §15): whether it
+/// has started yet and the cause of its next start, and when the apply in flight was handed over.
+///
+/// The cause is set where the run loop decides what it does, and read where a start succeeds: the
+/// starts happen in eight places, the decisions in a handful.
+#[derive(Default)]
+pub struct Measures {
+    started: std::sync::atomic::AtomicBool,
+    cause: std::sync::atomic::AtomicU8,
+    /// The configuration and the package handed over and not yet answered, each with its hash and
+    /// when it arrived.
+    handed: std::sync::Mutex<[Option<Handed>; 2]>,
+}
+
+/// An apply handed over: its hash, and when it arrived.
+type Handed = (Vec<u8>, Instant);
+
+impl Measures {
+    /// What the starts from here on are for.
+    fn because(&self, cause: RestartCause) {
+        let code = match cause {
+            RestartCause::Exit => 0,
+            RestartCause::Apply => 1,
+            RestartCause::Command => 2,
+        };
+        self.cause.store(code, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// A start succeeded: its cause, unless it is the first.
+    fn started(&self) -> Option<RestartCause> {
+        use std::sync::atomic::Ordering;
+        if !self.started.swap(true, Ordering::Relaxed) {
+            return None;
+        }
+        Some(match self.cause.load(Ordering::Relaxed) {
+            1 => RestartCause::Apply,
+            2 => RestartCause::Command,
+            _ => RestartCause::Exit,
+        })
+    }
+
+    fn slot(kind: ApplyKind) -> usize {
+        match kind {
+            ApplyKind::Config => 0,
+            ApplyKind::Package => 1,
+        }
+    }
+
+    /// An apply of `kind` for `hash` was handed over now; a newer one replaces it.
+    fn handed(&self, kind: ApplyKind, hash: &[u8]) {
+        let mut handed = self
+            .handed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        handed[Self::slot(kind)] = Some((hash.to_vec(), Instant::now()));
+    }
+
+    /// The answer for `hash` arrived: how long its apply took, if it is the one handed over. An
+    /// answer for another hash is not its answer.
+    fn answered(&self, kind: ApplyKind, hash: &[u8]) -> Option<Duration> {
+        let mut handed = self
+            .handed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let slot = &mut handed[Self::slot(kind)];
+        if slot.as_ref().is_some_and(|(h, _)| h.as_slice() == hash) {
+            return slot.take().map(|(_, at)| at.elapsed());
+        }
+        None
+    }
 }
 
 impl Runner {
@@ -826,13 +937,20 @@ impl Runner {
                 // first (CLT-accounts-service-runs-under §17). A package that waits for it is what is started then,
                 // and a configuration owed its acknowledgement is decided by this start.
                 () = s.waiting.due(), if retry => {
+                    // What waits decides the start: a package or a configuration is applied by
+                    // it, otherwise the program is back after it went with the second service.
+                    self.measures.because(if s.parked.is_some() || s.owed.is_some() {
+                        RestartCause::Apply
+                    } else {
+                        RestartCause::Exit
+                    });
                     if let Some(package) = s.parked.take() {
                         if self.install(package, &mut s, &mut shutdown).await {
                             break;
                         }
                         continue;
                     }
-                    // What a restart command started acknowledges nothing (CLT-wrappers-act-through-the-core §5).
+                    // What a restart command started acknowledges nothing (CLT-plugins-act-through-the-core §5).
                     stop(&mut s.child, self.stop_timeout, &self.name).await;
                     let started = tokio::select! {
                         started = self.spawn_if_due(&mut s.waiting) => started,
@@ -844,6 +962,8 @@ impl Runner {
                 }
                 command = self.commands.recv() => match command {
                     Some(ProcessCommand::ApplyConfig { config, span }) => {
+                        self.measures.because(RestartCause::Apply);
+                        self.measures.handed(ApplyKind::Config, &config.config_hash);
                         s.policy.fresh_chance(); // a new configuration (PKG-signed-packages-and-delivery)
                         s.backoff.reset();
                         // A configuration still owed its acknowledgement is superseded by this
@@ -858,7 +978,7 @@ impl Runner {
                             }
                             continue;
                         }
-                        // In place first (CLT-wrappers-act-through-the-core): a kind that declared a reload keeps its
+                        // In place first (CLT-plugins-act-through-the-core): a kind that declared a reload keeps its
                         // process — and its in-flight state — across the change; anything short
                         // of a survived grace falls back to the restart below.
                         match self
@@ -868,8 +988,8 @@ impl Runner {
                         {
                             Reloaded::Applied => {
                                 crate::telemetry::succeeded(&span);
-                                self.events
-                                    .send(ProcessEvent::ConfigApplied {
+                                self
+                                    .answer(ProcessEvent::ConfigApplied {
                                         hash: config.config_hash,
                                         result: Ok(()),
                                     })
@@ -896,6 +1016,8 @@ impl Runner {
                         }
                     }
                     Some(ProcessCommand::ApplyPackage { staged, version, hash, span }) => {
+                        self.measures.because(RestartCause::Apply);
+                        self.measures.handed(ApplyKind::Package, &hash);
                         // A newer offer replaces the one that waits for the second service: what
                         // was staged for it goes, and nothing is reported for it — the Agent
                         // reports the newer one (CLT-accounts-service-runs-under §17).
@@ -904,10 +1026,10 @@ impl Runner {
                             self.discard(&superseded);
                         }
                         // Unpack beside what runs and prove it starts, *before* anything is
-                        // stopped (CLT-wrappers-act-through-the-core): a package that could never have run costs no
+                        // stopped (CLT-plugins-act-through-the-core): a package that could never have run costs no
                         // downtime, and the reason it could not is the linker's own.
                         //
-                        // The install's trace came with the command (CLT-what-an-agent-reports): every phase below
+                        // The install's trace came with the command (CLT-agent-reports-and-measures): every phase below
                         // runs inside it, so the download that started it and the rollback that may
                         // end it are one trace across two tasks.
                         let prepared = self.stage_and_check(&staged).instrument(span.clone()).await;
@@ -917,8 +1039,8 @@ impl Runner {
                             Err(e) => {
                                 warn!(supervisor = %self.name, version = %version, error = %e, "refusing a package that will not run here");
                                 crate::telemetry::failed(&span, &e);
-                                self.events
-                                    .send(ProcessEvent::PackageApplied { hash, result: Err(e) })
+                                self
+                                    .answer(ProcessEvent::PackageApplied { hash, result: Err(e) })
                                     .await;
                                 continue;
                             }
@@ -938,11 +1060,12 @@ impl Runner {
                             break;
                         }
                     }
-                    // A respawn on the current files, and nothing more (CLT-wrappers-act-through-the-core §5): it
+                    // A respawn on the current files, and nothing more (CLT-plugins-act-through-the-core §5): it
                     // acknowledges no configuration and swaps in no package that waits for the
                     // second service. Unless it found the service away, the retry for what waits
                     // is due at once (CLT-accounts-service-runs-under §17).
                     Some(ProcessCommand::Restart) => {
+                        self.measures.because(RestartCause::Command);
                         stop(&mut s.child, self.stop_timeout, &self.name).await;
                         s.policy.fresh_chance(); // an operator restart (PKG-signed-packages-and-delivery)
                         s.backoff.reset();
@@ -955,11 +1078,12 @@ impl Runner {
                         }
                     }
                     // The host stops the Runner before the Plugin handles an uninstall, and answers
-                    // the uninstall itself (CLT-wrappers-act-through-the-core §9): to the Runner
+                    // the uninstall itself (CLT-plugins-act-through-the-core §9): to the Runner
                     // an uninstall is the bounded stop, as a shutdown is.
                     Some(ProcessCommand::Shutdown | ProcessCommand::Uninstall) | None => break,
                 },
                 status = exited => {
+                    self.measures.because(RestartCause::Exit);
                     // The program went with the second service, which the service manager brings
                     // back: no exit of the program's, and nothing to hold (CLT-accounts-service-runs-under §17).
                     if status.as_ref().is_err_and(is_unreachable) {
@@ -1003,9 +1127,31 @@ impl Runner {
         }
     }
 
+    /// Reports the answer to an apply, with how long the apply took when it is the answer to the
+    /// one handed over (CLT-agent-reports-and-measures §15).
+    async fn answer(&self, event: ProcessEvent) {
+        let took = match &event {
+            ProcessEvent::ConfigApplied { hash, result } => self
+                .measures
+                .answered(ApplyKind::Config, hash)
+                .map(|took| (ApplyKind::Config, result.is_ok(), took)),
+            ProcessEvent::PackageApplied { hash, result } => self
+                .measures
+                .answered(ApplyKind::Package, hash)
+                .map(|took| (ApplyKind::Package, result.is_ok(), took)),
+            _ => None,
+        };
+        self.events.send(event).await;
+        if let Some((kind, ok, took)) = took {
+            self.events
+                .send(ProcessEvent::Measured(Measure::Applied { kind, ok, took }))
+                .await;
+        }
+    }
+
     /// Unpacks the artifact beside what runs and — when the plugin said how — proves the staged
-    /// program starts. Nothing that runs is touched here; that is the whole point (CLT-wrappers-act-through-the-core).
-    /// The `stage` phase of an install's trace (CLT-what-an-agent-reports); the preflight below is its own child.
+    /// program starts. Nothing that runs is touched here; that is the whole point (CLT-plugins-act-through-the-core).
+    /// The `stage` phase of an install's trace (CLT-agent-reports-and-measures); the preflight below is its own child.
     ///
     /// Beside the staged package: whether the preflight ran. One that did not reach the second
     /// service proves nothing either way, and the package waits for the service unchecked
@@ -1034,7 +1180,7 @@ impl Runner {
         }
     }
 
-    /// Runs the plugin's preflight on `staged`, where it has one (CLT-wrappers-act-through-the-core §33).
+    /// Runs the plugin's preflight on `staged`, where it has one (CLT-plugins-act-through-the-core §33).
     async fn check(&self, staged: &Staged) -> Preflighted {
         match &self.preflight {
             Some(preflight) => run_preflight(&self.spawner, &self.name, staged, preflight).await,
@@ -1126,12 +1272,11 @@ impl Runner {
                 // the Client restarts.
                 self.probe_version();
                 crate::telemetry::succeeded(&span);
-                self.events
-                    .send(ProcessEvent::PackageApplied {
-                        hash,
-                        result: Ok(version),
-                    })
-                    .await;
+                self.answer(ProcessEvent::PackageApplied {
+                    hash,
+                    result: Ok(version),
+                })
+                .await;
                 // The start that survived is the owed configuration's too.
                 if let Some(config) = s.owed.take() {
                     self.settle(config, Ok(())).await;
@@ -1140,12 +1285,11 @@ impl Runner {
             }
             GraceOutcome::Failed(error) => {
                 crate::telemetry::failed(&span, &error);
-                self.events
-                    .send(ProcessEvent::PackageApplied {
-                        hash,
-                        result: Err(error),
-                    })
-                    .await;
+                self.answer(ProcessEvent::PackageApplied {
+                    hash,
+                    result: Err(error),
+                })
+                .await;
                 // The package's start failed, and counts as a failed start (PKG-signed-packages-and-delivery §60):
                 // what runs now — the predecessor, rolled back, or a first install kept in place
                 // — is started again once, unless the streak holds it, and stays supervised
@@ -1212,12 +1356,11 @@ impl Runner {
                 warn!(supervisor = %self.name, version = %package.version, error = %e, "refusing a package that will not run here");
                 self.discard(&package);
                 crate::telemetry::failed(&package.span, &e);
-                self.events
-                    .send(ProcessEvent::PackageApplied {
-                        hash: package.hash,
-                        result: Err(e),
-                    })
-                    .await;
+                self.answer(ProcessEvent::PackageApplied {
+                    hash: package.hash,
+                    result: Err(e),
+                })
+                .await;
                 if s.owed.is_none() {
                     return Checked::Done(false);
                 }
@@ -1343,7 +1486,7 @@ impl Runner {
         match (&outcome, has_backup) {
             // Roll back to what ran before, so the next respawn is the old, known one.
             (GraceOutcome::Failed(_), true) => {
-                // A phase of its own in the trace (CLT-what-an-agent-reports): a rollback is the part of a failed
+                // A phase of its own in the trace (CLT-agent-reports-and-measures): a rollback is the part of a failed
                 // install an operator most wants timed, and its own failure is the one that leaves
                 // a host with no program at all.
                 let _rollback = tracing::info_span!("rollback").entered();
@@ -1374,17 +1517,16 @@ impl Runner {
             Ok(()) => crate::telemetry::succeeded(&config.span),
             Err(e) => crate::telemetry::failed(&config.span, e),
         }
-        self.events
-            .send(ProcessEvent::ConfigApplied {
-                hash: config.hash,
-                result,
-            })
-            .await;
+        self.answer(ProcessEvent::ConfigApplied {
+            hash: config.hash,
+            result,
+        })
+        .await;
     }
 
     /// Takes in a program just started — by an apply, by the retry after the second service was
     /// not reached, or after a failed package — and, where a configuration is owed its
-    /// acknowledgement, gates it and settles it (CLT-wrappers-act-through-the-core's health-gated acknowledgement): applying
+    /// acknowledgement, gates it and settles it (CLT-plugins-act-through-the-core's health-gated acknowledgement): applying
     /// means running on the new files and surviving the apply grace. A start that did not reach
     /// the service leaves it owed (CLT-accounts-service-runs-under §17). Returns `true` when shutdown was requested
     /// meanwhile.
@@ -1474,6 +1616,9 @@ impl Runner {
     /// A start that finds the second service unreachable is no failed start: it is left to
     /// `waiting`, and the streak is not counted for it (CLT-accounts-service-runs-under §17).
     async fn respawn_or_hold(&self, s: &mut Supervision, shutdown: &mut Shutdown) -> bool {
+        // Only ever a respawn after the process ended: a start that follows an apply's start and
+        // its crash is the crash's (CLT-agent-reports-and-measures §15).
+        self.measures.because(RestartCause::Exit);
         let delay = match s.policy.failed() {
             AfterFailure::Retry => s.backoff.advance(),
             AfterFailure::Hold(failures) => {
@@ -1520,7 +1665,7 @@ impl Runner {
     }
 
     /// The `gate` phase: the apply-grace health gate a configuration apply and a package swap
-    /// share (CLT-wrappers-act-through-the-core). A freshly started process must survive `apply_grace` to count as applied;
+    /// share (CLT-plugins-act-through-the-core). A freshly started process must survive `apply_grace` to count as applied;
     /// exiting within it fails, and so does a process that never started. `child` is left holding
     /// the running process on success.
     #[instrument(name = "gate", skip_all, fields(supervisor = %self.name))]
@@ -1574,7 +1719,7 @@ impl Runner {
         }
     }
 
-    /// The in-place apply (CLT-wrappers-act-through-the-core): sends the declared reload signal to the running process,
+    /// The in-place apply (CLT-plugins-act-through-the-core): sends the declared reload signal to the running process,
     /// which must then survive the apply grace — the same standard the restart path holds a
     /// fresh process to, and the only outside-observable evidence a reload leaves. Everything
     /// short of that is `NotApplied`, and the caller restarts on the new files instead
@@ -1724,8 +1869,8 @@ impl Runner {
                 )));
             }
         }
-        // The program's own directory where nothing else was said (CLT-wrappers-act-through-the-core). A bare relative
-        // name — which CLT-wrappers-act-through-the-core's path rule does not produce — yields an empty parent, and an
+        // The program's own directory where nothing else was said (CLT-plugins-act-through-the-core). A bare relative
+        // name — which CLT-plugins-act-through-the-core's path rule does not produce — yields an empty parent, and an
         // empty `current_dir` fails the spawn, so that case keeps inheriting as it did.
         let derived = spec
             .program
@@ -1756,6 +1901,11 @@ impl Runner {
         match self.spawner.spawn(&self.name, launch).await {
             Ok(child) => {
                 info!(supervisor = %self.name, program = %spec.program.display(), "process started");
+                if let Some(cause) = self.measures.started() {
+                    self.events
+                        .send(ProcessEvent::Measured(Measure::Restarted(cause)))
+                        .await;
+                }
                 // Before the health report, so a sampler that wakes on it already has the pid.
                 self.events.send(ProcessEvent::Pid(child.id())).await;
                 self.events
@@ -1906,7 +2056,7 @@ async fn stop(child: &mut Option<ManagedChild>, timeout: Duration, name: &str) {
         }
         warn!(supervisor = %name, "process ignored SIGTERM; killing it");
         // The group too, so a worker the child spawned does not survive the escalation and go on
-        // holding what the Supervisor manages (CLT-wrappers-act-through-the-core §32). `Child::kill` below only reaps the one.
+        // holding what the Supervisor manages (CLT-plugins-act-through-the-core §32). `Child::kill` below only reaps the one.
         let _ = c.signal(libc::SIGKILL, true).await;
     }
     #[cfg(not(unix))]
@@ -1915,7 +2065,7 @@ async fn stop(child: &mut Option<ManagedChild>, timeout: Duration, name: &str) {
     info!(supervisor = %name, "process stopped");
 }
 
-/// Runs a plugin's preflight against a staged package (CLT-wrappers-act-through-the-core §33).
+/// Runs a plugin's preflight against a staged package (CLT-plugins-act-through-the-core §33).
 ///
 /// Bounded like the version probe, because this is the same shape of question asked of a program
 /// nobody has run yet. The message on failure is the program's own — a linker error names the
@@ -1995,7 +2145,7 @@ enum Preflighted {
 /// Leading a group is what a plugin asks for with [`ProcessSpec::own_process_group`], so the test
 /// is the fact rather than a flag threaded through the Runner: a child whose process group id is
 /// its own pid is a group the Supervisor created for it, and everything in it descends from the
-/// process it started. Anything else is signalled alone (CLT-wrappers-act-through-the-core).
+/// process it started. Anything else is signalled alone (CLT-plugins-act-through-the-core).
 #[cfg(unix)]
 fn signal_child(pid: u32, signal: i32) {
     let pid = pid as libc::pid_t;
@@ -2006,7 +2156,7 @@ fn signal_child(pid: u32, signal: i32) {
     }
 }
 
-/// The result of an in-place reload attempt (CLT-wrappers-act-through-the-core).
+/// The result of an in-place reload attempt (CLT-plugins-act-through-the-core).
 enum Reloaded {
     /// Signalled and survived the grace — applied, the process kept running.
     Applied,
@@ -2017,30 +2167,24 @@ enum Reloaded {
     ShuttingDown,
 }
 
-/// `SIGHUP` where the platform has signals, `None` where it has none — the reload a kind declares
-/// for an agent that re-reads its configuration on `SIGHUP` (CLT-wrappers-act-through-the-core). Off Unix the Runner then
-/// applies by restarting, so one block serves every platform.
+/// The number of the signal a manifest names, where the platform has signals, and `None` where it
+/// has none: a reload that cannot be delivered falls back to a restart
+/// (CLT-plugins-act-through-the-core §7), so one manifest serves every platform.
 #[cfg(unix)]
-#[allow(
-    dead_code,
-    reason = "only a wrapped kind that reloads by signal calls it, and the core carries none"
-)]
-pub(crate) fn sighup() -> Option<i32> {
-    Some(libc::SIGHUP)
+pub(crate) fn signal_number(signal: super::port::Signal) -> Option<i32> {
+    match signal {
+        super::port::Signal::Hangup => Some(libc::SIGHUP),
+    }
 }
 
 #[cfg(not(unix))]
-#[allow(
-    dead_code,
-    reason = "only a wrapped kind that reloads by signal calls it, and the core carries none"
-)]
-pub(crate) fn sighup() -> Option<i32> {
+pub(crate) fn signal_number(_signal: super::port::Signal) -> Option<i32> {
     None
 }
 
-/// Delivers the reload signal (CLT-wrappers-act-through-the-core). Unix-only in substance: a kind declares one only
-/// through [`sighup`], which names none anywhere else, so the other arm exists for the compiler,
-/// not for a host.
+/// Delivers the reload signal (CLT-plugins-act-through-the-core). Unix-only in substance: a
+/// manifest's signal reaches the Runner only through [`signal_number`], which names none anywhere
+/// else, so the other arm exists for the compiler, not for a host.
 #[cfg(unix)]
 fn send_reload_signal(pid: u32, signal: i32) -> Result<(), String> {
     // SAFETY: plain kill(2) on the child's pid; no memory is touched.
@@ -2082,7 +2226,7 @@ enum GraceOutcome {
 /// leaves a half-written program where one is about to be started.
 ///
 /// A raw artifact is **moved** rather than copied when it can be: the download is staged in the
-/// same Supervisor directory the program lives in (CLT-wrappers-act-through-the-core), so the two are normally on one
+/// same Supervisor directory the program lives in (CLT-plugins-act-through-the-core), so the two are normally on one
 /// filesystem and the install costs a metadata update instead of a second full write of several
 /// hundred megabytes. The move consumes the artifact — the caller's cleanup of it is best-effort
 /// for exactly this reason. A rename across filesystems fails, and so does one out of a staging
@@ -2336,7 +2480,7 @@ mod tests {
     /// waits it out instead of reporting a program that cannot run — the race a staged package
     /// meets when another thread forks while it is being written.
     /// Linux alone refuses to exec a file held open for writing, so the race exists only there.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn a_program_busy_for_a_moment_is_run_once_it_is_free() {
@@ -2619,6 +2763,195 @@ mod tests {
         assert_eq!(statuses(&mut events), vec!["spawn failed".to_string()]);
     }
 
+    /// Every line a program the Client started writes is logged under its Supervisor's name, from
+    /// both streams, escaped: a program cannot write a line that reads as one of the Client's
+    /// (CLT-agent-reports-and-measures §16).
+    /// Verifies: CLT-agent-reports-and-measures
+    #[cfg(unix)]
+    #[test]
+    fn what_a_program_the_client_starts_writes_is_logged_under_its_supervisor() {
+        let ((), log) = crate::test_support::capture_logs(|| {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime");
+            runtime.block_on(async {
+                let mut launch = shell("echo 'out line'; printf 'x\\nINFO forged\\n' >&2");
+                launch.own_process_group = false;
+                let mut child = Spawner::Local
+                    .spawn("collector-a", launch)
+                    .await
+                    .expect("started");
+                child.wait().await.expect("it ends");
+                // The readers log on their own tasks: wait for their lines, bounded.
+                let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+                while crate::test_support::captured_so_far()
+                    .matches("collector-a")
+                    .count()
+                    < 3
+                {
+                    assert!(
+                        tokio::time::Instant::now() < deadline,
+                        "{}",
+                        crate::test_support::captured_so_far()
+                    );
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            });
+        });
+        let lines: Vec<&str> = log.lines().filter(|l| l.contains("output")).collect();
+        assert_eq!(lines.len(), 3, "{log}");
+        assert!(
+            lines.iter().all(|l| l.contains("supervisor=collector-a")),
+            "{log}"
+        );
+        assert!(
+            log.contains("stream=stdout") && log.contains("line=\"out line\""),
+            "{log}"
+        );
+        assert!(
+            log.contains("stream=stderr") && log.contains("line=\"INFO forged\""),
+            "{log}"
+        );
+        assert!(
+            !log.lines().any(|line| line.starts_with("INFO forged")),
+            "{log}"
+        );
+    }
+
+    /// Every start after the first says why it happened: the Restart command, a configuration
+    /// applied by restarting, and an exit of the process's own. The first start is no restart
+    /// (CLT-agent-reports-and-measures §15).
+    /// Verifies: CLT-agent-reports-and-measures
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_restart_names_its_cause() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let live = dir.path().join("program");
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::write(&live, "#!/bin/sh\nexec sleep 300\n").expect("a program");
+            std::fs::set_permissions(&live, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        }
+        let (event_tx, mut events) = mpsc::channel(64);
+        let (commands, command_rx) = mpsc::channel(4);
+        let runner = package_runner(live, Duration::ZERO, event_tx, command_rx);
+        let (shutdown_tx, shutdown) = crate::shutdown::shutdown_channel();
+        let run = tokio::spawn(runner.run(shutdown));
+
+        // Until the next pid, the restart causes seen on the way.
+        async fn next_pid(
+            events: &mut mpsc::Receiver<(usize, ProcessEvent)>,
+        ) -> (u32, Vec<RestartCause>) {
+            let mut causes = Vec::new();
+            loop {
+                let (_, event) = tokio::time::timeout(Duration::from_secs(30), events.recv())
+                    .await
+                    .expect("an event in time")
+                    .expect("an event");
+                match event {
+                    ProcessEvent::Measured(Measure::Restarted(cause)) => causes.push(cause),
+                    ProcessEvent::Pid(Some(pid)) => return (pid, causes),
+                    _ => {}
+                }
+            }
+        }
+
+        let (_, first) = next_pid(&mut events).await;
+        assert!(first.is_empty(), "the first start is no restart: {first:?}");
+        commands
+            .send(ProcessCommand::Restart)
+            .await
+            .expect("the runner listens");
+        let (_, commanded) = next_pid(&mut events).await;
+        assert_eq!(commanded, vec![RestartCause::Command]);
+        commands
+            .send(ProcessCommand::ApplyConfig {
+                config: opamp::proto::AgentRemoteConfig {
+                    config_hash: vec![1],
+                    ..Default::default()
+                },
+                span: tracing::Span::none(),
+            })
+            .await
+            .expect("the runner listens");
+        let (pid, applied) = next_pid(&mut events).await;
+        assert_eq!(applied, vec![RestartCause::Apply]);
+        // SAFETY: a plain kill(2) of the child this Runner started.
+        assert_eq!(unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) }, 0);
+        let (_, exited) = next_pid(&mut events).await;
+        assert_eq!(exited, vec![RestartCause::Exit]);
+
+        shutdown_tx.send(true).expect("request the shutdown");
+        tokio::time::timeout(Duration::from_secs(10), run)
+            .await
+            .expect("the Runner ends on the shutdown")
+            .expect("cleanly");
+    }
+
+    /// An apply is timed from its hand-over to the Runner to the answer the Runner reports for the
+    /// same hash, and the measure follows the answer (CLT-agent-reports-and-measures §15).
+    /// Verifies: CLT-agent-reports-and-measures
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_apply_is_timed_from_its_hand_over() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let live = dir.path().join("program");
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::write(&live, "#!/bin/sh\nexec sleep 300\n").expect("a program");
+            std::fs::set_permissions(&live, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        }
+        let (event_tx, mut events) = mpsc::channel(64);
+        let (commands, command_rx) = mpsc::channel(4);
+        let runner = package_runner(live, Duration::ZERO, event_tx, command_rx);
+        let (shutdown_tx, shutdown) = crate::shutdown::shutdown_channel();
+        let run = tokio::spawn(runner.run(shutdown));
+        commands
+            .send(ProcessCommand::ApplyConfig {
+                config: opamp::proto::AgentRemoteConfig {
+                    config_hash: vec![9],
+                    ..Default::default()
+                },
+                span: tracing::Span::none(),
+            })
+            .await
+            .expect("the runner listens");
+        let mut answered = false;
+        let measure = loop {
+            let (_, event) = tokio::time::timeout(Duration::from_secs(30), events.recv())
+                .await
+                .expect("an event in time")
+                .expect("an event");
+            match event {
+                ProcessEvent::ConfigApplied { hash, result } => {
+                    assert_eq!(hash, vec![9]);
+                    assert!(result.is_ok(), "{result:?}");
+                    answered = true;
+                }
+                ProcessEvent::Measured(measure @ Measure::Applied { .. }) => break measure,
+                _ => {}
+            }
+        };
+        assert!(answered, "the answer goes first");
+        assert!(
+            matches!(
+                measure,
+                Measure::Applied {
+                    kind: ApplyKind::Config,
+                    ok: true,
+                    ..
+                }
+            ),
+            "{measure:?}"
+        );
+        shutdown_tx.send(true).expect("request the shutdown");
+        tokio::time::timeout(Duration::from_secs(10), run)
+            .await
+            .expect("the Runner ends on the shutdown")
+            .expect("cleanly");
+    }
+
     /// A Runner that installs packages over `live` and runs what is there.
     #[cfg(unix)]
     fn package_runner(
@@ -2654,6 +2987,7 @@ mod tests {
                     own_process_group: false,
                 })
             }),
+            measures: Measures::default(),
         }
     }
 
@@ -2762,6 +3096,7 @@ mod tests {
             events: EventSender::new(0, event_tx),
             commands: command_rx,
             build: Box::new(|| None),
+            measures: Measures::default(),
         };
         let (shutdown_tx, mut shutdown) = crate::shutdown::shutdown_channel();
         let mut child = Some(ManagedChild::Remote(child));
@@ -2836,6 +3171,7 @@ mod tests {
                     own_process_group: false,
                 })
             }),
+            measures: Measures::default(),
         };
         (runner, events, commands)
     }
@@ -3092,7 +3428,7 @@ mod tests {
         assert_eq!(find_semver("no version at all"), None);
     }
 
-    /// CLT-wrappers-act-through-the-core stages the download in the same directory the program lives in, so installing a
+    /// CLT-plugins-act-through-the-core stages the download in the same directory the program lives in, so installing a
     /// raw artifact is a move and not a second full write of several hundred megabytes. What makes
     /// that observable is *why* the artifact is gone: it became the program, rather than being
     /// copied and deleted.
@@ -3394,8 +3730,8 @@ mod tests {
     /// the Client — the program it names is not even on this host — in the working directory and
     /// with the environment its kind names, and what the service relays of its output is what the
     /// version is read from
-    /// (CLT-accounts-service-runs-under §18, CLT-wrappers-act-through-the-core §34).
-    /// Verifies: CLT-accounts-service-runs-under, CLT-wrappers-act-through-the-core
+    /// (CLT-accounts-service-runs-under §18, CLT-plugins-act-through-the-core §34).
+    /// Verifies: CLT-accounts-service-runs-under, CLT-plugins-act-through-the-core
     #[cfg(unix)]
     #[tokio::test]
     async fn the_version_probe_runs_through_the_second_service() {
@@ -3445,8 +3781,8 @@ mod tests {
     /// With a process account registered, the preflight of a staged package is run by the second
     /// service, with `${staged}` resolved in its arguments, its environment and its working
     /// directory, and what the program said through the service is the reason it is refused
-    /// (CLT-accounts-service-runs-under §18, CLT-wrappers-act-through-the-core §34).
-    /// Verifies: CLT-accounts-service-runs-under, CLT-wrappers-act-through-the-core
+    /// (CLT-accounts-service-runs-under §18, CLT-plugins-act-through-the-core §34).
+    /// Verifies: CLT-accounts-service-runs-under, CLT-plugins-act-through-the-core
     #[cfg(unix)]
     #[tokio::test]
     async fn the_preflight_runs_through_the_second_service() {

@@ -1,5 +1,5 @@
 //! The roots of a Plugin and the file operations the core carries out in them
-//! (CLT-wrappers-act-through-the-core §3 and §4).
+//! (CLT-plugins-act-through-the-core §3 and §4).
 //!
 //! A Plugin names a file by its root and a relative path. Each operation opens the root and walks
 //! the path one held directory at a time through the no-follow adapter
@@ -24,7 +24,7 @@ pub const STATE_DIR: &str = "state";
 /// The most a Plugin reads of one file.
 pub const READ_LIMIT: u64 = 16 << 20;
 
-/// The Supervisor's own directories, as the roots of CLT-wrappers-act-through-the-core §3 name
+/// The Supervisor's own directories, as the roots of CLT-plugins-act-through-the-core §3 name
 /// them.
 #[derive(Debug, Clone)]
 pub(super) struct Roots {
@@ -74,7 +74,7 @@ impl Roots {
     }
 
     /// The absolute path of `file`, refused where it would leave its root
-    /// (CLT-wrappers-act-through-the-core §3). Lexical only: what is handed to a program as an
+    /// (CLT-plugins-act-through-the-core §3). Lexical only: what is handed to a program as an
     /// argument is resolved by that program.
     pub(super) fn path(&self, file: &RootPath) -> Result<PathBuf, Failure> {
         let names = components(file)?;
@@ -86,7 +86,7 @@ impl Roots {
     }
 
     /// The placeholders naming the Supervisor's own directories, `${supervisor_dir}` and
-    /// `${config_dir}`, expanded in an operator's text (CLT-wrappers-act-through-the-core §31), so
+    /// `${config_dir}`, expanded in an operator's text (CLT-plugins-act-through-the-core §31), so
     /// an argument that names them follows the Supervisor when its directory moves. Anything else
     /// stays as written, an unknown `${…}` too: a Foreign Agent's own configuration language may
     /// use the same syntax, and refusing it to catch a typo would break a working deployment.
@@ -100,6 +100,15 @@ impl Roots {
             Value::Text(text) => Ok(text.clone()),
             Value::Template(text) => Ok(self.expand(text)),
             Value::Rooted(file) => Ok(self.path(file)?.to_string_lossy().into_owned()),
+            // Written in where a program starts, which knows the account
+            // (CLT-plugins-act-through-the-core §2); a probe names none.
+            Value::Identity { .. } => Err(Failure::new(
+                FailureKind::Refused,
+                "an account or its group is written in only where a program starts",
+            )),
+            Value::Prefixed { prefix, file } => {
+                Ok(format!("{prefix}{}", self.path(file)?.to_string_lossy()))
+            }
         }
     }
 
@@ -250,7 +259,7 @@ impl Roots {
 
 /// The plain names of `file`'s path, `/`-separated, refused where a name is empty, `.` or `..`,
 /// where the path is absolute, and on Windows where a name holds a separator or a drive
-/// (CLT-wrappers-act-through-the-core §3). The empty path names the root itself.
+/// (CLT-plugins-act-through-the-core §3). The empty path names the root itself.
 pub(super) fn components(file: &RootPath) -> Result<Vec<String>, Failure> {
     if file.path.is_empty() {
         return Ok(Vec::new());
@@ -279,7 +288,7 @@ fn leaves(file: &RootPath) -> Failure {
     )
 }
 
-/// A write is refused outside `data` and `state` (CLT-wrappers-act-through-the-core §3).
+/// A write is refused outside `data` and `state` (CLT-plugins-act-through-the-core §3).
 fn writable(file: &RootPath) -> Result<(), Failure> {
     if file.root.writable() {
         Ok(())
@@ -392,8 +401,8 @@ mod tests {
 
     /// The argument that points a Foreign Agent at its configuration is derived from the same
     /// value the Client writes it to, so relocating `supervisor_dir` cannot leave the process
-    /// reading a file nobody writes to (CLT-wrappers-act-through-the-core §31).
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// reading a file nobody writes to (CLT-plugins-act-through-the-core §31).
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn the_placeholders_name_this_supervisors_own_directories() {
         let roots = placed("opt");
@@ -429,10 +438,37 @@ mod tests {
         );
     }
 
+    /// A file behind a fixed text is the text and the file's absolute path in one argument, and a
+    /// path that would leave its root is refused as for a file alone.
+    /// Verifies: CLT-plugins-act-through-the-core
+    #[test]
+    fn a_prefixed_file_is_its_text_and_its_path_in_one_argument() {
+        let roots = placed("opt");
+        let file = RootPath {
+            root: Root::Data,
+            path: "lib".to_string(),
+        };
+        assert_eq!(
+            roots.value(&Value::Prefixed {
+                prefix: "DataDir=".to_string(),
+                file: file.clone(),
+            }),
+            Ok(format!("DataDir={}", roots.data.join("lib").display()))
+        );
+        let outside = Value::Prefixed {
+            prefix: "DataDir=".to_string(),
+            file: RootPath {
+                root: Root::Data,
+                path: "../config".to_string(),
+            },
+        };
+        assert!(roots.value(&outside).is_err());
+    }
+
     /// Anything else is left exactly as written: a Foreign Agent's own configuration language may
     /// use `${…}` too, and a Client that ate or refused those would break a working deployment to
-    /// catch a typo (CLT-wrappers-act-through-the-core §31).
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// catch a typo (CLT-plugins-act-through-the-core §31).
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn an_unknown_placeholder_is_passed_through_untouched() {
         let roots = placed("opt");
@@ -458,7 +494,7 @@ mod tests {
     }
 
     /// A file a Plugin names resolves inside its root, and a path that would leave the root fails.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_plugin_path_stays_inside_its_root() {
         let roots = fixed();
@@ -533,7 +569,7 @@ mod tests {
 
     /// The `state` root and what a Plugin writes in it are the Client's alone, and the `data`
     /// root is shared as a kind's data directory (CLT-accounts-service-runs-under §21).
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[cfg(unix)]
     #[test]
     fn state_is_the_clients_alone_and_data_is_shared() {
@@ -586,7 +622,7 @@ mod tests {
 
     /// A path with `..`, an absolute path or a link out of its root fails that call alone; the
     /// next call works.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[cfg(unix)]
     #[test]
     fn a_path_outside_its_root_fails_only_that_call() {
@@ -618,7 +654,7 @@ mod tests {
     }
 
     /// A Plugin reads but never writes in `config` and `program`.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_plugin_cannot_write_its_config_or_program() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -641,8 +677,8 @@ mod tests {
 
     /// A Plugin tells a failure by its kind, not its text: a file that is not there and a call the
     /// core refuses, a link on the way among them, each have their own
-    /// (CLT-wrappers-act-through-the-core §4).
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// (CLT-plugins-act-through-the-core §4).
+    /// Verifies: CLT-plugins-act-through-the-core
     #[cfg(unix)]
     #[test]
     fn a_failure_carries_its_kind() {

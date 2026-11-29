@@ -1,4 +1,4 @@
-//! The timers a Plugin sets, which arrive as inputs (CLT-wrappers-act-through-the-core §1 and
+//! The timers a Plugin sets, which arrive as inputs (CLT-plugins-act-through-the-core §1 and
 //! §4). A Plugin reads no clock: time reaches it as the input of a timer it set.
 
 use std::collections::HashMap;

@@ -436,12 +436,12 @@ pub struct ConnectionOffer {
     settings: OpAmpConnectionSettings,
 }
 
-/// The own-telemetry destinations this Server offers (CLT-what-an-agent-reports), precompiled from
-/// `[telemetry_offer]`. Part of the same `ConnectionSettingsOffers` message the OpAMP settings
+/// The own-telemetry destinations this Server offers (CLT-agent-reports-and-measures), precompiled
+/// from `[telemetry_offer]`. Part of the same `ConnectionSettingsOffers` message the OpAMP settings
 /// ride, and hashed with them: one offer, one hash, one acknowledgement.
 ///
 /// A field here is `Some` for every signal the section mentions, **including one it withdraws** —
-/// a destination whose endpoint is empty (CLT-what-an-agent-reports). That is why a withdrawal counts as something
+/// a destination whose endpoint is empty (CLT-agent-reports-and-measures). That is why a withdrawal counts as something
 /// to offer in [`is_empty`](Self::is_empty): it has to reach the Agent to take effect, and a
 /// Server that has it to say declares `OffersConnectionSettings` for it like any other offer.
 #[derive(Default, Clone)]
@@ -459,7 +459,7 @@ impl TelemetryOffer {
 
 impl ConnectionOffer {
     /// The offer of `settings`. Its hash is computed over the whole `ConnectionSettingsOffers` at
-    /// send time, because an offer carries telemetry destinations too (CLT-what-an-agent-reports) and the Agent
+    /// send time, because an offer carries telemetry destinations too (CLT-agent-reports-and-measures) and the Agent
     /// acknowledges the message rather than any one part of it.
     pub fn new(settings: OpAmpConnectionSettings) -> Self {
         ConnectionOffer { settings }
@@ -739,7 +739,7 @@ pub struct AppState {
     agent_rate: Option<Arc<crate::agent_rate::AgentRate>>,
     /// When an Agent is heard from, and how long ago that was.
     clock: Box<dyn Clock>,
-    /// Where Agents send their own telemetry (CLT-what-an-agent-reports); empty offers no destination.
+    /// Where Agents send their own telemetry (CLT-agent-reports-and-measures); empty offers no destination.
     telemetry_offer: TelemetryOffer,
     /// The message size limit both transports enforce, in each direction (the Baseline's MUST).
     max_message_size: usize,
@@ -1005,7 +1005,7 @@ impl AppState {
         }
     }
 
-    /// Offers the fleet somewhere to send its own telemetry (CLT-what-an-agent-reports).
+    /// Offers the fleet somewhere to send its own telemetry (CLT-agent-reports-and-measures).
     #[must_use]
     pub fn with_telemetry_offer(mut self, offer: TelemetryOffer) -> Self {
         self.telemetry_offer = offer;

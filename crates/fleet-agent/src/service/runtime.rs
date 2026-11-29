@@ -87,6 +87,14 @@ pub const DAEMON_STACK_SIZE: usize = 8 * 1024 * 1024;
 ///
 /// # Errors
 /// Returns an error if the runtime cannot be built.
+/// How long the end of a run waits for the runtime's remaining work before it leaves it behind.
+///
+/// A read of a Managed Process's output can outlive the run: on Windows the pipe is read on the
+/// blocking pool, and a process the program left behind keeps the pipe open. Dropping the runtime
+/// would wait for that read without end (CLT-agent-reports-and-measures §16). The processes are
+/// stopped by then; what is left is a read nobody needs.
+pub const RUNTIME_SHUTDOWN: std::time::Duration = std::time::Duration::from_secs(5);
+
 pub fn daemon_runtime() -> Result<tokio::runtime::Runtime, String> {
     daemon_builder()
         .build()
@@ -143,7 +151,9 @@ pub fn run_foreground(spec: RunSpec) -> Result<(), String> {
         #[cfg(unix)]
         ignore_sighup();
         on_a_worker(run_until_shutdown(spec, shutdown)).await
-    })?;
+    });
+    runtime.shutdown_timeout(RUNTIME_SHUTDOWN);
+    let exit = exit?;
     if exit == Exit::RestartForUpdate {
         // Not an error, but it has to look like one: systemd's `Restart=on-failure` and launchd's
         // `KeepAlive{SuccessfulExit:false}` are the only "bring it back" either offers, and a
@@ -262,7 +272,7 @@ fn tls_posture(config: &ClientConfig) -> (String, String) {
 ///
 /// Without this, the net catches everything except the one failure a *new* version is most likely
 /// to bring: a file it refuses. A removed configuration key is exactly that
-/// ([CLT-wrappers-act-through-the-core](../../../../docs/adr/CLT-wrappers-act-through-the-core.md)),
+/// ([CLT-plugins-act-through-the-core](../../../../docs/adr/CLT-plugins-act-through-the-core.md)),
 /// and for some kinds there is no block both versions accept, so the cutover per host cannot be avoided — only caught.
 fn unreadable_config(spec: &RunSpec, error: String) -> Result<Exit, String> {
     let state_dir = recovery_state_dir(spec);
@@ -391,6 +401,11 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     }
     if let Some(outcome) = &owed_outcome {
         // The install finished in another process; this one owes the Server its terminal status.
+        // Counted here, once, where the outcome is handed on and cleared: the process that rolled
+        // back ended before any destination was in force (CLT-agent-reports-and-measures §15).
+        if let Some(result) = outcome.failure() {
+            crate::telemetry::count_self_update(result);
+        }
         engine.report_self_update_outcome(
             hex::decode(&outcome.package_hash_hex).unwrap_or_default(),
             match &outcome.error {
@@ -400,7 +415,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         );
         crate::update::installer::clear_outcome(&config.state_dir);
     }
-    // Own telemetry (CLT-what-an-agent-reports) is owned here rather than by a transport loop, because the
+    // Own telemetry (CLT-agent-reports-and-measures) is owned here rather than by a transport loop, because the
     // destinations outlive a connection: a reconnect must not tear the exporters down, and a
     // verified new offer is what replaces them.
     let telemetry = crate::telemetry::Telemetry::new();
@@ -408,6 +423,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // does for a pid the platform cannot find.
     let mut system = sysinfo::System::new().ok();
     let sampling = engine.sampling_handle();
+    let measured = engine.measured_handle();
 
     // Gateway Mode (CLT-modes-and-gateway), if armed: a downstream endpoint and an upstream pool, running
     // beside everything else. It is restarted when a verified offer moves this Client's endpoint,
@@ -424,7 +440,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             // And the Server hears about it. The line above just reported these settings APPLIED;
             // saying nothing here would have this Client claim, on every reconnect for the life of
             // the state directory, that a destination is in force which it refused to use
-            // (CLT-what-an-agent-reports: refused *and reported*).
+            // (CLT-agent-reports-and-measures: refused *and reported*).
             let error = refused.join("; ");
             tracing::warn!(reason = %error, "not reporting own telemetry");
             engine.connection_settings_outcome(&stored.hash, Err(&error));
@@ -447,7 +463,19 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             ),
             telemetry.sample_interval(),
             || telemetry.reporting(),
+            // What the adapters measured is drained on every tick: recorded where a metrics
+            // destination is in force, and nowhere otherwise (CLT-agent-reports-and-measures §15).
             || {
+                let drained: Vec<_> = measured
+                    .lock()
+                    .map(|mut queue| queue.drain(..).collect())
+                    .unwrap_or_default();
+                for measure in &drained {
+                    crate::telemetry::record(measure);
+                }
+            },
+            || {
+                telemetry.sample_client();
                 let Some(system) = system.as_mut() else {
                     return;
                 };
@@ -502,7 +530,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
 }
 
 /// Drives `transport` to its end, calling `sample` every `interval` while `reporting` says a
-/// destination is in force (CLT-what-an-agent-reports).
+/// destination is in force (CLT-agent-reports-and-measures).
 ///
 /// `reporting` is asked on every tick, not once: a destination offered over the connection that is
 /// running comes into force halfway through `transport`. Asked once — as a `select!` precondition,
@@ -512,6 +540,7 @@ async fn sample_beside<T>(
     transport: impl std::future::Future<Output = T>,
     interval: std::time::Duration,
     reporting: impl Fn() -> bool,
+    mut drain: impl FnMut(),
     mut sample: impl FnMut(),
 ) -> T {
     tokio::pin!(transport);
@@ -521,6 +550,7 @@ async fn sample_beside<T>(
         tokio::select! {
             outcome = &mut transport => return outcome,
             _ = tick.tick() => {
+                drain();
                 if reporting() {
                     sample();
                 }
@@ -802,6 +832,7 @@ mod tests {
 
         let reporting = AtomicBool::new(false);
         let samples = AtomicUsize::new(0);
+        let drains = AtomicUsize::new(0);
         let transport = async {
             tokio::time::sleep(Duration::from_secs(5)).await;
             reporting.store(true, Ordering::SeqCst); // the offer arrives over this connection
@@ -812,10 +843,14 @@ mod tests {
             Duration::from_secs(10),
             || reporting.load(Ordering::SeqCst),
             || {
+                drains.fetch_add(1, Ordering::SeqCst);
+            },
+            || {
                 samples.fetch_add(1, Ordering::SeqCst);
             },
         )
         .await;
+        assert_eq!(drains.load(Ordering::SeqCst), 3, "drained on every tick");
         assert_eq!(
             samples.load(Ordering::SeqCst),
             3,

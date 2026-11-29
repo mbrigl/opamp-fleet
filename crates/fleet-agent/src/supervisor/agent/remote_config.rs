@@ -1,4 +1,4 @@
-//! The remote configuration channel (CLT-wrappers-act-through-the-core): a received configuration applied or handed to
+//! The remote configuration channel (CLT-plugins-act-through-the-core): a received configuration applied or handed to
 //! the process adapter, and its outcome reported.
 
 use opamp::proto::{AgentRemoteConfig, RemoteConfigStatus, RemoteConfigStatuses};
@@ -26,7 +26,7 @@ impl AgentState {
             return;
         }
         // The self-Agent's offer is persisted only now, on success: its hash is what a restarted
-        // Client reports as applied, and that must never get ahead of the file (CLT-wrappers-act-through-the-core).
+        // Client reports as applied, and that must never get ahead of the file (CLT-plugins-act-through-the-core).
         if let Some(applying) = self.applying.take() {
             if result.is_ok() && applying.config_hash == hash {
                 match self.storage.store_remote_config(&applying) {

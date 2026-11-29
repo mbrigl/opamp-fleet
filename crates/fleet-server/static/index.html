@@ -651,7 +651,7 @@
         return Math.round(s / 3600) + "h ago";
       }
 
-      // What to call an Agent (CLT-what-an-agent-reports): the operator's name for it, falling back to its type and
+      // What to call an Agent (CLT-agent-reports-and-measures): the operator's name for it, falling back to its type and
       // then to the UID. A foreign OpAMP client reports no instance name, and every Collector of
       // one distribution reports the same type — so both steps are needed for a row to stay
       // distinguishable from its neighbours.
@@ -725,7 +725,7 @@
       function platformOf(a) {
         return a.platform || "";
       }
-      // The host's addresses (CLT-what-an-agent-reports), first of each on the row: the row answers "which host is
+      // The host's addresses (CLT-agent-reports-and-measures), first of each on the row: the row answers "which host is
       // this" at a glance, while the full lists stay in the details chips below and in the
       // tooltip — a host can hold many addresses, and a column is as wide as its widest cell.
       function networkOf(a) {

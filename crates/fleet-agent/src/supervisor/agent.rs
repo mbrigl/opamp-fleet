@@ -3,7 +3,7 @@
 //!
 //! Transport-agnostic on purpose (SEC-tls13-bounded-input-chosen-planes): the WebSocket and plain-HTTP loops feed the same
 //! state machine, so transport is carriage, never semantics. The [`Engine`](crate::engine)
-//! carries n of these over one connection (CLT-modes-and-gateway, CLT-wrappers-act-through-the-core) — a Supervisor-backed Agent and
+//! carries n of these over one connection (CLT-modes-and-gateway, CLT-plugins-act-through-the-core) — a Supervisor-backed Agent and
 //! the self-Agent fallback are the same state machine.
 
 mod connection_settings;
@@ -41,7 +41,7 @@ pub const AGENT_CAPABILITIES: u64 = AgentCapabilities::ReportsStatus as u64
     | AgentCapabilities::ReportsHealth as u64
     | AgentCapabilities::AcceptsOpAmpConnectionSettings as u64
     | AgentCapabilities::ReportsConnectionSettingsStatus as u64
-    // The Agent's own telemetry (CLT-what-an-agent-reports). Declared unconditionally, unlike the capabilities that
+    // The Agent's own telemetry (CLT-agent-reports-and-measures). Declared unconditionally, unlike the capabilities that
     // describe something this end *has*: these say the Client can report to a destination the
     // Server names, which is true before any destination exists — and declaring them only once one
     // is in force would mean the Server could never make the first offer.
@@ -72,7 +72,7 @@ pub struct Handled {
     pub package_download: Option<PackageDownload>,
 }
 
-/// The Agent type the Client's own Agent presents as `service.name` (CLT-what-an-agent-reports, CLT-installed-service-and-state): the role
+/// The Agent type the Client's own Agent presents as `service.name` (CLT-agent-reports-and-measures, CLT-installed-service-and-state): the role
 /// it plays on the host, the Agent that supervises the others. A constant, not the configured
 /// instance name — every Client in a fleet is the same kind of thing, and that is what a type says.
 ///
@@ -105,7 +105,7 @@ pub struct AgentState {
     /// A Server-commanded restart awaiting dispatch to the process adapter.
     pending_restart: bool,
     /// The SHA-256 of each remote configuration hash ignored since start, when the operator
-    /// switched remote configuration off for this Agent (CLT-wrappers-act-through-the-core); `None` when it takes
+    /// switched remote configuration off for this Agent (CLT-plugins-act-through-the-core); `None` when it takes
     /// them. A digest and not the hash itself, and at most [`IGNORED_CONFIGS_CAP`] of them,
     /// because the hash is whatever the Server sends.
     ignored_configs: Option<std::collections::HashSet<[u8; 32]>>,
@@ -129,14 +129,14 @@ fn logged_hash(hash: &[u8]) -> String {
 /// What this Client reports about one Agent, and the package bookkeeping behind its status — the
 /// content the protocol asks for (DEV-six-crates-tokio-axum).
 struct Local {
-    /// What the host says about itself (CLT-what-an-agent-reports).
+    /// What the host says about itself (CLT-agent-reports-and-measures).
     host: Box<dyn HostFacts>,
-    /// The operator's name for this Agent, reported as `service.instance.name` (CLT-what-an-agent-reports): the
+    /// The operator's name for this Agent, reported as `service.instance.name` (CLT-agent-reports-and-measures): the
     /// `[[supervisor]]` block's `name`, or the top-level one for the Client's own Agent. Never
     /// `service.name` — that is the type below.
     instance_name: String,
     /// The Agent *type*, reported as `service.name`: the Supervisor's alone, which a Managed
-    /// Process reporting one of its own never replaces (CLT-what-an-agent-reports).
+    /// Process reporting one of its own never replaces (CLT-agent-reports-and-measures).
     service_name: String,
     start_time_ns: u64,
     /// The last stored remote configuration; what `effective_config` echoes unless the Managed
@@ -145,7 +145,7 @@ struct Local {
     /// A Managed Process stands behind this Agent: a received configuration is acknowledged
     /// `APPLYING` and handed to the process adapter; `APPLIED`/`FAILED` follow its outcome.
     managed: bool,
-    /// The Managed Process's health — derived or self-reported (CLT-wrappers-act-through-the-core). Absent for the
+    /// The Managed Process's health — derived or self-reported (CLT-plugins-act-through-the-core). Absent for the
     /// self-Agent, whose health is being alive.
     process_health: Option<ComponentHealth>,
     /// The Managed Process's self-reported description, folded into ours (goal 16).
@@ -155,7 +155,7 @@ struct Local {
     /// The Managed Process's available components, relayed from the Supervisor Endpoint.
     /// Routine reports carry only the hash; the full map goes out when the Server asks.
     available_components: Option<AvailableComponents>,
-    /// The pid of the Managed Process while it runs (CLT-what-an-agent-reports) — what own metrics are sampled
+    /// The pid of the Managed Process while it runs (CLT-agent-reports-and-measures) — what own metrics are sampled
     /// from. `None` for the Client's own Agent, whose process is this one, and for a Supervisor
     /// between restarts.
     process_pid: Option<u32>,
@@ -244,7 +244,7 @@ impl AgentState {
     }
 
     /// [`new`](Self::new), with `remote_config` saying whether this Agent takes remote
-    /// configuration at all (CLT-wrappers-act-through-the-core): without it the Agent declares neither remote-configuration
+    /// configuration at all (CLT-plugins-act-through-the-core): without it the Agent declares neither remote-configuration
     /// capability, restores no stored configuration, and ignores every offer.
     fn restore(
         instance_name: String,
@@ -307,11 +307,11 @@ impl AgentState {
         })
     }
 
-    /// An Agent with a Managed Process behind it (a Supervisor-backed Agent, CLT-wrappers-act-through-the-core). Only
+    /// An Agent with a Managed Process behind it (a Supervisor-backed Agent, CLT-plugins-act-through-the-core). Only
     /// such an Agent accepts a restart command — the self-Agent has no process to restart.
     ///
     /// The type is a parameter rather than a builder default because there is no sensible default
-    /// for it (CLT-what-an-agent-reports): the Client's own type would be a lie, and the instance name in that slot
+    /// for it (CLT-agent-reports-and-measures): the Client's own type would be a lie, and the instance name in that slot
     /// is exactly the confusion this signature exists to prevent. The caller always knows one —
     /// the block's `service_name`, or the program's file name.
     pub fn supervised(
@@ -365,14 +365,15 @@ impl AgentState {
         self.protocol.uid()
     }
 
-    /// The operator's name for this Agent (CLT-what-an-agent-reports). The Supervisor's own value, never the
+    /// The operator's name for this Agent (CLT-agent-reports-and-measures). The Supervisor's own value, never the
     /// Managed Process's: a process reporting under that key is ignored in `describe`, so this is
     /// the one answer to "which Agent is this" that a human can read.
     pub fn instance_name(&self) -> &str {
         &self.local.instance_name
     }
 
-    /// The Agent *type* this Agent is reported under — `service.name` (CLT-what-an-agent-reports).
+    /// The Agent *type* this Agent is reported under — `service.name`
+    /// (CLT-agent-reports-and-measures).
     ///
     /// The Supervisor's, whatever its Managed Process reports: the same value `describe` reports,
     /// so what the fleet view shows for an Agent and what its telemetry is labelled with are the
@@ -495,7 +496,7 @@ impl AgentState {
 
         if let Some(remote_config) = received.remote_config {
             if let Some(ignored) = &mut self.ignored_configs {
-                // Not declared, so not acted on and not reported (CLT-wrappers-act-through-the-core §15 and CLT-server-manages-the-supervisor-set §23); said once per hash, so a Server resending its offer on every exchange
+                // Not declared, so not acted on and not reported (CLT-plugins-act-through-the-core §15 and CLT-server-manages-the-supervisor-set §23); said once per hash, so a Server resending its offer on every exchange
                 // does not flood the log.
                 use sha2::Digest as _;
                 let seen: [u8; 32] = sha2::Sha256::digest(&remote_config.config_hash).into();
@@ -573,7 +574,8 @@ impl AgentState {
         self.local.managed
     }
 
-    /// This Agent's description, for the Resource of its own telemetry (CLT-what-an-agent-reports).
+    /// This Agent's description, for the Resource of its own telemetry
+    /// (CLT-agent-reports-and-measures).
     pub fn description(&self) -> AgentDescription {
         self.describe()
     }
@@ -582,7 +584,8 @@ impl AgentState {
         self.local.describe(&self.protocol.uid())
     }
 
-    /// The Managed Process's pid changed — it started, or it is gone (CLT-what-an-agent-reports).
+    /// The Managed Process's pid changed — it started, or it is gone
+    /// (CLT-agent-reports-and-measures).
     pub fn set_process_pid(&mut self, pid: Option<u32>) {
         self.local.process_pid = pid;
     }
@@ -736,7 +739,7 @@ mod tests {
         }
     }
 
-    /// Verifies: CLT-what-an-agent-reports
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn configured_attributes_are_reported_but_never_shadow_reported_ones() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -797,7 +800,7 @@ mod tests {
 
     /// Every reported attribute as `key -> value`, both lists together: what the Server actually
     /// receives, and therefore what a Selector matches against. A string array (`host.ip`,
-    /// `host.mac`, CLT-what-an-agent-reports) reads joined, as the Server's view joins it.
+    /// `host.mac`, CLT-agent-reports-and-measures) reads joined, as the Server's view joins it.
     fn reported(description: &AgentDescription) -> std::collections::BTreeMap<String, String> {
         description
             .identifying_attributes
@@ -836,12 +839,12 @@ mod tests {
         }
     }
 
-    /// The defect CLT-what-an-agent-reports exists for: a Collector's `opampextension` reports the type it was built
+    /// The defect CLT-agent-reports-and-measures exists for: a Collector's `opampextension` reports the type it was built
     /// with, and folding that into the operator's name for the Supervisor would overwrite it — so
     /// every Collector of one distribution would collapse onto one name in the fleet view. Neither
-    /// the type nor the name is the process's to state: both stay the Supervisor's (CLT-what-an-agent-reports).
-    /// Verifies: CLT-what-an-agent-reports
-    // Verifies: CLT-what-an-agent-reports
+    /// the type nor the name is the process's to state: both stay the Supervisor's (CLT-agent-reports-and-measures).
+    /// Verifies: CLT-agent-reports-and-measures
+    // Verifies: CLT-agent-reports-and-measures
     #[test]
     fn a_process_reporting_its_type_does_not_take_the_operators_name_with_it() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -891,7 +894,7 @@ mod tests {
     /// process reporting either of them among its *identifying* attributes would otherwise win
     /// every Selector — the Server resolves those before the non-identifying ones — while the fleet
     /// row, which reads the other list, went on showing the operator's value.
-    /// Verifies: CLT-what-an-agent-reports
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn the_supervisors_own_attributes_survive_whichever_list_a_process_reports_them_in() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -937,7 +940,7 @@ mod tests {
 
     /// The Client's own Agent is one *kind* of thing across the whole fleet, so its type is the
     /// constant `supervisor` (CLT-installed-service-and-state) and not whatever the operator called this instance — which
-    /// is what lets one Selector on the type aim at every Client in the fleet at once (CLT-what-an-agent-reports).
+    /// is what lets one Selector on the type aim at every Client in the fleet at once (CLT-agent-reports-and-measures).
     /// Verifies: CLT-installed-service-and-state
     #[test]
     fn the_clients_own_agent_reports_its_type_and_its_configured_name_separately() {
@@ -973,8 +976,8 @@ mod tests {
 
     /// `[supervisor.attributes]` is a fallback for keys nothing else reports, so it must not be a
     /// second way to set the two attributes the Supervisor itself owns.
-    /// Verifies: CLT-what-an-agent-reports
-    // Verifies: CLT-what-an-agent-reports
+    /// Verifies: CLT-agent-reports-and-measures
+    // Verifies: CLT-agent-reports-and-measures
     #[test]
     fn configured_attributes_cannot_restate_the_type_or_the_instance_name() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1133,7 +1136,7 @@ mod tests {
     /// claims it. Whichever list the process states another type in, the description carries the
     /// Supervisor's, once, among the identifying attributes, while the same report's version is
     /// the Agent's — and the accessor the telemetry label reads answers the same.
-    /// Verifies: CLT-what-an-agent-reports
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn the_type_is_the_supervisors_whatever_the_process_reports() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1179,7 +1182,7 @@ mod tests {
     /// the process starts to report: a report repeated every few seconds must not flood the log,
     /// and a process stating the Supervisor's own type has nothing to warn about. The warning
     /// names the Supervisor, both values and the block key that would present the process's.
-    /// Verifies: CLT-what-an-agent-reports
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn a_differing_reported_type_is_warned_about_once_per_value() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1224,7 +1227,7 @@ mod tests {
 
     /// The reported type is the process's word, so it reaches the log escaped and cut short: a
     /// value carrying a line break cannot forge a log line, and a long one cannot fill the log.
-    /// Verifies: CLT-what-an-agent-reports
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn a_reported_type_reaches_the_log_escaped_and_bounded() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1329,7 +1332,7 @@ mod tests {
     /// its claim in: another host would draw that host's Configurations, another platform another
     /// machine's artifact, and a `supervisor.kind.*` key would make a second Client Agent. Only
     /// its `service.*` attributes are laid over the Supervisor's.
-    /// Verifies: CLT-what-an-agent-reports
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn a_process_states_its_own_service_attributes_and_nothing_about_the_host() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1396,7 +1399,7 @@ mod tests {
         assert_eq!(
             after.get("service.name").map(String::as_str),
             Some("otelcol"),
-            "the type is the Supervisor's (CLT-what-an-agent-reports)"
+            "the type is the Supervisor's (CLT-agent-reports-and-measures)"
         );
         assert_eq!(
             after.get("service.version").map(String::as_str),
@@ -1408,7 +1411,7 @@ mod tests {
     /// `[attributes]` entry the code does not report is the operator's word, and so is
     /// `service.namespace` once `service_namespace` is set. Unset, the namespace is the process's
     /// to state.
-    /// Verifies: CLT-what-an-agent-reports
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn a_process_never_overrides_what_the_operator_set() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1458,7 +1461,7 @@ mod tests {
     /// An admitted key the process states in both lists is reported once, among the identifying
     /// attributes, with its identifying value: the Server reads `service.version` from there, so a
     /// version left among the non-identifying ones would be no version at all.
-    /// Verifies: CLT-what-an-agent-reports
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn a_key_stated_in_both_lists_is_reported_once_among_the_identifying_attributes() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3028,7 +3031,7 @@ mod tests {
     /// repeat and is not handed over a second time. The newer hash's own verdict closes it. A
     /// Supervisor's Agent meets this sequence; the Client's own Agent cannot, since its apply holds
     /// the Engine until the verdict, and runs it to keep the newer offer it stores then.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_verdict_on_an_older_hash_leaves_the_status_of_the_one_applying() {
         let supervised_dir = tempfile::tempdir().expect("tempdir");

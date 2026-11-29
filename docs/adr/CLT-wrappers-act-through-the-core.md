@@ -1,6 +1,6 @@
 # CLT-wrappers-act-through-the-core: A Plugin is an event handler that acts only through the core, over a port of plain data
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by CLT-plugins-act-through-the-core
 - **Date:** 2026-11-26
 - **Deciders:** Markus Brigl
 - **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, crates/fleet-agent/src/config.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-server-manages-the-supervisor-set governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-core/tests/dependency_direction.rs
@@ -20,16 +20,16 @@ group, the event channel and the shutdown signal, and each kind built its own `R
 Nothing kept a kind from reaching past the core:
 
 - `collector` listed its configuration directory itself (`crate::storage::config_entries`).
-- The `icinga2` kind on its feature branch reads, writes, copies, renames and removes files with
+- A wrapped kind on a feature branch reads, writes, copies, renames and removes files with
   `std::fs` in about 25 places. It starts its own subcommands with `tokio::process::Command`, asks
   `libc::getaddrinfo` for the host's name and runs `id` for its own account. It intercepts the
   command channel in tasks of its own.
-- Because it starts programs past the `Runner`, `icinga2` cannot keep
+- Because it starts programs past the `Runner`, that kind cannot keep
   [CLT-accounts-service-runs-under §18](CLT-accounts-service-runs-under.md): every program a
   Supervisor starts is started by the second service. The kind refuses a registered process
   account instead. The missing boundary already costs a feature.
-- `glpi` and `telegraf` on their branches need nothing beyond a process specification and a reload
-  signal.
+- The other wrapped kinds on their branches need nothing beyond a process specification and a
+  reload signal.
 
 The human asked for the boundary to be drawn: a Plugin holds what is specific to its agent, and
 every access to files, processes, the host and the network goes through the core. The same
@@ -45,16 +45,16 @@ whose every value is plain data maps onto a WIT interface one to one. A port tha
 Wasmtime implements WASI 0.3.0 with Component Model async enabled by default from version 46 on.
 Wasmtime 43 to 45 implement a release candidate and cannot run components built against 0.3.0.
 
-**Take-over.** A host may already run an agent installed by its package manager, such as an
-`icinga2` with its configuration, certificates and system service. Clause 29 brings such an agent
+**Take-over.** A host may already run an agent installed by its package manager, with
+its configuration, certificates and system service. Clause 29 brings such an agent
 in by repacking. What it leaves open is the installation already on the host. Its configuration
 could be taken over into the Supervisor, and the existing service stopped, disabled or removed at
 the end. That needs access outside the Supervisor's directory and rights the sandbox of this ADR
 does not grant. The human asked for the architecture to provide for it, without building it now.
 
-**Without a decision,** `icinga2` stays without a process account, every new wrapped kind brings
-its own I/O, nothing the core enforces on paths holds for a kind, and a WebAssembly Plugin would
-be a rebuild of the port rather than one more adapter.
+**Without a decision,** a wrapped kind that runs its own programs stays without a process account,
+every new wrapped kind brings its own I/O, nothing the core enforces on paths holds for a kind, and
+a WebAssembly Plugin would be a rebuild of the port rather than one more adapter.
 
 
 Supervisors are the reason the client side exists
@@ -603,7 +603,7 @@ None.
   runtime. It was proposed first, while async across the WebAssembly boundary looked immature.
   WASI 0.3 made asynchronous WIT functions part of the standard in June 2026, and Wasmtime runs
   them by default from version 46 on. The boundary is then as strong either way: a Plugin reaches
-  only what the host offers. A kind with several steps in a row, as `icinga2` enrols, reads as
+  only what the host offers. A kind with several steps in a row, such as an enrolment, reads as
   code with a host it awaits. As a state machine every await becomes a state, and every future
   Plugin author pays for that. A fake host in memory tests the handler without stub programs.
 - **A `Supervisor` trait with async lifecycle methods, as the factory design rejected it.** It
@@ -618,7 +618,7 @@ None.
   as `cap-std` hands them out. A handle is a host resource, so a WebAssembly Plugin needs WIT
   resources and their lifetimes on both sides. A root and a relative path are data, and the core
   already confines paths through its no-follow adapter.
-- **Agent knowledge in the core.** The core would implement `icinga2`'s enrolment itself. That
+- **Agent knowledge in the core.** The core would implement an agent's enrolment itself. That
   moves what one agent needs into the core every Supervisor shares, against G-8.
 - **An open host function to run any command.** It would make the closed vocabulary of clause 4
   meaningless. A program a Plugin runs comes from its own `program` root, through the same path as
@@ -761,8 +761,8 @@ None.
   [`quinn-proto`](https://docs.rs/quinn-proto): the state-machine alternative, a deterministic
   core beneath an async layer, tested on simulated I/O.
 - The code read for the revision: `ports.rs`, `collector.rs` and `command.rs` in
-  `crates/fleet-agent/src/supervisor/` on `main`; `glpi.rs`, `icinga2.rs` and `telegraf.rs` on
-  their feature branches, for every access to files, processes and the host they make.
+  `crates/fleet-agent/src/supervisor/` on `main`; the wrapped kinds' modules on their feature
+  branches, for every access to files, processes and the host they make.
 
 ## Consequences
 
@@ -814,7 +814,8 @@ None.
   stops it by the pid alone; only the second service's job ends a whole tree there.
 - Positive: a kind can no longer reach past the core. Every access to files, programs and the host
   passes the core's checks, and every program a Plugin runs goes through the second service where
-  a process account is registered. `icinga2` can then run under a process account.
+  a process account is registered. A wrapped kind that runs programs of its own can then run under a
+  process account.
 - Positive: a Plugin is tested against a host in memory, with no stub program and no file system.
 - Positive: an apply, an install or an uninstall a Plugin leaves unanswered is answered by the
   core, so no Agent stays `APPLYING` for a kind's mistake.
@@ -826,8 +827,8 @@ None.
 - Negative / trade-offs: the handler is a boxed future, so the trait needs the boxing the
   factory avoided. Timing between handler calls is the core's to keep honest.
 - Negative / trade-offs: reading a large file through the port copies its bytes into the Plugin.
-- Negative / trade-offs: the `icinga2` kind is rewritten against the port. `glpi` and `telegraf`
-  change their wiring only. All three branches must follow this ADR before they land.
+- Negative / trade-offs: a wrapped kind that does its own I/O is rewritten against the port. The
+  others change their wiring only. Every wrapped kind's branch must follow this ADR before it lands.
 - Negative / trade-offs: each Supervisor's directory holds two more directories, `data` and
   `state` ([CLT-accounts-service-runs-under §24](CLT-accounts-service-runs-under.md)), and the
   module roles a fourth, `Plugin` ([DEV-ports-and-adapters](DEV-ports-and-adapters.md)).

@@ -51,3 +51,16 @@ pub(crate) fn capture_logs<T>(body: impl FnOnce() -> T) -> (T, String) {
         .unwrap_or_default();
     (result, String::from_utf8(bytes).expect("utf-8 log"))
 }
+
+/// What the `capture_logs` call running on this thread has captured so far, so a test can wait
+/// for a line another task logs rather than sleep for it. Used by tests of Unix processes alone.
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(crate) fn captured_so_far() -> String {
+    CAPTURED.with(|captured| {
+        captured
+            .borrow()
+            .as_ref()
+            .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+            .unwrap_or_default()
+    })
+}

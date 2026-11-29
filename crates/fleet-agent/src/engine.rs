@@ -1,10 +1,11 @@
-//! The Engine: n Agents over one upstream connection (CLT-modes-and-gateway, CLT-wrappers-act-through-the-core).
+//! The Engine: n Agents over one upstream connection (CLT-modes-and-gateway, CLT-plugins-act-through-the-core).
 //!
 //! This is the Server-facing seam of the hexagonal core. The transports consume it — build
 //! reports, hand it every decoded `ServerToAgent`, ask for the goodbyes — and it routes each
 //! reply to the owning Agent by `instance_uid` alone, never by connection. With one self-Agent
 //! it behaves exactly like the single-Agent Client did; with Supervisors it multiplexes them.
 
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use opamp::proto::{AgentRemoteConfig, AgentToServer, ConnectionSettingsOffers, ServerToAgent};
@@ -15,7 +16,7 @@ use tracing::{info, warn};
 use crate::supervisor::agent::PackageDownload;
 use crate::supervisor::agent::{AgentState, Handled};
 use crate::supervisor::ports::{
-    HighWaterMarks, PackageFloors, PluginRegistry, ProcessCommand, ProcessEvent,
+    HighWaterMarks, Measure, PackageFloors, PluginRegistry, ProcessCommand, ProcessEvent,
 };
 use crate::update::{SelfInstall, SelfUpdate, SelfUpdater};
 
@@ -27,7 +28,7 @@ pub const SELF_AGENT_INDEX: usize = 0;
 ///
 /// All three names travel together because none answers on its own. The uid is the identity the
 /// protocol keys everything by, the instance name is the only part of it an operator recognises,
-/// and the type says what the thing *is* (CLT-what-an-agent-reports) — a series labelled with one and not the others
+/// and the type says what the thing *is* (CLT-agent-reports-and-measures) — a series labelled with one and not the others
 /// is either unreadable or ambiguous.
 #[derive(Clone)]
 pub struct SamplingTarget {
@@ -35,7 +36,7 @@ pub struct SamplingTarget {
     pub uid: String,
     /// The operator's name for it.
     pub instance_name: String,
-    /// The Agent *type* it is reported under — `service.name` (CLT-what-an-agent-reports). Per Agent rather than on
+    /// The Agent *type* it is reported under — `service.name` (CLT-agent-reports-and-measures). Per Agent rather than on
     /// the Resource: one Client reports its own `supervisor` beside an `otelcol` and a `fluent-bit`,
     /// so unlike the platform this differs *within* a single export.
     pub service_name: String,
@@ -44,13 +45,26 @@ pub struct SamplingTarget {
     pub pid: u32,
 }
 
+/// What an adapter measured, with the names of the Agent it measured, as the sampler records it
+/// (CLT-agent-reports-and-measures §15).
+#[derive(Debug, Clone)]
+pub struct Measured {
+    pub uid: String,
+    pub instance_name: String,
+    pub service_name: String,
+    pub measure: Measure,
+}
+
+/// How many measures wait for the sampler at most.
+const MEASURED_HELD: usize = 1024;
+
 /// One Agent as [`Engine::with_processes`] takes it: the protocol state machine plus the handles
 /// the Engine drives its Supervisor with — all `None` for the self-Agent.
 pub struct EngineAgent {
     pub state: AgentState,
     /// The command side of its Managed-Process Port.
     pub commands: Option<mpsc::Sender<ProcessCommand>>,
-    /// Fires this Supervisor's own shutdown (CLT-wrappers-act-through-the-core): its adapter and its Supervisor Endpoint
+    /// Fires this Supervisor's own shutdown (CLT-plugins-act-through-the-core): its adapter and its Supervisor Endpoint
     /// listen on the receiving side, so one Supervisor can be stopped — port released, process
     /// down — while the rest of the Client runs on.
     pub stop: Option<watch::Sender<bool>>,
@@ -99,7 +113,7 @@ pub struct Engine {
     agents: Vec<SupervisedAgent>,
     /// The shared event channel every adapter reports into, tagged with the Agent's index.
     events: mpsc::Receiver<(usize, ProcessEvent)>,
-    /// The sending side of that channel, kept to start Supervisors at runtime (CLT-wrappers-act-through-the-core) — a
+    /// The sending side of that channel, kept to start Supervisors at runtime (CLT-plugins-act-through-the-core) — a
     /// fresh adapter needs a tagged sender into the same channel.
     event_tx: mpsc::Sender<(usize, ProcessEvent)>,
     /// The self-Agent's received configuration awaiting the Supervisor-set apply (CLT-server-manages-the-supervisor-set),
@@ -115,9 +129,13 @@ pub struct Engine {
     /// How the Client updates *itself* (CLT-self-update-signed-package). Unarmed when `[packages] self_update = false`, in
     /// which case the self-Agent accepts no packages anyway.
     self_update: SelfUpdate,
-    /// The sampling targets, shared with the own-telemetry sampler (CLT-what-an-agent-reports), which runs beside
+    /// The sampling targets, shared with the own-telemetry sampler (CLT-agent-reports-and-measures), which runs beside
     /// a transport that holds this Engine mutably for the whole of a connection.
     sampling: Arc<Mutex<Vec<SamplingTarget>>>,
+    /// What the adapters measured, with the Agent's names as they stand, waiting for the sampler
+    /// to record it (CLT-agent-reports-and-measures §15). Bounded: with no metrics destination
+    /// nothing records it, and the oldest goes first.
+    measured: Arc<Mutex<VecDeque<Measured>>>,
     /// The certificate request last queued on this connection (SEC-admission-by-client-certificate): a new one goes out at
     /// once, the same one again only with the next report.
     last_csr: Option<Vec<u8>>,
@@ -157,7 +175,7 @@ impl Engine {
 
     /// An Engine over Supervisor-backed Agents: each with the handles of its Port, all sharing
     /// one event channel (senders tagged by the Agent's index here). `event_tx` is the sending
-    /// side of `events`, kept for Supervisors started at runtime (CLT-wrappers-act-through-the-core).
+    /// side of `events`, kept for Supervisors started at runtime (CLT-plugins-act-through-the-core).
     #[must_use]
     pub fn with_processes(
         agents: Vec<EngineAgent>,
@@ -173,6 +191,7 @@ impl Engine {
             pending_package_downloads: Vec::new(),
             self_update: SelfUpdate::default(),
             sampling: Arc::new(Mutex::new(Vec::new())),
+            measured: Arc::new(Mutex::new(VecDeque::new())),
             last_csr: None,
             high_water: None,
             floors: None,
@@ -269,7 +288,7 @@ impl Engine {
         }
     }
 
-    /// What own metrics are sampled from (CLT-what-an-agent-reports): every Agent, named as the protocol keys it, as
+    /// What own metrics are sampled from (CLT-agent-reports-and-measures): every Agent, named as the protocol keys it, as
     /// the operator calls it and as its type is reported, paired with the pid to sample for it — this process for the
     /// Client's own Agent, the Managed Process for a Supervisor-backed one, and nothing while that
     /// process is not running.
@@ -295,13 +314,19 @@ impl Engine {
         self.sampling.clone()
     }
 
+    /// A handle on what the adapters measured, which the sampler drains
+    /// (CLT-agent-reports-and-measures §15).
+    pub fn measured_handle(&self) -> Arc<Mutex<VecDeque<Measured>>> {
+        self.measured.clone()
+    }
+
     fn refresh_sampling(&self) {
         if let Ok(mut shared) = self.sampling.lock() {
             *shared = self.sampling_targets();
         }
     }
 
-    /// The Client's own Agent's description, for the Resource its telemetry carries (CLT-what-an-agent-reports).
+    /// The Client's own Agent's description, for the Resource its telemetry carries (CLT-agent-reports-and-measures).
     pub fn self_description(&self) -> opamp::proto::AgentDescription {
         self.agents
             .iter()
@@ -402,7 +427,7 @@ impl Engine {
         if index == SELF_AGENT_INDEX {
             // Entered rather than passed on: the self-update runs here, in this task, so the
             // staging and the probe it does become children of the install by being inside it
-            // (CLT-what-an-agent-reports). Nothing is awaited under this guard.
+            // (CLT-agent-reports-and-measures). Nothing is awaited under this guard.
             let _install = span.enter();
             self.apply_self_update(&staged, version, hash);
             return;
@@ -548,7 +573,7 @@ impl Engine {
             return Handled::default();
         };
         // n is the number of local Supervisors — small; a linear scan beats a map to maintain.
-        // A retired Agent (CLT-wrappers-act-through-the-core) said goodbye; a straggling reply for it is dropped like one
+        // A retired Agent (CLT-plugins-act-through-the-core) said goodbye; a straggling reply for it is dropped like one
         // for an Agent that never existed.
         let Some(index) = self
             .agents
@@ -588,7 +613,7 @@ impl Engine {
             } else {
                 match &agent.commands {
                     Some(commands) => {
-                        // The apply's trace (CLT-what-an-agent-reports). It opens where the configuration is handed
+                        // The apply's trace (CLT-agent-reports-and-measures). It opens where the configuration is handed
                         // over and closes in the adapter, once the Managed Process is back up: the
                         // hand-over is the start of the operation, not the whole of it, and the
                         // phases worth timing — the stop, the restart, the health gate — all happen
@@ -676,7 +701,7 @@ impl Engine {
     }
 
     /// The `[[supervisor]]` block name behind the Agent at `index` — `None` for the self-Agent.
-    /// What package staging is keyed by (CLT-wrappers-act-through-the-core): an Engine index stops naming a block
+    /// What package staging is keyed by (CLT-plugins-act-through-the-core): an Engine index stops naming a block
     /// position once the Agent set has changed at runtime.
     pub fn block_name(&self, index: usize) -> Option<&str> {
         self.agents.get(index)?.block_name.as_deref()
@@ -690,13 +715,13 @@ impl Engine {
     }
 
     /// The sending side of the shared event channel, for starting a Supervisor at runtime
-    /// (CLT-wrappers-act-through-the-core) — its Endpoint and adapter each get a tagged sender into it.
+    /// (CLT-plugins-act-through-the-core) — its Endpoint and adapter each get a tagged sender into it.
     #[must_use]
     pub fn events_handle(&self) -> mpsc::Sender<(usize, ProcessEvent)> {
         self.event_tx.clone()
     }
 
-    /// Adds a freshly started Supervisor's Agent (CLT-wrappers-act-through-the-core). It introduces itself with a full
+    /// Adds a freshly started Supervisor's Agent (CLT-plugins-act-through-the-core). It introduces itself with a full
     /// snapshot on the next flush — a fresh state's first report is a full one.
     pub fn add_supervisor(&mut self, agent: EngineAgent) {
         let mut agent = SupervisedAgent::live(agent);
@@ -795,12 +820,30 @@ impl Engine {
             warn!(index, "dropping an event for an unknown agent");
             return;
         };
+
         // A retired Agent's adapter may still flush its last events (its process going down);
-        // they are nobody's news — the goodbye already went out (CLT-wrappers-act-through-the-core).
+        // they are nobody's news — the goodbye already went out (CLT-plugins-act-through-the-core).
         if agent.retired {
             return;
         }
         match event {
+            // A measure is the Client's own, not the Agent's: it is handed on with the names the
+            // Agent has now and owes the Server nothing (CLT-agent-reports-and-measures §15).
+            ProcessEvent::Measured(measure) => {
+                let measured = Measured {
+                    uid: agent.state.uid().to_string(),
+                    instance_name: agent.state.instance_name().to_string(),
+                    service_name: agent.state.service_name().to_string(),
+                    measure,
+                };
+                if let Ok(mut queue) = self.measured.lock() {
+                    if queue.len() >= MEASURED_HELD {
+                        queue.pop_front();
+                    }
+                    queue.push_back(measured);
+                }
+                return;
+            }
             ProcessEvent::Description(description) => {
                 agent.state.set_process_description(description);
             }
@@ -821,7 +864,7 @@ impl Engine {
             ProcessEvent::PackageApplied { hash, result } => {
                 agent.state.package_applied(hash, result);
             }
-            // The adapter's last word before retirement (CLT-wrappers-act-through-the-core). The goodbye carries no
+            // The adapter's last word before retirement (CLT-plugins-act-through-the-core). The goodbye carries no
             // status, so the outcome is the operator's to read here — an `Err` names what the
             // kind could not undo, which nothing else will ever mention again.
             ProcessEvent::Uninstalled { result } => {
@@ -848,7 +891,7 @@ impl Engine {
         let mut stopping = Vec::new();
         for agent in &mut self.agents {
             // The Supervisor's own shutdown fires alongside the command, so its Endpoint task
-            // winds down with its adapter rather than with this process (CLT-wrappers-act-through-the-core).
+            // winds down with its adapter rather than with this process (CLT-plugins-act-through-the-core).
             if let Some(stop) = agent.stop.take() {
                 let _ = stop.send(true);
             }
@@ -872,7 +915,7 @@ impl Engine {
     /// An event waiting is absorbed before the close is taken, and what is buffered when it is
     /// taken is absorbed too: an adapter sends its last event, the uninstall's answer among them,
     /// and then drops its receiver, and an answer taken after the Agent retired would be dropped,
-    /// with the warning an `Err` owes the operator (CLT-wrappers-act-through-the-core §9).
+    /// with the warning an `Err` owes the operator (CLT-plugins-act-through-the-core §9).
     async fn drain_events_until_closed(&mut self, commands: &mpsc::Sender<ProcessCommand>) {
         let closed = commands.closed();
         tokio::pin!(closed);
@@ -1017,7 +1060,7 @@ mod tests {
         assert!(goodbyes.iter().all(|g| g.agent_disconnect.is_some()));
     }
 
-    /// CLT-wrappers-act-through-the-core at the Engine seam: a name in `uninstalling` is told to uninstall — its adapter
+    /// CLT-plugins-act-through-the-core at the Engine seam: a name in `uninstalling` is told to uninstall — its adapter
     /// answers and exits on the command itself — while a name that merely changed is only
     /// stopped, so it keeps what it installed for its restart. Both end retired with a goodbye.
     #[tokio::test]
@@ -1081,10 +1124,10 @@ mod tests {
 
     /// The answer an adapter sends just before it drops its receiver is absorbed while the Agent
     /// still counts, so an uninstall's `Err` reaches the operator's log instead of arriving after
-    /// the retirement, where it is dropped (CLT-wrappers-act-through-the-core §9). Repeated,
+    /// the retirement, where it is dropped (CLT-plugins-act-through-the-core §9). Repeated,
     /// since the close and the answer are both ready at once and a choice between them by chance
     /// fails one round in two.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn an_uninstalls_answer_is_absorbed_before_the_adapter_counts_as_gone() {
         for round in 0..32 {
@@ -1123,6 +1166,50 @@ mod tests {
                 "round {round}: the answer was left for after the retirement"
             );
         }
+    }
+
+    /// What an adapter measured is handed on with the names its Agent has, and owes the Server
+    /// nothing (CLT-agent-reports-and-measures §15).
+    /// Verifies: CLT-agent-reports-and-measures
+    #[test]
+    fn a_measure_is_handed_on_with_its_agents_names() {
+        use crate::supervisor::ports::{Measure, RestartCause};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let supervised = AgentState::supervised(
+            "otelcol".to_string(),
+            "otelcol".to_string(),
+            Storage::new(dir.path().join("otelcol")).expect("storage"),
+            crate::host::SystemHost,
+        )
+        .expect("agent");
+        let uid = supervised.uid().to_string();
+        let (event_tx, events) = mpsc::channel(8);
+        let mut engine = Engine::with_processes(
+            vec![EngineAgent {
+                state: supervised,
+                commands: None,
+                stop: None,
+                block_name: Some("otelcol".to_string()),
+            }],
+            events,
+            event_tx,
+        );
+        engine.absorb(
+            0,
+            ProcessEvent::Measured(Measure::Restarted(RestartCause::Exit)),
+        );
+        let measured: Vec<Measured> = engine
+            .measured_handle()
+            .lock()
+            .expect("measured")
+            .drain(..)
+            .collect();
+        assert_eq!(measured.len(), 1);
+        assert_eq!(measured[0].uid, uid);
+        assert_eq!(measured[0].instance_name, "otelcol");
+        assert_eq!(measured[0].service_name, "otelcol");
+        assert_eq!(measured[0].measure, Measure::Restarted(RestartCause::Exit));
+        assert!(!engine.agents[0].owes_report, "a measure is no report");
     }
 
     #[test]

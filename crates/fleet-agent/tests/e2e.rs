@@ -1,4 +1,4 @@
-//! End to end (CLT-wrappers-act-through-the-core): the real Server in-process, the real Client binary with two
+//! End to end (CLT-plugins-act-through-the-core): the real Server in-process, the real Client binary with two
 //! Supervisors — a Collector-type on the stub and a command-type Foreign Agent — over one
 //! WebSocket connection. A configuration change reaches both Agents, restarts their processes
 //! on the written files, and comes back `APPLIED` and in sync. A Configuration typed for the
@@ -159,7 +159,7 @@ fn stub_pid(marker: &Path) -> Option<u32> {
 }
 
 /// Finds an Agent by the operator's name for it — `service.instance.name`, the `[[supervisor]]`
-/// block's `name` (CLT-what-an-agent-reports). Deliberately not `service.name`: that is the Agent *type*, and both
+/// block's `name` (CLT-agent-reports-and-measures). Deliberately not `service.name`: that is the Agent *type*, and both
 /// Supervisors below run the same stub program, so it does not tell them apart.
 fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
     agents.iter().find(|a| a.service_instance_name == name)
@@ -181,7 +181,7 @@ fn stub_program_name() -> String {
 }
 
 /// Places the stub binary where a bare program name resolves — `<state_dir>/supervisors/<name>/
-/// program/<program>` (CLT-wrappers-act-through-the-core) — standing in for the package install that would normally put it
+/// program/<program>` (CLT-plugins-act-through-the-core) — standing in for the package install that would normally put it
 /// there. A Supervisor whose owned program is present starts it; one whose program is absent waits
 /// for a package, which is not what this test exercises.
 fn stage_owned_program(state_dir: &Path, supervisor: &str, program: &str) {
@@ -200,8 +200,8 @@ fn stage_owned_program(state_dir: &Path, supervisor: &str, program: &str) {
     }
 }
 
-// Verifies: CLT-wrappers-act-through-the-core, CLT-modes-and-gateway, G-1, G-6, G-7, G-14
-// Verifies: CLT-wrappers-act-through-the-core
+// Verifies: CLT-plugins-act-through-the-core, CLT-modes-and-gateway, G-1, G-6, G-7, G-14
+// Verifies: CLT-plugins-act-through-the-core
 #[tokio::test]
 async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
     let (server_addr, state, dir) = spawn_server().await;
@@ -262,7 +262,7 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
         .expect("write supervisor.toml");
 
     // Both owned Supervisors have their program staged before the Client starts, so they run at
-    // once rather than waiting for a package (CLT-wrappers-act-through-the-core makes the delivery path owned-only).
+    // once rather than waiting for a package (CLT-plugins-act-through-the-core makes the delivery path owned-only).
     stage_owned_program(&state_dir, "otelcol", &program);
     stage_owned_program(&state_dir, "stub", &program);
 
@@ -283,7 +283,7 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
         "the Client is its own Agent (CLT-self-update-signed-package)"
     );
     // The two Supervisors run the *same* stub program, so they report the same Agent type — which
-    // is what a type is for, and exactly why it cannot double as the name (CLT-what-an-agent-reports). They stay
+    // is what a type is for, and exactly why it cannot double as the name (CLT-agent-reports-and-measures). They stay
     // apart because the operator's name is its own attribute, out of reach of the fold.
     let otelcol_type = &view(&agents, "otelcol").expect("otelcol view").service_name;
     let stub_type = &view(&agents, "stub").expect("stub view").service_name;
@@ -428,13 +428,13 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
         );
         assert!(
             !agent.non_identifying_attributes.contains_key("role"),
-            "no block tags one Agent any more (CLT-wrappers-act-through-the-core)"
+            "no block tags one Agent any more (CLT-plugins-act-through-the-core)"
         );
     }
 
     // Tagging *one* Agent among several is the fleet's job now: one label, keyed by the Agent's
     // uid, matched by the same Selectors — and it takes effect without touching the host's file
-    // (SRV-fleet-record-agents-hosts, CLT-wrappers-act-through-the-core).
+    // (SRV-fleet-record-agents-hosts, CLT-plugins-act-through-the-core).
     let uid = opamp::uid::InstanceUid::parse(&stub.instance_uid).expect("the uid the Server holds");
     assert!(state
         .set_labels(&uid, [("role".to_string(), "edge".to_string())].into())
@@ -641,7 +641,7 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
         "the unchanged supervisors ride through the removal too"
     );
 
-    // A removed Supervisor is purged (CLT-wrappers-act-through-the-core): its whole directory — identity, program, written
+    // A removed Supervisor is purged (CLT-plugins-act-through-the-core): its whole directory — identity, program, written
     // configuration — goes with it, while the supervisors that stay keep theirs.
     common::wait_until("the removed supervisor's directory to be purged", || {
         (!state_dir.join("supervisors/added").exists()).then_some(())
@@ -741,7 +741,7 @@ async fn a_refused_supervisor_set_leaves_the_running_supervisors_untouched() {
     );
 }
 
-/// CLT-wrappers-act-through-the-core over one connection: a released Configuration reaches the unlisted Supervisor and not
+/// CLT-plugins-act-through-the-core over one connection: a released Configuration reaches the unlisted Supervisor and not
 /// the listed one, whose Agent declares neither remote-configuration capability. Switched back on,
 /// the next start declares both, is offered what is released, and the stored offer replaces every
 /// file in `config/`, the operator's included (CLT-server-manages-the-supervisor-set §27).
@@ -970,7 +970,7 @@ fn running(pid: u32) -> bool {
 
 /// Dropping the Client under test stops it as its service manager would, so the programs it
 /// started itself end with it: a kill alone left them running after every test.
-/// Verifies: CLT-wrappers-act-through-the-core
+/// Verifies: CLT-plugins-act-through-the-core
 #[cfg(unix)]
 #[tokio::test]
 async fn a_dropped_client_leaves_none_of_its_programs_running() {

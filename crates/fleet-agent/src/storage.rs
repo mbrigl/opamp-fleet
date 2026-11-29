@@ -150,7 +150,7 @@ impl Storage {
     }
 
     /// Where [`store_remote_config`](Self::store_remote_config) writes the plain entry files —
-    /// what a Managed Process is pointed at (CLT-wrappers-act-through-the-core).
+    /// what a Managed Process is pointed at (CLT-plugins-act-through-the-core).
     #[must_use]
     pub fn config_dir(&self) -> PathBuf {
         self.dir.join(CONFIG_DIR)
@@ -2242,7 +2242,7 @@ mod tests {
     /// Every entry is written through a temporary name and a rename, and that name is never one an
     /// entry is stored under: an entry named like another's temporary file stays on disk in
     /// whichever order the map yields the two.
-    /// Verifies: CLT-wrappers-act-through-the-core, CLT-accounts-service-runs-under
+    /// Verifies: CLT-plugins-act-through-the-core, CLT-accounts-service-runs-under
     #[test]
     fn no_entry_is_lost_to_another_entrys_temporary_name() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2261,7 +2261,7 @@ mod tests {
 
     /// An entry replaced by a rename is a new file: it belongs to the account the Client runs as,
     /// and it is owner-only like the one it replaces, whatever mode that one was left at.
-    /// Verifies: CLT-wrappers-act-through-the-core, CLT-accounts-service-runs-under
+    /// Verifies: CLT-plugins-act-through-the-core, CLT-accounts-service-runs-under
     #[cfg(unix)]
     #[test]
     fn a_replaced_entry_is_the_runtimes_own_and_owner_only() {
@@ -2423,8 +2423,8 @@ mod tests {
     /// A configuration means the same on every host, so an entry name Windows cannot hold as a
     /// file — a device name, with or without an extension, or a name ending in a dot — is refused
     /// on every host, and the previous offer's files stay as they were. The refusal is what the
-    /// Agent reports `FAILED` with (CLT-wrappers-act-through-the-core §19).
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Agent reports `FAILED` with (CLT-plugins-act-through-the-core §19).
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn an_entry_name_windows_cannot_hold_is_refused_on_every_host() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2453,7 +2453,7 @@ mod tests {
     /// Two entries that would land in one file — equal once mapped, or equal to a case-insensitive
     /// file system — are refused rather than one silently overwriting the other in an order the map
     /// decides.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn entries_that_would_share_a_file_are_refused() {
         let dir = tempfile::tempdir().expect("tempdir");

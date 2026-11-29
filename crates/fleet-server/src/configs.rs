@@ -90,7 +90,7 @@ pub struct ConfigEntry {
 #[derive(Clone)]
 pub struct DesiredConfig {
     /// The entries, sorted by name — deterministic like the entry order the Managed Process sees
-    /// (the Collector receives them as one `--config` per entry, CLT-wrappers-act-through-the-core).
+    /// (the Collector receives them as one `--config` per entry, CLT-plugins-act-through-the-core).
     pub entries: Vec<ConfigEntry>,
     /// SHA-256 over the length-prefixed `(name, body, role)` triples in name order.
     pub hash: Vec<u8>,
@@ -147,7 +147,7 @@ pub fn check_type(revision: &Revision) -> Result<(), String> {
 
 /// Does this revision fit this Agent (SRV-deployments-and-pinned-rollouts §4)? Its `service_name` must equal the
 /// `service.name` the Agent reports among its identifying attributes, as every other path reads it
-/// (CLT-what-an-agent-reports §1) — compared raw, no canonicalisation, because there is no
+/// (CLT-agent-reports-and-measures §1) — compared raw, no canonicalisation, because there is no
 /// canonical set of Agent types. An Agent that reports no `service.name` there fits no revision,
 /// and a revision without a type fits no Agent. Whom a Configuration aims at is not asked here: the
 /// Deployment holding it decides.

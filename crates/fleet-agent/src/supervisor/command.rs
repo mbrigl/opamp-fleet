@@ -1,4 +1,4 @@
-//! The `command` plugin: the example Custom Supervisor (CLT-wrappers-act-through-the-core). It brings a Foreign Agent —
+//! The `command` plugin: the example Custom Supervisor (CLT-plugins-act-through-the-core). It brings a Foreign Agent —
 //! any process started by a command-line invocation — under management: spawned as configured,
 //! restarted when a remote configuration arrives (the files land in the Supervisor's
 //! `config/` directory for the process to re-read), health derived from the outside.
@@ -14,7 +14,7 @@ use crate::supervisor::port::{
 /// The block's plugin-specific keys, parsed strictly — a typo fails startup, per DEV-six-crates-tokio-axum.
 ///
 /// `command` is not among them: the core takes it out and resolves it
-/// (CLT-wrappers-act-through-the-core §27), and starts what it resolved.
+/// (CLT-plugins-act-through-the-core §27), and starts what it resolved.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CommandSettings {
@@ -29,7 +29,7 @@ struct CommandSettings {
     /// 2.0.0 version in its output becomes the Agent's `service.version`. A Foreign Agent's
     /// version flag is its own convention — hence opt-in, unlike the Collector's.
     ///
-    /// They are also this kind's **preflight** (CLT-wrappers-act-through-the-core §33): a package's staged program is run with
+    /// They are also this kind's **preflight** (CLT-plugins-act-through-the-core §33): a package's staged program is run with
     /// them before the running one is stopped, and a non-zero exit refuses the package with the
     /// program's own message. Same arguments, same contract — a check that is cheap and touches
     /// no state — asked where a refusal costs nothing rather than after the swap.
@@ -37,7 +37,7 @@ struct CommandSettings {
     version_args: Option<Vec<String>>,
 }
 
-/// The keys this kind does not take (CLT-wrappers-act-through-the-core), each with what answers it. Refused by name rather
+/// The keys this kind does not take (CLT-plugins-act-through-the-core), each with what answers it. Refused by name rather
 /// than met with serde's "unknown field", because a block carrying one expects a Client that needs
 /// it, and the operator deleting the line deserves to be told where the value went.
 const RETIRED: &[(&str, &str)] = &[
@@ -52,7 +52,7 @@ const RETIRED: &[(&str, &str)] = &[
     ),
 ];
 
-/// The `command` kind, on the Plugin port of CLT-wrappers-act-through-the-core: it states how
+/// The `command` kind, on the Plugin port of CLT-plugins-act-through-the-core: it states how
 /// the Foreign Agent runs, and the core does the rest.
 #[derive(Default)]
 pub struct Command;
@@ -89,7 +89,7 @@ impl Instance for CommandInstance {
     }
 
     /// The operator's arguments and environment, as written, the placeholders of the
-    /// Supervisor's own directories expanded by the core (CLT-wrappers-act-through-the-core §31).
+    /// Supervisor's own directories expanded by the core (CLT-plugins-act-through-the-core §31).
     fn spec(&self, _entries: &[Entry]) -> Option<Spec> {
         Some(Spec {
             args: self
@@ -113,7 +113,7 @@ impl Instance for CommandInstance {
 mod tests {
     use super::*;
 
-    /// `command` is gone from these settings — the core resolves it (CLT-wrappers-act-through-the-core) — so a block that
+    /// `command` is gone from these settings — the core resolves it (CLT-plugins-act-through-the-core) — so a block that
     /// still carries it here would be an unknown key, which is exactly what must fail.
     #[test]
     fn settings_parse_strictly() {
@@ -154,7 +154,7 @@ mod tests {
     /// What `command` asks of the host for each input: it starts, applies, installs, restarts
     /// and uninstalls through the host function of the same name, and starts its program on the
     /// operator's arguments and environment as templates.
-    /// Verifies: CLT-wrappers-act-through-the-core
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn command_acts_only_through_the_host() {
         use crate::supervisor::port::recorded::Recorded;
@@ -168,6 +168,7 @@ mod tests {
         for input in [
             Input::Start {
                 entries: Vec::new(),
+                now_unix_secs: 0,
             },
             Input::ApplyConfig {
                 hash: vec![1],

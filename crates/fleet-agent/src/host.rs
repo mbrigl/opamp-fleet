@@ -1,4 +1,4 @@
-//! The host's own description, read from the platform (CLT-what-an-agent-reports): the adapter behind
+//! The host's own description, read from the platform (CLT-agent-reports-and-measures): the adapter behind
 //! [`HostFacts`]. Every fact that cannot change under a running process is read once; the network
 //! addresses are read live.
 
@@ -39,10 +39,11 @@ impl HostFacts for SystemHost {
     }
 }
 
-/// The host's network addresses, enumerated live from the platform (CLT-what-an-agent-reports).
+/// The host's network addresses, enumerated live from the platform
+/// (CLT-agent-reports-and-measures).
 fn host_addresses() -> (Vec<String>, Vec<String>) {
     // An error is `sysinfo` unable to enumerate interfaces at all: what the platform cannot answer
-    // is left out (CLT-what-an-agent-reports §5), so both lists stay empty.
+    // is left out (CLT-agent-reports-and-measures §5), so both lists stay empty.
     let Ok(networks) = sysinfo::Networks::new_with_refreshed_list() else {
         return (Vec::new(), Vec::new());
     };
@@ -193,7 +194,7 @@ fn read_os_info() -> OsInfo {
 }
 
 /// The processor's model designation (`host.cpu.model.name`) — read once, hardware does not
-/// change under a running process. From the same `sysinfo` the addresses come from (CLT-what-an-agent-reports);
+/// change under a running process. From the same `sysinfo` the addresses come from (CLT-agent-reports-and-measures);
 /// one CPU answers for all of them, which is what the convention's singular key asks for.
 fn cpu_model() -> Option<&'static str> {
     static MODEL: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
@@ -221,7 +222,7 @@ pub(crate) fn host_name() -> Option<&'static str> {
 
 /// The host's fully qualified name, read once: the canonical name the resolver gives the host's
 /// own name, or that name itself where the resolver knows no domain for it. A Plugin asks for it
-/// as a host fact (CLT-wrappers-act-through-the-core §4). The first call may wait for the
+/// as a host fact (CLT-plugins-act-through-the-core §4). The first call may wait for the
 /// resolver, so it is made off the runtime's threads.
 pub(crate) fn qualified_host_name() -> Option<String> {
     static NAME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
@@ -368,11 +369,11 @@ fn read_host_id() -> Option<String> {
 mod tests {
     use super::*;
 
-    /// `host.ip` and `host.mac` as the conventions define them (CLT-what-an-agent-reports): loopback interfaces
+    /// `host.ip` and `host.mac` as the conventions define them (CLT-agent-reports-and-measures): loopback interfaces
     /// excluded whole — the MAC of one too — an unspecified MAC not an answer, everything
     /// deduplicated and sorted so the description is stable across enumeration order, IPv6 in
     /// RFC 5952 form and the MAC in IEEE RA hyphenated uppercase.
-    // Verifies: CLT-what-an-agent-reports
+    // Verifies: CLT-agent-reports-and-measures
     #[test]
     fn host_addresses_follow_the_conventions() {
         use std::ffi::OsStr;
@@ -417,7 +418,7 @@ mod tests {
     }
 
     /// An interface whose name is not UTF-8 reports neither its addresses nor its MAC.
-    // Verifies: CLT-what-an-agent-reports
+    // Verifies: CLT-agent-reports-and-measures
     #[test]
     fn an_interface_whose_name_is_not_utf8_is_skipped() {
         use std::net::Ipv4Addr;
@@ -441,7 +442,7 @@ mod tests {
         assert!(macs.is_empty(), "{macs:?}");
     }
 
-    /// The os-release parser behind `os.*`, now including `os.build_id` (CLT-what-an-agent-reports): quotes
+    /// The os-release parser behind `os.*`, now including `os.build_id` (CLT-agent-reports-and-measures): quotes
     /// stripped, an absent or empty field absent rather than blank.
     #[cfg(target_os = "linux")]
     #[test]

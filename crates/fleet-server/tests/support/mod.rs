@@ -130,7 +130,7 @@ pub async fn serve_guarded(
     (addr, rest_addr)
 }
 
-/// The Agent type every scaffolded Agent reports as `service.name` (CLT-what-an-agent-reports). It is a constant
+/// The Agent type every scaffolded Agent reports as `service.name` (CLT-agent-reports-and-measures). It is a constant
 /// because a type describes a *kind* of Agent: the test fleet is one kind of thing on many hosts,
 /// which is also what makes one package able to reach several of them (PKG-signed-packages-and-delivery).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
@@ -156,7 +156,7 @@ pub fn full_report(uid: &InstanceUid, name: &str, sequence_num: u64) -> AgentToS
                 }),
             }],
             non_identifying_attributes: vec![
-                // The operator's name for this Agent (CLT-what-an-agent-reports) — what distinguishes it from its
+                // The operator's name for this Agent (CLT-agent-reports-and-measures) — what distinguishes it from its
                 // neighbours, since `service.name` says only what kind of thing it is.
                 KeyValue {
                     key: "service.instance.name".to_string(),
@@ -338,7 +338,7 @@ pub async fn spawn_with_agent_rate(
     )
 }
 
-/// The same real router with own-telemetry destinations to offer (CLT-what-an-agent-reports).
+/// The same real router with own-telemetry destinations to offer (CLT-agent-reports-and-measures).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn spawn_with_telemetry(offer: fleet_server::fleet::TelemetryOffer) -> TestServer {
     opamp::tls::install_ring_provider();

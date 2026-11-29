@@ -101,7 +101,7 @@ fn spawn_client(config_path: &Path) -> ClientUnderTest {
     )
 }
 
-/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-what-an-agent-reports), which is the
+/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-agent-reports-and-measures), which is the
 /// `[[supervisor]]` block's `name`. The block below is deliberately named something other than its
 /// program, so looking up by `service.name` would find nothing: that attribute is the Agent type,
 /// and with no `service_name` set it falls back to the program's file name.
@@ -142,7 +142,7 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
 
     // The managed binary starts as a copy of the stub, in the Supervisor's own `program/`
     // directory — which is what a bare `command` names, and what consents to the update
-    // (CLT-wrappers-act-through-the-core). The package swap replaces it there.
+    // (CLT-plugins-act-through-the-core). The package swap replaces it there.
     let state_dir = dir.path().join("client-state");
     let program_dir = state_dir.join("supervisors/myagent/program");
     std::fs::create_dir_all(&program_dir).expect("create the program dir");
@@ -209,7 +209,7 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
 
     // Name and type are the two things this block states separately, and they differ here: the
     // operator called the Supervisor `myagent`, its program is `managed-agent`, and with no
-    // `service_name` set the program's file name is what the Agent reports as its type (CLT-what-an-agent-reports).
+    // `service_name` set the program's file name is what the Agent reports as its type (CLT-agent-reports-and-measures).
     let agent = view(&state.snapshot(), "myagent")
         .expect("the agent is found by the operator's name for it")
         .service_name
@@ -224,7 +224,7 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
         .exists());
 }
 
-/// CLT-wrappers-act-through-the-core §33's preflight, reached through the `command` kind's own configuration: `version_args`
+/// CLT-plugins-act-through-the-core §33's preflight, reached through the `command` kind's own configuration: `version_args`
 /// is the arguments an operator has declared safe to invoke the program with, so they are also
 /// what proves a *staged* program runs before the running one is stopped.
 ///

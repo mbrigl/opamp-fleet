@@ -2,7 +2,7 @@
 //! adapter task and the events it receives back, the registry of compiled-in kinds, and the host
 //! facts. A Plugin is no part of them: it implements the port of
 //! [`port`](crate::supervisor::port) alone, and the core starts it through
-//! [`PluginRegistry::start`] (CLT-wrappers-act-through-the-core §1).
+//! [`PluginRegistry::start`] (CLT-plugins-act-through-the-core §1).
 //!
 //! The adapter task is a message pair, not a trait with async methods: commands flow to it,
 //! events flow back, which keeps the domain core free of process handles.
@@ -48,7 +48,7 @@ pub enum ProcessCommand {
     /// a start does (CLT-accounts-service-runs-under §17).
     ApplyConfig {
         config: AgentRemoteConfig,
-        /// The span of the apply this command is one half of (CLT-what-an-agent-reports). The core opens it when the
+        /// The span of the apply this command is one half of (CLT-agent-reports-and-measures). The core opens it when the
         /// configuration is handed over and the adapter's phases hang off it, so one trace covers
         /// the restart and its health gate rather than ending where the message does.
         span: tracing::Span,
@@ -66,7 +66,7 @@ pub enum ProcessCommand {
         staged: PathBuf,
         version: String,
         hash: Vec<u8>,
-        /// The span of the install (CLT-what-an-agent-reports), opened where the download started. Carried rather
+        /// The span of the install (CLT-agent-reports-and-measures), opened where the download started. Carried rather
         /// than reopened here: staging, preflight, swap, gate and rollback happen in the adapter's
         /// task, and a trace that ended at the hand-over would stop one phase before the failures
         /// worth tracing.
@@ -78,7 +78,7 @@ pub enum ProcessCommand {
     Restart,
     /// Stop the Managed Process gracefully.
     Shutdown,
-    /// The Supervisor is retired for good (CLT-wrappers-act-through-the-core §9): the adapter
+    /// The Supervisor is retired for good (CLT-plugins-act-through-the-core §9): the adapter
     /// stops the Managed Process, then lets the Plugin undo within its roots what installing did,
     /// answers with [`ProcessEvent::Uninstalled`] and the Plugin's outcome, and exits. The
     /// directory itself is the core's to purge, after the answer. The `Runner` beneath the host
@@ -92,10 +92,10 @@ pub enum ProcessEvent {
     /// The process's own description (reported through the Supervisor Endpoint), folded into
     /// the Agent's — its identity (`service.instance.id`) stays the Supervisor's.
     Description(AgentDescription),
-    /// The pid of the running Managed Process, or `None` once it is gone (CLT-what-an-agent-reports). It is what
+    /// The pid of the running Managed Process, or `None` once it is gone (CLT-agent-reports-and-measures). It is what
     /// lets this Client sample the process's own CPU and memory from the outside, which is the
     /// only honest reading of "own telemetry" for a process whose configuration it must not touch
-    /// (CLT-wrappers-act-through-the-core).
+    /// (CLT-plugins-act-through-the-core).
     Pid(Option<u32>),
     /// Health — derived from the outside (spawned, exited, spawn failed) or self-reported.
     Health(ComponentHealth),
@@ -116,10 +116,69 @@ pub enum ProcessEvent {
         hash: Vec<u8>,
         result: Result<String, String>,
     },
-    /// Outcome of a [`ProcessCommand::Uninstall`] (CLT-wrappers-act-through-the-core), the adapter's last event. The
+    /// Outcome of a [`ProcessCommand::Uninstall`] (CLT-plugins-act-through-the-core), the adapter's last event. The
     /// Agent's goodbye carries no status, so the outcome is a log line — but an `Err` names what
     /// the retired kind could not undo, which the operator otherwise learns from nothing.
     Uninstalled { result: Result<(), String> },
+    /// What the adapter measured of its Managed Process, for the Client's own metrics
+    /// (CLT-agent-reports-and-measures §15). The core hands it on with the Agent's names; it changes
+    /// nothing the Agent reports.
+    Measured(Measure),
+}
+
+/// What an adapter measures of its Managed Process (CLT-agent-reports-and-measures §15). Measured
+/// where the clock is, in the adapter, and handed on as plain data, since the core reads none.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Measure {
+    /// A start after the Supervisor's first, and why.
+    Restarted(RestartCause),
+    /// An apply, from its hand-over to the Supervisor to the result the Supervisor reports.
+    Applied {
+        kind: ApplyKind,
+        ok: bool,
+        took: Duration,
+    },
+}
+
+/// What was handed to a Supervisor to apply (CLT-agent-reports-and-measures §15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApplyKind {
+    Config,
+    Package,
+}
+
+impl ApplyKind {
+    /// The value of the `apply.kind` attribute.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            ApplyKind::Config => "config",
+            ApplyKind::Package => "package",
+        }
+    }
+}
+
+/// Why a Managed Process was started again (CLT-agent-reports-and-measures §15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestartCause {
+    /// It ended on its own, or went with the second service.
+    Exit,
+    /// A configuration or a package was applied by restarting it.
+    Apply,
+    /// The Server sent the Restart command.
+    Command,
+}
+
+impl RestartCause {
+    /// The value of the `restart.cause` attribute.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            RestartCause::Exit => "exit",
+            RestartCause::Apply => "apply",
+            RestartCause::Command => "command",
+        }
+    }
 }
 
 /// The adapter's way back into the core: events tagged with the owning Agent's index on the
@@ -302,7 +361,7 @@ pub struct OsInfo {
     pub build_id: Option<String>,
 }
 
-/// What the host says about itself — the Baseline's `os.*` and `host.*` (CLT-what-an-agent-reports) — and the
+/// What the host says about itself — the Baseline's `os.*` and `host.*` (CLT-agent-reports-and-measures) — and the
 /// time by its clock. Each fact is best effort: what the platform cannot answer is `None` and is
 /// then not reported at all. The platform adapter is [`SystemHost`](crate::host::SystemHost).
 pub trait HostFacts: Send + Sync {
@@ -324,7 +383,7 @@ pub trait HostFacts: Send + Sync {
 }
 
 /// Everything the core starts a Supervisor's adapter task with. The core's own record: its host
-/// adapter reads it, and no Plugin sees it (CLT-wrappers-act-through-the-core §2).
+/// adapter reads it, and no Plugin sees it (CLT-plugins-act-through-the-core §2).
 pub struct SupervisorContext {
     /// The Supervisor's name (the TOML `name`; the Agent's `service.name`).
     pub name: String,
@@ -333,13 +392,13 @@ pub struct SupervisorContext {
     /// when it is dropped (SEC-secrets-wiped-on-drop).
     pub endpoint_token: zeroize::Zeroizing<String>,
     /// Everything this Supervisor owns: its state, its `program/`, its package staging
-    /// (CLT-wrappers-act-through-the-core). Placed by `supervisor_dir`, so nothing may assume where it is.
+    /// (CLT-plugins-act-through-the-core). Placed by `supervisor_dir`, so nothing may assume where it is.
     pub supervisor_dir: PathBuf,
     /// Where the received remote configuration's entry files are written — what the Managed
     /// Process is pointed at.
     pub config_dir: PathBuf,
     /// The Managed Process itself, already resolved inside this Supervisor's own `program/`
-    /// directory (CLT-wrappers-act-through-the-core §27). The core starts this rather than a
+    /// directory (CLT-plugins-act-through-the-core §27). The core starts this rather than a
     /// Plugin reading its own `binary`/`command` key, so the path rule lives in one place.
     pub program: PathBuf,
     /// What an offered package replaces (PKG-signed-packages-and-delivery) — resolved beside `program` and for
@@ -349,7 +408,7 @@ pub struct SupervisorContext {
     /// Graceful-stop budget before the Managed Process is killed.
     pub stop_timeout: Duration,
     /// How long a freshly (re)started process must survive before `ApplyConfig` is acknowledged
-    /// `Ok` — the health-gated acknowledgement (CLT-wrappers-act-through-the-core). Zero acknowledges on start.
+    /// `Ok` — the health-gated acknowledgement (CLT-plugins-act-through-the-core). Zero acknowledges on start.
     pub apply_grace: Duration,
     /// How long the version a successful update supersedes is kept before deletion (PKG-signed-packages-and-delivery),
     /// resolved from the per-Supervisor override or the global `[updates]` default. Zero deletes on
@@ -373,7 +432,7 @@ pub struct SupervisorContext {
 pub type Purged<'a> =
     std::pin::Pin<Box<dyn std::future::Future<Output = Vec<Result<(), String>>> + Send + 'a>>;
 
-/// The plugins a run starts its Supervisors with (CLT-wrappers-act-through-the-core §14), as the composition root
+/// The plugins a run starts its Supervisors with (CLT-plugins-act-through-the-core §14), as the composition root
 /// made them: every one starts its Managed Process the way the run does (CLT-accounts-service-runs-under §18). The
 /// Engine keeps it, so a Supervisor that a Supervisor-set apply starts later is started the same
 /// way as those started with the Client.
@@ -383,7 +442,7 @@ pub trait PluginRegistry: Send + Sync {
 
     /// Starts the Supervisor `ctx` describes on `plugin`, returning the command side of its
     /// adapter task. The core's host carries out what the Plugin asks
-    /// (CLT-wrappers-act-through-the-core §4); the Plugin never sees `ctx`.
+    /// (CLT-plugins-act-through-the-core §4); the Plugin never sees `ctx`.
     ///
     /// # Errors
     /// Returns an error when the settings do not parse — startup fails loudly, nothing spawns.

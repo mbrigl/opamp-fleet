@@ -70,7 +70,7 @@ fn ensure_safe_package_name(name: &str) -> Result<(), String> {
 /// The artifact is a program — tens or hundreds of megabytes — so it is streamed to `staging_dir`
 /// and hashed as it arrives, never assembled in memory or read back: the signature covers the
 /// Agent type, the version and that hash, not the bytes themselves. `staging_dir` is the
-/// receiving Agent's own (CLT-wrappers-act-through-the-core), so the install that follows is a rename inside one
+/// receiving Agent's own (CLT-plugins-act-through-the-core), so the install that follows is a rename inside one
 /// filesystem.
 /// Verifies: PKG-signed-packages-and-delivery
 pub async fn download_and_verify(
@@ -125,7 +125,7 @@ pub async fn download_and_verify_patiently(
     let identified = download_client(crate::tls::client_tls(config)?)?;
     // A count, never a key and never a value — and the source without whatever authorises reaching
     // it. This line goes to the log file, and through the bridge to the destination the Server named
-    // (CLT-what-an-agent-reports), which is the same reason the span below carries the redacted form: a pre-signed
+    // (CLT-agent-reports-and-measures), which is the same reason the span below carries the redacted form: a pre-signed
     // URL puts its signature in the query, and a log line is a poor place to keep one.
     let source = source_of(&url);
     info!(package = %package.name, url = %source, headers = package.headers.len(), "downloading package");
@@ -172,7 +172,7 @@ pub async fn download_and_verify_patiently(
         }
     };
     // The bytes are in; what remains is deciding whether they are the right ones. Its own phase of
-    // the trace (CLT-what-an-agent-reports), because the hash and the signature are what a package's security rests
+    // the trace (CLT-agent-reports-and-measures), because the hash and the signature are what a package's security rests
     // on and "it failed to install" must be able to say which of the two.
     drop(download);
     let verify = tracing::info_span!("verify", bytes = staged.len).entered();
@@ -393,7 +393,7 @@ fn with_headers(
 
 /// Where an artifact is being fetched from, without whatever authorises the fetch.
 ///
-/// The span this labels leaves the host for a destination the *Server* named (CLT-what-an-agent-reports §24), and
+/// The span this labels leaves the host for a destination the *Server* named (CLT-agent-reports-and-measures §24), and
 /// a download URL is one of the few strings here that can carry a credential in plain sight: a
 /// pre-signed URL puts its signature in the query. The scheme, host and path answer the question a
 /// trace is read for — *which artifact was fetched* — and the query answers none of it.
@@ -866,8 +866,8 @@ mod tests {
     }
 
     /// What labels the download span must not carry what authorises the download: the span goes to
-    /// a destination the Server named (CLT-what-an-agent-reports §24), and a pre-signed URL is a credential.
-    /// Verifies: PKG-signed-packages-and-delivery, CLT-what-an-agent-reports
+    /// a destination the Server named (CLT-agent-reports-and-measures §24), and a pre-signed URL is a credential.
+    /// Verifies: PKG-signed-packages-and-delivery, CLT-agent-reports-and-measures
     #[test]
     fn the_download_source_drops_whatever_authorises_it() {
         assert_eq!(

@@ -1,8 +1,8 @@
 # Development observability stack
 
 OTLP in, Grafana out — logs, metrics, and traces from the Agents' own telemetry
-(CLT-what-an-agent-reports), stored in one place — twice: in ClickHouse and, side by side, in Apache
-Doris. It is a Compose project of its own ([`compose.yaml`](compose.yaml)) that runs on the
+(CLT-agent-reports-and-measures), stored in one place — twice: in ClickHouse and, side by side, in
+Apache Doris. It is a Compose project of its own ([`compose.yaml`](compose.yaml)) that runs on the
 host, apart from the Dev Container: start it when you want to look, leave it off when you do not.
 This is a **development tool**: nothing shipped depends on it, it holds no credentials worth having,
 and it retains 24 h of data on a local volume.
@@ -93,7 +93,7 @@ The Dev Container has no Docker socket
 none for this: it reaches the Collector **through the host**, over the ports published above.
 
 The Client sends own telemetry in plaintext to a loopback IP literal and nowhere else
-([CLT-what-an-agent-reports](../docs/adr/CLT-what-an-agent-reports.md)), so
+([CLT-agent-reports-and-measures](../docs/adr/CLT-agent-reports-and-measures.md)), so
 `http://host.docker.internal:4318` is refused inside the container just like any other address.
 That is why the container forwards the host's Collector onto its own loopback:
 [`.devcontainer/forward-otlp.sh`](../.devcontainer/forward-otlp.sh), run by `postStartCommand` on
@@ -201,10 +201,11 @@ Two things this stack is shaped around:
   receiver routes on that path. An endpoint without it disappears into a 404.
 - **`http://` only to `127.0.0.1` or `[::1]`.** The Client refuses every other cleartext
   destination — a private address, a host name, even `localhost` — and reports the refusal rather
-  than warning about it ([CLT-what-an-agent-reports](../docs/adr/CLT-what-an-agent-reports.md)).
-  An Agent on the host, or in the Dev Container through its forwarder, reaches
-  `http://127.0.0.1:4318` and is satisfied. An Agent on another machine is not: terminate TLS in
-  front of the Collector and offer the `https://` URL.
+  than warning about it
+  ([CLT-agent-reports-and-measures](../docs/adr/CLT-agent-reports-and-measures.md)). An Agent on the
+  host, or in the Dev Container through its forwarder, reaches `http://127.0.0.1:4318` and is
+  satisfied. An Agent on another machine is not: terminate TLS in front of the Collector and offer
+  the `https://` URL.
 
 Agents receive the offer only if they declare the matching capability (`ReportsOwnMetrics`,
 `ReportsOwnTraces`, `ReportsOwnLogs`), and each signal is independent — offer one, two, or all
@@ -271,12 +272,13 @@ Three dashboards are provisioned from `grafana/dashboards/` into the **OpAMP** f
 | **Fleet Agents — Traces** | Operation rate, error rate, p50/p95/p99 duration, which phase fails most, and a trace detail view. |
 
 **What fills the traces dashboard.** Five fleet operations, and nothing else
-([CLT-what-an-agent-reports](../docs/adr/CLT-what-an-agent-reports.md)): `package.install`,
-`config.apply` (twice over — a Managed Process's configuration, and the Supervisor set),
-`connection.settings.apply`, and `self.update`. Each is a root span whose children are its phases,
-and whose status is the outcome the Server is told — so *"which phase fails most"* has real rows in
-it and the trace detail view shows a rollout end to end. The transport's own message handling is
-deliberately **not** traced: at one exchange per Agent per interval it would bury those five.
+([CLT-agent-reports-and-measures](../docs/adr/CLT-agent-reports-and-measures.md)):
+`package.install`, `config.apply` (twice over — a Managed Process's configuration, and the
+Supervisor set), `connection.settings.apply`, and `self.update`. Each is a root span whose children
+are its phases, and whose status is the outcome the Server is told — so *"which phase fails most"*
+has real rows in it and the trace detail view shows a rollout end to end. The transport's own
+message handling is deliberately **not** traced: at one exchange per Agent per interval it would
+bury those five.
 
 Two things follow, and both are visible here:
 
@@ -308,7 +310,7 @@ reporting.
 The buckets alternate because each Client's `PeriodicReader` runs in its own phase (the samples of
 *one* Client share a timestamp, so its Managed Processes stay aligned), and because
 `$__timeInterval` resolves from the panel's width — around 5 s over an hour, well below the 10 s
-sampling interval CLT-what-an-agent-reports sets.
+sampling interval CLT-agent-reports-and-measures sets.
 
 Hence:
 
