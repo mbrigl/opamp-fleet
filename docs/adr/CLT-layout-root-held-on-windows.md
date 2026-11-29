@@ -1,6 +1,6 @@
 # CLT-layout-root-held-on-windows: On Windows the layout root is held from the first write to the last, as the data root is
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** every write beneath the layout root on Windows in `crates/fleet-agent/src/service/layout.rs`, `crates/fleet-agent/src/service/manager.rs`, `crates/fleet-agent/src/service/windows_rights.rs` and `crates/fleet-agent/src/update/installer.rs`, and the held directory of `fleet_util::nofollow`
