@@ -15,7 +15,8 @@ the same offer is final.
 - [ ] Given the retried offer rolls back again, when the Client reports it, then it echoes the
       aggregate for good and writes no new retry.
 - [ ] Given an offer of another aggregate or a commit, when it arrives, then the retry file is gone.
-- [ ] Given `rollback_retry_secs = 0`, when the configuration loads, then it is refused.
+- [ ] Given `rollback_retry_secs = 0`, when a rollback is reported, then no retry file is written
+      and the aggregate is echoed for good.
 
 ## Read first
 

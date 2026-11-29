@@ -178,11 +178,13 @@ or a site without bound, or without a sign:
   both configurable; a local edit runs until the Server answers, then the Server's set wins.
 - A download resumes within its attempt only, so a failure still leaves no partial file.
 - Clarified by the human, third round: a rolled-back self-update is retried once after a delay of
-  six hours by default, then never for that offer; a panic is reported in `last_error` until the
-  next update, and counted; the Server raises the log level through the Client Agent's remote
-  configuration, and it falls back after an hour by default; the audit record is a local
-  hash-chained file with a subcommand that checks it; the key buffers are locked and a failed lock
-  warns; `--purge` is an opt-in flag without a prompt; all of it lands in the same pull request.
+  six hours by default, then never for that offer, and a delay of 0 turns it off; a panic is
+  reported in `last_error` until the next update, and counted; the Server raises the log level
+  through the Client Agent's remote configuration, and it falls back after an hour by default; the
+  audit record is a local hash-chained file with a subcommand that checks it; the key buffers are
+  locked and a failed lock warns; `--purge` is an opt-in flag without a prompt; all of it lands in
+  the same pull request. The log level is not raised remotely on a Client whose
+  `server_manages_set` is false.
 - The retry withdraws the echo of the offer's aggregate, so the Server decides what it offers again.
 - The raised level is not written to the file and not restored at start.
 
