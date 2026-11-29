@@ -41,13 +41,13 @@ permissions:
 
 env:
   # What every published artifact is named after, and the name of the Set an operator uploads them
-  # to (CLT-installed-service-and-state). The same string the Client's own Agent reports as its type, and the name of the
+  # to (CLT-installed-service-capped-log). The same string the Client's own Agent reports as its type, and the name of the
   # program inside the archive and of its configuration file.
   # A Set built from these files is `supervisor@<version>@supervisor`.
   #
   # The names that are *not* this are the ones that identify an installation rather than a program:
   # the dpkg/rpm/MSI package, the service, and the `PATH` symlink all carry the **product's** name,
-  # `opamp-fleet` (CLT-installed-service-and-state, CLT-accounts-service-runs-under). Keeping the program's name off the product's is what lets
+  # `opamp-fleet` (CLT-installed-service-capped-log, CLT-accounts-service-runs-under). Keeping the program's name off the product's is what lets
   # one published Set serve every variant build. They live in crates/fleet-agent/Cargo.toml and
   # packaging/windows/supervisor.wxs, not here.
   ARTIFACT: supervisor
@@ -182,7 +182,7 @@ jobs:
         run: |
           set -euo pipefail
           # `-p fleet-agent` is the package (its name is a build-time identifier); the binary it
-          # produces is the shipped name (CLT-installed-service-and-state).
+          # produces is the shipped name (CLT-installed-service-capped-log).
           cargo build -p fleet-agent --bin supervisor --locked
           full=$(./target/debug/supervisor --version | awk '{print $NF}')
           echo "the binary reports $full"
@@ -381,7 +381,7 @@ jobs:
         id: pack
         run: |
           # `_` between the four fields, because two of them contain `-`: the name grammar is
-          # `[a-z0-9-]` (CLT-installed-service-and-state) and a prerelease version spells itself with a hyphen, so a
+          # `[a-z0-9-]` (CLT-installed-service-capped-log) and a prerelease version spells itself with a hyphen, so a
           # hyphen-separated name does not parse back (OPS-releases-glibc-floor-installers).
           name="${ARTIFACT}_${{ needs.version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz"
           # The packer names the single member after the program — `supervisor`, which is
@@ -421,7 +421,7 @@ jobs:
             ${{ steps.pack_tool.outputs.name }}.sha256
           if-no-files-found: error
 
-      # ---- CLT-installed-service-and-state: the native installers, beside the archive and never instead of it. ----
+      # ---- CLT-installed-service-capped-log: the native installers, beside the archive and never instead of it. ----
       #
       # All of them package the binary built above rather than building their own, so the bytes an
       # operator installs from a `.deb` are the bytes the `.tar.gz` carries and the checksum published
@@ -465,11 +465,11 @@ jobs:
           # ride the same silently-degrading path mechanism, so they are asserted the same way.
           grep -q 'ln -sfn' <<<"$scripts"
           # The two halves of CLT-accounts-service-runs-under's remove/purge distinction, drawn across the two roots by
-          # CLT-installed-service-and-state §12: a removal takes the executable layout under /opt, and only a purge
+          # CLT-installed-service-capped-log §12: a removal takes the executable layout under /opt, and only a purge
           # takes the data root with the identity and the credential in it. Asserting both is what
           # makes a scriptlet that silently became its own file name fail here.
           #
-          # Nothing sweeps `$data_root/versions`: an upgrade is never a migration (CLT-installed-service-and-state §13), and no host was ever installed under that path.
+          # Nothing sweeps `$data_root/versions`: an upgrade is never a migration (CLT-installed-service-capped-log §13), and no host was ever installed under that path.
           #
           # `-F`: these are literals, and a mid-pattern `$` is what regex dialects disagree on.
           grep -qF 'rm -rf "$layout_root"' <<<"$scripts"
@@ -479,7 +479,7 @@ jobs:
           grep -q 'useradd --system' <<<"$scripts"
           grep -q -- '--run-as opamp-fleet' <<<"$scripts"
           rpm -qp --requires "$STEM.rpm" | grep -q '^/usr/sbin/useradd'
-          # And the arch inside the package is the ecosystem's, not the file name's (CLT-installed-service-and-state).
+          # And the arch inside the package is the ecosystem's, not the file name's (CLT-installed-service-capped-log).
           test "$(rpm -qp --qf '%{ARCH}' "$STEM.rpm")" = "$([ '${{ matrix.arch }}' = amd64 ] && echo x86_64 || echo aarch64)"
 
       - name: Install the WiX Toolset
@@ -822,7 +822,7 @@ jobs:
           \`${{ needs.version.outputs.version }}\`, for \`linux/amd64\` and \`linux/arm64\`.
 
           The assets come in five kinds, and picking the wrong one is the only way to get this wrong
-          (CLT-installed-service-and-state, OPS-operator-program-fleetctl, OPS-releases-glibc-floor-installers):
+          (CLT-installed-service-capped-log, OPS-operator-program-fleetctl, OPS-releases-glibc-floor-installers):
 
           | you want to | take |
           |---|---|
@@ -947,7 +947,7 @@ jobs:
 
           On Windows the \`.msi\` asks for the installation folder and the endpoint. That folder
           holds the program; the configuration and the state go to \`%ProgramData%\opamp-fleet\`,
-          which is what an uninstall leaves behind (CLT-installed-service-and-state). The same file installs unattended,
+          which is what an uninstall leaves behind (CLT-installed-service-capped-log). The same file installs unattended,
           which is how Intune, Group Policy and SCCM deploy it:
 
           \`\`\`console

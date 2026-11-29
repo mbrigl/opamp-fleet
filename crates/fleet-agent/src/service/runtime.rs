@@ -1,4 +1,4 @@
-//! The daemon body (CLT-installed-service-and-state): the same loop whether started standalone in the foreground or
+//! The daemon body (CLT-installed-service-capped-log): the same loop whether started standalone in the foreground or
 //! under a service manager, stopping cleanly on a shutdown request instead of running forever.
 //!
 //! systemd and launchd stop a service with `SIGTERM`; the Windows SCM delivers a Stop control.
@@ -27,7 +27,7 @@ pub struct RunSpec {
     pub config_path: PathBuf,
     /// Overrides the configuration file's `state_dir` when present.
     pub state_dir: Option<PathBuf>,
-    /// Started by the machine's service manager rather than by a person (CLT-installed-service-and-state). Set from the
+    /// Started by the machine's service manager rather than by a person (CLT-installed-service-capped-log). Set from the
     /// hidden `--service` marker `service install` writes into the command line on every platform,
     /// and the whole of the condition for writing the log file: it says no terminal is watching.
     pub service: bool,
@@ -161,14 +161,14 @@ pub fn run_foreground(spec: RunSpec) -> Result<(), String> {
     if exit == Exit::RestartForUpdate {
         // Not an error, but it has to look like one: systemd's `Restart=on-failure` and launchd's
         // `KeepAlive{SuccessfulExit:false}` are the only "bring it back" either offers, and a
-        // clean exit is precisely what tells them not to (CLT-installed-service-and-state, CLT-self-update-commits-with-supervisors).
+        // clean exit is precisely what tells them not to (CLT-installed-service-capped-log, CLT-self-update-commits-with-supervisors).
         tracing::info!("exiting so the service manager starts the newly installed version");
         std::process::exit(crate::update::EXIT_RESTART_FOR_UPDATE);
     }
     Ok(())
 }
 
-/// Opens the Client's own log file for a service run (CLT-installed-service-and-state).
+/// Opens the Client's own log file for a service run (CLT-installed-service-capped-log).
 ///
 /// **A log that cannot be written never stops the Client.** A directory the installer did not make
 /// writable, or a full disk, is reported on stderr — which the SCM discards, which is the whole
@@ -223,7 +223,7 @@ fn start_log_file(config: &crate::config::ClientConfig) {
 ///
 /// **The version is the point of the first line.** It rides in every report to the Server and names
 /// the directory this binary runs from (CLT-accounts-service-runs-under), and logged here it lets the file a self-update
-/// leaves behind (CLT-self-update-commits-with-supervisors, CLT-installed-service-and-state) be attributed to the version that wrote it, which is the
+/// leaves behind (CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log) be attributed to the version that wrote it, which is the
 /// situation that file exists for. The rest of the line is what an operator otherwise has to
 /// reconstruct from the command line of a service they did not start.
 ///
@@ -867,8 +867,8 @@ mod tests {
 
     /// The shutdown signal's handlers are in place once `shutdown_signal` returns: a `SIGTERM`
     /// raised before its future is first polled is caught, and resolves it, instead of ending
-    /// the process by its default disposition (CLT-installed-service-and-state §18).
-    /// Verifies: CLT-installed-service-and-state
+    /// the process by its default disposition (CLT-installed-service-capped-log §18).
+    /// Verifies: CLT-installed-service-capped-log
     #[cfg(unix)]
     #[tokio::test]
     async fn a_sigterm_before_the_first_poll_is_caught() {

@@ -1,8 +1,8 @@
-//! Cross-platform service lifecycle over the `service-manager` crate (CLT-installed-service-and-state).
+//! Cross-platform service lifecycle over the `service-manager` crate (CLT-installed-service-capped-log).
 //!
 //! `service-manager` targets the platform's native manager (systemd, launchd, Windows SCM) behind
 //! one API. This module wraps it in the project's vocabulary. There is **one service per build**
-//! (CLT-installed-service-and-state, CLT-accounts-service-runs-under): it is named after the product, takes no suffix, and nothing has to be
+//! (CLT-installed-service-capped-log, CLT-accounts-service-runs-under): it is named after the product, takes no suffix, and nothing has to be
 //! looked up to address it. Where a process account is registered, a second service,
 //! `<PRODUCT_NAME>-agents`, runs beside it under that account (CLT-accounts-service-runs-under), and every verb acts on
 //! both. The installed program is the layout's `current` pointer, so a self-update is a pointer
@@ -22,7 +22,7 @@ use service_manager::{
 use super::{ServiceControl, ServiceLevel, ServiceState};
 use crate::product::{PRODUCT_NAME, PRODUCT_TITLE};
 
-/// Restart after a failure, never after a clean stop (CLT-installed-service-and-state) — with a delay so a Client that
+/// Restart after a failure, never after a clean stop (CLT-installed-service-capped-log) — with a delay so a Client that
 /// fails at startup does not spin, and no retry limit so a host recovers however long it takes.
 const RESTART_POLICY: RestartPolicy = RestartPolicy::OnFailure {
     delay_secs: Some(RESTART_DELAY_SECS),
@@ -151,7 +151,7 @@ const LAUNCHD_EXIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
 #[cfg(any(target_os = "macos", test))]
 const LAUNCHD_POLL: std::time::Duration = std::time::Duration::from_millis(200);
 
-/// The name a human reads where the platform has somewhere to put one (CLT-installed-service-and-state): the Windows
+/// The name a human reads where the platform has somewhere to put one (CLT-installed-service-capped-log): the Windows
 /// services list. systemd shows the unit name as its `Description`, and a launchd job *is* its
 /// label — neither has a second name to give.
 #[must_use]
@@ -165,7 +165,7 @@ pub fn display_name() -> &'static str {
 ///
 /// This column answers "what is this?", so it says what the program does rather than repeating the
 /// display name beside it. Windows is the only platform with somewhere to put it — systemd shows
-/// the unit name as its `Description` and a launchd job has no such field at all (CLT-installed-service-and-state).
+/// the unit name as its `Description` and a launchd job has no such field at all (CLT-installed-service-capped-log).
 pub const WINDOWS_DESCRIPTION: &str =
     "Places this machine under OpAMP management: connects to a Server, supervises the Agents \
      configured for this host, and updates them and itself from packages the Server offers.";
@@ -268,7 +268,7 @@ pub struct Agents {
 /// marker is what routes into the Windows SCM dispatcher; it is ignored on Unix.
 ///
 /// Both paths are absolute and both are baked in, which is what makes an upgrade a re-registration
-/// rather than a migration (CLT-installed-service-and-state §13): the program path and the rest of the unit are
+/// rather than a migration (CLT-installed-service-capped-log §13): the program path and the rest of the unit are
 /// rewritten from the version that registers, and the configuration, identity and state stay
 /// where they are.
 ///
@@ -317,7 +317,7 @@ fn agents_args(agents: &Agents) -> Vec<OsString> {
 }
 
 /// Register the service running `spec.program`, **including** the failure recovery
-/// that makes CLT-installed-service-and-state's restart-on-failure real on every platform. On Windows that is a second
+/// that makes CLT-installed-service-capped-log's restart-on-failure real on every platform. On Windows that is a second
 /// step against the SCM, because `service-manager` silently drops the policy there; on systemd and
 /// launchd the manager has already written it.
 ///
@@ -458,7 +458,7 @@ fn install_agents(spec: &InstallSpec, agents: &Agents) -> Result<(), String> {
 /// What `service-manager` is asked to register for the second service. Under systemd
 /// (`own_unit`) a system unit of the Client's own text (CLT-accounts-service-runs-under §7); under launchd the plist
 /// the crate renders, as it renders the Client's: `UserName` naming the process account,
-/// `KeepAlive` with `SuccessfulExit` false for the restart policy of CLT-installed-service-and-state §17,
+/// `KeepAlive` with `SuccessfulExit` false for the restart policy of CLT-installed-service-capped-log §17,
 /// `RunAtLoad`, and `Disabled`, which keeps the install from starting it until `service start`.
 /// It names no `ExitTimeOut`: launchd's default outlasts the service's own stop of its programs.
 fn agents_install_ctx(
@@ -856,7 +856,7 @@ fn plist_account(plist: &str) -> Option<String> {
     (!value.is_empty()).then_some(value)
 }
 
-/// The state directory the system registration of this service carries (CLT-installed-service-and-state §14): the
+/// The state directory the system registration of this service carries (CLT-installed-service-capped-log §14): the
 /// value after `--state-dir` in the command line the Client wrote — `ExecStart=` of the systemd
 /// unit, `ProgramArguments` of the launchd plist, the binary path name the SCM holds. Read from
 /// what the Client wrote, never a drop-in and never the manager's loaded state, and only an
@@ -2017,10 +2017,10 @@ impl ServiceControl for NativeService {
 }
 
 /// The default **data** root for a scope: `<base>/<PRODUCT_NAME>`, where `supervisor.toml` and the
-/// state directory live (CLT-installed-service-and-state §11).
+/// state directory live (CLT-installed-service-capped-log §11).
 ///
 /// One level named after the product, and no level below it: a second installation is a second
-/// build (CLT-installed-service-and-state §9), so there is nothing for a deeper level to distinguish. `--data-root`
+/// build (CLT-installed-service-capped-log §9), so there is nothing for a deeper level to distinguish. `--data-root`
 /// overrides it, `--root` collapses both halves into one directory, and no path is ever fixed.
 ///
 /// # Errors
@@ -2032,7 +2032,7 @@ pub fn default_root(level: ServiceLevel) -> Result<PathBuf, String> {
 /// The default root of the executable layout — `versions/` and the `current` pointer — for a
 /// scope.
 ///
-/// **Linux at system scope is the only place this differs from the data root** (CLT-installed-service-and-state §12).
+/// **Linux at system scope is the only place this differs from the data root** (CLT-installed-service-capped-log §12).
 /// A binary staged under `/var/lib` carries the SELinux type `var_lib_t`, which systemd may
 /// never execute: the service would register cleanly and then die at its first start with
 /// `status=203/EXEC` on every enforcing host (Fedora, RHEL, SUSE 16). The layout therefore lives
@@ -2054,7 +2054,7 @@ pub fn default_layout_root(level: ServiceLevel) -> Result<PathBuf, String> {
     default_root(level)
 }
 
-/// `<base>/<PRODUCT_NAME>` — one level, named after the product (CLT-installed-service-and-state §11).
+/// `<base>/<PRODUCT_NAME>` — one level, named after the product (CLT-installed-service-capped-log §11).
 fn per_product(base: PathBuf) -> PathBuf {
     base.join(PRODUCT_NAME)
 }
@@ -2099,7 +2099,7 @@ mod tests {
     /// CLT-accounts-service-runs-under's whole mechanism: a label with no qualifier and no organization renders the
     /// same through *both* of the crate's functions, so systemd, launchd, and the SCM show one
     /// name. A dot anywhere in it would split the label again and undo that.
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
     #[test]
     fn every_backend_renders_the_same_name() {
         let label = label();
@@ -2118,7 +2118,7 @@ mod tests {
     /// The service carries the **product's** name and the program carries its own (CLT-accounts-service-runs-under §6).
     /// They are separate constants holding different strings, and the day someone
     /// derives one from the other, one published package Set stops serving every variant.
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
     #[test]
     fn the_service_is_named_after_the_product_not_the_program() {
         assert_eq!(service_name(), PRODUCT_NAME);
@@ -2132,8 +2132,8 @@ mod tests {
     }
 
     /// No suffix, on any platform: one build installs one service, so there is no second one to
-    /// tell apart and nothing for a verb to look up (CLT-accounts-service-runs-under §17 and CLT-installed-service-and-state §10).
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// tell apart and nothing for a verb to look up (CLT-accounts-service-runs-under §17 and CLT-installed-service-capped-log §10).
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
     #[test]
     fn the_service_name_carries_no_suffix() {
         assert!(!service_name().contains('-') || service_name() == PRODUCT_NAME);
@@ -2146,8 +2146,8 @@ mod tests {
 
     /// The display name is prose and the service name is a slug; neither is derived from the
     /// other, because no rule that produces `OpAMP Fleet Agent` from `opamp-fleet` would still
-    /// read correctly for the next variant build (CLT-installed-service-and-state §2).
-    /// Verifies: CLT-installed-service-and-state
+    /// read correctly for the next variant build (CLT-installed-service-capped-log §2).
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn the_names_a_human_reads() {
         assert_eq!(display_name(), PRODUCT_TITLE);
@@ -2170,7 +2170,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
     #[test]
     fn the_installed_command_line_is_the_marker_plus_absolute_paths() {
         let spec = InstallSpec {
@@ -2188,7 +2188,7 @@ mod tests {
         );
         assert!(
             !args.contains(&OsString::from("--instance")),
-            "the flag is removed, not hidden (CLT-installed-service-and-state §10)"
+            "the flag is removed, not hidden (CLT-installed-service-capped-log §10)"
         );
         assert_eq!(args[0], OsString::from("run"));
         assert_eq!(args[1], OsString::from("--service"));
@@ -2200,7 +2200,7 @@ mod tests {
     /// `service-manager` (see `windows_config`), so the two could drift into disagreeing about
     /// how long a failed Client waits before it comes back. They read one constant; this is what
     /// says so.
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn both_platforms_restart_after_the_same_delay() {
         match RESTART_POLICY {
@@ -2212,7 +2212,7 @@ mod tests {
                 assert_eq!(delay_secs, Some(RESTART_DELAY_SECS));
                 assert_eq!(max_retries, None, "a host recovers however long it takes");
             }
-            other => panic!("the Client restarts only on failure (CLT-installed-service-and-state), got {other:?}"),
+            other => panic!("the Client restarts only on failure (CLT-installed-service-capped-log), got {other:?}"),
         }
         // The systemd system unit is the Client's own text now (CLT-accounts-service-runs-under §7), so its
         // restart delay is a third place that reads the constant.
@@ -3484,7 +3484,7 @@ mod tests {
     /// The state directory a systemd unit carries is read back from `ExecStart=` exactly as
     /// [`systemd_unit`] wrote it, whatever characters its path holds — and from an unquoted line as
     /// `service-manager`'s own rendering writes one.
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn a_units_state_directory_is_read_back_from_its_exec_start() {
         let mut spec = system_spec("/opt/opamp-fleet");
@@ -3510,7 +3510,7 @@ mod tests {
 
     /// The registered state directory is the absolute path after `--state-dir`; a registration
     /// naming none, or a relative one, offers none.
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn only_an_absolute_state_dir_after_the_flag_is_registered() {
         let absolute = std::env::temp_dir().join("state");
@@ -3532,7 +3532,7 @@ mod tests {
 
     /// The state directory a launchd plist carries is read from its `ProgramArguments`, in the
     /// XML `service-manager` writes.
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn a_plists_state_directory_is_read_from_its_program_arguments() {
         let plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\
@@ -3557,7 +3557,7 @@ mod tests {
 
     /// A registration on disk is read back to the state directory the Client wrote into it, and a
     /// host with no registration offers none.
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[cfg(unix)]
     #[test]
     fn a_registration_on_disk_offers_the_state_directory_it_was_written_with() {
@@ -3579,7 +3579,7 @@ mod tests {
     /// The state directory the SCM's binary path name carries is read with the C runtime's
     /// splitting rules, by which `service-manager` quotes it: a path with spaces, a trailing
     /// backslash and an embedded quote come back as written.
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn a_windows_command_lines_state_directory_is_split_as_the_runtime_splits_it() {
         let line = r#"C:\ProgramData\opamp-fleet\current\supervisor.exe run --service --config "C:\Program Files\x\supervisor.toml" --state-dir "D:\fleet state\\""#;
@@ -3602,8 +3602,8 @@ mod tests {
     }
 
     /// One level under the platform's base, named after the product — no `client` level asserting
-    /// a name the file contradicts, and no level holding the constant `default` (CLT-installed-service-and-state).
-    /// Verifies: CLT-installed-service-and-state
+    /// a name the file contradicts, and no level holding the constant `default` (CLT-installed-service-capped-log).
+    /// Verifies: CLT-installed-service-capped-log
     #[cfg(target_os = "linux")]
     #[test]
     fn the_default_root_is_one_level_named_after_the_product() {
@@ -3621,12 +3621,12 @@ mod tests {
         );
     }
 
-    /// CLT-installed-service-and-state §12: a system service's binary must not live under
+    /// CLT-installed-service-capped-log §12: a system service's binary must not live under
     /// `/var/lib` — SELinux's `var_lib_t` is no entrypoint type, and the service would fail its
     /// first start with `status=203/EXEC` on every enforcing host. The executable layout defaults
     /// to `/opt`; the data root stays under `/var/lib`, so an upgrade re-registers and moves no
     /// state. User scope has no such constraint and keeps one root for both.
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[cfg(target_os = "linux")]
     #[test]
     fn the_linux_system_layout_executes_from_opt() {
@@ -3644,10 +3644,10 @@ mod tests {
         );
     }
 
-    /// Linux at system scope is the *only* split (CLT-installed-service-and-state §12). Windows keeps one root
+    /// Linux at system scope is the *only* split (CLT-installed-service-capped-log §12). Windows keeps one root
     /// however it was installed, because a layout the daemon rewrites cannot live in the tree the
-    /// installer owns — see CLT-installed-service-and-state §12 and the `--run-as` hand-over.
-    /// Verifies: CLT-installed-service-and-state
+    /// installer owns — see CLT-installed-service-capped-log §12 and the `--run-as` hand-over.
+    /// Verifies: CLT-installed-service-capped-log
     #[cfg(any(target_os = "macos", windows))]
     #[test]
     fn no_other_platform_splits() {

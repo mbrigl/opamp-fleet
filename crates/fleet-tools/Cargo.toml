@@ -40,7 +40,7 @@ sha2.workspace = true
 # `supervisor.toml` take them in.
 hex.workspace = true
 # DEV-six-crates-tokio-axum: `opamp-fleetctl package fetch` asks which agent, which version, and which platforms. The
-# Client needs the same crate for its interactive install (CLT-installed-service-and-state), so this is one workspace
+# Client needs the same crate for its interactive install (CLT-installed-service-capped-log), so this is one workspace
 # dependency serving two crates rather than a second prompt library.
 dialoguer.workspace = true
 # OPS-operator-program-fleetctl: the `pki` commands make the fleet's certificates with rcgen, on the dates `time` speaks,

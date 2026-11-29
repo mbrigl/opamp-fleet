@@ -34,7 +34,7 @@ fn printed(script: &str) -> Vec<&str> {
 /// startup rule (`ClientConfig::transport`, which `ClientConfig::load` applies) refuses plaintext
 /// off the loopback literals, so a `ws://` or `http://localhost` example would teach a value the
 /// service then refuses. A placeholder host stands in for the operator's Server.
-/// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+/// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
 #[test]
 fn the_post_install_prints_no_endpoint_the_client_refuses_at_startup() {
     let script = post_install();

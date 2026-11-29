@@ -358,7 +358,7 @@ fn generate(config: &ClientConfig) -> Result<Vec<u8>, String> {
     // The key is written no wider than its owner, the mode set in the open call so it is never on
     // disk at the umask default even briefly; it replaces a key file a prior enrolment left at a
     // wider mode. On Windows the state directory's ACL under `%ProgramData%` protects it
-    // (CLT-installed-service-and-state).
+    // (CLT-installed-service-capped-log).
     dir.write(
         PENDING_KEY_FILE,
         Zeroizing::new(key.serialize_pem()).as_bytes(),

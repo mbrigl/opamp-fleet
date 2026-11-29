@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The Windows installer (CLT-installed-service-and-state, CLT-accounts-service-runs-under).
+  The Windows installer (CLT-installed-service-capped-log, CLT-accounts-service-runs-under).
 
   The package delivers one file into `Program Files` and then calls the Client's own
   `service install` (CLT-accounts-service-runs-under), which builds the layout and the state directory under
-  `%ProgramData%\opamp-fleet`. That division is CLT-installed-service-and-state §12: `Program Files` is
+  `%ProgramData%\opamp-fleet`. That division is CLT-installed-service-capped-log §12: `Program Files` is
   `TrustedInstaller`-owned and read-only once installation finishes, and the layout is rewritten at
   runtime by the daemon — the self-update stages a new version directory and swings `current`. It
   is the same line the `.deb` and `.rpm` draw between `/usr/libexec` and `/opt`. The MSI therefore
@@ -12,7 +12,7 @@
   host installed from the archive and one installed by this package identical.
 
   It registers no service of its own. An MSI `ServiceInstall` element would write a registration
-  knowing nothing of CLT-accounts-service-runs-under's service name and display name, nor of CLT-installed-service-and-state's SCM recovery
+  knowing nothing of CLT-accounts-service-runs-under's service name and display name, nor of CLT-installed-service-capped-log's SCM recovery
   actions, both of which `service install` sets through calls the `service-manager` backend cannot
   make. There is one install path on four operating systems and this is not a second one.
 
@@ -62,13 +62,13 @@
 
       ENDPOINT is empty by default in the execute sequence: an empty one is a legal answer meaning
       "configure later", and it selects the second custom action below. Only the interactive dialog
-      is prefilled with the development default (CLT-installed-service-and-state) — the SetProperty runs in the UI
+      is prefilled with the development default (CLT-installed-service-capped-log) — the SetProperty runs in the UI
       sequence alone, so a silent deploy (`/qn`, Intune, Group Policy) that names no ENDPOINT still
       defers configuration instead of pinning every host it touches to localhost, which is the
-      thousand-hosts state CLT-installed-service-and-state refuses to manufacture. A value given on the command line wins
+      thousand-hosts state CLT-installed-service-capped-log refuses to manufacture. A value given on the command line wins
       over the prefill, and a maintenance run never re-answers a question the first install already
       settled. The value is the development Server in its `http://` form — deliberately not the
-      loader's own `ws://` default: the scheme selects the transport, and CLT-installed-service-and-state records the
+      loader's own `ws://` default: the scheme selects the transport, and CLT-installed-service-capped-log records the
       operator's choice of HTTP for the click-through install. `tests/msi_exe_command.rs` holds
       the value to the loader's endpoint rule and to this string.
     -->
@@ -123,10 +123,10 @@
     <!--
       One directory the operator configures (CLT-accounts-service-runs-under §10), holding the payload this package
       delivers: `supervisor.exe` and nothing else. The layout and the state directory are not here
-      — `service install` puts them under `%ProgramData%\opamp-fleet`, for CLT-installed-service-and-state §12's
+      — `service install` puts them under `%ProgramData%\opamp-fleet`, for CLT-installed-service-capped-log §12's
       reason. The operator still configures one path; it simply is not the install root.
 
-      Named after the **product**, not its display name (CLT-installed-service-and-state §11): `nodejs`, `Git` and
+      Named after the **product**, not its display name (CLT-installed-service-capped-log §11): `nodejs`, `Git` and
       `PowerShell` sit under `Program Files` under their own slugs, and a directory named for the
       display name would be the one place a variant build could not tell itself apart.
     -->
@@ -171,7 +171,7 @@
       of an unset property resolves to nothing — so the consenting command line carries no
       self-update flag at all.
 
-      **No root flag here, and that is CLT-installed-service-and-state §12.** A root would name `[INSTALLFOLDER]`, and
+      **No root flag here, and that is CLT-installed-service-capped-log §12.** A root would name `[INSTALLFOLDER]`, and
       a directory property always resolves with a trailing backslash, which the C runtime that
       builds the client's argv reads before a quote as an escaped, literal quote rather than the
       end of the argument — so the root would swallow the rest of the line and the install would
@@ -201,10 +201,10 @@
       unregistered by hand must still be able to uninstall. Sequenced before RemoveFiles, because a
       type 18 action needs its executable to still be on disk.
 
-      `service uninstall` leaves both roots behind, as it does everywhere (CLT-installed-service-and-state) — deleting a
-      supervisor.toml the operator answered or edited would be the overwrite CLT-installed-service-and-state refuses, one
+      `service uninstall` leaves both roots behind, as it does everywhere (CLT-installed-service-capped-log) — deleting a
+      supervisor.toml the operator answered or edited would be the overwrite CLT-installed-service-capped-log refuses, one
       step later. What this package's uninstaller then empties is INSTALLFOLDER, which
-      holds only the payload it delivered: exactly right, and the reason CLT-installed-service-and-state §12 moved
+      holds only the payload it delivered: exactly right, and the reason CLT-installed-service-capped-log §12 moved
       the data out of `Program Files`. The configuration and the state survive under
       `%ProgramData%\opamp-fleet`, the same remove-versus-purge shape the `.deb` has.
     -->

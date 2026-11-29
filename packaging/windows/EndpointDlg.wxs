@@ -45,7 +45,7 @@
         <!--
           The client identity is not asked for (CLT-accounts-service-runs-under §10): it is a pair of files the
           operator puts on the host. The configuration lives under %ProgramData%, not in
-          INSTALLFOLDER (CLT-installed-service-and-state, CLT-accounts-service-runs-under). No square brackets in the text: a control's Text is
+          INSTALLFOLDER (CLT-installed-service-capped-log, CLT-accounts-service-runs-under). No square brackets in the text: a control's Text is
           a formatted string, and [name] would be replaced by the property of that name.
         -->
         <Control Id="IdentityNote" Type="Text" X="20" Y="160" Width="320" Height="44" NoPrefix="yes"

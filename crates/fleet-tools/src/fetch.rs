@@ -5,7 +5,7 @@
 //! publishes the binaries, what the assets are called this month, which checksum file goes with
 //! them, and whether the container is one a Client can open at all. This tool holds that knowledge
 //! for the agent types the manual documents — `otelcol`, `otelcol-contrib`,
-//! and `supervisor`, this fleet's own Client (CLT-installed-service-and-state) — and asks the
+//! and `supervisor`, this fleet's own Client (CLT-installed-service-capped-log) — and asks the
 //! operator only what it cannot know: which one, which version, which platforms, and where to send
 //! the result.
 //!
@@ -112,7 +112,7 @@ enum AgentKind {
     /// The OpenTelemetry Collector, Contrib distribution — the one carrying `opampextension`.
     #[value(name = "otelcol-contrib")]
     OtelcolContrib,
-    /// This fleet's own Client — the package a Client updates *itself* from (CLT-self-update-commits-with-supervisors, CLT-installed-service-and-state).
+    /// This fleet's own Client — the package a Client updates *itself* from (CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log).
     #[value(name = "supervisor")]
     Supervisor,
 }
@@ -462,7 +462,7 @@ pub async fn run(args: Args) -> Result<(), String> {
         // For this project's own releases the likeliest reason is a known one, and saying it saves
         // the operator a trip to the release page: older releases carry another name and container,
         // and a Set built from those fits no Client reporting the type `supervisor` anyway
-        // (CLT-installed-service-and-state).
+        // (CLT-installed-service-capped-log).
         let why = match agent {
             AgentKind::Supervisor => {
                 " — a release from before the rename publishes \
@@ -2758,7 +2758,7 @@ mod tests {
     }
 
     /// Every *supervised* agent this tool can fetch carries a default Configuration, and each one
-    /// is storable: the name follows the CLT-installed-service-and-state grammar the Server enforces (which admits no dot,
+    /// is storable: the name follows the CLT-installed-service-capped-log grammar the Server enforces (which admits no dot,
     /// so no file extension), the body is not empty (the Server refuses an empty one), and it is
     /// stated for its Agent type, so a Deployment holding it fits it to that type alone (SRV-deployments-and-pinned-rollouts).
     ///

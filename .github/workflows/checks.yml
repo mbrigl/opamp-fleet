@@ -272,7 +272,7 @@ jobs:
       - name: Build, test and lint the workspace
         run: bash scripts/check-rust.sh
 
-  # CLT-installed-service-and-state: the client carries platform-specific service paths (the Windows SCM shim, launchd
+  # CLT-installed-service-capped-log: the client carries platform-specific service paths (the Windows SCM shim, launchd
   # semantics) that a Linux-only lint never compiles. Keep them honest: clippy and tests on the
   # real platforms. Actual service registration still needs the manual smoke checklist
   # (README.md → "The service smoke test") — CI runners cannot exercise systemd/launchd/SCM.

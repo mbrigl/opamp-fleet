@@ -72,11 +72,11 @@ pub struct Handled {
     pub package_download: Option<PackageDownload>,
 }
 
-/// The Agent type the Client's own Agent presents as `service.name` (CLT-agent-reports-and-measures, CLT-installed-service-and-state): the role
+/// The Agent type the Client's own Agent presents as `service.name` (CLT-agent-reports-and-measures, CLT-installed-service-capped-log): the role
 /// it plays on the host, the Agent that supervises the others. A constant, not the configured
 /// instance name — every Client in a fleet is the same kind of thing, and that is what a type says.
 ///
-/// It is also the shipped program's name and its configuration file's (CLT-installed-service-and-state) — see
+/// It is also the shipped program's name and its configuration file's (CLT-installed-service-capped-log) — see
 /// [`layout::COMPONENT`](crate::service::layout::COMPONENT), which holds the same string as a
 /// **separate** constant. It is *not* the service's name: CLT-accounts-service-runs-under §17 gives the service the
 /// product's name, and CLT-accounts-service-runs-under §6 keeps this one off
@@ -945,9 +945,9 @@ mod tests {
     }
 
     /// The Client's own Agent is one *kind* of thing across the whole fleet, so its type is the
-    /// constant `supervisor` (CLT-installed-service-and-state) and not whatever the operator called this instance — which
+    /// constant `supervisor` (CLT-installed-service-capped-log) and not whatever the operator called this instance — which
     /// is what lets one Selector on the type aim at every Client in the fleet at once (CLT-agent-reports-and-measures).
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn the_clients_own_agent_reports_its_type_and_its_configured_name_separately() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -965,18 +965,18 @@ mod tests {
         );
     }
 
-    /// CLT-installed-service-and-state pins the value, not just the separation: the type is `supervisor`. CLT-installed-service-and-state also
+    /// CLT-installed-service-capped-log pins the value, not just the separation: the type is `supervisor`. CLT-installed-service-capped-log also
     /// gives the program, its service and its configuration file the same word, so the Agent's
     /// *role* is the one name this thing has anywhere — which is the point, and
     /// which is why the two constants are asserted to agree rather than to differ.
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn the_clients_own_agent_type_is_the_one_name_this_program_has() {
         assert_eq!(CLIENT_AGENT_TYPE, "supervisor");
         assert_eq!(
             CLIENT_AGENT_TYPE,
             crate::service::layout::COMPONENT,
-            "the type, the program and the service are one word (CLT-installed-service-and-state)"
+            "the type, the program and the service are one word (CLT-installed-service-capped-log)"
         );
     }
 

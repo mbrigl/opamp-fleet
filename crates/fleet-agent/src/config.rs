@@ -18,7 +18,7 @@ pub struct ClientConfig {
     /// The operator's name for the Client's own Agent, reported as `service.instance.name`
     /// (CLT-agent-reports-and-measures) — *which* Client this is. Its `service.name` is the type
     /// [`CLIENT_AGENT_TYPE`](crate::supervisor::agent::CLIENT_AGENT_TYPE) — `supervisor`, a
-    /// constant (CLT-installed-service-and-state) — so this key cannot state it: every Client in a fleet is the same kind
+    /// constant (CLT-installed-service-capped-log) — so this key cannot state it: every Client in a fleet is the same kind
     /// of thing.
     #[serde(default = "default_name")]
     pub name: String,
@@ -72,7 +72,7 @@ pub struct ClientConfig {
     /// replaces it.
     #[serde(default, rename = "self_update")]
     pub leftover_self_update: Option<serde::de::IgnoredAny>,
-    /// Where this Client's own log goes when it runs as a service (CLT-installed-service-and-state). Absent takes the
+    /// Where this Client's own log goes when it runs as a service (CLT-installed-service-capped-log). Absent takes the
     /// defaults: a rotating file in the state directory, seven days kept.
     #[serde(default)]
     pub logging: LoggingConfig,
@@ -149,7 +149,7 @@ pub struct SupervisorBlock {
     /// The plugin this block selects (the TOML key `type`), e.g. `"collector"` or `"command"`.
     pub kind: String,
     /// The Supervisor's name: the Agent's `service.instance.name` and its state directory name, so
-    /// it follows the instance-name grammar of CLT-installed-service-and-state. Must be unique across blocks.
+    /// it follows the instance-name grammar of CLT-installed-service-capped-log. Must be unique across blocks.
     ///
     /// It is the operator's name for *this* Agent, never its type — that is
     /// [`service_name`](Self::service_name), which the grammar here could not spell anyway
@@ -305,9 +305,9 @@ pub fn resolve_program(
 }
 
 /// A name validated against the intersection of the systemd-unit, launchd-label, Windows
-/// service-name, and directory-name grammars (CLT-installed-service-and-state).
+/// service-name, and directory-name grammars (CLT-installed-service-capped-log).
 ///
-/// It names no instance, since there is no instance flag (CLT-installed-service-and-state §10): it governs
+/// It names no instance, since there is no instance flag (CLT-installed-service-capped-log §10): it governs
 /// `[[supervisor]]` block names, and `build.rs` holds a second copy of the same rules for
 /// `PRODUCT_NAME` — which cannot borrow this one, because a build script cannot depend on the crate
 /// it builds.
@@ -672,11 +672,11 @@ fn default_probation_deadline_secs() -> u64 {
     1_800
 }
 
-/// The file name CLT-installed-service-and-state §8 looks for beside a missing `supervisor.toml`, and the one reason
+/// The file name CLT-installed-service-capped-log §8 looks for beside a missing `supervisor.toml`, and the one reason
 /// a missing file is an error rather than the defaults.
 pub const LEGACY_CONFIG_FILE_NAME: &str = "client.toml";
 
-/// The `[logging]` section (CLT-installed-service-and-state): this Client's own log, on disk, while it runs as a service.
+/// The `[logging]` section (CLT-installed-service-capped-log): this Client's own log, on disk, while it runs as a service.
 ///
 /// It exists because the Windows SCM discards a service's stderr, so a Client installed there had
 /// no readable log at all — and because the OTLP own-logs bridge (CLT-agent-reports-and-measures) needs a Server that is
@@ -693,7 +693,7 @@ pub struct LoggingConfig {
     #[serde(default = "default_logging_enabled")]
     pub enabled: bool,
     /// Where the file goes. Absent puts it in the instance's state directory, which survives an
-    /// update and which `uninstall` deliberately does not delete (CLT-installed-service-and-state) — the lifetime a log
+    /// update and which `uninstall` deliberately does not delete (CLT-installed-service-capped-log) — the lifetime a log
     /// wants, since one that vanished with a failed install would be missing exactly when needed.
     pub dir: Option<PathBuf>,
     /// How many daily files to keep. The bound is not optional: `0` is refused at load rather than
@@ -1018,11 +1018,11 @@ fn default_endpoint() -> String {
 }
 
 fn default_name() -> String {
-    // A *display* name, and deliberately not the program's own (CLT-installed-service-and-state): this key is the one
+    // A *display* name, and deliberately not the program's own (CLT-installed-service-capped-log): this key is the one
     // place an operator says which Client this is, and a default that reads exactly like the Agent
     // type would put the same word in both columns of the fleet view — the collapse CLT-agent-reports-and-measures ended.
     // Spelled as a person would write it, spaces and capitals included: nothing resolves a path or
-    // a service from it, the grammar of CLT-installed-service-and-state governs the `--instance` and the `[[supervisor]]`
+    // a service from it, the grammar of CLT-installed-service-capped-log governs the `--instance` and the `[[supervisor]]`
     // block names instead, and the questionnaire asks for this one first (SEC-bootstrap-certificates-and-enrolment) so that a fleet
     // is told apart by names somebody chose.
     "Supervisor Agent".to_string()
@@ -1241,7 +1241,7 @@ impl ClientConfig {
                 path.display()
             ));
         }
-        // The retention bound is not optional (CLT-installed-service-and-state). Elsewhere a zero often means "no limit";
+        // The retention bound is not optional (CLT-installed-service-capped-log). Elsewhere a zero often means "no limit";
         // here that is the one setting that fills a disk on a host nobody is watching, so it fails
         // startup instead of being reachable by typing a digit.
         if config.logging.enabled && config.logging.keep == 0 {
@@ -1518,10 +1518,10 @@ mod tests {
         );
     }
 
-    /// CLT-installed-service-and-state. The log is on by default with a bound that cannot be removed, and `[logging]` is
+    /// CLT-installed-service-capped-log. The log is on by default with a bound that cannot be removed, and `[logging]` is
     /// the machine's — so a typo in it fails startup rather than quietly disabling the one thing
     /// that would have explained the next failure.
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn the_log_file_is_on_by_default_and_its_retention_is_not_optional() {
         let defaults = ClientConfig::default().logging;
@@ -1602,17 +1602,17 @@ mod tests {
         );
     }
 
-    /// CLT-installed-service-and-state: the rename must not turn a managed host into a silent one. A missing
+    /// CLT-installed-service-capped-log: the rename must not turn a managed host into a silent one. A missing
     /// configuration is ordinarily the defaults and a warning; a missing one with the *old* name
     /// beside it is an upgraded host that would otherwise come up on the development endpoint and
     /// manage nothing, which is the failure nobody sees.
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn the_configurations_old_name_beside_the_new_one_is_refused_rather_than_defaulted() {
         let dir = tempfile::tempdir().expect("tempdir");
         let expected = dir.path().join(crate::config_init::FILE_NAME);
 
-        // Neither file: an ordinary fresh host, and the defaults are the answer (CLT-installed-service-and-state).
+        // Neither file: an ordinary fresh host, and the defaults are the answer (CLT-installed-service-capped-log).
         assert!(ClientConfig::load(&expected).is_ok());
 
         std::fs::write(
@@ -2418,7 +2418,7 @@ mod tests {
     }
 
     /// The Agent type is a common key like `name`, and — unlike `name` — is not bound by the
-    /// CLT-installed-service-and-state instance grammar, because the Baseline asks for a reverse FQDN and that grammar
+    /// CLT-installed-service-capped-log instance grammar, because the Baseline asks for a reverse FQDN and that grammar
     /// forbids the dots (CLT-agent-reports-and-measures).
     #[test]
     fn a_block_may_state_its_agent_type_and_a_reverse_fqdn_is_accepted() {
@@ -2583,7 +2583,7 @@ mod tests {
     /// took then. It loads — a Client the Server updated must keep connecting — the notice names
     /// the section, and nothing from it reaches the connection: no `Authorization` value, and the
     /// effective configuration reported upstream carries none of its secrets.
-    /// Verifies: SEC-admission-by-client-certificate, CLT-installed-service-and-state, SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-admission-by-client-certificate, CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
     #[test]
     fn a_leftover_auth_section_is_ignored_with_a_notice() {
         let dir = tempfile::tempdir().expect("tempdir");

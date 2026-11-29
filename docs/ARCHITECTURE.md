@@ -533,7 +533,7 @@ nowhere and the test does not exempt it.
   (`telemetry`) and the service runtime are adapters around it. `span` records an operation's
   outcome on the span that measures it, which `telemetry` turns into the span status. `product`
   holds the product's name and title, fixed at build time
-  ([CLT-installed-service-and-state](adr/CLT-installed-service-and-state.md)).
+  ([CLT-installed-service-capped-log](adr/CLT-installed-service-capped-log.md)).
 - **Client service** — `service` is what makes the Client an OS service, but for its log on disk,
   which `logging` writes while it runs as a service. On Windows `service::windows` is the SCM
   runtime shim: it reports the service running and runs the same daemon body as the foreground.

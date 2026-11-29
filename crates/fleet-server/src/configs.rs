@@ -60,7 +60,7 @@ pub fn revision_hash(revision: &Revision) -> String {
 #[serde(deny_unknown_fields)]
 pub struct Configuration {
     /// The name: a config-map key on the wire and a file name on both ends, so it follows the
-    /// CLT-installed-service-and-state name grammar.
+    /// CLT-installed-service-capped-log name grammar.
     pub name: String,
     /// What editing operates on, and what a rollout act releases as one snapshot.
     pub saved: Revision,
@@ -446,7 +446,7 @@ impl ConfigStore {
     }
 }
 
-/// The CLT-installed-service-and-state name grammar, applied to Configuration names: they become file names here, wire
+/// The CLT-installed-service-capped-log name grammar, applied to Configuration names: they become file names here, wire
 /// config-map keys, and entry files on every Client — including Windows ones, hence the reserved
 /// device names. Kept in sync with the Client's instance-name parser by the shared test corpus.
 pub fn validate_name(name: &str) -> Result<(), String> {

@@ -2,7 +2,7 @@
 # Pre-removal for the `.deb` and the `.rpm` alike (CLT-accounts-service-runs-under §4).
 #
 # The mirror of the post-install: what `service install` registered, `service uninstall` removes.
-# `service uninstall` itself deletes nothing (CLT-installed-service-and-state); the cleanup a *package* removal owes —
+# `service uninstall` itself deletes nothing (CLT-installed-service-capped-log); the cleanup a *package* removal owes —
 # the staged versions, the `current` pointer, the PATH symlink, and on purge the data root —
 # happens in the post-removal (CLT-accounts-service-runs-under), after the package's own files are gone.
 #

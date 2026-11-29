@@ -1,4 +1,4 @@
-//! The Windows Service Control Manager (SCM) runtime shim (CLT-installed-service-and-state), compiled only on Windows.
+//! The Windows Service Control Manager (SCM) runtime shim (CLT-installed-service-capped-log), compiled only on Windows.
 //!
 //! Unlike systemd and launchd — which supervise an ordinary foreground process — the Windows SCM
 //! launches the service and then expects it to register a control handler and report `Running`
@@ -125,7 +125,7 @@ fn under_the_scm(
     let (shutdown_tx, shutdown) = crate::shutdown::shutdown_channel();
 
     // `ServiceStatusHandle` is `Copy`; the handler uses its own copy to report `StopPending`
-    // (with a wait hint) the moment a stop arrives, per CLT-installed-service-and-state.
+    // (with a wait hint) the moment a stop arrives, per CLT-installed-service-capped-log.
     let handle_cell: &'static OnceLock<service_control_handler::ServiceStatusHandle> =
         Box::leak(Box::new(OnceLock::new()));
     let event_handler = move |control_event| -> ServiceControlHandlerResult {
@@ -170,7 +170,7 @@ fn under_the_scm(
     // Report the *outcome*, not a blanket success. The SCM decides whether to run the recovery
     // actions from the exit code in this final status: a `Stopped` carrying `Win32(0)` is a clean
     // stop and is never retried, whatever went wrong. Reporting zero here is what made the
-    // `RestartPolicy::OnFailure` of CLT-installed-service-and-state unreachable on Windows even once failure actions
+    // `RestartPolicy::OnFailure` of CLT-installed-service-capped-log unreachable on Windows even once failure actions
     // exist, and it is what a self-update — which ends its run deliberately — depends on.
     if let Err(e) = &result {
         error!(error = %e, "the daemon exited with an error; reporting it to the SCM");

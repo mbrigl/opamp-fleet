@@ -461,7 +461,7 @@ pub enum Served {
 
 /// `supervisor run --agents <socket> --client-uid <uid>`: the second service (CLT-accounts-service-runs-under), until
 /// `SIGTERM` or `SIGINT`, or until a self-update leaves it behind. `SIGHUP` is ignored, as the
-/// Client ignores it (CLT-installed-service-and-state §18): its default disposition would end the service and leave
+/// Client ignores it (CLT-installed-service-capped-log §18): its default disposition would end the service and leave
 /// its programs running.
 ///
 /// # Errors

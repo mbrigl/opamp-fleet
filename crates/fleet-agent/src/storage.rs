@@ -31,7 +31,7 @@ const PACKAGE_FILE: &str = "installed-package.json";
 ///
 /// It lives in that directory because that is where a plugin looks, and it is written only when
 /// there is something to say — a fleet that never sets a role never sees this file. The leading
-/// dot is what keeps it from colliding with an entry: a Configuration name follows the CLT-installed-service-and-state
+/// dot is what keeps it from colliding with an entry: a Configuration name follows the CLT-installed-service-capped-log
 /// grammar (lowercase letters, digits, `-`) and [`entry_file_name`] strips leading dots, so no
 /// entry file can ever be named this.
 ///
@@ -483,7 +483,7 @@ pub fn entry_roles(config_dir: &std::path::Path) -> BTreeMap<String, String> {
 /// umask default the directory is world-listable, so on a multi-user host another local user could
 /// read that material; owner-only closes it. Where no process account is registered the Managed
 /// Process runs as this same user, so it still reads its own config; where one is, what it reads
-/// is shared with its group instead ([`create_shared_dir`]). On Windows the `%ProgramData%` ACL is what protects it (CLT-installed-service-and-state).
+/// is shared with its group instead ([`create_shared_dir`]). On Windows the `%ProgramData%` ACL is what protects it (CLT-installed-service-capped-log).
 pub(crate) fn create_private_dir(dir: &Path) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
     #[cfg(unix)]

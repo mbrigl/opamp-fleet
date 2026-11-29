@@ -7,7 +7,7 @@
 //!
 //! The default state directory is [`STATE_DIR_NAME`] under the *data* root — the same directory
 //! as this layout's root everywhere except Linux system installs, where the layout executes from
-//! `/opt` while data stays in `/var/lib` (CLT-installed-service-and-state §12).
+//! `/opt` while data stays in `/var/lib` (CLT-installed-service-capped-log §12).
 //!
 //! The directory name is Elastic Agent's `<component>-<version>-<hash>` scheme: always the bare
 //! version base and the commit short-hash, never the pre-release — whether a directory holds a
@@ -22,11 +22,11 @@ use sha2::{Digest, Sha256};
 
 use fleet_util::nofollow::HeldDir;
 
-/// The platform's binary filename inside a version directory (CLT-installed-service-and-state, CLT-accounts-service-runs-under).
+/// The platform's binary filename inside a version directory (CLT-installed-service-capped-log, CLT-accounts-service-runs-under).
 ///
 /// It is two contracts at once: the program a service unit is registered against, and the archive
 /// member a self-update extracts from an offered package. Changing it after a release is therefore
-/// not a rename but a migration — see CLT-installed-service-and-state.
+/// not a rename but a migration — see CLT-installed-service-capped-log.
 pub const BINARY_FILENAME: &str = if cfg!(windows) {
     "supervisor.exe"
 } else {
@@ -46,7 +46,7 @@ pub const COMPONENT: &str = "supervisor";
 /// The manifest inside each version directory: the full version string and the content hash.
 const MANIFEST_FILENAME: &str = "manifest.toml";
 
-/// The state directory's name under its root (CLT-installed-service-and-state) — the *data* root, which CLT-accounts-service-runs-under §17
+/// The state directory's name under its root (CLT-installed-service-capped-log) — the *data* root, which CLT-accounts-service-runs-under §17
 /// places beside the configuration rather than inside the executable layout on Linux
 /// system installs.
 pub const STATE_DIR_NAME: &str = "state";
@@ -274,7 +274,7 @@ fn plain(path: PathBuf) -> PathBuf {
 
 /// What a `service` verb knows of where an installed Client lives before it reads the
 /// configuration: its two roots, and the state directory an administrator named — by
-/// `--state-dir`, or by the registration an earlier install wrote (CLT-installed-service-and-state §14).
+/// `--state-dir`, or by the registration an earlier install wrote (CLT-installed-service-capped-log §14).
 #[derive(Debug, Clone)]
 pub struct Roots {
     /// The absolute `--state-dir` this command was given.
@@ -293,7 +293,7 @@ pub struct Roots {
 /// The file belongs to the service's account (CLT-accounts-service-runs-under §1), and the install runs as root or
 /// an Administrator, creates what it names, restricts it on Windows and hands it over to that
 /// account. A directory the file names is therefore that account's word, and it is taken only where
-/// the install's own roots already are (CLT-installed-service-and-state §15): lexically beneath one of them, with no
+/// the install's own roots already are (CLT-installed-service-capped-log §15): lexically beneath one of them, with no
 /// `.` or `..` after the root, and with every component below the root that exists a directory and
 /// not a symbolic link or junction — a link the account planted there would carry what the install
 /// does out of the root. The roots are the operator's, named by flag or by platform default, and
@@ -464,7 +464,7 @@ pub fn stage_current_exe(layout: &Layout) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
 
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
     #[test]
     fn the_directory_name_is_base_plus_hash_never_the_prerelease() {
         assert_eq!(
@@ -494,7 +494,7 @@ mod tests {
     /// Runs on every platform, because the pointer is *not* the same thing on every platform: a
     /// symlink on Unix, a junction created through `cmd` on Windows (CLT-accounts-service-runs-under). Gating this to Unix
     /// left the mechanism with the more moving parts as the untested one.
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
     #[test]
     fn set_current_points_and_repoints() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -541,7 +541,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
     #[cfg(unix)]
     #[test]
     fn stage_writes_binary_manifest_and_pointer() {
@@ -578,7 +578,7 @@ mod tests {
     /// (CLT-accounts-service-runs-under); rewriting it would be refused (`ETXTBSY`), so identical bytes must be left
     /// alone. Observed via the modification time: pinned to the epoch, it only stays there when
     /// no write happened.
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
     #[cfg(unix)]
     #[test]
     fn restaging_identical_bytes_leaves_the_staged_binary_untouched() {
@@ -610,7 +610,7 @@ mod tests {
 
     /// The skip is by content, never by presence: a staged binary holding the wrong bytes — a
     /// torn write, a tamper — is replaced, which is the idempotent re-install staging promises.
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
     #[cfg(unix)]
     #[test]
     fn restaging_replaces_a_staged_binary_with_different_bytes() {
@@ -633,7 +633,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
     #[cfg(unix)]
     #[test]
     fn a_torn_pointer_is_healed_a_correct_one_left_alone() {
@@ -711,7 +711,7 @@ mod tests {
     /// path `current_exe` hands back — the pointer, not the version directory behind it. The
     /// layout is invisible from there, so the resolution has to happen before anything looks for
     /// it. Provoked here with a symbolic link, which is what the pointer is on this platform anyway.
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
     #[cfg(unix)]
     #[test]
     fn the_layout_is_found_from_the_pointer_the_service_was_registered_against() {

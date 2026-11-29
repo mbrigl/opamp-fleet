@@ -84,7 +84,7 @@ impl AgentState {
     ///
     /// The restored record is held against the version this binary *is*, and dropped when the two
     /// are not the same release. `service uninstall` deliberately keeps the install layout and the
-    /// state (CLT-installed-service-and-state), so an operator who reinstalls an older Client comes up on top of the
+    /// state (CLT-installed-service-capped-log), so an operator who reinstalls an older Client comes up on top of the
     /// record its successor wrote — and reporting that record would tell the Server this host runs
     /// a version it does not have. Worse than the wrong line in the fleet view: the offer is gated
     /// on the hash inside it, so the Server would never offer this host the package again. A
@@ -613,7 +613,7 @@ impl Local {
     /// Whether this offer is what the Agent already has, so the offer ends with an echo rather
     /// than a download.
     ///
-    /// For the package that carries the Client itself (CLT-self-update-commits-with-supervisors, CLT-installed-service-and-state) that question is
+    /// For the package that carries the Client itself (CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log) that question is
     /// answered by the version *this process runs*: what a program reports about itself outranks
     /// what a record says was once installed here (SRV-deployments-and-pinned-rollouts). The record's hash would otherwise end
     /// an offer of the very bytes this host is not running: a state directory that outlived its
@@ -664,7 +664,7 @@ pub struct PackageDownload {
 /// Written by hand rather than derived, because a header value is a credential.
 ///
 /// This struct travels inside `Handled`, which derives `Debug`; a single `debug!(?handled)` added
-/// later would otherwise put a download credential in the log file that CLT-installed-service-and-state writes to disk in
+/// later would otherwise put a download credential in the log file that CLT-installed-service-capped-log writes to disk in
 /// service mode. Keys are printed — they are what a diagnosis needs — and values never are.
 impl std::fmt::Debug for PackageDownload {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

@@ -1,5 +1,5 @@
-//! What `service-manager` leaves undone on Windows: the recovery actions that make CLT-installed-service-and-state's
-//! "restart on failure" true there as well, the display name of CLT-installed-service-and-state, and the logon account
+//! What `service-manager` leaves undone on Windows: the recovery actions that make CLT-installed-service-capped-log's
+//! "restart on failure" true there as well, the display name of CLT-installed-service-capped-log, and the logon account
 //! of CLT-accounts-service-runs-under.
 //!
 //! On systemd and launchd the restart policy handed to `service-manager` is written straight into
@@ -7,7 +7,7 @@
 //! backend is the `sc.exe` wrapper, whose `install` matches on the policy **only to log a
 //! warning** — *"sc.exe does not support automatic restart policies through 'sc create'; service
 //! '…' will not restart automatically"* — and registers no recovery actions at all. A Windows
-//! Client therefore never came back from any failure, which contradicts CLT-installed-service-and-state on one of its
+//! Client therefore never came back from any failure, which contradicts CLT-installed-service-capped-log on one of its
 //! three platforms.
 //!
 //! Two calls close that, both on the `windows-service` crate already used for the SCM runtime
@@ -23,7 +23,7 @@
 //!    restarted. The flag is false by default.
 //!
 //! The display name is the third gap. The backend's `sc create` sets `displayname=` to the service
-//! name, so the Windows services list would read `supervisor` where CLT-installed-service-and-state promised
+//! name, so the Windows services list would read `supervisor` where CLT-installed-service-capped-log promised
 //! the product's display name — a promise never actually kept. It is set afterwards with
 //! `sc.exe config`, deliberately **not** with the crate's `Service::change_config`: that call maps
 //! onto `ChangeServiceConfigW` with every field supplied from a `ServiceInfo`, so setting one field
@@ -40,7 +40,7 @@
 //! Everything here is a no-op on Unix.
 
 /// Configure what the Windows backend does not: failure recovery, the display name, the
-/// description — and the logon account a system registration runs as (CLT-installed-service-and-state, CLT-accounts-service-runs-under).
+/// description — and the logon account a system registration runs as (CLT-installed-service-capped-log, CLT-accounts-service-runs-under).
 ///
 /// # Errors
 /// Returns an error if the service cannot be opened or reconfigured. On Unix this never fails —
@@ -119,7 +119,7 @@ pub fn configure(
             format!("cannot enable recovery on reported failures for {service_name}: {e}")
         })?;
 
-    // The name the services list shows (CLT-installed-service-and-state). `sc.exe` wants `displayname=` with the space
+    // The name the services list shows (CLT-installed-service-capped-log). `sc.exe` wants `displayname=` with the space
     // **after** the equals sign: the token is the option and the *next* argument is its value, so
     // `displayname=x` as one word is parsed as an option nobody knows and silently changes nothing.
     sc(

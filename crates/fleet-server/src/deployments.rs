@@ -51,7 +51,7 @@ pub fn matches(
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Deployment {
     /// The operator's name for this channel. The one human-chosen label in the model, which is why
-    /// it keeps the CLT-installed-service-and-state grammar a Package gave up (PKG-signed-packages-and-delivery).
+    /// it keeps the CLT-installed-service-capped-log grammar a Package gave up (PKG-signed-packages-and-delivery).
     pub name: String,
     /// Equality pairs that must all match an attribute the Agent reported, labels included
     /// (SRV-deployments-and-pinned-rollouts §3). **Never empty** — see the module note.

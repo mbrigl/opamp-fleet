@@ -1,4 +1,4 @@
-//! Entry point: parse the CLI (CLT-installed-service-and-state) and hand off — `run` to the daemon runtime, the
+//! Entry point: parse the CLI (CLT-installed-service-capped-log) and hand off — `run` to the daemon runtime, the
 //! `service` verbs to the cross-platform lifecycle. The daemon loads `supervisor.toml`, restores the
 //! Agent's identity, and runs the transport the endpoint selects (SEC-tls13-bounded-input-capped-waits) until stopped.
 
@@ -60,7 +60,7 @@ fn main() {
             tracing_subscriber::fmt::layer()
                 .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr())),
         )
-        // The log file (CLT-installed-service-and-state), which discards everything until a service run opens it — the
+        // The log file (CLT-installed-service-capped-log), which discards everything until a service run opens it — the
         // state directory is not known until the command line is parsed, a few lines below. No
         // colour: this one is read with a pager, not a terminal.
         .with(
@@ -77,7 +77,7 @@ fn main() {
     let cli::Parsed { cli, config_named } = cli::parse();
     let result = match cli.command {
         // A bare invocation defaults to `run`, preserving the pre-subcommand contract.
-        // A bare invocation is a person at a terminal, so it writes no log file (CLT-installed-service-and-state).
+        // A bare invocation is a person at a terminal, so it writes no log file (CLT-installed-service-capped-log).
         None => runtime::run_foreground(RunSpec {
             config_path: cli.config,
             state_dir: cli.state_dir,
@@ -117,7 +117,7 @@ fn main() {
 }
 
 /// `run`: the foreground daemon — except under the Windows SCM, where the hidden `--service`
-/// marker set by `service install` routes into the dispatcher shim (CLT-installed-service-and-state). The runtime (or
+/// marker set by `service install` routes into the dispatcher shim (CLT-installed-service-capped-log). The runtime (or
 /// the shim) owns the tokio runtime; `main` stays synchronous.
 fn run_command(spec: RunSpec, args: cli::RunArgs) -> Result<(), String> {
     // The second service (CLT-accounts-service-runs-under): it reads neither the configuration nor the state directory.
@@ -139,7 +139,7 @@ fn agents_service(socket: &Path, client_uid: u32) -> Result<(), String> {
     use fleet_agent::supervisor::channel::{run_service, Served};
     if run_service(socket, client_uid)? == Served::Superseded {
         // Non-zero, as the Client's own exit for an update is: the service manager restarts only
-        // a service that failed (CLT-installed-service-and-state §17).
+        // a service that failed (CLT-installed-service-capped-log §17).
         std::process::exit(update::EXIT_RESTART_FOR_UPDATE);
     }
     Ok(())
@@ -151,7 +151,7 @@ fn agents_service(pipe: &Path, client: fleet_agent::win32::Sid) -> Result<(), St
     fleet_agent::service::windows::run_agents_as_service(pipe, client)
 }
 
-/// Dispatch a `service` verb (CLT-installed-service-and-state).
+/// Dispatch a `service` verb (CLT-installed-service-capped-log).
 fn service_command(
     config_path: &Path,
     config_named: bool,
@@ -312,9 +312,9 @@ fn uninstall(level: ServiceLevel) -> Result<(), String> {
     manager::uninstall(level)
 }
 
-/// `service install`: write the configuration if asked to (CLT-installed-service-and-state), validate it, lay out the
+/// `service install`: write the configuration if asked to (CLT-installed-service-capped-log), validate it, lay out the
 /// versioned install at the chosen root, and register the service against the `current` pointer
-/// (CLT-installed-service-and-state, CLT-accounts-service-runs-under).
+/// (CLT-installed-service-capped-log, CLT-accounts-service-runs-under).
 fn install(
     config_path: &Path,
     config_named: bool,
@@ -326,16 +326,16 @@ fn install(
     // Ask whether this process may register a service at all, before the first thing is written.
     // On Windows the SCM refuses a non-elevated process and nothing here can raise its own rights,
     // while `%ProgramData%` happily takes the layout — so without this the install staged a version
-    // and swung `current` at it and only then failed (CLT-installed-service-and-state: fail with a clear message).
+    // and swung `current` at it and only then failed (CLT-installed-service-capped-log: fail with a clear message).
     windows_rights::ensure_can_register(level)?;
     // One install at a time: two would rewrite the record of what is left to finish over each
     // other.
     #[cfg(windows)]
     let _held = hold_install_lock()?;
 
-    // Two roots and two flags (CLT-installed-service-and-state §12). The executable layout and the data default to
+    // Two roots and two flags (CLT-installed-service-capped-log §12). The executable layout and the data default to
     // different places on Linux at system scope — and only there — because systemd may not execute
-    // from `/var/lib` under SELinux. `--root` alone keeps CLT-installed-service-and-state's meaning and collapses both
+    // from `/var/lib` under SELinux. `--root` alone keeps CLT-installed-service-capped-log's meaning and collapses both
     // halves into the one directory the operator named, whose labeling and permissions are then
     // the operator's business; `--data-root` names the other half when they must stay apart.
     let (layout_root, data_root) = match (&args.root, &args.data_root) {
@@ -350,8 +350,8 @@ fn install(
             manager::default_root(level)?,
         ),
     };
-    // Where the state directory comes from (CLT-installed-service-and-state §14): `--state-dir`, else the existing
-    // registration — so an upgrade keeps it (CLT-installed-service-and-state §13) — and only then the configuration,
+    // Where the state directory comes from (CLT-installed-service-capped-log §14): `--state-dir`, else the existing
+    // registration — so an upgrade keeps it (CLT-installed-service-capped-log §13) — and only then the configuration,
     // which the service's account may rewrite, and from that only beneath these roots.
     let roots = layout::Roots {
         named: state_dir_named.map(absolute).transpose()?,
@@ -428,7 +428,7 @@ fn install(
     // Everything baked into the unit is absolute: a service's working directory is `/` or
     // `System32`, so a relative path would silently point nowhere. An operator who named no path
     // gets one inside the install root rather than one resolved against this shell's working
-    // directory, which the service manager will not share (CLT-installed-service-and-state).
+    // directory, which the service manager will not share (CLT-installed-service-capped-log).
     let config_path = if config_named {
         absolute(config_path)?
     } else {
@@ -512,7 +512,7 @@ fn install(
     let state_dir = config.service_state_dir(&roots)?;
     let state_dir_source = config.service_state_dir_source(&roots);
     config.state_dir.clone_from(&state_dir);
-    // A registration an earlier install wrote is kept wherever it points (CLT-installed-service-and-state §14), and
+    // A registration an earlier install wrote is kept wherever it points (CLT-installed-service-capped-log §14), and
     // that install may have taken it from a file the service's account had rewritten. Said, so an
     // operator who did not choose it sees it on every upgrade.
     if roots.named.is_none()
@@ -635,12 +635,12 @@ fn install(
             println!("enrolling with {}", bootstrap.describe());
             written.bootstrap = Some(bootstrap);
         }
-        // Before anything is staged or registered (CLT-installed-service-and-state §26): an enrolment that is stopped
+        // Before anything is staged or registered (CLT-installed-service-capped-log §26): an enrolment that is stopped
         // leaves the answered file and nothing else.
         enrol::run(&config, &written, &[&data_root, &layout_root])?;
         // And held to what the Client needs at startup. A packaged install registers the service
         // even so — it has an endpoint and no client identity to write — but never starts it, and
-        // the service refuses to run until the file names one (CLT-installed-service-and-state, CLT-accounts-service-runs-under). Said loudly
+        // the service refuses to run until the file names one (CLT-installed-service-capped-log, CLT-accounts-service-runs-under). Said loudly
         // here.
         if let Err(e) = config.check_admission() {
             println!(
@@ -837,7 +837,7 @@ fn agents_spec(
 }
 
 /// `service config`: the questionnaire of `install --interactive` against an installed Client, and
-/// its enrolment when it holds no certificate yet — registering nothing (CLT-installed-service-and-state §23).
+/// its enrolment when it holds no certificate yet — registering nothing (CLT-installed-service-capped-log §23).
 fn configure(
     config_path: &Path,
     config_named: bool,
@@ -866,7 +866,7 @@ fn configure(
     };
     // Held while this privileged run writes into it, as `install` holds it (CLT-accounts-service-runs-under).
     let _held_root = hold_data_root(&data_root)?;
-    // The installed copy runs from the layout, where no fleet files lie (CLT-installed-service-and-state, out of scope).
+    // The installed copy runs from the layout, where no fleet files lie (CLT-installed-service-capped-log, out of scope).
     let written = ask(&config_path, &roots, &config_init::Beside::default(), None)?;
 
     let mut config = ClientConfig::load_held(&config_path)?;
@@ -903,7 +903,7 @@ fn configure(
 
 /// The questionnaire against the file at `config_path`, offering what it holds and asking for the
 /// bootstrap identity only while the service's state directory holds no issued certificate
-/// (CLT-installed-service-and-state §24 and SEC-bootstrap-certificates-and-enrolment §16). That directory is decided, and refused, before anything is asked.
+/// (CLT-installed-service-capped-log §24 and SEC-bootstrap-certificates-and-enrolment §16). That directory is decided, and refused, before anything is asked.
 fn ask(
     config_path: &Path,
     roots: &layout::Roots,

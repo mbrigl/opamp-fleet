@@ -442,7 +442,7 @@ fn panic_line(info: &std::panic::PanicHookInfo<'_>) -> String {
 /// Where the log goes for a given state directory, unless `[logging] dir` names somewhere else.
 ///
 /// The state directory is the right home: it survives a self-update and `uninstall` deliberately
-/// does not delete it (CLT-installed-service-and-state), so a log explaining a failed install is still there afterwards.
+/// does not delete it (CLT-installed-service-capped-log), so a log explaining a failed install is still there afterwards.
 pub fn default_dir(state_dir: &Path) -> PathBuf {
     state_dir.join(DIR_NAME)
 }
@@ -456,7 +456,7 @@ mod tests {
 
     /// Until a directory is named, the writer swallows everything rather than failing: it is
     /// consulted from the first line of `main`, before any instance exists.
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn the_writer_discards_until_a_file_is_opened() {
         // `FILE` is process-global and another test may have opened it, so this asserts the
@@ -468,7 +468,7 @@ mod tests {
         }
     }
 
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn the_log_directory_hangs_off_the_state_directory() {
         assert_eq!(

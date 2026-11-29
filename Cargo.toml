@@ -197,18 +197,18 @@ utoipa-axum = "0.3"
 # only — nothing of it ships in a binary. Default features off: no HTTPS/SSH transports, the
 # build script only opens the local checkout.
 git2 = { version = "0.21", default-features = false }
-# The Client's subcommand CLI (CLT-installed-service-and-state). No `env` feature: the Client is file-configured
+# The Client's subcommand CLI (CLT-installed-service-capped-log). No `env` feature: the Client is file-configured
 # (SRV-configuration-toml-and-environment), never configured through environment variables.
 clap = { version = "4", features = ["derive"] }
 # Cross-platform service lifecycle — systemd, launchd, and the Windows SCM behind one API
-# (CLT-installed-service-and-state). Pulls no TLS/crypto backends, so the rustls/ring-only constraint (SEC-tls13-bounded-input-capped-waits) holds.
+# (CLT-installed-service-capped-log). Pulls no TLS/crypto backends, so the rustls/ring-only constraint (SEC-tls13-bounded-input-capped-waits) holds.
 service-manager = "0.11"
-# The questionnaire of `service install --interactive` and `service config` (CLT-installed-service-and-state §28): validated answers, defaults and a yes/no confirmation, the same on three operating systems.
+# The questionnaire of `service install --interactive` and `service config` (CLT-installed-service-capped-log §28): validated answers, defaults and a yes/no confirmation, the same on three operating systems.
 # `password` is the one feature: the password of a `bootstrap.p12` is asked with input hidden
 # (SEC-bootstrap-certificates-and-enrolment), and its one dependency, `zeroize`, is already in the tree. It pulls no TLS/crypto
 # backend, so SEC-tls13-bounded-input-capped-waits holds.
 dialoguer = { version = "0.12", default-features = false, features = ["password"] }
-# The Windows-only SCM runtime shim (CLT-installed-service-and-state): status reporting and the stop control handler,
+# The Windows-only SCM runtime shim (CLT-installed-service-capped-log): status reporting and the stop control handler,
 # without which the SCM kills the service with error 1053. Compiled on Windows targets only.
 windows-service = "0.8"
 

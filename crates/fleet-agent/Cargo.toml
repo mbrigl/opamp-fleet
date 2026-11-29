@@ -10,7 +10,7 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# CLT-installed-service-and-state: the package keeps its build-time name, the shipped binary does
+# CLT-installed-service-capped-log: the package keeps its build-time name, the shipped binary does
 # not. A Cargo package name never leaves the repository; this is the name on the host, in `ps`, and
 # in the unit file.
 [[bin]]
@@ -30,9 +30,9 @@ fleet-core.workspace = true
 # What the Client shares with the operator tool: the unpackers, the reads that follow no link, the
 # password-file reader and the bootstrap identity (DEV-six-crates-tokio-axum).
 fleet-util.workspace = true
-# CLT-installed-service-and-state, CLT-accounts-service-runs-under: service lifecycle and the content hash in the install layout's manifest.
+# CLT-installed-service-capped-log, CLT-accounts-service-runs-under: service lifecycle and the content hash in the install layout's manifest.
 service-manager.workspace = true
-# CLT-installed-service-and-state: the questionnaire `service install --interactive` and `service config` run.
+# CLT-installed-service-capped-log: the questionnaire `service install --interactive` and `service config` run.
 dialoguer.workspace = true
 sha2.workspace = true
 tokio.workspace = true
@@ -43,7 +43,7 @@ toml.workspace = true
 # CLT-server-manages-the-supervisor-set §5: the surgical `[[supervisor]]` rewrite of
 # `supervisor.toml` keeps the operator's half of the file — comments, ordering, formatting —
 # exactly as written; the questionnaire's edit of an existing file does the same
-# (CLT-installed-service-and-state §24).
+# (CLT-installed-service-capped-log §24).
 toml_edit.workspace = true
 futures-util.workspace = true
 tracing.workspace = true
@@ -84,19 +84,19 @@ zeroize.workspace = true
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
-# CLT-installed-service-and-state: the SCM runtime shim, so the daemon runs under the Windows Service Control Manager.
+# CLT-installed-service-capped-log: the SCM runtime shim, so the daemon runs under the Windows Service Control Manager.
 # Not compiled on Linux/macOS.
 [target.'cfg(windows)'.dependencies]
 windows-service.workspace = true
 
-# CLT-installed-service-and-state: the native installers. Both tools read the fields above rather than restating them, and
+# CLT-installed-service-capped-log: the native installers. Both tools read the fields above rather than restating them, and
 # both package the binary the release job already built (`--no-build` / a plain `--target`), so the
 # bytes in a `.deb` are the bytes in its sibling `.7z`.
 #
 # Neither ships a systemd unit — deliberately. `cargo-deb`'s `systemd-units` integration would write
-# a second registration knowing nothing of CLT-accounts-service-runs-under's service name or CLT-installed-service-and-state's restart policy; the
+# a second registration knowing nothing of CLT-accounts-service-runs-under's service name or CLT-installed-service-capped-log's restart policy; the
 # maintainer scripts call `service install` instead, which is the one install path (CLT-accounts-service-runs-under).
-# The package carries the **product's** name (CLT-installed-service-and-state §9), not the program's: a second
+# The package carries the **product's** name (CLT-installed-service-capped-log §9), not the program's: a second
 # instance is a second build, and two variants that shared a package name could not be installed
 # side by side. `cargo-deb`'s `[package.metadata.deb.variants.<name>]` is the seam a variant build
 # would use to override it without templating this manifest.
@@ -124,7 +124,7 @@ depends = "$auto, passwd"
 # maintainer scripts lay through the layout's `current` pointer, so the CLI always answers for the
 # binary the service runs. The payload itself stays off PATH.
 #
-# A directory named after the product, holding a file named after the program (CLT-installed-service-and-state §3 and §13): two variant builds ship the same program under different products, so a bare
+# A directory named after the product, holding a file named after the program (CLT-installed-service-capped-log §3 and §13): two variant builds ship the same program under different products, so a bare
 # `usr/libexec/supervisor` would be one file two packages both claim to own.
 assets = [["target/release/supervisor", "usr/libexec/opamp-fleet/", "755"]]
 maintainer-scripts = "../../packaging/linux"

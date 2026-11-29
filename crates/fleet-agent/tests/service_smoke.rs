@@ -1,5 +1,5 @@
 //! The Client under the machine's **real** service manager — systemd, launchd, or the SCM
-//! (CLT-installed-service-and-state, CLT-self-update-commits-with-supervisors).
+//! (CLT-installed-service-capped-log, CLT-self-update-commits-with-supervisors).
 //!
 //! Every other test in this project stands in for the service manager: the self-update end-to-end
 //! test restarts the Client itself, "exactly as systemd would". That is what makes the update loop
@@ -46,9 +46,9 @@ use fleet_server::fleet::{AgentView, AppState};
 /// The operator's name for this Agent — written as `name` in the `supervisor.toml` below and
 /// reported as `service.instance.name` (CLT-agent-reports-and-measures), which is what the fleet view is searched by.
 /// Deliberately not `service.name`: that carries the Agent *type*, which for this Client is always
-/// `supervisor` (CLT-installed-service-and-state).
+/// `supervisor` (CLT-installed-service-capped-log).
 ///
-/// There is no `--instance` to isolate this run under (CLT-installed-service-and-state §10), and the service it
+/// There is no `--instance` to isolate this run under (CLT-installed-service-capped-log §10), and the service it
 /// registers carries the product's name like any other install. This test therefore takes over the
 /// host's one service for its duration, which is what `Registered` exists to undo.
 const AGENT_NAME: &str = "service-smoke-client";
@@ -248,7 +248,7 @@ fn serve(
 /// The kill is the assertion the stand-in service manager cannot make, and the reason this test
 /// exists: `RestartPolicy::OnFailure` is what a self-update relies on to come back at all, and on
 /// Windows it is a set of recovery actions this Client registers itself.
-/// Verifies: CLT-self-update-commits-with-supervisors, CLT-installed-service-and-state, G-11
+/// Verifies: CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log, G-11
 #[test]
 #[ignore = "installs a real system service; run with --ignored in the service-smoke job"]
 fn the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_stop() {
@@ -291,7 +291,7 @@ fn the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_s
         logon_account_on_windows(service_name())
     );
 
-    // launchd does not auto-start after an install (a known CLT-installed-service-and-state gap), so every platform is
+    // launchd does not auto-start after an install (a known CLT-installed-service-capped-log gap), so every platform is
     // started explicitly — which is also what the manual tells an operator to do.
     client(&["service", "start"], &config).expect("start the service");
     wait_for(
@@ -346,7 +346,7 @@ fn the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_s
     assert_eq!(
         service().state().expect("query the service"),
         ServiceState::Stopped,
-        "an explicitly stopped service must stay down (CLT-installed-service-and-state)"
+        "an explicitly stopped service must stay down (CLT-installed-service-capped-log)"
     );
 
     client(&["service", "uninstall"], &config).expect("uninstall the service");
@@ -412,7 +412,7 @@ fn own_package_status(state: &AppState) -> Option<(String, String, String)> {
 /// it again until it has used up its attempts and points `current` back, and the version that
 /// comes up again reports the update failed. Both versions are built from this commit's sources
 /// (`self_updating`), before the service is installed.
-/// Verifies: CLT-self-update-commits-with-supervisors, CLT-installed-service-and-state, G-11
+/// Verifies: CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log, G-11
 #[test]
 #[ignore = "installs a real system service; run with --ignored in the service-smoke job"]
 fn the_installed_service_updates_itself_in_place_and_rolls_back_a_version_that_does_not_stay_up() {
@@ -2620,7 +2620,7 @@ fn install_args(root: &Path, port: u16, fleet_files: &Path, password_file: &Path
 /// neither the `bootstrap.p12`, its password nor its key is in any file under the root. The
 /// service started then reaches the Server on the issued certificate: the Server takes it into the
 /// fleet as the Host that certificate names, and has issued no other.
-/// Verifies: SEC-bootstrap-certificates-and-enrolment, CLT-installed-service-and-state, SEC-admission-by-client-certificate
+/// Verifies: SEC-bootstrap-certificates-and-enrolment, CLT-installed-service-capped-log, SEC-admission-by-client-certificate
 #[test]
 #[ignore = "installs a real system service; run with --ignored in the service-smoke job"]
 fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_certificate() {
@@ -2665,7 +2665,7 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
                 .map(|pending| pending.id.clone())
         },
     );
-    // Enrolled before anything is staged or registered (CLT-installed-service-and-state §26).
+    // Enrolled before anything is staged or registered (CLT-installed-service-capped-log §26).
     assert_eq!(
         service().state().expect("query the service"),
         ServiceState::NotInstalled,
@@ -2823,8 +2823,8 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
 
 /// A `bootstrap.p12` that does not open under the password `--bootstrap-password-file` names fails
 /// the install before anything is written, staged or registered, saying so of the file and naming
-/// the flag (SEC-bootstrap-certificates-and-enrolment §18, CLT-installed-service-and-state §26).
-/// Verifies: SEC-bootstrap-certificates-and-enrolment, CLT-installed-service-and-state
+/// the flag (SEC-bootstrap-certificates-and-enrolment §18, CLT-installed-service-capped-log §26).
+/// Verifies: SEC-bootstrap-certificates-and-enrolment, CLT-installed-service-capped-log
 #[test]
 #[ignore = "installs a real system service; run with --ignored in the service-smoke job"]
 fn a_wrong_bootstrap_password_fails_the_install_before_anything_is_written() {

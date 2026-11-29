@@ -61,7 +61,7 @@ pub fn load(state_dir: &Path) -> Option<ConnectionSettingsOffers> {
 /// The file outranks `supervisor.toml` (SEC-connection-settings-never-plaintext §9) — it decides where this Client connects
 /// and which certificate it presents — so it is written no wider than its owner, and the state
 /// directory holding it no wider than `0700`. On Windows the directory ACL under `%ProgramData%`
-/// protects it (CLT-installed-service-and-state); there is no mode to set.
+/// protects it (CLT-installed-service-capped-log); there is no mode to set.
 ///
 /// `group` is the process account's group where a process account is registered: the state
 /// directory stays passed through by it (CLT-accounts-service-runs-under §21).

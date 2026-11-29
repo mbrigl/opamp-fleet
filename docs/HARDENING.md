@@ -123,8 +123,8 @@ has:
   certificate it renews with that certificate's key, so it keeps its host and chain through a
   Gateway too. An operator marks a Gateway, whose certificate then speaks for any Agent.
 - **Key material and configuration readable by their owner alone**
-  (SEC-admission-by-client-certificate §7, CLT-installed-service-and-state §25): on Unix the private
-  key, the stored connection settings and `supervisor.toml` are written `0600` in `0700`
+  (SEC-admission-by-client-certificate §7, CLT-installed-service-capped-log §25): on Unix the
+  private key, the stored connection settings and `supervisor.toml` are written `0600` in `0700`
   directories, a state directory `0710` that the process account's group only passes through where
   one is registered (CLT-accounts-service-runs-under). On Windows a system-scope install gives the
   default data root under `%ProgramData%` to the Administrators, whoever created it, drops every
@@ -189,7 +189,7 @@ has:
   away; where the service manager cannot be asked — no system bus, a `launchctl print` that fails —
   no Managed Process starts until it answers again.
 - **An install acts only on directories an administrator named or its roots hold**
-  (CLT-installed-service-and-state, CLT-accounts-service-runs-under §1): `supervisor.toml` belongs
+  (CLT-installed-service-capped-log, CLT-accounts-service-runs-under §1): `supervisor.toml` belongs
   to the service's account, and `service install` and `service config` run as root or an
   Administrator. The state directory comes from `--state-dir`, else from the registration an earlier
   install wrote, and only then from the file, and from that only beneath the data root or the layout
