@@ -1,0 +1,332 @@
+//! What a test of the Client's self-update needs besides the Client under test
+//! (CLT-self-update-signed-package): the operator's signing key, a Package of the Client's own type
+//! in a ring, and a Client built as a newer version to offer it. The end-to-end self-update test
+//! and the service smoke test share it.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use fleet_agent::service::layout::BINARY_FILENAME as CLIENT_BINARY;
+use fleet_server::packages::{PackageId, Platform};
+
+/// The Platform this test's Client will report about itself (PKG-signed-packages-and-delivery) — the Server offers only
+/// the artifact that fits the machine, so a self-update test has to store one for this one.
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub fn this_host() -> Platform {
+    Platform::new(std::env::consts::OS, std::env::consts::ARCH).expect("this host has a platform")
+}
+
+/// The operator's signing key for these tests, and its public half in hex as `[packages]
+/// verification_key` takes it. A Client updates itself only from a signed package (CLT-self-update-signed-package).
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub fn signing_key() -> &'static (ring::signature::Ed25519KeyPair, String) {
+    static KEY: std::sync::OnceLock<(ring::signature::Ed25519KeyPair, String)> =
+        std::sync::OnceLock::new();
+    KEY.get_or_init(|| {
+        use ring::signature::KeyPair as _;
+        let rng = ring::rand::SystemRandom::new();
+        let pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).expect("keygen");
+        let keypair = ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair");
+        let public = hex::encode(keypair.public_key().as_ref());
+        (keypair, public)
+    })
+}
+
+/// Puts a Package into a ring aimed at the Agent type it is built for, signed with
+/// [`signing_key`], and hands back the ring's name. A Package reaches nobody by itself, so a test
+/// that wants one delivered has to say which ring the host is in — which is the model.
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub fn ring_holding(state: &fleet_server::fleet::AppState, id: &PackageId) -> String {
+    let (sha256, _) = state
+        .packages()
+        .expect("packages are armed")
+        .artifact(id, &this_host())
+        .expect("the artifact is stored");
+    let signature = signing_key()
+        .0
+        .sign(&fleet_core::package::statement(
+            &id.agent_type,
+            &id.version,
+            &sha256,
+        ))
+        .as_ref()
+        .to_vec();
+    ring_holding_signed(state, id, Some((&this_host(), signature)))
+}
+
+/// The same with the signature given — where a signature lives (PKG-signed-packages-and-delivery).
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub fn ring_holding_signed(
+    state: &fleet_server::fleet::AppState,
+    id: &PackageId,
+    signature: Option<(&Platform, Vec<u8>)>,
+) -> String {
+    let deployments = state.deployment_store().expect("deployments are armed");
+    let selector =
+        std::collections::BTreeMap::from([("service.name".to_string(), id.agent_type.clone())]);
+    deployments.put("stable", selector).expect("ring");
+    // `replace`: a ring holds one Package per Agent type, so pointing it at another
+    // version is a swap, which is exactly what a test walking through versions is doing.
+    deployments
+        .put_package("stable", id, true)
+        .expect("package into the ring");
+    // The signature is the entry's own (PKG-signed-packages-and-delivery).
+    if let Some((platform, bytes)) = signature {
+        state
+            .packages()
+            .expect("package delivery")
+            .put_signature(id, platform, bytes)
+            .expect("signature onto the entry");
+    }
+    "stable".to_string()
+}
+
+/// The version this Client binary reports for itself (OPS-cargo-decides-product-version, baked in at build time). The
+/// package must be offered under exactly this version, because the staged binary is this same
+/// binary and the self-check compares the two.
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub fn version_of(binary: &Path) -> String {
+    let output = Command::new(binary)
+        .arg("--version")
+        .output()
+        .expect("run --version");
+    let text = String::from_utf8_lossy(&output.stdout);
+    text.split_whitespace()
+        .last()
+        .expect("a version in the output")
+        .to_string()
+}
+
+/// A `file://` URL for a local path, spelled the way git wants it on every platform.
+///
+/// `file://` rather than a plain path, for two reasons that only bite in CI: git ignores `--depth`
+/// on a local path, and it refuses the local-clone optimisation against a *shallow* source — which
+/// is what `actions/checkout` leaves behind at its default depth of one. Windows then needs the
+/// spelling fixed twice over: canonicalisation there yields an extended-length path (`\\?\C:\…`)
+/// and native separators, and neither belongs in a URL. Getting this wrong is what `exit code: 128`
+/// on the Windows runner looked like, so the shape is pinned by a test that runs everywhere.
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub fn file_url(path: &Path) -> String {
+    let text = path.display().to_string();
+    let text = text
+        .strip_prefix(r"\\?\")
+        .unwrap_or(&text)
+        .replace('\\', "/");
+    // `file://` plus a path that already starts with `/` gives the three slashes a URL needs; a
+    // Windows path starts with its drive letter and has to be given the third.
+    if text.starts_with('/') {
+        format!("file://{text}")
+    } else {
+        format!("file:///{text}")
+    }
+}
+
+/// The version the artifact under offer is built as — greater than anything this repository has
+/// released, so it is an upgrade for whatever the test runs.
+pub const NEWER_VERSION: &str = "9.9.9";
+
+/// A version above [`NEWER_VERSION`], for [`failing_client`]: an upgrade for a host that took the
+/// newer one.
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub const FAILING_VERSION: &str = "9.9.10";
+
+/// A Client binary that is a *newer version* than the one this test runs, built once per test
+/// binary with the override the build script documents (`OPAMP_PRODUCT_VERSION`, OPS-cargo-decides-product-version), and its
+/// version as an operator would type it.
+///
+/// A second build, rather than offering the running binary back to itself, because the fleet
+/// does not make that offer: a Set reaches an Agent only as an **upgrade** (SRV-deployments-and-pinned-rollouts), and a Client
+/// reports the version it runs whether or not a package put it there — so a Set at the running
+/// version reaches nobody, which is what `a_set_at_the_running_version_reaches_nobody` asserts.
+/// What is left to test here is the update itself, and an update needs something newer to install.
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub fn newer_client() -> &'static (PathBuf, String) {
+    static NEWER: std::sync::OnceLock<(PathBuf, String)> = std::sync::OnceLock::new();
+    NEWER.get_or_init(|| build_client(NEWER_VERSION, None))
+}
+
+/// The line of the Client's run that resolves the update in flight, which [`failing_client`] puts
+/// its exit behind.
+const ON_START: &str = "let startup = crate::update::installer::on_start(&config.state_dir)?;";
+
+/// A Client built as [`FAILING_VERSION`] that does not stay up: it answers the self-check as any
+/// Client does, so the running one installs it, and on every start on probation it exits with
+/// code 1 before it reaches the Server. Its service manager starts it again until it has used up
+/// its attempts and points `current` back (CLT-self-update-signed-package §9).
+///
+/// The fault is put into the built sources of the clone, behind the line that resolves the
+/// marker, so the Client itself counts each attempt and rolls back. Nothing of it is in the Client
+/// under test.
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub fn failing_client() -> &'static (PathBuf, String) {
+    static FAILING: std::sync::OnceLock<(PathBuf, String)> = std::sync::OnceLock::new();
+    FAILING.get_or_init(|| {
+        build_client(
+            FAILING_VERSION,
+            Some(&|checkout: &Path| {
+                let runtime = checkout.join("crates/fleet-agent/src/service/runtime.rs");
+                let text = std::fs::read_to_string(&runtime).expect("read the Client's run");
+                assert_eq!(
+                    text.matches(ON_START).count(),
+                    1,
+                    "the failing Client hooks the line that resolves the update in flight, and \
+                     {} no longer holds it once: {ON_START}",
+                    runtime.display()
+                );
+                let fault = format!(
+                    "{ON_START}\n    if matches!(startup, \
+                     crate::update::installer::Startup::OnProbation(_)) {{\n        \
+                     std::process::exit(1);\n    }}"
+                );
+                std::fs::write(&runtime, text.replace(ON_START, &fault))
+                    .expect("write the failing Client's run");
+            }),
+        )
+    })
+}
+
+/// Builds the Client as `version` from a **tagless clone** of this repository, changed by `alter`
+/// where one is given, and returns a copy of the binary that later builds do not overwrite, and
+/// its version as an operator would type it.
+///
+/// A clone rather than the checkout itself, and that is the whole reason a clone appears in a test:
+/// `build.rs` refuses a build whose `OPAMP_PRODUCT_VERSION` disagrees with a `version/*` tag on
+/// HEAD (OPS-cargo-decides-product-version's drift rule), so this helper broke on precisely the
+/// commits a release is cut from. The clone carries no tags, so the override is the only version
+/// statement there is and the build is an ordinary `-dev` one.
+///
+/// What that costs: the artifact is built from the **committed** state. Uncommitted changes to the
+/// Client are in the binary under test but not in the one it installs, which for what these tests
+/// assert — a program that self-checks at the offered version, comes up, and reports `Installed` —
+/// is a difference that does not show. Cheap after the first run: the clone is refreshed to HEAD
+/// before every build, which also undoes what an earlier `alter` changed, and both it and its
+/// target directory are kept under `CARGO_TARGET_TMPDIR`, without debug info. One build at a time:
+/// the builds share the clone.
+fn build_client(version: &str, alter: Option<&dyn Fn(&Path)>) -> (PathBuf, String) {
+    static ONE_BUILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE_BUILD
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("newer-client");
+    let checkout = root.join("checkout");
+    let target = root.join("target");
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("the workspace root resolves");
+    let url = file_url(&workspace);
+
+    let git = |args: &[&str], what: &str| {
+        let out = Command::new("git")
+            .args(args)
+            .output()
+            .unwrap_or_else(|e| panic!("cannot run git to {what}: {e}"));
+        // stderr, not just the code: this runs on three platforms in CI, where `exit code:
+        // 128` on its own says nothing about which of them git objected to.
+        assert!(
+            out.status.success(),
+            "cannot {what}: {}\n{}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    };
+    // A clone that did not finish leaves a directory git will not clone into again ("already
+    // exists and is not an empty directory") while `Cargo.toml` is still missing, so the two
+    // branches below cannot be chosen by the presence of a file the reuse path needs. Ask
+    // instead whether there is a repository to fetch into, and clear anything else out of the
+    // way -- `target/` survives between CI runs, which is what makes a half-written clone here
+    // outlive the run that abandoned it.
+    let reusable = checkout.join(".git").exists() && checkout.join("Cargo.toml").exists();
+    if !reusable && checkout.exists() {
+        std::fs::remove_dir_all(&checkout).expect("clear an unusable checkout");
+    }
+    if reusable {
+        // Kept between runs, so it has to follow HEAD rather than stay where it was cloned.
+        let dir = checkout.to_string_lossy().to_string();
+        git(
+            &[
+                "-C",
+                &dir,
+                "fetch",
+                "--no-tags",
+                "--depth",
+                "1",
+                &url,
+                "HEAD",
+            ],
+            "fetch the sources to build the newer Client from",
+        );
+        git(
+            &["-C", &dir, "reset", "--hard", "FETCH_HEAD"],
+            "move the newer Client's sources to HEAD",
+        );
+    } else {
+        std::fs::create_dir_all(&root).expect("create the build directory");
+        git(
+            &[
+                "clone",
+                "--no-tags",
+                "--depth",
+                "1",
+                &url,
+                &checkout.to_string_lossy(),
+            ],
+            "clone the sources to build the newer Client from",
+        );
+    }
+
+    // `--no-tags` is the intent; this is the guarantee. The whole point of the clone is a HEAD
+    // no `version/*` tag points at, and a tag that arrived anyway — by a git that copies refs
+    // on a local optimisation, or by a source whose refs moved — would put the drift rule back
+    // in the way with a message nobody would connect to this helper.
+    let dir = checkout.to_string_lossy().to_string();
+    let listed = Command::new("git")
+        .args(["-C", &dir, "tag", "-l"])
+        .output()
+        .expect("list the clone's tags");
+    for tag in String::from_utf8_lossy(&listed.stdout).lines() {
+        let tag = tag.trim();
+        if !tag.is_empty() {
+            git(&["-C", &dir, "tag", "-d", tag], "drop a tag from the clone");
+        }
+    }
+    if let Some(alter) = alter {
+        alter(&checkout);
+    }
+
+    let release = !cfg!(debug_assertions);
+    let mut build = Command::new(env!("CARGO"));
+    build
+        .current_dir(&checkout)
+        .args(["build", "-p", "fleet-agent", "--bin", "supervisor"])
+        .env("OPAMP_PRODUCT_VERSION", version)
+        .env("CARGO_TARGET_DIR", &target)
+        // Nothing here is debugged; the binary only has to run and to say what it is.
+        .env("CARGO_PROFILE_DEV_DEBUG", "0");
+    if release {
+        build.arg("--release");
+    }
+    let status = build.status().expect("run cargo");
+    assert!(
+        status.success(),
+        "building the Client as {version} failed: {status}"
+    );
+
+    let built = target
+        .join(if release { "release" } else { "debug" })
+        .join(CLIENT_BINARY);
+    let kept = root.join("built").join(version);
+    std::fs::create_dir_all(&kept).expect("create the directory of the built Client");
+    let binary = kept.join(CLIENT_BINARY);
+    std::fs::copy(&built, &binary).expect("keep the built Client");
+    let full = version_of(&binary);
+    let identity = fleet_core::version::identity(&full)
+        .unwrap_or_else(|| panic!("{full:?} is not a version"))
+        .to_string();
+    assert!(
+        identity.starts_with(version),
+        "the override did not reach the build: {full:?}"
+    );
+    (binary, identity)
+}

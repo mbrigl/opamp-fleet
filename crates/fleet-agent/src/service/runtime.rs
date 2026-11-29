@@ -408,6 +408,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         }
         engine.report_self_update_outcome(
             hex::decode(&outcome.package_hash_hex).unwrap_or_default(),
+            hex::decode(&outcome.all_packages_hash_hex).unwrap_or_default(),
             match &outcome.error {
                 None => Ok(outcome.version.clone()),
                 Some(error) => Err(error.clone()),
@@ -929,6 +930,7 @@ mod tests {
             new_dir: dir.path().join("new"),
             version: "9.9.9".to_string(),
             package_hash_hex: "abcd".to_string(),
+            all_packages_hash_hex: String::new(),
             attempts: 1,
             trace: None,
         };
