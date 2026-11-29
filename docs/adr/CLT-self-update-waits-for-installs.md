@@ -44,8 +44,10 @@ installing, and install it once none has.
      block's name.
    - The status clears the wait when the self-update proceeds.
 3. **The last outcome releases it.**
-   - When the last installing Supervisor reports its outcome, the Engine installs the held
-     self-update, as [CLT-self-update-signed-package](CLT-self-update-signed-package.md) decides.
+   - When the last installing Supervisor reports its outcome, the status stops naming a wait.
+   - The Engine installs the held self-update after the next reply of the Server, as
+     [CLT-self-update-signed-package](CLT-self-update-signed-package.md) decides. Only after a
+     reply may a staged self-update end the run. The outcome's report draws that reply.
    - A Supervisor's package that arrives while a self-update is held is handed over as usual. The
      self-update waits for it too.
 4. **A staged self-update takes no more Supervisor packages.**
@@ -100,14 +102,17 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-self-update-waits-for-installs`:
+These tests carry `Verifies: CLT-self-update-waits-for-installs`:
 
 - [`crates/fleet-agent/src/engine.rs`](../../crates/fleet-agent/src/engine.rs):
   - `a_self_update_waits_for_an_installing_supervisor_and_names_it` (clauses 1, 2);
   - `the_last_supervisor_outcome_releases_a_held_self_update` (clause 3);
-  - `a_staged_self_update_hands_no_package_to_a_supervisor` (clause 4).
-- The end-to-end test
-  [`crates/fleet-agent/tests/self_update_e2e.rs`](../../crates/fleet-agent/tests/self_update_e2e.rs):
-  `a_self_update_offered_with_a_supervisor_package_installs_after_it` (clauses 1, 3).
-- Clause 5: `a_run_ending_with_a_held_self_update_installs_nothing` in
-  [`crates/fleet-agent/src/engine.rs`](../../crates/fleet-agent/src/engine.rs).
+  - `a_staged_self_update_hands_no_package_to_a_supervisor` (clause 4);
+  - `a_run_ending_with_a_held_self_update_installs_nothing` (clause 5).
+- [`crates/fleet-agent/src/transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs):
+  `a_held_self_update_installs_after_the_reply_that_follows_the_last_outcome` (clause 3). The
+  transport's step after a reply installs the held self-update and ends the run.
+
+**Not mechanically decidable:** the whole round against a real Server and a newer Client build.
+The self-update end-to-end tests build that Client for minutes per test. They prove the install
+itself, which this record does not change.
