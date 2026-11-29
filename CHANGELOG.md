@@ -80,6 +80,13 @@ carries a date once its tag exists.
   without counting the attempt. The service manager restarted it for ever, and the host never went
   back to the previous version. Such a failure now counts as a failed attempt. **What to do:**
   nothing.
+- **A Client that cannot read its identity no longer becomes a new Agent**
+  ([CLT-accounts-service-runs-under](docs/adr/CLT-accounts-service-runs-under.md)). Any failure to
+  read `instance-uid`, such as a denied access or an I/O error, made the Client write a fresh
+  identity, and the Server then listed the host twice. Only a missing file, or a link at its name,
+  now makes a fresh identity. Any other failure stops the start and names the file. **What to do:**
+  if a Client refuses to start on `instance-uid`, fix the file's access or the disk, then start it
+  again.
 
 ## [0.8.7] - 2026-11-25
 

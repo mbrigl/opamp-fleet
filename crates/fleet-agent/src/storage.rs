@@ -287,15 +287,36 @@ fn written_files(config: &AgentRemoteConfig) -> Vec<(String, Vec<u8>)> {
     files
 }
 
+/// Whether `path` itself is a link. It decides only whether a refused read meets a link or fails;
+/// it opens nothing.
+fn is_link(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+}
+
 impl AgentStorage for Storage {
     /// The persisted identity, or a fresh UUID v7 persisted on first start.
+    ///
+    /// Only an absent file, or a link where it lies, makes a fresh identity. A file that cannot be
+    /// read for any other reason, such as a denied access or an I/O error, fails the start: a
+    /// fresh identity would make the host a new Agent to the Server, and the old one would linger.
     fn load_or_create_uid(&self) -> io::Result<InstanceUid> {
         let path = self.dir.join(UID_FILE);
-        if let Ok(bytes) = fleet_util::nofollow::read(&path, fleet_util::nofollow::MAX_READ_BYTES) {
-            if let Some(uid) = InstanceUid::parse(&String::from_utf8_lossy(&bytes)) {
-                return Ok(uid);
+        match fleet_util::nofollow::read(&path, fleet_util::nofollow::MAX_READ_BYTES) {
+            Ok(bytes) => {
+                if let Some(uid) = InstanceUid::parse(&String::from_utf8_lossy(&bytes)) {
+                    return Ok(uid);
+                }
+                warn!(file = %path.display(), "unreadable identity; generating a fresh one");
             }
-            warn!(file = %path.display(), "unreadable identity; generating a fresh one");
+            // No identity yet, or a link planted at its name, which the write below replaces
+            // (CLT-accounts-service-runs-under).
+            Err(e) if e.kind() == io::ErrorKind::NotFound || is_link(&path) => {}
+            Err(e) => {
+                return Err(io::Error::new(
+                    e.kind(),
+                    format!("cannot read the identity {}: {e}", path.display()),
+                ));
+            }
         }
         let uid = InstanceUid::default();
         self.save_uid(&uid)?;
@@ -1580,6 +1601,31 @@ mod tests {
         let first = storage.load_or_create_uid().expect("uid");
         let second = storage.load_or_create_uid().expect("uid");
         assert_eq!(first, second);
+    }
+
+    /// An identity file the Client finds but cannot read fails the start, and is left in place: a
+    /// fresh identity would make the host a new Agent to the Server. A FIFO at the name stands in for
+    /// any such failure, since a denied access does not deny root, and the tests may run as root.
+    #[cfg(unix)]
+    #[test]
+    fn an_identity_that_cannot_be_read_fails_and_is_not_replaced() {
+        use std::os::unix::fs::FileTypeExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
+        let path = dir.path().join(UID_FILE);
+        let name = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).expect("path");
+        // SAFETY: mkfifo(3) reads the NUL-terminated path for the call only.
+        assert_eq!(
+            unsafe { libc::mkfifo(name.as_ptr(), 0o600) },
+            0,
+            "plant the FIFO"
+        );
+
+        let error = storage.load_or_create_uid().expect_err("no fresh identity");
+
+        assert!(error.to_string().contains(UID_FILE), "{error}");
+        let meta = std::fs::symlink_metadata(&path).expect("still there");
+        assert!(meta.file_type().is_fifo(), "the file was left in place");
     }
 
     #[test]
