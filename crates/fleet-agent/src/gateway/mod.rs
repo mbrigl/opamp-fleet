@@ -33,6 +33,7 @@ pub mod store;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
+use crate::telemetry::{GatewayCounts, OpenConnection, Refusal};
 use axum::http::{header, StatusCode};
 use fleet_core::x509::read::Ca;
 use opamp::proto::{AgentToServer, ServerToAgent};
@@ -81,6 +82,9 @@ struct Forwarding {
     list_checked: std::sync::atomic::AtomicU64,
     /// The downstream hosts' buckets, which the download route counts in too (CLT-gateway-rate-limits-hosts).
     rate: Arc<rate::HostRate>,
+    /// Where this Gateway counts its connections and refusals (CLT-gateway-and-download-measures):
+    /// the process's totals, or a test's own.
+    counts: &'static GatewayCounts,
 }
 
 /// What tells a downstream member from an **enrolling peer** (CLT-modes-and-gateway §11). Without
@@ -291,11 +295,15 @@ pub async fn run_on_timed(
     });
     let bindings = cache.clone();
     let rate = Arc::new(rate::HostRate::new(gateway.rate_limit));
+    // Its totals are reported from now on (CLT-gateway-and-download-measures).
+    let counts = &crate::telemetry::GATEWAY;
+    counts.arm();
     let downloads = Arc::new(cache::Downloads {
         cache,
         revocations: revocations.clone(),
         members: members.clone(),
         rate: rate.clone(),
+        counts,
     });
     let handler = Arc::new(Forwarding {
         pool: Pool::new(config.clone(), registry.clone()),
@@ -305,6 +313,7 @@ pub async fn run_on_timed(
         members,
         list_checked: std::sync::atomic::AtomicU64::new(u64::MAX),
         rate,
+        counts,
     });
     // What the first list names ends now; what a later one names, when it comes (CLT-modes-and-gateway §17).
     let mut changes = handler.revocations.subscribe();
@@ -471,6 +480,9 @@ struct Downstream {
     /// The bucket every message of this connection takes its token from (CLT-gateway-rate-limits-hosts §1): the
     /// host it speaks as, or an enrolling peer's address.
     bucket: rate::Key,
+    /// Counts this connection as open until it drops, whichever side ends it
+    /// (CLT-gateway-and-download-measures §2). `None` only for a connection a test builds by hand.
+    _open: Option<OpenConnection>,
 }
 
 /// Releases a plain-HTTP exchange's route when the exchange ends, unless its reply took it.
@@ -559,11 +571,12 @@ impl Handler for Forwarding {
         match self.revocations.verdict(&certificate) {
             Verdict::Admit => {}
             Verdict::Revoked => {
+                self.counts.refused(Refusal::Revoked);
                 return Err(Rejection {
                     status: StatusCode::UNAUTHORIZED,
                     headers: Vec::new(),
                     message: "this certificate is revoked".to_string(),
-                })
+                });
             }
             Verdict::Stale => {
                 return Err(Rejection {
@@ -593,6 +606,7 @@ impl Handler for Forwarding {
         let bucket = rate::Key::of(enrolling, &speaker, request.peer);
         if enrolling && request.transport == Transport::WebSocket {
             let why = "an enrolment through a Gateway is a plain-HTTP exchange";
+            self.counts.refused(Refusal::Enrolment);
             self.registry
                 .cache()
                 .log_enrolment_refusal(&speaker, &peer, why);
@@ -636,6 +650,7 @@ impl Handler for Forwarding {
                 certificate,
                 enrolling,
                 bucket,
+                _open: Some(self.counts.opened()),
             },
             outbound,
         ))
@@ -650,6 +665,7 @@ impl Handler for Forwarding {
         // touched or anything forwarded — the host's token (CLT-gateway-rate-limits-hosts §2). Past the limit it
         // is answered as the Server answers, and a WebSocket stays open (clause 4).
         if !self.rate.admit(&downstream.bucket) {
+            self.counts.refused(Refusal::RateLimit);
             return Reply::Send(rate::unavailable(&report.instance_uid));
         }
         match downstream.transport {
@@ -675,6 +691,7 @@ impl Handler for Forwarding {
     /// answers it, naming no Agent, and not logged one by one (CLT-gateway-rate-limits-hosts §4).
     fn on_unreadable(&self, downstream: &mut Downstream, error: &Unreadable) -> Reply {
         if !self.rate.admit(&downstream.bucket) {
+            self.counts.refused(Refusal::RateLimit);
             return Reply::Send(rate::unavailable(&[]));
         }
         warn!(peer = %downstream.peer, %error, "dropping an unreadable downstream report");
@@ -775,6 +792,7 @@ impl Forwarding {
         // A binding that made room for this one takes its Agent's place upstream along.
         self.pool.release(evicted);
         if !attached {
+            self.counts.refused(Refusal::ForeignAgent);
             return Reply::Nothing;
         }
         if !carried {
@@ -792,12 +810,14 @@ impl Forwarding {
     /// reply. Any other report is answered `403` and logged.
     async fn forward_enrolment(&self, downstream: &Downstream, report: AgentToServer) -> Reply {
         let refuse = |why: &str| {
+            self.counts.refused(Refusal::Enrolment);
             self.registry
                 .cache()
                 .log_enrolment_refusal(&downstream.speaker, &downstream.peer, why);
             Reply::Refuse(StatusCode::FORBIDDEN, why.to_string())
         };
         if self.revocations.verdict(&downstream.certificate) != Verdict::Admit {
+            self.counts.refused(Refusal::Revoked);
             return Reply::Refuse(
                 StatusCode::UNAUTHORIZED,
                 "this certificate is revoked".into(),
@@ -864,6 +884,7 @@ impl Forwarding {
             .await;
         self.pool.release(evicted);
         let Some(exchange) = exchange else {
+            self.counts.refused(Refusal::ForeignAgent);
             return Reply::Refuse(
                 StatusCode::FORBIDDEN,
                 "this instance_uid is not this host's to report for".into(),
@@ -981,7 +1002,14 @@ mod tests {
             members: Members::default(),
             list_checked: std::sync::atomic::AtomicU64::new(u64::MAX),
             rate: Arc::new(rate::HostRate::new(Default::default())),
+            counts: own_counts(),
         }
+    }
+
+    /// Totals of the test's own, so what one test counts is not another's
+    /// (CLT-gateway-and-download-measures).
+    fn own_counts() -> &'static GatewayCounts {
+        Box::leak(Box::new(GatewayCounts::new()))
     }
 
     fn downstream(
@@ -1001,6 +1029,7 @@ mod tests {
             bucket: rate::Key::Host(cache::speaker_of(&certificate).expect("readable")),
             certificate,
             enrolling: false,
+            _open: None,
         }
     }
 
@@ -2018,6 +2047,92 @@ mod tests {
         assert!(cache::host_of(&with_serial(21)).is_none());
         assert!(cache::end_of(&with_serial(21)).is_none());
         assert!(cache::speaker_of(&with_serial(21)).is_none());
+    }
+
+    /// A downstream connection counts as open from its admission until it drops, on either
+    /// transport; a refused one never counts (CLT-gateway-and-download-measures §2).
+    /// Verifies: CLT-gateway-and-download-measures
+    #[tokio::test]
+    async fn a_downstream_connection_is_counted_while_it_is_open() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let forwarding = forwarding(dir.path()).await;
+        let socket = connecting(&forwarding, Transport::WebSocket, &certificate())
+            .unwrap_or_else(|_| panic!("admitted"));
+        let exchange = connecting(&forwarding, Transport::Http, &certificate())
+            .unwrap_or_else(|_| panic!("admitted"));
+        assert_eq!(forwarding.counts.connections(), 2);
+        forwarding.on_closed(socket.0);
+        assert_eq!(forwarding.counts.connections(), 1);
+        drop(exchange);
+        assert_eq!(forwarding.counts.connections(), 0);
+
+        let revoked = certificate();
+        let id = revocations::certificate_id(&revoked).expect("id");
+        forwarding.revocations.replace(HashSet::from([id]), None);
+        assert!(connecting(&forwarding, Transport::WebSocket, &revoked).is_err());
+        assert_eq!(
+            forwarding.counts.connections(),
+            0,
+            "a refused one never opened"
+        );
+    }
+
+    /// Each refusal is counted once, under its own reason: past the rate limit, a revoked
+    /// certificate, another host's Agent, and an enrolling peer's message that is no enrolment
+    /// request (CLT-gateway-and-download-measures §3).
+    /// Verifies: CLT-gateway-and-download-measures
+    #[tokio::test]
+    async fn each_refusal_is_counted_once_by_its_reason() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let forwarding = limited(dir.path(), 1).await;
+        let counted = |why| forwarding.counts.refusals(why);
+
+        // Past the limit: the second message of a host whose bucket holds one.
+        let (tx, _rx) = mpsc::channel(64);
+        let mut socket = downstream(Transport::WebSocket, Some(tx), certificate());
+        let uid = InstanceUid::default();
+        forwarding.on_message(&mut socket, report(uid)).await;
+        forwarding.on_message(&mut socket, report(uid)).await;
+        assert_eq!(counted(Refusal::RateLimit), 1);
+
+        // Another host's Agent, over a socket and over plain HTTP.
+        let (tx, _rx) = mpsc::channel(64);
+        let mut thief = downstream(Transport::WebSocket, Some(tx), certificate());
+        forwarding
+            .forward_from_socket(&mut thief, report(uid))
+            .await;
+        let exchange = downstream(Transport::Http, None, certificate());
+        forwarding.forward_exchange(&exchange, report(uid)).await;
+        assert_eq!(counted(Refusal::ForeignAgent), 2);
+
+        // An enrolling peer's report that is no enrolment request.
+        let presented = certificate();
+        let peer = Downstream {
+            enrolling: true,
+            host: None,
+            ..downstream(Transport::Http, None, presented.clone())
+        };
+        forwarding.forward_enrolment(&peer, report(uid)).await;
+        assert_eq!(counted(Refusal::Enrolment), 1);
+
+        // A revoked certificate, at admission.
+        let revoked = certificate();
+        let id = revocations::certificate_id(&revoked).expect("id");
+        forwarding.revocations.replace(HashSet::from([id]), None);
+        assert!(connecting(&forwarding, Transport::Http, &revoked).is_err());
+        assert_eq!(counted(Refusal::Revoked), 1);
+
+        assert_eq!(
+            [
+                Refusal::RateLimit,
+                Refusal::Revoked,
+                Refusal::ForeignAgent,
+                Refusal::Enrolment
+            ]
+            .map(counted),
+            [1, 1, 2, 1],
+            "nothing was counted twice"
+        );
     }
 
     /// A request's view as the endpoint hands it to the handler: `certificate` presented, over

@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+PackageIdentifier: OpAMPFleet.Agent
+PackageVersion: @VERSION@
+PackageLocale: en-US
+Publisher: @PUBLISHER@
+PackageName: @PACKAGE_NAME@
+License: Apache-2.0
+ShortDescription: The process that places a machine under OpAMP management, as a Windows service.
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

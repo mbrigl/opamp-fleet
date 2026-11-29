@@ -957,6 +957,11 @@ $ sudo apt install ./supervisor_1.2.3_linux_amd64.deb
 $ sudo dnf install ./supervisor_1.2.3_linux_amd64.rpm
 ```
 
+**The Linux program is static.** The Client and `opamp-fleetctl` for Linux are built for musl and
+linked statically, so they need no particular C library: they run on any Linux of their
+architecture, RHEL 8, Debian 11, Ubuntu 20.04 and SLES 15 included. The `.deb`
+therefore depends on `passwd` alone, for the account the post-install creates.
+
 **The service is registered and left stopped.** That is deliberate: a Client with no configuration
 holds no client certificate, and it is refused at startup. Two steps remain:
 
@@ -1006,6 +1011,33 @@ answers, which is how Intune, Group Policy and SCCM deploy it:
 C:\> msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
        INSTALLFOLDER="C:\Program Files\opamp-fleet" ^
        ENDPOINT="wss://fleet.example.com/v1/opamp"
+```
+
+**In one line, with the install script.** Each release carries `install.sh`. It picks that
+release's `.deb` or `.rpm` for the host's package manager and architecture, checks it against the
+SHA-256 the release wrote into the script, and installs it; nothing that does not match is
+installed. With `--endpoint` it then runs `service install` with `--fleet-files`,
+`--bootstrap-password-file` and `--no-self-update` as given, which is the step above. It runs as
+root, on Linux on amd64 and arm64, and starts no service:
+
+```console
+$ curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.sh | sudo sh
+$ curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.sh \
+    | sudo sh -s -- --endpoint wss://fleet.example.com:4320/v1/opamp --fleet-files /root/fleet
+```
+
+`latest` takes the newest release's script, which installs that release; a release's own URL,
+`…/releases/download/version/<version>/install.sh`, pins it. Read the script before you pipe it
+into a root shell, or check it first: it is a file of the release like the others, in `SHA256SUMS`
+and attested. `OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror of the release's files; the
+checksums in the script still decide.
+
+**With winget**, once a release's manifest is in the winget community repository, the `.msi`
+installs as `OpAMPFleet.Agent`, and its properties pass with `--custom`. `SELFUPDATE=0` withdraws
+the self-update consent here as on `msiexec`:
+
+```console
+C:\> winget install OpAMPFleet.Agent --custom "ENDPOINT=wss://fleet.example.com/v1/opamp"
 ```
 
 A silent install that names no `ENDPOINT` writes no configuration. The MSI asks for no client
@@ -2417,6 +2449,15 @@ outcome across that restart: the new version commits itself once it reaches the 
 will not stay up is rolled back to its predecessor after three attempts. Either outcome is reported
 to the Server by whichever version came up.
 
+**A self-update waits while a supervised program installs.** A rollout may offer this Client and
+one of its Supervisors a package in the same round. When the Client's own artifact is verified
+while a Supervisor is still installing its package, the Client holds it: its status stays
+`Installing`, with `waiting for the install of <supervisor>` as its message. Once the last install
+has reported its outcome, the self-update goes ahead after the Server's next reply. The other way
+round, a Supervisor's package verified after the self-update has moved `current` is not installed:
+the Server keeps offering it, and the new version installs it. A run that ends while a self-update
+waits installs nothing, and the Server offers it again.
+
 Self-update therefore requires an installed service — it is the service manager that performs the
 restart.
 
@@ -2553,6 +2594,11 @@ Client builds no exporter and sends nothing.
   | `opamp_fleet.self_update.results` | A self-update ended; `update.outcome` is `committed`, `rolled_back` or `failed`. It is counted by the version that runs afterwards, once a metrics destination is in force. |
   | `opamp_fleet.connection.up` | `1` while the Client hears from the Server, `0` otherwise, recorded every 10 seconds. |
   | `opamp_fleet.connection.reconnects` | The connection came up again after it was down: a new WebSocket connection that is answered, or on plain HTTP the first answer after a failed poll. |
+  | `opamp_fleet.package.download.duration` | Seconds from a package download's first request to its verified artifact or its failure, per Agent, waits on `Retry-After` included; `download.outcome` is `ok` or `failed`. |
+  | `opamp_fleet.package.download.size` | Bytes a package download received, per Agent, on success and on failure. |
+  | `opamp_fleet.gateway.connections` | Downstream connections a [Gateway](#gateway-mode-carrying-other-clients) holds open now; a plain-HTTP exchange counts while it runs. Only a Client that runs a Gateway reports it, and the next two. |
+  | `opamp_fleet.gateway.refusals` | What the Gateway refused a host behind it; `refusal.reason` is `rate_limit` (past the host's rate limit), `revoked` (a revoked certificate), `foreign_agent` (a report for another host's Agent, or past the host's bindings) or `enrolment` (an enrolling peer's message that is not one enrolment request). The log names the host. |
+  | `opamp_fleet.gateway.downloads` | Answers of the Gateway's download route; `download.result` is `served`, `fetching` (`503` while it fetches the artifact) or `refused` (`404`, not offered to that host through this Gateway). |
 
 - **A supervised process's output:** what it writes on its standard output and standard error is
   logged by the Client, one event per line, under its Supervisor's name with `stream=stdout` or

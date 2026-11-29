@@ -4126,11 +4126,11 @@ mod tests {
     }
 
     /// A Server on files given a data directory it cannot create fails startup naming `data_dir`
-    /// and the directory (OPS-releases-image-probed-by-plane §16). The
+    /// and the directory (OPS-releases-static-linux-installers §16). The
     /// image's case is the default `fleet-data` under `/`, which the account cannot write; the test
     /// names the directory under an unwritable one instead, as the working directory is the whole
     /// test process's.
-    /// Verifies: OPS-releases-image-probed-by-plane
+    /// Verifies: OPS-releases-static-linux-installers
     #[cfg(unix)]
     #[test]
     fn a_data_dir_the_account_cannot_write_fails_startup_naming_it() {

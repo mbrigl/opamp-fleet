@@ -88,6 +88,9 @@ struct SupervisedAgent {
     /// and it is skipped everywhere. The slot stays — the event channel and package routing are
     /// keyed by index, and a shifted index would misdeliver to a live neighbour.
     retired: bool,
+    /// A verified package was handed to its adapter and the adapter has not reported its outcome
+    /// yet (CLT-self-update-waits-for-installs §1). A self-update waits while any Agent is.
+    installing: bool,
 }
 
 impl SupervisedAgent {
@@ -99,6 +102,7 @@ impl SupervisedAgent {
             block_name: agent.block_name,
             owes_report: false,
             retired: false,
+            installing: false,
         }
     }
 
@@ -148,6 +152,31 @@ pub struct Engine {
     /// The plugins this Client's Supervisors were started with, kept so a Supervisor a set apply
     /// adds at runtime starts its Managed Process the same way (CLT-accounts-service-runs-under §18).
     plugins: Option<Arc<dyn PluginRegistry>>,
+    /// A verified self-update waiting for the Supervisors' installs to end
+    /// (CLT-self-update-waits-for-installs §2). The Engine discards its artifact if the run ends
+    /// first (§5).
+    held_self_update: Option<HeldSelfUpdate>,
+}
+
+/// A verified self-update the Engine holds while a Supervisor installs
+/// (CLT-self-update-waits-for-installs §2).
+struct HeldSelfUpdate {
+    staged: std::path::PathBuf,
+    version: String,
+    hash: Vec<u8>,
+    span: tracing::Span,
+}
+
+/// A run that ends while a self-update is held installs nothing: the artifact is discarded
+/// through the self-update's port, since the Engine touches no file itself
+/// (CLT-self-update-waits-for-installs §5).
+impl Drop for Engine {
+    fn drop(&mut self) {
+        if let Some(held) = self.held_self_update.take() {
+            self.self_update.discard(&held.staged);
+            info!(version = %held.version, "a held self-update ends with the run; nothing was installed");
+        }
+    }
 }
 
 impl Engine {
@@ -196,6 +225,7 @@ impl Engine {
             high_water: None,
             floors: None,
             plugins: None,
+            held_self_update: None,
         };
         // The Client's own Agent samples this process, and that is true from the start — only a
         // Managed Process's pid has to wait for the process to exist.
@@ -431,11 +461,31 @@ impl Engine {
         span: &tracing::Span,
     ) {
         if index == SELF_AGENT_INDEX {
-            // Entered rather than passed on: the self-update runs here, in this task, so the
-            // staging and the probe it does become children of the install by being inside it
-            // (CLT-agent-reports-and-measures). Nothing is awaited under this guard.
-            let _install = span.enter();
-            self.apply_self_update(&staged, version, hash);
+            // A second self-update replaces a held one, whose artifact is discarded.
+            if let Some(earlier) = self.held_self_update.take() {
+                self.self_update.discard(&earlier.staged);
+            }
+            self.held_self_update = Some(HeldSelfUpdate {
+                staged,
+                version,
+                hash,
+                span: span.clone(),
+            });
+            if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
+                agent.state.package_downloaded();
+            }
+            self.install_held_self_update();
+            return;
+        }
+        // A self-update has moved the `current` pointer and the run is about to end: no install
+        // may start under it. The Server keeps offering the package, and the next version installs
+        // it (CLT-self-update-waits-for-installs §4).
+        if self.self_update.restart_requested() {
+            self.self_update.discard(&staged);
+            info!(
+                index,
+                "a staged self-update ends the run; this package waits for the next version"
+            );
             return;
         }
         let Some(agent) = self.agents.get_mut(index) else {
@@ -450,7 +500,10 @@ impl Engine {
                 hash: hash.clone(),
                 span: span.clone(),
             }) {
-                Ok(()) => return,
+                Ok(()) => {
+                    agent.installing = true;
+                    return;
+                }
                 Err(e) => {
                     warn!(error = %e, "cannot hand the package to the supervisor");
                     "the supervisor is not accepting commands"
@@ -469,6 +522,62 @@ impl Engine {
         self.self_update.restart_requested()
     }
 
+    /// Installs the held self-update once no Supervisor is installing, or names in the Client's own
+    /// Agent's status the one it waits for (CLT-self-update-waits-for-installs §2, §3).
+    ///
+    /// The transport calls it after each reply, before it asks whether the run ends for an update:
+    /// only there can a staged self-update end the run. A Supervisor's outcome arrives between
+    /// replies, so it only updates the wait ([`name_held_wait`](Self::name_held_wait)); the report
+    /// it owes draws the reply after which the self-update installs.
+    pub fn install_held_self_update(&mut self) {
+        if self.name_held_wait() {
+            return;
+        }
+        let Some(held) = self.held_self_update.take() else {
+            return;
+        };
+        let HeldSelfUpdate {
+            staged,
+            version,
+            hash,
+            span,
+        } = held;
+        // Entered rather than passed on: the self-update runs here, in this task, so the staging
+        // and the probe it does become children of the install by being inside it
+        // (CLT-agent-reports-and-measures). Nothing is awaited under this guard.
+        let _install = span.enter();
+        self.apply_self_update(&staged, version, hash);
+    }
+
+    /// Whether a held self-update still waits, naming in the Client's own Agent's status the
+    /// Supervisor it waits for, or no longer naming one (CLT-self-update-waits-for-installs §2).
+    /// `false` without a held self-update.
+    fn name_held_wait(&mut self) -> bool {
+        if self.held_self_update.is_none() {
+            return false;
+        }
+        let waiting_for = self
+            .agents
+            .iter()
+            .find(|agent| agent.installing && !agent.retired)
+            .map(|agent| agent.block_name.clone().unwrap_or_default());
+        let reason = waiting_for
+            .as_ref()
+            .map(|name| format!("waiting for the install of {name}"))
+            .unwrap_or_default();
+        // A report only for a change: the transport calls this after every reply, and on plain HTTP
+        // an owed report is an exchange at once, which would draw the next reply.
+        if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
+            if agent.state.package_waits(&reason) {
+                agent.owes_report = true;
+                if let Some(name) = &waiting_for {
+                    info!(supervisor = %name, "a self-update waits for a Supervisor's install");
+                }
+            }
+        }
+        waiting_for.is_some()
+    }
+
     /// Installs a verified artifact as a new version of *this Client* (CLT-self-update-signed-package).
     ///
     /// Unlike a Supervisor's install, the outcome cannot be reported from here on success: this
@@ -478,7 +587,6 @@ impl Engine {
         let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) else {
             return;
         };
-        agent.state.package_downloaded();
         let all_packages_hash = agent.state.offered_all_packages_hash().to_vec();
         match self
             .self_update
@@ -795,8 +903,12 @@ impl Engine {
                 let _ = stop.send(true);
             }
             agent.retired = true;
+            agent.installing = false;
             goodbyes.push(agent.state.disconnect_message());
         }
+        // A retired Supervisor installs nothing more, so a held self-update may proceed
+        // (CLT-self-update-waits-for-installs §3).
+        self.name_held_wait();
         self.refresh_sampling();
         goodbyes
     }
@@ -821,6 +933,28 @@ impl Engine {
         }
     }
 
+    /// Hands on what was measured of the Agent at `index` with the names it has now, for the sampler
+    /// to record (CLT-agent-reports-and-measures §15). It owes the Server nothing. The adapters
+    /// measure restarts and applies; the transport measures a package download
+    /// (CLT-gateway-and-download-measures §5).
+    pub fn measure(&mut self, index: usize, measure: Measure) {
+        let Some(agent) = self.agents.get(index).filter(|agent| !agent.retired) else {
+            return;
+        };
+        let measured = Measured {
+            uid: agent.state.uid().to_string(),
+            instance_name: agent.state.instance_name().to_string(),
+            service_name: agent.state.service_name().to_string(),
+            measure,
+        };
+        if let Ok(mut queue) = self.measured.lock() {
+            if queue.len() >= MEASURED_HELD {
+                queue.pop_front();
+            }
+            queue.push_back(measured);
+        }
+    }
+
     /// Folds one process event into the owning Agent and marks it as owing a report.
     fn absorb(&mut self, index: usize, event: ProcessEvent) {
         // Set when the event moved a pid: the shared sampling view is refreshed after the
@@ -840,18 +974,7 @@ impl Engine {
             // A measure is the Client's own, not the Agent's: it is handed on with the names the
             // Agent has now and owes the Server nothing (CLT-agent-reports-and-measures §15).
             ProcessEvent::Measured(measure) => {
-                let measured = Measured {
-                    uid: agent.state.uid().to_string(),
-                    instance_name: agent.state.instance_name().to_string(),
-                    service_name: agent.state.service_name().to_string(),
-                    measure,
-                };
-                if let Ok(mut queue) = self.measured.lock() {
-                    if queue.len() >= MEASURED_HELD {
-                        queue.pop_front();
-                    }
-                    queue.push_back(measured);
-                }
+                self.measure(index, measure);
                 return;
             }
             ProcessEvent::Description(description) => {
@@ -873,6 +996,7 @@ impl Engine {
             }
             ProcessEvent::PackageApplied { hash, result } => {
                 agent.state.package_applied(hash, result);
+                agent.installing = false;
             }
             // The adapter's last word before retirement (CLT-plugins-act-through-the-core). The goodbye carries no
             // status, so the outcome is the operator's to read here — an `Err` names what the
@@ -890,6 +1014,9 @@ impl Engine {
             }
         }
         agent.owes_report = true;
+        // The outcome of an install may be the last one a held self-update waits for
+        // (CLT-self-update-waits-for-installs §3); it installs after the next reply.
+        self.name_held_wait();
         if refresh {
             self.refresh_sampling();
         }
@@ -947,11 +1074,291 @@ impl Engine {
     }
 }
 
+/// An Engine whose Client Agent takes self-updates beside Supervisors that take packages, for the
+/// tests of CLT-self-update-waits-for-installs here and in the transport.
+#[cfg(test)]
+pub(crate) mod updating {
+    use super::*;
+    use crate::storage::Storage;
+
+    /// A `SelfUpdater` that stages every offer and counts the installs it was asked for.
+    pub(crate) struct CountingUpdater(Arc<std::sync::atomic::AtomicUsize>);
+
+    impl crate::update::SelfUpdater for CountingUpdater {
+        fn install(
+            &self,
+            staged: &std::path::Path,
+            _: &str,
+            _: &[u8],
+            _: &[u8],
+        ) -> Result<SelfInstall, String> {
+            let _ = std::fs::remove_file(staged);
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(SelfInstall::Staged)
+        }
+        fn commit_probation(&mut self) {}
+        fn discard(&self, staged: &std::path::Path) {
+            let _ = std::fs::remove_file(staged);
+        }
+    }
+
+    /// The Client's own Agent, taking self-updates, beside `supervisors` Supervisors that take
+    /// packages, each offered one; and the receiving ends of the Supervisors' commands and the
+    /// self-update's install count (CLT-self-update-waits-for-installs).
+    pub(crate) struct Updating {
+        pub(crate) engine: Engine,
+        pub(crate) commands: Vec<mpsc::Receiver<ProcessCommand>>,
+        pub(crate) installs: Arc<std::sync::atomic::AtomicUsize>,
+        pub(crate) dir: tempfile::TempDir,
+    }
+
+    pub(crate) fn updating(supervisors: usize) -> Updating {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut own = AgentState::new(
+            "client".to_string(),
+            Storage::new(dir.path().join("client")).expect("storage"),
+            crate::host::SystemHost,
+        )
+        .expect("agent");
+        own.accept_packages_named(crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string());
+        let mut agents = vec![EngineAgent {
+            state: own,
+            commands: None,
+            stop: None,
+            block_name: None,
+        }];
+        let mut commands = Vec::new();
+        for n in 0..supervisors {
+            let name = format!("otelcol-{n}");
+            let mut state = AgentState::supervised(
+                name.clone(),
+                "otelcol".to_string(),
+                Storage::new(dir.path().join(&name)).expect("storage"),
+                crate::host::SystemHost,
+            )
+            .expect("agent");
+            state.accept_packages();
+            let (tx, rx) = mpsc::channel(8);
+            commands.push(rx);
+            agents.push(EngineAgent {
+                state,
+                commands: Some(tx),
+                stop: None,
+                block_name: Some(name),
+            });
+        }
+        let (event_tx, events) = mpsc::channel(8);
+        let mut engine = Engine::with_processes(agents, events, event_tx);
+        let installs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        engine.arm_self_update(CountingUpdater(installs.clone()));
+        let uids: Vec<_> = engine
+            .poll_reports()
+            .into_iter()
+            .map(|report| report.instance_uid)
+            .collect();
+        for (index, uid) in uids.into_iter().enumerate() {
+            let name = if index == SELF_AGENT_INDEX {
+                crate::supervisor::agent::CLIENT_AGENT_TYPE
+            } else {
+                "otelcol"
+            };
+            engine.handle(&ServerToAgent {
+                instance_uid: uid,
+                packages_available: Some(opamp::proto::PackagesAvailable {
+                    packages: [(
+                        name.to_string(),
+                        opamp::proto::PackageAvailable {
+                            version: "2.0.0".to_string(),
+                            file: Some(opamp::proto::DownloadableFile {
+                                download_url: "https://example.invalid/a".to_string(),
+                                content_hash: vec![1; 32],
+                                signature: vec![2; 64],
+                                ..Default::default()
+                            }),
+                            hash: format!("pkg-{index}").into_bytes(),
+                            ..Default::default()
+                        },
+                    )]
+                    .into(),
+                    all_packages_hash: format!("agg-{index}").into_bytes(),
+                }),
+                ..Default::default()
+            });
+        }
+        let _ = engine.take_package_downloads();
+        Updating {
+            engine,
+            commands,
+            installs,
+            dir,
+        }
+    }
+
+    impl Updating {
+        /// A verified artifact for the Agent at `index`, as the transport hands it on.
+        pub(crate) fn verified(&mut self, index: usize) -> std::path::PathBuf {
+            let staged = self.dir.path().join(format!("{index}.staged"));
+            std::fs::write(&staged, b"bytes").expect("staged");
+            self.engine.apply_package(
+                index,
+                staged.clone(),
+                "2.0.0".to_string(),
+                format!("pkg-{index}").into_bytes(),
+                &tracing::Span::none(),
+            );
+            staged
+        }
+
+        /// The Supervisor at `index` reports its install's outcome.
+        pub(crate) fn installed(&mut self, index: usize) {
+            self.engine.absorb(
+                index,
+                ProcessEvent::PackageApplied {
+                    hash: format!("pkg-{index}").into_bytes(),
+                    result: Ok("2.0.0".to_string()),
+                },
+            );
+        }
+
+        pub(crate) fn installs(&self) -> usize {
+            self.installs.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        /// What the Client's own Agent says about its self-update now.
+        pub(crate) fn own_status(&mut self) -> opamp::proto::PackageStatus {
+            self.engine
+                .poll_reports()
+                .into_iter()
+                .next()
+                .and_then(|report| report.package_statuses)
+                .and_then(|statuses| {
+                    statuses
+                        .packages
+                        .get(crate::supervisor::agent::CLIENT_AGENT_TYPE)
+                        .cloned()
+                })
+                .expect("the self-update's status")
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::updating::updating;
     use super::*;
     use crate::storage::Storage;
     use opamp::proto::ServerToAgentFlags;
+
+    /// A self-update verified while a Supervisor installs is not installed, and the Client's own
+    /// Agent stays `Installing`, naming the Supervisor it waits for
+    /// (CLT-self-update-waits-for-installs §1, §2).
+    /// Verifies: CLT-self-update-waits-for-installs
+    #[test]
+    fn a_self_update_waits_for_an_installing_supervisor_and_names_it() {
+        let mut updating = updating(1);
+        updating.verified(1);
+        assert!(
+            updating.commands[0].try_recv().is_ok(),
+            "the Supervisor's package was handed over"
+        );
+        let staged = updating.verified(SELF_AGENT_INDEX);
+        assert_eq!(updating.installs(), 0, "held");
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 0, "still held after a reply");
+        assert!(staged.exists(), "the held artifact is kept");
+        assert!(!updating.engine.restart_for_update());
+        let status = updating.own_status();
+        assert_eq!(
+            status.status,
+            opamp::proto::PackageStatusEnum::Installing as i32
+        );
+        assert_eq!(status.error_message, "waiting for the install of otelcol-0");
+    }
+
+    /// The held self-update waits for every installing Supervisor, and installs after the reply
+    /// that follows the last outcome (CLT-self-update-waits-for-installs §3).
+    /// Verifies: CLT-self-update-waits-for-installs
+    #[test]
+    fn the_last_supervisor_outcome_releases_a_held_self_update() {
+        let mut updating = updating(2);
+        updating.verified(1);
+        updating.verified(2);
+        updating.verified(SELF_AGENT_INDEX);
+
+        updating.installed(1);
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 0, "one Supervisor still installs");
+        assert_eq!(
+            updating.own_status().error_message,
+            "waiting for the install of otelcol-1"
+        );
+
+        updating.installed(2);
+        assert_eq!(
+            updating.installs(),
+            0,
+            "an outcome installs nothing between replies"
+        );
+        assert_eq!(
+            updating.own_status().error_message,
+            "",
+            "nothing named any more"
+        );
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 1);
+        assert!(updating.engine.restart_for_update());
+    }
+
+    /// Once a self-update is staged, no Supervisor receives a package: its artifact is deleted and
+    /// no outcome is reported (CLT-self-update-waits-for-installs §4).
+    /// Verifies: CLT-self-update-waits-for-installs
+    #[test]
+    fn a_staged_self_update_hands_no_package_to_a_supervisor() {
+        let mut updating = updating(1);
+        updating.verified(SELF_AGENT_INDEX);
+        assert_eq!(
+            updating.installs(),
+            1,
+            "nothing installing: installed at once"
+        );
+        assert!(updating.engine.restart_for_update());
+
+        let staged = updating.verified(1);
+        assert!(
+            updating.commands[0].try_recv().is_err(),
+            "nothing handed over"
+        );
+        assert!(!staged.exists(), "the artifact is deleted");
+        let terminal = updating
+            .engine
+            .poll_reports()
+            .get(1)
+            .and_then(|report| report.package_statuses.clone())
+            .and_then(|statuses| statuses.packages.get("otelcol").cloned())
+            .is_some_and(|status| {
+                status.status == opamp::proto::PackageStatusEnum::Installed as i32
+                    || status.status == opamp::proto::PackageStatusEnum::InstallFailed as i32
+            });
+        assert!(!terminal, "no outcome is reported for it");
+    }
+
+    /// A run that ends while a self-update is held installs nothing and leaves no artifact
+    /// (CLT-self-update-waits-for-installs §5).
+    /// Verifies: CLT-self-update-waits-for-installs
+    #[test]
+    fn a_run_ending_with_a_held_self_update_installs_nothing() {
+        let mut updating = updating(1);
+        updating.verified(1);
+        let staged = updating.verified(SELF_AGENT_INDEX);
+        assert!(staged.exists());
+        let installs = updating.installs.clone();
+        drop(updating.engine);
+        assert!(
+            !staged.exists(),
+            "the held artifact is deleted with the run"
+        );
+        assert_eq!(installs.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
 
     fn engine_of_two(dir: &std::path::Path) -> Engine {
         let agents = ["left", "right"]

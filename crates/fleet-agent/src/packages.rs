@@ -452,6 +452,12 @@ pub struct Progress {
 }
 
 impl Progress {
+    /// The bytes received so far (CLT-gateway-and-download-measures §5).
+    #[must_use]
+    pub fn downloaded(&self) -> u64 {
+        self.downloaded.load(Ordering::Relaxed)
+    }
+
     /// The Baseline's `PackageDownloadDetails` as of now: how far along, and how fast since
     /// `started`. Percent stays `0` while the total is unknown — a made-up percentage would be
     /// worse than none.
@@ -509,13 +515,14 @@ async fn write_stream(
         .map_err(|e| format!("cannot read the download: {e}"))?
     {
         len += chunk.len() as u64;
+        // Received, whether or not it is kept: what a download measures (CLT-gateway-and-download-measures §5).
+        progress.downloaded.store(len, Ordering::Relaxed);
         // Stop the moment the body crosses the ceiling — a chunked response carries no
         // Content-Length, so this running check is what bounds it at all.
         if let Some(e) = over_cap(len, max_bytes) {
             return Err(e);
         }
         hasher.update(&chunk);
-        progress.downloaded.store(len, Ordering::Relaxed);
         file.write_all(&chunk)
             .await
             .map_err(|e| format!("cannot write {}: {e}", path.display()))?;

@@ -138,6 +138,14 @@ pub enum Measure {
         ok: bool,
         took: Duration,
     },
+    /// A package download, from its first request to its verified artifact or its failure, and the
+    /// bytes it received (CLT-gateway-and-download-measures §5). Measured by the transport that runs
+    /// the download, not by an adapter, and handed on the same way.
+    Downloaded {
+        ok: bool,
+        took: Duration,
+        bytes: u64,
+    },
 }
 
 /// What was handed to a Supervisor to apply (CLT-agent-reports-and-measures §15).

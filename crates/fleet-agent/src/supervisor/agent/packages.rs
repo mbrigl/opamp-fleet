@@ -138,14 +138,17 @@ impl AgentState {
     /// A package `Installing` names `reason` as what it waits for, the second service, or nothing
     /// once `reason` is empty (CLT-accounts-service-runs-under §17); the outcome replaces it. A package still
     /// downloading, and a status other than `Installing`, stay as they are.
-    pub(super) fn package_waits(&mut self, reason: &str) {
+    ///
+    /// Returns whether the status changed, so a caller owes a report only for a change.
+    pub(crate) fn package_waits(&mut self, reason: &str) -> bool {
         let local = &mut self.local;
         let installing = local.installing.is_some() && local.downloading.is_none();
         if !installing || local.package_error == reason {
-            return;
+            return false;
         }
         local.package_error = reason.to_string();
         self.protocol.package_status_changed();
+        true
     }
 
     /// The aggregate of the last offer this Agent took (`all_packages_hash`), which a package

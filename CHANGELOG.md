@@ -25,9 +25,36 @@ carries a date once its tag exists.
   `opamp_fleet.agent.restarts` by cause, `opamp_fleet.apply.duration` by kind and outcome,
   `opamp_fleet.self_update.results`, `opamp_fleet.connection.up` and
   `opamp_fleet.connection.reconnects`. Nothing is configured on the host.
+- **The Client installs on Linux in one line, and a release carries a winget manifest**
+  ([CLT-install-script-and-winget](docs/adr/CLT-install-script-and-winget.md)). Each release
+  holds `install.sh`, which installs that release's `.deb` or `.rpm` after checking it against
+  the SHA-256 written into the script, and with `--endpoint` runs `service install`:
+  `curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.sh | sudo sh`.
+  It also holds `OpAMPFleet.Agent.yaml`, `OpAMPFleet.Agent.installer.yaml` and
+  `OpAMPFleet.Agent.locale.en-US.yaml`, the winget manifest of its `.msi`. Both are named outside
+  the `supervisor_` grammar, so an upload loop over that stem does not take them.
+- **A Gateway counts its connections, refusals and download answers, and every download its
+  duration and size**
+  ([CLT-gateway-and-download-measures](docs/adr/CLT-gateway-and-download-measures.md)).
+  Under the same `own_metrics` destination: `opamp_fleet.gateway.connections`,
+  `opamp_fleet.gateway.refusals` by reason and `opamp_fleet.gateway.downloads` by result, from a
+  Client that runs a Gateway, and `opamp_fleet.package.download.duration` and
+  `opamp_fleet.package.download.size` per Agent from every Client.
 
 ### Changed
 
+- **The Linux Client and `opamp-fleetctl` are static musl binaries**
+  ([OPS-releases-static-linux-installers §1](docs/adr/OPS-releases-static-linux-installers.md)).
+  They needed glibc 2.34 or newer and did not start on RHEL 8, Debian 11, Ubuntu 20.04 or
+  SLES 15; they now run on any Linux of their architecture. The file names do not change, and a
+  host that self-updates moves to the static build like to any other version. The Server and its
+  image stay as they were.
+- **A self-update waits while a Supervisor installs**
+  ([CLT-self-update-waits-for-installs](docs/adr/CLT-self-update-waits-for-installs.md)). A
+  self-update verified while a Supervisor of the same Client installs a package used to restart
+  the Client at once and cut that install short. It now waits, its status naming the Supervisor,
+  and installs after the last install has ended. A Supervisor's package that arrives after the
+  self-update is staged is installed by the new version.
 - **A supervised process's output is logged by the Client, whoever started the process**
   ([CLT-agent-reports-and-measures §16](docs/adr/CLT-agent-reports-and-measures.md)). A program
   the Client started itself wrote to the Client's stderr raw. Every line it writes is now an event
