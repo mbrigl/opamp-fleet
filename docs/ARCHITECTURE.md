@@ -557,9 +557,12 @@ nowhere and the test does not exempt it.
   `SelfUpdater` and
   `SelfUpdate`, the state the Engine keeps about it: armed or not, probation committed, restart
   due. `update::installer` implements the port on the version directories and holds the start-up
-  check of the process that follows an install. The Engine holds a verified self-update while a
-  Supervisor installs, and the transport installs it after the reply that follows the last
-  outcome ([CLT-self-update-waits-for-installs](adr/CLT-self-update-waits-for-installs.md)).
+  check of the process that follows an install. The run watches the probation deadline beside
+  the transport. A deadline that passes before a reply rolls the version back
+  ([CLT-self-update-probation-deadline](adr/CLT-self-update-probation-deadline.md)).
+  The Engine holds a verified self-update while a Supervisor installs, and the transport
+  installs it after the reply that follows the last outcome
+  ([CLT-self-update-waits-for-installs](adr/CLT-self-update-waits-for-installs.md)).
 
 ## How it runs
 

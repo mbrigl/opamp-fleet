@@ -17,6 +17,18 @@ carries a date once its tag exists.
 
 ## [0.8.9]
 
+### Added
+
+- **A new Client version that never reaches the Server rolls back**
+  ([CLT-self-update-probation-deadline](docs/adr/CLT-self-update-probation-deadline.md)). A
+  self-updated Client that stayed up without a reply used to stay on probation for as long as it
+  ran, off the fleet until someone logged in. Now it has 30 minutes from the switch. Without a
+  reply by then it points `current` back and exits, and the previous version reports the package
+  failed with `did not reach the Server within <n> s`, counted as `rolled_back`. A restart does not
+  reset the deadline. The new key `[packages] probation_deadline_secs` changes it; `0` fails
+  startup. A Server outage longer than the deadline during a rollout rolls the updated hosts back;
+  offer the version again afterwards.
+
 ### Changed
 
 - **A Client waits at most five minutes for a wait the Server names**

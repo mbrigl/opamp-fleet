@@ -277,7 +277,9 @@ fn tls_posture(config: &ClientConfig) -> (String, String) {
 fn unreadable_config(spec: &RunSpec, error: String) -> Result<Exit, String> {
     let state_dir = recovery_state_dir(spec);
     tracing::error!(error = %error, state_dir = %state_dir.display(), "cannot read the configuration");
-    ended_before_probation(&state_dir, error)
+    // The file that names this version's deadline did not load; the default stands in for it.
+    let deadline = ClientConfig::default().probation_deadline();
+    ended_before_probation(&state_dir, deadline, error)
 }
 
 /// Ends a run that failed before its update marker was resolved, resolving the marker first.
@@ -285,8 +287,12 @@ fn unreadable_config(spec: &RunSpec, error: String) -> Result<Exit, String> {
 /// A start that fails before `on_start` would otherwise leave without counting the attempt: the
 /// manager restarts the version that fails, for ever, and the rollback of
 /// CLT-self-update-signed-package §9 never fires. So the failure is a failed attempt like any other.
-fn ended_before_probation(state_dir: &Path, error: String) -> Result<Exit, String> {
-    match crate::update::installer::on_start(state_dir) {
+fn ended_before_probation(
+    state_dir: &Path,
+    deadline: std::time::Duration,
+    error: String,
+) -> Result<Exit, String> {
+    match crate::update::installer::on_start(state_dir, deadline) {
         Ok(crate::update::installer::Startup::RolledBack(_)) => Ok(Exit::RestartForUpdate),
         // Counted, or nothing was in flight. Either way this run cannot continue.
         _ => Err(error),
@@ -352,7 +358,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         Err(error) => return unreadable_config(&spec, error),
     };
     if let Err(error) = before_probation(&spec, &mut config) {
-        return ended_before_probation(&config.state_dir, error);
+        return ended_before_probation(&config.state_dir, config.probation_deadline(), error);
     }
     if spec.service {
         start_log_file(&config);
@@ -368,7 +374,9 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
 
     // Resolve any self-update in flight before anything else runs (CLT-self-update-signed-package): this process may be
     // a freshly installed version on probation, or the previous one brought back after a rollback.
-    let startup = crate::update::installer::on_start(&config.state_dir)?;
+    // The new version reads its deadline from its own file (CLT-self-update-probation-deadline §1).
+    let deadline = config.probation_deadline();
+    let startup = crate::update::installer::on_start(&config.state_dir, deadline)?;
     let (probation, owed_outcome) = match startup {
         crate::update::installer::Startup::Ordinary => (None, None),
         crate::update::installer::Startup::OnProbation(marker) => (Some(*marker), None),
@@ -377,6 +385,27 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         // from here; the manager restarts and the version it starts reports the failure.
         crate::update::installer::Startup::RolledBack(_) => return Ok(Exit::RestartForUpdate),
     };
+    // A version on probation is watched against its deadline from the switch, only while
+    // self-update is armed: nothing else commits it (CLT-self-update-probation-deadline §4).
+    let probation_left = probation
+        .as_ref()
+        .filter(|_| config.self_update_package().is_some())
+        .map(|marker| marker.deadline_left(deadline, crate::update::installer::unix_now()));
+    // The deadline ends the run as an ordinary stop does, so the Supervisors stop and say goodbye.
+    // It is wired in before the Engine is built, so every part of the run sees the one shutdown.
+    let past_deadline = Arc::new(AtomicBool::new(false));
+    let (deadline_passed, passed) = tokio::sync::oneshot::channel::<()>();
+    if probation_left.is_some() {
+        shutdown = or_past_deadline(
+            shutdown,
+            async move {
+                if passed.await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+            },
+            Arc::clone(&past_deadline),
+        );
+    }
 
     // A Client the self-update left behind ends as for its own update, through the shutdown that
     // stops its Supervisors and says goodbye (CLT-accounts-service-runs-under §17).
@@ -403,9 +432,17 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
                 config.state_dir.clone(),
                 config.packages.as_ref().and_then(|p| p.archive_key.clone()),
                 probation,
+                deadline,
             )
             .with_floors(agent_type, floors.clone()),
         );
+    }
+    if let Some(left) = probation_left {
+        let watch = engine.watch_probation();
+        tokio::spawn(async move {
+            crate::update::installer::watch_deadline(watch, left).await;
+            let _ = deadline_passed.send(());
+        });
     }
     // There is no unsigned posture (PKG-signed-packages-and-delivery, CLT-self-update-signed-package): without `[packages] verification_key` no
     // Agent of this Client takes packages, its own self-update included. Said once at startup, since
@@ -510,8 +547,12 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             // left yet, and a process that simply returns drops them. The stop path is exactly when
             // the last records are worth having — a crash-and-restart is what they explain.
             RunOutcome::Shutdown => {
+                // Past the deadline, `current` points back before the exit asks for the restart
+                // that starts the previous version (CLT-self-update-probation-deadline §4).
+                let rolled_back =
+                    past_deadline.load(Ordering::SeqCst) && engine.roll_back_past_deadline();
                 telemetry.shutdown();
-                if left_behind.load(Ordering::SeqCst) {
+                if rolled_back || left_behind.load(Ordering::SeqCst) {
                     return Ok(Exit::RestartForUpdate);
                 }
                 return Ok(Exit::Normal);
@@ -707,6 +748,31 @@ fn or_left_behind(
                      not; ending for the restart"
                 );
                 left_behind.store(true, Ordering::SeqCst);
+            }
+        }
+        let _ = stop.send(true);
+    });
+    run
+}
+
+/// The run's shutdown for a version on probation: `shutdown`, or `passed` resolving — the deadline
+/// passed before a reply committed this version, and `past_deadline` then says so, which ends the
+/// run for the rollback (CLT-self-update-probation-deadline §4).
+fn or_past_deadline(
+    mut shutdown: Shutdown,
+    passed: impl Future<Output = ()> + Send + 'static,
+    past_deadline: Arc<AtomicBool>,
+) -> Shutdown {
+    let (stop, run) = shutdown_channel();
+    tokio::spawn(async move {
+        tokio::select! {
+            () = shutdown.requested() => {}
+            () = passed => {
+                tracing::warn!(
+                    "no reply committed this Client version within its probation deadline; \
+                     ending for the rollback"
+                );
+                past_deadline.store(true, Ordering::SeqCst);
             }
         }
         let _ = stop.send(true);
@@ -1011,6 +1077,7 @@ mod tests {
             package_hash_hex: "abcd".to_string(),
             all_packages_hash_hex: String::new(),
             attempts: 1,
+            switched_at: None,
             trace: None,
         };
         // `update::installer` owns this file name; the test names it to prove the file was consumed.

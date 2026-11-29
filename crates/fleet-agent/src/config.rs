@@ -571,6 +571,11 @@ pub struct PackagesConfig {
     /// (SEC-secrets-wiped-on-drop).
     #[serde(default, deserialize_with = "secret")]
     pub archive_key: Option<zeroize::Zeroizing<String>>,
+    /// How long a new version of this Client has, from the switch, to be committed by a reply
+    /// before it rolls back (CLT-self-update-probation-deadline). The new version reads it from its
+    /// own file. Zero would roll every update back at once, so it fails startup.
+    #[serde(default = "default_probation_deadline_secs")]
+    pub probation_deadline_secs: u64,
 }
 
 /// Written by hand so that `archive_key` never reaches a log line: a derived `Debug` prints what a
@@ -585,6 +590,7 @@ impl std::fmt::Debug for PackagesConfig {
                 "archive_key",
                 &self.archive_key.as_ref().map(|_| "<redacted>"),
             )
+            .field("probation_deadline_secs", &self.probation_deadline_secs)
             .finish()
     }
 }
@@ -653,12 +659,17 @@ impl Default for PackagesConfig {
             verification_key: None,
             leftover_allowed_sources: None,
             archive_key: None,
+            probation_deadline_secs: default_probation_deadline_secs(),
         }
     }
 }
 
 fn default_self_update() -> bool {
     true
+}
+
+fn default_probation_deadline_secs() -> u64 {
+    1_800
 }
 
 /// The file name CLT-installed-service-and-state §8 looks for beside a missing `supervisor.toml`, and the one reason
@@ -1098,6 +1109,20 @@ impl ClientConfig {
             .then_some(crate::supervisor::agent::CLIENT_AGENT_TYPE)
     }
 
+    /// How long a version on probation has from the switch to be committed
+    /// (CLT-self-update-probation-deadline §1): `[packages] probation_deadline_secs`, 30 minutes
+    /// when the key or the section is absent.
+    #[must_use]
+    pub fn probation_deadline(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(
+            self.packages
+                .as_ref()
+                .map_or_else(default_probation_deadline_secs, |p| {
+                    p.probation_deadline_secs
+                }),
+        )
+    }
+
     /// Checks a configuration as it was read from `path`: every rule a file must meet before
     /// anything starts, so a bad value fails startup rather than the first use of it. `path` only
     /// names the file in the error.
@@ -1144,6 +1169,19 @@ impl ClientConfig {
                 "{}: [packages] allowed_sources is removed — this Client downloads a package only \
                  from its own Server's origin, and every artifact is uploaded to the Server \
                  (PKG-signed-packages-and-delivery). Remove the key.",
+                path.display()
+            ));
+        }
+        // A deadline of zero would roll every update back at its first start
+        // (CLT-self-update-probation-deadline §1).
+        if config
+            .packages
+            .as_ref()
+            .is_some_and(|p| p.probation_deadline_secs == 0)
+        {
+            return Err(format!(
+                "{}: [packages] probation_deadline_secs must be at least 1 — it is how long a new \
+                 Client version has to reach the Server before it rolls back",
                 path.display()
             ));
         }
@@ -1692,6 +1730,40 @@ mod tests {
         .expect("write");
         let err = ClientConfig::load(&path).expect_err("zero must fail startup");
         assert!(err.contains("[gateway] max_connections"), "{err}");
+    }
+
+    /// A version on probation has 30 minutes from the switch by default, and a deadline of zero,
+    /// which would roll every update back at once, fails startup naming the key.
+    /// Verifies: CLT-self-update-probation-deadline
+    #[test]
+    fn a_probation_deadline_of_zero_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        std::fs::write(&path, "endpoint = \"wss://s/v1/opamp\"\n[packages]\n").expect("write");
+        let config = ClientConfig::load(&path).expect("loads with the default deadline");
+        assert_eq!(
+            config.probation_deadline(),
+            std::time::Duration::from_secs(1_800)
+        );
+
+        std::fs::write(
+            &path,
+            "endpoint = \"wss://s/v1/opamp\"\n[packages]\nprobation_deadline_secs = 90\n",
+        )
+        .expect("write");
+        let config = ClientConfig::load(&path).expect("loads with its own deadline");
+        assert_eq!(
+            config.probation_deadline(),
+            std::time::Duration::from_secs(90)
+        );
+
+        std::fs::write(
+            &path,
+            "endpoint = \"wss://s/v1/opamp\"\n[packages]\nprobation_deadline_secs = 0\n",
+        )
+        .expect("write");
+        let err = ClientConfig::load(&path).expect_err("zero must fail startup");
+        assert!(err.contains("[packages] probation_deadline_secs"), "{err}");
     }
 
     /// The Gateway's package cache holds ten gibibytes by default, and zero is a bound that could

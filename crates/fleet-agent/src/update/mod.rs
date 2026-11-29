@@ -4,13 +4,14 @@
 //! process that installs it. So the install is split across a restart. Before it, the
 //! [`SelfUpdater`] stages, proves and points at the new version. After it, the next process either
 //! commits that version or rolls back. This module holds the port and the state the Engine keeps
-//! about it: whether self-update is armed, whether the Server has answered this process, and
-//! whether the run has to end. The adapter on the CLT-accounts-service-runs-under version directories is
+//! about it: whether self-update is armed, whether the Server has answered this process, whether
+//! the deadline of a version on probation has passed, and whether the run has to end. The adapter on the CLT-accounts-service-runs-under version directories is
 //! [`installer`].
 
 pub mod installer;
 
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 /// What `client self-check` prints. A package can be offered under the configured name and still
 /// be some other program; this is what only this program answers.
@@ -42,6 +43,11 @@ pub trait SelfUpdater: Send {
     /// nothing a second time.
     fn commit_probation(&mut self);
 
+    /// Rolls this process back if it is a version on probation whose deadline passed before a
+    /// reply committed it: `current` points at the previous version, and the outcome it reports
+    /// names the deadline (CLT-self-update-probation-deadline §4, §5). Nothing otherwise.
+    fn roll_back_probation(&mut self);
+
     /// Deletes a verified artifact the Engine will not install: a self-update held when the run
     /// ends, or a Supervisor's package that arrived after a self-update was staged
     /// (CLT-self-update-waits-for-installs §4, §5).
@@ -70,6 +76,47 @@ pub struct SelfUpdate {
     /// Set once an install has moved the `current` pointer: the run must end for the service
     /// manager to start the new version.
     restart: bool,
+    /// Where the deadline of a version on probation stands, shared with its [`ProbationWatch`].
+    probation: Option<Arc<Mutex<Probation>>>,
+}
+
+/// Where a version on probation stands against its deadline (CLT-self-update-probation-deadline §4).
+/// A reply and the deadline race for the one move out of `Watching`; the loser does nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Probation {
+    Watching,
+    Committed,
+    Passed,
+    RolledBack,
+}
+
+/// Moves `probation` out of `Watching` to `to`, and says whether this call made the move.
+fn settle(probation: &Mutex<Probation>, to: Probation) -> bool {
+    let mut phase = probation
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if *phase != Probation::Watching {
+        return false;
+    }
+    *phase = to;
+    true
+}
+
+/// The deadline of a version on probation, as the run's timer reports it
+/// (CLT-self-update-probation-deadline §4). [`SelfUpdate::watch_probation`] hands it out; the
+/// clock that decides when the deadline is reached is the adapter's
+/// ([`installer::watch_deadline`]).
+pub struct ProbationWatch {
+    probation: Arc<Mutex<Probation>>,
+}
+
+impl ProbationWatch {
+    /// The deadline is reached. Returns whether it passed before a reply committed the version;
+    /// false means a reply came first and the watch has ended.
+    #[must_use]
+    pub fn pass(&self) -> bool {
+        settle(&self.probation, Probation::Passed)
+    }
 }
 
 impl SelfUpdate {
@@ -86,9 +133,52 @@ impl SelfUpdate {
             return;
         }
         self.server_answered = true;
+        // A deadline that passed first has the version rolled back; a reply after it commits
+        // nothing (CLT-self-update-probation-deadline §4).
+        if self
+            .probation
+            .as_ref()
+            .is_some_and(|probation| !settle(probation, Probation::Committed))
+        {
+            return;
+        }
         if let Some(updater) = &mut self.updater {
             updater.commit_probation();
         }
+    }
+
+    /// Starts the watch on the deadline of a version on probation
+    /// (CLT-self-update-probation-deadline §4). A reply and the returned watch race to settle it.
+    /// When the watch passes first, [`roll_back_past_deadline`](Self::roll_back_past_deadline)
+    /// rolls back.
+    pub fn watch_probation(&mut self) -> ProbationWatch {
+        let probation = Arc::new(Mutex::new(Probation::Watching));
+        self.probation = Some(Arc::clone(&probation));
+        ProbationWatch { probation }
+    }
+
+    /// Rolls the version on probation back once its watch has passed the deadline, and turns
+    /// [`restart_requested`](Self::restart_requested) true. Returns whether it did: false while
+    /// the deadline has not passed, or after a reply committed the version.
+    pub fn roll_back_past_deadline(&mut self) -> bool {
+        let passed = self.probation.as_ref().is_some_and(|probation| {
+            let mut phase = probation
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let passed = *phase == Probation::Passed;
+            if passed {
+                *phase = Probation::RolledBack;
+            }
+            passed
+        });
+        if !passed {
+            return false;
+        }
+        if let Some(updater) = &mut self.updater {
+            updater.roll_back_probation();
+        }
+        self.restart = true;
+        true
     }
 
     /// Installs a verified artifact as a new version of this Client. On success the run has to end,
@@ -142,6 +232,7 @@ mod tests {
     struct Fake {
         outcome: fn() -> Result<SelfInstall, String>,
         commits: Arc<AtomicUsize>,
+        rollbacks: Arc<AtomicUsize>,
     }
 
     impl SelfUpdater for Fake {
@@ -151,17 +242,73 @@ mod tests {
         fn commit_probation(&mut self) {
             self.commits.fetch_add(1, Ordering::SeqCst);
         }
+        fn roll_back_probation(&mut self) {
+            self.rollbacks.fetch_add(1, Ordering::SeqCst);
+        }
         fn discard(&self, _: &Path) {}
     }
 
     fn armed(outcome: fn() -> Result<SelfInstall, String>) -> (SelfUpdate, Arc<AtomicUsize>) {
+        let (update, commits, _) = armed_counting(outcome);
+        (update, commits)
+    }
+
+    /// An armed [`SelfUpdate`], with the commits and the rollbacks its updater counts.
+    fn armed_counting(
+        outcome: fn() -> Result<SelfInstall, String>,
+    ) -> (SelfUpdate, Arc<AtomicUsize>, Arc<AtomicUsize>) {
         let commits = Arc::new(AtomicUsize::new(0));
+        let rollbacks = Arc::new(AtomicUsize::new(0));
         let mut update = SelfUpdate::default();
         update.arm(Fake {
             outcome,
             commits: commits.clone(),
+            rollbacks: rollbacks.clone(),
         });
-        (update, commits)
+        (update, commits, rollbacks)
+    }
+
+    /// A version on probation that no reply reaches rolls back when its deadline passes: the
+    /// watch passes, the updater points `current` back, and the run ends. A reply after it commits
+    /// nothing.
+    /// Verifies: CLT-self-update-probation-deadline
+    #[test]
+    fn a_run_on_probation_without_a_reply_rolls_back_at_the_deadline() {
+        let (mut update, commits, rollbacks) = armed_counting(|| Ok(SelfInstall::Staged));
+        let watch = update.watch_probation();
+        assert!(
+            !update.roll_back_past_deadline(),
+            "nothing to roll back before the deadline"
+        );
+
+        assert!(watch.pass(), "no reply came first");
+        assert!(update.roll_back_past_deadline());
+        assert_eq!(rollbacks.load(Ordering::SeqCst), 1);
+        assert!(
+            update.restart_requested(),
+            "the run ends with the update's exit code"
+        );
+        assert!(!update.roll_back_past_deadline(), "and only once");
+
+        update.server_answered();
+        assert_eq!(commits.load(Ordering::SeqCst), 0);
+    }
+
+    /// A reply before the deadline commits the version as before, and the watch has ended: the
+    /// deadline that comes later rolls nothing back.
+    /// Verifies: CLT-self-update-probation-deadline
+    #[test]
+    fn a_reply_before_the_deadline_commits_and_ends_the_watch() {
+        let (mut update, commits, rollbacks) = armed_counting(|| Ok(SelfInstall::Staged));
+        let watch = update.watch_probation();
+
+        update.server_answered();
+        assert_eq!(commits.load(Ordering::SeqCst), 1, "the reply commits");
+
+        assert!(!watch.pass(), "the watch has ended");
+        assert!(!update.roll_back_past_deadline());
+        assert_eq!(rollbacks.load(Ordering::SeqCst), 0);
+        assert!(!update.restart_requested());
     }
 
     #[test]

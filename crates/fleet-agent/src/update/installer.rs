@@ -13,7 +13,9 @@
 //!
 //! **After.** [`on_start`] runs before anything else in a fresh process. It finds the marker the
 //! previous process left, counts the attempt, and either lets the run proceed on probation — until
-//! [`commit`] declares the new version good — or gives up and points `current` back.
+//! [`commit`] declares the new version good — or gives up and points `current` back. A run on
+//! probation that no reply commits within the deadline from the switch gives up the same way
+//! (CLT-self-update-probation-deadline).
 //!
 //! The probe and the counter cover different failures and neither covers both. A binary that
 //! cannot exec at all never reaches [`on_start`] to count anything, which is why it is proved
@@ -21,6 +23,7 @@
 //! probe that only watched it print a line, which is why the counter exists.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -63,6 +66,11 @@ pub struct UpdateMarker {
     pub all_packages_hash_hex: String,
     /// How many times a process has started and found this marker.
     pub attempts: u32,
+    /// When the installing run moved `current`, in Unix seconds: the probation deadline counts
+    /// from here across every restart (CLT-self-update-probation-deadline §2). Absent in a marker
+    /// an older Client wrote; the first start that finds it so writes its own time.
+    #[serde(default)]
+    pub switched_at: Option<u64>,
     /// The trace the install belongs to, and the span inside it that staged this version
     /// (CLT-agent-reports-and-measures §21) — hex, as OpenTelemetry writes them.
     ///
@@ -76,6 +84,38 @@ pub struct UpdateMarker {
     /// the update proceeds either way, and the following process simply opens its own trace.
     #[serde(default)]
     pub trace: Option<TraceRef>,
+}
+
+impl UpdateMarker {
+    /// How long is left at `now` until the deadline `deadline` from the switch passes; zero once it
+    /// has (CLT-self-update-probation-deadline §4). A marker without a switch time has the whole
+    /// deadline left. A clock stepped back gives no more than the whole deadline.
+    #[must_use]
+    pub fn deadline_left(&self, deadline: Duration, now: u64) -> Duration {
+        let Some(switched_at) = self.switched_at else {
+            return deadline;
+        };
+        let ends = switched_at.saturating_add(deadline.as_secs());
+        Duration::from_secs(ends.saturating_sub(now)).min(deadline)
+    }
+}
+
+/// The wall clock in Unix seconds, as the marker records the switch.
+#[must_use]
+pub fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+/// Why a version on probation rolled back at its deadline, as the previous version reports it
+/// (CLT-self-update-probation-deadline §5).
+fn past_deadline(marker: &UpdateMarker, deadline: Duration) -> String {
+    format!(
+        "the new version {} did not reach the Server within {} s",
+        marker.version,
+        deadline.as_secs()
+    )
 }
 
 /// The two ids that name a span in a trace, as [`UpdateMarker`] carries them across the restart.
@@ -171,11 +211,13 @@ fn store_marker(state_dir: &Path, marker: &UpdateMarker) -> Result<(), String> {
 
 /// The [`SelfUpdater`] on this host (CLT-self-update-signed-package): the state directory the marker lives in, the key
 /// that opens an encrypted archive, the marker this process commits if it is itself a freshly
-/// installed version, and the floors its own Agent type is held to (PKG-versions-high-water-mark-floor §21).
+/// installed version, the deadline that marker has to be committed within
+/// (CLT-self-update-probation-deadline), and the floors its own Agent type is held to (PKG-versions-high-water-mark-floor §21).
 pub struct Installer {
     state_dir: PathBuf,
     archive_key: Option<zeroize::Zeroizing<String>>,
     probation: Option<UpdateMarker>,
+    probation_deadline: Duration,
     floors: Option<(String, std::sync::Arc<dyn PackageFloors>)>,
 }
 
@@ -185,11 +227,13 @@ impl Installer {
         state_dir: PathBuf,
         archive_key: Option<zeroize::Zeroizing<String>>,
         probation: Option<UpdateMarker>,
+        probation_deadline: Duration,
     ) -> Self {
         Installer {
             state_dir,
             archive_key,
             probation,
+            probation_deadline,
             floors: None,
         }
     }
@@ -236,6 +280,16 @@ impl SelfUpdater for Installer {
     fn commit_probation(&mut self) {
         if let Some(marker) = self.probation.take() {
             commit(&self.state_dir, &marker);
+        }
+    }
+
+    fn roll_back_probation(&mut self) {
+        if let Some(marker) = self.probation.take() {
+            if let Err(e) =
+                roll_back_past_deadline(&self.state_dir, &marker, self.probation_deadline)
+            {
+                warn!(error = %e, "cannot roll the Client back at the probation deadline");
+            }
         }
     }
 
@@ -360,6 +414,7 @@ pub fn install(
         package_hash_hex: hex::encode(package_hash),
         all_packages_hash_hex: hex::encode(all_packages_hash),
         attempts: 0,
+        switched_at: Some(unix_now()),
         trace: crate::telemetry::current_trace()
             .map(|(trace_id, span_id)| TraceRef { trace_id, span_id }),
     };
@@ -459,20 +514,30 @@ fn probe(binary: &Path, expected_version: &str) -> Result<(), String> {
 }
 
 /// What this process should do about an update in flight — called once, before the daemon body.
+/// `deadline` is how long a version on probation has from the switch
+/// (CLT-self-update-probation-deadline §1).
 ///
 /// # Errors
 /// Returns an error only when a rollback is needed and the pointer cannot be moved, which leaves
 /// the host running a version its own marker says is failing.
-pub fn on_start(state_dir: &Path) -> Result<Startup, String> {
+pub fn on_start(state_dir: &Path, deadline: Duration) -> Result<Startup, String> {
     on_start_as(
         state_dir,
         &layout::running_exe()?,
         fleet_core::version::current(),
+        deadline,
+        unix_now(),
     )
 }
 
-/// [`on_start`] for the process running `exe` at `running_version`.
-fn on_start_as(state_dir: &Path, exe: &Path, running_version: &str) -> Result<Startup, String> {
+/// [`on_start`] for the process running `exe` at `running_version`, at `now` in Unix seconds.
+fn on_start_as(
+    state_dir: &Path,
+    exe: &Path,
+    running_version: &str,
+    deadline: Duration,
+    now: u64,
+) -> Result<Startup, String> {
     let Some(mut marker) = load_marker(state_dir) else {
         // Nothing in flight — but an outcome may still be owed from the run that finished one.
         return Ok(
@@ -516,27 +581,22 @@ fn on_start_as(state_dir: &Path, exe: &Path, running_version: &str) -> Result<St
         ));
     }
 
+    // A marker an older Client wrote names no switch: the deadline counts from this start
+    // (CLT-self-update-probation-deadline §2), and the store below keeps it for the next one.
+    marker.switched_at.get_or_insert(now);
+
     if marker.attempts > MAX_ATTEMPTS {
         let reason = format!(
             "the new version {} did not stay up after {MAX_ATTEMPTS} attempts",
             marker.version
         );
-        warn!(reason, "rolling the Client back to its previous version");
-        let span = continued(
-            &marker,
-            tracing::info_span!(
-                "roll_back",
-                version = %marker.version,
-                attempts = marker.attempts,
-                otel.status_code = tracing::field::Empty,
-                otel.status_description = tracing::field::Empty,
-            ),
-        );
-        let _rolling = span.enter();
-        let (layout, _) = Layout::enclosing(exe).expect("checked above");
-        layout.set_current(&marker.previous_dir)?;
-        crate::telemetry::failed(&span, &reason);
-        finish(state_dir, &marker, Some(reason), true);
+        roll_back(state_dir, exe, &marker, reason)?;
+        return Ok(Startup::RolledBack(marker.into()));
+    }
+    // A start past the deadline rolls back as a start past its attempts does
+    // (CLT-self-update-probation-deadline §3).
+    if marker.deadline_left(deadline, now).is_zero() {
+        roll_back(state_dir, exe, &marker, past_deadline(&marker, deadline))?;
         return Ok(Startup::RolledBack(marker.into()));
     }
 
@@ -547,6 +607,67 @@ fn on_start_as(state_dir: &Path, exe: &Path, running_version: &str) -> Result<St
         "running a freshly installed Client version on probation"
     );
     Ok(Startup::OnProbation(marker.into()))
+}
+
+/// Points `current` back at the version before the one `marker` names, for `reason`, and records
+/// the outcome the previous version reports: failed, counted as a rollback.
+///
+/// # Errors
+/// Returns an error when `exe` is not in an install layout or the pointer cannot be moved.
+fn roll_back(
+    state_dir: &Path,
+    exe: &Path,
+    marker: &UpdateMarker,
+    reason: String,
+) -> Result<(), String> {
+    warn!(reason, "rolling the Client back to its previous version");
+    let span = continued(
+        marker,
+        tracing::info_span!(
+            "roll_back",
+            version = %marker.version,
+            attempts = marker.attempts,
+            otel.status_code = tracing::field::Empty,
+            otel.status_description = tracing::field::Empty,
+        ),
+    );
+    let _rolling = span.enter();
+    let (layout, _) = Layout::enclosing(exe)
+        .ok_or_else(|| format!("{} is not in an install layout", exe.display()))?;
+    layout.set_current(&marker.previous_dir)?;
+    crate::telemetry::failed(&span, &reason);
+    finish(state_dir, marker, Some(reason), true);
+    Ok(())
+}
+
+/// Waits out what is `left` of the deadline of this run on probation, and resolves when it passes
+/// before a reply committed the version (CLT-self-update-probation-deadline §4). Once a reply has
+/// committed it, it never resolves: the watch has ended.
+pub async fn watch_deadline(watch: super::ProbationWatch, left: Duration) {
+    tokio::time::sleep(left).await;
+    if !watch.pass() {
+        std::future::pending::<()>().await;
+    }
+}
+
+/// Rolls a run on probation back whose deadline passed before a reply committed it: `current`
+/// points at the previous version, and the outcome names the deadline
+/// (CLT-self-update-probation-deadline §4, §5). The run then ends with the update's exit code.
+///
+/// # Errors
+/// Returns an error when this executable is not in an install layout or the pointer cannot be
+/// moved.
+pub fn roll_back_past_deadline(
+    state_dir: &Path,
+    marker: &UpdateMarker,
+    deadline: Duration,
+) -> Result<(), String> {
+    roll_back(
+        state_dir,
+        &layout::running_exe()?,
+        marker,
+        past_deadline(marker, deadline),
+    )
 }
 
 /// Whether the process that came up is the update the marker describes — asked of the directory it
@@ -639,7 +760,29 @@ mod tests {
             package_hash_hex: "abcd".to_string(),
             all_packages_hash_hex: "ef01".to_string(),
             attempts,
+            switched_at: Some(1_000),
         }
+    }
+
+    const DEADLINE: Duration = Duration::from_secs(1_800);
+
+    /// A marker for the update from `previous_dir` to `new_dir` beneath `root`, each with a binary,
+    /// `current` pointing at the new one, and the marker stored in `state`. Returns the marker,
+    /// the layout, and the new version's binary.
+    fn switched(root: &Path, state: &Path) -> (UpdateMarker, Layout, PathBuf) {
+        std::fs::create_dir_all(state).expect("state");
+        let marker = marker(root, 0);
+        for version_dir in [&marker.previous_dir, &marker.new_dir] {
+            std::fs::create_dir_all(version_dir).expect("version dir");
+            std::fs::write(version_dir.join(BINARY_FILENAME), b"client").expect("binary");
+        }
+        let layout = Layout::new(root);
+        layout
+            .set_current(&marker.new_dir)
+            .expect("point at the new version");
+        store_marker(state, &marker).expect("store");
+        let exe = marker.new_dir.join(BINARY_FILENAME);
+        (marker, layout, exe)
     }
 
     /// The update marker and the outcome are the Client's alone, `0600`: the state directory they
@@ -837,7 +980,10 @@ mod tests {
     #[test]
     fn an_ordinary_start_finds_nothing_to_do() {
         let dir = tempfile::tempdir().expect("tempdir");
-        assert_eq!(on_start(dir.path()).expect("start"), Startup::Ordinary);
+        assert_eq!(
+            on_start(dir.path(), DEADLINE).expect("start"),
+            Startup::Ordinary
+        );
     }
 
     /// Verifies: CLT-self-update-signed-package
@@ -859,11 +1005,14 @@ mod tests {
 
         // The next start reports it, then it is gone.
         assert!(matches!(
-            on_start(dir.path()).expect("start"),
+            on_start(dir.path(), DEADLINE).expect("start"),
             Startup::Outcome(_)
         ));
         clear_outcome(dir.path());
-        assert_eq!(on_start(dir.path()).expect("start"), Startup::Ordinary);
+        assert_eq!(
+            on_start(dir.path(), DEADLINE).expect("start"),
+            Startup::Ordinary
+        );
     }
 
     /// SRV-deployments-and-pinned-rollouts: the directory a process runs from says which version was *pointed at*; only the
@@ -908,7 +1057,7 @@ mod tests {
         // `new_dir` is a path this test binary certainly does not run from.
         store_marker(dir.path(), &marker(dir.path(), 0)).expect("store");
 
-        let startup = on_start(dir.path()).expect("start");
+        let startup = on_start(dir.path(), DEADLINE).expect("start");
         let Startup::Outcome(outcome) = startup else {
             panic!("expected an owed outcome, got {startup:?}");
         };
@@ -947,13 +1096,13 @@ mod tests {
         let exe = marker.new_dir.join(BINARY_FILENAME);
 
         for attempt in 1..=MAX_ATTEMPTS {
-            let startup = on_start_as(&state, &exe, "2.0.0").expect("start");
+            let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, 1_000).expect("start");
             assert!(
                 matches!(&startup, Startup::OnProbation(m) if m.attempts == attempt),
                 "attempt {attempt}: {startup:?}"
             );
         }
-        let startup = on_start_as(&state, &exe, "2.0.0").expect("start");
+        let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, 1_000).expect("start");
         assert!(matches!(startup, Startup::RolledBack(_)), "{startup:?}");
         assert_eq!(
             std::fs::canonicalize(layout.current()).expect("current resolves"),
@@ -972,10 +1121,138 @@ mod tests {
 
         // The previous version comes up next and reports the failure.
         let previous = marker.previous_dir.join(BINARY_FILENAME);
-        let startup = on_start_as(&state, &previous, "1.0.0").expect("start");
+        let startup = on_start_as(&state, &previous, "1.0.0", DEADLINE, 1_000).expect("start");
         assert!(
             matches!(&startup, Startup::Outcome(o) if o.error.is_some()),
             "{startup:?}"
+        );
+    }
+
+    /// A start that finds the deadline from the switch passed points `current` back and exits, as a
+    /// start past its attempts does, though the version has used one attempt only.
+    /// Verifies: CLT-self-update-probation-deadline
+    #[test]
+    fn a_start_past_the_deadline_points_current_back() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, layout, exe) = switched(&dir.path().join("install"), &state);
+        let switched_at = marker.switched_at.expect("the switch time");
+
+        // A restart within the deadline proceeds on probation, and the deadline still counts from
+        // the switch the marker records.
+        let within = switched_at + DEADLINE.as_secs() - 1;
+        let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, within).expect("start");
+        assert!(
+            matches!(&startup, Startup::OnProbation(m) if m.switched_at == Some(switched_at)),
+            "{startup:?}"
+        );
+
+        let past = switched_at + DEADLINE.as_secs();
+        let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, past).expect("start");
+        assert!(matches!(startup, Startup::RolledBack(_)), "{startup:?}");
+        assert_eq!(
+            std::fs::canonicalize(layout.current()).expect("current resolves"),
+            std::fs::canonicalize(&marker.previous_dir).expect("previous resolves"),
+            "current points back at the previous version"
+        );
+        assert!(!marker_path(&state).exists());
+        let owed = load_outcome(&state).expect("an outcome is owed");
+        assert!(owed.rolled_back, "{owed:?}");
+    }
+
+    /// A marker an older Client wrote names no switch. The first start writes its own time into
+    /// it, and the deadline counts from there on every later start.
+    /// Verifies: CLT-self-update-probation-deadline
+    #[test]
+    fn a_marker_without_a_switch_time_gets_one_on_start() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (mut marker, _layout, exe) = switched(&dir.path().join("install"), &state);
+        marker.switched_at = None;
+        store_marker(&state, &marker).expect("store an old marker");
+
+        let first = 50_000;
+        let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, first).expect("start");
+        assert!(
+            matches!(&startup, Startup::OnProbation(m) if m.switched_at == Some(first)),
+            "{startup:?}"
+        );
+        assert_eq!(
+            load_marker(&state).expect("the marker stays").switched_at,
+            Some(first),
+            "the time is written into the marker"
+        );
+
+        let later = first + 60;
+        let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, later).expect("start");
+        assert!(
+            matches!(&startup, Startup::OnProbation(m) if m.switched_at == Some(first)),
+            "a later start keeps the first one's time: {startup:?}"
+        );
+    }
+
+    /// A run rolled back at its deadline leaves the previous version an outcome that names the
+    /// deadline, failed and counted as a rollback.
+    /// Verifies: CLT-self-update-probation-deadline
+    #[test]
+    fn the_outcome_of_a_deadline_rollback_names_the_deadline() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, layout, exe) = switched(&dir.path().join("install"), &state);
+
+        roll_back(&state, &exe, &marker, past_deadline(&marker, DEADLINE)).expect("roll back");
+        assert_eq!(
+            std::fs::canonicalize(layout.current()).expect("current resolves"),
+            std::fs::canonicalize(&marker.previous_dir).expect("previous resolves"),
+        );
+
+        // The previous version comes up next and reports it.
+        let previous = marker.previous_dir.join(BINARY_FILENAME);
+        let startup = on_start_as(&state, &previous, "1.0.0", DEADLINE, 0).expect("start");
+        let Startup::Outcome(outcome) = startup else {
+            panic!("expected an owed outcome, got {startup:?}");
+        };
+        assert!(
+            outcome
+                .error
+                .as_deref()
+                .is_some_and(|e| e.contains("did not reach the Server within 1800 s")),
+            "{outcome:?}"
+        );
+        assert_eq!(
+            outcome.failure(),
+            Some(crate::telemetry::UpdateResult::RolledBack)
+        );
+    }
+
+    /// The run's timer resolves when what is left of the deadline has run out, not before, and
+    /// never after a reply has committed the version. Under a paused clock.
+    /// Verifies: CLT-self-update-probation-deadline
+    #[tokio::test(start_paused = true)]
+    async fn the_watch_passes_when_the_deadline_runs_out() {
+        let mut update = super::super::SelfUpdate::default();
+        let left = Duration::from_secs(600);
+        let mut timer = tokio::spawn(watch_deadline(update.watch_probation(), left));
+
+        tokio::time::sleep(left - Duration::from_secs(1)).await;
+        assert!(
+            tokio::time::timeout(Duration::ZERO, &mut timer)
+                .await
+                .is_err(),
+            "the deadline has not passed yet"
+        );
+        tokio::time::timeout(Duration::from_secs(2), &mut timer)
+            .await
+            .expect("the timer resolves at the deadline")
+            .expect("the timer task");
+
+        // A reply first ends the watch, and the timer never resolves.
+        let mut answered = super::super::SelfUpdate::default();
+        let timer = tokio::spawn(watch_deadline(answered.watch_probation(), left));
+        answered.server_answered();
+        assert!(
+            tokio::time::timeout(left * 2, timer).await.is_err(),
+            "the watch has ended"
         );
     }
 

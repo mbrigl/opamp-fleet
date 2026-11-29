@@ -515,6 +515,18 @@ impl Engine {
         agent.package_applied(hash, Err(error.to_string()));
     }
 
+    /// Starts the watch on the deadline of this version on probation
+    /// (CLT-self-update-probation-deadline §4). The run times it beside the transport.
+    pub fn watch_probation(&mut self) -> crate::update::ProbationWatch {
+        self.self_update.watch_probation()
+    }
+
+    /// Rolls this version on probation back once its watch has passed the deadline
+    /// (CLT-self-update-probation-deadline §4). Returns whether it did.
+    pub fn roll_back_past_deadline(&mut self) -> bool {
+        self.self_update.roll_back_past_deadline()
+    }
+
     /// Whether a self-update has moved the `current` pointer and the run must therefore end, so
     /// the service manager restarts into the new version (CLT-self-update-signed-package).
     #[must_use]
@@ -1106,6 +1118,7 @@ pub(crate) mod updating {
             Ok(SelfInstall::Staged)
         }
         fn commit_probation(&mut self) {}
+        fn roll_back_probation(&mut self) {}
         fn discard(&self, staged: &std::path::Path) {
             let _ = std::fs::remove_file(staged);
         }

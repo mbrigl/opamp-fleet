@@ -230,8 +230,8 @@ Supervisors is still installing a package of its own, the Client waits until tha
 ended, and says so in its status. The Client then stops as
 on any service stop and lets the service manager start the new version, which commits itself once
 it reaches the Server. A version that will not stay up is rolled back to its predecessor after
-three attempts. Either way, the Server is
-told the outcome.
+three attempts. So is one that has not reached the Server within 30 minutes of the switch, by
+default. Either way, the Server is told the outcome.
 
 Self-update needs the Client to run as an installed service. To hold a host on its version, set
 `self_update = false` under `[packages]`.
