@@ -122,15 +122,18 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-gateway-and-download-measures`:
+These tests carry `Verifies: CLT-gateway-and-download-measures`:
 
 - [`crates/fleet-agent/src/telemetry.rs`](../../crates/fleet-agent/src/telemetry.rs):
-  `gateway_and_download_measures_reach_the_destination_with_their_attributes` (clauses 1, 6). An
-  in-process OTLP receiver gets each new metric with its unit and attributes.
+  - `gateway_and_download_measures_reach_the_destination_with_their_attributes` (clauses 1, 6).
+    An in-process OTLP receiver gets each new metric with its attributes.
+  - `an_unarmed_gateway_reports_nothing` (clause 1): a Client that runs no Gateway reports none of
+    its three metrics.
 - [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):
   - `a_downstream_connection_is_counted_while_it_is_open` (clause 2);
   - `each_refusal_is_counted_once_by_its_reason` (clause 3).
 - [`crates/fleet-agent/src/gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs):
-  `each_download_answer_is_counted_by_its_result` (clause 4).
-- [`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs):
-  `a_download_is_measured_on_success_and_on_failure` (clause 5).
+  `each_download_answer_is_counted_by_its_result` (clauses 3, 4).
+- [`crates/fleet-agent/src/transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs):
+  `a_download_is_measured_on_success_and_on_failure` (clause 5). The transport runs the download,
+  so it measures it.
