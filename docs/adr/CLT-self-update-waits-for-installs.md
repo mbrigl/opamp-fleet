@@ -1,6 +1,6 @@
 # CLT-self-update-waits-for-installs: A self-update waits while a Supervisor installs
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** the hand-over of a verified package in `crates/fleet-agent/src/engine.rs`, the self-update state in `crates/fleet-agent/src/update/mod.rs`, the package status of an Agent in `crates/fleet-agent/src/supervisor/agent/packages.rs`, and every document that tells an operator when a Client updates itself
@@ -38,6 +38,9 @@ installing, and install it once none has.
 
 1. **A Supervisor is installing** from the hand-over of a verified package to its adapter until the
    adapter reports the package's outcome.
+   - A Supervisor that is retired installs nothing more.
+   - A Supervisor whose adapter has ended installs nothing more, though it reported no outcome.
+     Otherwise a held self-update would wait for the rest of the run.
 2. **A held self-update keeps its staged artifact.**
    - The Client's own Agent stays `Installing`.
    - Its status names the wait: `waiting for the install of <Supervisor>`, the `[[supervisor]]`
@@ -106,6 +109,7 @@ These tests carry `Verifies: CLT-self-update-waits-for-installs`:
 
 - [`crates/fleet-agent/src/engine.rs`](../../crates/fleet-agent/src/engine.rs):
   - `a_self_update_waits_for_an_installing_supervisor_and_names_it` (clauses 1, 2);
+  - `a_supervisor_whose_adapter_ended_holds_no_self_update` (clause 1);
   - `the_last_supervisor_outcome_releases_a_held_self_update` (clause 3);
   - `a_staged_self_update_hands_no_package_to_a_supervisor` (clause 4);
   - `a_run_ending_with_a_held_self_update_installs_nothing` (clause 5).

@@ -1,9 +1,10 @@
 name: CI
 
-# Release builds of the Client on every platform it ships on — Linux, Windows, and macOS — and of
-# the Server on Linux only (docs/SPECIFICATION.md), on the stack of DEV-six-crates-tokio-axum. The Client checked
-# and tested on Windows and macOS, and the stores' tests against a real store, are jobs of
-# checks.yml, required checks like the rest of it. The commands MUST match README.md →
+# Release builds of the Client on every platform it ships on — Linux, Windows, and macOS, and the
+# static musl build Linux hosts receive — and of the Server on Linux only (docs/SPECIFICATION.md),
+# on the stack of DEV-six-crates-tokio-axum. The Client checked and tested on Windows and macOS,
+# and the stores' tests against a real store, are jobs of checks.yml, required checks like the
+# rest of it. The commands MUST match README.md →
 # "Build, Test & Run", the single source of truth.
 
 on:
@@ -41,3 +42,37 @@ jobs:
           name: ${{ matrix.name }}
           path: ${{ matrix.binary }}
           if-no-files-found: error
+
+  # The Linux Client ships as a static musl build (OPS-releases-static-linux-installers §1), which
+  # only the release workflow would otherwise build: a dependency that cannot build for musl, or
+  # that links a shared object, turns this job red on the pull request that adds it, not at the
+  # release. It blocks a merge only once it is a required check.
+  release-build-musl:
+    name: release (client-linux-musl)
+    runs-on: ubuntu-latest
+    env:
+      CARGO_BUILD_TARGET: x86_64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # `musl-gcc` for the C code `ring` compiles.
+      - name: Install the musl toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq musl-tools
+          rustup target add "$CARGO_BUILD_TARGET"
+      - name: Build (release)
+        shell: bash
+        run: bash scripts/check-release-build.sh fleet-agent
+      # As the release's Linux rows check it: read whole, not piped into `grep -q`.
+      - name: The Client is static
+        shell: bash
+        run: |
+          out=$(ldd "target/$CARGO_BUILD_TARGET/release/supervisor" 2>&1 || true)
+          if grep -q '=>\|\.so' <<<"$out"; then
+            echo "::error::the musl Client links a shared object: $out"
+            exit 1
+          fi
+          echo "supervisor: $out"
