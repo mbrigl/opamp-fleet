@@ -12,16 +12,59 @@
 //! dropped with a log line rather than broadcast.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use opamp::proto::ServerToAgent;
 use opamp::uid::InstanceUid;
-use tokio::sync::{mpsc, oneshot};
-use tracing::debug;
+use tokio::sync::mpsc::error::TrySendError;
+use tokio::sync::{mpsc, oneshot, Notify};
+use tracing::{debug, warn};
 
 use crate::gateway::cache::{Begun, PackageCache};
 use crate::gateway::policy::End;
+use crate::telemetry::{GatewayCounts, Refusal};
+
+/// A WebSocket peer's way down: its queue, and the cut that ends its connection once the queue is
+/// full (CLT-gateway-bounds-downstreams §3).
+#[derive(Clone)]
+pub struct Socket {
+    pub sink: mpsc::Sender<ServerToAgent>,
+    pub cut: Cut,
+}
+
+/// Ends a downstream connection from outside it, once, whatever it is doing meanwhile.
+#[derive(Clone, Default)]
+pub struct Cut(Arc<(AtomicBool, Notify)>);
+
+impl Cut {
+    /// Cuts the connection; `true` only for the call that did.
+    pub fn cut(&self) -> bool {
+        let first = !self.0 .0.swap(true, Ordering::AcqRel);
+        if first {
+            self.0 .1.notify_waiters();
+        }
+        first
+    }
+
+    /// Whether the connection is cut.
+    pub fn is_cut(&self) -> bool {
+        self.0 .0.load(Ordering::Acquire)
+    }
+
+    /// Resolves once the connection is cut.
+    pub async fn cut_off(&self) {
+        loop {
+            let notified = self.0 .1.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.is_cut() {
+                return;
+            }
+            notified.await;
+        }
+    }
+}
 
 /// Who is waiting for an Agent's replies, and the host its certificate names.
 struct Route {
@@ -33,8 +76,9 @@ struct Route {
 
 /// Who is waiting for an Agent's replies.
 enum Downstream {
-    /// A WebSocket peer: everything for this Agent goes down this channel until it disconnects.
-    Socket(mpsc::Sender<ServerToAgent>),
+    /// A WebSocket peer: everything for this Agent goes down this channel until it disconnects,
+    /// or until its queue is full. The host its certificate speaks as names it then.
+    Socket(Socket, String),
     /// A plain-HTTP peer mid-exchange: one reply, then gone. The number tells this exchange from
     /// a later one for the same Agent.
     Exchange(oneshot::Sender<ServerToAgent>, u64),
@@ -49,14 +93,17 @@ pub struct Registry {
     exchanges: AtomicU64,
     /// What sees every offer on its way down (PKG-signed-packages-and-delivery §41).
     cache: Arc<PackageCache>,
+    /// Where a peer cut for its full queue is counted (CLT-gateway-bounds-downstreams §4).
+    counts: &'static GatewayCounts,
 }
 
 impl Registry {
-    pub fn new(cache: Arc<PackageCache>) -> Self {
+    pub fn new(cache: Arc<PackageCache>, counts: &'static GatewayCounts) -> Self {
         Registry {
             routes: Mutex::new(HashMap::new()),
             exchanges: AtomicU64::new(0),
             cache,
+            counts,
         }
     }
 
@@ -136,13 +183,13 @@ impl Registry {
     pub async fn attach(
         &self,
         uid: InstanceUid,
-        sink: mpsc::Sender<ServerToAgent>,
+        socket: Socket,
         host: Option<String>,
         speaker: &str,
         end: &End,
     ) -> (bool, Vec<InstanceUid>) {
         self.bind_and_route(uid, speaker, end, || Route {
-            downstream: Downstream::Socket(sink),
+            downstream: Downstream::Socket(socket, speaker.to_string()),
             host,
         })
         .await
@@ -227,7 +274,7 @@ impl Registry {
         for uid in uids {
             if matches!(
                 routes.get(&uid).map(|route| &route.downstream),
-                Some(Downstream::Socket(own)) if own.same_channel(sink)
+                Some(Downstream::Socket(own, _)) if own.sink.same_channel(sink)
             ) {
                 routes.remove(&uid);
             }
@@ -237,15 +284,19 @@ impl Registry {
     /// Hands one reply to whoever is waiting for that Agent, once the package cache has seen what
     /// it offers — so an artifact the Agent asks for next is already recorded as offered to its host
     /// (PKG-signed-packages-and-delivery §41 and CLT-modes-and-gateway §15).
-    pub async fn deliver(&self, uid: InstanceUid, reply: ServerToAgent) {
-        // Taken out under the lock, awaited outside it: a slow downstream peer must not hold the
-        // routing table while every other Agent's replies queue behind it.
+    ///
+    /// A WebSocket peer's queue is handed the reply without waiting for room: when it is full, the
+    /// peer's connection is cut and the reply dropped, and the caller reads on at once
+    /// (CLT-gateway-bounds-downstreams §3, §4).
+    pub fn deliver(&self, uid: InstanceUid, reply: ServerToAgent) {
         let route = {
             let mut routes = self.routes.lock().expect("registry lock");
             let host = routes.get(&uid).and_then(|route| route.host.clone());
             let downstream = match routes.get(&uid).map(|route| &route.downstream) {
                 Some(Downstream::Exchange(..)) => routes.remove(&uid).map(|route| route.downstream),
-                Some(Downstream::Socket(sink)) => Some(Downstream::Socket(sink.clone())),
+                Some(Downstream::Socket(socket, speaker)) => {
+                    Some(Downstream::Socket(socket.clone(), speaker.clone()))
+                }
                 None => None,
             };
             downstream.map(|downstream| (downstream, host))
@@ -255,8 +306,17 @@ impl Registry {
             downstream
         });
         match route {
-            Some(Downstream::Socket(sink)) => {
-                let _ = sink.send(reply).await;
+            Some(Downstream::Socket(socket, speaker)) => {
+                if let Err(TrySendError::Full(_)) = socket.sink.try_send(reply) {
+                    // Counted once per connection: its other Agents' replies find it cut already.
+                    if socket.cut.cut() {
+                        self.counts.refused(Refusal::SlowReader);
+                        warn!(
+                            host = %speaker, agent = %uid,
+                            "ending a downstream connection: its queue is full"
+                        );
+                    }
+                }
             }
             Some(Downstream::Exchange(reply_to, _)) => {
                 let _ = reply_to.send(reply);

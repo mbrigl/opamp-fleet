@@ -139,6 +139,13 @@ pub trait Outbound: Send + 'static {
     type Item: Send;
 
     fn next(&mut self) -> impl Future<Output = Option<Self::Item>> + Send;
+
+    /// Resolves once the application ends the connection from outside, a send in progress
+    /// included: a peer that reads nothing holds a send, and the connection with it, for as long
+    /// as it likes. Never, by default.
+    fn cut(&mut self) -> impl Future<Output = ()> + Send {
+        std::future::pending()
+    }
 }
 
 /// An endpoint whose connections are sent nothing unasked.
@@ -439,7 +446,8 @@ async fn serve_socket<H: Handler, S>(
             (handled, reply) = next_handled(&mut handling) => {
                 handling = None;
                 connection = Some(handled);
-                if answer(&mut socket, handler, reply, limit, closed).await == Sending::Gone {
+                let sent = answer(&mut socket, handler, reply, limit, closed, &mut outbound).await;
+                if sent == Sending::Gone {
                     break;
                 }
             }
@@ -477,7 +485,9 @@ async fn serve_socket<H: Handler, S>(
                         warn!(error = %e, "undecodable frame on the WebSocket transport");
                         let reply = handler.on_unreadable(&mut current, &Unreadable::Frame(e));
                         connection = Some(current);
-                        if answer(&mut socket, handler, reply, limit, closed).await == Sending::Gone {
+                        let sent =
+                            answer(&mut socket, handler, reply, limit, closed, &mut outbound).await;
+                        if sent == Sending::Gone {
                             break;
                         }
                     }
@@ -514,7 +524,12 @@ async fn serve_socket<H: Handler, S>(
                         code: CloseCode::from(closing.code),
                         reason: closing.reason.into(),
                     });
-                    let _ = socket.send(Message::Close(frame)).await;
+                    // A close frame the peer does not take ends nothing once the connection is cut.
+                    tokio::select! {
+                        biased;
+                        _ = socket.send(Message::Close(frame)) => {}
+                        () = next_cut(&mut outbound) => {}
+                    }
                     break;
                 };
                 let mut gone = false;
@@ -523,7 +538,7 @@ async fn serve_socket<H: Handler, S>(
                     let sent = if gone {
                         Sending::Gone
                     } else {
-                        send_framed(&mut socket, &message, limit).await
+                        send_or_cut(&mut socket, &message, limit, &mut outbound).await
                     };
                     if sent != Sending::Sent {
                         handler.on_unsent(&message);
@@ -587,6 +602,7 @@ async fn answer<H: Handler, S>(
     reply: Reply,
     limit: usize,
     closed: bool,
+    outbound: &mut Option<H::Outbound>,
 ) -> Sending
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
@@ -598,7 +614,7 @@ where
         handler.on_unsent(&reply);
         return Sending::Discarded;
     }
-    let sent = send_framed(socket, &reply, limit).await;
+    let sent = send_or_cut(socket, &reply, limit, outbound).await;
     if sent != Sending::Sent {
         handler.on_unsent(&reply);
     }
@@ -625,6 +641,32 @@ async fn next_outbound<O: Outbound>(outbound: &mut Option<O>) -> Option<O::Item>
     match outbound {
         Some(outbound) => outbound.next().await,
         None => std::future::pending().await,
+    }
+}
+
+/// Resolves when the application cuts the connection; never, for one without an outbound side.
+async fn next_cut<O: Outbound>(outbound: &mut Option<O>) {
+    match outbound {
+        Some(outbound) => outbound.cut().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// [`send_framed`], unless the application cuts the connection while the send waits for the peer:
+/// then the connection is gone. A send that goes through at once still goes.
+async fn send_or_cut<O: Outbound, S>(
+    socket: &mut WebSocketStream<S>,
+    message: &ServerToAgent,
+    limit: usize,
+    outbound: &mut Option<O>,
+) -> Sending
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    tokio::select! {
+        biased;
+        sent = send_framed(socket, message, limit) => sent,
+        () = next_cut(outbound) => Sending::Gone,
     }
 }
 

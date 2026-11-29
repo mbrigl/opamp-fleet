@@ -335,6 +335,9 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
   - ✅ downstream connections capped (`[gateway] max_connections`, 10 000); one past the cap is
     answered `503` with a `Retry-After` of 1 to 30 s, logged and counted
     (CLT-gateway-bounds-downstreams)
+  - ✅ a Server message is handed to a downstream peer's queue without waiting; a peer whose queue
+    is full is disconnected, logged and counted, and the upstream reader reads on
+    (CLT-gateway-bounds-downstreams)
   - ✅ every downstream report, enrolment request and package download rate-limited per host
     before anything else is done with it, an enrolling peer per address and an IPv6 one per /64,
     `[gateway.rate_limit]`, in at most 1 000 000 buckets, so one host cannot drain the aggregate

@@ -47,6 +47,15 @@ carries a date once its tag exists.
   descriptors. A site larger than 10 000 connections raises the key with the process's limit on
   open files.
 
+- **A Gateway disconnects a downstream peer that cannot keep up**
+  ([CLT-gateway-bounds-downstreams](docs/adr/CLT-gateway-bounds-downstreams.md)). A Gateway used
+  to wait for room when a peer's queue of 64 Server messages was full. Meanwhile it read nothing
+  else from that upstream connection, so one slow host stalled every Agent carried on it. Now the
+  Gateway ends that peer's connection and drops the message, and the other Agents keep receiving.
+  The peer reconnects with its backoff and sends a full status report. Each such end is logged
+  with the peer's host and the Agent, and counted in `opamp_fleet.gateway.refusals` with
+  `refusal.reason` `slow_reader`. Nothing is configured.
+
 - **Every process of the Client keeps itself out of core dumps**
   ([SEC-client-out-of-core-dumps](docs/adr/SEC-client-out-of-core-dumps.md)). On Linux the
   service, the second service and every CLI command mark themselves not dumpable at their start,

@@ -1752,6 +1752,13 @@ already open keep working. Each refusal is logged with the peer's host and count
 `connection_cap`. A site larger than 10 000 connections behind one Gateway raises the key
 together with the process's limit on open files.
 
+The Gateway never waits for a downstream peer that reads slowly. Each WebSocket peer has a queue
+of 64 Server messages. When it is full, the Gateway ends that peer's connection and drops the
+message, and the other Agents on the upstream connection keep receiving theirs. The peer
+reconnects with its backoff and sends a full status report, so the Server sends it what it missed.
+Each such end is logged with the peer's host and the Agent, and counted under `slow_reader`. A
+reply to a plain-HTTP exchange is not affected.
+
 This mode composes with `[[supervisor]]` blocks: one host may supervise its own processes *and*
 gateway for others.
 
@@ -2648,7 +2655,7 @@ Client builds no exporter and sends nothing.
   | `opamp_fleet.package.download.duration` | Seconds from a package download's first request to its verified artifact or its failure, per Agent, waits on `Retry-After` included; `download.outcome` is `ok` or `failed`. |
   | `opamp_fleet.package.download.size` | Bytes a package download received, per Agent, on success and on failure. |
   | `opamp_fleet.gateway.connections` | Downstream connections a [Gateway](#gateway-mode-carrying-other-clients) holds open now; a plain-HTTP exchange counts while it runs. Only a Client that runs a Gateway reports it, and the next two. |
-  | `opamp_fleet.gateway.refusals` | What the Gateway refused a host behind it; `refusal.reason` is `rate_limit` (past the host's rate limit), `revoked` (a revoked certificate), `foreign_agent` (a report for another host's Agent, or past the host's bindings), `enrolment` (an enrolling peer's message that is not one enrolment request) or `connection_cap` (a connection past `[gateway] max_connections`). The log names the host. |
+  | `opamp_fleet.gateway.refusals` | What the Gateway refused a host behind it; `refusal.reason` is `rate_limit` (past the host's rate limit), `revoked` (a revoked certificate), `foreign_agent` (a report for another host's Agent, or past the host's bindings), `enrolment` (an enrolling peer's message that is not one enrolment request) `connection_cap` (a connection past `[gateway] max_connections`) or `slow_reader` (a WebSocket peer whose queue was full, whose connection was ended). The log names the host. |
   | `opamp_fleet.gateway.downloads` | Answers of the Gateway's download route; `download.result` is `served`, `fetching` (`503` while it fetches the artifact) or `refused` (`404`, not offered to that host through this Gateway). |
 
 - **A supervised process's output:** what it writes on its standard output and standard error is

@@ -303,15 +303,19 @@ pub enum Refusal {
     Enrolment,
     /// A downstream connection past `[gateway] max_connections` (CLT-gateway-bounds-downstreams §4).
     ConnectionCap,
+    /// A downstream peer whose queue was full, and whose connection was ended
+    /// (CLT-gateway-bounds-downstreams §4).
+    SlowReader,
 }
 
 impl Refusal {
-    const ALL: [Refusal; 5] = [
+    const ALL: [Refusal; 6] = [
         Refusal::RateLimit,
         Refusal::Revoked,
         Refusal::ForeignAgent,
         Refusal::Enrolment,
         Refusal::ConnectionCap,
+        Refusal::SlowReader,
     ];
 
     /// The value of the `refusal.reason` attribute.
@@ -323,6 +327,7 @@ impl Refusal {
             Refusal::ForeignAgent => "foreign_agent",
             Refusal::Enrolment => "enrolment",
             Refusal::ConnectionCap => "connection_cap",
+            Refusal::SlowReader => "slow_reader",
         }
     }
 }
@@ -2202,6 +2207,7 @@ mod tests {
             "enrolment",
             "rate_limit",
             "connection_cap",
+            "slow_reader",
             "download.result",
             "fetching",
             "download.outcome",
