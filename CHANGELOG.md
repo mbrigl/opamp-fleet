@@ -73,6 +73,13 @@ carries a date once its tag exists.
   lies in the version that reports the failure, so it holds for a host that runs 0.8.8 or later
   when the update arrives; a host on an older release still loops until the Package leaves its
   ring.
+- **A new Client version that fails early in its start is rolled back**
+  ([CLT-self-update-signed-package §9](docs/adr/CLT-self-update-signed-package.md)). A version that
+  failed after reading its configuration but before it resolved the update marker, for example on
+  the process account's group, a certificate swap to complete, or the client certificate, ended
+  without counting the attempt. The service manager restarted it for ever, and the host never went
+  back to the previous version. Such a failure now counts as a failed attempt. **What to do:**
+  nothing.
 
 ## [0.8.7] - 2026-11-25
 
