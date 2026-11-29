@@ -112,7 +112,8 @@ These tests carry `Verifies: CLT-self-update-waits-for-installs`:
 - [`crates/fleet-agent/src/transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs):
   `a_held_self_update_installs_after_the_reply_that_follows_the_last_outcome` (clause 3). The
   transport's step after a reply installs the held self-update and ends the run.
-
-**Not mechanically decidable:** the whole round against a real Server and a newer Client build.
-The self-update end-to-end tests build that Client for minutes per test. They prove the install
-itself, which this record does not change.
+- The end-to-end test
+  [`crates/fleet-agent/tests/self_update_e2e.rs`](../../crates/fleet-agent/tests/self_update_e2e.rs):
+  `a_self_update_offered_with_a_supervisor_package_installs_after_it` (clauses 1, 3). A real Server
+  offers a Supervisor's package and then the Client's own while the first installs. The Client's
+  log shows the wait, the Supervisor's install, then the staged self-update.
