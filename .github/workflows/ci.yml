@@ -45,7 +45,8 @@ jobs:
 
   # The Linux Client ships as a static musl build (OPS-releases-static-linux-installers §1), which
   # only the release workflow would otherwise build: a dependency that cannot build for musl, or
-  # that links a shared object, fails here on the pull request that adds it, not at the release.
+  # that links a shared object, turns this job red on the pull request that adds it, not at the
+  # release. It blocks a merge only once it is a required check.
   release-build-musl:
     name: release (client-linux-musl)
     runs-on: ubuntu-latest
