@@ -23,8 +23,8 @@ installs under restarts it after a failure exit
 ([CLT-installed-service-and-state](CLT-installed-service-and-state.md)). A restart rebuilds every
 task from the configuration and the state directory. The Server keys no state on the connection.
 During probation the next start counts as an attempt
-([CLT-self-update-signed-package](CLT-self-update-signed-package.md), clause 9), so a version
-that panics rolls back.
+([CLT-self-update-signed-package §9](CLT-self-update-signed-package.md)), so a version that
+panics rolls back.
 
 The human chose to log a panic and end the process.
 
@@ -92,10 +92,14 @@ None.
 
 These tests will carry `Verifies: CLT-panic-ends-the-client`:
 
-- `crates/fleet-agent/tests/panic_hook.rs`, a new suite:
-  `a_panic_in_a_spawned_task_is_logged_and_ends_the_process_with_101` (clauses 1 to 3). A test
-  build of the program panics in a spawned task. The test asserts exit code 101 and the message
-  and location in the log file.
+- `crates/fleet-agent/tests/panic_hook.rs`, a new suite. Its child is the test binary run again.
+  The child installs the hook as `main` does, opens the log file, and panics in a task on the
+  daemon's runtime.
+  - `a_panic_in_a_spawned_task_is_logged_and_ends_the_process_with_101` (clauses 1 to 3). The
+    test asserts exit code 101, and the message, the location and the thread in the log file.
+  - `a_panic_on_probation_counts_as_a_failed_attempt` (clause 3). The child starts as a new
+    version on probation. The test asserts exit code 101 and that each run raises the marker's
+    attempts. It also carries `Verifies: CLT-self-update-signed-package`.
 
 **Not mechanically decidable:** clause 4 for code a later change adds. Review checks that no
 code of the Client catches a panic outside a test.

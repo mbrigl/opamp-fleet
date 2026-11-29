@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** the start of every process of the `opamp-fleet-agent` program in `crates/fleet-agent/src/main.rs`, the marking in `crates/fleet-agent/src/supervisor/channel.rs` (`mark_not_dumpable`) and wherever it moves, and every document that tells an operator how to debug or collect a crash of the Client
+- **Applies to:** the start of every process of the `opamp-fleet-agent` program in `crates/fleet-agent/src/main.rs`, the marks and the restored core limit in `crates/fleet-agent/src/process_marks.rs`, the starts of a Managed Process in `crates/fleet-agent/src/supervisor/process.rs` and `crates/fleet-agent/src/supervisor/channel.rs`, and every document that tells an operator how to debug or collect a crash of the Client
 
 ## Context
 
@@ -119,13 +119,19 @@ These tests will carry `Verifies: SEC-client-out-of-core-dumps`:
 
 - `crates/fleet-agent/tests/process_marks.rs`, a new suite:
   - `the_client_process_is_not_dumpable_and_has_no_core_limit` (clauses 1 to 3), on Linux. The
-    test starts the program's `--version` path with a probe that reads `/proc/<pid>/status` and
-    the limits;
-  - `the_client_has_no_core_limit` (clauses 1, 3), on macOS.
+    test starts the program's `run` path against an endpoint that answers nothing. It reads whom
+    `/proc/<pid>/status` belongs to, root for a process that is not dumpable. It reads the core
+    limits in `/proc/<pid>/limits`;
+  - `the_client_has_no_core_limit` (clauses 1, 3), on macOS. macOS offers no way to read the
+    limits of another process. A child of the test sets the marks as `main` does and reads its own
+    core limit.
 - the process start of
   [`crates/fleet-agent/src/supervisor/process.rs`](../../crates/fleet-agent/src/supervisor/process.rs):
   `a_managed_process_starts_with_the_soft_core_limit_the_client_found` (clause 5), on Linux and
   macOS.
+- the process start of the second service in
+  [`crates/fleet-agent/src/supervisor/channel.rs`](../../crates/fleet-agent/src/supervisor/channel.rs):
+  `a_program_starts_with_the_soft_core_limit_the_service_found` (clause 5), on Linux and macOS.
 
 **Not mechanically decidable:** clause 4's warning on a platform where the calls do not fail in a
 test. Review checks the error path.
