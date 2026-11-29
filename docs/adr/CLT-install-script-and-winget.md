@@ -160,8 +160,8 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-install-script-and-winget`, in
-`crates/fleet-tools/tests/install_script.rs`:
+These tests carry `Verifies: CLT-install-script-and-winget`, in
+[`crates/fleet-tools/tests/install_script.rs`](../../crates/fleet-tools/tests/install_script.rs):
 
 - `the_script_installs_the_deb_where_dpkg_exists_else_the_rpm` (clause 3);
 - `a_package_that_does_not_match_its_checksum_is_not_installed` (clause 4);
