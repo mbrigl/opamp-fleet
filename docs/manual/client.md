@@ -1973,8 +1973,22 @@ as its new set:
 A Client whose Server never rolls such a Configuration out runs its locally written blocks
 exactly as before. Note that once one applied, the Server's set is authoritative, unless
 `server_manages_set = false`
-([Keeping the Supervisor set on the host](#keeping-the-supervisor-set-on-the-host)): a later
-local edit to the blocks stands only until the next rollout act overwrites it.
+([Keeping the Supervisor set on the host](#keeping-the-supervisor-set-on-the-host)).
+
+**A local edit lasts until the Server answers.** At each start, the Client compares the
+`[[supervisor]]` blocks with the set the Server delivered last:
+
+- It compares the blocks as it reads them. A comment, other formatting or another order of the
+  same blocks is no difference.
+- On a difference, the Client logs a warning that lists each Supervisor whose block changed
+  (`changed`), was added (`added`) or is gone (`gone`). It runs the blocks of the file.
+- The Client then reports no applied set. The Server's next offer, even of the same set, is
+  applied, and the blocks that differ are written back.
+
+An edit made while the Server is down holds until the Client reconnects. An edit made while the
+Client runs is found at the next start. To keep an edit, set `server_manages_set = false`. A
+Supervisor listed in `remote_config_disabled` keeps its block too: a set that carries it with
+another block fails. A set without it still removes it.
 
 ### Keeping the Supervisor set on the host
 

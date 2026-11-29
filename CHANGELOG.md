@@ -78,6 +78,15 @@ carries a date once its tag exists.
   During probation after a self-update, such a run counts as a failed attempt. A Client that
   restarts with exit code 101 has hit a bug; the log line names the place to report.
 
+- **A locally edited Supervisor set is reported at start, and the Server's set wins**
+  ([CLT-supervisor-set-reconciled-at-start](docs/adr/CLT-supervisor-set-reconciled-at-start.md)).
+  A Client whose `[[supervisor]]` blocks were edited on the host ran them and still reported the
+  Server's set as applied. The Server never sent its set again. Now the Client compares the
+  blocks with the stored set at start; comments and formatting do not count. On a difference it
+  logs a warning naming each Supervisor that `changed`, was `added` or is `gone`, and runs the
+  file. It reports no applied set, so the Server's next offer rewrites the blocks. To keep a local
+  edit, set `[supervisors] server_manages_set = false`.
+
 ### Security
 
 - **A Gateway caps its downstream connections**

@@ -228,7 +228,20 @@ impl AgentState {
         storage: impl AgentStorage + 'static,
         host: impl HostFacts + 'static,
     ) -> std::io::Result<Self> {
-        Self::restore(instance_name, storage, host, true)
+        Self::new_reconciled(instance_name, storage, host, |_| true)
+    }
+
+    /// [`new`](Self::new), with `holds` deciding whether the stored configuration is restored as
+    /// applied. A stored Supervisor set the host's blocks differ from is not
+    /// (CLT-supervisor-set-reconciled-at-start §3): no status is reported for it, and the Server's
+    /// next offer of its hash is applied. The stored files stay where they are.
+    pub fn new_reconciled(
+        instance_name: String,
+        storage: impl AgentStorage + 'static,
+        host: impl HostFacts + 'static,
+        holds: impl FnOnce(&AgentRemoteConfig) -> bool,
+    ) -> std::io::Result<Self> {
+        Self::restore(instance_name, storage, host, true, holds)
     }
 
     /// The Client's own Agent on a host that keeps its Supervisor set from the Server (CLT-server-manages-the-supervisor-set):
@@ -240,21 +253,24 @@ impl AgentState {
         storage: impl AgentStorage + 'static,
         host: impl HostFacts + 'static,
     ) -> std::io::Result<Self> {
-        Self::restore(instance_name, storage, host, false)
+        Self::restore(instance_name, storage, host, false, |_| true)
     }
 
     /// [`new`](Self::new), with `remote_config` saying whether this Agent takes remote
     /// configuration at all (CLT-plugins-act-through-the-core): without it the Agent declares neither remote-configuration
-    /// capability, restores no stored configuration, and ignores every offer.
+    /// capability, restores no stored configuration, and ignores every offer. With it, a stored
+    /// configuration is restored as applied only where `holds` says so.
     fn restore(
         instance_name: String,
         storage: impl AgentStorage + 'static,
         host: impl HostFacts + 'static,
         remote_config: bool,
+        holds: impl FnOnce(&AgentRemoteConfig) -> bool,
     ) -> std::io::Result<Self> {
         let uid = storage.load_or_create_uid()?;
         let (capabilities, applied) = if remote_config {
-            (AGENT_CAPABILITIES, storage.load_remote_config())
+            let stored = storage.load_remote_config().filter(|stored| holds(stored));
+            (AGENT_CAPABILITIES, stored)
         } else {
             (AGENT_CAPABILITIES_WITHOUT_REMOTE_CONFIG, None)
         };
@@ -343,7 +359,7 @@ impl AgentState {
         host: impl HostFacts + 'static,
         remote_config: bool,
     ) -> std::io::Result<Self> {
-        let mut state = Self::restore(instance_name, storage, host, remote_config)?;
+        let mut state = Self::restore(instance_name, storage, host, remote_config, |_| true)?;
         state.local.service_name = service_name;
         state.local.managed = true;
         state.declare_capability(AgentCapabilities::AcceptsRestartCommand);

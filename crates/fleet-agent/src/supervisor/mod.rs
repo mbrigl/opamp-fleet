@@ -154,8 +154,15 @@ pub fn build_engine(
         .map_err(|e| format!("cannot prepare {}: {e}", config.state_dir.display()))?;
     // A host that keeps its Supervisor set takes none from the Server, and the set stored from
     // before leaves rather than be reported as applied (CLT-server-manages-the-supervisor-set §14 and §16).
+    // A host that let the Server manage its set reports the stored set as applied only while its
+    // blocks still equal it (CLT-supervisor-set-reconciled-at-start).
     let self_state = if config.server_manages_set() {
-        AgentState::new(config.name.clone(), storage, crate::host::SystemHost)
+        AgentState::new_reconciled(
+            config.name.clone(),
+            storage,
+            crate::host::SystemHost,
+            |stored| crate::reconfigure::stored_set_holds(&config.supervisors, stored),
+        )
     } else {
         drop_stored_supervisor_set(&storage);
         AgentState::new_without_remote_config(config.name.clone(), storage, crate::host::SystemHost)
@@ -1541,7 +1548,28 @@ mod tests {
         let (_tx, shutdown) = shutdown_channel();
         let other = tempfile::tempdir().expect("tempdir");
         let managed = kept_set_config(other.path(), true);
-        store_offer(&managed.state_dir);
+        // The stored set carries the file's block, or it is not restored as applied
+        // (CLT-supervisor-set-reconciled-at-start §5).
+        {
+            use crate::supervisor::ports::AgentStorage as _;
+            let block = "[[supervisor]]\ntype = \"command\"\nname = \"agent\"\n\
+                         command = \"managed-agent\"\n";
+            Storage::new(managed.state_dir.clone())
+                .expect("storage")
+                .store_remote_config(&opamp::proto::AgentRemoteConfig {
+                    config: Some(opamp::proto::AgentConfigMap {
+                        config_map: std::collections::HashMap::from([(
+                            "fleet".to_string(),
+                            opamp::proto::AgentConfigObject {
+                                body: block.as_bytes().to_vec(),
+                                ..Default::default()
+                            },
+                        )]),
+                    }),
+                    config_hash: b"stored".to_vec(),
+                })
+                .expect("store");
+        }
         let mut engine = build_engine(&managed, &shutdown, Spawner::Local).expect("build");
         let status = engine.poll_reports()[SELF_AGENT_INDEX]
             .remote_config_status

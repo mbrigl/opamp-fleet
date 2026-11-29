@@ -218,6 +218,79 @@ fn plan(running: &[SupervisorBlock], offered: &[SupervisorBlock]) -> Plan {
     }
 }
 
+/// How the `[[supervisor]]` blocks startup read differ from the stored Supervisor set, by
+/// Supervisor name (CLT-supervisor-set-reconciled-at-start §2).
+#[derive(Debug, Default, PartialEq, Eq)]
+struct LocalEdits {
+    /// In both, with a different block.
+    changed: Vec<String>,
+    /// In the file only.
+    added: Vec<String>,
+    /// In the stored set only.
+    gone: Vec<String>,
+}
+
+fn local_edits(running: &[SupervisorBlock], stored: &[SupervisorBlock]) -> LocalEdits {
+    let names = |blocks: &[SupervisorBlock], keep: &dyn Fn(&SupervisorBlock) -> bool| {
+        blocks
+            .iter()
+            .filter(|block| keep(block))
+            .map(|block| block.name.clone())
+            .collect()
+    };
+    let unnamed_in = |blocks: &[SupervisorBlock], block: &SupervisorBlock| {
+        blocks.iter().all(|other| other.name != block.name)
+    };
+    LocalEdits {
+        changed: names(running, &|block| {
+            stored
+                .iter()
+                .any(|other| other.name == block.name && other != block)
+        }),
+        added: names(running, &|block| unnamed_in(stored, block)),
+        gone: names(stored, &|block| unnamed_in(running, block)),
+    }
+}
+
+/// Whether the Supervisor set stored for the Client's own Agent still holds at start: whether the
+/// `[[supervisor]]` blocks startup read equal its blocks (CLT-supervisor-set-reconciled-at-start
+/// §1). The comparison is of the parsed blocks, so a comment or a reformatted file is no
+/// difference, and neither is their order.
+///
+/// A difference is logged, naming each Supervisor whose block differs, was added or is gone. The
+/// Client then runs the file's blocks and reports no status for the stored set, so the Server's
+/// next offer is applied (CLT-supervisor-set-reconciled-at-start §2 to §4). A stored set that no
+/// longer parses is a difference too: nothing says the file runs it.
+pub(crate) fn stored_set_holds(running: &[SupervisorBlock], stored: &AgentRemoteConfig) -> bool {
+    let hash = hex::encode(&stored.config_hash);
+    let blocks = match offered_blocks(stored) {
+        Ok((blocks, _)) => blocks,
+        Err(error) => {
+            warn!(
+                hash = %hash,
+                error = %error,
+                "the stored supervisor set does not parse; it is not reported as applied, and the \
+                 Server's next offer is applied"
+            );
+            return false;
+        }
+    };
+    let edits = local_edits(running, &blocks);
+    if edits == LocalEdits::default() {
+        return true;
+    }
+    warn!(
+        hash = %hash,
+        changed = ?edits.changed,
+        added = ?edits.added,
+        gone = ?edits.gone,
+        "the [[supervisor]] blocks in supervisor.toml differ from the supervisor set the Server \
+         sent last; the blocks of the file run until the Server answers, and its next offer \
+         rewrites them"
+    );
+    false
+}
+
 /// A fresh tombstone name for the directory of the Supervisor `supervisor`:
 /// `.purge-<supervisor>-<nonce>`, the nonce in lowercase hexadecimal: the nanoseconds since the
 /// Unix epoch, 16 digits at least, then a counter ([`crate::config::TOMBSTONE_NONCE`]).
@@ -2272,5 +2345,147 @@ mod tests {
         let text = write_supervisors(&path, tables).expect("rewrite");
         assert!(!text.contains("supervisor"), "{}", *text);
         assert!(text.contains("endpoint"), "{}", *text);
+    }
+
+    /// A Client whose file carries `blocks` and whose own Agent stored `stored` as the set it
+    /// applied last, with the hash `hash`.
+    fn stored_and_edited(dir: &Path, blocks: &str, stored: &str) -> ClientConfig {
+        use crate::supervisor::ports::AgentStorage as _;
+        let path = dir.join("supervisor.toml");
+        std::fs::write(
+            &path,
+            format!(
+                "endpoint = \"ws://127.0.0.1:1/v1/opamp\"\nstate_dir = {state:?}\n\n{blocks}",
+                state = dir.join("state").to_string_lossy(),
+            ),
+        )
+        .expect("write");
+        let config = ClientConfig::load(&path).expect("load");
+        crate::storage::Storage::new(config.state_dir.clone())
+            .expect("storage")
+            .store_remote_config(&offer_of(&[("fleet", stored)]))
+            .expect("store");
+        config
+    }
+
+    const EDITED: &str =
+        "[[supervisor]]\ntype = \"command\"\nname = \"agent\"\ncommand = \"edited\"\n";
+
+    /// At start, a block edited on the host, one added and one gone are each named in a warning.
+    /// The stored hash is reported neither as applied nor in any status, and the stored set and
+    /// its entry files stay (CLT-supervisor-set-reconciled-at-start §1 to §3).
+    /// Verifies: CLT-supervisor-set-reconciled-at-start
+    #[tokio::test]
+    async fn a_locally_edited_block_is_logged_and_the_stored_hash_is_not_reported() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let extra = "[[supervisor]]\ntype = \"command\"\nname = \"extra\"\ncommand = \"agent\"\n";
+        let old = "[[supervisor]]\ntype = \"command\"\nname = \"old\"\ncommand = \"agent\"\n";
+        let config = stored_and_edited(
+            dir.path(),
+            &format!("{EDITED}{extra}"),
+            &format!("{AGENT}{old}"),
+        );
+        let (_tx, shutdown) = crate::shutdown::shutdown_channel();
+
+        let (engine, logs) = crate::test_support::capture_logs(|| {
+            crate::supervisor::build_engine(
+                &config,
+                &shutdown,
+                crate::supervisor::process::Spawner::Local,
+            )
+        });
+        let mut engine = engine.expect("build");
+
+        assert!(
+            logs.contains("WARN")
+                && logs.contains(r#"changed=["agent"]"#)
+                && logs.contains(r#"added=["extra"]"#)
+                && logs.contains(r#"gone=["old"]"#),
+            "{logs}"
+        );
+        let reports = engine.poll_reports();
+        assert!(
+            reports[0].remote_config_status.is_none(),
+            "{:?}",
+            reports[0].remote_config_status
+        );
+        assert_eq!(reports.len(), 3, "the file's two blocks run");
+        assert!(config.state_dir.join("remote-config.pb").is_file());
+        assert!(config.state_dir.join("config").join("fleet").is_file());
+    }
+
+    /// A comment, other spelling and another order of the same blocks are no difference: the
+    /// stored hash is restored as applied and nothing is logged about the set
+    /// (CLT-supervisor-set-reconciled-at-start §1 and §5).
+    /// Verifies: CLT-supervisor-set-reconciled-at-start
+    #[tokio::test]
+    async fn a_comment_or_a_reformatted_file_is_no_difference() {
+        use opamp::proto::RemoteConfigStatuses;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let other = "[[supervisor]]\ntype = \"command\"\nname = \"other\"\ncommand = \"agent\"\n";
+        let reformatted = "# the other one first, edited by hand\n\
+                           [[supervisor]]\nname = 'other'\ncommand = \"agent\"   # same\n\
+                           type = \"command\"\n\n\
+                           [[supervisor]]\ncommand='agent'\nname='agent'\ntype='command'\n";
+        let config = stored_and_edited(dir.path(), reformatted, &format!("{AGENT}{other}"));
+        let (_tx, shutdown) = crate::shutdown::shutdown_channel();
+
+        let (engine, logs) = crate::test_support::capture_logs(|| {
+            crate::supervisor::build_engine(
+                &config,
+                &shutdown,
+                crate::supervisor::process::Spawner::Local,
+            )
+        });
+        let mut engine = engine.expect("build");
+
+        assert!(!logs.contains("differ"), "{logs}");
+        let status = engine.poll_reports()[0]
+            .remote_config_status
+            .clone()
+            .expect("restored");
+        assert_eq!(status.last_remote_config_hash, b"hash");
+        assert_eq!(status.status, RemoteConfigStatuses::Applied as i32);
+    }
+
+    /// After a difference at start, the Server's offer of the stored hash is an apply, not a
+    /// report: it reaches the Supervisor-set apply, which rewrites the edited block
+    /// (CLT-supervisor-set-reconciled-at-start §4).
+    /// Verifies: CLT-supervisor-set-reconciled-at-start
+    #[tokio::test]
+    async fn the_servers_offer_of_the_stored_hash_is_applied_after_a_difference() {
+        use opamp::proto::{RemoteConfigStatuses, ServerToAgent};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut config = stored_and_edited(dir.path(), EDITED, AGENT);
+        let (_tx, shutdown) = crate::shutdown::shutdown_channel();
+        let mut engine = crate::supervisor::build_engine(
+            &config,
+            &shutdown,
+            crate::supervisor::process::Spawner::Local,
+        )
+        .expect("build");
+        let uid = engine.poll_reports()[0].instance_uid.clone();
+
+        engine.handle(&ServerToAgent {
+            instance_uid: uid,
+            remote_config: Some(offer_of(&[("fleet", AGENT)])),
+            ..Default::default()
+        });
+        let offer = engine
+            .take_self_config()
+            .expect("the stored hash is applied, not reported");
+        apply(&mut engine, &mut config, offer, &shutdown).await;
+
+        let status = engine.poll_reports()[0]
+            .remote_config_status
+            .clone()
+            .expect("a status");
+        assert_eq!(status.last_remote_config_hash, b"hash");
+        assert_eq!(status.status, RemoteConfigStatuses::Applied as i32);
+        let text = std::fs::read_to_string(config.path.as_ref().expect("path")).expect("read");
+        assert!(
+            text.contains("command = \"agent\"") && !text.contains("edited"),
+            "{text}"
+        );
     }
 }
