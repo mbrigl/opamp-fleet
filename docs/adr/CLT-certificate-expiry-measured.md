@@ -1,6 +1,6 @@
 # CLT-certificate-expiry-measured: A Client measures how long its certificates have left and warns before they end
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** the measured certificates in `crates/fleet-agent/src/telemetry.rs`, the reading of a certificate's end in `crates/fleet-agent/src/csr.rs` and `crates/fleet-agent/src/tls.rs`, the Gateway's downstream certificate in `crates/fleet-agent/src/gateway/mod.rs`, and every document that lists the metrics a Client reports or tells an operator how to watch a certificate
