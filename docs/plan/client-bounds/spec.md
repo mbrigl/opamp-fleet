@@ -1,0 +1,144 @@
+# Spec: Client bounds — waits, overload, probation, applies, panics, core dumps, certificate expiry
+
+## Problem
+
+An operator who runs the Client unattended at scale meets seven ways in which one fault holds a host
+or a site without bound, or without a sign:
+
+- A Server or Gateway that names a long wait, by `Retry-After` or by the `retry_info` of an
+  `Unavailable`, keeps a Client away for as long as it names. A misconfigured value of days keeps a
+  host out of the fleet for days.
+- A Gateway accepts any number of downstream connections. A runaway peer behind it can exhaust its
+  descriptors and memory, and every host behind that Gateway loses the fleet.
+- A Gateway hands a Server message to a downstream peer and waits while that peer's queue is full.
+  The upstream connection carries many Agents, so one slow peer stalls the messages of all of them.
+- A new Client version that starts but never reaches the Server stays on probation for ever. It is
+  neither committed nor rolled back, and the host stays on a version that cannot connect.
+- A self-update ends the run while a Supervisor is applying a configuration. The apply is cut short,
+  and the Managed Process restarts on whatever its files then hold.
+- A panic in one task of the Client can end that task alone. The Client then runs on with a part
+  missing, and nothing tells the operator.
+- The Client's main process holds its private key, the archive key and offered tokens, and can be
+  dumped or traced by any process of its account, a Managed Process included.
+- When the Client cannot renew its certificate, nothing warns before the certificate expires. The
+  host then falls out of the fleet without a sign.
+
+## Solution
+
+- Every wait a Server or Gateway names is capped, so a Client comes back within a bounded time.
+- A Gateway refuses connections past a configurable number, and ends the connection of a downstream
+  peer that cannot keep up instead of waiting for it.
+- A new version on probation that has not reached the Server within a configurable deadline rolls
+  back to the previous version.
+- A self-update waits while a Supervisor applies a configuration, as it waits for an install.
+- A panic is logged with its place and ends the Client, which the service manager restarts.
+- The Client's main process is kept out of core dumps and out of reach of other processes of its
+  account.
+- The Client warns before its certificate expires, and measures how long it has left.
+
+## Existing behaviour
+
+- Reconnect delays: SEC-tls13-bounded-input-chosen-planes §4 decides the jitter and the backoff,
+  and that a named wait is honoured as named. The backoff stays; only the named wait gets a cap. The
+  tests of the opamp crate's backoff and WebSocket driver pin it.
+- Gateway: CLT-modes-and-gateway decides the downstream endpoint, `max_carried_agents` per
+  connection, the pool and the routing by `instance_uid`. All of it stays. The Gateway's own tests
+  and the package-cache suite pin it. A peer whose connection ends reconnects and sends a full
+  status report, as today.
+- Self-update: CLT-self-update-signed-package decides staging, the attempt bound and the commit on
+  the first reply; CLT-self-update-waits-for-installs decides the wait for an install. Both stay.
+  The Engine's unit tests and the self-update end-to-end test pin them.
+- Panics: the release profile keeps unwinding; no hook is set today.
+- Core dumps: CLT-accounts-service-runs-under §19 marks the second service not dumpable. It stays.
+- Certificate renewal: SEC-admission-by-client-certificate §10 decides renewal at two thirds of the
+  validity. It stays. The own measures of CLT-agent-reports-and-measures and
+  CLT-gateway-and-download-measures stay; a new one joins them.
+- Migration: none. Every new key has a default, and no stored format changes.
+
+## Goals served
+
+- G-11 — the Client runs and updates itself as an OS service: a probation that ends, a self-update
+  that waits for an apply, a panic that restarts.
+- G-15 — a Gateway scales connections: it stays up under a runaway or slow peer.
+- G-17 — the connection is secured: a certificate's end is seen before it cuts the host off.
+- Q-1 — secure by default: secrets stay out of core dumps.
+- Q-2 — untrusted input is bounded: a named wait and a downstream's backlog are bounded.
+
+## User stories
+
+1. As an operator, I want a Client to come back within a bounded time whatever wait a Server names,
+   so that a misconfigured value cannot keep hosts out for days.
+2. As an operator, I want a Gateway to refuse connections past a number I set, so that a runaway
+   peer cannot take the site down.
+3. As an operator, I want one slow Agent behind a Gateway not to stall the others, so that a rollout
+   reaches the rest of the site.
+4. As an operator, I want a new Client version that cannot reach the Server to roll back by itself,
+   so that a broken release does not strand hosts.
+5. As an operator, I want a self-update never to cut a configuration apply short, so that a rollout
+   of both leaves no Managed Process half-configured.
+6. As an operator, I want a Client that hit a bug to restart and say why in its log, so that it does
+   not run on half-dead.
+7. As a security officer, I want the Client's keys to stay out of core dumps and out of reach of
+   Managed Processes, so that a crash or a compromised agent does not leak them.
+8. As an operator, I want a warning and a metric before a Client's certificate expires, so that I
+   repair renewal before the host falls out.
+
+## Implementation decisions
+
+- The cap on a named wait lives in the opamp crate's reconnect delay, so both transports and the
+  Gateway's upstream pool get it. The backoff's own steps stay.
+- The Gateway counts its open downstream connections. Past its cap it answers the upgrade or the
+  request `503` with a `Retry-After` drawn from a range, as the Server does past its rate.
+- The Gateway hands a Server message to a downstream peer without waiting. When the peer's queue is
+  full, it ends that peer's connection and logs it. The upstream reader goes on at once.
+- The probation deadline is measured from the switch the marker records. A run on probation past
+  it rolls back as a fourth attempt does.
+- The Engine treats a Supervisor whose remote configuration is applying like one that is
+  installing, with the same exclusions, and the Client's own Agent names the wait.
+- The panic hook writes the panic through the log and ends the process with a code the service
+  manager restarts. During probation the next start counts it as an attempt.
+- The main process marks itself not dumpable and sets its core limit to zero at the start, on the
+  platforms that have them.
+- The Client reads its certificate's end where it decides renewal, warns once renewal is overdue,
+  and reports the time left as a gauge among its own measures.
+- Clarified by the human: one branch and one pull request; the deadline is 30 minutes and
+  configurable; a panic is logged and ends the process; a slow downstream is disconnected; the
+  Gateway's connection cap defaults to 10 000.
+
+## Testing decisions
+
+- Named waits: the opamp crate's existing tests of the reconnect delay.
+- Gateway cap and slow peers: the Gateway's in-process tests with real sockets, as the existing
+  pool and registry tests do.
+- Probation deadline and the wait for an apply: the installer's marker tests under a paused clock
+  and the Engine's unit seam with a fake Supervisor, as the tests of the wait for an install do.
+- Panic hook: a test binary that panics in a spawned task and asserts the exit code and the log
+  line.
+- Core dumps: a Linux test that reads the dumpable flag and the core limit of the process.
+- Certificate expiry: the telemetry module's in-process OTLP receiver, as the existing measures'
+  tests do, and the renewal check with generated certificates.
+
+## Out of scope
+
+- Keeping secret pages out of swap (`mlock`), and Windows error reporting dumps.
+- A deadline or bound on an install's or an apply's own duration beyond what bounds it today.
+- Showing a certificate's end, or a held self-update, in the Server's fleet view.
+- A connection cap per downstream host; CLT-gateway-rate-limits-hosts bounds each host's rate.
+- Panic behaviour of the Server and the operator tool.
+
+## ADR impact
+
+- Binding: the ADRs `scripts/sensor-binding-adrs.sh` lists for the Client crate and the opamp
+  crate's client, among them SEC-tls13-bounded-input-chosen-planes, CLT-modes-and-gateway,
+  API-silent-websocket-is-ended, CLT-self-update-signed-package, CLT-self-update-waits-for-installs,
+  CLT-accounts-service-runs-under, SEC-secrets-wiped-on-drop, SEC-admission-by-client-certificate,
+  CLT-agent-reports-and-measures, CLT-gateway-and-download-measures, and the `NUC-` ADRs.
+- New, proposed before implementation:
+  - a successor of SEC-tls13-bounded-input-chosen-planes that caps a named wait and caps the
+    Gateway's downstream connections, since §4 honours a named wait as named;
+  - a record beside API-silent-websocket-is-ended that disconnects a slow downstream peer;
+  - a record beside CLT-self-update-signed-package that ends probation at a deadline;
+  - a record beside CLT-self-update-waits-for-installs that waits for an apply too;
+  - a record that a panic ends the Client's process;
+  - a record beside SEC-secrets-wiped-on-drop that keeps the main process out of core dumps;
+  - a record beside CLT-agent-reports-and-measures that measures the certificate's end.
