@@ -672,7 +672,8 @@ Server offers, in TLS 1.3 and in cleartext only to a loopback IP literal.
 - **Trace context across the Gateway hop**, by a relay span per command handed on in an HTTP
   header. It has nothing to hang off, and WebSocket frames carry no header. **A rollout trace that
   the Server starts and sends in a custom message** would give the hop a parent. It needs tracing
-  on the Server and a custom capability, a protocol extension of this project's own. Deferred.
+  on the Server and a custom capability, a protocol extension of this project's own. Rejected: the
+  project carries no extension of its own on top of OpAMP.
 
 - **Keep `service.name` as the instance name and add `service.type`.** A Collector's extension
   reports `service.name` and knows nothing of `service.type`, so it would keep overwriting the
