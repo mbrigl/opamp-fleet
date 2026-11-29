@@ -87,6 +87,12 @@ carries a date once its tag exists.
   now makes a fresh identity. Any other failure stops the start and names the file. **What to do:**
   if a Client refuses to start on `instance-uid`, fix the file's access or the disk, then start it
   again.
+- **A changed own-telemetry offer takes effect without a restart**
+  ([CLT-agent-reports-and-measures §28](docs/adr/CLT-agent-reports-and-measures.md)). The Client
+  rebuilt its exporters only when an offered endpoint changed. A rotated header in
+  `[telemetry_offer.headers]` or a new offered certificate on the same endpoint waited for the next
+  restart, and the destination refused the old one in the meantime. Any change to an offered
+  destination now rebuilds the exporters. **What to do:** nothing.
 
 ## [0.8.7] - 2026-11-25
 
