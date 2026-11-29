@@ -565,9 +565,12 @@ impl Engine {
             .as_ref()
             .map(|name| format!("waiting for the install of {name}"))
             .unwrap_or_default();
+        // A report only for a change: the transport calls this after every reply, and on plain HTTP
+        // an owed report is an exchange at once, which would draw the next reply.
         if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
-            agent.state.package_waits(&reason);
-            agent.owes_report = true;
+            if agent.state.package_waits(&reason) {
+                agent.owes_report = true;
+            }
         }
         waiting_for.is_some()
     }

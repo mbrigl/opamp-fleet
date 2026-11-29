@@ -108,12 +108,12 @@ main() {
 	fi
 
 	[ "$(uname -s)" = Linux ] ||
-		die "this script installs on Linux; take an archive of $BASE_URL instead"
+		die "this script installs on Linux; take supervisor_${VERSION}_<os>_<arch>.tar.gz of $BASE_URL instead"
 	machine=$(uname -m)
 	case "$machine" in
 	x86_64 | amd64) arch=amd64 ;;
 	aarch64 | arm64) arch=arm64 ;;
-	*) die "no package for $machine; take an archive of $BASE_URL instead" ;;
+	*) die "no package for $machine; the release's archives are supervisor_${VERSION}_<os>_<arch>.tar.gz of $BASE_URL" ;;
 	esac
 	[ "$(id -u)" = 0 ] || die "run it as root: curl ... | sudo sh"
 

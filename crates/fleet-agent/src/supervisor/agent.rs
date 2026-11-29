@@ -401,7 +401,7 @@ impl AgentState {
             .unwrap_or_default()
             .to_string();
         self.config_waits(&reason);
-        self.package_waits(&reason);
+        let _ = self.package_waits(&reason);
     }
 
     /// The Managed Process reported its own effective configuration; report that instead of

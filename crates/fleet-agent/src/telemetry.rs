@@ -2118,13 +2118,16 @@ mod tests {
     #[tokio::test]
     async fn gateway_and_download_measures_reach_the_destination_with_their_attributes() {
         let counted = Counted::new();
-        // The process's totals, which a running Gateway arms; other tests only add to them.
-        GATEWAY.arm();
-        GATEWAY.refused(Refusal::Enrolment);
-        GATEWAY.answered(DownloadAnswer::Fetching);
-        let _open = GATEWAY.opened();
+        // Totals of the test's own, armed as a running Gateway arms the process's: arming those
+        // here would change what every later test in this binary exports.
+        let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
+        counts.arm();
+        counts.refused(Refusal::Enrolment);
+        counts.answered(DownloadAnswer::Fetching);
+        let _open = counts.opened();
         let body = exported(|provider| {
             counted.install(Some(Instruments::new(provider)));
+            let _gateway = gateway_instruments(&provider.meter(SCOPE), counts);
             counted.download(agent(), false, Duration::from_millis(250), 4096);
         })
         .await;

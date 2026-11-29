@@ -842,6 +842,24 @@ mod tests {
             "the Supervisor still installs"
         );
         assert_eq!(updating.installs(), 0);
+        // The wait is reported once. A reply that changes nothing owes nothing: on plain HTTP an
+        // owed report is the next exchange at once, and it would draw the next reply.
+        let _ = updating.engine.owed_reports();
+        let after = after_reply(
+            &mut updating.engine,
+            &mut config,
+            &shutdown,
+            &telemetry,
+            &mut sink,
+            true,
+            None,
+        )
+        .await;
+        assert!(matches!(after, AfterReply::Continue));
+        assert!(
+            updating.engine.owed_reports().is_empty(),
+            "nothing changed, nothing is owed"
+        );
 
         updating.installed(1);
         let after = after_reply(

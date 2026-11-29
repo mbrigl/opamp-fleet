@@ -515,13 +515,14 @@ async fn write_stream(
         .map_err(|e| format!("cannot read the download: {e}"))?
     {
         len += chunk.len() as u64;
+        // Received, whether or not it is kept: what a download measures (CLT-gateway-and-download-measures §5).
+        progress.downloaded.store(len, Ordering::Relaxed);
         // Stop the moment the body crosses the ceiling — a chunked response carries no
         // Content-Length, so this running check is what bounds it at all.
         if let Some(e) = over_cap(len, max_bytes) {
             return Err(e);
         }
         hasher.update(&chunk);
-        progress.downloaded.store(len, Ordering::Relaxed);
         file.write_all(&chunk)
             .await
             .map_err(|e| format!("cannot write {}: {e}", path.display()))?;

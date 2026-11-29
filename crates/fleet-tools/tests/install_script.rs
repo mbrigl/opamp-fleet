@@ -151,8 +151,9 @@ fn the_script_installs_the_deb_where_dpkg_exists_else_the_rpm() {
     let log = host.log();
     assert!(
         log.iter().any(|l| l.starts_with("curl ")
+            && l.contains("--proto =https")
             && l.ends_with(&format!("/{}", package_name("amd64", "deb")))),
-        "{log:?}"
+        "over HTTPS alone (§4): {log:?}"
     );
     assert!(
         log.iter()
@@ -240,6 +241,13 @@ fn the_script_refuses_another_architecture_and_a_user_other_than_root() {
             "{env:?}: {}",
             stderr(&output)
         );
+        if env.0 != "STUB_UID" {
+            assert!(
+                stderr(&output).contains(&format!("supervisor_{VERSION}_<os>_<arch>.tar.gz")),
+                "names the release's archives: {}",
+                stderr(&output)
+            );
+        }
         assert!(host.log().is_empty(), "{env:?}: {:?}", host.log());
     }
 }
