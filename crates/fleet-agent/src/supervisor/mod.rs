@@ -146,7 +146,7 @@ pub fn build_engine(
     let (event_tx, events) = mpsc::channel(64);
     let mut agents = Vec::with_capacity(config.supervisors.len() + 1);
 
-    // The Client is always its own Agent (CLT-self-update-signed-package), whether or not it supervises anything:
+    // The Client is always its own Agent (CLT-self-update-commits-with-supervisors), whether or not it supervises anything:
     // otherwise it would be invisible on exactly the hosts that manage something, and the Server
     // would have nobody to offer the Client's own package to. It is index 0 so the Supervisors that
     // follow keep a stable, obvious offset.
@@ -168,7 +168,7 @@ pub fn build_engine(
             .with_namespace(config.service_namespace.clone()),
     );
     // Consenting to be updated takes one package, the one named after this Client's Agent type —
-    // anything else is refused rather than written over this binary (CLT-self-update-signed-package). The consent stands
+    // anything else is refused rather than written over this binary (CLT-self-update-commits-with-supervisors). The consent stands
     // unless `[packages] self_update = false` withdraws it, so this is the ordinary path rather
     // than the opted-into one. And only from a signed package: without a verification key the
     // consent is kept, but nothing is declared — the startup notice names the key.
@@ -1036,8 +1036,8 @@ mod tests {
 
     /// Without the operator's verification key, no Agent of this Client takes packages — neither a
     /// Supervisor nor the Client's own Agent, whose self-update consent stands — so nothing can be
-    /// installed unsigned (PKG-signed-packages-and-delivery, CLT-self-update-signed-package).
-    /// Verifies: PKG-signed-packages-and-delivery, CLT-self-update-signed-package, Q-1
+    /// installed unsigned (PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors).
+    /// Verifies: PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors, Q-1
     #[tokio::test]
     async fn without_a_verification_key_no_agent_takes_packages() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1087,7 +1087,7 @@ mod tests {
             "no Supervisor and no self-update consent means nothing here takes a package"
         );
 
-        // The Client's own Agent consents by default (CLT-self-update-signed-package), so a Client with no Supervisor at
+        // The Client's own Agent consents by default (CLT-self-update-commits-with-supervisors), so a Client with no Supervisor at
         // all still installs packages — its own.
         let bare: ClientConfig =
             keyed(toml::from_str("endpoint = \"ws://127.0.0.1:1/v1/opamp\"\n").expect("parse"));

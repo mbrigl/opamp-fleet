@@ -551,7 +551,7 @@ struct AgentResponse {
     package_conflict: Option<String>,
     /// What the Agent said about the *offer* rather than about a package it holds — an offer it
     /// refuses outright has no package status to carry the reason, and the Client's own Agent
-    /// refusing a package it was not configured to take (CLT-self-update-signed-package) is exactly that case. Empty
+    /// refusing a package it was not configured to take (CLT-self-update-commits-with-supervisors) is exactly that case. Empty
     /// when the Agent has nothing to complain about.
     package_error: String,
     transport: String,

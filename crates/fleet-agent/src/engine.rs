@@ -20,7 +20,7 @@ use crate::supervisor::ports::{
 };
 use crate::update::{SelfInstall, SelfUpdate, SelfUpdater};
 
-/// The Engine index of the Client's own Agent (CLT-self-update-signed-package). It is built first, so a Supervisor's
+/// The Engine index of the Client's own Agent (CLT-self-update-commits-with-supervisors). It is built first, so a Supervisor's
 /// index is its block's position plus this.
 pub const SELF_AGENT_INDEX: usize = 0;
 
@@ -130,7 +130,7 @@ pub struct Engine {
     /// Packages awaiting the transport's download and verification (PKG-signed-packages-and-delivery), each tagged with
     /// the owning Agent's index so the verified artifact routes back to the right Supervisor.
     pending_package_downloads: Vec<(usize, PackageDownload)>,
-    /// How the Client updates *itself* (CLT-self-update-signed-package). Unarmed when `[packages] self_update = false`, in
+    /// How the Client updates *itself* (CLT-self-update-commits-with-supervisors). Unarmed when `[packages] self_update = false`, in
     /// which case the self-Agent accepts no packages anyway.
     self_update: SelfUpdate,
     /// The sampling targets, shared with the own-telemetry sampler (CLT-agent-reports-and-measures), which runs beside
@@ -181,7 +181,7 @@ impl Drop for Engine {
 
 impl Engine {
     /// An Engine over Agents without Managed Processes. The Client always builds its self-Agent
-    /// *and* its Supervisors through [`with_processes`](Self::with_processes) (CLT-self-update-signed-package), so this
+    /// *and* its Supervisors through [`with_processes`](Self::with_processes) (CLT-self-update-commits-with-supervisors), so this
     /// is the tests' constructor — the shape it stands for does not occur in production.
     #[cfg(test)]
     #[must_use]
@@ -233,7 +233,7 @@ impl Engine {
         engine
     }
 
-    /// Arms self-update (CLT-self-update-signed-package) with what installs a new version and commits this one if it is
+    /// Arms self-update (CLT-self-update-commits-with-supervisors) with what installs a new version and commits this one if it is
     /// itself freshly installed.
     /// Gives the Engine the high-water marks its Supervisors share (PKG-versions-high-water-mark-floor §8).
     pub fn set_high_water(&mut self, marks: Arc<dyn HighWaterMarks>) {
@@ -291,7 +291,7 @@ impl Engine {
         self.self_update.arm(updater);
     }
 
-    /// Reports a self-update that finished in a previous process (CLT-self-update-signed-package): the install
+    /// Reports a self-update that finished in a previous process (CLT-self-update-commits-with-supervisors): the install
     /// necessarily completes across a restart, so the terminal status is owed by whichever
     /// version came up — the new one saying `Installed`, or the old one saying why it is back.
     /// `result` is the version now running, or why the install failed.
@@ -448,7 +448,7 @@ impl Engine {
     }
 
     /// Hands a downloaded, verified artifact to the owning Agent's Supervisor to apply (PKG-signed-packages-and-delivery),
-    /// or — for the Client's own Agent — installs it as a new version of the Client (CLT-self-update-signed-package).
+    /// or — for the Client's own Agent — installs it as a new version of the Client (CLT-self-update-commits-with-supervisors).
     /// The Supervisor's `PackageApplied` event closes the lifecycle. A missing adapter, or one not
     /// accepting commands, fails the install (reported, not silent).
     ///
@@ -528,7 +528,7 @@ impl Engine {
     }
 
     /// Whether a self-update has moved the `current` pointer and the run must therefore end, so
-    /// the service manager restarts into the new version (CLT-self-update-signed-package).
+    /// the service manager restarts into the new version (CLT-self-update-commits-with-supervisors).
     #[must_use]
     pub fn restart_for_update(&self) -> bool {
         self.self_update.restart_requested()
@@ -609,7 +609,7 @@ impl Engine {
         waiting_for.is_some()
     }
 
-    /// Installs a verified artifact as a new version of *this Client* (CLT-self-update-signed-package).
+    /// Installs a verified artifact as a new version of *this Client* (CLT-self-update-commits-with-supervisors).
     ///
     /// Unlike a Supervisor's install, the outcome cannot be reported from here on success: this
     /// process is about to stop being the one that runs. Only the failure is terminal now — and it

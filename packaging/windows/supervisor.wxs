@@ -75,7 +75,7 @@
     <Property Id="ENDPOINT" Secure="yes" />
 
     <!--
-      The self-update consent (CLT-self-update-signed-package). Unlike ENDPOINT's prefill this default is set in *both*
+      The self-update consent (CLT-self-update-commits-with-supervisors). Unlike ENDPOINT's prefill this default is set in *both*
       sequences, because default-on is the decision rather than a convenience for the click-through
       path: a silent `/qn` deploy that names nothing gets a fleet-updatable Client, which is the
       point. An administrator withdraws it the same way the dialog's cleared checkbox does:

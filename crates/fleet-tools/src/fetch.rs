@@ -112,7 +112,7 @@ enum AgentKind {
     /// The OpenTelemetry Collector, Contrib distribution — the one carrying `opampextension`.
     #[value(name = "otelcol-contrib")]
     OtelcolContrib,
-    /// This fleet's own Client — the package a Client updates *itself* from (CLT-self-update-signed-package, CLT-installed-service-and-state).
+    /// This fleet's own Client — the package a Client updates *itself* from (CLT-self-update-commits-with-supervisors, CLT-installed-service-and-state).
     #[value(name = "supervisor")]
     Supervisor,
 }
@@ -137,7 +137,7 @@ impl AgentKind {
                 service_name: "otelcol-contrib",
                 repo: "open-telemetry/opentelemetry-collector-releases",
             },
-            // This repository's own releases. The Client is an Agent like any other (CLT-self-update-signed-package), so
+            // This repository's own releases. The Client is an Agent like any other (CLT-self-update-commits-with-supervisors), so
             // the artifact that updates it is fetched the way every other agent's is — and by
             // OPS-releases-glibc-floor-installers it is named and packed like one too, which is what makes that possible.
             AgentKind::Supervisor => Source {
@@ -227,7 +227,7 @@ impl AgentKind {
     ///
     /// Every other agent is installed by a Supervisor, which needs a block; this fleet's own Client
     /// is installed *by itself* over itself, and what admits that is a consent rather than a block
-    /// (CLT-self-update-signed-package). One sentence, so the hints below it read as the answer to it.
+    /// (CLT-self-update-commits-with-supervisors). One sentence, so the hints below it read as the answer to it.
     fn install_hint(self) -> &'static str {
         match self {
             AgentKind::Supervisor => "What a Client needs to take these:",
@@ -856,7 +856,7 @@ fn supervisor_plans(version: &str, assets: &[(String, String)]) -> Vec<Plan> {
             action: Action::AsPublished,
             out_name: name.clone(),
             // Not a `[[supervisor]]` block: a Client installs this one over itself, and what
-            // admits that is the consent in its own `supervisor.toml` (CLT-self-update-signed-package), which takes
+            // admits that is the consent in its own `supervisor.toml` (CLT-self-update-commits-with-supervisors), which takes
             // only the package named after its Agent type and stands by default, so most hosts
             // need no line at all.
             block_hint: "[packages] self_update = true  (the default)".to_string(),
@@ -2774,7 +2774,7 @@ mod tests {
                 // The one package nothing supervises. A Client reads `supervisor.toml` on its own
                 // host, and the fleet owns only the `[[supervisor]]` half of it (CLT-server-manages-the-supervisor-set), so
                 // there is no body this tool could put on a Server — and an offer needs none: the
-                // consent that admits this package is already in that file (CLT-self-update-signed-package).
+                // consent that admits this package is already in that file (CLT-self-update-commits-with-supervisors).
                 assert!(
                     defaults.is_empty(),
                     "{service_name} is the Client itself; a Configuration for it would be a \

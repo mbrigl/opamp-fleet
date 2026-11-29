@@ -83,8 +83,8 @@ or a site without bound, or without a sign:
   connection, the pool and the routing by `instance_uid`. All of it stays. The Gateway's own tests
   and the package-cache suite pin it. A peer whose connection ends reconnects and sends a full
   status report, as today.
-- Self-update: CLT-self-update-signed-package decides staging, the attempt bound and the commit on
-  the first reply; CLT-self-update-waits-for-installs decides the wait for an install. Both stay.
+- Self-update: CLT-self-update-commits-with-supervisors decides staging, the attempt bound and the
+  commit; CLT-self-update-waits-for-installs decides the wait for an install. Both stay.
   The Engine's unit tests and the self-update end-to-end test pin them.
 - Panics: the release profile keeps unwinding; no hook is set today.
 - Core dumps: [CLT-accounts-service-runs-under §19](../../adr/CLT-accounts-service-runs-under.md)
@@ -221,14 +221,15 @@ or a site without bound, or without a sign:
 
 - Binding: the ADRs `scripts/sensor-binding-adrs.sh` lists for the Client crate and the opamp
   crate's client, among them SEC-tls13-bounded-input-capped-waits, CLT-modes-and-gateway,
-  API-silent-websocket-is-ended, CLT-self-update-signed-package, CLT-self-update-waits-for-installs,
+  API-silent-websocket-is-ended, CLT-self-update-commits-with-supervisors,
+  CLT-self-update-waits-for-installs,
   CLT-accounts-service-runs-under, SEC-secrets-wiped-on-drop, SEC-admission-by-client-certificate,
   CLT-agent-reports-and-measures, CLT-gateway-and-download-measures, and the `NUC-` ADRs.
 - New, proposed before implementation:
   - a successor of SEC-tls13-bounded-input-chosen-planes that caps a named wait and caps the
     Gateway's downstream connections, since its clause 4 honours a named wait as named;
   - a record beside API-silent-websocket-is-ended that disconnects a slow downstream peer;
-  - a record beside CLT-self-update-signed-package that ends probation at a deadline;
+  - a record beside CLT-self-update-commits-with-supervisors that ends probation at a deadline;
   - a record beside CLT-self-update-waits-for-installs that waits for an apply too;
   - a record that a panic ends the Client's process;
   - a record beside SEC-secrets-wiped-on-drop that keeps the main process out of core dumps;

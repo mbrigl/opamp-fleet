@@ -99,7 +99,7 @@ fn main() {
             service_command(&cli.config, config_named, cli.state_dir.as_deref(), &action)
         }
         // Answer for this executable so a self-update can prove it before pointing at it
-        // (CLT-self-update-signed-package). Deliberately does nothing else: it must work on a binary that has no
+        // (CLT-self-update-commits-with-supervisors). Deliberately does nothing else: it must work on a binary that has no
         // configuration, no state directory, and no Server.
         Some(Command::SelfCheck) => {
             println!(
@@ -485,7 +485,7 @@ fn install(
     } else if let Some(endpoint) = &args.endpoint {
         // The same file, from an answer given rather than asked for (SEC-bootstrap-certificates-and-enrolment): this is the branch
         // the MSI's custom action and a `%post` script take. The self-update consent travels with
-        // it — standing unless this install was told to withdraw it (CLT-self-update-signed-package) — and so do the CA
+        // it — standing unless this install was told to withdraw it (CLT-self-update-commits-with-supervisors) — and so do the CA
         // and the verification key beside the program (SEC-bootstrap-certificates-and-enrolment §17).
         let self_update = !args.no_self_update;
         written = config_init::run_with_endpoint(&config_path, endpoint, self_update, &beside)?;
@@ -684,7 +684,7 @@ fn install(
         // The handover (CLT-accounts-service-runs-under §1), on every registration that runs under an account — a
         // kept one and root included: both roots belong to it — config and state because the
         // service reads and rewrites them (CLT-plugins-act-through-the-core), the executable layout because the
-        // self-update that stages into it *is* the service (CLT-self-update-signed-package). The state directory is
+        // self-update that stages into it *is* the service (CLT-self-update-commits-with-supervisors). The state directory is
         // created first: the daemon must not need rights on its parent to begin. Where a process
         // account is registered, what it keeps there stays its own (CLT-accounts-service-runs-under §1): every
         // package upgrade re-registers.

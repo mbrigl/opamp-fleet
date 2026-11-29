@@ -55,9 +55,9 @@ than anywhere else, and none beats one that has stopped being true.
   against its hash and the operator's signature
   ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)).
 - **The service manager** starts the Client and restarts it after a self-update
-  ([CLT-self-update-signed-package](adr/CLT-self-update-signed-package.md)). Where a process
-  account is registered, it also runs the second service, which starts the Managed Processes
-  under that account (CLT-accounts-service-runs-under).
+  ([CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md)).
+  Where a process account is registered, it also runs the second service, which starts the Managed
+  Processes under that account (CLT-accounts-service-runs-under).
 - **Upstream**, the opamp-spec release named as the Protocol Baseline in
   [`CONFORMANCE.md`](CONFORMANCE.md) fixes the wire format.
 

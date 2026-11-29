@@ -1,4 +1,4 @@
-//! The Client updating itself, end to end (CLT-self-update-signed-package, CLT-installed-service-and-state, CLT-accounts-service-runs-under) — the one path in this
+//! The Client updating itself, end to end (CLT-self-update-commits-with-supervisors, CLT-installed-service-and-state, CLT-accounts-service-runs-under) — the one path in this
 //! project whose failure takes a host out of the fleet's reach for good, and the only major
 //! feature that had no test across the process boundary.
 //!
@@ -10,7 +10,7 @@
 //!
 //! The contract under test is the fleet's, not the mechanism's: whatever number of restarts it
 //! takes, the Server must end up being told the new version is `Installed`. Asserting the step
-//! count instead would freeze an implementation detail that CLT-self-update-signed-package deliberately leaves open.
+//! count instead would freeze an implementation detail that CLT-self-update-commits-with-supervisors deliberately leaves open.
 //!
 //! Runs on all three platforms, because the pointer is the part of CLT-accounts-service-runs-under that differs between
 //! them — a symlink on Unix, a junction on Windows — and it is precisely what a self-update moves
@@ -220,7 +220,7 @@ fn config_toml(addr: std::net::SocketAddr, state_dir: &Path) -> String {
 /// The whole loop: the Server offers the Client a version of itself, the Client stages it beside
 /// the running one, proves it with `self-check`, moves `current`, and asks to be restarted — and
 /// whatever comes up afterwards owes the Server a terminal status, which must be `Installed`.
-/// Verifies: CLT-self-update-signed-package, OPS-cargo-decides-product-version, G-10, G-11
+/// Verifies: CLT-self-update-commits-with-supervisors, OPS-cargo-decides-product-version, G-10, G-11
 #[tokio::test]
 async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
     let _serial = one_at_a_time().await;
@@ -332,7 +332,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
 /// restart, the new version leaves on every start on probation, and once it has used up its
 /// attempts it points `current` back and exits for the restart again. The version that comes up
 /// is the one that ran before, and it tells the Server the update failed.
-/// Verifies: CLT-self-update-signed-package
+/// Verifies: CLT-self-update-commits-with-supervisors
 #[tokio::test]
 async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed() {
     let _serial = one_at_a_time().await;
@@ -432,12 +432,12 @@ async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed(
     assert_eq!(package.status, "InstallFailed", "{}", package.error);
 }
 
-/// CLT-self-update-signed-package: exiting for the self-update restart is a *graceful* shutdown — the Managed Processes
+/// CLT-self-update-commits-with-supervisors: exiting for the self-update restart is a *graceful* shutdown — the Managed Processes
 /// are stopped, not abandoned. Before the fix the restart path returned before that shutdown, so on
 /// a service manager that does not reap the process group the Collector was orphaned and the next
 /// Client spawned a duplicate. Here every managed process that ran before a restart is dead
 /// afterwards. Linux-only: it reads `/proc/<pid>` to tell a process apart from its successor.
-/// Verifies: CLT-self-update-signed-package, OPS-cargo-decides-product-version
+/// Verifies: CLT-self-update-commits-with-supervisors, OPS-cargo-decides-product-version
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn managed_processes_stop_cleanly_on_the_self_update_restart() {
@@ -747,7 +747,7 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
 /// `.deb`, `.rpm`, MSI or by hand has installed no *package*, so it reports the version it runs —
 /// which is what this asserts across the process boundary, together with what the Server then does
 /// with it: an equal Set and an older one reach nobody, a greater one reaches this Client.
-/// Verifies: CLT-self-update-signed-package
+/// Verifies: CLT-self-update-commits-with-supervisors
 #[tokio::test]
 async fn a_set_at_the_running_version_reaches_nobody() {
     let _serial = one_at_a_time().await;
@@ -844,7 +844,7 @@ async fn a_set_at_the_running_version_reaches_nobody() {
 /// `InstallFailed` naming the signature, nothing is staged, and the Client keeps running the
 /// version it runs. The Server never offers an unsigned Package (PKG-signed-packages-and-delivery), so a signature over
 /// other bytes is the case that reaches the Client.
-/// Verifies: CLT-self-update-signed-package
+/// Verifies: CLT-self-update-commits-with-supervisors
 #[tokio::test]
 async fn a_self_update_whose_signature_does_not_verify_is_refused_and_the_client_keeps_running() {
     let _serial = one_at_a_time().await;

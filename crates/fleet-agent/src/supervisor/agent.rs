@@ -85,7 +85,7 @@ pub struct Handled {
 /// serve them all. Derive this from the product and the fleet carries N products where it has one.
 ///
 /// The package that carries this Client is named after the type, and the self-update takes no other
-/// name (CLT-self-update-signed-package).
+/// name (CLT-self-update-commits-with-supervisors).
 pub const CLIENT_AGENT_TYPE: &str = "supervisor";
 
 pub struct AgentState {
@@ -162,7 +162,7 @@ struct Local {
     /// Whether this Agent's Managed Process is updated from Server-offered packages (PKG-signed-packages-and-delivery).
     /// Which package that is, is the Server's choice — this side only consents.
     accepts_packages: bool,
-    /// The only package name this Agent will install (CLT-self-update-signed-package); `None` takes whichever top-level
+    /// The only package name this Agent will install (CLT-self-update-commits-with-supervisors); `None` takes whichever top-level
     /// package the Server offers, which is what a Supervisor does.
     expected_package: Option<String>,
     /// The name of the top-level package the Server last offered. Learned from the offer, not
@@ -1554,11 +1554,11 @@ mod tests {
         assert!(!this.take_pending_restart());
     }
 
-    /// CLT-self-update-signed-package: the Client's own Agent takes one named package and refuses everything else. A
+    /// CLT-self-update-commits-with-supervisors: the Client's own Agent takes one named package and refuses everything else. A
     /// package with an empty Selector reaches every consenting Agent (PKG-signed-packages-and-delivery), so without this
     /// the first fleet-wide Collector artifact an operator uploads would be written over the
     /// Client and take the host out of reach.
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[test]
     fn the_self_agent_refuses_a_package_not_named_after_its_agent_type() {
         use opamp::proto::{DownloadableFile, PackageAvailable, PackagesAvailable};
@@ -2670,7 +2670,7 @@ mod tests {
     /// A self-update ends in the process after the one that was offered it: the outcome that
     /// process reports echoes the aggregate of the earlier offer, which it never received, so the
     /// Server does not offer a version that was rolled back again.
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[test]
     fn an_outcome_of_an_earlier_process_echoes_the_offer_it_was_made_on() {
         let dir = tempfile::tempdir().expect("tempdir");

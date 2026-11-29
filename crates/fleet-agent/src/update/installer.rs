@@ -1,4 +1,4 @@
-//! The Client replacing its own binary on the CLT-accounts-service-runs-under version directories (CLT-self-update-signed-package): the
+//! The Client replacing its own binary on the CLT-accounts-service-runs-under version directories (CLT-self-update-commits-with-supervisors): the
 //! [`SelfUpdater`] adapter and the start-up check of the process that comes after it.
 //!
 //! Updating a Managed Process is done by a Supervisor that outlives it (PKG-signed-packages-and-delivery): stop, swap,
@@ -59,7 +59,7 @@ pub struct UpdateMarker {
     /// the package it is about, and the Agent state machine is gone by then.
     pub package_hash_hex: String,
     /// The aggregate of the offer the package came in (`all_packages_hash`), hex-encoded: the
-    /// process that reports the terminal status echoes it (CLT-self-update-signed-package §10), and
+    /// process that reports the terminal status echoes it (CLT-self-update-commits-with-supervisors §10), and
     /// it never saw the offer. Without it a version rolled back is offered the failed one again,
     /// installs it again, and the host loops. Absent in a marker an older Client wrote.
     #[serde(default)]
@@ -172,7 +172,7 @@ pub enum Startup {
     Outcome(Box<UpdateOutcome>),
 }
 
-/// The terminal status a restarted Client owes the Server (CLT-self-update-signed-package): the install necessarily
+/// The terminal status a restarted Client owes the Server (CLT-self-update-commits-with-supervisors): the install necessarily
 /// completes in a different process than the one that started it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateOutcome {
@@ -241,7 +241,7 @@ fn store_marker(state_dir: &Path, marker: &UpdateMarker) -> Result<(), String> {
         .map_err(|e| format!("cannot write the update marker: {e}"))
 }
 
-/// The [`SelfUpdater`] on this host (CLT-self-update-signed-package): the state directory the marker lives in, the key
+/// The [`SelfUpdater`] on this host (CLT-self-update-commits-with-supervisors): the state directory the marker lives in, the key
 /// that opens an encrypted archive, the marker this process commits if it is itself a freshly
 /// installed version, the deadline that marker has to be committed within
 /// (CLT-self-update-probation-deadline), and the floors its own Agent type is held to (PKG-versions-high-water-mark-floor §21).
@@ -339,7 +339,7 @@ impl SelfUpdater for Installer {
 }
 
 /// Installs a verified artifact as a new version of *this Client* and points `current` at it
-/// (CLT-self-update-signed-package).
+/// (CLT-self-update-commits-with-supervisors).
 ///
 /// `healthy` names the Supervisors whose Agent reported healthy at the switch, for the marker
 /// (CLT-self-update-commits-with-supervisors §7).
@@ -911,7 +911,7 @@ mod tests {
     /// before it is ever turned into a directory name — otherwise the staged binary lands outside
     /// `versions/` and `current` is pointed at it. The refusal happens ahead of the layout check,
     /// so it holds even where this test binary does not run from an install layout.
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[test]
     fn install_refuses_a_version_that_would_escape_the_layout() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -971,7 +971,7 @@ mod tests {
     /// even though it may be validly signed — the refusal happens ahead of the layout check, so it
     /// holds regardless of where this test binary runs from. `0.0.1` is below any release this
     /// project builds.
-    /// Verifies: CLT-self-update-signed-package, PKG-versions-high-water-mark-floor, Q-6
+    /// Verifies: CLT-self-update-commits-with-supervisors, PKG-versions-high-water-mark-floor, Q-6
     #[test]
     fn install_refuses_a_downgrade() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1093,7 +1093,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[test]
     fn committing_replaces_the_marker_with_an_installed_outcome() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1126,7 +1126,7 @@ mod tests {
     /// binary says which one came up. A commit that trusted the pointer would report a version this
     /// host does not run, and the fleet would then hold the package back over a claim the program
     /// denies — the state SRV-deployments-and-pinned-rollouts is about, created by the very mechanism meant to end it.
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[test]
     fn taking_over_needs_the_binary_to_be_the_version_the_marker_names() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1157,7 +1157,7 @@ mod tests {
 
     /// The old version finding the marker means the switch never took hold — reported as a
     /// failure rather than silently forgotten, since the Server was told `Installing`.
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[test]
     fn the_old_version_finding_a_marker_reports_the_update_as_failed() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1183,7 +1183,7 @@ mod tests {
     /// A new version that does not stay up is rolled back: after its last attempt `current` points
     /// at the previous version again, and the Server is owed `InstallFailed` with the reason. The
     /// attempts before it run on probation.
-    /// Verifies: CLT-self-update-signed-package, G-10, G-11
+    /// Verifies: CLT-self-update-commits-with-supervisors, G-10, G-11
     #[test]
     fn a_new_version_that_does_not_stay_up_is_rolled_back() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1366,7 +1366,7 @@ mod tests {
     /// A binary that cannot run at all is the failure class no post-restart mechanism can catch,
     /// because it never gets far enough to count an attempt. Refusing it is the whole reason the
     /// probe happens before the pointer moves.
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[test]
     fn the_probe_refuses_a_binary_that_cannot_run() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1377,7 +1377,7 @@ mod tests {
     /// A program that runs happily and answers something else: offered under the configured
     /// package name, and still not this Client. Unix-only because the impostor is a shell script;
     /// what it proves is platform-independent.
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_a_binary_that_is_not_this_client() {
@@ -1392,7 +1392,7 @@ mod tests {
         assert!(err.contains("not an OpAMP Fleet Client"), "got {err}");
     }
 
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_a_client_of_the_wrong_version() {
@@ -1415,7 +1415,7 @@ mod tests {
 
     /// OPS-cargo-decides-product-version, and the failure that prompted it: a package is uploaded under the release number,
     /// while the binary in it reports the commit it was built from. Those are the same release.
-    /// Verifies: OPS-cargo-decides-product-version, CLT-self-update-signed-package
+    /// Verifies: OPS-cargo-decides-product-version, CLT-self-update-commits-with-supervisors
     #[cfg(unix)]
     #[test]
     fn the_probe_ignores_the_commit_a_build_came_from() {
@@ -1431,7 +1431,7 @@ mod tests {
 
     /// What is deliberately *not* dropped: a development build is not the release it heads for
     /// (OPS-cargo-decides-product-version), and this is the last gate that can refuse one before a fleet installs it.
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_a_development_build_offered_as_a_release() {
@@ -1445,7 +1445,7 @@ mod tests {
 
     /// A Server may offer a value that is not a version at all — including the `0.1.1 799e36a` a
     /// query string makes of an unencoded `+` — and the probe refuses it (PKG-versions-high-water-mark-floor §21).
-    /// Verifies: CLT-self-update-signed-package, PKG-versions-high-water-mark-floor
+    /// Verifies: CLT-self-update-commits-with-supervisors, PKG-versions-high-water-mark-floor
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_an_offer_that_is_not_a_version() {
