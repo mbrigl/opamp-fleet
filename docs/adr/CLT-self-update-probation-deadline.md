@@ -59,7 +59,8 @@ We will roll a Client version on probation back when no reply has committed it w
 
 **Out of scope:**
 
-- the bar of the commit, which stays the first reply;
+- the bar of the commit, which
+  [CLT-self-update-commits-with-supervisors](CLT-self-update-commits-with-supervisors.md) decides;
 - the number of attempts;
 - whether the Server offers the same version again after a failure;
 - a deadline on a Supervisor's install.
