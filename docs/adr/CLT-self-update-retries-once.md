@@ -26,7 +26,8 @@ The code holds the needed facts. The outcome file records whether a failure was 
 reports. A Client that stops echoing a hash is offered the Server's current set again (V: the
 Server's offer gate compares the reported aggregate with its own).
 
-The human chose: one more try after a configurable delay, then never again for that offer.
+The human chose: one more try after a configurable delay, then never again for that offer. A
+delay of `0` turns the retry off.
 
 ## Decision
 
@@ -35,7 +36,8 @@ offers it one more time.
 
 1. **`[packages] rollback_retry_secs` sets the delay.**
    - The default is 21 600 seconds, six hours.
-   - The Client must refuse `0` when it loads its configuration.
+   - `0` turns the retry off. The Client then writes no retry and echoes a rollback's aggregate
+     for good, as before this decision.
 2. **Only a rollback earns a retry.**
    - A retry follows an outcome with `rolled_back` set: past the attempts, or past the probation
      deadline.
@@ -106,4 +108,4 @@ These tests will carry `Verifies: CLT-self-update-retries-once`:
   - `the_echo_is_withdrawn_once_after_the_delay` (clause 4), under a paused clock;
   - `an_offer_of_another_aggregate_removes_the_retry` (clause 6).
 - [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
-  `a_rollback_retry_of_zero_is_refused` (clause 1).
+  `a_rollback_retry_of_zero_turns_the_retry_off` (clause 1).
