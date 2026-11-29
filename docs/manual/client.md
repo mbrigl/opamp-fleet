@@ -2525,6 +2525,15 @@ round, a Supervisor's package verified after the self-update has moved `current`
 the Server keeps offering it, and the new version installs it. A run that ends while a self-update
 waits installs nothing, and the Server offers it again.
 
+**A self-update waits while a supervised program applies a configuration too.** A rollout may
+release a Configuration and a Client version in the same round. While a Supervisor reports its
+configuration `APPLYING`, the Client holds its verified artifact the same way. Its message is then
+`waiting for the apply of <supervisor>`. A Supervisor that installs and applies at once is named for
+its install. Once the last apply has reported `APPLIED` or `FAILED`, the self-update goes ahead
+after the Server's next reply. A Configuration that arrives meanwhile is applied as usual, and the
+self-update waits for it too. A Supervisor removed from the set, or one whose supervision has ended,
+holds nothing.
+
 Self-update therefore requires an installed service — it is the service manager that performs the
 restart.
 

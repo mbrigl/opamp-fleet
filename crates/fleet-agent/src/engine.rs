@@ -152,14 +152,14 @@ pub struct Engine {
     /// The plugins this Client's Supervisors were started with, kept so a Supervisor a set apply
     /// adds at runtime starts its Managed Process the same way (CLT-accounts-service-runs-under §18).
     plugins: Option<Arc<dyn PluginRegistry>>,
-    /// A verified self-update waiting for the Supervisors' installs to end
-    /// (CLT-self-update-waits-for-installs §2). The Engine discards its artifact if the run ends
-    /// first (§5).
+    /// A verified self-update waiting for the Supervisors' installs and applies to end
+    /// (CLT-self-update-waits-for-installs §2, CLT-self-update-waits-for-applies §2). The Engine
+    /// discards its artifact if the run ends first (CLT-self-update-waits-for-installs §5).
     held_self_update: Option<HeldSelfUpdate>,
 }
 
-/// A verified self-update the Engine holds while a Supervisor installs
-/// (CLT-self-update-waits-for-installs §2).
+/// A verified self-update the Engine holds while a Supervisor installs or applies
+/// (CLT-self-update-waits-for-installs §2, CLT-self-update-waits-for-applies §2).
 struct HeldSelfUpdate {
     staged: std::path::PathBuf,
     version: String,
@@ -534,13 +534,15 @@ impl Engine {
         self.self_update.restart_requested()
     }
 
-    /// Installs the held self-update once no Supervisor is installing, or names in the Client's own
-    /// Agent's status the one it waits for (CLT-self-update-waits-for-installs §2, §3).
+    /// Installs the held self-update once no Supervisor is installing or applying, or names in the
+    /// Client's own Agent's status the one it waits for (CLT-self-update-waits-for-installs §2,
+    /// §3, CLT-self-update-waits-for-applies §2, §3).
     ///
     /// The transport calls it after each reply, before it asks whether the run ends for an update:
-    /// only there can a staged self-update end the run. A Supervisor's outcome arrives between
-    /// replies, so it only updates the wait ([`name_held_wait`](Self::name_held_wait)); the report
-    /// it owes draws the reply after which the self-update installs.
+    /// only there can a staged self-update end the run. A Supervisor's outcome, of an install or of
+    /// an apply, arrives between replies, so it only updates the wait
+    /// ([`name_held_wait`](Self::name_held_wait)); the report it owes draws the reply after which
+    /// the self-update installs.
     pub fn install_held_self_update(&mut self) {
         if self.name_held_wait() {
             return;
@@ -562,37 +564,45 @@ impl Engine {
     }
 
     /// Whether a held self-update still waits, naming in the Client's own Agent's status the
-    /// Supervisor it waits for, or no longer naming one (CLT-self-update-waits-for-installs §2).
-    /// `false` without a held self-update.
+    /// Supervisor it waits for, or no longer naming one (CLT-self-update-waits-for-installs §2,
+    /// CLT-self-update-waits-for-applies §2). `false` without a held self-update.
     fn name_held_wait(&mut self) -> bool {
         if self.held_self_update.is_none() {
             return false;
         }
-        // A retired Supervisor, and one whose adapter has ended, installs nothing more: neither
-        // will report an outcome (CLT-self-update-waits-for-installs §1).
-        let waiting_for = self
-            .agents
-            .iter()
-            .find(|agent| {
-                agent.installing
-                    && !agent.retired
+        // A retired Supervisor, and one whose adapter has ended, installs and applies nothing
+        // more: neither will report an outcome (CLT-self-update-waits-for-installs §1,
+        // CLT-self-update-waits-for-applies §1). The Client's own Agent has no adapter.
+        let live = || {
+            self.agents.iter().filter(|agent| {
+                !agent.retired
                     && agent
                         .commands
                         .as_ref()
                         .is_some_and(|commands| !commands.is_closed())
             })
-            .map(|agent| agent.block_name.clone().unwrap_or_default());
+        };
+        let name = |agent: &SupervisedAgent| agent.block_name.clone().unwrap_or_default();
+        // An install is named before an apply (CLT-self-update-waits-for-applies §2).
+        let waiting_for = live()
+            .find(|agent| agent.installing)
+            .map(|agent| ("install", name(agent)))
+            .or_else(|| {
+                live()
+                    .find(|agent| agent.state.config_applying())
+                    .map(|agent| ("apply", name(agent)))
+            });
         let reason = waiting_for
             .as_ref()
-            .map(|name| format!("waiting for the install of {name}"))
+            .map(|(what, name)| format!("waiting for the {what} of {name}"))
             .unwrap_or_default();
         // A report only for a change: the transport calls this after every reply, and on plain HTTP
         // an owed report is an exchange at once, which would draw the next reply.
         if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
             if agent.state.package_waits(&reason) {
                 agent.owes_report = true;
-                if let Some(name) = &waiting_for {
-                    info!(supervisor = %name, "a self-update waits for a Supervisor's install");
+                if let Some((what, name)) = &waiting_for {
+                    info!(supervisor = %name, "a self-update waits for a Supervisor's {what}");
                 }
             }
         }
@@ -1035,8 +1045,9 @@ impl Engine {
             }
         }
         agent.owes_report = true;
-        // The outcome of an install may be the last one a held self-update waits for
-        // (CLT-self-update-waits-for-installs §3); it installs after the next reply.
+        // The outcome of an install or an apply may be the last one a held self-update waits for
+        // (CLT-self-update-waits-for-installs §3, CLT-self-update-waits-for-applies §3); it
+        // installs after the next reply.
         self.name_held_wait();
         if refresh {
             self.refresh_sampling();
@@ -1242,6 +1253,40 @@ pub(crate) mod updating {
             );
         }
 
+        /// The Server offers the Supervisor at `index` a configuration, which it starts to apply
+        /// (CLT-self-update-waits-for-applies).
+        pub(crate) fn applying(&mut self, index: usize) {
+            let uid = self.engine.agents[index].state.uid().as_bytes().to_vec();
+            self.engine.handle(&ServerToAgent {
+                instance_uid: uid,
+                remote_config: Some(opamp::proto::AgentRemoteConfig {
+                    config: Some(opamp::proto::AgentConfigMap {
+                        config_map: [(
+                            String::new(),
+                            opamp::proto::AgentConfigObject {
+                                body: b"receivers: {}".to_vec(),
+                                ..Default::default()
+                            },
+                        )]
+                        .into(),
+                    }),
+                    config_hash: format!("cfg-{index}").into_bytes(),
+                }),
+                ..Default::default()
+            });
+        }
+
+        /// The Supervisor at `index` reports its apply's outcome.
+        pub(crate) fn applied(&mut self, index: usize, result: Result<(), String>) {
+            self.engine.absorb(
+                index,
+                ProcessEvent::ConfigApplied {
+                    hash: format!("cfg-{index}").into_bytes(),
+                    result,
+                },
+            );
+        }
+
         pub(crate) fn installs(&self) -> usize {
             self.installs.load(std::sync::atomic::Ordering::SeqCst)
         }
@@ -1398,6 +1443,134 @@ mod tests {
             "the held artifact is deleted with the run"
         );
         assert_eq!(installs.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// A self-update verified while a Supervisor applies a configuration is not installed, and the
+    /// Client's own Agent stays `Installing`, naming the apply it waits for
+    /// (CLT-self-update-waits-for-applies §1, §2).
+    /// Verifies: CLT-self-update-waits-for-applies
+    #[test]
+    fn a_self_update_waits_for_an_applying_supervisor_and_names_it() {
+        let mut updating = updating(1);
+        updating.applying(1);
+        assert!(
+            matches!(
+                updating.commands[0].try_recv(),
+                Ok(ProcessCommand::ApplyConfig { .. })
+            ),
+            "the configuration was handed over"
+        );
+        let staged = updating.verified(SELF_AGENT_INDEX);
+        assert_eq!(updating.installs(), 0, "held");
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 0, "still held after a reply");
+        assert!(staged.exists(), "the held artifact is kept");
+        assert!(!updating.engine.restart_for_update());
+        let status = updating.own_status();
+        assert_eq!(
+            status.status,
+            opamp::proto::PackageStatusEnum::Installing as i32
+        );
+        assert_eq!(status.error_message, "waiting for the apply of otelcol-0");
+    }
+
+    /// A Supervisor whose adapter ended while its configuration is applying holds no self-update,
+    /// and neither does a retired one: the next reply installs it
+    /// (CLT-self-update-waits-for-applies §1).
+    /// Verifies: CLT-self-update-waits-for-applies
+    #[tokio::test]
+    async fn a_supervisor_whose_adapter_ended_holds_no_self_update_while_applying() {
+        let mut updating = updating(2);
+        updating.applying(1);
+        updating.applying(2);
+        updating.verified(SELF_AGENT_INDEX);
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 0, "held while the adapters run");
+
+        // One adapter is gone: its command channel closes, and no outcome will come.
+        drop(updating.commands.remove(0));
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 0, "the other still applies");
+        assert_eq!(
+            updating.own_status().error_message,
+            "waiting for the apply of otelcol-1"
+        );
+
+        // The other is retired by a Supervisor-set change, its adapter exiting with it; its apply
+        // never reports either.
+        drop(updating.commands.remove(0));
+        updating
+            .engine
+            .retire_supervisors(&["otelcol-1".to_string()], &[])
+            .await;
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 1);
+        assert!(updating.engine.restart_for_update());
+    }
+
+    /// The held self-update waits for every applying Supervisor; the last outcome, applied or
+    /// failed, stops the wait, and the next reply installs it (CLT-self-update-waits-for-applies §3).
+    /// Verifies: CLT-self-update-waits-for-applies
+    #[test]
+    fn the_last_apply_outcome_releases_a_held_self_update() {
+        let mut updating = updating(2);
+        updating.applying(1);
+        updating.verified(SELF_AGENT_INDEX);
+        // A configuration that arrives while the self-update is held is applied, and waited for.
+        updating.applying(2);
+        assert!(
+            matches!(
+                updating.commands[1].try_recv(),
+                Ok(ProcessCommand::ApplyConfig { .. })
+            ),
+            "the later configuration was handed over"
+        );
+
+        updating.applied(1, Ok(()));
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 0, "one Supervisor still applies");
+        assert_eq!(
+            updating.own_status().error_message,
+            "waiting for the apply of otelcol-1"
+        );
+
+        updating.applied(2, Err("the process did not come up".to_string()));
+        assert_eq!(
+            updating.installs(),
+            0,
+            "an outcome installs nothing between replies"
+        );
+        assert_eq!(
+            updating.own_status().error_message,
+            "",
+            "nothing named any more"
+        );
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 1);
+        assert!(updating.engine.restart_for_update());
+    }
+
+    /// A Supervisor that both installs and applies is named for its install
+    /// (CLT-self-update-waits-for-applies §2).
+    /// Verifies: CLT-self-update-waits-for-applies
+    #[test]
+    fn an_install_is_named_before_an_apply() {
+        let mut updating = updating(1);
+        updating.applying(1);
+        updating.verified(1);
+        updating.verified(SELF_AGENT_INDEX);
+        assert_eq!(
+            updating.own_status().error_message,
+            "waiting for the install of otelcol-0"
+        );
+
+        updating.installed(1);
+        assert_eq!(
+            updating.own_status().error_message,
+            "waiting for the apply of otelcol-0",
+            "the apply is named once the install is done"
+        );
+        assert_eq!(updating.installs(), 0);
     }
 
     fn engine_of_two(dir: &std::path::Path) -> Engine {

@@ -227,7 +227,8 @@ updates the Client itself.
 On the host, the new version is staged beside the running one and checked before anything
 switches: it must start on this host and report the version offered. If one of the Client's
 Supervisors is still installing a package of its own, the Client waits until that install has
-ended, and says so in its status. The Client then stops as
+ended, and says so in its status. It waits the same way while a Supervisor applies a
+Configuration. The Client then stops as
 on any service stop and lets the service manager start the new version, which commits itself once
 it reaches the Server. A version that will not stay up is rolled back to its predecessor after
 three attempts. So is one that has not reached the Server within 30 minutes of the switch, by

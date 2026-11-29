@@ -31,6 +31,14 @@ carries a date once its tag exists.
 
 ### Changed
 
+- **A self-update waits while a Supervisor applies a configuration**
+  ([CLT-self-update-waits-for-applies](docs/adr/CLT-self-update-waits-for-applies.md)). A
+  rollout that released a Configuration and a Client version in one round could restart the
+  Client in the middle of an apply. The apply then never reported `APPLIED` or `FAILED`. Now a
+  verified self-update waits while any Supervisor reports its configuration `APPLYING`. The
+  Client's own package stays `Installing` with `waiting for the apply of <supervisor>`, and goes
+  ahead after the Server's next reply once the last apply has reported. Nothing is configured.
+
 - **A Client waits at most five minutes for a wait the Server names**
   ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)). A
   `Retry-After` on a refused connection or poll, and the retry hint of an `Unavailable`, used to

@@ -41,6 +41,15 @@ impl AgentState {
         });
     }
 
+    /// Whether this Agent's remote configuration status is `APPLYING`: a held self-update waits
+    /// for its outcome (CLT-self-update-waits-for-applies §1).
+    #[must_use]
+    pub fn config_applying(&self) -> bool {
+        self.protocol
+            .remote_config_status()
+            .is_some_and(|status| status.status == RemoteConfigStatuses::Applying as i32)
+    }
+
     /// A configuration still `APPLYING` names `reason` as what it waits for, the second service,
     /// or nothing once `reason` is empty (CLT-accounts-service-runs-under §17). Any other status stays as it is.
     pub(super) fn config_waits(&mut self, reason: &str) {

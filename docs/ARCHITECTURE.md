@@ -562,7 +562,9 @@ nowhere and the test does not exempt it.
   ([CLT-self-update-probation-deadline](adr/CLT-self-update-probation-deadline.md)).
   The Engine holds a verified self-update while a Supervisor installs, and the transport
   installs it after the reply that follows the last outcome
-  ([CLT-self-update-waits-for-installs](adr/CLT-self-update-waits-for-installs.md)).
+  ([CLT-self-update-waits-for-installs](adr/CLT-self-update-waits-for-installs.md)). A
+  Supervisor whose remote configuration is `APPLYING` holds it the same way
+  ([CLT-self-update-waits-for-applies](adr/CLT-self-update-waits-for-applies.md)).
 
 ## How it runs
 
