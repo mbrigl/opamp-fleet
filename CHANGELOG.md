@@ -93,6 +93,10 @@ carries a date once its tag exists.
   `[telemetry_offer.headers]` or a new offered certificate on the same endpoint waited for the next
   restart, and the destination refused the old one in the meantime. Any change to an offered
   destination now rebuilds the exporters. **What to do:** nothing.
+- **The archive key no longer shows in the configuration's debug form**
+  ([SEC-secrets-wiped-on-drop](docs/adr/SEC-secrets-wiped-on-drop.md)). `[packages] archive_key`
+  appeared in plain text wherever the configuration was formatted for debugging. No log line of the
+  Client did that. **What to do:** nothing.
 
 ## [0.8.7] - 2026-11-25
 
