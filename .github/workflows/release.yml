@@ -526,6 +526,49 @@ jobs:
           # `error` is guarding here.
           if-no-files-found: error
 
+  # CLT-install-script-and-winget, OPS-releases-static-linux-installers §9: the install script and
+  # the winget manifest name the checksums of the packages the `build` rows made, so they are
+  # rendered after them, here, from the templates in the checkout. A job of its own, so `publish`
+  # runs no repository code; its token may read and do nothing else. Each rendered file is uploaded
+  # with a `.sha256`, as the `build` rows upload theirs, and `publish` attests it with the rest.
+  installers:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '${{ env.ARTIFACT }}_*'
+          path: built
+          merge-multiple: true
+      - name: Render the install script and the winget manifest
+        run: |
+          set -euo pipefail
+          v='${{ needs.version.outputs.version }}'
+          base="https://github.com/${{ github.repository }}/releases/download/version/$v"
+          cat built/*.sha256 > checksums
+          mkdir -p rendered
+          packaging/install/render.sh "$v" "$base" checksums > rendered/install.sh
+          msi="${ARTIFACT}_${v}_windows_amd64.msi"
+          sha=$(awk -v name="$msi" '$2 == name { print $1 }' checksums)
+          packaging/winget/render.sh "$v" "$base/$msi" "$sha" rendered
+          cd rendered
+          for f in install.sh *.yaml; do
+            sha256sum "$f" > "$f.sha256"
+          done
+          ls -l
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers
+          path: |
+            rendered/install.sh
+            rendered/install.sh.sha256
+            rendered/*.yaml
+            rendered/*.yaml.sha256
+          if-no-files-found: error
+
   # OPS-releases-static-linux-installers §19: the Server's image, built from the two binaries the Linux rows built and
   # checked, by the Containerfile, which runs nothing — so neither platform needs emulation. The
   # `amd64` image is checked here, on its own architecture; the `arm64` binary's version was
@@ -661,7 +704,7 @@ jobs:
   publish:
     # A dry run builds and packs everything and stops here, so it attests nothing (OPS-releases-static-linux-installers).
     if: needs.version.outputs.publish == 'true'
-    needs: [version, build, sbom, image]
+    needs: [version, build, sbom, image, installers]
     runs-on: ubuntu-latest
     # The only job that may attest (OPS-releases-static-linux-installers §10). It checks out no code
     # and builds nothing; its only actions are download-artifact and attest, and every other step,
@@ -680,7 +723,7 @@ jobs:
       # inside the image alone.
       - uses: actions/download-artifact@v8
         with:
-          pattern: '{sbom,${{ env.ARTIFACT }}_*,${{ env.OPERATOR_TOOL }}_*}'
+          pattern: '{sbom,installers,${{ env.ARTIFACT }}_*,${{ env.OPERATOR_TOOL }}_*}'
           path: artifacts
           merge-multiple: true
       - name: Collect the checksums
@@ -700,6 +743,8 @@ jobs:
             artifacts/*.rpm
             artifacts/*.msi
             artifacts/*.cdx.json
+            artifacts/install.sh
+            artifacts/*.yaml
             artifacts/SHA256SUMS
       # The registry login the image's attestation is pushed with, and the image read back with.
       - name: Log in to the registry
@@ -723,7 +768,7 @@ jobs:
         run: |
           set -euo pipefail
           cd artifacts
-          for f in *.tar.gz *.deb *.rpm *.msi *.cdx.json SHA256SUMS; do
+          for f in *.tar.gz *.deb *.rpm *.msi *.cdx.json install.sh *.yaml SHA256SUMS; do
             gh attestation verify "$f" --repo "${{ github.repository }}" \
               --signer-workflow "${{ github.repository }}/.github/workflows/release.yml" \
               --deny-self-hosted-runners > /dev/null
@@ -770,7 +815,7 @@ jobs:
 
           | you want to | take |
           |---|---|
-          | install this on a host | the \`.deb\`, \`.rpm\` or \`.msi\` |
+          | install this on a host | the \`.deb\`, \`.rpm\` or \`.msi\`, or \`install.sh\` and winget, below |
           | update a fleet from its Server | the \`${{ env.ARTIFACT }}_*.tar.gz\` |
           | make the fleet's certificates, a signing key and signed packages | the \`${{ env.OPERATOR_TOOL }}_*.tar.gz\` for your machine |
           | check what a binary is built from | the \`<stem>.cdx.json\` |
@@ -858,6 +903,19 @@ jobs:
           service runs (CLT-accounts-service-runs-under). **They register the service and leave it stopped**: a Client with no configuration would dial the development
           default and manage nothing (CLT-accounts-service-runs-under), so starting it is the last step and it is yours.
 
+          On Linux, \`install.sh\` does the download, the check and the install in one line: it
+          picks this release's \`.deb\` or \`.rpm\` for the host, checks it against the SHA-256
+          written into the script, and installs it. With \`--endpoint\` it then runs \`service
+          install\` with the options given (CLT-install-script-and-winget):
+
+          \`\`\`console
+          curl -fsSL https://github.com/${{ github.repository }}/releases/download/version/${{ needs.version.outputs.version }}/install.sh | sudo sh
+          curl -fsSL https://github.com/${{ github.repository }}/releases/download/version/${{ needs.version.outputs.version }}/install.sh \\
+            | sudo sh -s -- --endpoint wss://<server>:4320/v1/opamp --fleet-files /root/fleet
+          \`\`\`
+
+          By hand:
+
           \`\`\`console
           # Debian, Ubuntu
           sudo apt install ./${{ env.ARTIFACT }}_${{ needs.version.outputs.version }}_linux_amd64.deb
@@ -889,6 +947,14 @@ jobs:
 
           As with \`--endpoint\`, the service refuses to start until \`[tls] cert_file\` and \`key_file\`
           are added to \`%ProgramData%\opamp-fleet\supervisor.toml\`.
+
+          With winget, once the manifest of this release is in the community repository, the same
+          properties pass with \`--custom\`; the three \`OpAMPFleet.Agent*.yaml\` files of this
+          release are that manifest:
+
+          \`\`\`console
+          winget install OpAMPFleet.Agent --custom "ENDPOINT=wss://<server>:4320/v1/opamp"
+          \`\`\`
 
           Removing the package stops and unregisters the service and leaves the configuration and
           state behind, deliberately: they hold the host's identity and its certificate.
@@ -947,4 +1013,4 @@ jobs:
             --repo "${{ github.repository }}" \
             --title "${{ needs.version.outputs.version }}" \
             --notes-file notes.md \
-            *.tar.gz *.deb *.rpm *.msi *.cdx.json SHA256SUMS
+            *.tar.gz *.deb *.rpm *.msi *.cdx.json install.sh *.yaml SHA256SUMS

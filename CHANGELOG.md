@@ -25,6 +25,14 @@ carries a date once its tag exists.
   `opamp_fleet.agent.restarts` by cause, `opamp_fleet.apply.duration` by kind and outcome,
   `opamp_fleet.self_update.results`, `opamp_fleet.connection.up` and
   `opamp_fleet.connection.reconnects`. Nothing is configured on the host.
+- **The Client installs on Linux in one line, and a release carries a winget manifest**
+  ([CLT-install-script-and-winget](docs/adr/CLT-install-script-and-winget.md)). Each release
+  holds `install.sh`, which installs that release's `.deb` or `.rpm` after checking it against
+  the SHA-256 written into the script, and with `--endpoint` runs `service install`:
+  `curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.sh | sudo sh`.
+  It also holds `OpAMPFleet.Agent.yaml`, `OpAMPFleet.Agent.installer.yaml` and
+  `OpAMPFleet.Agent.locale.en-US.yaml`, the winget manifest of its `.msi`. Both are named outside
+  the `supervisor_` grammar, so an upload loop over that stem does not take them.
 - **A Gateway counts its connections, refusals and download answers, and every download its
   duration and size**
   ([CLT-gateway-and-download-measures](docs/adr/CLT-gateway-and-download-measures.md)).

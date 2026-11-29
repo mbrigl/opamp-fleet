@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
+# The winget manifest of one release, rendered by packaging/winget/render.sh
+# (CLT-install-script-and-winget §7).
+PackageIdentifier: OpAMPFleet.Agent
+PackageVersion: @VERSION@
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.28.0
