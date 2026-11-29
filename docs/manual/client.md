@@ -1145,6 +1145,24 @@ what an uninstall leaves behind, is [On-disk layout](#on-disk-layout).
 After a crash the service manager restarts the service; after an explicit stop it stays down. A
 known platform gap: on macOS `service status` is advisory and `install` does not auto-start.
 
+### When the Client panics
+
+A panic is a bug in the Client. On any thread, it ends the whole process with **exit code 101**
+([CLT-panic-ends-the-client](../adr/CLT-panic-ends-the-client.md)). The Client does not run on
+without the part that failed, such as a Supervisor's watchdog or the connection's reconnect.
+
+- **The log says where.** The panic's message, its place in the source and the thread go to stderr
+  and to the Client's log file, as an `ERROR` line that starts with
+  `the Client panicked and ends with exit code 101`. On Windows the log file is the only copy.
+- **The service manager restarts it,** as after any failure exit. The restart rebuilds every task
+  from `supervisor.toml` and the state directory. The Managed Processes restart with it.
+- **A new version that panics rolls back.** During probation after a self-update, a run that
+  panics counts as a failed attempt, so a version that keeps panicking is replaced by the previous
+  one.
+
+A Client that keeps restarting with exit code 101 (`status=101` in `systemctl status`) is in a
+crash loop. The panic line in the log names the place to report.
+
 ### No core dumps, and debugging as root
 
 Every process of the program keeps itself out of core dumps from its first line: the service, the

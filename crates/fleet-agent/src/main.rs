@@ -14,6 +14,10 @@ use fleet_agent::service::{
 use fleet_agent::update;
 
 fn main() {
+    // A panic on any thread is logged and ends the process with exit code 101, so the service
+    // manager restarts the Client rather than leave it running without the task that panicked
+    // (CLT-panic-ends-the-client). First, so that it covers everything below.
+    fleet_agent::logging::install_panic_hook();
     // Every process of the program keeps itself out of core dumps before it does anything else:
     // before its command line is parsed, before its log is set up, and before it reads a secret
     // (SEC-client-out-of-core-dumps). Not dumpable on Linux, so no process of its account reaches

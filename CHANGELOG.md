@@ -17,6 +17,16 @@ carries a date once its tag exists.
 
 ## [0.8.9]
 
+### Changed
+
+- **A panic ends the Client with exit code 101, logged first**
+  ([CLT-panic-ends-the-client](docs/adr/CLT-panic-ends-the-client.md)). A panic on any thread of
+  the Client used to end only the task it happened in, and the Client ran on without it. Now the
+  panic's message, place and thread are written to stderr and to the Client's log file, and the
+  process exits with code 101. The service manager restarts the Client, as after any failure exit.
+  During probation after a self-update, such a run counts as a failed attempt. A Client that
+  restarts with exit code 101 has hit a bug; the log line names the place to report.
+
 ### Security
 
 - **Every process of the Client keeps itself out of core dumps**

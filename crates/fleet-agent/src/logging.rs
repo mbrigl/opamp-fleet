@@ -16,7 +16,7 @@
 //! [`open`] hands it somewhere to write. Events logged before that still reach stderr.
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use tracing_appender::non_blocking::{NonBlocking, WorkerGuard};
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
@@ -30,8 +30,13 @@ const FILE_SUFFIX: &str = "log";
 static FILE: OnceLock<NonBlocking> = OnceLock::new();
 
 /// The non-blocking writer's worker lives as long as the process: dropping this guard flushes and
-/// stops it, so it is parked here rather than returned to a caller who would have to hold it.
-static GUARD: OnceLock<WorkerGuard> = OnceLock::new();
+/// stops it, so it is parked here rather than returned to a caller who would have to hold it. The
+/// panic hook takes it and drops it, the one flush the writer offers ([`install_panic_hook`]).
+static GUARD: Mutex<Option<WorkerGuard>> = Mutex::new(None);
+
+/// The exit code of a process the panic hook ends: the code the Rust runtime uses when the main
+/// thread panics (CLT-panic-ends-the-client §3).
+pub const EXIT_PANIC: i32 = 101;
 
 /// The `fmt` layer's writer: the rotating file once [`open`] succeeded, and a sink until then.
 ///
@@ -76,7 +81,7 @@ pub fn open(dir: &Path, keep: usize, private: bool) -> Result<PathBuf, String> {
         .map_err(|e| format!("cannot open the log file in {}: {e}", dir.display()))?;
     let (file, guard) = tracing_appender::non_blocking(appender);
     let _ = FILE.set(file);
-    let _ = GUARD.set(guard);
+    *GUARD.lock().unwrap_or_else(PoisonError::into_inner) = Some(guard);
     Ok(dir.to_path_buf())
 }
 
@@ -178,6 +183,50 @@ pub fn is_private(
         ));
     }
     Ok(dir.starts_with(state_dir))
+}
+
+/// Installs the panic hook of every process of the Client (CLT-panic-ends-the-client): a panic on
+/// any thread, the runtime's workers included, is written with its message, its place and its
+/// thread, and ends the process with [`EXIT_PANIC`]. The service manager restarts the Client then,
+/// as after any failure exit, and a run on probation counts as a failed attempt. A Client that ran
+/// on without the task that panicked would be worse than one that restarts.
+///
+/// The hook writes the panic to stderr as Rust's own hook does, and to the log file once [`open`]
+/// opened one. It flushes the log file before the process ends: it drops the non-blocking
+/// writer's guard, which waits for the worker to write what it holds.
+///
+/// `main` calls this first, before it parses its command line.
+pub fn install_panic_hook() {
+    let to_stderr = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        to_stderr(info);
+        if let Some(file) = FILE.get() {
+            use std::io::Write as _;
+            let _ = file.clone().write_all(panic_line(info).as_bytes());
+        }
+        drop(GUARD.lock().unwrap_or_else(PoisonError::into_inner).take());
+        std::process::exit(EXIT_PANIC);
+    }));
+}
+
+/// The log file's line for a panic: its time, its level, the thread, the place and the message, as
+/// the file's other lines are written.
+fn panic_line(info: &std::panic::PanicHookInfo<'_>) -> String {
+    use tracing_subscriber::fmt::time::FormatTime as _;
+    let mut line = String::new();
+    let _ = tracing_subscriber::fmt::time::SystemTime
+        .format_time(&mut tracing_subscriber::fmt::format::Writer::new(&mut line));
+    let thread = std::thread::current();
+    let message = info.payload_as_str().unwrap_or("a panic without a message");
+    let place = info
+        .location()
+        .map_or_else(|| "an unknown place".to_string(), ToString::to_string);
+    line.push_str(&format!(
+        " ERROR the Client panicked and ends with exit code {EXIT_PANIC}: thread '{}' panicked \
+         at {place}: {message}\n",
+        thread.name().unwrap_or("<unnamed>")
+    ));
+    line
 }
 
 /// Where the log goes for a given state directory, unless `[logging] dir` names somewhere else.
