@@ -1,6 +1,6 @@
 # CLT-self-update-waits-for-installs: A self-update waits while a Supervisor installs
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** the hand-over of a verified package in `crates/fleet-agent/src/engine.rs`, the self-update state in `crates/fleet-agent/src/update/mod.rs`, the package status of an Agent in `crates/fleet-agent/src/supervisor/agent/packages.rs`, and every document that tells an operator when a Client updates itself
