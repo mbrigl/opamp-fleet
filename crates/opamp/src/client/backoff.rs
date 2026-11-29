@@ -31,6 +31,9 @@ impl Backoff {
     /// The window the first reconnect after a lost connection is drawn over: the default heartbeat
     /// interval.
     pub const AFTER_LOSS: Duration = Duration::from_secs(30);
+    /// The longest a wait a Server or a Gateway names is waited: a `Retry-After`, or the
+    /// `retry_info` of an `Unavailable` (SEC-tls13-bounded-input-capped-waits §4).
+    pub const NAMED_WAIT_CAP: Duration = Duration::from_secs(300);
 
     #[must_use]
     pub fn new() -> Self {
@@ -63,11 +66,12 @@ impl Backoff {
     }
 
     /// The wait after a refusal that named one — a `Retry-After`, or the wait an `Unavailable`
-    /// names: what the Server named, or the next step where that is longer, so a wait of zero, or
-    /// one shorter than the step, still waits the step (SEC-tls13-bounded-input-chosen-planes §4). It takes the step, so
-    /// refusals in a row grow along the backoff.
+    /// names: what the Server named, capped at [`NAMED_WAIT_CAP`](Self::NAMED_WAIT_CAP), or the
+    /// next step where that is longer, so a wait of zero, or one shorter than the step, still
+    /// waits the step (SEC-tls13-bounded-input-capped-waits §4). It takes the step, so refusals
+    /// in a row grow along the backoff.
     pub(crate) fn at_least_a_step(&mut self, named: Duration) -> Duration {
-        named.max(self.advance())
+        named.min(Self::NAMED_WAIT_CAP).max(self.advance())
     }
 }
 

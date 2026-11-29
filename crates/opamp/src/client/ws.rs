@@ -709,6 +709,29 @@ mod tests {
         assert!(lost < Backoff::AFTER_LOSS, "{lost:?}");
     }
 
+    /// A wait the Server names past the cap waits the cap: a refused upgrade with a
+    /// `Retry-After` of a day reconnects after 300 seconds, whatever step the backoff stands at,
+    /// and the step stays the floor of a shorter one.
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    #[test]
+    fn a_named_wait_past_the_cap_waits_the_cap() {
+        let day = Some(Duration::from_secs(86_400));
+        let mut backoff = Backoff::new();
+        assert_eq!(
+            next_delay(&mut backoff, false, day),
+            Backoff::NAMED_WAIT_CAP
+        );
+        for _ in 0..12 {
+            assert_eq!(
+                next_delay(&mut backoff, false, day),
+                Backoff::NAMED_WAIT_CAP
+            );
+        }
+        assert_eq!(Backoff::NAMED_WAIT_CAP, Duration::from_secs(300));
+        let floored = next_delay(&mut backoff, false, Some(Duration::ZERO));
+        assert!(floored >= Duration::from_secs(30), "the step: {floored:?}");
+    }
+
     /// A session of one Agent that reports an empty message and asks nothing else.
     struct Quiet;
 
