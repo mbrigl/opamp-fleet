@@ -723,7 +723,7 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
     );
 
     let log = std::fs::read_to_string(config.with_extension("log")).expect("the client log");
-    let line = |needle: &dyn Fn(&str) -> bool| log.lines().position(|l| needle(l));
+    let line = |needle: &dyn Fn(&str) -> bool| log.lines().position(needle);
     let waited = line(&|l| l.contains("a self-update waits for a Supervisor's install"))
         .expect("the self-update waited for the Supervisor's install");
     let theirs = line(&|l| l.contains("package installed") && l.contains("2.0.0"))
