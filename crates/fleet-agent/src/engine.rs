@@ -570,6 +570,9 @@ impl Engine {
         if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
             if agent.state.package_waits(&reason) {
                 agent.owes_report = true;
+                if let Some(name) = &waiting_for {
+                    info!(supervisor = %name, "a self-update waits for a Supervisor's install");
+                }
             }
         }
         waiting_for.is_some()

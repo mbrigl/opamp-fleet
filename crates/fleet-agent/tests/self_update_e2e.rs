@@ -556,6 +556,187 @@ async fn managed_processes_stop_cleanly_on_the_self_update_restart() {
     }
 }
 
+/// A self-update that arrives while a Supervisor installs waits for that install: the Supervisor's
+/// package is offered first and installs under a long apply grace, the Client's own is offered
+/// while it does, and the Client restarts into its new version only after the Supervisor's
+/// outcome. Both end `Installed` (CLT-self-update-waits-for-installs §1, §3).
+///
+/// The order is read from the Client's log, which one process writes in the order things happen:
+/// the Server's view is a snapshot that a restart races.
+/// Verifies: CLT-self-update-waits-for-installs
+#[tokio::test]
+async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
+    let _serial = one_at_a_time().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
+
+    let (newer, version) = newer_client();
+    let store_dir = tempfile::tempdir().expect("store dir");
+    let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
+    let own = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+    store.create(&own).expect("create package");
+    store
+        .put_entry(
+            &own,
+            &this_host(),
+            std::fs::read(newer).expect("the newer client"),
+        )
+        .expect("put entry");
+    // The Supervisor's package is the stub itself, which stays up once swapped in.
+    let managed =
+        fleet_server::packages::PackageId::new("managed-agent", "2.0.0").expect("package id");
+    store.create(&managed).expect("create package");
+    store
+        .put_entry(
+            &managed,
+            &this_host(),
+            std::fs::read(env!("CARGO_BIN_EXE_stub_agent")).expect("the stub"),
+        )
+        .expect("put entry");
+
+    let (addr, state) = spawn_server(store).await;
+    let root = dir.path().join("install");
+    let program = install_layout(&root, &client);
+    let state_dir = dir.path().join("client-state");
+    let program_dir = state_dir.join("supervisors/myagent/program");
+    std::fs::create_dir_all(&program_dir).expect("the supervisor's program directory");
+    let stub = program_dir.join("managed-agent");
+    std::fs::copy(env!("CARGO_BIN_EXE_stub_agent"), &stub).expect("place the stub");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+    let config = dir.path().join("supervisor.toml");
+    std::fs::write(
+        &config,
+        format!(
+            concat!(
+                "endpoint = \"ws://{addr}/v1/opamp\"\n",
+                "name = \"self-updating-client\"\n",
+                "state_dir = {state:?}\n",
+                "heartbeat_interval_secs = 1\n\n",
+                "[packages]\n",
+                "verification_key = \"{key}\"\n\n",
+                "[[supervisor]]\n",
+                "type = \"command\"\n",
+                "name = \"myagent\"\n",
+                // Long enough that the self-update's download ends while this install runs.
+                "apply_grace_secs = 8\n",
+                "command = \"managed-agent\"\n",
+            ),
+            addr = addr,
+            state = state_dir.to_string_lossy(),
+            key = signing_key().1,
+        ) + &common::client_identity(dir.path()),
+    )
+    .expect("write config");
+
+    let mut service = Supervised::start(&program, &config);
+
+    // The Supervisor's package first, until its install is under way.
+    common::wait_until_within(SLOW_DEADLINE, "the supervisor's rollout", || {
+        service.tend();
+        state
+            .rollout_deployment(&ring_holding(&state, &managed))
+            .ok()
+            .filter(|assigned| *assigned >= 1)
+            .map(|_| ())
+    })
+    .await;
+    let package_status = |agent: &str, package: &str| {
+        let snapshot = state.snapshot();
+        let view = snapshot.iter().find(|a| a.service_instance_name == agent)?;
+        view.packages
+            .iter()
+            .find(|p| p.name == package)
+            .map(|p| (p.status.clone(), p.version.clone()))
+    };
+    common::wait_until_within(SLOW_DEADLINE, "the supervisor's install to start", || {
+        service.tend();
+        package_status("myagent", "managed-agent")
+            .filter(|(status, _)| status == "Installing")
+            .map(|_| ())
+    })
+    .await;
+
+    // Then the Client's own, from a ring of its own, while the Supervisor still installs.
+    let deployments = state.deployment_store().expect("deployments are armed");
+    deployments
+        .put(
+            "clients",
+            std::collections::BTreeMap::from([(
+                "service.name".to_string(),
+                "supervisor".to_string(),
+            )]),
+        )
+        .expect("ring");
+    deployments
+        .put_package("clients", &own, true)
+        .expect("package into the ring");
+    let (sha256, _) = state
+        .packages()
+        .expect("packages are armed")
+        .artifact(&own, &this_host())
+        .expect("the artifact is stored");
+    let signature = signing_key()
+        .0
+        .sign(&fleet_core::package::statement(
+            "supervisor",
+            version,
+            &sha256,
+        ))
+        .as_ref()
+        .to_vec();
+    state
+        .packages()
+        .expect("packages are armed")
+        .put_signature(&own, &this_host(), signature)
+        .expect("signature");
+    common::wait_until_within(SLOW_DEADLINE, "the client's rollout", || {
+        service.tend();
+        state
+            .rollout_deployment("clients")
+            .ok()
+            .filter(|assigned| *assigned >= 1)
+            .map(|_| ())
+    })
+    .await;
+
+    common::wait_until_within(
+        SLOW_DEADLINE,
+        "both packages to be reported Installed",
+        || {
+            service.tend();
+            let own = package_status("self-updating-client", "supervisor")?;
+            let theirs = package_status("myagent", "managed-agent")?;
+            (own == ("Installed".to_string(), version.clone())
+                && theirs == ("Installed".to_string(), "2.0.0".to_string()))
+                .then_some(())
+        },
+    )
+    .await;
+    assert!(
+        service.exits.contains(&EXIT_RESTART_FOR_UPDATE),
+        "the Client restarted into its new version: exits {:?}",
+        service.exits
+    );
+
+    let log = std::fs::read_to_string(config.with_extension("log")).expect("the client log");
+    let line = |needle: &dyn Fn(&str) -> bool| log.lines().position(|l| needle(l));
+    let waited = line(&|l| l.contains("a self-update waits for a Supervisor's install"))
+        .expect("the self-update waited for the Supervisor's install");
+    let theirs = line(&|l| l.contains("package installed") && l.contains("2.0.0"))
+        .expect("the Supervisor's install ended");
+    let staged =
+        line(&|l| l.contains("staged a new Client version")).expect("the self-update was staged");
+    assert!(
+        waited < theirs && theirs < staged,
+        "waited at line {waited}, the Supervisor installed at {theirs}, the self-update staged at \
+         {staged}"
+    );
+}
+
 /// The hazard this guards against: a Server holding the 0.4.0 package offering it to Clients
 /// already running 0.4.0, and to one running 0.4.1-dev — a downgrade of the host that manages the
 /// host.
