@@ -791,6 +791,10 @@ struct Retired {
 /// the endpoint, rebuilds the providers, since the offer is the whole truth about own telemetry
 /// (CLT-agent-reports-and-measures §28). A digest rather than a copy, because a header may carry a
 /// token and a certificate a key (SEC-secrets-wiped-on-drop).
+///
+/// A rebuild starts the cumulative counters again from zero, with a new start time. That holds for
+/// a rotated header as it does for a moved endpoint. Rotations are rare, and a receiver reads the
+/// new start time as a reset.
 #[derive(Default, PartialEq, Eq, Clone)]
 struct InForce {
     metrics: Option<[u8; 32]>,

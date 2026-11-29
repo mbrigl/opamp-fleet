@@ -79,7 +79,7 @@ carries a date once its tag exists.
   the process account's group, a certificate swap to complete, or the client certificate, ended
   without counting the attempt. The service manager restarted it for ever, and the host never went
   back to the previous version. Such a failure now counts as a failed attempt. **What to do:**
-  nothing.
+  nothing. The fix lies in the new version, so it holds for an update to 0.8.8 or later.
 - **A Client that cannot read its identity no longer becomes a new Agent**
   ([CLT-accounts-service-runs-under](docs/adr/CLT-accounts-service-runs-under.md)). Any failure to
   read `instance-uid`, such as a denied access or an I/O error, made the Client write a fresh
@@ -93,8 +93,9 @@ carries a date once its tag exists.
   ([CLT-agent-reports-and-measures §28](docs/adr/CLT-agent-reports-and-measures.md)). The Client
   rebuilt its exporters only when an offered endpoint changed. A rotated header in
   `[telemetry_offer.headers]` or a new offered certificate on the same endpoint waited for the next
-  restart, and the destination refused the old one in the meantime. Any change to an offered
-  destination now rebuilds the exporters. **What to do:** nothing.
+  restart, and the destination refused the old credentials in the meantime. Any change to an
+  offered destination now rebuilds the exporters. Like a moved endpoint, the rebuild starts the
+  Client's cumulative metrics again from zero. **What to do:** nothing.
 - **The archive key no longer shows in the configuration's debug form**
   ([SEC-secrets-wiped-on-drop](docs/adr/SEC-secrets-wiped-on-drop.md)). `[packages] archive_key`
   appeared in plain text wherever the configuration was formatted for debugging. No log line of the
