@@ -65,7 +65,9 @@ fn a_panic_in_a_spawned_task_is_logged_and_ends_the_process_with_101() {
     assert_eq!(fleet_agent::logging::EXIT_PANIC, 101);
     let log = log_of(dir.path());
     assert!(log.contains(MESSAGE), "the message: {log}");
-    assert!(log.contains("tests/panic_hook.rs:"), "the place: {log}");
+    // The place is the file's path as the compiler names it, with the platform's separator.
+    let place = format!("tests{}panic_hook.rs:", std::path::MAIN_SEPARATOR);
+    assert!(log.contains(&place), "the place: {log}");
     assert!(log.contains("thread 'tokio-"), "the thread: {log}");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains(MESSAGE), "on stderr too: {stderr}");
