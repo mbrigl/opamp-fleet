@@ -120,11 +120,13 @@ None.
 
 These tests will carry `Verifies: CLT-gateway-bounds-downstreams`:
 
-- [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):
+- [`crates/fleet-agent/tests/gateway_tls.rs`](../../crates/fleet-agent/tests/gateway_tls.rs),
+  against a running Gateway over mutual TLS:
   - `a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after` (clauses 1, 2, 4);
-  - `a_closed_connection_makes_room_for_a_new_one` (clause 1);
-  - `a_slow_downstream_is_disconnected_and_the_others_keep_receiving` (clauses 3, 4). Two Agents
-    share one upstream connection. One downstream peer reads nothing. The other keeps receiving
-    while the first one's queue fills, and the first one's connection ends.
+  - `a_closed_connection_makes_room_for_a_new_one` (clause 1).
+- [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):
+  `a_slow_downstream_is_disconnected_and_the_others_keep_receiving` (clauses 3, 4). Two Agents
+  share one upstream connection. One downstream peer reads nothing. The other keeps receiving
+  while the first one's queue fills, and the first one's connection ends.
 - [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
   `a_gateway_max_connections_of_zero_is_refused` (clause 1).
