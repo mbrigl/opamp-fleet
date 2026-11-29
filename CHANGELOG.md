@@ -46,7 +46,8 @@ carries a date once its tag exists.
 - **The Linux Client and `opamp-fleetctl` need glibc 2.28, not 2.34**
   ([OPS-releases-glibc-floor-installers §1](docs/adr/OPS-releases-glibc-floor-installers.md)).
   They did not start on RHEL 8, Debian 10 or 11, Ubuntu 20.04 or SLES 15 SP4 and later; they
-  now run there and on every newer glibc. SLES 15 before SP4 ships glibc 2.26 and stays out. The
+  now run there and on every newer glibc. SLES 15 before SP4 ships glibc 2.26 and stays out, and
+  so does a Linux without glibc, such as Alpine. The
   file names do not change, and a host that self-updates moves to this build like to any other
   version. The Server and its image stay as they were.
 - **A self-update waits while a Supervisor installs**
