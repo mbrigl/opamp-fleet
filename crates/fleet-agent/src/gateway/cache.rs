@@ -1917,6 +1917,7 @@ mod tests {
         })
         .await
         .expect("the fetch reached the upstream");
+        // timed: a staleness bound for the list, not a wait.
         let revocations = RevocationList::new(Duration::from_secs(300));
         revocations.replace(HashSet::new(), None);
         let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));

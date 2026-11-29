@@ -621,8 +621,10 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
                 "[[supervisor]]\n",
                 "type = \"command\"\n",
                 "name = \"myagent\"\n",
-                // Long enough that the self-update's download ends while this install runs.
-                "apply_grace_secs = 8\n",
+                // timed: the window in which the Client's own rollout, download and verification
+                // must end while this install runs; locally they take about a second, and a
+                // starved runner fails loudly on the missing wait, never passes falsely.
+                "apply_grace_secs = 20\n",
                 "command = \"managed-agent\"\n",
             ),
             addr = addr,

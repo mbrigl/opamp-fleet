@@ -2128,6 +2128,7 @@ mod tests {
         let body = exported(|provider| {
             counted.install(Some(Instruments::new(provider)));
             let _gateway = gateway_instruments(&provider.meter(SCOPE), counts);
+            // timed: a measured duration to record, not a wait.
             counted.download(agent(), false, Duration::from_millis(250), 4096);
         })
         .await;
