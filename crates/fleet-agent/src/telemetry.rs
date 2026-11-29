@@ -236,6 +236,13 @@ const APPLY_DURATION: &str = "opamp_fleet.apply.duration";
 const SELF_UPDATE_RESULTS: &str = "opamp_fleet.self_update.results";
 const CONNECTION_UP: &str = "opamp_fleet.connection.up";
 const CONNECTION_RECONNECTS: &str = "opamp_fleet.connection.reconnects";
+/// What a Gateway and a package download count (CLT-gateway-and-download-measures §1), under the
+/// same namespace.
+const GATEWAY_CONNECTIONS: &str = "opamp_fleet.gateway.connections";
+const GATEWAY_REFUSALS: &str = "opamp_fleet.gateway.refusals";
+const GATEWAY_DOWNLOADS: &str = "opamp_fleet.gateway.downloads";
+const DOWNLOAD_DURATION: &str = "opamp_fleet.package.download.duration";
+const DOWNLOAD_SIZE: &str = "opamp_fleet.package.download.size";
 
 /// Who a per-Agent event is about: the three names a sample carries too, for the same reason
 /// (see [`SamplingTarget`]).
@@ -283,6 +290,166 @@ impl UpdateResult {
     }
 }
 
+/// Why a Gateway refused what a downstream peer sent (CLT-gateway-and-download-measures §3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// Past the host's rate limit.
+    RateLimit,
+    /// A certificate the Server's revocation list names.
+    Revoked,
+    /// A report for an Agent bound to another host, or past the host's bindings.
+    ForeignAgent,
+    /// An enrolling peer's message that is not one plain enrolment request.
+    Enrolment,
+}
+
+impl Refusal {
+    const ALL: [Refusal; 4] = [
+        Refusal::RateLimit,
+        Refusal::Revoked,
+        Refusal::ForeignAgent,
+        Refusal::Enrolment,
+    ];
+
+    /// The value of the `refusal.reason` attribute.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Refusal::RateLimit => "rate_limit",
+            Refusal::Revoked => "revoked",
+            Refusal::ForeignAgent => "foreign_agent",
+            Refusal::Enrolment => "enrolment",
+        }
+    }
+}
+
+/// How a Gateway's download route answered (CLT-gateway-and-download-measures §4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DownloadAnswer {
+    /// A held artifact was sent.
+    Served,
+    /// `503` while the artifact is fetched.
+    Fetching,
+    /// `404`: not offered to that host through this Gateway.
+    Refused,
+}
+
+impl DownloadAnswer {
+    const ALL: [DownloadAnswer; 3] = [
+        DownloadAnswer::Served,
+        DownloadAnswer::Fetching,
+        DownloadAnswer::Refused,
+    ];
+
+    /// The value of the `download.result` attribute.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            DownloadAnswer::Served => "served",
+            DownloadAnswer::Fetching => "fetching",
+            DownloadAnswer::Refused => "refused",
+        }
+    }
+}
+
+/// What a Gateway counts (CLT-gateway-and-download-measures), as running totals.
+///
+/// Plain atomics, not instruments: the Gateway counts on every connection and message whether a
+/// metrics destination is in force or not, and the instruments read the totals when the reader
+/// collects. One per process in production, [`GATEWAY`]; a test hands its Gateway one of its own.
+/// Nothing is reported for a Client that runs no Gateway, since only [`arm`](Self::arm) makes the
+/// totals observable.
+#[derive(Debug)]
+pub struct GatewayCounts {
+    armed: std::sync::atomic::AtomicBool,
+    connections: std::sync::atomic::AtomicI64,
+    refusals: [std::sync::atomic::AtomicU64; 4],
+    answers: [std::sync::atomic::AtomicU64; 3],
+}
+
+impl GatewayCounts {
+    /// Totals at zero, not yet armed.
+    #[must_use]
+    #[allow(clippy::declare_interior_mutable_const)]
+    pub const fn new() -> Self {
+        const ZERO: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        GatewayCounts {
+            armed: std::sync::atomic::AtomicBool::new(false),
+            connections: std::sync::atomic::AtomicI64::new(0),
+            refusals: [ZERO; 4],
+            answers: [ZERO; 3],
+        }
+    }
+
+    /// A Gateway runs in this process: its totals are reported from now on.
+    pub fn arm(&self) {
+        self.armed.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn armed(&self) -> bool {
+        self.armed.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// A downstream connection was accepted; it counts until the returned guard drops
+    /// (CLT-gateway-and-download-measures §2).
+    #[must_use]
+    pub fn opened(&'static self) -> OpenConnection {
+        self.connections
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        OpenConnection(self)
+    }
+
+    /// Counts one refusal by its reason (CLT-gateway-and-download-measures §3).
+    pub fn refused(&self, why: Refusal) {
+        self.refusals[why as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Counts one answer of the download route by its result (CLT-gateway-and-download-measures §4).
+    pub fn answered(&self, answer: DownloadAnswer) {
+        self.answers[answer as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The downstream connections open now.
+    #[must_use]
+    pub fn connections(&self) -> i64 {
+        self.connections.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The refusals counted for `why` so far.
+    #[must_use]
+    pub fn refusals(&self, why: Refusal) -> u64 {
+        self.refusals[why as usize].load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The answers counted for `answer` so far.
+    #[must_use]
+    pub fn answers(&self, answer: DownloadAnswer) -> u64 {
+        self.answers[answer as usize].load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+impl Default for GatewayCounts {
+    fn default() -> Self {
+        GatewayCounts::new()
+    }
+}
+
+/// One open downstream connection of a Gateway, counted until it drops, whichever side ended it
+/// (CLT-gateway-and-download-measures §2).
+#[derive(Debug)]
+pub struct OpenConnection(&'static GatewayCounts);
+
+impl Drop for OpenConnection {
+    fn drop(&mut self) {
+        self.0
+            .connections
+            .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// The Gateway's totals of this process (CLT-gateway-and-download-measures).
+pub static GATEWAY: GatewayCounts = GatewayCounts::new();
+
 /// The instruments of the counted events, built from the meter provider in force and dropped with
 /// it.
 struct Instruments {
@@ -291,6 +458,14 @@ struct Instruments {
     self_update: opentelemetry::metrics::Counter<u64>,
     up: opentelemetry::metrics::Gauge<u64>,
     reconnects: opentelemetry::metrics::Counter<u64>,
+    download_duration: opentelemetry::metrics::Histogram<f64>,
+    download_size: opentelemetry::metrics::Counter<u64>,
+    /// Observed from [`GATEWAY`] when the reader collects; held so they live as long as the rest.
+    _gateway: (
+        opentelemetry::metrics::ObservableUpDownCounter<i64>,
+        opentelemetry::metrics::ObservableCounter<u64>,
+        opentelemetry::metrics::ObservableCounter<u64>,
+    ),
 }
 
 impl Instruments {
@@ -325,8 +500,75 @@ impl Instruments {
                 .with_unit("{connection}")
                 .with_description("The connection to the Server coming up again after it was down")
                 .build(),
+            download_duration: meter
+                .f64_histogram(DOWNLOAD_DURATION)
+                .with_unit("s")
+                .with_description(
+                    "From a package download's first request to its verified artifact or its failure",
+                )
+                .build(),
+            download_size: meter
+                .u64_counter(DOWNLOAD_SIZE)
+                .with_unit("By")
+                .with_description("The bytes a package download received")
+                .build(),
+            _gateway: gateway_instruments(&meter, &GATEWAY),
         }
     }
+}
+
+/// The Gateway's three instruments, observing `counts` while a Gateway runs
+/// (CLT-gateway-and-download-measures §1).
+fn gateway_instruments(
+    meter: &opentelemetry::metrics::Meter,
+    counts: &'static GatewayCounts,
+) -> (
+    opentelemetry::metrics::ObservableUpDownCounter<i64>,
+    opentelemetry::metrics::ObservableCounter<u64>,
+    opentelemetry::metrics::ObservableCounter<u64>,
+) {
+    (
+        meter
+            .i64_observable_up_down_counter(GATEWAY_CONNECTIONS)
+            .with_unit("{connection}")
+            .with_description("The downstream connections a Gateway holds open")
+            .with_callback(move |observer| {
+                if counts.armed() {
+                    observer.observe(counts.connections(), &[]);
+                }
+            })
+            .build(),
+        meter
+            .u64_observable_counter(GATEWAY_REFUSALS)
+            .with_unit("{refusal}")
+            .with_description("What a Gateway refused a downstream peer, by reason")
+            .with_callback(move |observer| {
+                if counts.armed() {
+                    for why in Refusal::ALL {
+                        observer.observe(
+                            counts.refusals(why),
+                            &[KeyValue::new("refusal.reason", why.name())],
+                        );
+                    }
+                }
+            })
+            .build(),
+        meter
+            .u64_observable_counter(GATEWAY_DOWNLOADS)
+            .with_unit("{request}")
+            .with_description("The answers of a Gateway's download route, by result")
+            .with_callback(move |observer| {
+                if counts.armed() {
+                    for answer in DownloadAnswer::ALL {
+                        observer.observe(
+                            counts.answers(answer),
+                            &[KeyValue::new("download.result", answer.name())],
+                        );
+                    }
+                }
+            })
+            .build(),
+    )
 }
 
 /// The counted events' state: the instruments in force, a self-update result that waits for them,
@@ -411,6 +653,23 @@ impl Counted {
         });
     }
 
+    fn download(&self, agent: AgentIds<'_>, ok: bool, took: Duration, bytes: u64) {
+        self.with(|i| {
+            let [a, b, c] = agent.attributes();
+            i.download_size
+                .add(bytes, &[a.clone(), b.clone(), c.clone()]);
+            i.download_duration.record(
+                took.as_secs_f64(),
+                &[
+                    a,
+                    b,
+                    c,
+                    KeyValue::new("download.outcome", if ok { "ok" } else { "failed" }),
+                ],
+            );
+        });
+    }
+
     fn self_update(&self, result: UpdateResult) {
         let instruments = self
             .instruments
@@ -452,8 +711,9 @@ impl Counted {
 
 static COUNTED: Counted = Counted::new();
 
-/// Records what an adapter measured of an Agent: a restart by its cause, or an apply by its kind,
-/// outcome and duration (CLT-agent-reports-and-measures §15).
+/// Records what was measured of an Agent: a restart by its cause, an apply by its kind, outcome and
+/// duration (CLT-agent-reports-and-measures §15), or a package download by its outcome, duration
+/// and size (CLT-gateway-and-download-measures §5).
 pub fn record(measured: &crate::engine::Measured) {
     let agent = AgentIds {
         uid: &measured.uid,
@@ -464,6 +724,9 @@ pub fn record(measured: &crate::engine::Measured) {
         crate::supervisor::ports::Measure::Restarted(cause) => COUNTED.restart(agent, cause.name()),
         crate::supervisor::ports::Measure::Applied { kind, ok, took } => {
             COUNTED.apply(agent, kind, ok, took);
+        }
+        crate::supervisor::ports::Measure::Downloaded { ok, took, bytes } => {
+            COUNTED.download(agent, ok, took, bytes);
         }
     }
 }
@@ -1846,6 +2109,66 @@ mod tests {
         ] {
             assert!(body.contains(value), "{value} travels as an attribute");
         }
+    }
+
+    /// What a Gateway and a package download count reaches the offered destination under its own
+    /// name, with its unit's attributes: the Gateway's totals once a Gateway runs, a download's
+    /// duration and size with the Agent's names (CLT-gateway-and-download-measures §1, §6).
+    /// Verifies: CLT-gateway-and-download-measures
+    #[tokio::test]
+    async fn gateway_and_download_measures_reach_the_destination_with_their_attributes() {
+        let counted = Counted::new();
+        // The process's totals, which a running Gateway arms; other tests only add to them.
+        GATEWAY.arm();
+        GATEWAY.refused(Refusal::Enrolment);
+        GATEWAY.answered(DownloadAnswer::Fetching);
+        let _open = GATEWAY.opened();
+        let body = exported(|provider| {
+            counted.install(Some(Instruments::new(provider)));
+            counted.download(agent(), false, Duration::from_millis(250), 4096);
+        })
+        .await;
+        for name in [
+            GATEWAY_CONNECTIONS,
+            GATEWAY_REFUSALS,
+            GATEWAY_DOWNLOADS,
+            DOWNLOAD_DURATION,
+            DOWNLOAD_SIZE,
+        ] {
+            assert!(body.contains(name), "{name} is exported");
+        }
+        for value in [
+            "refusal.reason",
+            "enrolment",
+            "rate_limit",
+            "download.result",
+            "fetching",
+            "download.outcome",
+            "failed",
+            "collector-a",
+            "otelcol",
+        ] {
+            assert!(body.contains(value), "{value} travels as an attribute");
+        }
+    }
+
+    /// A Client that runs no Gateway reports none of its totals (CLT-gateway-and-download-measures).
+    /// Verifies: CLT-gateway-and-download-measures
+    #[tokio::test]
+    async fn an_unarmed_gateway_reports_nothing() {
+        let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
+        counts.refused(Refusal::Revoked);
+        let body = exported(|provider| {
+            let meter = provider.meter(SCOPE);
+            let _gateway = gateway_instruments(&meter, counts);
+            // Something to export, so the request is made at all.
+            meter.u64_counter("probe").build().add(1, &[]);
+        })
+        .await;
+        assert!(
+            !body.contains(GATEWAY_REFUSALS),
+            "nothing before a Gateway is armed"
+        );
     }
 
     /// A self-update's result is learnt before any destination is in force, so it waits for one

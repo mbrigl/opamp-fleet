@@ -452,6 +452,12 @@ pub struct Progress {
 }
 
 impl Progress {
+    /// The bytes received so far (CLT-gateway-and-download-measures §5).
+    #[must_use]
+    pub fn downloaded(&self) -> u64 {
+        self.downloaded.load(Ordering::Relaxed)
+    }
+
     /// The Baseline's `PackageDownloadDetails` as of now: how far along, and how fast since
     /// `started`. Percent stays `0` while the total is unknown — a made-up percentage would be
     /// worse than none.

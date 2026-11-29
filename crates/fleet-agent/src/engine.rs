@@ -821,6 +821,28 @@ impl Engine {
         }
     }
 
+    /// Hands on what was measured of the Agent at `index` with the names it has now, for the sampler
+    /// to record (CLT-agent-reports-and-measures §15). It owes the Server nothing. The adapters
+    /// measure restarts and applies; the transport measures a package download
+    /// (CLT-gateway-and-download-measures §5).
+    pub fn measure(&mut self, index: usize, measure: Measure) {
+        let Some(agent) = self.agents.get(index).filter(|agent| !agent.retired) else {
+            return;
+        };
+        let measured = Measured {
+            uid: agent.state.uid().to_string(),
+            instance_name: agent.state.instance_name().to_string(),
+            service_name: agent.state.service_name().to_string(),
+            measure,
+        };
+        if let Ok(mut queue) = self.measured.lock() {
+            if queue.len() >= MEASURED_HELD {
+                queue.pop_front();
+            }
+            queue.push_back(measured);
+        }
+    }
+
     /// Folds one process event into the owning Agent and marks it as owing a report.
     fn absorb(&mut self, index: usize, event: ProcessEvent) {
         // Set when the event moved a pid: the shared sampling view is refreshed after the
@@ -840,18 +862,7 @@ impl Engine {
             // A measure is the Client's own, not the Agent's: it is handed on with the names the
             // Agent has now and owes the Server nothing (CLT-agent-reports-and-measures §15).
             ProcessEvent::Measured(measure) => {
-                let measured = Measured {
-                    uid: agent.state.uid().to_string(),
-                    instance_name: agent.state.instance_name().to_string(),
-                    service_name: agent.state.service_name().to_string(),
-                    measure,
-                };
-                if let Ok(mut queue) = self.measured.lock() {
-                    if queue.len() >= MEASURED_HELD {
-                        queue.pop_front();
-                    }
-                    queue.push_back(measured);
-                }
+                self.measure(index, measure);
                 return;
             }
             ProcessEvent::Description(description) => {

@@ -43,6 +43,7 @@ use crate::gateway::revocations::{RevocationList, Verdict};
 use crate::gateway::store::{self, Journal};
 use crate::packages::{Patience, Waits};
 use crate::shutdown::Shutdown;
+use crate::telemetry::{DownloadAnswer, Refusal};
 use fleet_util::nofollow::HeldDir;
 
 /// The cache's directory under the Client's `state_dir`.
@@ -1410,6 +1411,8 @@ pub struct Downloads {
     pub members: crate::gateway::Members,
     /// The downstream hosts' buckets, which every download request takes a token from (CLT-gateway-rate-limits-hosts).
     pub rate: Arc<crate::gateway::rate::HostRate>,
+    /// Where the route counts its answers and refusals (CLT-gateway-and-download-measures).
+    pub counts: &'static crate::telemetry::GatewayCounts,
 }
 
 /// The download route on the downstream listener (CLT-modes-and-gateway §15).
@@ -1477,7 +1480,8 @@ async fn serve(
     match downloads.revocations.verdict(&certificate) {
         Verdict::Admit => {}
         Verdict::Revoked => {
-            return (StatusCode::UNAUTHORIZED, "this certificate is revoked").into_response()
+            downloads.counts.refused(Refusal::Revoked);
+            return (StatusCode::UNAUTHORIZED, "this certificate is revoked").into_response();
         }
         Verdict::Stale => {
             return (
@@ -1502,6 +1506,7 @@ async fn serve(
     };
     let bucket = crate::gateway::rate::Key::of(enrolling, &speaker, peer);
     if !downloads.rate.admit(&bucket) {
+        downloads.counts.refused(Refusal::RateLimit);
         return over_rate();
     }
     let path = request
@@ -1520,13 +1525,21 @@ async fn serve(
             serial_of(&certificate).as_deref(),
             request.uri().path(),
         );
+        downloads.counts.answered(DownloadAnswer::Refused);
         return not_found();
     };
     let file = match downloads.cache.request(&artifact).await {
         Answer::File(file) => file,
-        Answer::Busy => return busy(),
-        Answer::Nothing => return not_found(),
+        Answer::Busy => {
+            downloads.counts.answered(DownloadAnswer::Fetching);
+            return busy();
+        }
+        Answer::Nothing => {
+            downloads.counts.answered(DownloadAnswer::Refused);
+            return not_found();
+        }
     };
+    downloads.counts.answered(DownloadAnswer::Served);
     let file = tokio::fs::File::from_std(file);
     let mut response = Response::builder().header(header::CONTENT_TYPE, "application/octet-stream");
     if let Ok(metadata) = file.metadata().await {
@@ -1850,6 +1863,7 @@ mod tests {
                         burst,
                     },
                 )),
+                counts: Box::leak(Box::new(crate::telemetry::GatewayCounts::new())),
             })
         };
         let h1 = certificate_naming("h1");
@@ -1879,6 +1893,81 @@ mod tests {
         let response = serve(axum::extract::State(downloads(1)), get("1")).await;
         assert_eq!(response.status(), StatusCode::OK, "within the limit");
         assert_ne!(used(), before);
+    }
+
+    /// Each answer of the download route is counted by its result: `fetching` while the artifact
+    /// is fetched, `served` once held, `refused` for what was not offered to the host; a request
+    /// past the rate limit counts as a refusal and as no answer
+    /// (CLT-gateway-and-download-measures §3 and §4).
+    /// Verifies: CLT-gateway-and-download-measures
+    #[tokio::test]
+    async fn each_download_answer_is_counted_by_its_result() {
+        use crate::telemetry::GatewayCounts;
+        let bytes = b"the-binary".to_vec();
+        let gate = Arc::new(tokio::sync::Semaphore::new(0));
+        let (server, count) = upstream(vec![(path("1"), bytes.clone())], gate.clone()).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache = open_cache(config(server, dir.path(), 1 << 20)).await;
+        let one = artifact("1", &bytes);
+        offer_to_new_agent(&cache, &[&one]).await;
+        tokio::time::timeout(DEADLINE, async {
+            while fetches(&count, "1") < 1 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the fetch reached the upstream");
+        let revocations = RevocationList::new(Duration::from_secs(300));
+        revocations.replace(HashSet::new(), None);
+        let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
+        let downloads = |burst| {
+            Arc::new(Downloads {
+                cache: cache.clone(),
+                revocations: revocations.clone(),
+                members: crate::gateway::Members::default(),
+                rate: Arc::new(crate::gateway::rate::HostRate::frozen(
+                    crate::config::GatewayRateLimitConfig {
+                        messages_per_sec: 1,
+                        burst,
+                    },
+                )),
+                counts,
+            })
+        };
+        let h1 = certificate_naming("h1");
+        let get = |version: &str| {
+            let mut request = Request::new(Body::empty());
+            *request.uri_mut() = path(version).parse().expect("uri");
+            request.extensions_mut().insert(PeerCertificate(Some(
+                rustls::pki_types::CertificateDer::from(h1.clone()),
+            )));
+            request
+        };
+        let route = downloads(8);
+
+        let response = serve(axum::extract::State(route.clone()), get("1")).await;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        gate.add_permits(8);
+        until(&cache, "held", |inner| inner.held.contains_key(&one.hash)).await;
+        let response = serve(axum::extract::State(route.clone()), get("1")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let response = serve(axum::extract::State(route), get("9")).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+        let limited = downloads(0);
+        let response = serve(axum::extract::State(limited), get("1")).await;
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+
+        assert_eq!(
+            [
+                DownloadAnswer::Served,
+                DownloadAnswer::Fetching,
+                DownloadAnswer::Refused
+            ]
+            .map(|answer| counts.answers(answer)),
+            [1, 1, 1]
+        );
+        assert_eq!(counts.refusals(Refusal::RateLimit), 1);
     }
 
     /// What an earlier run left in the cache directory is gone once the Gateway opens it, the
@@ -2480,6 +2569,7 @@ mod tests {
             revocations,
             members: crate::gateway::Members::default(),
             rate: Arc::new(crate::gateway::rate::HostRate::new(Default::default())),
+            counts: Box::leak(Box::new(crate::telemetry::GatewayCounts::new())),
         });
         let mut request = Request::new(Body::empty());
         *request.uri_mut() = path("1").parse().expect("uri");

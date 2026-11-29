@@ -25,6 +25,13 @@ carries a date once its tag exists.
   `opamp_fleet.agent.restarts` by cause, `opamp_fleet.apply.duration` by kind and outcome,
   `opamp_fleet.self_update.results`, `opamp_fleet.connection.up` and
   `opamp_fleet.connection.reconnects`. Nothing is configured on the host.
+- **A Gateway counts its connections, refusals and download answers, and every download its
+  duration and size**
+  ([CLT-gateway-and-download-measures](docs/adr/CLT-gateway-and-download-measures.md)).
+  Under the same `own_metrics` destination: `opamp_fleet.gateway.connections`,
+  `opamp_fleet.gateway.refusals` by reason and `opamp_fleet.gateway.downloads` by result, from a
+  Client that runs a Gateway, and `opamp_fleet.package.download.duration` and
+  `opamp_fleet.package.download.size` per Agent from every Client.
 
 ### Changed
 

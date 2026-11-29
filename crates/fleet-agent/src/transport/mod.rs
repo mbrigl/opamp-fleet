@@ -288,6 +288,14 @@ pub async fn process_package_downloads<S: ReportSink>(
                 }
             }
         };
+        engine.measure(
+            index,
+            crate::supervisor::ports::Measure::Downloaded {
+                ok: result.is_ok(),
+                took: started.elapsed(),
+                bytes: progress.downloaded(),
+            },
+        );
         match result {
             Ok(staged) => {
                 engine.apply_package(index, staged, version, hash, &span);
@@ -794,6 +802,120 @@ mod tests {
             !failed,
             "nothing is reported for a download a shutdown ended"
         );
+    }
+
+    /// A package download is measured where it runs, on success and on failure: its outcome, its
+    /// duration and the bytes it received, with the Agent's names
+    /// (CLT-gateway-and-download-measures §5).
+    /// Verifies: CLT-gateway-and-download-measures
+    #[tokio::test]
+    async fn a_download_is_measured_on_success_and_on_failure() {
+        use crate::supervisor::ports::Measure;
+        opamp::tls::install_ring_provider();
+        let artifact = vec![7u8; 2048];
+        let content_hash = Sha256::digest(&artifact).to_vec();
+        let keypair = {
+            let rng = ring::rand::SystemRandom::new();
+            let pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&rng).expect("keygen");
+            ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair")
+        };
+        let signature = keypair
+            .sign(&fleet_core::package::statement(
+                "otelcol",
+                "2.0.0",
+                &<sha2::Sha256 as sha2::Digest>::digest(&artifact),
+            ))
+            .as_ref()
+            .to_vec();
+        let public = {
+            use ring::signature::KeyPair as _;
+            keypair.public_key().as_ref().to_vec()
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let served = artifact.clone();
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut scratch = [0u8; 1024];
+                let _ = stream.read(&mut scratch).await;
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/octet-stream\r\nconnection: close\r\ncontent-length: {}\r\n\r\n",
+                    served.len()
+                );
+                let _ = stream.write_all(head.as_bytes()).await;
+                let _ = stream.write_all(&served).await;
+                let _ = stream.flush().await;
+            }
+        });
+
+        // The same artifact twice: once under its own signature, once under one that does not
+        // verify, so the second download receives every byte and still fails.
+        let mut measured = Vec::new();
+        for signed in [signature.clone(), vec![0u8; 64]] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
+            let mut state = AgentState::supervised(
+                "otelcol".to_string(),
+                "otelcol".to_string(),
+                storage,
+                crate::host::SystemHost,
+            )
+            .expect("agent");
+            state.accept_packages();
+            let mut engine = Engine::new(vec![state]);
+            let uid = engine.poll_reports()[0].instance_uid.clone();
+            let config = ClientConfig {
+                endpoint: format!("ws://{addr}/v1/opamp"),
+                state_dir: dir.path().to_path_buf(),
+                package_key: Some(public.clone()),
+                ..ClientConfig::default()
+            };
+            engine.handle(&ServerToAgent {
+                instance_uid: uid,
+                packages_available: Some(PackagesAvailable {
+                    packages: [(
+                        "otelcol".to_string(),
+                        PackageAvailable {
+                            version: "2.0.0".to_string(),
+                            file: Some(DownloadableFile {
+                                download_url: format!("http://{addr}/otelcol"),
+                                content_hash: content_hash.clone(),
+                                signature: signed,
+                                ..Default::default()
+                            }),
+                            hash: b"pkg-hash".to_vec(),
+                            ..Default::default()
+                        },
+                    )]
+                    .into(),
+                    all_packages_hash: b"agg".to_vec(),
+                }),
+                ..Default::default()
+            });
+            let mut sink = Recorder(Vec::new());
+            let (_tx, shutdown) = crate::shutdown::shutdown_channel();
+            assert!(process_package_downloads(&mut engine, &config, &shutdown, &mut sink).await);
+            let queue: Vec<_> = engine
+                .measured_handle()
+                .lock()
+                .expect("measured")
+                .drain(..)
+                .collect();
+            measured.extend(queue);
+        }
+
+        assert_eq!(measured.len(), 2, "one measure per download");
+        for (one, expected_ok) in measured.iter().zip([true, false]) {
+            assert_eq!(one.service_name, "otelcol");
+            let Measure::Downloaded { ok, took, bytes } = one.measure else {
+                panic!("a download measure, got {:?}", one.measure);
+            };
+            assert_eq!(ok, expected_ok);
+            assert_eq!(bytes, artifact.len() as u64, "every byte received counts");
+            assert!(took > Duration::ZERO);
+        }
     }
 
     /// The Baseline permits interim status reports while a package downloads, and this is what
