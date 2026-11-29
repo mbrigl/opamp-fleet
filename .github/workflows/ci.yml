@@ -1,7 +1,7 @@
 name: CI
 
 # Release builds of the Client on every platform it ships on — Linux, Windows, and macOS, and the
-# static musl build Linux hosts receive — and of the Server on Linux only (docs/SPECIFICATION.md),
+# Linux build against glibc 2.28 that hosts receive — and of the Server on Linux only (docs/SPECIFICATION.md),
 # on the stack of DEV-six-crates-tokio-axum. The Client checked and tested on Windows and macOS,
 # and the stores' tests against a real store, are jobs of checks.yml, required checks like the
 # rest of it. The commands MUST match README.md →
@@ -43,36 +43,33 @@ jobs:
           path: ${{ matrix.binary }}
           if-no-files-found: error
 
-  # The Linux Client ships as a static musl build (OPS-releases-static-linux-installers §1), which
-  # only the release workflow would otherwise build: a dependency that cannot build for musl, or
-  # that links a shared object, turns this job red on the pull request that adds it, not at the
+  # The Linux Client ships built against glibc 2.28 (OPS-releases-glibc-floor-installers §1), which
+  # only the release workflow would otherwise build: a dependency that cannot build with Zig, or
+  # that asks for a newer glibc, turns this job red on the pull request that adds it, not at the
   # release. It blocks a merge only once it is a required check.
-  release-build-musl:
-    name: release (client-linux-musl)
+  release-build-glibc-floor:
+    name: release (client-linux-glibc-floor)
     runs-on: ubuntu-latest
-    env:
-      CARGO_BUILD_TARGET: x86_64-unknown-linux-musl
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # `musl-gcc` for the C code `ring` compiles.
-      - name: Install the musl toolchain
+      # As the release's Linux rows install them: exact versions, the tarball checked.
+      - name: Install Zig and cargo-zigbuild
+        env:
+          ZIG_VERSION: 0.17.1
+          ZIG_SHA256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq musl-tools
-          rustup target add "$CARGO_BUILD_TARGET"
-      - name: Build (release)
+          set -euo pipefail
+          dir="zig-x86_64-linux-$ZIG_VERSION"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/zig.tar.xz" \
+            "https://ziglang.org/download/$ZIG_VERSION/$dir.tar.xz"
+          echo "$ZIG_SHA256  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$dir" >> "$GITHUB_PATH"
+          cargo install --locked cargo-zigbuild@0.24.1
+      # Builds the Client against glibc 2.28 and checks it as the release's Linux rows do.
+      - name: Build (release) and check the glibc floor
         shell: bash
-        run: bash scripts/check-release-build.sh fleet-agent
-      # As the release's Linux rows check it: read whole, not piped into `grep -q`.
-      - name: The Client is static
-        shell: bash
-        run: |
-          out=$(ldd "target/$CARGO_BUILD_TARGET/release/supervisor" 2>&1 || true)
-          if grep -q '=>\|\.so' <<<"$out"; then
-            echo "::error::the musl Client links a shared object: $out"
-            exit 1
-          fi
-          echo "supervisor: $out"
+        run: bash scripts/check-glibc-floor.sh

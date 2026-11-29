@@ -151,9 +151,9 @@ fn the_operator_tool_is_built_for_four_targets_and_its_version_asserted_where_it
         tool,
         [
             "aarch64-apple-darwin",
-            "aarch64-unknown-linux-musl",
+            "aarch64-unknown-linux-gnu",
             "x86_64-apple-darwin",
-            "x86_64-unknown-linux-musl"
+            "x86_64-unknown-linux-gnu"
         ]
     );
     for row in &rows {
@@ -333,7 +333,7 @@ fn words_after<'w>(text: &'w str, prefix: &str) -> Vec<&'w str> {
         .collect()
 }
 
-/// What every release publishes, as the `publish` job's globs name it (OPS-releases-static-linux-installers §5).
+/// What every release publishes, as the `publish` job's globs name it (OPS-releases-glibc-floor-installers §5).
 const PUBLISHED: [&str; 8] = [
     "*.tar.gz",
     "*.deb",
@@ -345,7 +345,7 @@ const PUBLISHED: [&str; 8] = [
     "SHA256SUMS",
 ];
 
-// Verifies: OPS-releases-static-linux-installers
+// Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn only_the_publish_job_may_attest() {
     let workflow = workflow();
@@ -358,7 +358,7 @@ fn only_the_publish_job_may_attest() {
 
     let publish = job(&workflow, "publish");
     let permissions = permissions(publish);
-    // `packages: write` pushes the image's attestation and tags the image (OPS-releases-static-linux-installers §10).
+    // `packages: write` pushes the image's attestation and tags the image (OPS-releases-glibc-floor-installers §10).
     for grant in [
         "id-token: write",
         "attestations: write",
@@ -431,7 +431,7 @@ fn only_the_publish_job_may_attest() {
     );
 }
 
-// Verifies: OPS-releases-static-linux-installers
+// Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_publish_job_attests_and_verifies_every_asset_before_it_publishes() {
     let workflow = workflow();
@@ -496,7 +496,7 @@ fn the_publish_job_attests_and_verifies_every_asset_before_it_publishes() {
     assert_eq!(published, PUBLISHED, "{release}");
 }
 
-// Verifies: OPS-releases-static-linux-installers
+// Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_sbom_job_writes_one_sbom_per_program_and_target_with_a_pinned_tool() {
     let workflow = workflow();
@@ -556,7 +556,7 @@ fn the_sbom_job_writes_one_sbom_per_program_and_target_with_a_pinned_tool() {
         .take_while(|line| *line != "EOF")
         .map(str::to_string)
         .collect();
-    // The fifth field is the Server's triple, `-` where no Server ships.
+    // The fifth field says whether the Server ships for the target: on Linux alone.
     let matrix: Vec<String> = matrix_rows(&workflow)
         .iter()
         .map(|row| {
@@ -566,13 +566,16 @@ fn the_sbom_job_writes_one_sbom_per_program_and_target_with_a_pinned_tool() {
                 row["os"],
                 row["arch"],
                 row["operator_tool"],
-                row.get("server_target").map_or("-", String::as_str)
+                row["os"] == "linux"
             )
         })
         .collect();
     assert_eq!(rows, matrix);
-    let tools = matrix.iter().filter(|row| row.contains(" true ")).count();
-    let servers = matrix.iter().filter(|row| !row.ends_with(" -")).count();
+    let tools = matrix
+        .iter()
+        .filter(|row| row.split(' ').nth(3) == Some("true"))
+        .count();
+    let servers = matrix.iter().filter(|row| row.ends_with(" true")).count();
     assert_eq!(matrix.len() + tools + servers, 11, "eleven SBOMs");
 
     // Uploaded with their checksums, which publish folds into SHA256SUMS.
@@ -589,7 +592,7 @@ fn the_sbom_job_writes_one_sbom_per_program_and_target_with_a_pinned_tool() {
     }
 }
 
-// Verifies: OPS-releases-static-linux-installers
+// Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_notes_say_how_to_verify() {
     let workflow = workflow();
@@ -669,7 +672,7 @@ fn all<'i>(instructions: &'i [(String, String)], keyword: &str) -> Vec<&'i str> 
 
 const BASE: &str = "gcr.io/distroless/cc-debian13:nonroot";
 
-// Verifies: OPS-releases-static-linux-installers
+// Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_containerfile_copies_the_release_binary_onto_a_pinned_distroless_base_and_runs_nothing() {
     let text = containerfile();
@@ -730,7 +733,7 @@ fn the_containerfile_copies_the_release_binary_onto_a_pinned_distroless_base_and
 
     // It sets nothing but the two listen addresses: no data directory, which a Server on
     // PostgreSQL and S3 refuses, and no secret
-    // (OPS-releases-static-linux-installers §16).
+    // (OPS-releases-glibc-floor-installers §16).
     let env: Vec<&str> = all(&instructions, "ENV")
         .iter()
         .flat_map(|args| args.split_whitespace())
@@ -769,7 +772,7 @@ fn the_containerfile_copies_the_release_binary_onto_a_pinned_distroless_base_and
     );
 }
 
-// Verifies: OPS-releases-static-linux-installers
+// Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn both_linux_rows_build_the_server_and_assert_its_version() {
     let workflow = workflow();
@@ -777,10 +780,7 @@ fn both_linux_rows_build_the_server_and_assert_its_version() {
         .into_iter()
         .filter(|row| row["os"] == "linux")
         .collect();
-    let mut targets: Vec<&str> = linux
-        .iter()
-        .map(|row| row["server_target"].as_str())
-        .collect();
+    let mut targets: Vec<&str> = linux.iter().map(|row| row["target"].as_str()).collect();
     targets.sort_unstable();
     assert_eq!(
         targets,
@@ -793,7 +793,7 @@ fn both_linux_rows_build_the_server_and_assert_its_version() {
     assert!(build.contains("if: matrix.os == 'linux'"), "{build}");
     assert!(
         build.contains(
-            "cargo build --release -p fleet-server --bin server --target ${{ matrix.server_target }} --locked"
+            "cargo build --release -p fleet-server --bin server --target ${{ matrix.target }} --locked"
         ),
         "{build}"
     );
@@ -801,7 +801,7 @@ fn both_linux_rows_build_the_server_and_assert_its_version() {
     let agrees = step(&workflow, "The Server agrees with the release");
     assert!(agrees.contains("if: matrix.os == 'linux'"), "{agrees}");
     assert!(
-        agrees.contains("./target/${{ matrix.server_target }}/release/server --version"),
+        agrees.contains("./target/${{ matrix.target }}/release/server --version"),
         "{agrees}"
     );
     assert!(
@@ -814,7 +814,7 @@ fn both_linux_rows_build_the_server_and_assert_its_version() {
     let stage = step(&workflow, "Stage the Server for the image");
     assert!(
         stage.contains(
-            "cp \"target/${{ matrix.server_target }}/release/server\" \"server-linux-${{ matrix.arch }}\""
+            "cp \"target/${{ matrix.target }}/release/server\" \"server-linux-${{ matrix.arch }}\""
         ),
         "{stage}"
     );
@@ -827,15 +827,15 @@ fn both_linux_rows_build_the_server_and_assert_its_version() {
     assert!(!upload.contains(".sha256"), "{upload}");
 }
 
-// Verifies: OPS-releases-static-linux-installers
+// Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_sbom_job_describes_the_server_for_both_linux_targets() {
     let workflow = workflow();
     let write = step(job(&workflow, "sbom"), "Write the SBOMs");
     assert!(
         write.contains(
-            "if [ \"$server\" != - ]; then\n              \
-             cargo cyclonedx --describe binaries --target \"$server\" --format json --spec-version 1.5\n              \
+            "if [ \"$server\" = true ]; then\n              \
+             cargo cyclonedx --describe binaries --target \"$triple\" --format json --spec-version 1.5\n              \
              keep crates/fleet-server server \"server_${v}_${os}_${arch}\""
         ),
         "{write}"
@@ -849,38 +849,57 @@ fn the_sbom_job_describes_the_server_for_both_linux_targets() {
     assert_eq!(linux, 2, "{write}");
 }
 
-/// The Linux rows build the Client and the operator tool for musl, with the runner's
-/// `musl-tools`, and fail on a shared object in either (OPS-releases-static-linux-installers §1).
-// Verifies: OPS-releases-static-linux-installers
+/// The Linux rows build the Client and the operator tool with cargo-zigbuild against glibc 2.28,
+/// with Zig and cargo-zigbuild at exact versions and the Zig tarball checked, and fail on a newer
+/// glibc symbol in either (OPS-releases-glibc-floor-installers §1).
+// Verifies: OPS-releases-glibc-floor-installers
 #[test]
-fn the_linux_rows_build_the_client_and_the_operator_tool_for_musl() {
+fn the_linux_rows_build_the_client_and_the_operator_tool_against_the_glibc_floor() {
     let workflow = workflow();
-    let linux: Vec<_> = matrix_rows(&workflow)
-        .into_iter()
-        .filter(|row| row["os"] == "linux")
-        .collect();
-    assert_eq!(linux.len(), 2);
-    for row in &linux {
-        assert!(row["target"].ends_with("-unknown-linux-musl"), "{row:?}");
-        assert_eq!(row["operator_tool"], "true", "{row:?}");
+    let rows = matrix_rows(&workflow);
+    for row in &rows {
+        let linux = row["os"] == "linux";
+        assert_eq!(
+            row["cargo"],
+            if linux { "zigbuild" } else { "build" },
+            "{row:?}"
+        );
+        assert_eq!(row["floor"], if linux { ".2.28" } else { "" }, "{row:?}");
+        if linux {
+            assert!(row["target"].ends_with("-unknown-linux-gnu"), "{row:?}");
+            assert_eq!(row["operator_tool"], "true", "{row:?}");
+        }
     }
+    assert_eq!(rows.iter().filter(|row| row["os"] == "linux").count(), 2);
+
     let add = step(&workflow, "Add the target");
     assert!(
-        add.contains("rustup target add ${{ matrix.target }} ${{ matrix.server_target }}"),
+        add.lines()
+            .any(|line| line.trim() == "run: rustup target add ${{ matrix.target }}"),
         "{add}"
     );
-    let musl = step(&workflow, "Install the musl toolchain");
-    assert!(musl.contains("if: matrix.os == 'linux'"), "{musl}");
-    assert!(musl.contains("apt-get install -y -qq musl-tools"), "{musl}");
-    let check = step(&workflow, "The Linux binaries are static");
-    assert!(check.contains("if: matrix.os == 'linux'"), "{check}");
-    assert!(
-        check.contains("for bin in supervisor opamp-fleetctl; do"),
-        "{check}"
-    );
-    assert!(check.contains("ldd"), "{check}");
-    assert!(check.contains("exit 1"), "{check}");
-    // Both are built for the row's target, which on Linux is the musl one.
+    let zig = step(&workflow, "Install Zig and cargo-zigbuild");
+    for line in [
+        "if: matrix.os == 'linux'",
+        "ZIG_VERSION: 0.17.1",
+        "x86_64) sha=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a ;;",
+        "aarch64) sha=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795 ;;",
+        "\"https://ziglang.org/download/$ZIG_VERSION/$dir.tar.xz\"",
+        "echo \"$sha  $RUNNER_TEMP/zig.tar.xz\" | sha256sum -c -",
+        "cargo install --locked cargo-zigbuild@0.24.1",
+    ] {
+        assert!(zig.contains(line), "{line} in {zig}");
+    }
+    let check = step(&workflow, "The Linux binaries keep to the glibc floor");
+    for line in [
+        "if: matrix.os == 'linux'",
+        "bash scripts/check-glibc-floor.sh",
+        "\"target/${{ matrix.target }}/release/supervisor\"",
+        "\"target/${{ matrix.target }}/release/opamp-fleetctl\"",
+    ] {
+        assert!(check.contains(line), "{line} in {check}");
+    }
+    // Both are built for the row's target, with the floor on Linux; the Server has none.
     for (name, bin) in [
         ("Build the Client", "-p fleet-agent --bin supervisor"),
         (
@@ -891,14 +910,15 @@ fn the_linux_rows_build_the_client_and_the_operator_tool_for_musl() {
         let build = step(&workflow, name);
         assert!(
             build.contains(&format!(
-                "cargo build --release {bin} --target ${{{{ matrix.target }}}} --locked"
+                "cargo ${{{{ matrix.cargo }}}} --release {bin} \
+                 --target ${{{{ matrix.target }}}}${{{{ matrix.floor }}}} --locked"
             )),
             "{build}"
         );
     }
 }
 
-// Verifies: OPS-releases-static-linux-installers
+// Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_image_job_builds_checks_and_pushes_by_digest_alone() {
     let workflow = workflow();
@@ -1037,7 +1057,7 @@ fn the_image_job_builds_checks_and_pushes_by_digest_alone() {
     }
 }
 
-// Verifies: OPS-releases-static-linux-installers
+// Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_publish_job_attests_and_verifies_the_image_before_it_tags_it() {
     let workflow = workflow();
@@ -1098,7 +1118,7 @@ fn the_publish_job_attests_and_verifies_the_image_before_it_tags_it() {
     assert!(order.is_sorted(), "{order:?}");
 }
 
-// Verifies: OPS-releases-static-linux-installers
+// Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_notes_name_the_image_by_its_digest_and_say_how_to_verify_it() {
     let workflow = workflow();
@@ -1116,8 +1136,8 @@ fn the_notes_name_the_image_by_its_digest_and_say_how_to_verify_it() {
 
 /// The install script and the winget manifest are rendered after the packages they name, by a job
 /// whose token may only read, from the templates in the checkout, and uploaded with a checksum
-/// each, which `publish` folds into `SHA256SUMS` (OPS-releases-static-linux-installers §9).
-// Verifies: OPS-releases-static-linux-installers
+/// each, which `publish` folds into `SHA256SUMS` (OPS-releases-glibc-floor-installers §9).
+// Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_installers_job_renders_from_the_checksums_and_holds_no_write_permission() {
     let workflow = workflow();
