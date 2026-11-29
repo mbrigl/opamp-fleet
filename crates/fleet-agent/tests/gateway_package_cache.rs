@@ -129,6 +129,11 @@ struct Upstream {
     revoked: Vec<(String, String)>,
     /// Serve artifacts as a stream without `Content-Length`.
     chunked: bool,
+    /// Where the body of each request on the download route breaks off, in turn; a request past
+    /// the last one is served whole.
+    cuts: Mutex<std::collections::VecDeque<usize>>,
+    /// The `Range` of every request on the download route.
+    ranges: Mutex<Vec<Option<String>>>,
     /// Answer no report; replies are pushed with [`Upstream::push`] instead.
     silent: bool,
     /// Bumped on every report, so a test can wait for one.
@@ -239,6 +244,11 @@ async fn artifact(
         .path_and_query()
         .map_or(String::new(), |path| path.as_str().to_string());
     upstream.fetched.lock().expect("fetched").push(path.clone());
+    let range = request
+        .headers()
+        .get(axum::http::header::RANGE)
+        .map(|value| value.to_str().expect("range").to_string());
+    upstream.ranges.lock().expect("ranges").push(range.clone());
     if let Some(fetches) = &upstream.fetches {
         fetches.send_modify(|count| *count += 1);
     }
@@ -257,7 +267,52 @@ async fn artifact(
                 bytes.chunks(8).map(|chunk| Ok(chunk.to_vec())).collect();
             axum::body::Body::from_stream(futures_util::stream::iter(chunks)).into_response()
         }
-        Some(bytes) => bytes.into_response(),
+        Some(bytes) => {
+            // One range from an offset, as the Server serves it.
+            let start: Option<usize> = range.as_deref().and_then(|range| {
+                range
+                    .strip_prefix("bytes=")?
+                    .strip_suffix('-')?
+                    .parse()
+                    .ok()
+            });
+            let size = bytes.len();
+            let mut response = axum::response::Response::builder().header(
+                axum::http::header::CONTENT_LENGTH,
+                size - start.unwrap_or(0),
+            );
+            if let Some(start) = start {
+                response = response
+                    .status(axum::http::StatusCode::PARTIAL_CONTENT)
+                    .header(
+                        axum::http::header::CONTENT_RANGE,
+                        format!("bytes {start}-{}/{size}", size - 1),
+                    );
+            }
+            let rest = bytes[start.unwrap_or(0)..].to_vec();
+            let cut = upstream.cuts.lock().expect("cuts").pop_front();
+            let body = match cut {
+                None => axum::body::Body::from(rest),
+                // The bytes before the cut go out, and then the connection breaks.
+                Some(cut) => {
+                    let held = rest[..cut].to_vec();
+                    axum::body::Body::from_stream(futures_util::stream::unfold(0u8, move |step| {
+                        let held = held.clone();
+                        async move {
+                            match step {
+                                0 => Some((Ok(held), 1)),
+                                1 => {
+                                    tokio::time::sleep(Duration::from_millis(100)).await;
+                                    Some((Err(std::io::Error::other("the link breaks")), 2))
+                                }
+                                _ => None,
+                            }
+                        }
+                    }))
+                }
+            };
+            response.body(body).expect("response")
+        }
         None => axum::http::StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -504,6 +559,101 @@ async fn a_relayed_artifact_is_fetched_once_before_any_request_and_served_to_its
         );
     }
     assert_eq!(upstream.fetched(), vec![PATH_1.to_string()], "one fetch");
+}
+
+/// A request with the `Range` values `ranges`, answered as it is.
+async fn get_range(
+    client: &reqwest::Client,
+    gateway: SocketAddr,
+    path: &str,
+    ranges: &[&str],
+) -> (u16, Option<String>, Vec<u8>) {
+    let mut request = client.get(format!("https://{gateway}{path}"));
+    for range in ranges {
+        request = request.header(reqwest::header::RANGE, *range);
+    }
+    let response = request.send().await.expect("send");
+    let status = response.status().as_u16();
+    let content_range = response
+        .headers()
+        .get(reqwest::header::CONTENT_RANGE)
+        .map(|value| value.to_str().expect("text").to_string());
+    (
+        status,
+        content_range,
+        response.bytes().await.expect("body").to_vec(),
+    )
+}
+
+/// A cached artifact is served by range as the Server serves it: `bytes=<n>-` gets `206` and the
+/// rest, a start at or past the end `416`, and any other form `200` and the whole artifact.
+/// Verifies: PKG-download-resumes-within-its-attempt
+#[tokio::test]
+async fn the_gateway_serves_a_range_from_its_cache() {
+    let upstream = Arc::new(Upstream::default());
+    let bytes = b"the-binary-of-otelcol-1.0.0".to_vec();
+    let size = bytes.len();
+    upstream.serve(PATH_1, &bytes);
+    let uid = InstanceUid::default();
+    upstream.offer(&uid, offer(&[("otelcol", PATH_1, sha256(&bytes))]));
+    let server = spawn_upstream(upstream.clone()).await;
+    let pki = Pki::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (gateway, _stop) = spawn_gateway(server, &pki, dir.path(), 1 << 20).await;
+    let peer = client(&pki.ca_pem, pki.issue("edge-01", Some("h1")));
+    report(&peer, gateway, &uid).await;
+    assert_eq!(get(&peer, gateway, PATH_1).await.status(), 200, "cached");
+
+    let (status, content_range, body) = get_range(&peer, gateway, PATH_1, &["bytes=4-"]).await;
+    assert_eq!(status, 206);
+    assert_eq!(content_range, Some(format!("bytes 4-{}/{size}", size - 1)));
+    assert_eq!(body, &bytes[4..]);
+    for past in [size, size + 7] {
+        let (status, content_range, _) =
+            get_range(&peer, gateway, PATH_1, &[&format!("bytes={past}-")]).await;
+        assert_eq!(status, 416, "{past}");
+        assert_eq!(content_range, Some(format!("bytes */{size}")), "{past}");
+    }
+    for other in [&["bytes=0-3"][..], &["bytes=-3"], &["bytes=1-", "bytes=2-"]] {
+        let (status, content_range, body) = get_range(&peer, gateway, PATH_1, other).await;
+        assert_eq!((status, content_range), (200, None), "{other:?}");
+        assert_eq!(body, bytes, "{other:?}");
+    }
+    assert_eq!(
+        upstream.fetched(),
+        vec![PATH_1.to_string()],
+        "served from the cache"
+    );
+}
+
+/// The Gateway's own fetch resumes a body that breaks part-way with a range, and caches and serves
+/// the whole artifact once its hash matches.
+/// Verifies: PKG-download-resumes-within-its-attempt
+#[tokio::test]
+async fn the_gateways_fetch_resumes() {
+    let upstream = Arc::new(Upstream {
+        cuts: Mutex::new([40_000].into()),
+        ..Upstream::default()
+    });
+    let bytes: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+    upstream.serve(PATH_1, &bytes);
+    let uid = InstanceUid::default();
+    upstream.offer(&uid, offer(&[("otelcol", PATH_1, sha256(&bytes))]));
+    let server = spawn_upstream(upstream.clone()).await;
+    let pki = Pki::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (gateway, _stop) = spawn_gateway(server, &pki, dir.path(), 1 << 20).await;
+    let peer = client(&pki.ca_pem, pki.issue("edge-01", Some("h1")));
+    report(&peer, gateway, &uid).await;
+
+    let response = get(&peer, gateway, PATH_1).await;
+    assert_eq!(response.status(), 200);
+    assert!(response.bytes().await.expect("body").as_ref() == bytes.as_slice());
+    assert_eq!(
+        *upstream.ranges.lock().expect("ranges"),
+        vec![None, Some("bytes=40000-".to_string())]
+    );
+    assert_eq!(held(dir.path()).len(), 1, "one copy, no staging file left");
 }
 
 /// A peer of another host, and a peer whose certificate names no host, are answered exactly as a

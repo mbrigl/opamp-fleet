@@ -78,6 +78,16 @@ carries a date once its tag exists.
   During probation after a self-update, such a run counts as a failed attempt. A Client that
   restarts with exit code 101 has hit a bug; the log line names the place to report.
 
+- **A broken package download resumes by range**
+  ([PKG-download-resumes-within-its-attempt](docs/adr/PKG-download-resumes-within-its-attempt.md)).
+  A download whose connection broke off used to fail and start from the first byte next time. On
+  a link that drops every few minutes, a large artifact never arrived. Now the Client keeps the
+  bytes it holds and asks for the rest with `Range: bytes=<n>-`, up to 5 times in one download.
+  A Gateway's fetch into its cache resumes the same way. The Server's download route and the
+  Gateway's answer such a range with `206` and the rest, and a start past the end with `416`. The
+  hash still covers the whole file, and a failed download still leaves no file. Each resume is
+  one more request against the host's rate. Nothing is configured.
+
 - **A locally edited Supervisor set is reported at start, and the Server's set wins**
   ([CLT-supervisor-set-reconciled-at-start](docs/adr/CLT-supervisor-set-reconciled-at-start.md)).
   A Client whose `[[supervisor]]` blocks were edited on the host ran them and still reported the

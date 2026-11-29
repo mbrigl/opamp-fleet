@@ -34,7 +34,6 @@ use axum::response::{IntoResponse, Response};
 use opamp::proto::{DownloadableFile, ServerToAgent};
 use opamp::server::listen::PeerCertificate;
 use opamp::uid::InstanceUid;
-use sha2::{Digest, Sha256};
 use tracing::{debug, error, info, warn};
 
 use crate::config::ClientConfig;
@@ -1238,8 +1237,9 @@ impl PackageCache {
         Ok(())
     }
 
-    /// Streams the artifact from the Server into `staged`, hashing on the way, and checks the hash
-    /// (PKG-signed-packages-and-delivery §41, §43 and §45). Returns its length.
+    /// Streams the artifact from the Server into `staged` and checks the hash of the whole file
+    /// (PKG-signed-packages-and-delivery §41, §43 and §45). A broken body resumes by range, as a
+    /// Client's download does (PKG-download-resumes-within-its-attempt §6). Returns its length.
     async fn download(&self, artifact: &Artifact, staged: &Path) -> Result<u64, Failure> {
         use tokio::io::AsyncWriteExt as _;
 
@@ -1259,32 +1259,157 @@ impl PackageCache {
         .map_err(|e| Failure::Other(e.to_string()))?
         .map_err(Failure::Other)?;
         // A `429` or `503` with `Retry-After` defers the fetch, as it does a Client's download; the
-        // slot is given back while it waits, and taken again before it asks anew.
+        // slot is given back while it waits, and taken again before it asks anew. The resumes
+        // count against the same bound.
         let waits = Waits::new(self.knobs.patience);
-        let (mut response, _slot) = loop {
-            let slot = self
-                .slots
-                .acquire()
-                .await
-                .map_err(|e| Failure::Other(e.to_string()))?;
-            let response = crate::packages::send_download(&origin, &identified, &url, &[])
-                .await
-                .map_err(Failure::Other)?;
-            match waits.asked(&url, &response).map_err(Failure::Other)? {
-                Some(wait) => {
-                    drop(slot);
-                    tokio::time::sleep(wait).await;
+        let mut backoff = opamp::client::Backoff::new();
+        let mut resumes = 0u32;
+        // The bytes in the staging file, the artifact's size once an answer named it, and the
+        // reservation once the first answer made it.
+        let (mut held, mut size, mut need) = (0u64, None::<u64>, None::<u64>);
+        let mut file: Option<tokio::fs::File> = None;
+        loop {
+            let range = (held > 0).then_some(held);
+            let sent = loop {
+                let slot = self
+                    .slots
+                    .acquire()
+                    .await
+                    .map_err(|e| Failure::Other(e.to_string()))?;
+                let response =
+                    match crate::packages::send_download(&origin, &identified, &url, &[], range)
+                        .await
+                    {
+                        Ok(response) => response,
+                        Err(e) => break Err(e),
+                    };
+                match waits.asked(&url, &response).map_err(Failure::Other)? {
+                    Some(wait) => {
+                        drop(slot);
+                        tokio::time::sleep(wait).await;
+                    }
+                    None => break Ok((response, slot)),
                 }
-                None => break (response, slot),
+            };
+            let broken = match sent {
+                // A resume request that cannot reach the Server is the same broken link.
+                Err(e) if resumes > 0 => e,
+                Err(e) => return Err(Failure::Other(e)),
+                Ok((mut response, _slot)) => {
+                    let append = match range {
+                        None if response.status().is_success() => false,
+                        None => {
+                            return Err(Failure::Other(format!(
+                                "the Server answered {} — a Gateway fetches only once its host \
+                                 is marked as one",
+                                response.status()
+                            )))
+                        }
+                        Some(held) => match crate::packages::resumed(
+                            response.status(),
+                            response.headers().get(header::CONTENT_RANGE),
+                            held,
+                            size,
+                        )
+                        .map_err(Failure::Other)?
+                        {
+                            crate::packages::Resumed::Append(total) => {
+                                size = Some(total);
+                                true
+                            }
+                            crate::packages::Resumed::Restart => false,
+                        },
+                    };
+                    if !append {
+                        held = 0;
+                        size = response.content_length();
+                    }
+                    let need = match need {
+                        Some(need) => need,
+                        None => *need.insert(self.prepare(artifact, size).await?),
+                    };
+                    let target = match file.take() {
+                        Some(open) if append => open,
+                        _ => tokio::fs::File::create(staged).await.map_err(|e| {
+                            Failure::Other(format!("cannot create {}: {e}", staged.display()))
+                        })?,
+                    };
+                    let target = file.insert(target);
+                    // The pace floor, per request: a fetch that trickles cannot hold a slot and a
+                    // reservation for ever; the read timeout cuts a silent one.
+                    let started = tokio::time::Instant::now();
+                    let mut paced = 0u64;
+                    loop {
+                        let chunk = match response.chunk().await {
+                            Ok(Some(chunk)) => chunk,
+                            Ok(None) if size.is_some_and(|size| held < size) => {
+                                break format!(
+                                    "the download ended after {held} of {} bytes",
+                                    size.unwrap_or(0)
+                                );
+                            }
+                            Ok(None) => {
+                                target.flush().await.map_err(|e| {
+                                    Failure::Other(format!(
+                                        "cannot write {}: {e}",
+                                        staged.display()
+                                    ))
+                                })?;
+                                return self.verify(artifact, staged).await;
+                            }
+                            Err(e) => break format!("cannot read the download: {e}"),
+                        };
+                        held += chunk.len() as u64;
+                        paced += chunk.len() as u64;
+                        // The reservation is the bound: a body longer than its `Content-Length`,
+                        // or one without, is cut where it would pass it.
+                        if held > need {
+                            return Err(if held > self.limit {
+                                Failure::TooLarge(self.limit)
+                            } else {
+                                Failure::Other(
+                                    "the body is longer than its Content-Length".to_string(),
+                                )
+                            });
+                        }
+                        if below_pace(paced, started.elapsed()) {
+                            return Err(Failure::Other(format!(
+                                "the fetch fell below {PACE_FLOOR_BYTES_PER_SEC} bytes per second"
+                            )));
+                        }
+                        target.write_all(&chunk).await.map_err(|e| {
+                            Failure::Other(format!("cannot write {}: {e}", staged.display()))
+                        })?;
+                    }
+                }
+            };
+            if resumes == crate::packages::MAX_RESUMES {
+                return Err(Failure::Other(format!(
+                    "{broken}, after {} resumes",
+                    crate::packages::MAX_RESUMES
+                )));
             }
-        };
-        if !response.status().is_success() {
-            return Err(Failure::Other(format!(
-                "the Server answered {} — a Gateway fetches only once its host is marked as one",
-                response.status()
-            )));
+            resumes += 1;
+            if let Some(open) = file.as_mut() {
+                open.flush().await.map_err(|e| {
+                    Failure::Other(format!("cannot write {}: {e}", staged.display()))
+                })?;
+            }
+            let wait = waits
+                .resume_wait(&url, &mut backoff)
+                .map_err(Failure::Other)?;
+            info!(
+                path = %artifact.route_path(), error = %broken, held, resume = resumes,
+                wait_secs = wait.as_secs_f64(), "a fetch broke and resumes"
+            );
+            tokio::time::sleep(wait).await;
         }
-        let need = response.content_length().unwrap_or(self.limit);
+    }
+
+    /// Reserves room for a fetch whose first answer named `size`, or the per-artifact limit where
+    /// it named none, and makes the cache directory, owner-only. Returns the reservation.
+    async fn prepare(&self, artifact: &Artifact, size: Option<u64>) -> Result<u64, Failure> {
+        let need = size.unwrap_or(self.limit);
         if need > self.limit {
             return Err(Failure::TooLarge(self.limit));
         }
@@ -1305,49 +1430,21 @@ impl PackageCache {
                     Failure::Other(format!("cannot restrict {}: {e}", self.dir.display()))
                 })?;
         }
-        let mut file = tokio::fs::File::create(staged)
+        Ok(need)
+    }
+
+    /// The length of the whole staged file, once its SHA-256 is the offered `content_hash`
+    /// (PKG-signed-packages-and-delivery §43, PKG-download-resumes-within-its-attempt §3).
+    async fn verify(&self, artifact: &Artifact, staged: &Path) -> Result<u64, Failure> {
+        let whole = crate::packages::hash_file(staged)
             .await
-            .map_err(|e| Failure::Other(format!("cannot create {}: {e}", staged.display())))?;
-        // The pace floor: a fetch that trickles cannot hold a slot and a reservation for ever; the
-        // read timeout cuts a silent one.
-        let started = tokio::time::Instant::now();
-        let mut hasher = Sha256::new();
-        let mut len = 0u64;
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|e| Failure::Other(format!("cannot read the download: {e}")))?
-        {
-            len += chunk.len() as u64;
-            // The reservation is the bound: a body longer than its `Content-Length`, or one
-            // without, is cut where it would pass it.
-            if len > need {
-                return Err(if len > self.limit {
-                    Failure::TooLarge(self.limit)
-                } else {
-                    Failure::Other("the body is longer than its Content-Length".to_string())
-                });
-            }
-            if below_pace(len, started.elapsed()) {
-                return Err(Failure::Other(format!(
-                    "the fetch fell below {PACE_FLOOR_BYTES_PER_SEC} bytes per second"
-                )));
-            }
-            hasher.update(&chunk);
-            file.write_all(&chunk)
-                .await
-                .map_err(|e| Failure::Other(format!("cannot write {}: {e}", staged.display())))?;
-        }
-        file.flush()
-            .await
-            .map_err(|e| Failure::Other(format!("cannot write {}: {e}", staged.display())))?;
-        let digest = hasher.finalize();
-        if digest.as_slice() != artifact.hash.as_slice() {
+            .map_err(Failure::Other)?;
+        if whole.content_hash != artifact.hash {
             return Err(Failure::Other(
                 "the fetched artifact does not match the offered content hash".to_string(),
             ));
         }
-        Ok(len)
+        Ok(whole.len)
     }
 
     /// Why the bindings' store could not be read at start, while the Gateway carries no downstream
@@ -1540,12 +1637,43 @@ async fn serve(
         }
     };
     downloads.counts.answered(DownloadAnswer::Served);
-    let file = tokio::fs::File::from_std(file);
+    let mut file = tokio::fs::File::from_std(file);
+    let Ok(size) = file.metadata().await.map(|metadata| metadata.len()) else {
+        return not_found();
+    };
+    // One range, as the Server serves it (PKG-download-resumes-within-its-attempt §6).
+    let ranges = request
+        .headers()
+        .get_all(header::RANGE)
+        .iter()
+        .map(HeaderValue::as_bytes);
     let mut response = Response::builder().header(header::CONTENT_TYPE, "application/octet-stream");
-    if let Ok(metadata) = file.metadata().await {
-        response = response.header(header::CONTENT_LENGTH, metadata.len());
-    }
+    let length = match fleet_core::package::ranged(ranges, size) {
+        fleet_core::package::Ranged::Whole => size,
+        fleet_core::package::Ranged::From(start) => {
+            use tokio::io::AsyncSeekExt as _;
+            if file.seek(std::io::SeekFrom::Start(start)).await.is_err() {
+                return not_found();
+            }
+            response = response.status(StatusCode::PARTIAL_CONTENT).header(
+                header::CONTENT_RANGE,
+                fleet_core::package::content_range(Some(start), size),
+            );
+            size - start
+        }
+        fleet_core::package::Ranged::PastTheEnd => {
+            return (
+                StatusCode::RANGE_NOT_SATISFIABLE,
+                [(
+                    header::CONTENT_RANGE,
+                    fleet_core::package::content_range(None, size),
+                )],
+            )
+                .into_response();
+        }
+    };
     response
+        .header(header::CONTENT_LENGTH, length)
         .body(Body::from_stream(read_chunks(file)))
         .unwrap_or_else(|_| not_found())
 }
@@ -1570,6 +1698,7 @@ fn read_chunks(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest as _, Sha256};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const DEADLINE: Duration = Duration::from_secs(20);

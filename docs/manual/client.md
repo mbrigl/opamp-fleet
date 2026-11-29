@@ -1651,6 +1651,12 @@ source to allow.
   download's first request; the status stays `Downloading` meanwhile, and a shutdown ends it. Past
   that, or for such an answer from any
   other host, the download fails and is reported `InstallFailed`.
+- **A download that breaks off resumes where it stopped.** When the body ends early or a read
+  fails, the Client keeps the bytes it holds and asks for the rest with `Range: bytes=<held>-`.
+  It resumes at most 5 times in one download. Each resume waits a backoff step of 1 second and
+  more, at most 60 seconds, within the same 30 minutes. A `206` that continues the bytes held is
+  appended. A `200` starts the file again. Any other answer fails the download. The hash covers
+  the whole file at the end, and a failed download leaves no file behind.
 
 Every download is TLS 1.3, on this Client's trust: `[tls] ca_file` when it is set, the system's
 trust store otherwise.
@@ -1798,7 +1804,8 @@ crosses the Gateway's upstream link once instead of once per Agent:
   Server serves a Gateway's certificate only once the operator has marked its host as a Gateway;
   until then the fetch is refused and the log says so. Each fetch costs one request of the
   Gateway's rate at the Server; a `429` from it is waited out, and the fetch gives its slot back
-  while it waits. A fetch that fails — refused,
+  while it waits. A fetch whose body breaks off resumes by range, as a Client's download does,
+  and the pace floor counts from each resumed request. A fetch that fails — refused,
   interrupted, or bytes that do not match — is not repeated by the Agents' requests, which are
   answered `404`, nor by the same offer relayed again; the Gateway fetches it again when the
   artifact newly appears in an Agent's offer.
@@ -1811,7 +1818,9 @@ crosses the Gateway's upstream link once instead of once per Agent:
 - **Who receives it.** The Gateway serves the download route on its own `listen` address, behind
   the same handshake and revocation list as its OpAMP endpoint. A downstream Client is served an
   artifact only when the Gateway relayed an offer of it to an Agent carried over a connection whose
-  certificate names the same host (`urn:opamp-fleet:host:<id>`) as the requesting certificate. An
+  certificate names the same host (`urn:opamp-fleet:host:<id>`) as the requesting certificate. It
+  serves one range as the Server does: `bytes=<n>-` is answered `206` with the rest, a start at or
+  past the end `416`, and any other range form `200` with the whole artifact. An
   Agent's `instance_uid` belongs to the host of the first report for it, as above; an offer
   relayed for it over another host's connection is not recorded, and the log says so. An offer
   relayed over a certificate that names no host serves nobody and is not fetched. Everything else is
@@ -2327,7 +2336,8 @@ binary, whatever anyone forgot to aim. What then happens on the host:
 
 1. The artifact is **streamed to disk** in that Supervisor's `packages/` directory — never held in
    memory — over TLS 1.3, from this Client's own Server origin and nowhere else (see
-   [Where a download may come from](#where-a-download-may-come-from)).
+   [Where a download may come from](#where-a-download-may-come-from)). A connection that breaks
+   off resumes by range up to 5 times.
 2. It is **verified** before anything is unpacked: the content hash, and the Ed25519 signature
    against `[packages] verification_key`, always. An offer without a signature is refused before
    anything is downloaded, and an invalid signature refuses the artifact.
