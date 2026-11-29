@@ -1,7 +1,7 @@
 name: Release
 
 # Builds the Client for every target it ships on and publishes one `.tar.gz` per target
-# (OPS-releases-static-linux-installers, the container and the artifact name included), and the operator tool `opamp-fleetctl`
+# (OPS-releases-glibc-floor-installers, the container and the artifact name included), and the operator tool `opamp-fleetctl`
 # for Linux and macOS beside it (OPS-operator-program-fleetctl).
 #
 # The version comes from `[workspace.package] version` in Cargo.toml and this workflow creates the
@@ -16,12 +16,12 @@ name: Release
 #
 # Every published asset is a subject of one build-provenance attestation, made and verified in
 # `publish` before the release exists, and each shipped program has a CycloneDX SBOM per target
-# beside its archive (OPS-releases-static-linux-installers).
+# beside its archive (OPS-releases-glibc-floor-installers).
 #
 # The Server ships as a multi-architecture image, `ghcr.io/mbrigl/opamp-fleet-server:<version>`,
 # built from packaging/container/Containerfile by copying the Server binaries the Linux rows built
 # and checked. `image` pushes it untagged; `publish` attests it, verifies it, and only then tags it
-# with the version (OPS-releases-static-linux-installers).
+# with the version (OPS-releases-glibc-floor-installers).
 
 on:
   workflow_dispatch:
@@ -53,7 +53,7 @@ env:
   ARTIFACT: supervisor
   # The operator tool's program and the stem of its archives (OPS-operator-program-fleetctl §3).
   OPERATOR_TOOL: opamp-fleetctl
-  # The Server's image, tagged with the exact version and nothing else (OPS-releases-static-linux-installers §18).
+  # The Server's image, tagged with the exact version and nothing else (OPS-releases-glibc-floor-installers §18).
   IMAGE: ghcr.io/mbrigl/opamp-fleet-server
 
 jobs:
@@ -195,7 +195,7 @@ jobs:
           # operator must type into `?version=` for a self-update to pass its probe.
           echo "full=$full" >> "$GITHUB_OUTPUT"
 
-  # OPS-releases-static-linux-installers §7: one CycloneDX SBOM per shipped program and target, from the
+  # OPS-releases-glibc-floor-installers §7: one CycloneDX SBOM per shipped program and target, from the
   # lockfile the build uses — the Server's for each architecture of its image.
   # A job of its own: the dependency graph of a target needs no runner of that target, and the tool
   # is installed once. It runs on a dry run too, with the top-level read-only token, no kept
@@ -224,9 +224,8 @@ jobs:
           # binary, with the default features the release builds with; the ones that ship are kept
           # and the rest (the test stubs) are removed before the next target. The Server ships on
           # Linux alone, in its image, and its SBOM is named after the binary in the image.
-          # The fifth field is the Server's triple, `-` where no Server ships: on Linux the Client
-          # and the operator tool are musl builds and the Server a GNU one
-          # (OPS-releases-static-linux-installers §7).
+          # The fifth field says whether the Server ships for the target. The Server is built for
+          # the same triple, without the glibc floor (OPS-releases-glibc-floor-installers §7).
           while read -r triple os arch tool server; do
             cargo cyclonedx --describe binaries --target "$triple" --format json --spec-version 1.5
             keep crates/fleet-agent supervisor "${ARTIFACT}_${v}_${os}_${arch}"
@@ -234,17 +233,17 @@ jobs:
               keep crates/fleet-tools opamp-fleetctl "${OPERATOR_TOOL}_${v}_${os}_${arch}"
             fi
             rm -f crates/*/*_bin.cdx.json
-            if [ "$server" != - ]; then
-              cargo cyclonedx --describe binaries --target "$server" --format json --spec-version 1.5
+            if [ "$server" = true ]; then
+              cargo cyclonedx --describe binaries --target "$triple" --format json --spec-version 1.5
               keep crates/fleet-server server "server_${v}_${os}_${arch}"
               rm -f crates/*/*_bin.cdx.json
             fi
           done <<'EOF'
-          x86_64-unknown-linux-musl linux amd64 true x86_64-unknown-linux-gnu
-          aarch64-unknown-linux-musl linux arm64 true aarch64-unknown-linux-gnu
-          aarch64-apple-darwin darwin arm64 true -
-          x86_64-apple-darwin darwin amd64 true -
-          x86_64-pc-windows-msvc windows amd64 false -
+          x86_64-unknown-linux-gnu linux amd64 true true
+          aarch64-unknown-linux-gnu linux arm64 true true
+          aarch64-apple-darwin darwin arm64 true false
+          x86_64-apple-darwin darwin amd64 true false
+          x86_64-pc-windows-msvc windows amd64 false false
           EOF
           # The SBOMs describe the committed lockfile, not one cargo rewrote on the way.
           git diff --exit-code Cargo.lock
@@ -270,19 +269,20 @@ jobs:
         include:
           # `operator_tool`: this row also builds and publishes `opamp-fleetctl` for its target
           # (OPS-operator-program-fleetctl §2). Every row builds it for its runner as the packer.
-          # The Linux rows build the Client and the operator tool for musl, statically linked, so they
-          # run on any Linux of their architecture whatever its glibc; the Server stays a GNU build
-          # for its image, whose glibc the release chooses (OPS-releases-static-linux-installers §1, §14).
-          - { target: x86_64-unknown-linux-musl, server_target: x86_64-unknown-linux-gnu, runner: ubuntu-latest, os: linux, arch: amd64, suffix: "", native: true, operator_tool: true }
-          - { target: aarch64-unknown-linux-musl, server_target: aarch64-unknown-linux-gnu, runner: ubuntu-24.04-arm, os: linux, arch: arm64, suffix: "", native: true, operator_tool: true }
-          - { target: aarch64-apple-darwin, runner: macos-latest, os: darwin, arch: arm64, suffix: "", native: true, operator_tool: true }
+          # `cargo` and `floor`: the Linux rows build the Client and the operator tool with
+          # cargo-zigbuild against glibc 2.28, so they run on any Linux of their architecture with
+          # that glibc or a newer one. The Server is a plain build for its image, whose glibc the
+          # release chooses (OPS-releases-glibc-floor-installers §1, §14).
+          - { target: x86_64-unknown-linux-gnu, cargo: zigbuild, floor: ".2.28", runner: ubuntu-latest, os: linux, arch: amd64, suffix: "", native: true, operator_tool: true }
+          - { target: aarch64-unknown-linux-gnu, cargo: zigbuild, floor: ".2.28", runner: ubuntu-24.04-arm, os: linux, arch: arm64, suffix: "", native: true, operator_tool: true }
+          - { target: aarch64-apple-darwin, cargo: build, floor: "", runner: macos-latest, os: darwin, arch: arm64, suffix: "", native: true, operator_tool: true }
           # Cross-compiled from the arm64 runner, which Apple's toolchain does natively — steadier
-          # than depending on an Intel macOS runner label (OPS-releases-static-linux-installers). Nothing here can run it, so
+          # than depending on an Intel macOS runner label (OPS-releases-glibc-floor-installers). Nothing here can run it, so
           # the version assertions below are skipped for this one row.
-          - { target: x86_64-apple-darwin, runner: macos-latest, os: darwin, arch: amd64, suffix: "", native: false, operator_tool: true }
+          - { target: x86_64-apple-darwin, cargo: build, floor: "", runner: macos-latest, os: darwin, arch: amd64, suffix: "", native: false, operator_tool: true }
           # No operator tool for Windows: it would need its own way to keep a key readable by its
           # owner alone (OPS-operator-program-fleetctl).
-          - { target: x86_64-pc-windows-msvc, runner: windows-latest, os: windows, arch: amd64, suffix: ".exe", native: true, operator_tool: false }
+          - { target: x86_64-pc-windows-msvc, cargo: build, floor: "", runner: windows-latest, os: windows, arch: amd64, suffix: ".exe", native: true, operator_tool: false }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -293,43 +293,51 @@ jobs:
           # runs wrote.
           persist-credentials: false
       - name: Add the target
-        run: rustup target add ${{ matrix.target }} ${{ matrix.server_target }}
-      # `musl-gcc` for the C code `ring` compiles, natively on each Linux runner.
-      - name: Install the musl toolchain
+        run: rustup target add ${{ matrix.target }}
+      # Zig links against the glibc 2.28 it carries; it is a build tool and nothing ships with it.
+      # Exact versions, raised by a reviewed commit, and the tarball checked against the SHA-256
+      # stated here for the runner's architecture (OPS-releases-glibc-floor-installers §1).
+      - name: Install Zig and cargo-zigbuild
         if: matrix.os == 'linux'
+        env:
+          ZIG_VERSION: 0.17.1
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq musl-tools
+          set -euo pipefail
+          arch=$(uname -m)
+          case "$arch" in
+            x86_64) sha=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a ;;
+            aarch64) sha=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795 ;;
+            *) echo "::error::no Zig checksum for $arch"; exit 1 ;;
+          esac
+          dir="zig-$arch-linux-$ZIG_VERSION"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/zig.tar.xz" \
+            "https://ziglang.org/download/$ZIG_VERSION/$dir.tar.xz"
+          echo "$sha  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$dir" >> "$GITHUB_PATH"
+          cargo install --locked cargo-zigbuild@0.24.1
+      # `<triple>.2.28` names the floor; the binary still lands under target/<triple>/release.
       - name: Build the Client
-        run: cargo build --release -p fleet-agent --bin supervisor --target ${{ matrix.target }} --locked
+        run: cargo ${{ matrix.cargo }} --release -p fleet-agent --bin supervisor --target ${{ matrix.target }}${{ matrix.floor }} --locked
       # A host build: it runs here, on this runner, to pack the artifacts.
       - name: Build the packer
         run: cargo build --release -p fleet-tools --bin opamp-fleetctl --locked
       # A target build: the program this row publishes (OPS-operator-program-fleetctl §2).
       - name: Build the operator tool
         if: matrix.operator_tool
-        run: cargo build --release -p fleet-tools --bin opamp-fleetctl --target ${{ matrix.target }} --locked
-      # A target build: the Server, which ships in the image and nowhere else, for GNU
-      # (OPS-releases-static-linux-installers §14).
+        run: cargo ${{ matrix.cargo }} --release -p fleet-tools --bin opamp-fleetctl --target ${{ matrix.target }}${{ matrix.floor }} --locked
+      # A target build: the Server, which ships in the image and nowhere else, without the floor
+      # (OPS-releases-glibc-floor-installers §14).
       - name: Build the Server
         if: matrix.os == 'linux'
-        run: cargo build --release -p fleet-server --bin server --target ${{ matrix.server_target }} --locked
-      # Nothing dynamic in what a Linux host runs (OPS-releases-static-linux-installers §1). `ldd`
-      # says "not a dynamic executable" (glibc) or "statically linked" (musl), and exits non-zero
-      # for the first; either way no line names a shared object.
-      - name: The Linux binaries are static
+        run: cargo build --release -p fleet-server --bin server --target ${{ matrix.target }} --locked
+      # What a Linux host runs asks for no glibc newer than 2.28 (OPS-releases-glibc-floor-installers §1).
+      - name: The Linux binaries keep to the glibc floor
         if: matrix.os == 'linux'
-        run: |
-          for bin in supervisor opamp-fleetctl; do
-            # Read whole, not piped into `grep -q`: under pipefail a match that ends grep early
-            # can fail the pipe and read as no match.
-            out=$(ldd "./target/${{ matrix.target }}/release/$bin" 2>&1 || true)
-            if grep -q '=>\|\.so' <<<"$out"; then
-              echo "::error::$bin links a shared object: $out"
-              exit 1
-            fi
-            echo "$bin: $out"
-          done
+        run: >-
+          bash scripts/check-glibc-floor.sh
+          "target/${{ matrix.target }}/release/supervisor"
+          "target/${{ matrix.target }}/release/opamp-fleetctl"
       - name: The binary agrees with the name it will be given
         if: matrix.native
         run: |
@@ -352,7 +360,7 @@ jobs:
       - name: The Server agrees with the release
         if: matrix.os == 'linux'
         run: |
-          reported=$(./target/${{ matrix.server_target }}/release/server --version | awk '{print $NF}')
+          reported=$(./target/${{ matrix.target }}/release/server --version | awk '{print $NF}')
           expected='${{ needs.version.outputs.full }}'
           if [ "$reported" != "$expected" ]; then
             echo "::error::this target's Server reports $reported, the release is $expected"
@@ -362,7 +370,7 @@ jobs:
       # joins SHA256SUMS, and the image is how it ships.
       - name: Stage the Server for the image
         if: matrix.os == 'linux'
-        run: cp "target/${{ matrix.server_target }}/release/server" "server-linux-${{ matrix.arch }}"
+        run: cp "target/${{ matrix.target }}/release/server" "server-linux-${{ matrix.arch }}"
       - uses: actions/upload-artifact@v7
         if: matrix.os == 'linux'
         with:
@@ -374,11 +382,11 @@ jobs:
         run: |
           # `_` between the four fields, because two of them contain `-`: the name grammar is
           # `[a-z0-9-]` (CLT-installed-service-and-state) and a prerelease version spells itself with a hyphen, so a
-          # hyphen-separated name does not parse back (OPS-releases-static-linux-installers).
+          # hyphen-separated name does not parse back (OPS-releases-glibc-floor-installers).
           name="${ARTIFACT}_${{ needs.version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz"
           # The packer names the single member after the program — `supervisor`, which is
           # what a Client looks for in a package it is offered — and prints the SHA-256 on stdout.
-          # The *file* is named after the Set (OPS-releases-static-linux-installers); the member inside it is the product.
+          # The *file* is named after the Set (OPS-releases-glibc-floor-installers); the member inside it is the product.
           sha=$(./target/release/opamp-fleetctl${{ matrix.suffix }} package pack \
             --format tar.gz \
             --out "$name" \
@@ -386,7 +394,7 @@ jobs:
           echo "$sha  $name" > "$name.sha256"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           # Every artifact of this row shares these four fields; only the extension differs
-          # (OPS-releases-static-linux-installers §3).
+          # (OPS-releases-glibc-floor-installers §3).
           echo "STEM=${name%.tar.gz}" >> "$GITHUB_ENV"
 
       # ---- OPS-operator-program-fleetctl: the operator tool, one archive per target, named like the Client's. ----
@@ -526,7 +534,7 @@ jobs:
           # `error` is guarding here.
           if-no-files-found: error
 
-  # CLT-install-script-and-winget, OPS-releases-static-linux-installers §9: the install script and
+  # CLT-install-script-and-winget, OPS-releases-glibc-floor-installers §9: the install script and
   # the winget manifest name the checksums of the packages the `build` rows made, so they are
   # rendered after them, here, from the templates in the checkout. A job of its own, so `publish`
   # runs no repository code; its token may read and do nothing else. Each rendered file is uploaded
@@ -569,7 +577,7 @@ jobs:
             rendered/*.yaml.sha256
           if-no-files-found: error
 
-  # OPS-releases-static-linux-installers §19: the Server's image, built from the two binaries the Linux rows built and
+  # OPS-releases-glibc-floor-installers §19: the Server's image, built from the two binaries the Linux rows built and
   # checked, by the Containerfile, which runs nothing — so neither platform needs emulation. The
   # `amd64` image is checked here, on its own architecture; the `arm64` binary's version was
   # asserted on its native runner, and the image copies it unchanged. A dry run stops after the
@@ -597,7 +605,7 @@ jobs:
           path: image
           merge-multiple: true
       # A builder of its own: the default `docker` driver neither builds for two platforms at once
-      # nor pushes an index by digest. Its BuildKit image is pinned by version and digest (OPS-releases-static-linux-installers §19),
+      # nor pushes an index by digest. Its BuildKit image is pinned by version and digest (OPS-releases-glibc-floor-installers §19),
       # the release `buildx-stable-1` named when it was set; Dependabot does not read an
       # image out of a shell step, so a new one arrives by a reviewed commit.
       - name: Build the image
@@ -702,11 +710,11 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
   publish:
-    # A dry run builds and packs everything and stops here, so it attests nothing (OPS-releases-static-linux-installers).
+    # A dry run builds and packs everything and stops here, so it attests nothing (OPS-releases-glibc-floor-installers).
     if: needs.version.outputs.publish == 'true'
     needs: [version, build, sbom, image, installers]
     runs-on: ubuntu-latest
-    # The only job that may attest (OPS-releases-static-linux-installers §10). It checks out no code
+    # The only job that may attest (OPS-releases-glibc-floor-installers §10). It checks out no code
     # and builds nothing; its only actions are download-artifact and attest, and every other step,
     # the registry login and the tagging included, is shell and gh.
     permissions:
@@ -732,7 +740,7 @@ jobs:
           cat *.sha256 | sort -k2 > SHA256SUMS
           rm -f *.sha256
           ls -l
-      # OPS-releases-static-linux-installers: one SLSA build-provenance attestation over every published asset, SHA256SUMS
+      # OPS-releases-glibc-floor-installers: one SLSA build-provenance attestation over every published asset, SHA256SUMS
       # included, its digests computed from the files themselves.
       - name: Attest the assets
         uses: actions/attest@v4
@@ -751,8 +759,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username '${{ github.actor }}' --password-stdin
-      # OPS-releases-static-linux-installers §9: the image's own attestation, over the index digest `image` pushed, stored
-      # in the registry beside it. No storage record: that needs a permission OPS-releases-static-linux-installers does not grant,
+      # OPS-releases-glibc-floor-installers §9: the image's own attestation, over the index digest `image` pushed, stored
+      # in the registry beside it. No storage record: that needs a permission OPS-releases-glibc-floor-installers does not grant,
       # and GitHub keeps one for organisation-owned repositories alone.
       - name: Attest the image
         uses: actions/attest@v4
@@ -761,7 +769,7 @@ jobs:
           subject-digest: ${{ needs.image.outputs.digest }}
           push-to-registry: true
           create-storage-record: false
-      # Nothing is published that does not verify as an operator will verify it (OPS-releases-static-linux-installers §12).
+      # Nothing is published that does not verify as an operator will verify it (OPS-releases-glibc-floor-installers §12).
       - name: Every asset verifies
         env:
           GH_TOKEN: ${{ github.token }}
@@ -784,7 +792,7 @@ jobs:
             --signer-workflow "${{ github.repository }}/.github/workflows/release.yml" \
             --deny-self-hosted-runners > /dev/null
           echo "verified ${IMAGE}@${{ needs.image.outputs.digest }}"
-      # OPS-releases-static-linux-installers §18 and §19: the exact version, and only after the attestation verified. A single
+      # OPS-releases-glibc-floor-installers §18 and §19: the exact version, and only after the attestation verified. A single
       # index as the source is copied as it is, so the tag names the attested digest — checked below.
       - name: Tag the image
         run: |
@@ -811,7 +819,7 @@ jobs:
           \`${{ needs.version.outputs.version }}\`, for \`linux/amd64\` and \`linux/arm64\`.
 
           The assets come in five kinds, and picking the wrong one is the only way to get this wrong
-          (CLT-installed-service-and-state, OPS-operator-program-fleetctl, OPS-releases-static-linux-installers):
+          (CLT-installed-service-and-state, OPS-operator-program-fleetctl, OPS-releases-glibc-floor-installers):
 
           | you want to | take |
           |---|---|
@@ -847,7 +855,7 @@ jobs:
 
           The Server ships as an image and nowhere else: the binary the release built and checked for
           this version, on \`gcr.io/distroless/cc-debian13:nonroot\`, with no shell, running as UID
-          and GID 65532 (OPS-releases-static-linux-installers). Deploy it by its digest, not by its tag:
+          and GID 65532 (OPS-releases-glibc-floor-installers). Deploy it by its digest, not by its tag:
 
           \`\`\`console
           docker run -d --name opamp-fleet-server \\
@@ -871,7 +879,7 @@ jobs:
 
           Every asset is a subject of one build-provenance attestation, made by this repository's
           release workflow on a GitHub-hosted runner and recorded in the public Sigstore log
-          (OPS-releases-static-linux-installers). Verify \`SHA256SUMS\` with the GitHub CLI, then every file you downloaded
+          (OPS-releases-glibc-floor-installers). Verify \`SHA256SUMS\` with the GitHub CLI, then every file you downloaded
           against it:
 
           \`\`\`console
@@ -968,7 +976,7 @@ jobs:
           Upload **all** of them into **one** Package, identified by the Agent type \`supervisor\` and
           this release's version, with one entry per platform. The Server offers each Agent the entry
           built for the machine it reported (PKG-signed-packages-and-delivery), so a mixed fleet updates from one Package.
-          Each file is named \`<name>_<version>_<os>_<arch>.tar.gz\` (OPS-releases-static-linux-installers), and the last two
+          Each file is named \`<name>_<version>_<os>_<arch>.tar.gz\` (OPS-releases-glibc-floor-installers), and the last two
           fields are exactly the pair an Agent reports as \`os.type\` and \`host.arch\`, so the upload
           reads them out of the name. Then put the Package in a Deployment, sign every entry with your
           package signing key, and roll it out; nothing reaches the fleet before that last call

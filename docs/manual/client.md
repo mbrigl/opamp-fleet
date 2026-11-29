@@ -957,10 +957,10 @@ $ sudo apt install ./supervisor_1.2.3_linux_amd64.deb
 $ sudo dnf install ./supervisor_1.2.3_linux_amd64.rpm
 ```
 
-**The Linux program is static.** The Client and `opamp-fleetctl` for Linux are built for musl and
-linked statically, so they need no particular C library: they run on any Linux of their
-architecture, RHEL 8, Debian 11, Ubuntu 20.04 and SLES 15 included. The `.deb`
-therefore depends on `passwd` alone, for the account the post-install creates.
+**The Linux program needs glibc 2.28 or newer.** The Client and `opamp-fleetctl` for Linux are
+built against glibc 2.28, so they run on RHEL 8, Debian 10, Ubuntu 20.04, SLES 15 SP4 and newer
+releases. They do not run on a Linux without glibc, such as Alpine. The `.deb` names the glibc
+it needs and depends on `passwd`, for the account the post-install creates.
 
 **The service is registered and left stopped.** That is deliberate: a Client with no configuration
 holds no client certificate, and it is refused at startup. Two steps remain:

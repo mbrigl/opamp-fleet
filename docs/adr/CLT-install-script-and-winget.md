@@ -36,7 +36,7 @@ Constraints from other decisions:
   withdraw the self-update consent, and none asks for a name.
 - [CLT-installed-service-and-state](CLT-installed-service-and-state.md): no installer starts the
   service it registers, and no package ships a unit file.
-- [OPS-releases-static-linux-installers](OPS-releases-static-linux-installers.md) decides which
+- [OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md) decides which
   files a release holds and how they are attested. This record decides what two of them do.
 - The `.msi` reads `ENDPOINT` and `SELFUPDATE` as public properties. So a silent install can
   configure the endpoint and withdraw the consent.
