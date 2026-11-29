@@ -1044,6 +1044,8 @@ clause 20:
 - [`crates/fleet-agent/src/logging.rs`](../../crates/fleet-agent/src/logging.rs):
   - `a_file_that_reaches_its_cap_goes_on_in_a_numbered_part`;
   - `the_oldest_files_are_deleted_beyond_the_total`;
-  - `the_file_being_written_is_never_deleted`.
+  - `the_file_being_written_is_never_deleted`;
+  - `the_days_kept_count_a_days_parts_as_one`. The writer of the Client's own keeps the day count
+    that `tracing-appender` kept before, so a test holds it.
 - [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
   `log_size_caps_of_zero_or_a_total_below_a_file_are_refused`.
