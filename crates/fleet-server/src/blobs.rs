@@ -20,11 +20,13 @@ pub trait BlobStore: Send + Sync {
     /// Returns an error when the stream fails or the bytes cannot be stored.
     fn put(&self, bytes: &mut dyn Read) -> Result<(String, u64), String>;
 
-    /// The bytes of one blob, as a stream.
+    /// The bytes of one blob from offset `from` on, as a stream: the whole blob from `0`, the rest
+    /// of it for a download that resumes (PKG-download-resumes-within-its-attempt §5). The caller
+    /// passes an offset below the blob's size.
     ///
     /// # Errors
     /// Returns an error when no such blob is stored or it cannot be read.
-    fn get(&self, sha256: &str) -> Result<Box<dyn Read + Send>, String>;
+    fn get(&self, sha256: &str, from: u64) -> Result<Box<dyn Read + Send>, String>;
 
     /// Whether a blob of that hash is stored. A name that is no hash names no blob.
     ///

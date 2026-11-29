@@ -2716,6 +2716,12 @@ TLS handshake as `/v1/opamp`. A downloading Client presents its client certifica
 it to this Server's own origin and to no other host. Guarding the Operator plane therefore cannot
 break a rollout. The content hash and the signature are what protect an installed binary.
 
+The route serves one range, so a Client whose connection breaks off fetches only the rest. A
+`Range: bytes=<n>-` is answered `206` with the bytes from that offset, read from the blob store
+there, on the filesystem and on S3 alike. A start at or past the end is answered `416`. Any other
+range form, several ranges included, is answered `200` with the whole artifact. Each resumed
+request is one more download: it takes a token from the host's bucket.
+
 `keygen` prints the public key as hex — that value is the Client's `[packages] verification_key`.
 A Client without it takes no package at all, its own update included, and says so at startup. Give
 every Client the

@@ -455,12 +455,18 @@ impl BlobStore for S3BlobStore {
         Ok((sha256, size))
     }
 
-    fn get(&self, sha256: &str) -> Result<Box<dyn Read + Send>, String> {
+    fn get(&self, sha256: &str, from: u64) -> Result<Box<dyn Read + Send>, String> {
         let key = self.blob_key(sha256)?;
         let store = self.store.clone();
+        // A read from an offset asks the bucket for that range alone: a resumed download fetches
+        // only what it lacks (PKG-download-resumes-within-its-attempt §5).
+        let options = object_store::GetOptions {
+            range: (from > 0).then_some(object_store::GetRange::Offset(from)),
+            ..Default::default()
+        };
         let result = self
             .bridge
-            .run(async move { store.get(&key).await })
+            .run(async move { store.get_opts(&key, options).await })
             .map_err(|e| format!("cannot read blob {sha256} from bucket {}: {e}", self.bucket))?;
         Ok(Box::new(ObjectReader {
             stream: Some(result.into_stream()),
@@ -877,18 +883,18 @@ pub(crate) mod tests {
         ];
         expected.sort();
         assert_eq!(store.list().expect("list"), expected);
-        assert_eq!(read_all(store.get(&artifact).expect("get")), b"artifact");
-        assert!(read_all(store.get(&parts).expect("get large")) == large);
-        assert!(read_all(store.get(&empty).expect("get empty")).is_empty());
+        assert_eq!(read_all(store.get(&artifact, 0).expect("get")), b"artifact");
+        assert!(read_all(store.get(&parts, 0).expect("get large")) == large);
+        assert!(read_all(store.get(&empty, 0).expect("get empty")).is_empty());
 
         assert!(store.exists(&artifact).expect("exists"));
         store.delete(&artifact).expect("delete");
         assert!(!store.exists(&artifact).expect("exists"));
-        assert!(store.get(&artifact).is_err());
+        assert!(store.get(&artifact, 0).is_err());
         store
             .delete(&artifact)
             .expect("deleting the absent is no error");
-        assert!(store.get("../x").is_err(), "only a hash names a blob");
+        assert!(store.get("../x", 0).is_err(), "only a hash names a blob");
         assert!(!store.exists("../x").expect("no hash, no blob"));
 
         assert!(store.put(&mut CutOff(PART_SIZE + 10)).is_err());
@@ -930,6 +936,34 @@ pub(crate) mod tests {
             "no staging object is left: {:?}",
             keys(&store)
         );
+        clear(&store);
+    }
+
+    /// A blob reads from an offset: the rest of it and nothing before, across the parts of an
+    /// upload of several, up to its last byte (PKG-download-resumes-within-its-attempt §5).
+    fn reads_from_an_offset(store: &dyn BlobStore) {
+        let large: Vec<u8> = (0..PART_SIZE + 4321).map(|i| (i % 251) as u8).collect();
+        let (sha256, _) = store.put(&mut large.as_slice()).expect("put");
+        for from in [1, 4000, PART_SIZE, large.len() - 1] {
+            let rest = read_all(store.get(&sha256, from as u64).expect("get from an offset"));
+            assert!(rest == large[from..], "from {from}: {} bytes", rest.len());
+        }
+    }
+
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[test]
+    fn a_blob_reads_from_an_offset_on_the_filesystem() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        reads_from_an_offset(&FsBlobStore::open(dir.path()).expect("open"));
+    }
+
+    /// Run as the Server's handlers call the port, from inside a runtime's own thread.
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_blob_reads_from_an_offset_on_s3() {
+        let Some(config) = named_store() else { return };
+        let store = S3BlobStore::open(&config).expect("open");
+        reads_from_an_offset(&store);
         clear(&store);
     }
 
@@ -1357,7 +1391,7 @@ pub(crate) mod tests {
         let artifact = b"an artifact the fleet runs".to_vec();
         let downloaded = |store: &PackageStore| {
             let (hash, size) = store.artifact(&id, &linux).expect("an entry");
-            let bytes = read_all(store.open_artifact(&hash).expect("artifact"));
+            let bytes = read_all(store.open_artifact(&hash, 0).expect("artifact"));
             assert_eq!(
                 hex::encode(&hash),
                 sha256(&bytes),
@@ -1426,7 +1460,7 @@ pub(crate) mod tests {
         assert_eq!(
             read_all(
                 store
-                    .open_artifact(&hex::decode(&sha256).expect("hex"))
+                    .open_artifact(&hex::decode(&sha256).expect("hex"), 0)
                     .expect("artifact")
             ),
             b"artifact"

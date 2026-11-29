@@ -729,12 +729,17 @@ impl PackageStore {
             .map(|entry| (entry.content_hash.clone(), entry.size))
     }
 
-    /// The bytes of the artifact `sha256` names, as a stream.
+    /// The bytes of the artifact `sha256` names from offset `from` on, as a stream
+    /// (PKG-download-resumes-within-its-attempt §5).
     ///
     /// # Errors
     /// Returns an error when the blob is not stored or cannot be read.
-    pub fn open_artifact(&self, sha256: &[u8]) -> Result<Box<dyn std::io::Read + Send>, String> {
-        self.blobs.get(&hex::encode(sha256))
+    pub fn open_artifact(
+        &self,
+        sha256: &[u8],
+        from: u64,
+    ) -> Result<Box<dyn std::io::Read + Send>, String> {
+        self.blobs.get(&hex::encode(sha256), from)
     }
 
     /// `true` when the store holds no Package — the Server then leaves `OffersPackages` undeclared.
@@ -3568,8 +3573,8 @@ mod tests {
         fn put(&self, bytes: &mut dyn std::io::Read) -> Result<(String, u64), String> {
             self.inner.put(bytes)
         }
-        fn get(&self, sha256: &str) -> Result<Box<dyn std::io::Read + Send>, String> {
-            self.inner.get(sha256)
+        fn get(&self, sha256: &str, from: u64) -> Result<Box<dyn std::io::Read + Send>, String> {
+            self.inner.get(sha256, from)
         }
         fn exists(&self, sha256: &str) -> Result<bool, String> {
             if self.unanswered.load(std::sync::atomic::Ordering::SeqCst) {

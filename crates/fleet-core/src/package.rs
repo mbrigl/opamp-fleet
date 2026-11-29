@@ -5,6 +5,9 @@
 //! Beside it, what a floor's signature covers (PKG-versions-high-water-mark-floor §14): an Agent type and the version
 //! below which nothing of that type is taken. The two statements open with different prefixes, so
 //! no package signature verifies as a floor and no floor as a package.
+//!
+//! Last, the one range the download routes of the Server and of a Gateway serve
+//! (PKG-download-resumes-within-its-attempt §5 and §6): `Range: bytes=<n>-`.
 
 /// The bytes an operator signs and a Client verifies for one artifact:
 /// `opamp-fleet-package-v1`, the Agent type, the version and the artifact's SHA-256 in lowercase
@@ -25,6 +28,59 @@ pub fn statement(agent_type: &str, version: &str, content_hash: &[u8]) -> Vec<u8
 #[must_use]
 pub fn floor_statement(agent_type: &str, version: &str) -> Vec<u8> {
     format!("opamp-fleet-floor-v1\n{agent_type}\n{version}\n").into_bytes()
+}
+
+/// How a download route answers the `Range` headers of a request for an artifact of `size` bytes
+/// (PKG-download-resumes-within-its-attempt §5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ranged {
+    /// `200` and the whole artifact: no range, or a form other than `bytes=<n>-`.
+    Whole,
+    /// `206` and the bytes from this offset on.
+    From(u64),
+    /// `416`: the range starts at or past the end.
+    PastTheEnd,
+}
+
+/// The answer to the `Range` header values of a request, for an artifact of `size` bytes. Only one
+/// value of the form `bytes=<n>-`, at most 20 digits, asks for a range; any other form, several
+/// values included, asks for the whole artifact.
+#[must_use]
+pub fn ranged<'a>(values: impl IntoIterator<Item = &'a [u8]>, size: u64) -> Ranged {
+    let mut values = values.into_iter();
+    let (Some(value), None) = (values.next(), values.next()) else {
+        return Ranged::Whole;
+    };
+    let Some(digits) = value
+        .strip_prefix(b"bytes=")
+        .and_then(|rest| rest.strip_suffix(b"-"))
+    else {
+        return Ranged::Whole;
+    };
+    if digits.is_empty() || digits.len() > 20 || !digits.iter().all(u8::is_ascii_digit) {
+        return Ranged::Whole;
+    }
+    let Some(start) = std::str::from_utf8(digits)
+        .ok()
+        .and_then(|digits| digits.parse::<u64>().ok())
+    else {
+        return Ranged::Whole;
+    };
+    if start >= size {
+        Ranged::PastTheEnd
+    } else {
+        Ranged::From(start)
+    }
+}
+
+/// The `Content-Range` of a `206` that carries an artifact of `size` bytes from `start` on, or of
+/// a `416` when `start` is `None`.
+#[must_use]
+pub fn content_range(start: Option<u64>, size: u64) -> String {
+    match start {
+        Some(start) => format!("bytes {start}-{}/{size}", size.saturating_sub(1)),
+        None => format!("bytes */{size}"),
+    }
 }
 
 #[cfg(test)]

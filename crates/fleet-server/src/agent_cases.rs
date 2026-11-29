@@ -309,6 +309,17 @@ pub(crate) enum ArtifactRefused {
     NotFound,
     /// The stored artifact cannot be opened.
     Unreadable,
+    /// The range starts at or past the end of an artifact of this size
+    /// (PKG-download-resumes-within-its-attempt §5).
+    PastTheEnd(u64),
+}
+
+/// The bytes a download serves: the artifact's size, the offset they start at for a range, and
+/// the bytes from there on (PKG-download-resumes-within-its-attempt §5).
+pub(crate) struct ArtifactBytes {
+    pub(crate) size: u64,
+    pub(crate) start: Option<u64>,
+    pub(crate) bytes: Box<dyn std::io::Read + Send>,
 }
 
 impl AgentCases {
@@ -522,7 +533,9 @@ impl AgentCases {
         Ok(proofs)
     }
 
-    /// An entry's artifact for a download: its size and its bytes. A member certificate fetches
+    /// An entry's artifact for a download, from where the range starts. The `Range` header values `range` name the start
+    /// (PKG-download-resumes-within-its-attempt §5): the whole artifact for no range or any other
+    /// form, and [`ArtifactRefused::PastTheEnd`] for a start at or past the end. A member certificate fetches
     /// only what is offered to an Agent its host speaks for (PKG-signed-packages-and-delivery §2).
     /// The download guard admitted the certificate and handed over what it proves; a request
     /// without one exists only where no certificate is required, and is tested here no more than
@@ -533,7 +546,8 @@ impl AgentCases {
         peer: Option<IpAddr>,
         id: &PackageId,
         platform: &Platform,
-    ) -> Result<(u64, Box<dyn std::io::Read + Send>), ArtifactRefused> {
+        range: &[&[u8]],
+    ) -> Result<ArtifactBytes, ArtifactRefused> {
         let state = &self.state;
         if let Some(proofs) = proofs {
             let host = proofs.host.as_deref();
@@ -561,12 +575,19 @@ impl AgentCases {
         else {
             return Err(ArtifactRefused::NotFound);
         };
+        let start = match fleet_core::package::ranged(range.iter().copied(), size) {
+            fleet_core::package::Ranged::Whole => None,
+            fleet_core::package::Ranged::From(start) => Some(start),
+            fleet_core::package::Ranged::PastTheEnd => {
+                return Err(ArtifactRefused::PastTheEnd(size))
+            }
+        };
         let opened = state
             .packages()
-            .map(|store| store.open_artifact(&sha256))
+            .map(|store| store.open_artifact(&sha256, start.unwrap_or(0)))
             .unwrap_or_else(|| Err("package delivery is not configured".to_string()));
         match opened {
-            Ok(bytes) => Ok((size, bytes)),
+            Ok(bytes) => Ok(ArtifactBytes { size, start, bytes }),
             Err(e) => {
                 warn!(package = %id, error = %e, "cannot open the stored artifact");
                 Err(ArtifactRefused::Unreadable)

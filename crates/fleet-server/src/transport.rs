@@ -25,8 +25,8 @@ use opamp::server::{
 use serde::Deserialize;
 
 use crate::agent_cases::{
-    AgentCases, ArtifactRefused, Connection, DownloadRefused, Proofs, Push, Refused, Session,
-    FORGOTTEN,
+    AgentCases, ArtifactBytes, ArtifactRefused, Connection, DownloadRefused, Proofs, Push, Refused,
+    Session, FORGOTTEN,
 };
 use crate::answers::{busy, peer_ip, throttled};
 use crate::packages::{PackageId, Platform};
@@ -140,7 +140,9 @@ fn error(status: StatusCode, message: impl Into<String>) -> Response {
 /// Serves an entry's artifact bytes — the `download_url` the Agent is offered points here.
 ///
 /// `200` with the bytes, `400` for a missing or invalid platform or identity, `404` for a Package
-/// without an uploaded artifact for that platform.
+/// without an uploaded artifact for that platform. A `Range: bytes=<n>-` is answered `206` with
+/// the rest, and one that starts at or past the end `416`; any other range form gets the whole
+/// artifact (PKG-download-resumes-within-its-attempt §5).
 async fn download_package(
     State(cases): State<Arc<AgentCases>>,
     Path((agent_type, version)): Path<(String, String)>,
@@ -158,7 +160,13 @@ async fn download_package(
         Err(e) => return error(StatusCode::BAD_REQUEST, format!("invalid platform: {e}")),
     };
     let proofs = request.extensions().get::<Proofs>();
-    match cases.artifact(proofs, peer_ip(&request), &id, &platform) {
+    let range: Vec<&[u8]> = request
+        .headers()
+        .get_all(header::RANGE)
+        .iter()
+        .map(axum::http::HeaderValue::as_bytes)
+        .collect();
+    match cases.artifact(proofs, peer_ip(&request), &id, &platform, &range) {
         // One answer for every artifact this requester may not fetch, whether or not the store holds
         // it, so the store cannot be listed by probing (PKG-signed-packages-and-delivery §37).
         Err(ArtifactRefused::NotFound) => error(
@@ -172,20 +180,37 @@ async fn download_package(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!("the artifact of {id} cannot be read"),
         ),
+        Err(ArtifactRefused::PastTheEnd(size)) => (
+            StatusCode::RANGE_NOT_SATISFIABLE,
+            [(
+                header::CONTENT_RANGE,
+                fleet_core::package::content_range(None, size),
+            )],
+        )
+            .into_response(),
         // Streamed from the blob store, never buffered: a fleet updating at once means many concurrent
         // downloads of the same artifact, and each one holding a copy of a program in memory is how a
         // rollout takes the Server down with it.
-        Ok((size, bytes)) => Response::builder()
-            .header(header::CONTENT_TYPE, "application/octet-stream")
-            // So the Agent can size the download, and a truncated transfer is detectable as one.
-            .header(header::CONTENT_LENGTH, size)
-            .body(Body::from_stream(read_chunks(bytes)))
-            .unwrap_or_else(|e| {
-                error(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    format!("cannot serve the artifact of {id}: {e}"),
-                )
-            }),
+        Ok(ArtifactBytes { size, start, bytes }) => {
+            let mut response =
+                Response::builder().header(header::CONTENT_TYPE, "application/octet-stream");
+            if let Some(start) = start {
+                response = response.status(StatusCode::PARTIAL_CONTENT).header(
+                    header::CONTENT_RANGE,
+                    fleet_core::package::content_range(Some(start), size),
+                );
+            }
+            response
+                // So the Agent can size the download, and a truncated transfer is detectable as one.
+                .header(header::CONTENT_LENGTH, size - start.unwrap_or(0))
+                .body(Body::from_stream(read_chunks(bytes)))
+                .unwrap_or_else(|e| {
+                    error(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        format!("cannot serve the artifact of {id}: {e}"),
+                    )
+                })
+        }
     }
 }
 
@@ -392,5 +417,118 @@ impl Handler for Fleet {
     /// An enrolling host was never one of the fleet's Agents, so there is nothing to mark.
     fn on_closed(&self, carrier: Connection) {
         self.0.closed(carrier);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent_cases::Admission;
+    use crate::fleet::{AppState, PackageOffering};
+    use crate::packages::PackageStore;
+
+    /// The artifact the download tests serve: long enough that a range ends inside it.
+    const ARTIFACT: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+
+    /// A Server's download route on the loopback, serving [`ARTIFACT`] as `otelcol@1.0.0` for
+    /// linux/amd64 from the filesystem store, and the URL of that artifact.
+    async fn serving(dir: &std::path::Path) -> String {
+        let packages = dir.join("packages");
+        let store = PackageStore::open(packages.clone()).expect("store");
+        let id = PackageId::new("otelcol", "1.0.0").expect("id");
+        store.create(&id).expect("create");
+        let linux = Platform::new("linux", "amd64").expect("platform");
+        store
+            .put_entry(&id, &linux, ARTIFACT.to_vec())
+            .expect("entry");
+        let state = Arc::new(
+            AppState::new(dir.join("configs"))
+                .expect("state")
+                .with_packages(Some(
+                    PackageOffering::new(&packages, store).expect("offering"),
+                )),
+        );
+        let router = download_router(Arc::new(AgentCases::new(state, Admission::open())));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        format!("http://{addr}/api/v1/packages/otelcol/1.0.0/file?os=linux&arch=amd64")
+    }
+
+    /// Asks `url` with the `Range` values `ranges`: the status, the `Content-Range`, the
+    /// `Content-Length` and the body.
+    async fn ask(url: &str, ranges: &[&str]) -> (u16, Option<String>, Option<u64>, Vec<u8>) {
+        opamp::tls::install_ring_provider();
+        let mut request = reqwest::Client::new().get(url);
+        for range in ranges {
+            request = request.header(reqwest::header::RANGE, *range);
+        }
+        let response = request.send().await.expect("answered");
+        let status = response.status().as_u16();
+        let content_range = response
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .map(|value| value.to_str().expect("text").to_string());
+        let length = response.content_length();
+        let body = response.bytes().await.expect("body").to_vec();
+        (status, content_range, length, body)
+    }
+
+    /// A `Range: bytes=<n>-` is answered `206` with the rest of the artifact, read from the blob
+    /// store at that offset; any other range form, several ranges included, is answered `200` with
+    /// the whole artifact.
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[tokio::test]
+    async fn a_range_from_an_offset_is_answered_206_with_the_rest() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let url = serving(dir.path()).await;
+        let size = ARTIFACT.len() as u64;
+
+        let (status, content_range, length, body) = ask(&url, &["bytes=10-"]).await;
+        assert_eq!(status, 206);
+        assert_eq!(content_range, Some(format!("bytes 10-{}/{size}", size - 1)));
+        assert_eq!(length, Some(size - 10));
+        assert_eq!(body, &ARTIFACT[10..]);
+
+        let (status, _, _, body) = ask(&url, &[&format!("bytes={}-", size - 1)]).await;
+        assert_eq!(
+            (status, body.as_slice()),
+            (206, &ARTIFACT[ARTIFACT.len() - 1..])
+        );
+
+        for other in [
+            &["bytes=0-9"][..],
+            &["bytes=-5"],
+            &["bytes=1-,5-"],
+            &["bytes= 3-"],
+            &["bytes=+3-"],
+            &["items=3-"],
+            &["bytes=123456789012345678901-"],
+            &["bytes=3-", "bytes=4-"],
+            &[],
+        ] {
+            let (status, content_range, length, body) = ask(&url, other).await;
+            assert_eq!(status, 200, "{other:?}");
+            assert_eq!(content_range, None, "{other:?}");
+            assert_eq!(length, Some(size), "{other:?}");
+            assert_eq!(body, ARTIFACT, "{other:?}");
+        }
+    }
+
+    /// A range that starts at or past the end is answered `416`, naming the artifact's size.
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[tokio::test]
+    async fn a_range_past_the_end_is_416() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let url = serving(dir.path()).await;
+        let size = ARTIFACT.len();
+        for start in [size, size + 1, usize::MAX] {
+            let (status, content_range, _, body) = ask(&url, &[&format!("bytes={start}-")]).await;
+            assert_eq!(status, 416, "{start}");
+            assert_eq!(content_range, Some(format!("bytes */{size}")), "{start}");
+            assert!(body.is_empty(), "{start}");
+        }
     }
 }
