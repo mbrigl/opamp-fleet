@@ -7,7 +7,7 @@
 //! on Ctrl-C.
 
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -277,11 +277,38 @@ fn tls_posture(config: &ClientConfig) -> (String, String) {
 fn unreadable_config(spec: &RunSpec, error: String) -> Result<Exit, String> {
     let state_dir = recovery_state_dir(spec);
     tracing::error!(error = %error, state_dir = %state_dir.display(), "cannot read the configuration");
-    match crate::update::installer::on_start(&state_dir) {
+    ended_before_probation(&state_dir, error)
+}
+
+/// Ends a run that failed before its update marker was resolved, resolving the marker first.
+///
+/// A start that fails before `on_start` would otherwise leave without counting the attempt: the
+/// manager restarts the version that fails, for ever, and the rollback of
+/// CLT-self-update-signed-package §9 never fires. So the failure is a failed attempt like any other.
+fn ended_before_probation(state_dir: &Path, error: String) -> Result<Exit, String> {
+    match crate::update::installer::on_start(state_dir) {
         Ok(crate::update::installer::Startup::RolledBack(_)) => Ok(Exit::RestartForUpdate),
         // Counted, or nothing was in flight. Either way this run cannot continue.
         _ => Err(error),
     }
+}
+
+/// The steps of a start that run between loading the configuration and resolving the update
+/// marker. Each may fail on a version that the previous one did not fail on, so the caller counts
+/// a failure here as a failed update attempt ([`ended_before_probation`]).
+fn before_probation(spec: &RunSpec, config: &mut ClientConfig) -> Result<(), String> {
+    // What the Client shares with the Managed Processes belongs to the process account's group
+    // (CLT-accounts-service-runs-under §21), from before anything is written.
+    if let Some(agents) = &spec.agents {
+        config.process_account_group = Some(process_account_group(&agents.process)?);
+    }
+    // A certificate swap a crash cut short is completed before the identity in force is read.
+    crate::csr::recover(&config.state_dir)?;
+    // Without a client certificate the Server refuses this Client; it says so and stops rather
+    // than retrying for ever (SEC-admission-by-client-certificate).
+    config
+        .check_admission()
+        .map_err(|e| format!("{}: {e}", spec.config_path.display()))
 }
 
 /// Where to look for the update marker when the configuration did not load.
@@ -324,18 +351,9 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         // and the host would stay on a version that never reaches the Server to say so.
         Err(error) => return unreadable_config(&spec, error),
     };
-    // What the Client shares with the Managed Processes belongs to the process account's group
-    // (CLT-accounts-service-runs-under §21), from before anything is written.
-    if let Some(agents) = &spec.agents {
-        config.process_account_group = Some(process_account_group(&agents.process)?);
+    if let Err(error) = before_probation(&spec, &mut config) {
+        return ended_before_probation(&config.state_dir, error);
     }
-    // A certificate swap a crash cut short is completed before the identity in force is read.
-    crate::csr::recover(&config.state_dir)?;
-    // Without a client certificate the Server refuses this Client; it says so and stops rather
-    // than retrying for ever (SEC-admission-by-client-certificate).
-    config
-        .check_admission()
-        .map_err(|e| format!("{}: {e}", spec.config_path.display()))?;
     if spec.service {
         start_log_file(&config);
     }
@@ -924,23 +942,7 @@ mod tests {
     fn an_unreadable_configuration_resolves_the_update_in_flight() {
         let dir = tempfile::tempdir().expect("tempdir");
         let state_dir = dir.path().join("state");
-        std::fs::create_dir_all(&state_dir).expect("state dir");
-        let marker = crate::update::installer::UpdateMarker {
-            previous_dir: dir.path().join("previous"),
-            new_dir: dir.path().join("new"),
-            version: "9.9.9".to_string(),
-            package_hash_hex: "abcd".to_string(),
-            all_packages_hash_hex: String::new(),
-            attempts: 1,
-            trace: None,
-        };
-        // `update::installer` owns this file name; the test names it to prove the file was consumed.
-        let marker_file = state_dir.join("update-marker.json");
-        std::fs::write(
-            &marker_file,
-            serde_json::to_vec(&marker).expect("serialize"),
-        )
-        .expect("write the marker");
+        let marker_file = marker_in_flight(dir.path(), &state_dir);
 
         let outcome = unreadable_config(
             &RunSpec {
@@ -957,6 +959,68 @@ mod tests {
             !marker_file.exists(),
             "the update in flight was resolved, not stepped over"
         );
+    }
+
+    /// A start that loads its configuration and then fails before the marker is resolved is a
+    /// failed update attempt too: here the missing client certificate of `check_admission`. Without
+    /// the resolution the manager would restart the failing version for ever, and the rollback of
+    /// CLT-self-update-signed-package §9 would never fire.
+    ///
+    /// As above, the test binary runs from no install layout, so what is asserted is that the
+    /// marker was seen at all.
+    /// Verifies: CLT-self-update-signed-package
+    #[tokio::test]
+    async fn a_start_that_fails_before_probation_resolves_the_update_in_flight() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state_dir = dir.path().join("state");
+        let marker_file = marker_in_flight(dir.path(), &state_dir);
+        // Loads, and names no client certificate.
+        let config_path = dir.path().join("supervisor.toml");
+        std::fs::write(&config_path, "").expect("write the configuration");
+        let (_stop, shutdown) = shutdown_channel();
+
+        let outcome = run_until_shutdown(
+            RunSpec {
+                config_path,
+                state_dir: Some(state_dir.clone()),
+                service: false,
+                agents: None,
+            },
+            shutdown,
+        )
+        .await;
+
+        let error = outcome.expect_err("the run still ends on the missing certificate");
+        assert!(
+            error.contains("cert_file and key_file are required"),
+            "{error}"
+        );
+        assert!(
+            !marker_file.exists(),
+            "the update in flight was resolved, not stepped over"
+        );
+    }
+
+    /// Writes an update marker for a self-update in flight into `state_dir`, and returns its path.
+    fn marker_in_flight(root: &Path, state_dir: &Path) -> PathBuf {
+        std::fs::create_dir_all(state_dir).expect("state dir");
+        let marker = crate::update::installer::UpdateMarker {
+            previous_dir: root.join("previous"),
+            new_dir: root.join("new"),
+            version: "9.9.9".to_string(),
+            package_hash_hex: "abcd".to_string(),
+            all_packages_hash_hex: String::new(),
+            attempts: 1,
+            trace: None,
+        };
+        // `update::installer` owns this file name; the test names it to prove the file was consumed.
+        let marker_file = state_dir.join("update-marker.json");
+        std::fs::write(
+            &marker_file,
+            serde_json::to_vec(&marker).expect("serialize"),
+        )
+        .expect("write the marker");
+        marker_file
     }
 
     /// With nothing configured, the line says so in both halves rather than leaving an operator to

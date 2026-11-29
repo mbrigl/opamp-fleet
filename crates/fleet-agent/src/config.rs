@@ -541,7 +541,7 @@ pub(crate) const SECRET_KEYS: &[&str] = &["bearer_token", "password", "archive_k
 /// The `[packages]` block (PKG-signed-packages-and-delivery): how downloaded package artifacts are verified, and whether
 /// this Client takes its own (CLT-self-update-signed-package). Where they come from is not configurable: always this
 /// Client's own Server origin (PKG-signed-packages-and-delivery).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackagesConfig {
     /// Consent for the Server to replace *this Client's* binary (CLT-self-update-signed-package). **Absent means
@@ -571,6 +571,22 @@ pub struct PackagesConfig {
     /// (SEC-secrets-wiped-on-drop).
     #[serde(default, deserialize_with = "secret")]
     pub archive_key: Option<zeroize::Zeroizing<String>>,
+}
+
+/// Written by hand so that `archive_key` never reaches a log line: a derived `Debug` prints what a
+/// `Zeroizing` buffer holds (SEC-secrets-wiped-on-drop).
+impl std::fmt::Debug for PackagesConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PackagesConfig")
+            .field("self_update", &self.self_update)
+            .field("verification_key", &self.verification_key)
+            .field("leftover_allowed_sources", &self.leftover_allowed_sources)
+            .field(
+                "archive_key",
+                &self.archive_key.as_ref().map(|_| "<redacted>"),
+            )
+            .finish()
+    }
 }
 
 /// A secret of the file, moved into a buffer wiped when it is dropped as it is read (SEC-secrets-wiped-on-drop);
@@ -1295,6 +1311,23 @@ impl ClientConfig {
 
 #[cfg(test)]
 mod tests {
+
+    /// The archive key never shows in the configuration's `Debug`, the form a `?config` field of a
+    /// log line takes (SEC-secrets-wiped-on-drop). Whether a key is set still shows.
+    /// Verifies: SEC-secrets-wiped-on-drop
+    #[test]
+    fn the_archive_key_is_redacted_in_debug() {
+        let config: super::ClientConfig =
+            toml::from_str("[packages]\narchive_key = \"s3cr3t-fleet-key\"\n").expect("parse");
+
+        let printed = format!("{config:?}");
+
+        assert!(!printed.contains("s3cr3t-fleet-key"), "{printed}");
+        assert!(
+            printed.contains("archive_key: Some(\"<redacted>\")"),
+            "{printed}"
+        );
+    }
 
     /// Every directory this Client derives is absolute, however the operator wrote it.
     ///

@@ -46,7 +46,8 @@ carries a date once its tag exists.
 - **The Linux Client and `opamp-fleetctl` need glibc 2.28, not 2.34**
   ([OPS-releases-glibc-floor-installers §1](docs/adr/OPS-releases-glibc-floor-installers.md)).
   They did not start on RHEL 8, Debian 10 or 11, Ubuntu 20.04 or SLES 15 SP4 and later; they
-  now run there and on every newer glibc. SLES 15 before SP4 ships glibc 2.26 and stays out. The
+  now run there and on every newer glibc. SLES 15 before SP4 ships glibc 2.26 and stays out, and
+  so does a Linux without glibc, such as Alpine. The
   file names do not change, and a host that self-updates moves to this build like to any other
   version. The Server and its image stay as they were.
 - **A self-update waits while a Supervisor installs**
@@ -73,6 +74,33 @@ carries a date once its tag exists.
   lies in the version that reports the failure, so it holds for a host that runs 0.8.8 or later
   when the update arrives; a host on an older release still loops until the Package leaves its
   ring.
+- **A new Client version that fails early in its start is rolled back**
+  ([CLT-self-update-signed-package §9](docs/adr/CLT-self-update-signed-package.md)). A version that
+  failed after reading its configuration but before it resolved the update marker, for example on
+  the process account's group, a certificate swap to complete, or the client certificate, ended
+  without counting the attempt. The service manager restarted it for ever, and the host never went
+  back to the previous version. Such a failure now counts as a failed attempt. **What to do:**
+  nothing. The fix lies in the new version, so it holds for an update to 0.8.8 or later.
+- **A Client that cannot read its identity no longer becomes a new Agent**
+  ([CLT-accounts-service-runs-under](docs/adr/CLT-accounts-service-runs-under.md)). Any failure to
+  read `instance-uid`, such as a denied access or an I/O error, made the Client write a fresh
+  identity, and the Server then listed the host twice. So did a file that held no identity. Only a
+  missing file, or a link at its name, now makes a fresh identity. Any other failure stops the
+  start and names the file. **What to do:** if a Client refuses to start on `instance-uid`, find
+  what holds or damaged the file: its access, the disk, or on Windows a scanner or backup tool that
+  keeps it open. Restore the file from a backup to keep the host's Agent. Remove it only to make
+  the host a new Agent.
+- **A changed own-telemetry offer takes effect without a restart**
+  ([CLT-agent-reports-and-measures §28](docs/adr/CLT-agent-reports-and-measures.md)). The Client
+  rebuilt its exporters only when an offered endpoint changed. A rotated header in
+  `[telemetry_offer.headers]` or a new offered certificate on the same endpoint waited for the next
+  restart, and the destination refused the old credentials in the meantime. Any change to an
+  offered destination now rebuilds the exporters. Like a moved endpoint, the rebuild starts the
+  Client's cumulative metrics again from zero. **What to do:** nothing.
+- **The archive key no longer shows in the configuration's debug form**
+  ([SEC-secrets-wiped-on-drop](docs/adr/SEC-secrets-wiped-on-drop.md)). `[packages] archive_key`
+  appeared in plain text wherever the configuration was formatted for debugging. No log line of the
+  Client did that. **What to do:** nothing.
 
 ## [0.8.7] - 2026-11-25
 

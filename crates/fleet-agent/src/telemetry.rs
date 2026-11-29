@@ -772,8 +772,8 @@ struct Providers {
     meters: Option<SdkMeterProvider>,
     tracers: Option<SdkTracerProvider>,
     loggers: Option<SdkLoggerProvider>,
-    /// The endpoints in force, so an offer that repeats them rebuilds nothing.
-    in_force: Endpoints,
+    /// What is in force, so an offer that repeats it rebuilds nothing.
+    in_force: InForce,
     /// Providers an offer replaced, still flushing on a thread of their own.
     retiring: Vec<std::thread::JoinHandle<()>>,
 }
@@ -786,11 +786,20 @@ struct Retired {
     loggers: Option<SdkLoggerProvider>,
 }
 
+/// What an offer put in force, per signal: a digest of the whole offered settings. An offer that
+/// repeats them rebuilds nothing. One that changes any part, a header or a certificate as well as
+/// the endpoint, rebuilds the providers, since the offer is the whole truth about own telemetry
+/// (CLT-agent-reports-and-measures §28). A digest rather than a copy, because a header may carry a
+/// token and a certificate a key (SEC-secrets-wiped-on-drop).
+///
+/// A rebuild starts the cumulative counters again from zero, with a new start time. That holds for
+/// a rotated header as it does for a moved endpoint. Rotations are rare, and a receiver reads the
+/// new start time as a reset.
 #[derive(Default, PartialEq, Eq, Clone)]
-struct Endpoints {
-    metrics: Option<String>,
-    traces: Option<String>,
-    logs: Option<String>,
+struct InForce {
+    metrics: Option<[u8; 32]>,
+    traces: Option<[u8; 32]>,
+    logs: Option<[u8; 32]>,
 }
 
 impl Telemetry {
@@ -816,10 +825,10 @@ impl Telemetry {
         description: &AgentDescription,
         config: &ClientConfig,
     ) -> Vec<String> {
-        let wanted = Endpoints {
-            metrics: endpoint_of(settings.own_metrics.as_ref()),
-            traces: endpoint_of(settings.own_traces.as_ref()),
-            logs: endpoint_of(settings.own_logs.as_ref()),
+        let wanted = InForce {
+            metrics: digest_of(settings.own_metrics.as_ref()),
+            traces: digest_of(settings.own_traces.as_ref()),
+            logs: digest_of(settings.own_logs.as_ref()),
         };
         let mut this = self.providers();
         if wanted == this.in_force {
@@ -1054,8 +1063,15 @@ fn offered(settings: Option<&TelemetryConnectionSettings>) -> Option<&TelemetryC
     settings.filter(|s| !s.destination_endpoint.is_empty())
 }
 
-fn endpoint_of(settings: Option<&TelemetryConnectionSettings>) -> Option<String> {
-    offered(settings).map(|s| s.destination_endpoint.clone())
+/// The digest of offered settings, over their encoding. The encoding is wiped when it is dropped,
+/// as it holds what the settings hold.
+fn digest_of(settings: Option<&TelemetryConnectionSettings>) -> Option<[u8; 32]> {
+    use prost::Message as _;
+    use sha2::Digest as _;
+    offered(settings).map(|s| {
+        let encoded = zeroize::Zeroizing::new(s.encode_to_vec());
+        sha2::Sha256::digest(encoded.as_slice()).into()
+    })
 }
 
 /// The Baseline's "MAY refuse to send the telemetry if the URL begins with `http://`", taken.
@@ -1483,6 +1499,42 @@ mod tests {
         assert_eq!(refused.len(), 1, "{refused:?}");
         assert!(refused[0].contains("tls"), "{}", refused[0]);
         assert!(!telemetry.reporting());
+    }
+
+    /// An offer that keeps the endpoint and changes anything else is put in force again, since the
+    /// offer is the whole truth about own telemetry (CLT-agent-reports-and-measures §28). A rotated
+    /// header would otherwise wait for a restart. The change here is a `tls` block, which the
+    /// Client refuses by name, so the test sees that the second offer was judged at all.
+    /// Verifies: CLT-agent-reports-and-measures
+    #[tokio::test]
+    async fn a_changed_offer_on_the_same_endpoint_is_put_in_force_again() {
+        opamp::tls::install_ring_provider();
+        let telemetry = Telemetry::new();
+        let endpoint = "http://127.0.0.1:4318/v1/logs";
+        let first = ConnectionSettingsOffers {
+            own_logs: Some(destination(endpoint)),
+            ..Default::default()
+        };
+        let refused = telemetry.apply(&first, &description(), &ClientConfig::default());
+        assert!(refused.is_empty(), "{refused:?}");
+        assert!(telemetry.reporting());
+
+        let changed = ConnectionSettingsOffers {
+            own_logs: Some(TelemetryConnectionSettings {
+                tls: Some(TlsConnectionSettings {
+                    insecure_skip_verify: true,
+                    ..Default::default()
+                }),
+                ..destination(endpoint)
+            }),
+            ..Default::default()
+        };
+        let refused = telemetry.apply(&changed, &description(), &ClientConfig::default());
+
+        assert_eq!(refused.len(), 1, "{refused:?}");
+        assert!(refused[0].contains("tls"), "{}", refused[0]);
+        assert!(!telemetry.reporting());
+        telemetry.shutdown();
     }
 
     /// CLT-agent-reports-and-measures §33: the offered `certificate` is *honoured*, not refused — the SEC-admission-by-client-certificate
