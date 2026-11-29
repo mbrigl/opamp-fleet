@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Installs, starts, kills, restarts, stops, and uninstalls the Client as a real service on the
+# Installs, starts, kills, restarts, updates, stops, and uninstalls the Client as a real service on the
 # platform it runs on, with the process account of CLT-accounts-service-runs-under and the enrolment of the install
 # (SEC-bootstrap-certificates-and-enrolment §19); .github/workflows/service-smoke.yml says per platform what that asserts.
 # The 'smoke' job runs it on Windows, Linux, and macOS. It registers services and accounts on the
@@ -44,9 +44,18 @@ case "$(uname -s)" in
   *) echo "check-service-smoke: no service smoke test for $(uname -s)" >&2; exit 1 ;;
 esac
 
+# The tests run as root, and the self-update test builds two Clients beneath the target directory
+# besides: hand it back to the invoking user however the run ends, so that a cache saved after
+# this step, or the next build, does not meet files of root's.
+if [[ "${#as_root[@]}" -gt 0 ]]; then
+  owner="$(id -u):$(id -g)"
+  target_dir="${CARGO_TARGET_DIR:-target}"
+  trap 'sudo chown -R "$owner" "$target_dir" || true' EXIT
+fi
+
 echo "Building the smoke test"
 cargo test -p fleet-agent --test service_smoke --locked --no-run
-echo "Install, start, kill, restart, stop, uninstall ($os)"
+echo "Install, start, kill, restart, update, roll back, stop, uninstall ($os)"
 "${as_root[@]}" cargo test -p fleet-agent --test service_smoke --locked -- --ignored --nocapture --test-threads=1
 if [[ "$os" == linux ]]; then
   "${as_root[@]}" cargo test -p fleet-agent --lib --locked -- --exact \

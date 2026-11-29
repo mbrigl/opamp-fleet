@@ -9,6 +9,10 @@
 //! `ServiceSpecific(10)` on exit so the SCM reads a failure rather than a clean stop. Nothing has
 //! ever proved that this brings a Client back.
 //!
+//! It also updates the installed service to a newer Client and rolls back a version that does not
+//! stay up, the manager and not the test restarting it each time — what the self-update end-to-end
+//! test stands in for.
+//!
 //! It also installs as a script enrols a host after the package (SEC-bootstrap-certificates-and-enrolment §19): from
 //! `--fleet-files` with a `bootstrap.p12`, against a Server in the test that the service it
 //! registers then reaches on the certificate the enrolment was issued.
@@ -28,6 +32,7 @@
 
 mod common;
 mod enrolling;
+mod self_updating;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -184,8 +189,38 @@ fn spawn_server() -> (
     std::thread::JoinHandle<()>,
 ) {
     let dir = tempfile::tempdir().expect("tempdir");
-    let state = Arc::new(AppState::new(dir.path().join("fleet-configs")).expect("configs"));
+    let state = AppState::new(dir.path().join("fleet-configs")).expect("configs");
     std::mem::forget(dir);
+    serve(state)
+}
+
+/// [`spawn_server`], offering the Packages of `store` (PKG-signed-packages-and-delivery).
+fn spawn_server_offering(
+    store: fleet_server::packages::PackageStore,
+) -> (
+    std::net::SocketAddr,
+    Arc<AppState>,
+    std::thread::JoinHandle<()>,
+) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = AppState::new(dir.path().join("fleet-configs"))
+        .expect("configs")
+        .with_packages(Some(
+            fleet_server::fleet::PackageOffering::new(dir.path(), store).expect("deployments"),
+        ));
+    std::mem::forget(dir);
+    serve(state)
+}
+
+/// Serves the Agent plane of `state` on the loopback interface, from a thread of its own.
+fn serve(
+    state: AppState,
+) -> (
+    std::net::SocketAddr,
+    Arc<AppState>,
+    std::thread::JoinHandle<()>,
+) {
+    let state = Arc::new(state);
     let (tx, rx) = std::sync::mpsc::channel();
     let served = state.clone();
     let handle = std::thread::spawn(move || {
@@ -319,6 +354,206 @@ fn the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_s
         "the service to be deregistered",
         Duration::from_secs(30),
         || (service().state().ok()? == ServiceState::NotInstalled).then_some(()),
+    );
+}
+
+/// The package of the Client's own type the installed service is offered: its id, and the Client
+/// built as `version` stored as its artifact for this host.
+fn own_package(
+    store: &fleet_server::packages::PackageStore,
+    (binary, version): &(PathBuf, String),
+) -> fleet_server::packages::PackageId {
+    let id = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+    store.create(&id).expect("create the package");
+    store
+        .put_entry(
+            &id,
+            &self_updating::this_host(),
+            std::fs::read(binary).expect("read the built Client"),
+        )
+        .expect("store the artifact");
+    id
+}
+
+/// Releases `id` to the installed service: into the ring, then the rollout act, retried until the
+/// Agent is known and fitted (SRV-deployments-and-pinned-rollouts).
+fn offer(state: &AppState, id: &fleet_server::packages::PackageId) {
+    wait_for(
+        "the rollout act to reach the installed service",
+        Duration::from_secs(60),
+        || {
+            state
+                .rollout_deployment(&self_updating::ring_holding(state, id))
+                .ok()
+                .filter(|assigned| *assigned >= 1)
+                .map(|_| ())
+        },
+    );
+}
+
+/// What the fleet view says of the Client's own package: its status, the version the host has,
+/// and the error.
+fn own_package_status(state: &AppState) -> Option<(String, String, String)> {
+    let agent = agent(state)?;
+    let package = agent.packages.iter().find(|p| p.name == "supervisor")?;
+    Some((
+        package.status.clone(),
+        package.version.clone(),
+        package.error.clone(),
+    ))
+}
+
+/// The installed service updates itself under the real service manager, and rolls back a version
+/// that does not stay up (CLT-self-update-signed-package §8, §9).
+///
+/// The Server offers a signed package of a newer Client. The service installs it and exits with
+/// code 10, and the service manager, not this test, starts the new version, which commits. Then
+/// the Server offers a version that leaves on every start on probation: the service manager starts
+/// it again until it has used up its attempts and points `current` back, and the version that
+/// comes up again reports the update failed. Both versions are built from this commit's sources
+/// (`self_updating`), before the service is installed.
+/// Verifies: CLT-self-update-signed-package, CLT-installed-service-and-state, G-11
+#[test]
+#[ignore = "installs a real system service; run with --ignored in the service-smoke job"]
+fn the_installed_service_updates_itself_in_place_and_rolls_back_a_version_that_does_not_stay_up() {
+    assert_eq!(
+        service().state().expect("query the service"),
+        ServiceState::NotInstalled,
+        "a leftover {} service from an earlier run — remove it before running this",
+        service_name()
+    );
+    // Built first: minutes of compiling, which no wait below should have to absorb.
+    let newer = self_updating::newer_client();
+    let failing = self_updating::failing_client();
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path().join("install");
+    let store_dir = tempfile::tempdir().expect("store dir");
+    let store =
+        fleet_server::packages::PackageStore::open(store_dir.path().to_path_buf()).expect("store");
+    let newer_id = own_package(&store, newer);
+    let failing_id = own_package(&store, failing);
+    let (addr, state, _server) = spawn_server_offering(store);
+    let config = dir.path().join("supervisor.toml");
+    std::fs::create_dir_all(&root).expect("the root");
+    std::fs::write(
+        &config,
+        format!(
+            "endpoint = \"ws://{addr}/v1/opamp\"\nname = \"{AGENT_NAME}\"\n\
+             heartbeat_interval_secs = 1\n\n[packages]\nverification_key = \"{}\"\n{}",
+            self_updating::signing_key().1,
+            common::client_identity(&root)
+        ),
+    )
+    .expect("write supervisor.toml");
+
+    client(
+        &["service", "install", "--root", &root.to_string_lossy()],
+        &config,
+    )
+    .expect("install the service");
+    let _registered = Registered;
+    client(&["service", "start"], &config).expect("start the service");
+    wait_telling(
+        "the Agent to appear in the fleet",
+        Duration::from_secs(60),
+        || agent(&state).filter(|a| a.connected).map(|_| ()),
+        || client_log(&root.join("state")),
+    );
+    let installed = std::fs::canonicalize(root.join("current")).expect("current resolves");
+    let first = wait_for(
+        "the service's process id",
+        Duration::from_secs(30),
+        service_pid,
+    );
+
+    // The update: the service manager restarts the Client after its exit with code 10.
+    offer(&state, &newer_id);
+    wait_telling(
+        "the newer version to report itself installed",
+        Duration::from_secs(u64::from(RESTART_DELAY_SECS) * 24),
+        || {
+            let (status, has, _) = own_package_status(&state)?;
+            let agent = agent(&state)?;
+            (status == "Installed"
+                && has == newer.1
+                && agent.connected
+                && fleet_core::version::same_release(&agent.service_version, &newer.1))
+            .then_some(())
+        },
+        || {
+            format!(
+                "\n{:?}\n{}",
+                own_package_status(&state),
+                client_log(&root.join("state"))
+            )
+        },
+    );
+    let updated = std::fs::canonicalize(root.join("current")).expect("current resolves");
+    assert_ne!(updated, installed, "current points at the newer version");
+    let second = service_pid().expect("the service runs the newer version");
+    assert_ne!(
+        first, second,
+        "the service manager started a new process for the newer version"
+    );
+
+    // The rollback: the failing version leaves on every start, the service manager starts it
+    // again, and after its last attempt it points `current` back.
+    offer(&state, &failing_id);
+    let (_, has, error) = wait_telling(
+        "the failed update to be reported after the rollback",
+        Duration::from_secs(u64::from(RESTART_DELAY_SECS) * 48),
+        || {
+            let reported = own_package_status(&state)?;
+            let back = agent(&state)?.connected && reported.0 == "InstallFailed";
+            back.then_some(reported)
+        },
+        || {
+            format!(
+                "\n{:?}\n{}",
+                own_package_status(&state),
+                client_log(&root.join("state"))
+            )
+        },
+    );
+    assert!(
+        error.contains("did not stay up") && error.contains(failing.1.as_str()),
+        "the failure says the offered version did not stay up: {error:?}"
+    );
+    assert_eq!(
+        has, newer.1,
+        "the host has the version it was rolled back to"
+    );
+    assert_eq!(
+        std::fs::canonicalize(root.join("current")).expect("current resolves"),
+        updated,
+        "current points back at the version that ran before the failed update"
+    );
+    assert_eq!(
+        service().state().expect("query the service"),
+        ServiceState::Running,
+        "the rolled-back version runs as the service"
+    );
+    assert!(
+        fleet_core::version::same_release(
+            &agent(&state).expect("the Agent").service_version,
+            &newer.1
+        ),
+        "the Client reports the version it was rolled back to"
+    );
+
+    // The failure is acknowledged, so the Server offers the version no more: over several restart
+    // delays the service keeps its process and the status stays what it was.
+    let settled = service_pid().expect("the service runs");
+    std::thread::sleep(Duration::from_secs(u64::from(RESTART_DELAY_SECS) * 3)); // timed: an offer that does not come has no event
+    assert_eq!(
+        service_pid(),
+        Some(settled),
+        "the version rolled back to installed the failed one again"
+    );
+    assert_eq!(
+        own_package_status(&state).map(|(status, _, _)| status),
+        Some("InstallFailed".to_string())
     );
 }
 
