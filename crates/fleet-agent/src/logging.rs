@@ -242,7 +242,9 @@ fn log_parts(dir: &Path) -> std::io::Result<Vec<LogPart>> {
         let Some((day, n)) = entry.file_name().to_str().and_then(parse_part_name) else {
             continue;
         };
-        let meta = entry.metadata()?;
+        // Not `entry.metadata()`: on Windows that is the directory's cached entry, whose size lags
+        // behind a file still open for writing, such as the part just closed by a new one.
+        let meta = std::fs::symlink_metadata(entry.path())?;
         if meta.is_file() {
             parts.push(LogPart {
                 day,
