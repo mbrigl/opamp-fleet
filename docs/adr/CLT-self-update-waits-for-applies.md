@@ -42,7 +42,9 @@ configuration, as CLT-self-update-waits-for-installs holds one for an install.
      CLT-self-update-waits-for-installs decides for an install (clause 3).
    - A configuration that arrives while a self-update is held is applied as usual. The
      self-update waits for it too.
-4. **Clauses 4 and 5 of CLT-self-update-waits-for-installs hold for applies as written.** A
+4. **[CLT-self-update-waits-for-installs §4](CLT-self-update-waits-for-installs.md) and
+   [CLT-self-update-waits-for-installs §5](CLT-self-update-waits-for-installs.md) hold for
+   applies as written.** A
    staged self-update takes no more packages. A run that ends while a self-update is held
    installs nothing.
 

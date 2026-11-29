@@ -47,7 +47,7 @@ We will roll a Client version on probation back when no reply has committed it w
 3. **A start past the deadline rolls back.**
    - When a start finds the deadline passed, the Client must point `current` back and exit, as a
      start past its attempts does
-     ([CLT-self-update-signed-package](CLT-self-update-signed-package.md), clause 9).
+     ([CLT-self-update-signed-package §9](CLT-self-update-signed-package.md)).
 4. **A run on probation that reaches the deadline rolls back.**
    - The run must watch the deadline from the switch the marker records.
    - When the deadline passes before a reply has committed the version, the run must point
@@ -85,7 +85,8 @@ None.
 
 ## Sources / Prior art
 
-- [CLT-self-update-signed-package](CLT-self-update-signed-package.md), clauses 7 to 10.
+- [CLT-self-update-signed-package §7](CLT-self-update-signed-package.md) to
+  [CLT-self-update-signed-package §10](CLT-self-update-signed-package.md).
 - Kubernetes Deployment, `progressDeadlineSeconds`: a rollout that makes no progress within the
   deadline is marked failed:
   <https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#progress-deadline-seconds>.

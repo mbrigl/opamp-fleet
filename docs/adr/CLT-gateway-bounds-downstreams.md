@@ -96,8 +96,10 @@ None.
 
 ## Sources / Prior art
 
-- [SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md), clause 4 (the
-  spread `Retry-After`) and clause 19 (the Server's cap), and its follow-up on the Gateway's cap.
+- [SEC-tls13-bounded-input-chosen-planes §4](SEC-tls13-bounded-input-chosen-planes.md), the spread
+  `Retry-After`;
+  [SEC-tls13-bounded-input-chosen-planes §19](SEC-tls13-bounded-input-chosen-planes.md), the
+  Server's cap; and its follow-up on the Gateway's cap.
 - [API-silent-websocket-is-ended](API-silent-websocket-is-ended.md), its follow-up on `deliver`.
 - Tokio, `mpsc::Sender::try_send`, which hands over without waiting and names a full queue:
   <https://docs.rs/tokio/latest/tokio/sync/mpsc/struct.Sender.html#method.try_send>.
