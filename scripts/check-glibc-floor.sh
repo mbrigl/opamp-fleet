@@ -8,7 +8,7 @@
 # .github/workflows/ci.yml does on every pull request. Without cargo-zigbuild or Zig, or off
 # x86_64 Linux, that build says so and skips, except in a CI run (CI=true), where it fails.
 #
-# Needs objdump; the build also needs Zig and cargo-zigbuild at the versions the workflows install.
+# Needs objdump (binutils); the build also needs Zig and cargo-zigbuild.
 #
 # Usage:
 #     scripts/check-glibc-floor.sh [--root <dir>] [<binary>...]

@@ -1188,3 +1188,46 @@ fn the_installers_job_renders_from_the_checksums_and_holds_no_write_permission()
         assert!(installers.contains(path), "{path} in {installers}");
     }
 }
+
+/// The pull-request job that builds the Client against the floor installs the Zig and the
+/// cargo-zigbuild the release rows install, with the x86_64 checksum they state, so the job and
+/// the release cannot drift apart (OPS-releases-glibc-floor-installers §1).
+// Verifies: OPS-releases-glibc-floor-installers
+#[test]
+fn the_ci_floor_job_installs_the_tools_the_release_rows_install() {
+    let release = workflow();
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/ci.yml");
+    let ci = without_comments(
+        &std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display())),
+    );
+    let ours = step(&release, "Install Zig and cargo-zigbuild");
+    let theirs = step(&ci, "Install Zig and cargo-zigbuild");
+    // `<prefix><value><end>` in a step: the value the prefix introduces.
+    let value = |text: &str, prefix: &str, end: char| -> String {
+        let rest = text
+            .split_once(prefix)
+            .unwrap_or_else(|| panic!("no {prefix:?} in {text}"))
+            .1;
+        rest.split(end)
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    };
+    assert_eq!(
+        value(theirs, "ZIG_VERSION:", '\n'),
+        value(ours, "ZIG_VERSION:", '\n')
+    );
+    assert_eq!(
+        value(theirs, "ZIG_SHA256:", '\n'),
+        value(ours, "x86_64) sha=", ' ')
+    );
+    assert_eq!(
+        value(theirs, "cargo install --locked cargo-zigbuild@", '\n'),
+        value(ours, "cargo install --locked cargo-zigbuild@", '\n')
+    );
+    assert!(
+        ci.contains("run: bash scripts/check-glibc-floor.sh\n"),
+        "the job builds and checks the Client"
+    );
+}

@@ -284,6 +284,7 @@ run "Build, test and lint" scripts/check-rust.sh
 run "Client on its platform" scripts/check-client-platform.sh
 run "Release build of the Client" scripts/check-release-build.sh fleet-agent
 run "Release build of the Server" scripts/check-release-build.sh fleet-server
+run "Glibc floor check self-test" scripts/test-check-glibc-floor.sh
 run "Glibc floor of the Client" scripts/check-glibc-floor.sh
 run "Supply chain" scripts/check-deny.sh
 run "Fuzzing" scripts/check-fuzz.sh

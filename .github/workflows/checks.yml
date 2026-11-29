@@ -253,6 +253,8 @@ jobs:
         run: bash scripts/test-check-shell.sh
       - name: Lint shell scripts with ShellCheck
         run: bash scripts/check-shell.sh
+      - name: Self-test the glibc floor check
+        run: bash scripts/test-check-glibc-floor.sh
 
   rust:
     runs-on: ubuntu-latest
