@@ -28,6 +28,13 @@ carries a date once its tag exists.
   reset the deadline. The new key `[packages] probation_deadline_secs` changes it; `0` fails
   startup. A Server outage longer than the deadline during a rollout rolls the updated hosts back;
   offer the version again afterwards.
+- **A Client warns before its certificate ends, and measures the time left**
+  ([CLT-certificate-expiry-measured](docs/adr/CLT-certificate-expiry-measured.md)). A Client whose
+  renewal stalled kept presenting its certificate until it ended, with no sign before the host
+  fell out of the fleet. Now the new gauge `opamp_fleet.certificate.remaining` reports the seconds
+  left, with `certificate.role` `client` or, on a Gateway, `gateway`. With less than a sixth of
+  the validity left, the Client logs a warning at start and once an hour. Nothing is configured;
+  add an alert rule on the gauge.
 
 ### Changed
 

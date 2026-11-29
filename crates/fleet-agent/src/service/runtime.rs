@@ -66,7 +66,11 @@ fn spawn_gateway(
     config: &ClientConfig,
     shutdown: &Shutdown,
 ) -> Option<tokio::task::JoinHandle<()>> {
-    config.gateway.as_ref()?;
+    if config.gateway.is_none() {
+        // No Gateway, no `gateway` point (CLT-certificate-expiry-measured §2).
+        crate::telemetry::CERTIFICATES.forget(crate::telemetry::CertificateRole::Gateway);
+        return None;
+    }
     let config = std::sync::Arc::new(config.clone());
     let shutdown = shutdown.clone();
     Some(tokio::spawn(async move {
@@ -485,6 +489,9 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // beside everything else. It is restarted when a verified offer moves this Client's endpoint,
     // since the pool dials that endpoint and would otherwise keep reaching for the old one.
     let mut gateway = spawn_gateway(&config, &shutdown);
+    // The ends kept as each certificate loads are checked once an hour; the first check of each
+    // runs as it is kept (CLT-certificate-expiry-measured §4).
+    tokio::spawn(check_certificate_ends(shutdown.clone()));
     if let Some(stored) = connection::load(&config.state_dir) {
         // A restarted Client reports the persisted settings APPLIED, so the Server does not
         // re-offer what it already runs (SEC-connection-settings-never-plaintext).
@@ -586,6 +593,28 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
                 }
             }
         }
+    }
+}
+
+/// How often the kept certificate ends are checked against their validity
+/// (CLT-certificate-expiry-measured §4).
+const CERTIFICATE_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// Warns once an hour about each kept certificate with less than a sixth of its validity left,
+/// until `shutdown` fires (CLT-certificate-expiry-measured §4).
+async fn check_certificate_ends(mut shutdown: Shutdown) {
+    let start = tokio::time::Instant::now() + CERTIFICATE_CHECK_INTERVAL;
+    let mut tick = tokio::time::interval_at(start, CERTIFICATE_CHECK_INTERVAL);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {}
+            () = shutdown.requested() => return,
+        }
+        crate::csr::warn_near_end(
+            &crate::telemetry::CERTIFICATES,
+            crate::telemetry::unix_seconds(),
+        );
     }
 }
 

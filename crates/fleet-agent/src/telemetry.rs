@@ -243,6 +243,8 @@ const GATEWAY_REFUSALS: &str = "opamp_fleet.gateway.refusals";
 const GATEWAY_DOWNLOADS: &str = "opamp_fleet.gateway.downloads";
 const DOWNLOAD_DURATION: &str = "opamp_fleet.package.download.duration";
 const DOWNLOAD_SIZE: &str = "opamp_fleet.package.download.size";
+/// The seconds left on each certificate the Client presents (CLT-certificate-expiry-measured §1).
+const CERTIFICATE_REMAINING: &str = "opamp_fleet.certificate.remaining";
 
 /// Who a per-Agent event is about: the three names a sample carries too, for the same reason
 /// (see [`SamplingTarget`]).
@@ -459,6 +461,120 @@ impl Drop for OpenConnection {
 /// The Gateway's totals of this process (CLT-gateway-and-download-measures).
 pub static GATEWAY: GatewayCounts = GatewayCounts::new();
 
+/// Which certificate a kept validity belongs to (CLT-certificate-expiry-measured §2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CertificateRole {
+    /// The certificate the Client presents upstream, issued or provisioned.
+    Client,
+    /// The certificate a Gateway serves downstream.
+    Gateway,
+}
+
+impl CertificateRole {
+    const ALL: [CertificateRole; 2] = [CertificateRole::Client, CertificateRole::Gateway];
+
+    /// The value of the `certificate.role` attribute.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            CertificateRole::Client => "client",
+            CertificateRole::Gateway => "gateway",
+        }
+    }
+}
+
+/// A certificate's validity, in seconds since the Unix epoch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Validity {
+    pub not_before: i64,
+    pub not_after: i64,
+}
+
+/// The validity of each certificate the Client presents, read when the certificate is loaded or
+/// accepted and kept here, so a reading reads no file (CLT-certificate-expiry-measured §3).
+///
+/// One per process in production, [`CERTIFICATES`]; a test keeps its own. A role nothing has kept
+/// reports no point.
+#[derive(Debug)]
+pub struct CertificateEnds {
+    kept: [std::sync::Mutex<Option<Validity>>; CertificateRole::ALL.len()],
+}
+
+impl CertificateEnds {
+    /// Nothing kept yet.
+    #[must_use]
+    pub const fn new() -> Self {
+        CertificateEnds {
+            kept: [std::sync::Mutex::new(None), std::sync::Mutex::new(None)],
+        }
+    }
+
+    fn slot(&self, role: CertificateRole) -> std::sync::MutexGuard<'_, Option<Validity>> {
+        self.kept[role as usize]
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Keeps `validity` for `role`, replacing what was kept, and returns what it replaced.
+    pub fn keep(&self, role: CertificateRole, validity: Validity) -> Option<Validity> {
+        self.slot(role).replace(validity)
+    }
+
+    /// Drops what is kept for `role`: a Client that no longer runs a Gateway reports no point for it.
+    pub fn forget(&self, role: CertificateRole) {
+        self.slot(role).take();
+    }
+
+    /// What is kept for `role`.
+    #[must_use]
+    pub fn kept(&self, role: CertificateRole) -> Option<Validity> {
+        *self.slot(role)
+    }
+}
+
+impl Default for CertificateEnds {
+    fn default() -> Self {
+        CertificateEnds::new()
+    }
+}
+
+/// The certificates' validities of this process (CLT-certificate-expiry-measured).
+pub static CERTIFICATES: CertificateEnds = CertificateEnds::new();
+
+/// The current time in seconds since the Unix epoch, as a certificate's validity counts it.
+#[must_use]
+pub fn unix_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        })
+}
+
+/// The gauge of the seconds left on each certificate kept in `ends`: its end minus the time of the
+/// reading, negative once it has ended (CLT-certificate-expiry-measured §1, §2).
+fn certificate_instrument(
+    meter: &opentelemetry::metrics::Meter,
+    ends: &'static CertificateEnds,
+) -> opentelemetry::metrics::ObservableGauge<i64> {
+    meter
+        .i64_observable_gauge(CERTIFICATE_REMAINING)
+        .with_unit("s")
+        .with_description("The seconds until the end of a certificate the Client presents")
+        .with_callback(move |observer| {
+            let now = unix_seconds();
+            for role in CertificateRole::ALL {
+                if let Some(validity) = ends.kept(role) {
+                    observer.observe(
+                        validity.not_after.saturating_sub(now),
+                        &[KeyValue::new("certificate.role", role.name())],
+                    );
+                }
+            }
+        })
+        .build()
+}
+
 /// The instruments of the counted events, built from the meter provider in force and dropped with
 /// it.
 struct Instruments {
@@ -475,6 +591,8 @@ struct Instruments {
         opentelemetry::metrics::ObservableCounter<u64>,
         opentelemetry::metrics::ObservableCounter<u64>,
     ),
+    /// Observed from [`CERTIFICATES`] when the reader collects (CLT-certificate-expiry-measured).
+    _certificates: opentelemetry::metrics::ObservableGauge<i64>,
 }
 
 impl Instruments {
@@ -522,6 +640,7 @@ impl Instruments {
                 .with_description("The bytes a package download received")
                 .build(),
             _gateway: gateway_instruments(&meter, &GATEWAY),
+            _certificates: certificate_instrument(&meter, &CERTIFICATES),
         }
     }
 }
@@ -2100,6 +2219,11 @@ mod tests {
     /// A metrics provider exporting to a stub receiver, and what the receiver got once the
     /// provider is shut down with `record` done in between.
     async fn exported(record: impl FnOnce(&SdkMeterProvider)) -> String {
+        String::from_utf8_lossy(&exported_bytes(record).await).into_owned()
+    }
+
+    /// The same, as the bytes the receiver got.
+    async fn exported_bytes(record: impl FnOnce(&SdkMeterProvider)) -> Vec<u8> {
         opamp::tls::install_ring_provider();
         let (endpoint, rx) = receiving_one("/v1/metrics").await;
         let provider = metric_provider(
@@ -2114,11 +2238,10 @@ mod tests {
             .await
             .expect("the flush thread")
             .expect("the exporter flushes");
-        let request = tokio::time::timeout(Duration::from_secs(5), rx)
+        tokio::time::timeout(Duration::from_secs(5), rx)
             .await
             .expect("the exporter posts within the export timeout")
-            .expect("the stub answers");
-        String::from_utf8_lossy(&request).into_owned()
+            .expect("the stub answers")
     }
 
     fn agent() -> AgentIds<'static> {
@@ -2236,6 +2359,49 @@ mod tests {
             !body.contains(GATEWAY_REFUSALS),
             "nothing before a Gateway is armed"
         );
+    }
+
+    /// The client certificate's seconds left reach the offered destination with its role, and a
+    /// Client without a Gateway reports no `gateway` point (CLT-certificate-expiry-measured §1, §2).
+    /// Verifies: CLT-certificate-expiry-measured
+    #[tokio::test]
+    async fn the_client_certificates_remaining_seconds_are_exported() {
+        // Ends of the test's own: keeping one in the process's would change what every later test
+        // in this binary exports.
+        let ends: &'static CertificateEnds = Box::leak(Box::new(CertificateEnds::new()));
+        let now = unix_seconds();
+        ends.keep(
+            CertificateRole::Client,
+            Validity {
+                not_before: now - 1000,
+                not_after: now + 1000,
+            },
+        );
+        let bytes = exported_bytes(|provider| {
+            let _certificates = certificate_instrument(&provider.meter(SCOPE), ends);
+        })
+        .await;
+        let body = String::from_utf8_lossy(&bytes);
+        assert!(
+            body.contains(CERTIFICATE_REMAINING),
+            "the gauge is exported"
+        );
+        // An integer point's value is field 6 of the OTLP `NumberDataPoint`, an `sfixed64`: tag
+        // 0x31 and eight bytes, little-endian. The reading came at most a minute after `now`.
+        let carries = |seconds: i64| {
+            let mut field = vec![0x31];
+            field.extend_from_slice(&seconds.to_le_bytes());
+            bytes.windows(field.len()).any(|window| window == field)
+        };
+        assert!(
+            (940..=1000).any(carries),
+            "the value is the seconds until the certificate's end"
+        );
+        assert!(
+            body.contains("certificate.role") && body.contains("client"),
+            "the role travels as an attribute"
+        );
+        assert!(!body.contains("gateway"), "no Gateway, no gateway point");
     }
 
     /// A self-update's result is learnt before any destination is in force, so it waits for one

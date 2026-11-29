@@ -1563,11 +1563,15 @@ rejected request stays rejected for its key, beyond the window; a fresh request 
 starts once `client-key.pending.pem` and `client-csr.pending.pem` are deleted from the state
 directory. A closed window is answered `503`, which the Client retries with its usual backoff and
 which does not count toward the Server's admission throttle. The issued certificate is renewed the
-same way once it is two thirds through its validity, with no operator involved. The private key is
-written `0600`; on Windows the state directory's ACL is what protects it. Over an `https://`
-endpoint the enrolling Client sends its request alone, before the Server's first answer, and
-re-sends it at every poll. A host behind a Gateway enrols through it over `https://` (see [Enrolment
-through a Gateway](#enrolment-through-a-gateway)).
+same way once it is two thirds through its validity, with no operator involved. A Client whose
+certificate has less than a sixth of its validity left logs a warning at start and once an hour.
+The warning names the certificate's role, its end and the time left. For an issued certificate it
+means renewal has not succeeded since it fell due; check the Server's signer and the request in the
+Server's queue. The same warning covers a certificate from `[tls]` and a Gateway's, which nothing
+renews. The private key is written `0600`; on Windows the state directory's ACL is what protects
+it. Over an `https://` endpoint the enrolling Client sends its request alone, before the Server's
+first answer, and re-sends it at every poll. A host behind a Gateway enrols through it over
+`https://` (see [Enrolment through a Gateway](#enrolment-through-a-gateway)).
 
 ### A leftover `[auth]`
 
@@ -2677,6 +2681,7 @@ Client builds no exporter and sends nothing.
   | `opamp_fleet.gateway.connections` | Downstream connections a [Gateway](#gateway-mode-carrying-other-clients) holds open now; a plain-HTTP exchange counts while it runs. Only a Client that runs a Gateway reports it, and the next two. |
   | `opamp_fleet.gateway.refusals` | What the Gateway refused a host behind it; `refusal.reason` is `rate_limit` (past the host's rate limit), `revoked` (a revoked certificate), `foreign_agent` (a report for another host's Agent, or past the host's bindings), `enrolment` (an enrolling peer's message that is not one enrolment request) `connection_cap` (a connection past `[gateway] max_connections`) or `slow_reader` (a WebSocket peer whose queue was full, whose connection was ended). The log names the host. |
   | `opamp_fleet.gateway.downloads` | Answers of the Gateway's download route; `download.result` is `served`, `fetching` (`503` while it fetches the artifact) or `refused` (`404`, not offered to that host through this Gateway). |
+  | `opamp_fleet.certificate.remaining` | Seconds until the end of a certificate the Client presents, negative once it has ended; `certificate.role` is `client` (the certificate it presents to the Server, issued or from `[tls]`) or `gateway` (the one a Gateway serves from `[gateway.tls]`, only with `[gateway]`). Alert well before it reaches `0`. |
 
 - **A supervised process's output:** what it writes on its standard output and standard error is
   logged by the Client, one event per line, under its Supervisor's name with `stream=stdout` or

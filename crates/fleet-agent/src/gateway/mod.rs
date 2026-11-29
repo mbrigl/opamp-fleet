@@ -33,7 +33,7 @@ pub mod store;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-use crate::telemetry::{GatewayCounts, OpenConnection, Refusal};
+use crate::telemetry::{CertificateEnds, CertificateRole, GatewayCounts, OpenConnection, Refusal};
 use axum::http::{header, StatusCode};
 use fleet_core::x509::read::Ca;
 use opamp::proto::{AgentToServer, ServerToAgent};
@@ -261,7 +261,7 @@ pub async fn run_on_timed(
         .tls
         .as_ref()
         .ok_or("[gateway.tls] is required — a Gateway admits Agents over mutual TLS only")?;
-    let (server_tls, members) = server_tls(tls)?;
+    let (server_tls, members) = server_tls(tls, &crate::telemetry::CERTIFICATES)?;
     let cache = cache::PackageCache::open(config.clone(), shutdown.clone()).await?;
     let registry = Arc::new(Registry::new(cache.clone(), &crate::telemetry::GATEWAY));
     let revocations = RevocationList::new(timings.revocation_max_age);
@@ -416,8 +416,12 @@ async fn write_reports(cache: Arc<cache::PackageCache>, mut shutdown: Shutdown) 
 /// The material the downstream endpoint serves with (CLT-modes-and-gateway §11), and what tells its members
 /// from its enrolling peers: a client certificate that chains to `client_ca_file` — or, where
 /// `bootstrap_ca_file` names one, to that bootstrap CA — is **mandatory** in the handshake. A CA in
-/// both files could not be told apart, so it fails startup naming both keys.
-fn server_tls(tls: &GatewayTlsConfig) -> Result<(ServerTls, Members), String> {
+/// both files could not be told apart, so it fails startup naming both keys. The end of the
+/// certificate it serves is kept in `ends` (CLT-certificate-expiry-measured §2, §3).
+fn server_tls(
+    tls: &GatewayTlsConfig,
+    ends: &CertificateEnds,
+) -> Result<(ServerTls, Members), String> {
     let ca_file = tls
         .client_ca_file
         .as_ref()
@@ -445,12 +449,14 @@ fn server_tls(tls: &GatewayTlsConfig) -> Result<(ServerTls, Members), String> {
         ca_pem.extend_from_slice(&bootstrap_pem);
         members.client_cas = Some(Arc::new(client_cas));
     }
+    let cert_pem = crate::tls::certificates_file(&tls.cert_file)?;
+    crate::csr::keep_end(ends, CertificateRole::Gateway, &cert_pem);
     Ok((
         ServerTls {
             // `opamp` takes the key as its own buffer; the copy is made here and the one read is
             // wiped (SEC-secrets-wiped-on-drop §3).
             identity: Identity {
-                cert_pem: crate::tls::certificates_file(&tls.cert_file)?,
+                cert_pem,
                 key_pem: crate::tls::key_file(&tls.key_file)?.to_vec(),
             },
             client_auth: ClientAuth::Required { ca_pem },
@@ -1925,22 +1931,68 @@ mod tests {
         };
         let (member, enrolling) = (leaf(&client_ca), leaf(&bootstrap_ca));
 
-        let (_, members) =
-            server_tls(&gateway_tls(dir.path(), &client, Some(&bootstrap))).expect("serves");
+        let (_, members) = server_tls(
+            &gateway_tls(dir.path(), &client, Some(&bootstrap)),
+            &CertificateEnds::new(),
+        )
+        .expect("serves");
         assert!(!members.enrolling(&member));
         assert!(members.enrolling(&enrolling));
-        let (_, without) = server_tls(&gateway_tls(dir.path(), &client, None)).expect("serves");
+        let (_, without) = server_tls(
+            &gateway_tls(dir.path(), &client, None),
+            &CertificateEnds::new(),
+        )
+        .expect("serves");
         assert!(
             !without.enrolling(&enrolling),
             "no bootstrap CA, no enrolling peer"
         );
 
-        let Err(error) = server_tls(&gateway_tls(dir.path(), &client, Some(&client))) else {
+        let Err(error) = server_tls(
+            &gateway_tls(dir.path(), &client, Some(&client)),
+            &CertificateEnds::new(),
+        ) else {
             panic!("a CA in both files was taken");
         };
         assert!(
             error.contains("client_ca_file") && error.contains("bootstrap_ca_file"),
             "{error}"
+        );
+    }
+
+    /// The certificate a Gateway serves downstream is measured: loading it keeps its end under the
+    /// `gateway` role, and a new one replaces it (CLT-certificate-expiry-measured §2, §3).
+    /// Verifies: CLT-certificate-expiry-measured
+    #[test]
+    fn a_gateway_reports_its_downstream_certificate_end() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (client, _) = ca_file(dir.path(), "client-ca", "fleet client CA");
+        let tls = gateway_tls(dir.path(), &client, None);
+        let ends = CertificateEnds::new();
+        for days in [30, 90] {
+            let key = rcgen::KeyPair::generate().expect("key");
+            let mut params =
+                rcgen::CertificateParams::new(vec!["gateway".to_string()]).expect("params");
+            let now = time::OffsetDateTime::now_utc()
+                .replace_nanosecond(0)
+                .expect("whole");
+            params.not_before = now - time::Duration::days(1);
+            params.not_after = now + time::Duration::days(days);
+            let cert = params.self_signed(&key).expect("cert");
+            std::fs::write(&tls.cert_file, cert.pem()).expect("write");
+            std::fs::write(&tls.key_file, key.serialize_pem()).expect("write");
+
+            server_tls(&tls, &ends).expect("serves");
+            assert_eq!(
+                ends.kept(CertificateRole::Gateway).map(|v| v.not_after),
+                Some(params.not_after.unix_timestamp()),
+                "the end of the certificate valid for {days} days"
+            );
+        }
+        assert_eq!(
+            ends.kept(CertificateRole::Client),
+            None,
+            "the Gateway keeps no client end"
         );
     }
 

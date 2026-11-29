@@ -97,6 +97,15 @@ pub fn client_tls_for(
             },
         },
     };
+    // The end of the certificate in force, kept as it is loaded; a candidate is not in force yet
+    // (CLT-certificate-expiry-measured §3).
+    if let (None, Some(identity)) = (candidate_cert, &identity) {
+        crate::csr::keep_end(
+            &crate::telemetry::CERTIFICATES,
+            crate::telemetry::CertificateRole::Client,
+            &identity.cert_pem,
+        );
+    }
     Ok(ClientTls { ca_pem, identity })
 }
 
