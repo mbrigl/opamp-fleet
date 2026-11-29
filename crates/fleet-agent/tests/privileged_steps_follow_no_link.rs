@@ -148,9 +148,9 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
         "src/main.rs",
         "install",
         "fs::create_dir_all(",
-        "the data root itself: its name is the administrator's, in a directory only root writes \
-         on Unix, and on Windows the hold right after it refuses a reparse point (CLT-accounts-service-runs-under \
-         §13)",
+        "the data root and the layout root themselves: their names are the administrator's, in a \
+         directory only root writes on Unix, and on Windows the hold right after each refuses a \
+         reparse point (CLT-accounts-service-runs-under §13, CLT-layout-root-held-on-windows)",
     ),
     (
         "src/config_file.rs",
@@ -165,12 +165,6 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
         "fs::create_dir_all(",
         "a root itself, held right after it, and a state directory outside every root, which the \
          administrator named",
-    ),
-    (
-        "src/service/layout.rs",
-        "stage_current_exe",
-        "fs::create_dir_all(",
-        "the layout root itself, held right after it",
     ),
     (
         "src/service/layout.rs",
@@ -190,12 +184,6 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
         "set_current",
         "fs::rename(",
         "renames within the layout root: a link at `current` is replaced, never followed",
-    ),
-    (
-        "src/service/layout.rs",
-        "set_current",
-        "fs::remove_dir(",
-        "`current` in the held layout root on Windows: a junction is removed as itself",
     ),
     (
         "src/service/layout.rs",
@@ -288,6 +276,14 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
         "set_current",
         1,
         "a version directory `current` is pointed at, in the layout root `set_current` holds",
+    ),
+    (
+        "src/service/layout.rs",
+        "set_current",
+        "set_current",
+        1,
+        "`Layout::set_current` hands its version directory on to `HeldLayout::set_current`, in \
+         the layout root it has just held",
     ),
     (
         "src/service/layout.rs",

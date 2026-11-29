@@ -108,6 +108,15 @@ carries a date once its tag exists.
   root. The Managed Processes start with the core limit the Client found, and stay dumpable.
   Nothing is configured on the host.
 
+- **On Windows the layout root is held for a whole install or self-update**
+  ([CLT-layout-root-held-on-windows](docs/adr/CLT-layout-root-held-on-windows.md)).
+  `service install`, `service config`, `service uninstall` and the self-update opened the layout
+  root anew for each step. Between two steps, a process of the service's account could rename the
+  root and put a junction in its place. Now each of them holds the root from its first write
+  beneath it to its last. Nobody can rename or delete the root meanwhile. A root that cannot be
+  held fails the run with `cannot hold the layout root <root>`, before anything is written beneath
+  it. Nothing is to be done before the upgrade.
+
 ## [0.8.8] - 2026-11-29
 
 ### Added

@@ -774,6 +774,7 @@ Every refusal comes before anything is written and names the way out. The ones y
 | `what the former account … was granted cannot be withdrawn` | Windows: the former account, a gMSA among them, cannot be resolved. Run the install again once its domain is reachable. |
 | `… records what an install left to finish and cannot be read` | Windows: the record's key is not the install's own. Look at it, remove it, and install again. |
 | `another install, uninstall, start or stop still holds the install lock` | Windows: wait for the other run, or end it. |
+| `cannot hold the layout root …` | Windows: the layout root is a junction or a symbolic link. Remove the link, or name a plain directory with `--root`. |
 
 At run time, the Client logs `the second service is refused; no program starts until the process
 account serves this build on its socket` when the second service does not admit it: it serves
@@ -1304,6 +1305,10 @@ why switching versions never re-registers the service.
 The version part of a directory name is the plain `MAJOR.MINOR.PATCH`; a pre-release suffix is not
 in the name. The trailing part is the commit the build came from. `current` is a symlink on Linux
 and macOS, and a directory junction on Windows, where junctions need no special privilege.
+
+On Windows, `service install`, `service config`, `service uninstall` and a self-update hold the
+layout root open from their first write beneath it to their last. Meanwhile nobody can rename or
+delete it: an administrator who removes the layout root waits until the run ends.
 
 ### Inside the data root
 

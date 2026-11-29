@@ -232,7 +232,8 @@ mod unix {
         let outside = tempfile::tempdir().expect("outside");
         let layout = Layout::new(root.path());
         std::os::unix::fs::symlink(outside.path(), layout.versions_dir()).expect("plant");
-        assert!(layout::stage_current_exe(&layout).is_err(), "refused");
+        let held = layout.hold().expect("hold the layout root");
+        assert!(layout::stage_current_exe(&held).is_err(), "refused");
         assert_eq!(
             std::fs::read_dir(outside.path()).expect("list").count(),
             0,
@@ -247,7 +248,7 @@ mod unix {
         let binary = plant(&version_dir, outside.path(), BINARY_FILENAME);
         let manifest = plant(&version_dir, outside.path(), "manifest.toml");
 
-        layout::stage_current_exe(&layout).expect("staged");
+        layout::stage_current_exe(&layout.hold().expect("hold the layout root")).expect("staged");
 
         assert_untouched(&binary);
         assert_untouched(&manifest);
@@ -456,7 +457,8 @@ mod windows {
         let outside = tempfile::tempdir().expect("outside");
         let layout = Layout::new(root.path());
         junction(&layout.versions_dir(), outside.path());
-        assert!(layout::stage_current_exe(&layout).is_err(), "refused");
+        let held = layout.hold().expect("hold the layout root");
+        assert!(layout::stage_current_exe(&held).is_err(), "refused");
         assert_empty(outside.path());
         std::fs::remove_dir(layout.versions_dir()).expect("remove the junction");
     }
@@ -470,10 +472,7 @@ mod windows {
         let outside = tempfile::tempdir().expect("outside");
         let root = parent.path().join("root");
         junction(&root, outside.path());
-        assert!(
-            layout::stage_current_exe(&Layout::new(&root)).is_err(),
-            "refused"
-        );
+        assert!(Layout::new(&root).hold().is_err(), "refused");
         assert_empty(outside.path());
         std::fs::remove_dir(&root).expect("remove the junction");
     }

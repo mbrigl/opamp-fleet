@@ -201,13 +201,29 @@ fn complete_withdrawal(
     pending: &mut fleet_agent::service::withdrawal::Pending,
     kept: &[(fleet_agent::service::withdrawal::Part, &str)],
 ) -> Result<(), String> {
+    // The layout root is among the roots the record names, and every directory of them is held
+    // across all the walks, not opened anew for each account (CLT-layout-root-held-on-windows). A
+    // file the record names is walked as it is; a root that cannot be held is walked by none.
+    let mut held = Vec::new();
+    for root in &pending.roots {
+        match std::fs::symlink_metadata(root) {
+            Ok(meta) if meta.is_file() => {}
+            Ok(_) => held.push(
+                fleet_util::nofollow::HeldDir::open_root(root)
+                    .map_err(|e| format!("cannot hold {}: {e}", root.display()))?,
+            ),
+            Err(_) => {}
+        }
+    }
     fleet_agent::service::withdrawal::complete(store, pending, kept, |sid, roots| {
         let former = fleet_agent::win32::Sid::parse(sid)?;
         for skipped in run_as::withdraw(&former, roots)? {
             println!("warning: {}", skipped.warning(sid));
         }
         Ok(())
-    })
+    })?;
+    drop(held);
+    Ok(())
 }
 
 /// `service uninstall` on Windows ([`withdrawal::uninstall_with`]): both services are stopped and
@@ -472,8 +488,11 @@ fn install(
         )?
     };
     // Held from the first write to the last, so the account cannot swap the data root for a link
-    // while this privileged run writes into it (CLT-accounts-service-runs-under).
+    // while this privileged run writes into it (CLT-accounts-service-runs-under). The layout root
+    // likewise: every step beneath it goes through the one handle held here
+    // (CLT-layout-root-held-on-windows).
     let mut held_root = hold_data_root(&data_root)?;
+    let held_layout = hold_layout(&layout_root)?;
     let mut written = config_init::Written::default();
     if args.interactive {
         written = ask(
@@ -559,6 +578,12 @@ fn install(
     if held_root.is_none() {
         held_root = hold_data_root(&data_root)?;
     }
+    std::fs::create_dir_all(&layout_root)
+        .map_err(|e| format!("cannot create {}: {e}", layout_root.display()))?;
+    let held_layout = match held_layout {
+        Some(held) => held,
+        None => layout::Layout::new(&layout_root).hold()?,
+    };
     if !state_dir.starts_with(&data_root) {
         layout::create_state_dir(&state_dir, &[&data_root, &layout_root])?;
     }
@@ -650,8 +675,7 @@ fn install(
             );
         }
 
-        let layout = layout::Layout::new(&layout_root);
-        let program = layout::stage_current_exe(&layout)?;
+        let program = layout::stage_current_exe(&held_layout)?;
 
         manager::install(&manager::InstallSpec {
             level,
@@ -715,7 +739,7 @@ fn install(
         // grants the process account nothing of (CLT-accounts-service-runs-under §17).
         #[cfg(windows)]
         if let Some(process) = &process {
-            process.share_layout(&layout.versions_dir())?;
+            process.share_layout(&held_layout.layout().versions_dir())?;
         }
         // What a stop for an account change stopped runs again, under the accounts named now.
         #[cfg(unix)]
@@ -764,6 +788,7 @@ fn install(
     });
     let (program, dropped) = finished?;
 
+    drop(held_layout);
     drop(held_root);
     println!("installed {}", manager::service_name());
     println!("  program:   {}", program.display());
@@ -864,8 +889,11 @@ fn configure(
     } else {
         data_root.join(config_init::FILE_NAME)
     };
-    // Held while this privileged run writes into it, as `install` holds it (CLT-accounts-service-runs-under).
+    // Held while this privileged run writes into it, as `install` holds it
+    // (CLT-accounts-service-runs-under), and the layout root with it, where a state directory
+    // beneath it is written (CLT-layout-root-held-on-windows).
     let _held_root = hold_data_root(&data_root)?;
+    let _held_layout = hold_layout(&roots.layout)?;
     // The installed copy runs from the layout, where no fleet files lie (CLT-installed-service-capped-log, out of scope).
     let written = ask(&config_path, &roots, &config_init::Beside::default(), None)?;
 
@@ -935,6 +963,17 @@ fn hold_data_root(data_root: &Path) -> Result<Option<fleet_util::nofollow::HeldD
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("cannot open {}: {e}", data_root.display())),
     }
+}
+
+/// The layout root, held as the data root is ([`hold_data_root`]) where it exists already; `None`
+/// where it does not yet (CLT-layout-root-held-on-windows).
+fn hold_layout(layout_root: &Path) -> Result<Option<layout::HeldLayout>, String> {
+    if std::fs::symlink_metadata(layout_root)
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    {
+        return Ok(None);
+    }
+    layout::Layout::new(layout_root).hold().map(Some)
 }
 
 /// Absolutize without requiring existence (`canonicalize` would fail for a config file that

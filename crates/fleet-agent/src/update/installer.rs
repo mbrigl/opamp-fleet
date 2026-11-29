@@ -31,7 +31,7 @@ use tracing::{info, warn};
 
 use super::{SelfInstall, SelfUpdater, SELF_CHECK_TOKEN};
 use crate::install;
-use crate::service::layout::{self, Layout, BINARY_FILENAME};
+use crate::service::layout::{self, HeldLayout, Layout, BINARY_FILENAME};
 use crate::supervisor::ports::PackageFloors;
 
 /// The file [`install`] leaves for the next process to find, in the Client's state directory —
@@ -417,7 +417,8 @@ pub fn install(
     })?;
 
     let versions = layout.versions_dir();
-    let new_dir = layout.version_dir(&layout::version_dir_name(version));
+    let name = layout::version_dir_name(version);
+    let new_dir = layout.version_dir(&name);
     // Defence in depth: whatever the name derived to, it must be a direct child of `versions/`. The
     // version check above already blocks the known escapes; this keeps the path guarantee from
     // resting on that parsing staying correct in the future.
@@ -442,9 +443,12 @@ pub fn install(
     // is all it does, and claiming success here would call an update good before the version it
     // installed has started once. The `info!` below is the event that says where it got to.
     let update = tracing::info_span!("self.update", version = %version).entered();
+    // Held from the staging to the move of `current` (CLT-layout-root-held-on-windows): both go
+    // through this one handle, and a root that cannot be held stages nothing.
+    let held = layout.hold()?;
     {
         let _stage = tracing::info_span!("stage", dir = %new_dir.display()).entered();
-        stage(&new_dir, artifact, version, archive_key)?;
+        stage(&held, &name, artifact, version, archive_key)?;
     }
 
     // Prove it before anything points at it.
@@ -461,7 +465,7 @@ pub fn install(
         all_packages_hash,
         healthy,
     );
-    switch(state_dir, &layout, &marker)?;
+    switch(state_dir, &held, &marker)?;
     info!(version = %version, dir = %new_dir.display(), "staged a new Client version; restarting into it");
     drop(update);
     Ok(SelfInstall::Staged)
@@ -472,20 +476,23 @@ pub fn install(
 ///
 /// The marker is written *before* the switch: a crash between the two leaves a marker naming a
 /// switch that did not happen, which the next start resolves by pointing at what it names.
-fn switch(state_dir: &Path, layout: &Layout, marker: &UpdateMarker) -> Result<(), String> {
+fn switch(state_dir: &Path, held: &HeldLayout, marker: &UpdateMarker) -> Result<(), String> {
     store_marker(state_dir, marker)?;
-    layout.set_current(&marker.new_dir)
+    held.set_current(&marker.new_dir)
 }
 
-/// Unpacks the artifact into `dir` as this platform's binary and writes the CLT-accounts-service-runs-under manifest.
+/// Unpacks the artifact into the version directory `name` as this platform's binary and writes the
+/// CLT-accounts-service-runs-under manifest, creating the directory beneath the held root
+/// (CLT-layout-root-held-on-windows).
 fn stage(
-    dir: &Path,
+    held: &HeldLayout,
+    name: &str,
     artifact: &Path,
     version: &str,
     archive_key: Option<&str>,
 ) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    let binary = dir.join(BINARY_FILENAME);
+    let staged = held.version_dir(name)?;
+    let binary = staged.path().join(BINARY_FILENAME);
     // The artifact is the program or an archive holding it (PKG-signed-packages-and-delivery) — the same shapes a Managed
     // Process's package comes in, which is why the unpacking is shared with the Supervisor's swap.
     install::write_program(artifact, &binary, BINARY_FILENAME, archive_key)?;
@@ -493,7 +500,7 @@ fn stage(
     let bytes =
         std::fs::read(&binary).map_err(|e| format!("cannot read {}: {e}", binary.display()))?;
     layout::write_manifest(
-        dir,
+        &staged,
         "a self-update",
         version,
         &hex::encode(Sha256::digest(&bytes)),
@@ -1068,7 +1075,8 @@ mod tests {
             &healthy,
         );
 
-        switch(&state, &Layout::new(root.path()), &marker).expect("switch");
+        let held = Layout::new(root.path()).hold().expect("hold");
+        switch(&state, &held, &marker).expect("switch");
         let written = load_marker(&state).expect("the marker is written");
         assert_eq!(written.supervisors, healthy);
 
