@@ -67,10 +67,16 @@ of every package download, beside the events of
      signature.
    - The size is the bytes received, on success and on failure.
    - A download for the Client's own Agent carries that Agent's three names.
-6. **Everything else of CLT-agent-reports-and-measures §15 holds for the new events.**
+6. **Everything else of CLT-agent-reports-and-measures §15 holds for the new events, with one
+   exception for the Gateway.**
    - They are counted where they happen.
-   - They cost nothing without a metrics destination.
-   - They are built and dropped with the meter provider.
+   - The instruments are built and dropped with the meter provider.
+   - A download's measure costs nothing without a metrics destination.
+   - The Gateway keeps its three totals in process-wide atomics, with or without a destination.
+     The instruments read them when the reader collects.
+   - The open connections are a level that must outlive a change of destination. The refusals and
+     answers are kept the same way, so one mechanism serves the three.
+   - A Client that runs no Gateway reports none of the three.
 
 **Out of scope:**
 
