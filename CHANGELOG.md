@@ -47,6 +47,14 @@ carries a date once its tag exists.
   `Installing`. A version that does not commit within `[packages] probation_deadline_secs` rolls
   back. A Supervisor already down at the switch holds nothing. Nothing is configured.
 
+- **The Client's log file is capped by size as well as by days**
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). The log
+  used to be bounded by days alone. A Client in an error loop logs on every attempt and could fill
+  the disk of its log directory within the seven days it keeps. Now a day's file that reaches
+  `[logging] max_file_bytes`, 100 MiB by default, goes on in `supervisor.<date>.<n>.log`. When all
+  the files exceed `[logging] max_total_bytes`, 1 GiB by default, the Client deletes the oldest,
+  never the one it writes. A zero in either key fails startup, and so does a total below a file.
+
 - **A self-update waits while a Supervisor applies a configuration**
   ([CLT-self-update-waits-for-applies](docs/adr/CLT-self-update-waits-for-applies.md)). A
   rollout that released a Configuration and a Client version in one round could restart the

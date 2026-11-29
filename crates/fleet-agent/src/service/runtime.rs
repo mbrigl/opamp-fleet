@@ -202,10 +202,19 @@ fn start_log_file(config: &crate::config::ClientConfig) {
             return;
         }
     };
-    match crate::logging::open(&dir, config.logging.keep, private) {
-        Ok(dir) => {
-            tracing::info!(dir = %dir.display(), keep = config.logging.keep, "logging to file")
-        }
+    let bounds = crate::logging::Bounds {
+        keep_days: config.logging.keep,
+        max_file_bytes: config.logging.max_file_bytes,
+        max_total_bytes: config.logging.max_total_bytes,
+    };
+    match crate::logging::open(&dir, bounds, private) {
+        Ok(dir) => tracing::info!(
+            dir = %dir.display(),
+            keep = bounds.keep_days,
+            max_file_bytes = bounds.max_file_bytes,
+            max_total_bytes = bounds.max_total_bytes,
+            "logging to file"
+        ),
         Err(e) => tracing::warn!(error = %e, "running without a log file"),
     }
 }

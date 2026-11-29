@@ -50,7 +50,9 @@ state_dir = "client-state"
 # [logging]
 # enabled = true            # false writes nothing; for a host whose platform already collects stderr
 # dir = "/var/log/opamp"    # default: <state_dir>/logs, which survives updates and `uninstall`
-# keep = 7                  # daily files kept, then deleted. A bound, not a switch: 0 is refused
+# keep = 7                  # days kept, then deleted. A bound, not a switch: 0 is refused
+# max_file_bytes = 104857600   # a day's file goes on in supervisor.<date>.<n>.log at this size
+# max_total_bytes = 1073741824 # the oldest files are deleted beyond this; never below a file
 
 # Where the per-Supervisor directories live; the default is <state_dir>/supervisors.
 # Each Supervisor owns everything under its own directory — its identity, the received

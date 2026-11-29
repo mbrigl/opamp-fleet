@@ -701,6 +701,15 @@ pub struct LoggingConfig {
     /// nobody is watching.
     #[serde(default = "default_log_keep_days")]
     pub keep: usize,
+    /// The size at which a day's file goes on in its next part, `supervisor.<date>.<n>.log`
+    /// (CLT-installed-service-capped-log §20). A Client in an error loop logs on every attempt,
+    /// and a day bounded by time alone could fill the disk.
+    #[serde(default = "default_log_max_file_bytes")]
+    pub max_file_bytes: u64,
+    /// The size of all the Client's log files beyond which the oldest are deleted, never the one
+    /// being written (CLT-installed-service-capped-log §20).
+    #[serde(default = "default_log_max_total_bytes")]
+    pub max_total_bytes: u64,
 }
 
 fn default_logging_enabled() -> bool {
@@ -711,12 +720,22 @@ fn default_log_keep_days() -> usize {
     7
 }
 
+fn default_log_max_file_bytes() -> u64 {
+    100 * 1024 * 1024
+}
+
+fn default_log_max_total_bytes() -> u64 {
+    1024 * 1024 * 1024
+}
+
 impl Default for LoggingConfig {
     fn default() -> Self {
         LoggingConfig {
             enabled: default_logging_enabled(),
             dir: None,
             keep: default_log_keep_days(),
+            max_file_bytes: default_log_max_file_bytes(),
+            max_total_bytes: default_log_max_total_bytes(),
         }
     }
 }
@@ -1232,6 +1251,26 @@ impl ClientConfig {
                 path.display()
             ));
         }
+        // The size bounds are no more optional than the days (CLT-installed-service-capped-log
+        // §20), and a total below one file would delete each part as it fills.
+        if config.logging.enabled {
+            let logging = &config.logging;
+            if logging.max_file_bytes == 0 || logging.max_total_bytes == 0 {
+                return Err(format!(
+                    "{}: [logging] max_file_bytes and max_total_bytes must be greater than zero \
+                     — they are bounds, not switches; set enabled = false to write no log at all",
+                    path.display()
+                ));
+            }
+            if logging.max_total_bytes < logging.max_file_bytes {
+                return Err(format!(
+                    "{}: [logging] max_total_bytes ({}) must not be below max_file_bytes ({})",
+                    path.display(),
+                    logging.max_total_bytes,
+                    logging.max_file_bytes
+                ));
+            }
+        }
         Ok(config)
     }
 
@@ -1521,6 +1560,46 @@ mod tests {
         // ...but a zero is irrelevant when no file is written at all.
         std::fs::write(&path, "[logging]\nenabled = false\nkeep = 0\n").expect("write");
         assert!(ClientConfig::load(&path).is_ok());
+    }
+
+    /// The log's size bounds default to 100 MiB a file and 1 GiB in all, and neither is a switch:
+    /// a zero in either, or a total below one file, fails startup while the file is written
+    /// (CLT-installed-service-capped-log §20).
+    /// Verifies: CLT-installed-service-capped-log
+    #[test]
+    fn log_size_caps_of_zero_or_a_total_below_a_file_are_refused() {
+        let defaults = ClientConfig::default().logging;
+        assert_eq!(defaults.max_file_bytes, 104_857_600);
+        assert_eq!(defaults.max_total_bytes, 1_073_741_824);
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        for (body, key) in [
+            ("max_file_bytes = 0", "max_file_bytes"),
+            ("max_total_bytes = 0", "max_total_bytes"),
+            (
+                "max_file_bytes = 20\nmax_total_bytes = 10",
+                "below max_file_bytes",
+            ),
+        ] {
+            std::fs::write(&path, format!("[logging]\n{body}\n")).expect("write");
+            let err = ClientConfig::load(&path).expect_err(body);
+            assert!(err.contains(key), "{body}: {err}");
+        }
+
+        std::fs::write(
+            &path,
+            "[logging]\nmax_file_bytes = 10\nmax_total_bytes = 10\n",
+        )
+        .expect("write");
+        let loaded = ClientConfig::load(&path).expect("a total of one file loads");
+        assert_eq!(loaded.logging.max_total_bytes, 10);
+
+        std::fs::write(&path, "[logging]\nenabled = false\nmax_file_bytes = 0\n").expect("write");
+        assert!(
+            ClientConfig::load(&path).is_ok(),
+            "no file, no bound to check"
+        );
     }
 
     /// CLT-installed-service-and-state: the rename must not turn a managed host into a silent one. A missing

@@ -129,7 +129,12 @@ fn panicking_client() {
         return;
     };
     fleet_agent::logging::install_panic_hook();
-    fleet_agent::logging::open(&dir.join("logs"), 1, false).expect("open the log");
+    let bounds = fleet_agent::logging::Bounds {
+        keep_days: 1,
+        max_file_bytes: 1 << 20,
+        max_total_bytes: 1 << 30,
+    };
+    fleet_agent::logging::open(&dir.join("logs"), bounds, false).expect("open the log");
     if let Some(state) = std::env::var_os(STATE) {
         let startup = fleet_agent::update::installer::on_start(
             Path::new(&state),

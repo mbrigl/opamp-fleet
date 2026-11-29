@@ -1,4 +1,4 @@
-//! The Client's own log on disk, while it runs as a service (CLT-installed-service-and-state).
+//! The Client's own log on disk, while it runs as a service (CLT-installed-service-capped-log).
 //!
 //! The Windows SCM discards a service's stderr, so a Client installed there had no readable log at
 //! all; systemd and launchd do capture it, and the file is written on those platforms too so that
@@ -14,15 +14,22 @@
 //! directory — does not exist yet. Rather than a second reloadable layer, the file layer is
 //! installed from the start with [`LogFile`] as its writer, which discards everything until
 //! [`open`] hands it somewhere to write. Events logged before that still reach stderr.
+//!
+//! **The file is bounded by days, by its own size and by the size of all files**
+//! (CLT-installed-service-capped-log §20). `tracing-appender` rotates by time alone, so the file
+//! itself is [`CappedFile`], a writer of the Client's own behind `tracing-appender`'s non-blocking
+//! writer. A Client in an error loop logs on every attempt, and a day bounded by time alone could
+//! fill the disk of its log directory.
 
+use std::fs::File;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use tracing_appender::non_blocking::{NonBlocking, WorkerGuard};
-use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::fmt::writer::{EitherWriter, MakeWriter};
 
-/// The base name of the log file; the rotation appends the date.
+/// The base name of the log file; the writer appends the date and, past the first, the part.
 const FILE_STEM: &str = "supervisor";
 const FILE_SUFFIX: &str = "log";
 
@@ -38,7 +45,7 @@ static GUARD: Mutex<Option<WorkerGuard>> = Mutex::new(None);
 /// thread panics (CLT-panic-ends-the-client §3).
 pub const EXIT_PANIC: i32 = 101;
 
-/// The `fmt` layer's writer: the rotating file once [`open`] succeeded, and a sink until then.
+/// The `fmt` layer's writer: the log file once [`open`] succeeded, and a sink until then.
 ///
 /// A sink rather than an error, because this writer is consulted for every event from the first
 /// line of `main` — long before there is an instance, a configuration, or a directory to write in.
@@ -55,34 +62,237 @@ impl<'a> MakeWriter<'a> for LogFile {
     }
 }
 
-/// Starts writing the rotating log file in `dir`, keeping `keep` days.
+/// The bounds of the log (CLT-installed-service-capped-log §20), as `[logging]` gives them.
+///
+/// `ClientConfig` refuses a zero in any of them and a total below a file at load, so each is a
+/// bound the caller cannot escape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bounds {
+    /// The days kept, the current one included; a day's parts count as one day.
+    pub keep_days: usize,
+    /// The size at which a day's file goes on in its next part.
+    pub max_file_bytes: u64,
+    /// The size of all the Client's log files beyond which the oldest are deleted.
+    pub max_total_bytes: u64,
+}
+
+/// Starts writing the log file in `dir`, within `bounds`.
 ///
 /// Returns the directory in use, for the one line that tells an operator where to look. Calling it
 /// a second time is a no-op: one process writes one log.
 ///
-/// `keep` is a bound the caller cannot escape — `ClientConfig` refuses `0` at load rather than
+/// The bounds are ones the caller cannot escape — `ClientConfig` refuses `0` at load rather than
 /// reading it as "keep everything", which is the setting that fills a disk on a host nobody
 /// watches.
 ///
 /// With `private`, the directory and the Client's log files in it are kept the Client's alone
 /// ([`keep_private`]); without, the directory is only created where it is missing.
-pub fn open(dir: &Path, keep: usize, private: bool) -> Result<PathBuf, String> {
+pub fn open(dir: &Path, bounds: Bounds, private: bool) -> Result<PathBuf, String> {
     if FILE.get().is_some() {
         return Ok(dir.to_path_buf());
     }
     prepare(dir, private)
         .map_err(|e| format!("cannot create the log directory {}: {e}", dir.display()))?;
-    let appender = RollingFileAppender::builder()
-        .rotation(Rotation::DAILY)
-        .filename_prefix(FILE_STEM)
-        .filename_suffix(FILE_SUFFIX)
-        .max_log_files(keep.max(1))
-        .build(dir)
+    let capped = CappedFile::open(dir, bounds, &today())
         .map_err(|e| format!("cannot open the log file in {}: {e}", dir.display()))?;
-    let (file, guard) = tracing_appender::non_blocking(appender);
+    let (file, guard) = tracing_appender::non_blocking(capped);
     let _ = FILE.set(file);
     *GUARD.lock().unwrap_or_else(PoisonError::into_inner) = Some(guard);
     Ok(dir.to_path_buf())
+}
+
+/// The log file of one process: a day's file, split into numbered parts at
+/// [`Bounds::max_file_bytes`], with the oldest files deleted beyond [`Bounds::keep_days`] and
+/// [`Bounds::max_total_bytes`] (CLT-installed-service-capped-log §20).
+///
+/// A day's first part is `supervisor.<date>.log`, the name `tracing-appender` gave it, so the
+/// files of an earlier version count as well; the next are `supervisor.<date>.<n>.log`, with `n`
+/// counting from 1. The date is UTC's, as `tracing-appender`'s was.
+///
+/// The bounds are applied whenever a part is opened: at the start, at a new day and at a full
+/// part. Between two openings the files hold at most the total plus one part. Only the Client's
+/// own log files count and are deleted; another file in the directory is left as it is.
+struct CappedFile {
+    dir: PathBuf,
+    bounds: Bounds,
+    part: Part,
+}
+
+/// The part being written: its day and number, the open file and its size.
+struct Part {
+    day: String,
+    n: u32,
+    file: File,
+    size: u64,
+}
+
+/// One of the Client's log files in the directory.
+#[derive(Debug)]
+struct LogPart {
+    day: String,
+    n: u32,
+    size: u64,
+}
+
+impl CappedFile {
+    /// Opens `day`'s last part in `dir`, or its first, and applies the bounds.
+    fn open(dir: &Path, bounds: Bounds, day: &str) -> std::io::Result<Self> {
+        let n = log_parts(dir)?
+            .iter()
+            .filter(|part| part.day == day)
+            .map(|part| part.n)
+            .max()
+            .unwrap_or(0);
+        let part = open_part(dir, &bounds, day, n)?;
+        Ok(CappedFile {
+            dir: dir.to_path_buf(),
+            bounds,
+            part,
+        })
+    }
+
+    /// Writes `buf` whole into `day`'s file, after opening the next part where the current one is
+    /// of another day or `buf` would take it past its cap. An empty part takes `buf` whatever its
+    /// size, so that one line longer than the cap is written rather than lost.
+    fn write_on(&mut self, day: &str, buf: &[u8]) -> std::io::Result<()> {
+        let full = self.part.size > 0
+            && self.part.size.saturating_add(buf.len() as u64) > self.bounds.max_file_bytes;
+        if self.part.day != day {
+            *self = CappedFile::open(&self.dir, self.bounds, day)?;
+        } else if full {
+            self.part = open_part(&self.dir, &self.bounds, day, self.part.n + 1)?;
+        }
+        self.part.file.write_all(buf)?;
+        self.part.size += buf.len() as u64;
+        Ok(())
+    }
+}
+
+impl Write for CappedFile {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.write_on(&today(), buf)?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.part.file.flush()
+    }
+}
+
+/// Opens part `n` of `day` in `dir` for appending, then deletes the files the bounds no longer
+/// hold, never this part.
+fn open_part(dir: &Path, bounds: &Bounds, day: &str, n: u32) -> std::io::Result<Part> {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join(part_name(day, n)))?;
+    let size = file.metadata()?.len();
+    prune(dir, bounds, day, n)?;
+    Ok(Part {
+        day: day.to_string(),
+        n,
+        file,
+        size,
+    })
+}
+
+/// Deletes the Client's log files beyond the bounds, never part `n` of `day`, the one being
+/// written:
+///
+/// - every file of a day older than the newest [`Bounds::keep_days`] days, the current one
+///   included;
+/// - then the oldest files, by day and part, while all files exceed [`Bounds::max_total_bytes`].
+///
+/// A file that cannot be deleted is left; the next part tries again.
+fn prune(dir: &Path, bounds: &Bounds, day: &str, n: u32) -> std::io::Result<()> {
+    let mut parts = log_parts(dir)?;
+    let mut days: Vec<&str> = parts.iter().map(|part| part.day.as_str()).collect();
+    days.push(day);
+    days.sort_unstable_by(|a, b| b.cmp(a));
+    days.dedup();
+    let oldest_kept = days[days.len().min(bounds.keep_days.max(1)) - 1].to_string();
+    let current = |part: &LogPart| part.day == day && part.n == n;
+    let mut total: u64 = parts.iter().map(|part| part.size).sum();
+    parts.retain(|part| {
+        if current(part) || part.day >= oldest_kept {
+            return true;
+        }
+        if std::fs::remove_file(dir.join(part_name(&part.day, part.n))).is_ok() {
+            total -= part.size;
+        }
+        false
+    });
+    for part in parts.iter().filter(|part| !current(part)) {
+        if total <= bounds.max_total_bytes {
+            break;
+        }
+        if std::fs::remove_file(dir.join(part_name(&part.day, part.n))).is_ok() {
+            total -= part.size;
+        }
+    }
+    Ok(())
+}
+
+/// The Client's log files in `dir`, oldest first by day and part: regular files named as
+/// [`part_name`] names them.
+fn log_parts(dir: &Path) -> std::io::Result<Vec<LogPart>> {
+    let mut parts = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let Some((day, n)) = entry.file_name().to_str().and_then(parse_part_name) else {
+            continue;
+        };
+        let meta = entry.metadata()?;
+        if meta.is_file() {
+            parts.push(LogPart {
+                day,
+                n,
+                size: meta.len(),
+            });
+        }
+    }
+    parts.sort_by(|a, b| (&a.day, a.n).cmp(&(&b.day, b.n)));
+    Ok(parts)
+}
+
+/// The file name of part `n` of `day`: `supervisor.<date>.log` for the first, part 0, and
+/// `supervisor.<date>.<n>.log` for the next.
+fn part_name(day: &str, n: u32) -> String {
+    match n {
+        0 => format!("{FILE_STEM}.{day}.{FILE_SUFFIX}"),
+        n => format!("{FILE_STEM}.{day}.{n}.{FILE_SUFFIX}"),
+    }
+}
+
+/// The day and part a file name of [`part_name`] carries, or `None` for any other name.
+fn parse_part_name(name: &str) -> Option<(String, u32)> {
+    let rest = name
+        .strip_prefix(&format!("{FILE_STEM}."))?
+        .strip_suffix(&format!(".{FILE_SUFFIX}"))?;
+    let (day, n) = match rest.split_once('.') {
+        None => (rest, 0),
+        Some((day, n)) => (day, n.parse().ok().filter(|&n| n > 0)?),
+    };
+    let is_day = day.len() == 10
+        && day.bytes().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    (is_day && part_name(day, n) == name).then(|| (day.to_string(), n))
+}
+
+/// Today's date in UTC, `YYYY-MM-DD`, the day of the file being written.
+fn today() -> String {
+    let date = time::OffsetDateTime::now_utc().date();
+    format!(
+        "{:04}-{:02}-{:02}",
+        date.year(),
+        u8::from(date.month()),
+        date.day()
+    )
 }
 
 /// Creates the log directory: with `private`, kept the Client's alone ([`keep_private`]); without,
@@ -98,10 +308,10 @@ fn prepare(dir: &Path, private: bool) -> std::io::Result<()> {
 /// Creates the log directory owner-only, `0700`, and narrows one that exists, with the Client's
 /// log files already in it, to the Client alone: `0700` and `0600` (CLT-accounts-service-runs-under §21). For a log
 /// directory beneath a state directory that the process account's group passes through, which
-/// [`is_private`] decides: the log is never among what that group reads. The appender creates each
-/// day's file at the umask; the directory is what keeps it.
+/// [`is_private`] decides: the log is never among what that group reads. The writer creates each
+/// part at the umask; the directory is what keeps it.
 ///
-/// Only a regular file the Client owns, with one name, and named as the appender names its files
+/// Only a regular file the Client owns, with one name, and named as the writer names its files
 /// is narrowed; anything else there is left as it is.
 fn keep_private(dir: &Path) -> std::io::Result<()> {
     crate::storage::create_private_dir(dir)?;
@@ -267,46 +477,220 @@ mod tests {
         );
     }
 
-    /// The rotation is what bounds the log, so opening has to actually produce a writable file in
-    /// a directory it creates.
+    /// Opening has to produce a writable file, named after the stem and the day, in a directory
+    /// it creates; writing through the layer is covered by the integration test, which drives a
+    /// real run.
     #[test]
     fn opening_creates_the_directory_and_a_writable_file() {
         let dir = tempfile::tempdir().expect("tempdir");
         let logs = dir.path().join("nested").join("logs");
-        let used = open(&logs, 7, false).expect("open");
+        let used = open(&logs, BOUNDS, false).expect("open");
         assert_eq!(used, logs);
         assert!(logs.is_dir(), "the directory is created");
 
-        // The appender names the file after the stem and the day; writing through the layer is
-        // covered by the integration test, which drives a real run.
-        let appender = RollingFileAppender::builder()
-            .rotation(Rotation::DAILY)
-            .filename_prefix(FILE_STEM)
-            .filename_suffix(FILE_SUFFIX)
-            .max_log_files(7)
-            .build(&logs)
-            .expect("appender");
-        use std::io::Write as _;
-        let mut appender = appender;
-        appender.write_all(b"line\n").expect("write");
-        appender.flush().expect("flush");
-        let written: Vec<_> = std::fs::read_dir(&logs)
-            .expect("read_dir")
-            .filter_map(|e| e.ok())
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
+        let mut file = CappedFile::open(&logs, BOUNDS, &today()).expect("open");
+        file.write_all(b"line\n").expect("write");
+        file.flush().expect("flush");
+        let name = format!("supervisor.{}.log", today());
         assert!(
-            written
-                .iter()
-                .any(|n| n.starts_with(FILE_STEM) && n.ends_with(FILE_SUFFIX)),
-            "the file is named after the stem and the day: {written:?}"
+            std::fs::read_to_string(logs.join(&name))
+                .expect("the day's file")
+                .ends_with("line\n"),
+            "{name}"
         );
+    }
+
+    /// Bounds that no test reaches unless it means to.
+    const BOUNDS: Bounds = Bounds {
+        keep_days: 7,
+        max_file_bytes: 1 << 20,
+        max_total_bytes: 1 << 30,
+    };
+
+    /// The names of the Client's log files in `dir`, sorted.
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .expect("read_dir")
+            .map(|entry| {
+                entry
+                    .expect("entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// A day's file that reaches `max_file_bytes` goes on in `supervisor.<date>.1.log`, then
+    /// `.2.log`; a line is never split between two parts, and a restart writes on in the day's
+    /// last part (CLT-installed-service-capped-log §20).
+    /// Verifies: CLT-installed-service-capped-log
+    #[test]
+    fn a_file_that_reaches_its_cap_goes_on_in_a_numbered_part() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let bounds = Bounds {
+            max_file_bytes: 10,
+            ..BOUNDS
+        };
+        let day = "2026-11-29";
+        let mut file = CappedFile::open(dir.path(), bounds, day).expect("open");
+        file.write_on(day, b"0123456789").expect("write");
+        file.write_on(day, b"abcd\n").expect("write");
+        file.write_on(day, b"efgh\n").expect("write");
+        file.write_on(day, b"ijk\n").expect("write");
+        assert_eq!(
+            names(dir.path()),
+            [
+                "supervisor.2026-11-29.1.log",
+                "supervisor.2026-11-29.2.log",
+                "supervisor.2026-11-29.log",
+            ]
+        );
+        let read = |name: &str| std::fs::read_to_string(dir.path().join(name)).expect("read");
+        assert_eq!(read("supervisor.2026-11-29.log"), "0123456789");
+        assert_eq!(read("supervisor.2026-11-29.1.log"), "abcd\nefgh\n");
+        assert_eq!(read("supervisor.2026-11-29.2.log"), "ijk\n");
+
+        drop(file);
+        let mut file = CappedFile::open(dir.path(), bounds, day).expect("reopen");
+        file.write_on(day, b"l\n").expect("write");
+        assert_eq!(read("supervisor.2026-11-29.2.log"), "ijk\nl\n");
+        file.write_on("2026-11-30", b"m\n").expect("write");
+        assert_eq!(
+            read("supervisor.2026-11-30.log"),
+            "m\n",
+            "a new day starts at its first"
+        );
+    }
+
+    /// When a part is opened and the Client's log files exceed `max_total_bytes`, the oldest are
+    /// deleted, by day and part, until they fit; a file the writer did not name is neither
+    /// counted nor deleted (CLT-installed-service-capped-log §20).
+    /// Verifies: CLT-installed-service-capped-log
+    #[test]
+    fn the_oldest_files_are_deleted_beyond_the_total() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for name in [
+            "supervisor.2026-11-26.log",
+            "supervisor.2026-11-27.1.log",
+            "supervisor.2026-11-27.log",
+            "supervisor.2026-11-28.log",
+            "other.log",
+        ] {
+            std::fs::write(dir.path().join(name), b"0123456789").expect("write");
+        }
+        let bounds = Bounds {
+            max_file_bytes: 10,
+            max_total_bytes: 25,
+            ..BOUNDS
+        };
+        let day = "2026-11-29";
+        let mut file = CappedFile::open(dir.path(), bounds, day).expect("open");
+        assert_eq!(
+            names(dir.path()),
+            [
+                "other.log",
+                "supervisor.2026-11-27.1.log",
+                "supervisor.2026-11-28.log",
+                "supervisor.2026-11-29.log",
+            ]
+        );
+        file.write_on(day, b"0123456789").expect("write");
+        file.write_on(day, b"x").expect("write");
+        assert_eq!(
+            names(dir.path()),
+            [
+                "other.log",
+                "supervisor.2026-11-28.log",
+                "supervisor.2026-11-29.1.log",
+                "supervisor.2026-11-29.log",
+            ]
+        );
+    }
+
+    /// The part being written is never deleted, not even one that alone exceeds
+    /// `max_total_bytes`, as a day's file an earlier version wrote can
+    /// (CLT-installed-service-capped-log §20).
+    /// Verifies: CLT-installed-service-capped-log
+    #[test]
+    fn the_file_being_written_is_never_deleted() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("supervisor.2026-11-28.log"), b"01234").expect("write");
+        std::fs::write(dir.path().join("supervisor.2026-11-29.log"), [b'x'; 30]).expect("write");
+        let bounds = Bounds {
+            max_file_bytes: 20,
+            max_total_bytes: 20,
+            ..BOUNDS
+        };
+        let day = "2026-11-29";
+        let mut file = CappedFile::open(dir.path(), bounds, day).expect("open");
+        assert_eq!(names(dir.path()), ["supervisor.2026-11-29.log"]);
+        file.write_on(day, b"y").expect("write");
+        assert_eq!(names(dir.path()), ["supervisor.2026-11-29.1.log"]);
+    }
+
+    /// The days kept count a day's parts as one day: opening a part deletes every part of a day
+    /// older than the newest `keep_days`, the current day included
+    /// (CLT-installed-service-capped-log §20).
+    /// Verifies: CLT-installed-service-capped-log
+    #[test]
+    fn the_days_kept_count_a_days_parts_as_one() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for name in [
+            "supervisor.2026-11-27.log",
+            "supervisor.2026-11-27.1.log",
+            "supervisor.2026-11-28.log",
+            "supervisor.2026-11-28.1.log",
+            "supervisor.2026-11-28.2.log",
+        ] {
+            std::fs::write(dir.path().join(name), b"line\n").expect("write");
+        }
+        let bounds = Bounds {
+            keep_days: 2,
+            ..BOUNDS
+        };
+        CappedFile::open(dir.path(), bounds, "2026-11-29").expect("open");
+        assert_eq!(
+            names(dir.path()),
+            [
+                "supervisor.2026-11-28.1.log",
+                "supervisor.2026-11-28.2.log",
+                "supervisor.2026-11-28.log",
+                "supervisor.2026-11-29.log",
+            ]
+        );
+    }
+
+    /// Only the names the writer gives are its files: a part number of 0, with a leading zero or
+    /// a date of another shape is another file.
+    #[test]
+    fn only_the_writers_names_are_its_files() {
+        assert_eq!(
+            parse_part_name("supervisor.2026-11-29.log"),
+            Some(("2026-11-29".to_string(), 0))
+        );
+        assert_eq!(
+            parse_part_name("supervisor.2026-11-29.12.log"),
+            Some(("2026-11-29".to_string(), 12))
+        );
+        for name in [
+            "supervisor.2026-11-29.0.log",
+            "supervisor.2026-11-29.01.log",
+            "supervisor.2026-1-29.log",
+            "supervisor.2026-11-29.log.gz",
+            "supervisor.log",
+            "other.2026-11-29.log",
+        ] {
+            assert_eq!(parse_part_name(name), None, "{name}");
+        }
     }
 
     /// The log is the Client's alone (CLT-accounts-service-runs-under §21) where a process account passes through
     /// the state directory it lies in: its directory is made `0700`, and one that exists — made at
     /// the umask by an earlier version — is narrowed to `0700` with the Client's log files in it
-    /// `0600`. A file there that the appender did not name is left as it is.
+    /// `0600`. A file there that the writer did not name is left as it is.
     /// Verifies: CLT-accounts-service-runs-under
     #[cfg(unix)]
     #[test]
@@ -331,7 +715,7 @@ mod tests {
         prepare(&earlier, true).expect("narrowed");
         assert_eq!(mode(&earlier), 0o700);
         assert_eq!(mode(&log), 0o600);
-        assert_eq!(mode(&other), 0o644, "not the appender's");
+        assert_eq!(mode(&other), 0o644, "not the writer's");
     }
 
     /// Where a process account is registered, a log directory narrowing would take from its group

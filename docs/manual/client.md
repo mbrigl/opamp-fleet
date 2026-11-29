@@ -1089,11 +1089,18 @@ besides its label.
 ### Where the service's logs are
 
 A Client started by the service manager writes its own log to **`<state_dir>/logs/`** on every
-platform, one file per day, seven days kept:
+platform, one file per day, seven days kept. A day's file that reaches 100 MiB goes on in a part of
+its own, numbered from 1:
 
 ```
 <state_dir>/logs/supervisor.2026-08-09.log
+<state_dir>/logs/supervisor.2026-08-09.1.log
 ```
+
+All the files together stay within 1 GiB: when the Client opens a part beyond that, it deletes the
+oldest files until they fit, never the one it writes. That check runs as each part opens, so the
+files hold at most the total plus one part. A Client in an error loop thus cannot fill the disk
+within the days it keeps. Other files in the directory are neither counted nor deleted.
 
 **On Windows this is the only copy there is** — the SCM discards a service's stderr, so `sc query`
 telling you the service will not start is all the platform itself offers. On Linux and macOS the
@@ -1103,16 +1110,19 @@ container where neither exists.
 
 Running the Client **in the foreground writes no file** — stderr is right there in front of you.
 
-The `[logging]` section moves it, changes how many days are kept, or turns it off:
+The `[logging]` section moves it, changes how much is kept, or turns it off:
 
 ```toml
 [logging]
-dir = "/var/log/opamp"   # default: <state_dir>/logs
-keep = 7                 # daily files kept, then deleted
-enabled = false          # write nothing; for a host whose platform already collects stderr
+dir = "/var/log/opamp"          # default: <state_dir>/logs
+keep = 7                        # days kept, then deleted; a day's parts count as one
+max_file_bytes = 104857600      # a day's file goes on in its next part at this size
+max_total_bytes = 1073741824    # the oldest files are deleted beyond this size
+enabled = false                 # write nothing; for a host whose platform already collects stderr
 ```
 
-`keep = 0` is **refused at startup**. It is a retention bound, not a switch — on a fleet host the
+`keep = 0`, `max_file_bytes = 0` and `max_total_bytes = 0` are **refused at startup**, and so is a
+`max_total_bytes` below `max_file_bytes`. Each is a bound, not a switch — on a fleet host the
 unbounded setting is the one that eventually fills a disk, so turning the log off is spelled
 `enabled = false` and cannot be reached by typing a zero. If the directory cannot be written, the
 Client says so and runs anyway: a monitoring agent that refuses to start because of its own log
