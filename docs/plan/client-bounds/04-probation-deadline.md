@@ -24,7 +24,8 @@ version, as a version past its attempts does, and the previous version reports t
   `crates/fleet-agent/src/config.rs`, `crates/fleet-agent/src/service/runtime.rs`,
   `docs/manual/client.md`
 - ADRs: CLT-self-update-probation-deadline (proposed with this spec),
-  CLT-self-update-signed-package, clauses 7 to 10.
+  [CLT-self-update-signed-package §7](../../adr/CLT-self-update-signed-package.md) to
+  [CLT-self-update-signed-package §10](../../adr/CLT-self-update-signed-package.md).
 - Seam: the installer's marker tests; the self-update end-to-end test.
 
 ## Blocked by

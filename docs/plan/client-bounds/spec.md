@@ -38,7 +38,9 @@ or a site without bound, or without a sign:
 
 ## Existing behaviour
 
-- Reconnect delays: SEC-tls13-bounded-input-chosen-planes clause 4 decides the jitter and the
+- Reconnect delays:
+  [SEC-tls13-bounded-input-chosen-planes §4](../../adr/SEC-tls13-bounded-input-chosen-planes.md)
+  decides the jitter and the
   backoff, and that a named wait is honoured as named. The backoff stays; only the named wait
   gets a cap. The tests of the opamp crate's backoff and WebSocket driver pin it.
 - Gateway: CLT-modes-and-gateway decides the downstream endpoint, `max_carried_agents` per
@@ -49,9 +51,12 @@ or a site without bound, or without a sign:
   the first reply; CLT-self-update-waits-for-installs decides the wait for an install. Both stay.
   The Engine's unit tests and the self-update end-to-end test pin them.
 - Panics: the release profile keeps unwinding; no hook is set today.
-- Core dumps: CLT-accounts-service-runs-under clause 19 marks the second service not dumpable. It
+- Core dumps: [CLT-accounts-service-runs-under §19](../../adr/CLT-accounts-service-runs-under.md)
+  marks the second service not dumpable. It
   stays.
-- Certificate renewal: SEC-admission-by-client-certificate clause 10 decides renewal at two thirds
+- Certificate renewal:
+  [SEC-admission-by-client-certificate §10](../../adr/SEC-admission-by-client-certificate.md)
+  decides renewal at two thirds
   of the validity. It stays. The own measures of CLT-agent-reports-and-measures and
   CLT-gateway-and-download-measures stay; a new one joins them.
 - Migration: none. Every new key has a default, and no stored format changes.

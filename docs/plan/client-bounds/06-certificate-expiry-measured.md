@@ -18,7 +18,8 @@ and logs a warning on each renewal check once renewal is overdue.
 - Touches: `crates/fleet-agent/src/csr.rs` (`renewal_due`), `crates/fleet-agent/src/telemetry.rs`,
   `docs/manual/client.md`
 - ADRs: CLT-certificate-expiry-measured (proposed with this spec),
-  CLT-agent-reports-and-measures clause 15, SEC-admission-by-client-certificate clause 10.
+  [CLT-agent-reports-and-measures §15](../../adr/CLT-agent-reports-and-measures.md),
+  [SEC-admission-by-client-certificate §10](../../adr/SEC-admission-by-client-certificate.md).
 - Seam: the telemetry module's in-process OTLP receiver.
 
 ## Blocked by

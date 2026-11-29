@@ -25,7 +25,9 @@ range, and counts the refusal among its measures.
   `crates/fleet-agent/src/config.rs`, `crates/fleet-agent/src/telemetry.rs`,
   `config/`, `docs/manual/client.md`
 - ADRs: SEC-tls13-bounded-input-capped-waits and CLT-gateway-bounds-downstreams (proposed with
-  this spec), CLT-modes-and-gateway clause 4, CLT-gateway-and-download-measures.
+  this spec),
+  [CLT-modes-and-gateway §4](../../adr/CLT-modes-and-gateway.md),
+  CLT-gateway-and-download-measures.
 - Golden path: the Server's `max_new_connections_per_sec` refusal; the reconnect-delay tests in
   the opamp crate.
 
