@@ -802,6 +802,65 @@ async fn the_aggregate_hash_an_agent_echoes_is_the_one_it_was_offered() {
     );
 }
 
+/// A Client whose self-update rolled back echoes the offer's aggregate with `InstallFailed`, and
+/// the Server offers it nothing more. Once the Client withdraws the echo, the Server offers the
+/// same set again: its gate compares the reported aggregate with the one it assigns, and a failed
+/// install moves no assignment.
+/// Verifies: CLT-self-update-retries-once
+#[tokio::test]
+async fn a_withdrawn_echo_is_offered_the_set_again() {
+    let (server, _scratch) = spawn_with_packages().await;
+    let uid = InstanceUid::default();
+    exchange(&server, &failed(&uid, 1, Vec::new())).await;
+    upload(&server, support::AGENT_TYPE, "2.0.0", b"the-new-binary").await;
+    assert_eq!(
+        rollout_ring(&server, &everyone(&server, "2.0.0").await).await["assigned_agents"],
+        1
+    );
+    let offer = exchange(&server, &failed(&uid, 2, Vec::new()))
+        .await
+        .packages_available
+        .expect("an offer");
+
+    /// A report of the package rolled back, echoing `echo`.
+    fn failed(uid: &InstanceUid, sequence: u64, echo: Vec<u8>) -> AgentToServer {
+        let mut report = full_report(uid, "collector", sequence);
+        report.capabilities |= AgentCapabilities::AcceptsPackages as u64
+            | AgentCapabilities::ReportsPackageStatuses as u64;
+        report.package_statuses = Some(PackageStatuses {
+            packages: [(
+                support::AGENT_TYPE.to_string(),
+                PackageStatus {
+                    name: support::AGENT_TYPE.to_string(),
+                    agent_has_version: "1.0.0".to_string(),
+                    server_offered_version: "2.0.0".to_string(),
+                    status: PackageStatusEnum::InstallFailed as i32,
+                    error_message: "the new version 2.0.0 did not stay up after 3 attempts"
+                        .to_string(),
+                    ..Default::default()
+                },
+            )]
+            .into(),
+            server_provided_all_packages_hash: echo,
+            error_message: String::new(),
+        });
+        report
+    }
+
+    assert!(
+        exchange(&server, &failed(&uid, 3, offer.all_packages_hash.clone()))
+            .await
+            .packages_available
+            .is_none(),
+        "the echo of a failed install stops the offer"
+    );
+    let again = exchange(&server, &failed(&uid, 4, Vec::new()))
+        .await
+        .packages_available
+        .expect("the withdrawn echo is offered the set again");
+    assert_eq!(again.all_packages_hash, offer.all_packages_hash);
+}
+
 /// The canary shape an operator actually wants, under PKG-signed-packages-and-delivery: **two channels, disjoint by a label**
 /// — because a Selector is equality and cannot say "not", so the fleet-wide-plus-narrower-override
 /// shape is a conflict (PKG-signed-packages-and-delivery §28). Each channel holds its own version; the rollout
