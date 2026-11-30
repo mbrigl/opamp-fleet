@@ -20,6 +20,11 @@ pace floor guards the body: a transfer slower than the floor ends. The size boun
 keeps the whole download finite. Downloaders such as curl stop when the flow stalls, not after a
 fixed total time.
 
+The human decided on 2026-11-30 that a Client's download gets a pace floor too. A Client has only
+the read timeout today, so a body that trickles just inside it could run for hours. The floor is
+the Gateway's, from the same pair of constants, and a cut for the pace fails the attempt as it
+fails the Gateway's fetch.
+
 This changes the decision of PKG-download-resumes-within-its-attempt. The session proposes its
 successor through `propose-adr` and waits for the human's acceptance. It does not supersede
 PKG-signed-packages-and-delivery: the successor narrows how
@@ -34,6 +39,8 @@ hands off.
 - [ ] Given waits and requests that add up past 30 minutes, when the next resume would start, then
   the attempt ends as before.
 - [ ] Given a transfer below the pace floor, when it runs, then it ends as before.
+- [ ] Given a Client's download whose body stays below the pace floor past its grace, when it
+  runs, then the attempt fails without a resume and leaves no file, as the Gateway's fetch does.
 - [ ] Given each case, when it runs through the Client and through the Gateway, then both end
   alike, through the one loop of ticket 04.
 - [ ] Given the successor is accepted, when the ticket lands, then every `Verifies:` marker and
