@@ -305,10 +305,11 @@ fn the_pre_removal_stops_both_services_before_it_deregisters() {
 
 /// What a copy of the post-install ran, in order, each line a command and its arguments, on a
 /// `PATH` that holds only stubs. `getent` answers `account_exists`, `systemctl` reports nothing
-/// running, and `systemd-sysusers` is there only `with_sysusers`. The copy registers through a
-/// stub payload, and lays its link and looks for the unit under a temporary directory.
+/// running, and `systemd-sysusers` is there only where `sysusers` names its exit status. The copy
+/// registers through a stub payload, and lays its link and looks for the unit under a temporary
+/// directory. Returns the commands and what the copy wrote to stderr.
 #[cfg(unix)]
-fn run_post_install(with_sysusers: bool, account_exists: bool) -> Vec<String> {
+fn run_post_install(sysusers: Option<u8>, account_exists: bool) -> (Vec<String>, String) {
     use std::os::unix::fs::PermissionsExt as _;
 
     let dir = tempfile::tempdir().expect("tempdir");
@@ -331,8 +332,8 @@ fn run_post_install(with_sysusers: bool, account_exists: bool) -> Vec<String> {
     stub("useradd", 0);
     stub("systemctl", 3);
     stub("supervisor", 0);
-    if with_sysusers {
-        stub("systemd-sysusers", 0);
+    if let Some(status) = sysusers {
+        stub("systemd-sysusers", status);
     }
     for tool in ["cat", "ln"] {
         let real = ["/bin", "/usr/bin"]
@@ -374,7 +375,10 @@ fn run_post_install(with_sysusers: bool, account_exists: bool) -> Vec<String> {
         out.status,
         String::from_utf8_lossy(&out.stderr)
     );
-    record.lines().map(str::to_string).collect()
+    (
+        record.lines().map(str::to_string).collect(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
 }
 
 /// Where `systemd-sysusers` is present, the post-install applies the packaged entry before it
@@ -383,7 +387,7 @@ fn run_post_install(with_sysusers: bool, account_exists: bool) -> Vec<String> {
 #[cfg(unix)]
 #[test]
 fn the_post_install_runs_sysusers_on_the_packaged_entry_where_present() {
-    let calls = run_post_install(true, true);
+    let (calls, _) = run_post_install(Some(0), true);
     let position = |prefix: &str| {
         calls
             .iter()
@@ -415,7 +419,7 @@ fn the_post_install_runs_sysusers_on_the_packaged_entry_where_present() {
 #[cfg(unix)]
 #[test]
 fn the_post_install_falls_back_to_useradd_without_sysusers() {
-    let calls = run_post_install(false, false);
+    let (calls, _) = run_post_install(None, false);
     assert!(!calls.iter().any(|c| c.contains("sysusers")), "{calls:#?}");
     let useradd = calls
         .iter()
@@ -429,6 +433,29 @@ fn the_post_install_falls_back_to_useradd_without_sysusers() {
         .position(|c| c == "supervisor service install --run-as opamp-fleet")
         .unwrap_or_else(|| panic!("no first registration in {calls:#?}"));
     assert!(useradd < install, "{calls:#?}");
+}
+
+/// A `systemd-sysusers` that fails does not abort the post-install: it warns on stderr, and the
+/// account is created with `useradd` before the first registration, as without it.
+/// Verifies: CLT-accounts-network-and-sysusers
+#[cfg(unix)]
+#[test]
+fn a_failing_sysusers_warns_and_falls_back_to_useradd() {
+    let (calls, stderr) = run_post_install(Some(1), false);
+    let position = |wanted: &str| {
+        calls
+            .iter()
+            .position(|c| c.starts_with(wanted))
+            .unwrap_or_else(|| panic!("no {wanted} in {calls:#?}"))
+    };
+    let sysusers = position("systemd-sysusers ");
+    let useradd = position("useradd --system --user-group");
+    let install = position("supervisor service install --run-as opamp-fleet");
+    assert!(sysusers < useradd && useradd < install, "{calls:#?}");
+    assert!(
+        stderr.contains("warning: systemd-sysusers failed; falling back to useradd"),
+        "{stderr}"
+    );
 }
 
 /// The `.deb` and the `.rpm` both carry the account's declaration at

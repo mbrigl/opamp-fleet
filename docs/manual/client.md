@@ -1030,7 +1030,8 @@ binary.
 **The `.deb` and the `.rpm` run the service under the system account `opamp-fleet`.** The
 post-install creates it where it is missing — no password, `/usr/sbin/nologin`, the data root as its
 home. Both packages declare the account in `/usr/lib/sysusers.d/opamp-fleet.conf`. Where
-`systemd-sysusers` is present, the post-install applies that file; elsewhere it runs `useradd`. It
+`systemd-sysusers` is present, the post-install applies that file; elsewhere it runs `useradd`.
+When `systemd-sysusers` fails, the post-install warns on stderr and runs `useradd` instead. It
 passes `--run-as opamp-fleet` only when no unit is registered yet. Every upgrade runs
 `service install` without the flag, which keeps the account the unit names, so a host moved to
 another account or to root with `--run-as` stays there. A host that already ran as root before the

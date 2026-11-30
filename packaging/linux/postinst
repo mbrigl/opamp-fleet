@@ -49,9 +49,11 @@ fi
 
 # The packaged declaration creates the account first where `systemd-sysusers` is present
 # (CLT-accounts-network-and-sysusers §3). The check below then finds it, and `useradd` stays for a
-# host without `systemd-sysusers`.
+# host without `systemd-sysusers`. A failure of it, as on a read-only or locked `/etc/passwd`,
+# warns and falls through to that check, rather than aborting the configuration under `set -e`.
 if command -v systemd-sysusers >/dev/null 2>&1; then
-	systemd-sysusers /usr/lib/sysusers.d/opamp-fleet.conf
+	systemd-sysusers /usr/lib/sysusers.d/opamp-fleet.conf ||
+		echo "warning: systemd-sysusers failed; falling back to useradd" >&2
 fi
 
 if ! getent passwd opamp-fleet >/dev/null 2>&1; then

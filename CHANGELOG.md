@@ -174,7 +174,8 @@ carries a date once its tag exists.
   `After=network-online.target`; the second service's unit does not. The next `service install`
   or package upgrade writes it. The `.deb` and the `.rpm` now ship
   `/usr/lib/sysusers.d/opamp-fleet.conf` for the account `opamp-fleet`. Where `systemd-sysusers`
-  is present, the post-install applies that file; elsewhere it runs `useradd` as before.
+  is present, the post-install applies that file; elsewhere it runs `useradd` as before. A failing
+  `systemd-sysusers` warns on stderr and falls back to `useradd`.
 - **A locally edited Supervisor set is reported at start, and the Server's set wins**
   ([CLT-supervisor-set-reconciled-at-start](docs/adr/CLT-supervisor-set-reconciled-at-start.md)).
   A Client whose `[[supervisor]]` blocks were edited on the host ran them and still reported the
