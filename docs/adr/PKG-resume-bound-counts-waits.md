@@ -11,8 +11,8 @@
 This record restates
 [PKG-download-resumes-within-its-attempt](PKG-download-resumes-within-its-attempt.md). It
 changes what clause 1 counts against the bound of
-[PKG-signed-packages-and-delivery §47](PKG-signed-packages-and-delivery.md), and adds clause 7.
-Every other clause stands as it was, with its number.
+[PKG-signed-packages-and-delivery §47](PKG-signed-packages-and-delivery.md), and adds clauses 7
+and 8. Every other clause stands as it was, with its number.
 
 Clause 1 counts a resume against that bound. The code sets the deadline once, at the first request
 of the attempt (`Waits::new` in `crates/fleet-agent/src/packages.rs`). `resume_wait` refuses a
@@ -24,25 +24,31 @@ links it was made for.
 [PKG-signed-packages-and-delivery §47](PKG-signed-packages-and-delivery.md) bounds the asking of a
 download. It counts the requests and the waits, and says that the bound is on asking, not on a
 transfer that has begun. It predates the resume, so it does not say how a download that resumes
-counts. This record decides that for the resume, which its predecessor brought into the bound. It
-does not change [PKG-signed-packages-and-delivery §47](PKG-signed-packages-and-delivery.md):
+counts. This record narrows how that clause counts for a download that resumes, which its
+predecessor brought into the bound. It does not supersede PKG-signed-packages-and-delivery, and the
+human confirmed that reading on 2026-11-30:
 
 - a download that does not resume counts exactly as before, since no body arrives before its last
   answer;
 - a download that resumes counts its asking only, as that clause's last sentences say.
 
-Other bounds keep the body finite:
+Once the body no longer counts, other bounds must keep it finite. Verified in code, the two copies
+differ:
 
 - the read timeout of 60 seconds
-  ([PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md)) ends a Client's
-  transfer that stalls;
-- the pace floor of the Gateway's fetch
-  ([PKG-signed-packages-and-delivery §41](PKG-signed-packages-and-delivery.md)) ends one that
-  trickles;
+  ([PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md)) ends a transfer
+  that stalls, in both;
+- the Gateway's fetch also has a pace floor
+  ([PKG-signed-packages-and-delivery §41](PKG-signed-packages-and-delivery.md)), which ends one
+  that trickles;
+- a Client's download has no pace floor. A body that trickles just inside the read timeout can take
+  hours;
 - `max_artifact_size_bytes` bounds the bytes, and clause 1 bounds the resumes to 5.
 
 Downloaders such as curl stop when the flow stalls, not after a fixed total time. The human chose
-to count the waits and the requests only.
+to count the waits and the requests only. The human also chose to give a Client's download the
+Gateway's pace floor (clause 8). Clause 51 sets no total timeout, and a floor on the pace is
+none: a body that keeps the pace runs as long as it needs.
 
 The rest of this section is the predecessor's context, unchanged.
 
@@ -107,10 +113,21 @@ download routes.
    - Nothing else counts: not the receipt of a body, and not a Gateway's wait for a slot of its own.
    - A wait that would end past 30 minutes so counted is not begun, and the attempt fails.
    - The read timeout of
-     [PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md) still bounds a
-     Client's body. The pace floor of
-     [PKG-signed-packages-and-delivery §41](PKG-signed-packages-and-delivery.md) still bounds the
-     Gateway's.
+     [PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md) and the pace
+     floor of clause 8 bound the body.
+8. **A Client's download keeps the Gateway's pace floor.**
+   - Each answer's body must keep the pace that
+     [PKG-signed-packages-and-delivery §41](PKG-signed-packages-and-delivery.md) sets for the
+     Gateway's fetch.
+   - After a grace of 60 seconds from the answer, the body must average at least 64 KiB/s since
+     then.
+   - The Client must cut the body at the first chunk that finds it below that pace.
+   - A cut for the pace fails the attempt, as it fails the Gateway's fetch. It earns no resume,
+     and the staging file goes as clause 4 says.
+   - The floor and its grace are one pair of named constants, `PACE_FLOOR_BYTES_PER_SEC` and
+     `PACE_GRACE`. Both the Client and the Gateway must read that one pair.
+   - The pair lies today in `crates/fleet-agent/src/gateway/cache.rs`. It moves beside the one
+     resume loop when the Client and the Gateway share it. No configuration key sets it.
 
 **Out of scope:**
 
@@ -139,8 +156,13 @@ None.
 - **Raising the bound.** A longer bound moves the failure to a slower link or a larger artifact. It
   also lets a Server that only answers `503` hold a download longer. The human rejected it.
 - **Superseding PKG-signed-packages-and-delivery.** Its clause 47 already bounds asking and not a
-  transfer. A successor of that large record would restate dozens of clauses to clarify one
-  sentence. The human rejected it.
+  transfer. This record narrows how it counts for a download that resumes. A successor of that
+  large record would restate dozens of clauses to clarify one sentence. The human rejected it.
+- **A Client's download without a pace floor.** The read timeout alone ends only a stall. A body
+  that trickles just inside it holds the attempt for hours, once the body no longer counts. The
+  human rejected it.
+- **A cut for the pace that resumes.** The next request would meet the same slow link, five times
+  over. The Gateway fails its fetch on the cut, and the Client does the same.
 - **Doing nothing.** A large artifact over a link that drops does not arrive.
 
 ## Sources / Prior art
@@ -163,14 +185,14 @@ None.
 - Positive: a large artifact arrives over a link that drops, within one attempt.
 - Positive: a slow download that breaks after 30 minutes of transfer still resumes.
 - Negative / trade-offs: one attempt has no bound on its total time. A slow link that breaks five
-  times takes as long as its transfer takes. The read timeout, the pace floor of the Gateway and
-  the size bound keep it finite. A Client has no pace floor of its own, so a body that trickles
-  just inside the read timeout can take hours.
+  times takes as long as its transfer takes. The read timeout, the pace floor of clause 8 and the
+  size bound keep it finite.
+- Negative / trade-offs: a Client whose link stays below 64 KiB/s now fails its downloads, as a
+  Gateway on that link does. At that pace an artifact of 1 GiB takes over four hours.
 - Negative / trade-offs: the Server and the Gateway parse a `Range` header, which is new input
   on the Agent plane. Each resume is one more download request, counted by the Server's rate
   limit.
-- Follow-ups: keeping a partial file across attempts, if a real site needs it. A pace floor on a
-  Client's download, if a real site meets a trickle.
+- Follow-ups: keeping a partial file across attempts, if a real site needs it.
 
 ## Enforcement
 
@@ -212,4 +234,10 @@ New tests with the same marker, each under a paused clock:
 - [`crates/fleet-agent/src/gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs):
   - `a_fetch_that_transfers_past_the_bound_and_breaks_still_resumes` (clauses 6, 7);
   - `a_fetch_whose_waits_and_requests_pass_the_bound_fails` (clauses 6, 7);
-  - `a_fetch_below_the_pace_floor_is_cut_after_a_resume` (clause 7).
+  - `a_fetch_below_the_pace_floor_is_cut_after_a_resume` (clauses 7, 8).
+
+A new test with the same marker, in
+[`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs), under a paused
+clock: `a_download_below_the_pace_floor_fails_the_attempt_without_a_resume` (clause 8). The body
+keeps under 64 KiB/s past its grace. The attempt fails with no resume request, and leaves no file.
+The one resume loop may move it, with the marker.
