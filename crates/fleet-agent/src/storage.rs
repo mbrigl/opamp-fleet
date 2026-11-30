@@ -16,7 +16,7 @@ use opamp::uid::InstanceUid;
 use prost::Message;
 use tracing::warn;
 
-use crate::supervisor::ports::{AgentStorage, InstalledPackage};
+use crate::supervisor::ports::{AgentStorage, InstalledPackage, PackageEcho};
 
 /// The file that keeps the `instance_uid`.
 pub const UID_FILE: &str = "instance-uid";
@@ -25,6 +25,8 @@ const CONFIG_PB_FILE: &str = "remote-config.pb";
 /// Supervisor's.
 pub(crate) const CONFIG_DIR: &str = "config";
 const PACKAGE_FILE: &str = "installed-package.json";
+/// The echo of a Supervisor Agent's failed or refused offer (CLT-supervisor-echo-outlasts-restarts).
+const PACKAGE_ECHO_FILE: &str = "package-echo.json";
 
 /// The role each delivered entry carries (SRV-configurations-compose-one-map) — `<name> <role>` per line, written into the
 /// config directory beside the entries themselves.
@@ -407,6 +409,47 @@ impl AgentStorage for Storage {
     /// asked for, not an error.
     fn forget_package(&self) -> io::Result<()> {
         match std::fs::remove_file(self.dir.join(PACKAGE_FILE)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+
+    /// The echo of a failed or refused offer, if one survived a previous run
+    /// (CLT-supervisor-echo-outlasts-restarts §2). A record that does not parse, or whose hashes
+    /// are not hex, is ignored with a warning (CLT-supervisor-echo-outlasts-restarts §4).
+    fn load_package_echo(&self) -> Option<PackageEcho> {
+        let bytes = fleet_util::nofollow::read(
+            &self.dir.join(PACKAGE_ECHO_FILE),
+            fleet_util::nofollow::MAX_READ_BYTES,
+        )
+        .ok()?;
+        let parsed = serde_json::from_slice::<PackageEcho>(&bytes)
+            .map_err(|e| e.to_string())
+            .and_then(|echo| {
+                hex::decode(&echo.all_packages_hash_hex)
+                    .and(hex::decode(&echo.offered_hash_hex))
+                    .map(|_| echo)
+                    .map_err(|e| format!("a hash is not hex: {e}"))
+            });
+        match parsed {
+            Ok(echo) => Some(echo),
+            Err(e) => {
+                warn!(error = %e, "stored package echo is unreadable; ignoring it");
+                None
+            }
+        }
+    }
+
+    /// Records the echo of a failed or refused offer, so a restarted Client echoes it and reports
+    /// the failure (CLT-supervisor-echo-outlasts-restarts §1).
+    fn store_package_echo(&self, echo: &PackageEcho) -> io::Result<()> {
+        let json = serde_json::to_vec_pretty(echo).expect("a PackageEcho serializes");
+        self.write_record(&self.dir.join(PACKAGE_ECHO_FILE), &json)
+    }
+
+    /// Drops the echo (CLT-supervisor-echo-outlasts-restarts §3). No record to drop is no error.
+    fn forget_package_echo(&self) -> io::Result<()> {
+        match std::fs::remove_file(self.dir.join(PACKAGE_ECHO_FILE)) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
             _ => Ok(()),
         }
@@ -1674,6 +1717,47 @@ mod tests {
         storage.forget_package().expect("forget");
         assert!(storage.load_package().is_none());
         assert!(!dir.path().join(PACKAGE_FILE).exists());
+    }
+
+    /// A failure record that does not parse, or whose aggregate is not hex, is ignored with a
+    /// warning, as an unreadable installed record is: the start goes on as if no file were there.
+    /// Verifies: CLT-supervisor-echo-outlasts-restarts
+    #[test]
+    fn an_unreadable_failure_record_is_ignored() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
+        let path = dir.path().join(PACKAGE_ECHO_FILE);
+        let readable = PackageEcho {
+            all_packages_hash_hex: hex::encode(b"agg"),
+            name: "otelcol".to_string(),
+            offered_version: "0.111.0".to_string(),
+            offered_hash_hex: hex::encode(b"bad"),
+            error: "would not stay up".to_string(),
+        };
+        storage.store_package_echo(&readable).expect("store");
+        assert_eq!(storage.load_package_echo(), Some(readable.clone()));
+
+        let not_hex = serde_json::to_vec(&PackageEcho {
+            all_packages_hash_hex: "not hex".to_string(),
+            ..readable
+        })
+        .expect("json");
+        for (bytes, what) in [(&b"{ not json"[..], "not json"), (&not_hex[..], "not hex")] {
+            std::fs::write(&path, bytes).expect("write");
+            let (loaded, logged) =
+                crate::test_support::capture_logs(|| storage.load_package_echo());
+            assert_eq!(loaded, None, "{what}");
+            assert!(
+                logged.contains("WARN") && logged.contains("package echo is unreadable"),
+                "{what}: {logged}"
+            );
+        }
+
+        storage.forget_package_echo().expect("forget");
+        storage
+            .forget_package_echo()
+            .expect("forgetting nothing is no error");
+        assert!(!path.exists());
     }
 
     /// The state directory holds the identity and the Server-pushed configuration — which can carry

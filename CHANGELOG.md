@@ -184,6 +184,14 @@ carries a date once its tag exists.
   Every start acknowledges it, until the Server offers another version or an update commits. The
   retry after a rollback removes the file first, and a second rollback writes it again. **What to
   do:** nothing. The fix lies in the version that reports the failure.
+- **A failed Supervisor package is not installed again after a restart**
+  ([CLT-supervisor-echo-outlasts-restarts](docs/adr/CLT-supervisor-echo-outlasts-restarts.md)).
+  A Supervisor acknowledged a failed or refused package offer only until the Client restarted.
+  After a restart the Server offered it again, and the host downloaded and installed it once more.
+  The report after the restart also showed no failure. Now the Supervisor records the offer in
+  `package-echo.json` in its directory before it reports the failure. Every start reports the
+  package `InstallFailed` with the recorded error and acknowledges the offer. An offer of another
+  package set, or a successful install, removes the file. **What to do:** nothing.
 
 ### Security
 

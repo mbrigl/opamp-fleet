@@ -8,7 +8,7 @@ use opamp::proto::{
 use tracing::{error, info, warn};
 
 use super::{AgentState, Handled, Local};
-use crate::supervisor::ports::{HighWaterMarks, InstalledPackage, PackageFloors};
+use crate::supervisor::ports::{HighWaterMarks, InstalledPackage, PackageEcho, PackageFloors};
 
 impl AgentState {
     /// Opts this Agent into package delivery (PKG-signed-packages-and-delivery): declares `AcceptsPackages` and
@@ -27,6 +27,7 @@ impl AgentState {
         self.local.installed_package = self.storage.load_package();
         if self.local.managed {
             self.restore_supervisor_record();
+            self.restore_package_echo();
         }
         self.declare_capability(AgentCapabilities::AcceptsPackages);
         self.declare_capability(AgentCapabilities::ReportsPackageStatuses);
@@ -73,6 +74,117 @@ impl AgentState {
         }
         if let Some(marks) = &self.local.high_water {
             marks.raise(&self.local.service_name, &installed.version);
+        }
+    }
+
+    /// A Supervisor's recorded failure, echoed and reported from the first report on
+    /// (CLT-supervisor-echo-outlasts-restarts §2): the package is `InstallFailed` with the
+    /// recorded error, beside the installed package it still runs.
+    fn restore_package_echo(&mut self) {
+        let Some(echo) = self.storage.load_package_echo() else {
+            return;
+        };
+        // The store holds the hashes to hex; one that is not is no echo.
+        let (Ok(aggregate), Ok(offered_hash)) = (
+            hex::decode(&echo.all_packages_hash_hex),
+            hex::decode(&echo.offered_hash_hex),
+        ) else {
+            return;
+        };
+        let local = &mut self.local;
+        local.offered_all_packages_hash = aggregate.clone();
+        local.echoed_all_packages_hash = aggregate.clone();
+        local.recorded_echo = Some(aggregate);
+        local.offered_name = Some(echo.name);
+        local.server_offered = Some((echo.offered_version, offered_hash));
+        local.package_error = echo.error;
+    }
+
+    /// Whether this Agent keeps the echo of a failed offer in its own state: a Supervisor's.
+    /// The Client's own Agent keeps it with its self-update (CLT-self-update-echo-outlasts-restarts).
+    fn keeps_package_echo(&self) -> bool {
+        self.local.managed && self.local.expected_package.is_none()
+    }
+
+    /// Records the failure this Agent is about to report, before the report
+    /// (CLT-supervisor-echo-outlasts-restarts §1). `offered` is the package of the offer, where the
+    /// offer named one; else the status names what the Agent reports now.
+    fn record_failure(&mut self, offered: Option<(&str, &PackageAvailable)>) {
+        if !self.keeps_package_echo() {
+            return;
+        }
+        let local = &self.local;
+        let (name, offered_version, offered_hash) = match offered {
+            Some((name, available)) => (
+                name.to_string(),
+                available.version.clone(),
+                available.hash.clone(),
+            ),
+            None => {
+                let (version, hash) = local.server_offered.clone().unwrap_or_default();
+                let name = local
+                    .package_name()
+                    .unwrap_or_else(|| local.service_name.clone());
+                (name, version, hash)
+            }
+        };
+        let error = if local.package_error.is_empty() {
+            local.offer_error.clone()
+        } else {
+            local.package_error.clone()
+        };
+        let aggregate = local.echoed_all_packages_hash.clone();
+        let echo = PackageEcho {
+            all_packages_hash_hex: hex::encode(&aggregate),
+            name,
+            offered_version,
+            offered_hash_hex: hex::encode(offered_hash),
+            error,
+        };
+        match self.storage.store_package_echo(&echo) {
+            Ok(()) => self.local.recorded_echo = Some(aggregate),
+            Err(e) => warn!(
+                supervisor = %self.local.instance_name, error = %e,
+                "cannot record the echo of the failed package; a restart offers it again"
+            ),
+        }
+    }
+
+    /// Removes the recorded failure (CLT-supervisor-echo-outlasts-restarts §3).
+    fn forget_failure(&mut self) {
+        if !self.keeps_package_echo() {
+            return;
+        }
+        self.local.recorded_echo = None;
+        if let Err(e) = self.storage.forget_package_echo() {
+            warn!(
+                supervisor = %self.local.instance_name, error = %e,
+                "cannot remove the recorded echo of a failed package"
+            );
+        }
+    }
+
+    /// Takes a package offer: an offer of another aggregate than the recorded failure's ends that
+    /// record, and a refusal records its own (CLT-supervisor-echo-outlasts-restarts §1 and §3).
+    pub(super) fn take_package_offer(
+        &mut self,
+        offer: &opamp::proto::PackagesAvailable,
+        handled: &mut Handled,
+    ) {
+        if !self.local.accepts_packages {
+            return;
+        }
+        if self.local.recorded_echo.as_ref() != Some(&offer.all_packages_hash) {
+            self.forget_failure();
+        }
+        self.local.handle_package_offer(offer, handled);
+        if handled.refused_offer {
+            let top_level = offer
+                .packages
+                .iter()
+                .find(|(_, available)| available.r#type != PackageType::Addon as i32)
+                .map(|(name, available)| (name.as_str(), available));
+            self.record_failure(top_level);
         }
     }
 
@@ -225,17 +337,20 @@ impl AgentState {
                 info!(version = %version, "package installed");
                 local.installed_package = Some(installed);
                 local.package_error.clear();
+                local.echoed_all_packages_hash = local.offered_all_packages_hash.clone();
                 // The description states the installed Package's version
                 // (SRV-deployments-and-pinned-rollouts §25), and only a full report carries
                 // the description.
                 self.protocol.force_full();
+                self.forget_failure();
             }
             Err(error) => {
                 error!(error = %error, "package installation failed");
                 local.package_error = error;
+                local.echoed_all_packages_hash = local.offered_all_packages_hash.clone();
+                self.record_failure(None);
             }
         }
-        local.echoed_all_packages_hash = local.offered_all_packages_hash.clone();
         self.protocol.package_status_changed();
     }
 }
@@ -343,7 +458,7 @@ impl Local {
     /// Reacts to a `PackagesAvailable` offer: the Server selected what this Agent may have
     /// (PKG-signed-packages-and-delivery), so this side takes the one **top-level** package out of the offer — the binary
     /// of its Managed Process — and ignores addons, which a Supervisor has no way to apply.
-    pub(super) fn handle_package_offer(
+    fn handle_package_offer(
         &mut self,
         offer: &opamp::proto::PackagesAvailable,
         handled: &mut Handled,

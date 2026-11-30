@@ -278,6 +278,23 @@ pub struct InstalledPackage {
     pub hash_hex: String,
 }
 
+/// The echo of a Supervisor Agent's failed or refused offer, persisted so a restarted Client still
+/// echoes the offer and reports the failure (CLT-supervisor-echo-outlasts-restarts §1). The
+/// Client's own Agent keeps its echo apart, with its self-update.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PackageEcho {
+    /// The offer's `all_packages_hash`, hex-encoded.
+    pub all_packages_hash_hex: String,
+    /// The package the reported status names.
+    pub name: String,
+    /// The version the Server offered.
+    pub offered_version: String,
+    /// The package hash the Server offered, hex-encoded.
+    pub offered_hash_hex: String,
+    /// Why the install failed or the offer was refused.
+    pub error: String,
+}
+
 /// The highest package version this Client has installed for each Agent type — its **high-water
 /// mark** (PKG-versions-high-water-mark-floor §8). Shared by every Supervisor of the Client and kept where no purge of
 /// a Supervisor's directory reaches it. The filesystem adapter is
@@ -349,6 +366,22 @@ pub trait AgentStorage: Send + Sync {
     /// # Errors
     /// Returns an error when the record cannot be removed.
     fn forget_package(&self) -> std::io::Result<()>;
+
+    /// The echo of a failed or refused offer, if one was recorded
+    /// (CLT-supervisor-echo-outlasts-restarts). An unreadable record is none, with a warning.
+    fn load_package_echo(&self) -> Option<PackageEcho>;
+
+    /// Persists the echo of a failed or refused offer.
+    ///
+    /// # Errors
+    /// Returns an error when the record cannot be written.
+    fn store_package_echo(&self, echo: &PackageEcho) -> std::io::Result<()>;
+
+    /// Forgets the echo of a failed or refused offer.
+    ///
+    /// # Errors
+    /// Returns an error when the record cannot be removed.
+    fn forget_package_echo(&self) -> std::io::Result<()>;
 }
 
 /// What the operating system says about itself — the Baseline's `os.*`. Read **once** per process

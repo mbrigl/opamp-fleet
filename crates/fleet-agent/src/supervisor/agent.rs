@@ -187,6 +187,9 @@ struct Local {
     /// What the Agent reports as `server_provided_all_packages_hash`: the offered aggregate once
     /// terminal, empty (or the previous value) while an install is in flight.
     echoed_all_packages_hash: Vec<u8>,
+    /// The aggregate of the failure a Supervisor recorded in its state, while the record stands
+    /// (CLT-supervisor-echo-outlasts-restarts).
+    recorded_echo: Option<Vec<u8>>,
     /// The version and hash the Server last offered for this Agent's package — reported as
     /// `server_offered_version`/`server_offered_hash` (the Baseline requires them while
     /// installing or after a failure).
@@ -312,6 +315,7 @@ impl AgentState {
                 installing: None,
                 offered_all_packages_hash: Vec::new(),
                 echoed_all_packages_hash: Vec::new(),
+                recorded_echo: None,
                 server_offered: None,
                 package_error: String::new(),
                 offer_error: String::new(),
@@ -599,7 +603,7 @@ impl AgentState {
         // are the transport's; the state machine acknowledges Installing and hands over the
         // coordinates.
         if let Some(available) = received.packages_available {
-            self.local.handle_package_offer(available, &mut handled);
+            self.take_package_offer(available, &mut handled);
             if std::mem::take(&mut self.local.package_status_owed) {
                 self.protocol.package_status_changed();
             }
@@ -3705,6 +3709,179 @@ mod tests {
             health.last_error.contains("1.0.0") && health.last_error.contains("2.0.0"),
             "{}",
             health.last_error
+        );
+    }
+
+    /// The package echo a Supervisor over `dir` recorded, as a restarted Client reads it.
+    fn recorded_echo(dir: &std::path::Path) -> Option<crate::supervisor::ports::PackageEcho> {
+        Storage::new(dir.to_path_buf())
+            .expect("storage")
+            .load_package_echo()
+    }
+
+    /// A Supervisor of type `otelcol` started over `dir` again, before its first report.
+    fn restarted_supervisor(dir: &std::path::Path) -> AgentState {
+        let mut agent = AgentState::supervised(
+            "otelcol".to_string(),
+            "otelcol".to_string(),
+            Storage::new(dir.to_path_buf()).expect("storage"),
+            crate::host::SystemHost,
+        )
+        .expect("agent");
+        agent.accept_packages();
+        agent
+    }
+
+    /// `package_offer` under the aggregate `aggregate`.
+    fn offer_under(
+        version: &str,
+        hash: &[u8],
+        aggregate: &[u8],
+    ) -> opamp::proto::PackagesAvailable {
+        opamp::proto::PackagesAvailable {
+            all_packages_hash: aggregate.to_vec(),
+            ..package_offer("otelcol", version, hash)
+        }
+    }
+
+    /// A Supervisor running `0.110.0`, offered `0.111.0` under `agg-1`, whose install failed.
+    fn supervisor_with_a_failed_install(dir: &std::path::Path) -> AgentState {
+        let (mut agent, _) = supervisor_with_floor(dir, Some("0.110.0"), Ok(None));
+        let handled = agent.handle(&ServerToAgent {
+            packages_available: Some(package_offer("otelcol", "0.111.0", b"v111")),
+            ..Default::default()
+        });
+        assert!(handled.package_download.is_some(), "0.111.0 is taken");
+        let _ = agent.next_report();
+        agent.package_applied(b"v111".to_vec(), Err("would not stay up".to_string()));
+        agent
+    }
+
+    /// A failed install writes `package-echo.json` with the aggregate and the reported status
+    /// before the report that names the failure is built.
+    /// Verifies: CLT-supervisor-echo-outlasts-restarts
+    #[test]
+    fn a_failed_package_writes_its_record_before_it_reports() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervisor_with_a_failed_install(dir.path());
+
+        let echo = recorded_echo(dir.path()).expect("recorded before the report");
+        assert_eq!(echo.all_packages_hash_hex, hex::encode(b"agg-1"));
+        assert_eq!(echo.name, "otelcol");
+        assert_eq!(echo.offered_version, "0.111.0");
+        assert_eq!(echo.offered_hash_hex, hex::encode(b"v111"));
+        assert_eq!(echo.error, "would not stay up");
+
+        let statuses = agent.next_report().package_statuses.expect("statuses");
+        assert_eq!(statuses.server_provided_all_packages_hash, b"agg-1");
+        assert_eq!(
+            statuses.packages["otelcol"].status,
+            PackageStatusEnum::InstallFailed as i32
+        );
+    }
+
+    /// An offer refused at offer time, by the order of versions or by the floor, writes the
+    /// record too, naming the offered version and the reason.
+    /// Verifies: CLT-supervisor-echo-outlasts-restarts
+    #[test]
+    fn a_refused_offer_writes_its_record() {
+        for (floor, version, reason) in [
+            (None, "0.109.0", "older"),
+            (Some("0.200.0".to_string()), "0.111.0", "floor"),
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let (mut agent, _) = supervisor_with_floor(dir.path(), Some("0.110.0"), Ok(floor));
+            let handled = agent.handle(&ServerToAgent {
+                packages_available: Some(package_offer("otelcol", version, b"refused")),
+                ..Default::default()
+            });
+            assert!(handled.refused_offer, "{reason}");
+
+            let echo = recorded_echo(dir.path()).expect("recorded before the report");
+            assert_eq!(
+                echo.all_packages_hash_hex,
+                hex::encode(b"agg-1"),
+                "{reason}"
+            );
+            assert_eq!(echo.name, "otelcol", "{reason}");
+            assert_eq!(echo.offered_version, version, "{reason}");
+            assert_eq!(echo.offered_hash_hex, hex::encode(b"refused"), "{reason}");
+            assert!(echo.error.contains(reason), "{reason}: {}", echo.error);
+        }
+    }
+
+    /// A restarted Client echoes the recorded aggregate from the Supervisor's first report, and
+    /// names the package `InstallFailed` with the recorded error beside the version it runs. So
+    /// the Server does not offer the failed set again.
+    /// Verifies: CLT-supervisor-echo-outlasts-restarts
+    #[test]
+    fn a_start_with_a_recorded_failure_echoes_it_and_reports_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        drop(supervisor_with_a_failed_install(dir.path()));
+
+        let mut restarted = restarted_supervisor(dir.path());
+        let statuses = restarted
+            .next_report()
+            .package_statuses
+            .expect("the first report carries the statuses");
+        assert_eq!(statuses.server_provided_all_packages_hash, b"agg-1");
+        let status = &statuses.packages["otelcol"];
+        assert_eq!(status.status, PackageStatusEnum::InstallFailed as i32);
+        assert_eq!(status.error_message, "would not stay up");
+        assert_eq!(status.agent_has_version, "0.110.0", "what it still runs");
+        assert_eq!(status.server_offered_version, "0.111.0");
+        assert_eq!(status.server_offered_hash, b"v111");
+    }
+
+    /// An offer of another aggregate removes the record; a repeat of the recorded one does not.
+    /// Verifies: CLT-supervisor-echo-outlasts-restarts
+    #[test]
+    fn an_offer_of_another_aggregate_removes_the_recorded_failure() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        drop(supervisor_with_a_failed_install(dir.path()));
+        let mut restarted = restarted_supervisor(dir.path());
+        let _ = restarted.next_report();
+
+        restarted.handle(&ServerToAgent {
+            packages_available: Some(offer_under("0.111.0", b"v111", b"agg-1")),
+            ..Default::default()
+        });
+        assert!(
+            recorded_echo(dir.path()).is_some(),
+            "a repeat of the recorded aggregate keeps it"
+        );
+
+        restarted.handle(&ServerToAgent {
+            packages_available: Some(offer_under("0.112.0", b"v112", b"agg-2")),
+            ..Default::default()
+        });
+        assert!(
+            recorded_echo(dir.path()).is_none(),
+            "another aggregate ends it"
+        );
+    }
+
+    /// An installed package removes the record, even one of the recorded aggregate.
+    /// Verifies: CLT-supervisor-echo-outlasts-restarts
+    #[test]
+    fn an_installed_package_removes_the_recorded_failure() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        drop(supervisor_with_a_failed_install(dir.path()));
+        let mut restarted = restarted_supervisor(dir.path());
+        let _ = restarted.next_report();
+        let handled = restarted.handle(&ServerToAgent {
+            packages_available: Some(offer_under("0.111.0", b"v111", b"agg-1")),
+            ..Default::default()
+        });
+        assert!(handled.package_download.is_some(), "the offer is taken");
+        assert!(recorded_echo(dir.path()).is_some());
+
+        restarted.package_applied(b"v111".to_vec(), Ok("0.111.0".to_string()));
+        assert!(recorded_echo(dir.path()).is_none());
+        let statuses = restarted.next_report().package_statuses.expect("statuses");
+        assert_eq!(
+            statuses.packages["otelcol"].status,
+            PackageStatusEnum::Installed as i32
         );
     }
 }

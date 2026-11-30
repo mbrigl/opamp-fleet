@@ -1530,6 +1530,7 @@ state/supervisors/<name>/
   instance-uid              this Agent's own identity
   remote-config.pb          the last configuration it received
   installed-package.json    the package its program currently is
+  package-echo.json         the last failed or refused package offer, if any
   config/                   one file per Configuration it matched
   program/                  its program
   program/tree/             …or the whole unpacked package, for a multi-file one
@@ -2642,6 +2643,13 @@ What happens when step 4's health gate is *not* passed:
   **first** install with nothing behind it is not rolled back to nothing: the verified program is
   **kept in place** and reported `InstallFailed`, so `program/` never goes empty and the Server does
   not re-offer the same artifact in a loop.
+- **A failed package is not installed again after a restart.** When an install fails or an offer
+  is refused, the Supervisor records the offer in `package-echo.json` in its own directory. It
+  writes the file before it reports the failure. Every start then reports the package
+  `InstallFailed` with the recorded error, beside the version it still runs. It also tells the
+  Server that the offer is answered, so the Server does not offer it again. An offer of another
+  package set, or a successful install, removes the file. An unreadable file is ignored with a
+  warning.
 - **A program that keeps failing to start is held, not restarted forever.** After a few attempts in
   a row the Supervisor stops trying and waits for a change — a new configuration, a new package, or
   a restart — rather than spinning (which would hammer the Server with re-downloads). A rolled-back
