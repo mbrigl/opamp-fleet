@@ -302,3 +302,179 @@ fn the_pre_removal_stops_both_services_before_it_deregisters() {
         "{commands:#?}"
     );
 }
+
+/// What a copy of the post-install ran, in order, each line a command and its arguments, on a
+/// `PATH` that holds only stubs. `getent` answers `account_exists`, `systemctl` reports nothing
+/// running, and `systemd-sysusers` is there only `with_sysusers`. The copy registers through a
+/// stub payload, and lays its link and looks for the unit under a temporary directory.
+#[cfg(unix)]
+fn run_post_install(with_sysusers: bool, account_exists: bool) -> Vec<String> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin).expect("bin");
+    let calls = dir.path().join("calls");
+    let stub = |name: &str, status: u8| {
+        let path = bin.join(name);
+        std::fs::write(
+            &path,
+            format!(
+                "#!/bin/sh\necho \"{name} $*\" >> '{}'\nexit {status}\n",
+                calls.display()
+            ),
+        )
+        .expect("write a stub");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    };
+    stub("getent", if account_exists { 0 } else { 2 });
+    stub("useradd", 0);
+    stub("systemctl", 3);
+    stub("supervisor", 0);
+    if with_sysusers {
+        stub("systemd-sysusers", 0);
+    }
+    for tool in ["cat", "ln"] {
+        let real = ["/bin", "/usr/bin"]
+            .iter()
+            .map(|d| Path::new(d).join(tool))
+            .find(|p| p.exists())
+            .unwrap_or_else(|| panic!("no {tool} on this host"));
+        std::os::unix::fs::symlink(real, bin.join(tool)).expect("link a tool");
+    }
+    let script = dir.path().join("postinst");
+    std::fs::write(
+        &script,
+        post_install()
+            .replace(
+                "/usr/libexec/opamp-fleet/supervisor",
+                &bin.join("supervisor").display().to_string(),
+            )
+            .replace(
+                "/etc/systemd/system/opamp-fleet.service",
+                &dir.path().join("unit").display().to_string(),
+            )
+            .replace(
+                "/usr/bin/opamp-fleet",
+                &dir.path().join("link").display().to_string(),
+            ),
+    )
+    .expect("write the copy");
+    let out = std::process::Command::new("/bin/sh")
+        .arg(&script)
+        .arg("configure")
+        .env_clear()
+        .env("PATH", &bin)
+        .output()
+        .expect("run the post-install");
+    let record = std::fs::read_to_string(&calls).unwrap_or_default();
+    assert!(
+        out.status.success(),
+        "{}\n{}\n{record}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    record.lines().map(str::to_string).collect()
+}
+
+/// Where `systemd-sysusers` is present, the post-install applies the packaged entry before it
+/// checks for the account, so the check finds the account and `useradd` never runs.
+/// Verifies: CLT-accounts-network-and-sysusers
+#[cfg(unix)]
+#[test]
+fn the_post_install_runs_sysusers_on_the_packaged_entry_where_present() {
+    let calls = run_post_install(true, true);
+    let position = |prefix: &str| {
+        calls
+            .iter()
+            .position(|c| c.starts_with(prefix))
+            .unwrap_or_else(|| panic!("no {prefix} in {calls:#?}"))
+    };
+    let sysusers = position("systemd-sysusers ");
+    assert_eq!(
+        calls[sysusers],
+        "systemd-sysusers /usr/lib/sysusers.d/opamp-fleet.conf"
+    );
+    assert!(
+        sysusers < position("getent passwd opamp-fleet"),
+        "{calls:#?}"
+    );
+    assert!(
+        sysusers < position("supervisor service install"),
+        "{calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|c| c.starts_with("useradd")),
+        "{calls:#?}"
+    );
+}
+
+/// Without `systemd-sysusers`, the post-install creates the account with `useradd` as before, and
+/// a first registration names it.
+/// Verifies: CLT-accounts-network-and-sysusers
+#[cfg(unix)]
+#[test]
+fn the_post_install_falls_back_to_useradd_without_sysusers() {
+    let calls = run_post_install(false, false);
+    assert!(!calls.iter().any(|c| c.contains("sysusers")), "{calls:#?}");
+    let useradd = calls
+        .iter()
+        .position(|c| {
+            c == "useradd --system --user-group --no-create-home --home-dir /var/lib/opamp-fleet \
+                  --shell /usr/sbin/nologin opamp-fleet"
+        })
+        .unwrap_or_else(|| panic!("no useradd in {calls:#?}"));
+    let install = calls
+        .iter()
+        .position(|c| c == "supervisor service install --run-as opamp-fleet")
+        .unwrap_or_else(|| panic!("no first registration in {calls:#?}"));
+    assert!(useradd < install, "{calls:#?}");
+}
+
+/// The `.deb` and the `.rpm` both carry the account's declaration at
+/// `/usr/lib/sysusers.d/opamp-fleet.conf`, from the file the post-install applies, and that file
+/// declares the account `useradd` would create.
+/// Verifies: CLT-accounts-network-and-sysusers
+#[test]
+fn the_packages_ship_the_sysusers_entry() {
+    const SOURCE: &str = "../../packaging/linux/sysusers.conf";
+    const DEST: &str = "usr/lib/sysusers.d/opamp-fleet.conf";
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let manifest: toml::Table = std::fs::read_to_string(&manifest)
+        .expect("read the manifest")
+        .parse()
+        .expect("parse the manifest");
+    let metadata = &manifest["package"]["metadata"];
+    let deb = metadata["deb"]["assets"].as_array().expect("deb assets");
+    assert!(
+        deb.iter().any(|asset| {
+            asset.as_array().is_some_and(|a| {
+                a.iter().map(toml::Value::as_str).collect::<Vec<_>>()
+                    == [Some(SOURCE), Some(DEST), Some("644")]
+            })
+        }),
+        "{deb:#?}"
+    );
+    let rpm = metadata["generate-rpm"]["assets"]
+        .as_array()
+        .expect("rpm assets");
+    assert!(
+        rpm.iter().any(|asset| {
+            asset.get("source").and_then(toml::Value::as_str) == Some(SOURCE)
+                && asset.get("dest").and_then(toml::Value::as_str) == Some(&format!("/{DEST}"))
+                && asset.get("mode").and_then(toml::Value::as_str) == Some("644")
+        }),
+        "{rpm:#?}"
+    );
+    let entry = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(SOURCE))
+        .expect("read the entry");
+    let lines: Vec<&str> = entry
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .collect();
+    assert_eq!(
+        lines,
+        ["u opamp-fleet - - /var/lib/opamp-fleet /usr/sbin/nologin"]
+    );
+    assert!(post_install().contains(&format!("systemd-sysusers /{DEST}")));
+}

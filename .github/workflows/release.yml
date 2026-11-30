@@ -479,6 +479,11 @@ jobs:
           grep -q 'useradd --system' <<<"$scripts"
           grep -q -- '--run-as opamp-fleet' <<<"$scripts"
           rpm -qp --requires "$STEM.rpm" | grep -q '^/usr/sbin/useradd'
+          # CLT-accounts-network-and-sysusers §4: both packages carry the account's declaration, and
+          # the post-install applies it.
+          grep -q 'systemd-sysusers /usr/lib/sysusers.d/opamp-fleet.conf' <<<"$scripts"
+          rpm -qpl "$STEM.rpm" | grep -qx '/usr/lib/sysusers.d/opamp-fleet.conf'
+          dpkg-deb -c "$STEM.deb" | grep -q ' \./usr/lib/sysusers\.d/opamp-fleet\.conf$'
           # And the arch inside the package is the ecosystem's, not the file name's (CLT-installed-service-capped-log).
           test "$(rpm -qp --qf '%{ARCH}' "$STEM.rpm")" = "$([ '${{ matrix.arch }}' = amd64 ] && echo x86_64 || echo aarch64)"
 

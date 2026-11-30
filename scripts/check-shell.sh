@@ -6,6 +6,7 @@
 # ignore, the git hooks under .githooks/, which git requires to be named without an extension,
 # and the Linux packages' maintainer scripts under packaging/linux/, which run as root inside
 # every `apt` and `dnf` transaction. Their `#!/bin/sh` line makes ShellCheck hold them to POSIX sh.
+# A `.conf` file there is data the packages ship, such as a `sysusers.d` entry, and no script.
 # The files come from git, as in every other check, so a script under .scratch/ or under a build
 # directory the project ignores is no part of the gate. The scripts under scripts/ and the hooks
 # are the repository's entire enforcement layer, so they are held to a lint gate themselves.
@@ -98,7 +99,7 @@ if ! command -v shellcheck >/dev/null 2>&1; then
 fi
 
 # A list git cannot give is an error, not an empty gate.
-if ! listed="$(git -C "$ROOT" ls-files --cached --others --exclude-standard -- '*.sh' '.githooks/*' 'packaging/linux/*')"; then
+if ! listed="$(git -C "$ROOT" ls-files --cached --others --exclude-standard -- '*.sh' '.githooks/*' 'packaging/linux/*' ':(exclude)packaging/linux/*.conf')"; then
   echo "Shell lint: $ROOT is not a git repository — git lists the files the lint reads." >&2
   exit 1
 fi

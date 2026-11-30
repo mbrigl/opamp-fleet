@@ -604,6 +604,11 @@ pub fn systemd_unit(spec: &InstallSpec, account: &str) -> Result<String, String>
     let mut unit = String::new();
     let _ = writeln!(unit, "[Unit]");
     let _ = writeln!(unit, "Description={}", service_name());
+    // A boot starts the Client once the network is up (CLT-accounts-network-and-sysusers §7): its
+    // first connections would otherwise fail into a growing backoff. The second service opens no
+    // connection, so its unit waits for nothing.
+    let _ = writeln!(unit, "Wants=network-online.target");
+    let _ = writeln!(unit, "After=network-online.target");
     // The second service is started first (CLT-accounts-service-runs-under §17): `After=` orders both, and `Wants=`
     // pulls it in at boot and on every start of the Client. Not `Requires=`: a second service that
     // fails, or is stopped on its own, leaves the Client running — it still reports to the Server,
@@ -3565,6 +3570,24 @@ mod tests {
         let left = remove_socket_dir(&socket_dir_path.join("agents.sock")).expect_err("refused");
         assert!(left.contains("agents.sock"), "{left}");
         assert!(socket_dir_path.exists(), "nothing removed");
+    }
+
+    /// The Client's unit waits for the network at boot, with or without a process account, and the
+    /// second service's unit waits for nothing.
+    /// Not on Windows, for the reason the second service's own unit is not.
+    /// Verifies: CLT-accounts-network-and-sysusers
+    #[cfg(unix)]
+    #[test]
+    fn the_clients_unit_waits_for_the_network_and_the_second_does_not() {
+        for spec in [system_spec("/opt/opamp-fleet"), with_agents()] {
+            let unit = systemd_unit(&spec, "opamp-fleet").expect("unit");
+            let header = &unit[..unit.find("[Service]").expect("service section")];
+            for line in ["Wants=network-online.target", "After=network-online.target"] {
+                assert!(header.lines().any(|l| l == line), "{line} in {unit}");
+            }
+        }
+        let second = agents_unit(&with_agents(), &agents()).expect("unit");
+        assert!(!second.contains("network-online"), "{second}");
     }
 
     /// Where a process account is registered, the Client's unit wants the second service and starts

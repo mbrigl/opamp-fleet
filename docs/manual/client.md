@@ -426,6 +426,11 @@ setuid helpers and every supported agent working. Most of systemd's sandboxing d
 `no_new_privs` for a unit that does not run as root, and with it set `sudo` and every setuid
 helper stop working for the service and every Managed Process.
 
+The unit holds `Wants=network-online.target` and `After=network-online.target`, so a boot starts
+the Client once the network is up. Its first connections then reach the Server, instead of failing
+into a growing backoff. The unit of the [second service](#managed-processes-under-a-process-account)
+holds neither, because that service opens no connection.
+
 | unit runs as | carries |
 |---|---|
 | any account | `ProtectControlGroups=yes` |
@@ -1002,7 +1007,9 @@ binary.
 
 **The `.deb` and the `.rpm` run the service under the system account `opamp-fleet`.** The
 post-install creates it where it is missing — no password, `/usr/sbin/nologin`, the data root as its
-home — and passes `--run-as opamp-fleet` only when no unit is registered yet. Every upgrade runs
+home. Both packages declare the account in `/usr/lib/sysusers.d/opamp-fleet.conf`. Where
+`systemd-sysusers` is present, the post-install applies that file; elsewhere it runs `useradd`. It
+passes `--run-as opamp-fleet` only when no unit is registered yet. Every upgrade runs
 `service install` without the flag, which keeps the account the unit names, so a host moved to
 another account or to root with `--run-as` stays there. A host that already ran as root before the
 packages created the account stays root; move it with
