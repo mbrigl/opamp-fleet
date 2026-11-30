@@ -190,6 +190,14 @@ carries a date once its tag exists.
   `package-echo.json` in its directory before it reports the failure. Every start reports the
   package `InstallFailed` with the recorded error and acknowledges the offer. An offer of another
   package set, or a successful install, removes the file. **What to do:** nothing.
+- **A Client version offered during a probation waits for it**
+  ([CLT-self-update-waits-for-probation](docs/adr/CLT-self-update-waits-for-probation.md)). A
+  version on probation waits for its Supervisors after the Server's reply. A second version
+  offered in that window was installed at once. Its marker replaced the probation's, so a rollback
+  went to the version that never committed. Now the Client holds the second version. Its package
+  stays `Installing` with `waiting for the probation of <version>`. Once the running version
+  commits, the held one installs after the Server's next reply. A rollback installs nothing that
+  was held. **What to do:** nothing.
 
 ### Security
 

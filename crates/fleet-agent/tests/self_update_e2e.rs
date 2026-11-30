@@ -28,8 +28,8 @@ use std::time::Duration;
 use fleet_server::fleet::{AgentView, AppState, PackageOffering};
 use fleet_server::packages::PackageStore;
 use self_updating::{
-    failing_client, file_url, newer_client, ring_holding, ring_holding_signed, signing_key,
-    this_host, version_of, NEWER_VERSION,
+    failing_client, file_url, newer_client, next_client, ring_holding, ring_holding_signed,
+    signing_key, this_host, version_of, NEWER_VERSION,
 };
 
 // What the Client exits with to ask its service manager for a restart, and its file name inside a
@@ -869,6 +869,201 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
         waited < theirs && theirs < staged,
         "waited at line {waited}, the Supervisor installed at {theirs}, the self-update staged at \
          {staged}"
+    );
+}
+
+/// A version offered while the running one is on probation installs only after that one commits.
+/// The Server offers a first version, and the Client restarts into it. The stand-in service
+/// manager takes the Supervisor's program away before that restart, so the Supervisor the marker
+/// names stays down, and the first version stays on probation after the Server's reply. The Server
+/// then offers a second version, which waits. The program comes back with a restart the Server
+/// commands. The first version commits, and only then does the second install
+/// (CLT-self-update-waits-for-probation §2, §3).
+///
+/// The order is read from the Client's log, which one process writes at a time, in the order things
+/// happen.
+/// Verifies: CLT-self-update-waits-for-probation
+#[tokio::test]
+async fn a_version_offered_on_probation_installs_after_the_commit() {
+    let _serial = one_at_a_time().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
+
+    let (first_binary, first) = newer_client();
+    let (second_binary, second) = next_client();
+    let store_dir = tempfile::tempdir().expect("store dir");
+    let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
+    let package = |binary: &Path, version: &str| {
+        let id = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+        store.create(&id).expect("create package");
+        store
+            .put_entry(
+                &id,
+                &this_host(),
+                std::fs::read(binary).expect("the built client"),
+            )
+            .expect("put entry");
+        id
+    };
+    let first_id = package(first_binary, first);
+    let second_id = package(second_binary, second);
+
+    let (addr, state) = spawn_server(store).await;
+    let root = dir.path().join("install");
+    let program = install_layout(&root, &client);
+    let state_dir = dir.path().join("client-state");
+    let program_dir = state_dir.join("supervisors/myagent/program");
+    std::fs::create_dir_all(&program_dir).expect("the supervisor's program directory");
+    let stub = program_dir.join("managed-agent");
+    let away = dir.path().join("managed-agent.away");
+    std::fs::copy(env!("CARGO_BIN_EXE_stub_agent"), &stub).expect("place the stub");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+    let config = dir.path().join("supervisor.toml");
+    std::fs::write(
+        &config,
+        format!(
+            concat!(
+                "endpoint = \"ws://{addr}/v1/opamp\"\n",
+                "name = \"self-updating-client\"\n",
+                "state_dir = {state:?}\n",
+                "heartbeat_interval_secs = 1\n\n",
+                "[packages]\n",
+                "verification_key = \"{key}\"\n\n",
+                "[[supervisor]]\n",
+                "type = \"command\"\n",
+                "name = \"myagent\"\n",
+                "command = \"managed-agent\"\n",
+            ),
+            addr = addr,
+            state = state_dir.to_string_lossy(),
+            key = signing_key().1,
+        ) + &common::client_identity(dir.path()),
+    )
+    .expect("write config");
+    let snapshot_of = |name: &str| {
+        let snapshot = state.snapshot();
+        view(&snapshot, name).map(|agent| {
+            (
+                agent.instance_uid.clone(),
+                agent.healthy,
+                agent
+                    .packages
+                    .iter()
+                    .find(|p| p.name == "supervisor")
+                    .map(|p| (p.status.clone(), p.version.clone())),
+            )
+        })
+    };
+
+    let mut service = Supervised::start(&program, &config);
+    // The marker names the Supervisors healthy at the switch, so the first offer waits for it.
+    common::wait_until_within(SLOW_DEADLINE, "the supervisor to run", || {
+        service.tend();
+        snapshot_of("myagent")
+            .filter(|(_, healthy, _)| *healthy)
+            .map(|_| ())
+    })
+    .await;
+    common::wait_until_within(SLOW_DEADLINE, "the first version's rollout", || {
+        service.tend();
+        state
+            .rollout_deployment(&ring_holding(&state, &first_id))
+            .ok()
+            .filter(|assigned| *assigned >= 1)
+            .map(|_| ())
+    })
+    .await;
+
+    // The program goes before the first version starts, so its Supervisor cannot start it.
+    let log_path = config.with_extension("log");
+    let log_has =
+        |needle: &str| std::fs::read_to_string(&log_path).is_ok_and(|log| log.contains(needle));
+    common::wait_until_within(SLOW_DEADLINE, "the restart into the first version", || {
+        let mut restarted = false;
+        service.tend_then(|exits| {
+            if exits.last() == Some(&EXIT_RESTART_FOR_UPDATE) {
+                std::fs::rename(&stub, &away).expect("take the program away");
+                restarted = true;
+            }
+        });
+        restarted.then_some(())
+    })
+    .await;
+    common::wait_until_within(SLOW_DEADLINE, "the first version on probation", || {
+        service.tend();
+        log_has("running a freshly installed Client version on probation").then_some(())
+    })
+    .await;
+
+    // The second version, while the first is on probation.
+    common::wait_until_within(SLOW_DEADLINE, "the second version's rollout", || {
+        service.tend();
+        state
+            .rollout_deployment(&ring_holding(&state, &second_id))
+            .ok()
+            .filter(|assigned| *assigned >= 1)
+            .map(|_| ())
+    })
+    .await;
+    common::wait_until_within(SLOW_DEADLINE, "the second version to wait", || {
+        service.tend();
+        log_has("a self-update waits for the probation of this version").then_some(())
+    })
+    .await;
+    assert!(
+        !log_has("the new Client version committed itself"),
+        "the first version must not commit while its Supervisor is down"
+    );
+
+    // The program comes back, and a restart the Server commands starts it.
+    std::fs::rename(&away, &stub).expect("bring the program back");
+    let (uid, _, _) = snapshot_of("myagent").expect("the supervisor's agent");
+    let uid = opamp::uid::InstanceUid::parse(&uid).expect("a uid");
+    assert!(
+        state.request_restart(&uid).is_ok(),
+        "the Server queues a restart of the supervisor"
+    );
+
+    common::wait_until_within(
+        SLOW_DEADLINE,
+        "the second version to be reported Installed",
+        || {
+            service.tend();
+            snapshot_of("self-updating-client")
+                .and_then(|(_, _, package)| package)
+                .filter(|package| *package == ("Installed".to_string(), second.clone()))
+                .map(|_| ())
+        },
+    )
+    .await;
+
+    let log = std::fs::read_to_string(&log_path).expect("the client log");
+    let line = |needle: &dyn Fn(&str) -> bool| log.lines().position(needle);
+    let waited = line(&|l| l.contains("a self-update waits for the probation of this version"))
+        .expect("the second version waited for the probation");
+    let committed = line(&|l| l.contains("the new Client version committed itself"))
+        .expect("the first version committed");
+    let staged =
+        line(&|l| l.contains("staged a new Client version") && l.contains(second.as_str()))
+            .expect("the second version was staged");
+    assert!(
+        waited < committed && committed < staged,
+        "waited at line {waited}, the first version committed at {committed}, the second \
+         staged at {staged}"
+    );
+    assert!(
+        service
+            .exits
+            .iter()
+            .filter(|code| **code == EXIT_RESTART_FOR_UPDATE)
+            .count()
+            >= 2,
+        "the Client restarted into each version: exits {:?}",
+        service.exits
     );
 }
 

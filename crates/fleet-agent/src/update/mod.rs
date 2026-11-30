@@ -376,6 +376,20 @@ impl SelfUpdate {
         ProbationWatch { probation }
     }
 
+    /// Whether this run is on probation and holds a verified self-update for it
+    /// (CLT-self-update-waits-for-probation §1, §4). True from the start of the watch on its
+    /// deadline until the version commits. A deadline that passed first stays true: the rollback
+    /// ends the run, and a held self-update installs nothing. False in an ordinary run.
+    #[must_use]
+    pub fn on_probation(&self) -> bool {
+        self.probation.as_ref().is_some_and(|probation| {
+            *probation
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                != Probation::Committed
+        })
+    }
+
     /// Rolls the version on probation back once its watch has passed the deadline, and turns
     /// [`restart_requested`](Self::restart_requested) true. Returns whether it did: false while
     /// the deadline has not passed, or after the version committed.

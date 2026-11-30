@@ -2817,6 +2817,16 @@ after the Server's next reply. A Configuration that arrives meanwhile is applied
 self-update waits for it too. A Supervisor removed from the set, or one whose supervision has ended,
 holds nothing.
 
+**A self-update waits while this Client's version is on probation.** A new version is on probation
+from its start until it commits or rolls back. A rollout may offer another version in that window,
+such as a hotfix. The Client then holds the verified artifact, and its status stays `Installing`.
+Its message is `waiting for the probation of <version>`, the version this Client runs. The
+probation is named before a Supervisor's install or apply. Once the running version commits, the
+self-update goes ahead after the Server's next reply, unless a Supervisor still installs or
+applies. A version that rolls back installs nothing it held. The previous version reports the
+rollback, and the Server offers the held version again as its rollout decides. The wait can thus
+last up to `[packages] probation_deadline_secs`, 30 minutes by default.
+
 Self-update therefore requires an installed service — it is the service manager that performs the
 restart.
 

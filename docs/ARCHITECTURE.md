@@ -579,7 +579,9 @@ nowhere and the test does not exempt it.
   installs it after the reply that follows the last outcome
   ([CLT-self-update-waits-for-installs](adr/CLT-self-update-waits-for-installs.md)). A
   Supervisor whose remote configuration is `APPLYING` holds it the same way
-  ([CLT-self-update-waits-for-applies](adr/CLT-self-update-waits-for-applies.md)).
+  ([CLT-self-update-waits-for-applies](adr/CLT-self-update-waits-for-applies.md)). So does a
+  version on probation until it commits; `SelfUpdate` tells the Engine whether it is
+  ([CLT-self-update-waits-for-probation](adr/CLT-self-update-waits-for-probation.md)).
 
 ## How it runs
 

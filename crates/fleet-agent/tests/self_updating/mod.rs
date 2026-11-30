@@ -145,6 +145,20 @@ pub fn newer_client() -> &'static (PathBuf, String) {
     NEWER.get_or_init(|| build_client(NEWER_VERSION, None))
 }
 
+/// A version above [`FAILING_VERSION`], for [`next_client`]: an upgrade for a host that runs
+/// [`NEWER_VERSION`].
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub const NEXT_VERSION: &str = "9.9.11";
+
+/// A Client built as [`NEXT_VERSION`], as [`newer_client`] is built: a second version to offer a
+/// host that runs the newer one, while that one is still on probation
+/// (CLT-self-update-waits-for-probation).
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub fn next_client() -> &'static (PathBuf, String) {
+    static NEXT: std::sync::OnceLock<(PathBuf, String)> = std::sync::OnceLock::new();
+    NEXT.get_or_init(|| build_client(NEXT_VERSION, None))
+}
+
 /// The line of the Client's run that resolves the update in flight, which [`failing_client`] puts
 /// its exit behind.
 const ON_START: &str =

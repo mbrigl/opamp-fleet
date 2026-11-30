@@ -228,7 +228,7 @@ On the host, the new version is staged beside the running one and checked before
 switches: it must start on this host and report the version offered. If one of the Client's
 Supervisors is still installing a package of its own, the Client waits until that install has
 ended, and says so in its status. It waits the same way while a Supervisor applies a
-Configuration. The Client then stops as
+Configuration, and while the running version is still on probation. The Client then stops as
 on any service stop and lets the service manager start the new version. The new version commits
 itself once it reaches the Server and every Supervisor that was healthy at the switch is healthy
 again. A version that will not stay up is rolled back to its predecessor after three attempts. So
