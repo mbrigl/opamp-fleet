@@ -1,6 +1,6 @@
 # SEC-client-audit-record-chained: The Client keeps a hash-chained record of its own security decisions
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** a new audit module in `crates/fleet-agent/src/`, the places that take a decision this record lists (the self-update in `crates/fleet-agent/src/update/`, package refusals in `crates/fleet-agent/src/packages.rs` and `crates/fleet-agent/src/engine.rs`, the remote configuration in `crates/fleet-agent/src/reconfigure.rs`, enrolment and renewal in `crates/fleet-agent/src/csr.rs` and `crates/fleet-agent/src/service/enrol.rs`), the `audit verify` subcommand in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/main.rs`, and every document that tells an operator what a Client records about itself
