@@ -28,8 +28,8 @@ carries a date once its tag exists.
   reached the Server, but whose Supervisors did not recover, reports
   `its Supervisors <names> were not healthy again within <n> s` instead. A restart does not
   reset the deadline. The new key `[packages] probation_deadline_secs` changes it; `0` fails
-  startup. A Server outage longer than the deadline during a rollout rolls the updated hosts back;
-  offer the version again afterwards.
+  startup. A Server outage longer than the deadline during a rollout rolls the updated hosts back.
+  Each tries the version once more after the retry delay below; offer it again to retry sooner.
 - **A rolled-back Client version is tried once more after six hours**
   ([CLT-self-update-retries-once](docs/adr/CLT-self-update-retries-once.md)). A rollback used to
   hold the host on the previous version until the operator offered the new one again, even when
@@ -37,7 +37,7 @@ carries a date once its tag exists.
   previous version records the retry in `update-retry.json` in `state_dir`. After the delay it asks
   the Server for its offer once more, and the Server offers what the rollout assigns. A second
   rollback of the same offer is final. A refused signature, check or self-check earns no retry.
-  The new key `[packages] rollback_retry_secs` sets the delay, 21600 seconds by default; `0` turns
+  The new key `[packages] rollback_retry_secs` sets the delay, 21 600 seconds by default; `0` turns
   the retry off.
 - **A Client that panicked says so in the fleet view**
   ([CLT-panic-reported-after-restart](docs/adr/CLT-panic-reported-after-restart.md)). A panic
@@ -100,9 +100,12 @@ carries a date once its tag exists.
   told of a refused package, a rollback, a refused Supervisor set or a renewal, and nothing showed
   a line changed or removed. Now each decision is a JSON line in `state_dir/audit/audit.<n>.jsonl`.
   Each line names the SHA-256 of the line before it. A file past 10 MiB starts the next one, and
-  the last 10 files are kept, up to 100 MiB. `supervisor audit verify` walks the chain. It exits 1
-  naming the first file and line that break it. A failed write is a warning, and the decision
-  stands. Nothing to change before the upgrade.
+  the last 10 files are kept, up to 100 MiB. A Supervisor that refuses a package offer before any
+  download writes a `package.refused` entry with its `check`. One that refuses an offered
+  configuration writes a `remote_config.refused` entry with the configuration's hash. Both name the
+  Supervisor. A refusal by the Client's own Agent at offer time is recorded too.
+  `supervisor audit verify` walks the chain. It exits 1 naming the first file and line that break
+  it. A failed write is a warning, and the decision stands. Nothing to change before the upgrade.
 
 ### Changed
 
@@ -114,7 +117,6 @@ carries a date once its tag exists.
   replied and each of them still in the set is healthy again. Until then its package stays
   `Installing`. A version that does not commit within `[packages] probation_deadline_secs` rolls
   back. A Supervisor already down at the switch holds nothing. Nothing is configured.
-
 - **The Client's log file is capped by size as well as by days**
   ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). The log
   used to be bounded by days alone. A Client in an error loop logs on every attempt and could fill
@@ -124,7 +126,6 @@ carries a date once its tag exists.
   never the one it writes. A zero in either key fails startup, and so does a total below a file.
   When a new file cannot be opened, the Client writes one line to stderr naming the directory and
   the error. It writes it once until a file opens again. The lines in between are lost.
-
 - **A self-update waits while a Supervisor applies a configuration**
   ([CLT-self-update-waits-for-applies](docs/adr/CLT-self-update-waits-for-applies.md)). A
   rollout that released a Configuration and a Client version in one round could restart the
@@ -132,14 +133,12 @@ carries a date once its tag exists.
   verified self-update waits while any Supervisor reports its configuration `APPLYING`. The
   Client's own package stays `Installing` with `waiting for the apply of <supervisor>`, and goes
   ahead after the Server's next reply once the last apply has reported. Nothing is configured.
-
 - **A Client waits at most five minutes for a wait the Server names**
   ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)). A
   `Retry-After` on a refused connection or poll, and the retry hint of an `Unavailable`, used to
   be waited as long as they named. A Server or a Gateway that named a day kept its Clients away
   for a day. Now the Client waits at most 300 seconds, on both transports, and never less than
   its next backoff step. Nothing is configured.
-
 - **A panic ends the Client with exit code 101, logged first**
   ([CLT-panic-ends-the-client](docs/adr/CLT-panic-ends-the-client.md)). A panic on any thread of
   the Client used to end only the task it happened in, and the Client ran on without it. Now the
@@ -147,7 +146,6 @@ carries a date once its tag exists.
   process exits with code 101. The service manager restarts the Client, as after any failure exit.
   During probation after a self-update, such a run counts as a failed attempt. A Client that
   restarts with exit code 101 has hit a bug; the log line names the place to report.
-
 - **A broken package download resumes by range**
   ([PKG-download-resumes-within-its-attempt](docs/adr/PKG-download-resumes-within-its-attempt.md)).
   A download whose connection broke off used to fail and start from the first byte next time. On
@@ -157,7 +155,6 @@ carries a date once its tag exists.
   Gateway's answer such a range with `206` and the rest, and a start past the end with `416`. The
   hash still covers the whole file, and a failed download still leaves no file. Each resume is
   one more request against the host's rate. Nothing is configured.
-
 - **The Client's service waits for the network, and the packages declare its account**
   ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)). At boot
   the Client could start before the network was up. Its first connections failed, and its backoff
@@ -166,7 +163,6 @@ carries a date once its tag exists.
   or package upgrade writes it. The `.deb` and the `.rpm` now ship
   `/usr/lib/sysusers.d/opamp-fleet.conf` for the account `opamp-fleet`. Where `systemd-sysusers`
   is present, the post-install applies that file; elsewhere it runs `useradd` as before.
-
 - **A locally edited Supervisor set is reported at start, and the Server's set wins**
   ([CLT-supervisor-set-reconciled-at-start](docs/adr/CLT-supervisor-set-reconciled-at-start.md)).
   A Client whose `[[supervisor]]` blocks were edited on the host ran them and still reported the
@@ -194,13 +190,6 @@ carries a date once its tag exists.
   `package-echo.json` in its directory before it reports the failure. Every start reports the
   package `InstallFailed` with the recorded error and acknowledges the offer. An offer of another
   package set, or a successful install, removes the file. **What to do:** nothing.
-- **The audit record names a Supervisor's refusals**
-  ([SEC-client-audit-record-chained](docs/adr/SEC-client-audit-record-chained.md)). A Supervisor
-  that refused a package offer before any download left no entry on the audit record. Neither did
-  one that refused an offered configuration. Now each is a `package.refused` entry with its
-  `check`, or a `remote_config.refused` entry with the configuration's hash. Both name the
-  Supervisor. A refusal by the Client's own Agent at offer time is recorded too. **What to do:**
-  nothing.
 
 ### Security
 
@@ -214,7 +203,6 @@ carries a date once its tag exists.
   as many connections as its process could open, so one runaway host behind it could exhaust its
   descriptors. A site larger than 10 000 connections raises the key with the process's limit on
   open files.
-
 - **A Gateway disconnects a downstream peer that cannot keep up**
   ([CLT-gateway-bounds-downstreams](docs/adr/CLT-gateway-bounds-downstreams.md)). A Gateway used
   to wait for room when a peer's queue of 64 Server messages was full. Meanwhile it read nothing
@@ -223,7 +211,6 @@ carries a date once its tag exists.
   The peer reconnects with its backoff and sends a full status report. Each such end is logged
   with the peer's host and the Agent, and counted in `opamp_fleet.gateway.refusals` with
   `refusal.reason` `slow_reader`. Nothing is configured.
-
 - **Every process of the Client keeps itself out of core dumps**
   ([SEC-client-out-of-core-dumps](docs/adr/SEC-client-out-of-core-dumps.md)). On Linux the
   service, the second service and every CLI command mark themselves not dumpable at their start,
@@ -231,7 +218,6 @@ carries a date once its tag exists.
   soft core limit is zero. A crash of the Client leaves no core file; debug a running Client as
   root. The Managed Processes start with the core limit the Client found, and stay dumpable.
   Nothing is configured on the host.
-
 - **The Client locks its long-lived secrets against swap**
   ([SEC-secrets-wiped-and-locked](docs/adr/SEC-secrets-wiped-and-locked.md)). The bootstrap
   identity's private key, `[packages] archive_key` and each Supervisor Endpoint token used to lie
@@ -241,7 +227,6 @@ carries a date once its tag exists.
   the secret unlocked, and the Client runs on. It logs one warning per process, naming the kind
   and, on Linux and macOS, `RLIMIT_MEMLOCK`. The key the TLS layer holds stays unlocked. Nothing
   is configured.
-
 - **On Windows the layout root is held for a whole install or self-update**
   ([CLT-layout-root-held-on-windows](docs/adr/CLT-layout-root-held-on-windows.md)).
   `service install`, `service config`, `service uninstall` and the self-update opened the layout
@@ -250,7 +235,6 @@ carries a date once its tag exists.
   beneath it to its last. Nobody can rename or delete the root meanwhile. A root that cannot be
   held fails the run with `cannot hold the layout root <root>`, before anything is written beneath
   it. Nothing is to be done before the upgrade.
-
 - **The private key a connection presents is wiped from memory when it is dropped**
   ([DEV-six-crates-tokio-axum-zeroize](docs/adr/DEV-six-crates-tokio-axum-zeroize.md)). The key
   the Client, the Gateway and the Server hand to the OpAMP layer used to sit in a plain buffer. The
