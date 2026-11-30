@@ -98,7 +98,7 @@ The bootstrap certificate is used only for this first request. Once the host hol
 certificate, the bootstrap files, and a password file, can be removed.
 
 Details: [Configure and install a Client](setup.md#4-configure-and-install-a-client) and
-[Installing from a native package](client.md#installing-from-a-native-package).
+[Installing from a native package](client-install.md#installing-from-a-native-package).
 
 ## 3. Enrol the host
 
@@ -132,13 +132,13 @@ window and your approval, and the host's private key never leaves the host.
 
 A host behind a Gateway enrols through it over `https://`, once the Gateway names the bootstrap
 CA's certificate as `[gateway.tls] bootstrap_ca_file`; see
-[Enrolment through a Gateway](client.md#enrolment-through-a-gateway). The Gateway relays the
+[Enrolment through a Gateway](client-gateway.md#enrolment-through-a-gateway). The Gateway relays the
 request and nothing else, and the Server decides it as any other:
 
 ![A host enrolling through a Gateway: every poll carries the request over plain HTTP to the Gateway, which relays it to the Server; the queue names the Gateway's host, and the certificate returns the same way](../images/enrolment-gateway.png)
 
 Details: [Enrol the Client](setup.md#5-enrol-the-client) and
-[Enrolment: the first certificate](client.md#enrolment-the-first-certificate).
+[Enrolment: the first certificate](client-connection.md#enrolment-the-first-certificate).
 
 ## 4. Certificates renew themselves
 
@@ -163,13 +163,17 @@ A Client updates two kinds of software in the same way: the agents it supervises
 
 ### How an update travels
 
-```text
-Package            Deployment                    Client, on each host
-(agent type,  ──▶  (channel,              ──▶    download ─▶ verify ─▶ install ─▶ health check
- version,           Packages)                                                      └─▶ roll back
- one signed         rollout act
- binary per
- platform)
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart LR
+    P["Package<br/>agent type, version,<br/>one signed binary per platform"] --> D["Deployment<br/>channel, Packages"]
+    D -->|"rollout act"| C["Client, on each host"]
+    C --> DL["download"] --> V["verify"] --> I["install"] --> H{"health check"}
+    H -- "stays up" --> OK["Installed"]
+    H -- "does not" --> RB["roll back"]
 ```
 
 - A **Package** is what an agent type runs at a version, with one binary per platform and your
@@ -216,7 +220,7 @@ Try a release on a few hosts first: give them a channel of their own (`channel =
 there, then give the stable channel the same version.
 
 Details: [Rollout walkthrough](rollout.md), [Signing a whole Package at
-once](tools.md#signing-a-whole-package-at-once) and [Package updates](client.md#package-updates).
+once](tools.md#signing-a-whole-package-at-once) and [Package updates](client-packages.md).
 
 ### The Client updates itself the same way
 
@@ -239,7 +243,7 @@ once more. A second rollback of it is final.
 Self-update needs the Client to run as an installed service. To hold a host on its version, set
 `self_update = false` under `[packages]`.
 
-Details: [Updating the Client itself](client.md#updating-the-client-itself).
+Details: [Updating the Client itself](client-self-update.md).
 
 ## 6. Taking a host out
 
@@ -251,7 +255,7 @@ Then remove the install from the host. A host installed from a package is remove
 manager: `apt purge` removes the state too, while `dnf remove` and the MSI uninstall keep it. A host
 installed from the archive has no package: `sudo opamp-fleet service uninstall --purge` stops and
 deregisters the services and removes the program, the configuration, the state and the log. See
-[Uninstalling](client.md#uninstalling).
+[Uninstalling](client-install.md#uninstalling).
 
 Details: [Living with the certificates](setup.md#6-living-with-the-certificates) and
 [Revocation](server.md#revocation-withdrawing-a-certificate).
