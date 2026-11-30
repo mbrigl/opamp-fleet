@@ -1,6 +1,6 @@
 # CLT-uninstall-purges-on-request: `service uninstall --purge` also removes what the install created
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by CLT-uninstall-purges-guarded-roots
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** `service uninstall` in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/service/manager.rs`, the removal beneath the roots in `crates/fleet-agent/src/service/layout.rs`, and every document that tells an operator how to remove a Client
