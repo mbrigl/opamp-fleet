@@ -298,8 +298,9 @@ fn this_build() -> &'static str {
 /// # Errors
 /// Returns `InvalidInput` for a message larger than [`MAX_FRAME`], which no peer would read.
 pub(crate) fn encode<T: Serialize>(message: &T) -> io::Result<Zeroizing<Vec<u8>>> {
-    // A start carries the Supervisor Endpoint's token, so every frame is wiped (SEC-secrets-wiped-and-locked). The
-    // frame is sized before it is written: a buffer that grew would leave copies behind unwiped.
+    // A start carries the Supervisor Endpoint's token, so every frame is wiped
+    // (SEC-secrets-wiped-client-copies-locked). The frame is sized before it is written: a buffer
+    // that grew would leave copies behind unwiped.
     let mut count = Count(0);
     serde_json::to_writer(&mut count, message).map_err(io::Error::other)?;
     let len = u32::try_from(count.0)
@@ -4554,7 +4555,7 @@ mod tests {
 
     /// A frame is written into a buffer of its final size, so no outgrown copy of a start's token
     /// is left unwiped.
-    /// Verifies: SEC-secrets-wiped-and-locked
+    /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn a_frame_never_outgrows_its_buffer() {
         for size in [0, 1, 100, 4_000, 70_000] {

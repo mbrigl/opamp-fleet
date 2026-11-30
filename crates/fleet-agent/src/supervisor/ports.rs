@@ -451,7 +451,7 @@ pub struct SupervisorContext {
     pub name: String,
     /// What the Supervisor Endpoint asks the Managed Process to present (CLT-modes-and-gateway); handed to the
     /// process as [`ENDPOINT_TOKEN_ENV`](crate::supervisor::process::ENDPOINT_TOKEN_ENV). Locked
-    /// against swap and wiped when it is dropped (SEC-secrets-wiped-and-locked).
+    /// against swap and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
     pub endpoint_token: crate::locked::Locked<String>,
     /// Everything this Supervisor owns: its state, its `program/`, its package staging
     /// (CLT-plugins-act-through-the-core). Placed by `supervisor_dir`, so nothing may assume where it is.

@@ -75,7 +75,7 @@ pub fn client_tls_for(
         // Server's certificate is stored (SEC-bootstrap-certificates-and-enrolment §15); the issued one outranks both.
         None => match (&config.bootstrap_identity, config.is_enrolled()) {
             // `opamp` takes the key as its own buffer: the copy is made here, and it is not
-            // locked (SEC-secrets-wiped-and-locked).
+            // locked (SEC-secrets-wiped-client-copies-locked).
             (Some(bootstrap), false) => Some(Identity {
                 cert_pem: bootstrap.cert_pem.clone(),
                 key_pem: Zeroizing::new(bootstrap.key_pem.to_vec()),
@@ -140,7 +140,8 @@ pub(crate) fn certificates_in(path: &Path, pem: Vec<u8>) -> Result<Vec<u8>, Stri
 }
 
 /// A PEM file holding a private key, parsed here so that a bad one is named by its path. The key
-/// is held, and parsed, in buffers wiped when they are dropped (SEC-secrets-wiped-and-locked).
+/// is held, and parsed, in buffers wiped when they are dropped
+/// (SEC-secrets-wiped-client-copies-locked).
 pub(crate) fn key_file(path: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
     key_in(path, read(path)?)
 }
@@ -167,7 +168,8 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
 pub(crate) const MAX_PEM_BYTES: u64 = 1 << 20;
 
 /// The bytes of the regular file at `path`, of at most [`MAX_PEM_BYTES`], in a buffer wiped when
-/// it is dropped (SEC-secrets-wiped-and-locked). The error says why, and leaves naming the file to the caller.
+/// it is dropped (SEC-secrets-wiped-client-copies-locked). The error says why, and leaves naming
+/// the file to the caller.
 ///
 /// Anything but a regular file is refused before it is opened, and again by what was opened, so
 /// a FIFO or a device at the name — `/dev/zero` — is never read. On Unix the open does not block,
@@ -308,7 +310,7 @@ mod tests {
     /// The Client's secrets are held in buffers wiped when they are dropped: the key a
     /// `bootstrap.p12` opens to, a key file and a bootstrap password.
     /// Were any of them a plain buffer again, this would not compile.
-    /// Verifies: SEC-secrets-wiped-and-locked
+    /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn the_clients_secrets_are_held_in_zeroizing_buffers() {
         use fleet_util::identity::BootstrapIdentity;
@@ -345,7 +347,7 @@ mod tests {
     /// identity it holds until it is enrolled, `[packages] archive_key` wherever it is passed on,
     /// and the Supervisor Endpoint token from the Endpoint to the Runner.
     /// Were any of them a plain `Zeroizing` buffer again, this would not compile.
-    /// Verifies: SEC-secrets-wiped-and-locked
+    /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn the_clients_long_lived_secrets_are_held_locked() {
         use crate::config::HeldBootstrapIdentity;

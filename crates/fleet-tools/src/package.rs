@@ -253,7 +253,7 @@ pub fn run(command: Command) -> Result<(), String> {
             archive_key,
         } => {
             // Moved into a buffer wiped when it is dropped; what `clap` keeps of the command line
-            // is its own (SEC-secrets-wiped-and-locked).
+            // is its own (SEC-secrets-wiped-client-copies-locked).
             let archive_key = archive_key.map(Zeroizing::new);
             if !program.is_file() {
                 return Err(format!(
@@ -421,7 +421,7 @@ pub(crate) fn sha256_file(path: &Path) -> Result<Vec<u8>, String> {
 /// A new package signing key (PKG-signed-packages-and-delivery): the private key as PKCS#8 DER, and its public half in
 /// hex, the form `[packages] verification_key` takes. `keygen` and `pki init` make it alike. The
 /// private key is wiped when it is dropped; the `ring` document it is copied from is not
-/// (SEC-secrets-wiped-and-locked).
+/// (SEC-secrets-wiped-client-copies-locked).
 ///
 /// # Errors
 /// Returns the message to print when no key can be made.
@@ -471,7 +471,7 @@ fn floor_signature(key: &PathBuf, agent_type: &str, version: &str) -> Result<Str
 }
 
 fn load_key(path: &PathBuf) -> Result<Ed25519KeyPair, String> {
-    // Wiped once `ring` holds the key (SEC-secrets-wiped-and-locked).
+    // Wiped once `ring` holds the key (SEC-secrets-wiped-client-copies-locked).
     let pkcs8 = std::fs::read(path)
         .map(Zeroizing::new)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;

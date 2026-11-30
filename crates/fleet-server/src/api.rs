@@ -2720,7 +2720,8 @@ struct IssueBootstrapRequest {
     /// file of the certificate and its key under this password, to be downloaded until the
     /// certificate ends or is revoked; the key is never answered in PEM. The password is kept
     /// nowhere. Read as absent when it is missing, so the refusal names it.
-    // Wiped when it is dropped, from the moment it is read (SEC-secrets-wiped-and-locked).
+    // Wiped when it is dropped, from the moment it is read
+    // (SEC-secrets-wiped-client-copies-locked).
     #[serde(default)]
     #[schema(value_type = Option<String>, format = Password, required = true)]
     password: Option<crate::bootstrap::Password>,

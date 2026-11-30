@@ -38,7 +38,7 @@ pub struct Endpoint {
     /// How long a connection may take to its first request, and an HTTP/1 request to its headers.
     header_read_timeout: Duration,
     /// What a connection must present as `Authorization: Bearer …` (CLT-modes-and-gateway); empty asks nothing.
-    /// Locked against swap and wiped when it is dropped (SEC-secrets-wiped-and-locked).
+    /// Locked against swap and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
     token: Locked<String>,
 }
 
@@ -141,13 +141,13 @@ struct Folding {
     events: EventSender,
     shutdown: Shutdown,
     /// The `Authorization` value a connection must carry; `None` asks nothing. Locked against swap
-    /// and wiped when it is dropped (SEC-secrets-wiped-and-locked).
+    /// and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
     expected: Option<Locked<String>>,
 }
 
 /// A fresh token for one Supervisor start (CLT-modes-and-gateway): 32 bytes from the system's secure random
 /// source, hex. The bytes are held in a buffer wiped when it is dropped, and the token, sized up
-/// front so it is never grown, moves into a locked one (SEC-secrets-wiped-and-locked).
+/// front so it is never grown, moves into a locked one (SEC-secrets-wiped-client-copies-locked).
 ///
 /// # Errors
 /// Returns an error when no secure random source is available.
@@ -171,7 +171,8 @@ pub fn no_token() -> Locked<String> {
     Locked::new(SecretKind::EndpointToken, String::new())
 }
 
-/// `Bearer <token>`, sized up front so the buffer is never grown and left behind (SEC-secrets-wiped-and-locked).
+/// `Bearer <token>`, sized up front so the buffer is never grown and left behind
+/// (SEC-secrets-wiped-client-copies-locked).
 fn bearer(token: &str) -> Zeroizing<String> {
     const SCHEME: &str = "Bearer ";
     let mut value = Zeroizing::new(String::with_capacity(SCHEME.len() + token.len()));

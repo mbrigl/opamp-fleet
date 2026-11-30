@@ -76,7 +76,8 @@ pub struct Launch {
     pub env: Vec<(String, String)>,
     /// The Supervisor Endpoint's token, set as [`ENDPOINT_TOKEN_ENV`] after every entry of
     /// [`Launch::env`], so none can replace it (CLT-modes-and-gateway). Held in a `Zeroizing` buffer; the
-    /// copies the spawn and the program keep are beyond this code's reach (SEC-secrets-wiped-and-locked §4).
+    /// copies the spawn and the program keep are beyond this code's reach
+    /// (SEC-secrets-wiped-client-copies-locked §4).
     #[serde(with = "zeroizing_token")]
     pub endpoint_token: Option<zeroize::Zeroizing<String>>,
     pub working_dir: Option<PathBuf>,
@@ -111,7 +112,7 @@ impl std::fmt::Debug for Launch {
 }
 
 /// The token of a [`Launch`] on the channel: written from its `Zeroizing` buffer, and read into
-/// one straight from the string the decoder made (SEC-secrets-wiped-and-locked §3).
+/// one straight from the string the decoder made (SEC-secrets-wiped-client-copies-locked §3).
 mod zeroizing_token {
     use serde::{Deserialize, Deserializer, Serializer};
     use zeroize::Zeroizing;
@@ -778,9 +779,9 @@ pub const ENDPOINT_TOKEN_ENV: &str = "OPAMP_SUPERVISOR_TOKEN";
 pub struct Runner {
     pub name: String,
     /// Handed to the Managed Process as [`ENDPOINT_TOKEN_ENV`] (CLT-modes-and-gateway); locked
-    /// against swap and wiped when it is dropped (SEC-secrets-wiped-and-locked). Empty where the kind declares that its program gets no token, because
-    /// it never connects to the Supervisor Endpoint, and an empty one is not set
-    /// (CLT-modes-and-gateway §28).
+    /// against swap and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked). Empty
+    /// where the kind declares that its program gets no token, because it never connects to the
+    /// Supervisor Endpoint, and an empty one is not set (CLT-modes-and-gateway §28).
     pub endpoint_token: crate::locked::Locked<String>,
     pub stop_timeout: Duration,
     /// How long a freshly (re)started process must survive before `ApplyConfig` is acknowledged
@@ -1885,7 +1886,7 @@ impl Runner {
             None => spec.program.clone(),
         };
         // Set after every entry of `env`, so no block's `env` can replace it (CLT-modes-and-gateway); a
-        // `Zeroizing` copy until the spawn hands it on (SEC-secrets-wiped-and-locked).
+        // `Zeroizing` copy until the spawn hands it on (SEC-secrets-wiped-client-copies-locked).
         let endpoint_token = (!self.endpoint_token.is_empty())
             .then(|| zeroize::Zeroizing::new(String::clone(&self.endpoint_token)));
         let launch = Launch {

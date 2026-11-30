@@ -1,4 +1,5 @@
-//! The pages of a locked buffer are unlocked when it is dropped (SEC-secrets-wiped-and-locked).
+//! The pages of a locked buffer are unlocked when it is dropped
+//! (SEC-secrets-wiped-client-copies-locked).
 //!
 //! A test of its own process: no other locked buffer shares a page with the one under test, so
 //! the page's lock is the buffer's alone. Linux only, where `/proc/self/smaps` tells it.
@@ -32,7 +33,7 @@ fn locked_in_kernel(address: usize) -> bool {
 }
 
 /// A buffer is locked while it is held, and a drop unlocks its page.
-/// Verifies: SEC-secrets-wiped-and-locked
+/// Verifies: SEC-secrets-wiped-client-copies-locked
 #[test]
 fn a_dropped_buffer_leaves_its_page_unlocked() {
     let buffer = Locked::new(SecretKind::ArchiveKey, vec![0x5A_u8; 100]);

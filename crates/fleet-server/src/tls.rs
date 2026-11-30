@@ -224,7 +224,8 @@ fn operator_identity(operator: &RestTlsConfig) -> Result<Identity, String> {
 fn identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
     let cert_pem = read(cert_file)?;
     opamp::tls::certificates(&cert_pem).map_err(|e| in_file(cert_file, &e))?;
-    // Read, and parsed, in buffers wiped when they are dropped (SEC-secrets-wiped-and-locked §2).
+    // Read, and parsed, in buffers wiped when they are dropped
+    // (SEC-secrets-wiped-client-copies-locked §2).
     let key_pem = zeroize::Zeroizing::new(read(key_file)?);
     opamp::tls::private_key(&key_pem)
         .map(zeroize::Zeroizing::new)

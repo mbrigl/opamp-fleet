@@ -244,7 +244,7 @@ pub struct IssueRequest {
 }
 
 /// A password, which no `Debug` and no log line shows (SEC-bootstrap-certificates-and-enrolment §5), held in a buffer wiped
-/// when it is dropped (SEC-secrets-wiped-and-locked).
+/// when it is dropped (SEC-secrets-wiped-client-copies-locked).
 #[derive(Clone)]
 pub struct Password(pub Zeroizing<String>);
 
@@ -1091,7 +1091,7 @@ mod tests {
 
     /// The password of an issuing request is held in a buffer wiped when it is dropped, read into it
     /// from the request: were it a plain `String` again, this would not compile.
-    /// Verifies: SEC-secrets-wiped-and-locked
+    /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn a_bootstrap_password_is_held_in_a_zeroizing_buffer() {
         fn held(password: Password) -> Zeroizing<String> {

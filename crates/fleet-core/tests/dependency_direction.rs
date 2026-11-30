@@ -256,7 +256,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("host", Adapter),
             ("install", Adapter),
             // The locked buffer of the Client's long-lived secrets, with `mlock` through `libc` on
-            // Unix and `VirtualLock` on Windows (SEC-secrets-wiped-and-locked).
+            // Unix and `VirtualLock` on Windows (SEC-secrets-wiped-client-copies-locked).
             ("locked", Adapter),
             ("logging", Adapter),
             ("packages", Adapter),
@@ -313,8 +313,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
 ];
 
 /// The external crates the core may name: data formats, codecs, the logging facade, and the buffer
-/// a secret is wiped from on drop (SEC-secrets-wiped-and-locked) — none of them reaches a file, a socket, a process, or
-/// a clock.
+/// a secret is wiped from on drop (SEC-secrets-wiped-client-copies-locked) — none of them reaches a
+/// file, a socket, a process, or a clock.
 const CORE_CRATES: &[&str] = &[
     "prost", "serde", "sha2", "hex", "base64", "uuid", "flate2", "tracing", "zeroize",
 ];
@@ -368,9 +368,9 @@ fn roles_of(krate: &str) -> &'static [(&'static str, Role)] {
 /// that is not core — an adapter, or a composition root — is outside it. A path
 /// that matches no module names an item of the crate root, which is the crate's own vocabulary.
 /// The adapters the core may name, as it names `zeroize`. The locked buffer of the Client's
-/// long-lived secrets is a buffer whose pages it locks (SEC-secrets-wiped-and-locked): the lock
-/// reaches no file, socket, process or clock, but it calls `libc` and Windows, so its module is
-/// an adapter.
+/// long-lived secrets is a buffer whose pages it locks (SEC-secrets-wiped-client-copies-locked):
+/// the lock reaches no file, socket, process or clock, but it calls `libc` and Windows, so its
+/// module is an adapter.
 const CORE_NAMEABLE_ADAPTERS: &[(&str, &str)] = &[("fleet-agent", "locked")];
 
 fn leaves_the_core(krate: &str, segments: &[String]) -> bool {

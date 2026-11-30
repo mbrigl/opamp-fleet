@@ -108,7 +108,7 @@ pub struct ClientConfig {
     /// The bootstrap identity a `bootstrap.p12` opened to, held in memory for the enrolment and
     /// never written to disk (SEC-bootstrap-certificates-and-enrolment §15). Presented while the Client holds no issued
     /// certificate; set by the install, never by the file. The key is locked against swap
-    /// (SEC-secrets-wiped-and-locked).
+    /// (SEC-secrets-wiped-client-copies-locked).
     #[serde(skip)]
     pub bootstrap_identity: Option<HeldBootstrapIdentity>,
     /// The certificates of `[tls] ca_file`, read once by a privileged enrolment and held in memory
@@ -569,7 +569,7 @@ pub struct PackagesConfig {
     /// expected unencrypted; an encrypted one then fails to install, naming this key.
     ///
     /// One secret for the fleet — a single archive serves every Agent. Locked against swap and
-    /// wiped when it is dropped (SEC-secrets-wiped-and-locked).
+    /// wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
     #[serde(default, deserialize_with = "secret")]
     pub archive_key: Option<crate::locked::Locked<String>>,
     /// How long a new version of this Client has, from the switch, to be committed by a reply
@@ -584,8 +584,8 @@ pub struct PackagesConfig {
 }
 
 /// A bootstrap identity as the Client holds it until it is enrolled: the key in a buffer locked
-/// against swap and wiped when it is dropped (SEC-secrets-wiped-and-locked). Its `Debug` names
-/// neither.
+/// against swap and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked). Its `Debug`
+/// names neither.
 #[derive(Clone, PartialEq, Eq)]
 pub struct HeldBootstrapIdentity {
     pub cert_pem: Vec<u8>,
@@ -613,7 +613,7 @@ impl std::fmt::Debug for HeldBootstrapIdentity {
 }
 
 /// Written by hand so that `archive_key` never reaches a log line: a derived `Debug` prints what a
-/// `Zeroizing` buffer holds (SEC-secrets-wiped-and-locked).
+/// `Zeroizing` buffer holds (SEC-secrets-wiped-client-copies-locked).
 impl std::fmt::Debug for PackagesConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PackagesConfig")
@@ -630,8 +630,8 @@ impl std::fmt::Debug for PackagesConfig {
     }
 }
 
-/// A secret of the file, moved into a locked buffer as it is read (SEC-secrets-wiped-and-locked);
-/// what `toml` holds while it parses is its own.
+/// A secret of the file, moved into a locked buffer as it is read
+/// (SEC-secrets-wiped-client-copies-locked); what `toml` holds while it parses is its own.
 fn secret<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<crate::locked::Locked<String>>, D::Error> {
@@ -1483,8 +1483,8 @@ impl ClientConfig {
 mod tests {
 
     /// The archive key never shows in the configuration's `Debug`, the form a `?config` field of a
-    /// log line takes (SEC-secrets-wiped-and-locked). Whether a key is set still shows.
-    /// Verifies: SEC-secrets-wiped-and-locked
+    /// log line takes (SEC-secrets-wiped-client-copies-locked). Whether a key is set still shows.
+    /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn the_archive_key_is_redacted_in_debug() {
         let config: super::ClientConfig =

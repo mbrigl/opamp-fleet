@@ -74,9 +74,9 @@ sysinfo = { workspace = true, features = ["network"] }
 # its WebSocket upgrade is `opamp`'s own (DEV-six-crates-tokio-axum-zeroize). The HTTP engine under it — hyper, tower,
 # http-body — is already linked through reqwest; this adds the routing layer.
 axum.workspace = true
-# SEC-secrets-wiped-and-locked: the Client's keys, the password and bytes of a `bootstrap.p12` and the Supervisor
-# Endpoint token are held in buffers wiped on drop. No TLS or crypto backend comes with it
-# (SEC-tls13-bounded-input-capped-waits).
+# SEC-secrets-wiped-client-copies-locked: the Client's keys, the password and bytes of a
+# `bootstrap.p12` and the Supervisor Endpoint token are held in buffers wiped on drop. No TLS or
+# crypto backend comes with it (SEC-tls13-bounded-input-capped-waits).
 zeroize.workspace = true
 
 # CLT-plugins-act-through-the-core: the graceful SIGTERM → wait → kill stop of Managed Processes. Not compiled on Windows,

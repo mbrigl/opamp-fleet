@@ -388,7 +388,8 @@ pub fn run(
     report_copy(&answered);
     if existing {
         // The file may hold `[packages] archive_key`: the text read and the text written are wiped
-        // when they are dropped; what `toml_edit` keeps while it edits is its own (SEC-secrets-wiped-and-locked).
+        // when they are dropped; what `toml_edit` keeps while it edits is its own
+        // (SEC-secrets-wiped-client-copies-locked).
         let bytes = crate::config_file::read_held(path)?;
         let text = std::str::from_utf8(&bytes)
             .map_err(|_| format!("cannot read {}: not UTF-8 text", path.display()))?;
@@ -803,7 +804,7 @@ fn ask_bootstrap(
         }
         loop {
             // `dialoguer` hands back a plain copy of what it held wiped; it moves into a buffer
-            // wiped on drop here (SEC-secrets-wiped-and-locked).
+            // wiped on drop here (SEC-secrets-wiped-client-copies-locked).
             let typed = zeroize::Zeroizing::new(
                 Password::new()
                     .with_prompt(format!("Password of {}", cert.display()))
@@ -1750,7 +1751,7 @@ mod tests {
 
     /// A bootstrap PKCS#12 file over its bound and a password file over 4 KiB are refused,
     /// naming the file and the bound, before they are read.
-    /// Verifies: SEC-secrets-wiped-and-locked, CLT-accounts-network-and-sysusers
+    /// Verifies: SEC-secrets-wiped-client-copies-locked, CLT-accounts-network-and-sysusers
     #[test]
     fn a_bootstrap_p12_or_a_password_file_over_its_bound_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");

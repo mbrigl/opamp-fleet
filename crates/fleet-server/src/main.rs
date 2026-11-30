@@ -444,7 +444,8 @@ fn hash_credential(scheme: Option<String>) -> ! {
         }
     };
     let hashed = hash(&secret);
-    // `exit` runs no destructor: the secret is wiped before it (SEC-secrets-wiped-and-locked).
+    // `exit` runs no destructor: the secret is wiped before it
+    // (SEC-secrets-wiped-client-copies-locked).
     drop(secret);
     match hashed {
         Ok(entry) => {
@@ -460,9 +461,9 @@ fn hash_credential(scheme: Option<String>) -> ! {
 
 /// One line from standard input, the trailing newline dropped. On a Unix terminal echo is off while
 /// it is typed, so the secret does not stand on the screen. It is held in a buffer wiped when it is
-/// dropped, sized for any password a person types so it is not grown and left behind (SEC-secrets-wiped-and-locked).
-/// The copy in the buffer of the process-wide standard input, which the standard library keeps,
-/// is not wiped.
+/// dropped, sized for any password a person types so it is not grown and left behind
+/// (SEC-secrets-wiped-client-copies-locked). The copy in the buffer of the process-wide standard
+/// input, which the standard library keeps, is not wiped.
 fn read_secret() -> std::io::Result<zeroize::Zeroizing<String>> {
     use std::io::{BufRead as _, IsTerminal as _};
     let stdin = std::io::stdin();

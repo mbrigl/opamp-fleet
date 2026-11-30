@@ -471,12 +471,12 @@ nowhere and the test does not exempt it.
   ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). `nofollow` reads
   every file one way: a regular file within a bound the caller names, into a buffer sized before it
   reads and wiped when dropped
-  ([SEC-secrets-wiped-and-locked](adr/SEC-secrets-wiped-and-locked.md)). A path a privileged step
-  did not choose itself is resolved by `nofollow::read_privileged`, described below. The test
-  `privileged_steps_follow_no_link` holds `main.rs`, `config_init`, `config_file`, `service/`,
-  `csr`, `connection` and `tls` to that, with the path-based calls that change or read a file left
-  to them listed and justified, and each call of such a function listed by where it is made and
-  why; a by-path `metadata` or `exists` check is not among them.
+  ([SEC-secrets-wiped-client-copies-locked](adr/SEC-secrets-wiped-client-copies-locked.md)). A path
+  a privileged step did not choose itself is resolved by `nofollow::read_privileged`, described
+  below. The test `privileged_steps_follow_no_link` holds `main.rs`, `config_init`, `config_file`,
+  `service/`, `csr`, `connection` and `tls` to that, with the path-based calls that change or read a
+  file left to them listed and justified, and each call of such a function listed by where it is
+  made and why; a by-path `metadata` or `exists` check is not among them.
   `supervisor.toml` is read by a privileged step through `ClientConfig::load_held` and rewritten,
   by an install and by a Server-driven apply alike, through `config_file::replace`, in the held
   directory, which on Windows refuses a configuration directory that is a reparse point for the
@@ -557,10 +557,10 @@ nowhere and the test does not exempt it.
   the soft core limit it found
   ([SEC-client-out-of-core-dumps](adr/SEC-client-out-of-core-dumps.md)). `locked` keeps the
   Client's long-lived secrets in buffers locked against swap
-  ([SEC-secrets-wiped-and-locked](adr/SEC-secrets-wiped-and-locked.md)). It counts the locked
-  buffers on each page and unlocks a page with its last one. The core names it as it names
-  `zeroize`. `audit` keeps the Client's hash-chained record of its own security decisions under
-  `<state dir>/audit/`, and `supervisor audit verify` walks it
+  ([SEC-secrets-wiped-client-copies-locked](adr/SEC-secrets-wiped-client-copies-locked.md)). It
+  counts the locked buffers on each page and unlocks a page with its last one. The core names it as
+  it names `zeroize`. `audit` keeps the Client's hash-chained record of its own security decisions
+  under `<state dir>/audit/`, and `supervisor audit verify` walks it
   ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)). The adapters that
   take a decision write its entry; a core module hands its decision to the adapter that calls it.
 - **Client self-update** — `update` is the Client updating itself

@@ -72,13 +72,14 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # never writes a path the archive chose.
 tar = "0.4"
 # The secrets the application crates hold in memory — private keys, passwords, a `bootstrap.p12`
-# being read, the Supervisor Endpoint token — are wiped when they are dropped (SEC-secrets-wiped-and-locked): `Zeroizing`
-# overwrites a buffer with volatile writes behind a compiler fence, which a hand-written overwrite
-# of memory about to be freed cannot promise. The default `alloc` feature and no derive. At least
-# 1.9.1, the first whose `Zeroizing` `Debug` shows no content. Already in the tree through
-# `dialoguer`, `der`, `pkcs8`, `pkcs12`, `rustls` and `rustls-pki-types`; it pulls no TLS or crypto
-# backend, so SEC-tls13-bounded-input-capped-waits holds. Both features of `opamp` name it for the key
-# of an `Identity` (DEV-six-crates-tokio-axum-zeroize §3).
+# being read, the Supervisor Endpoint token — are wiped when they are dropped
+# (SEC-secrets-wiped-client-copies-locked): `Zeroizing` overwrites a buffer with volatile writes
+# behind a compiler fence, which a hand-written overwrite of memory about to be freed cannot
+# promise. The default `alloc` feature and no derive. At least 1.9.1, the first whose `Zeroizing`
+# `Debug` shows no content. Already in the tree through `dialoguer`, `der`, `pkcs8`, `pkcs12`,
+# `rustls` and `rustls-pki-types`; it pulls no TLS or crypto backend, so
+# SEC-tls13-bounded-input-capped-waits holds. Both features of `opamp` name it for the key of an
+# `Identity` (DEV-six-crates-tokio-axum-zeroize §3).
 zeroize = "1.9.1"
 # Encoding Basic credentials into their Authorization header value (SEC-admission-by-client-certificate).
 base64 = "0.23"

@@ -837,8 +837,9 @@ impl PostgresConfig {
 /// 24). Group read is allowed — `0640`, or `0440` with a group of the orchestrator's choice,
 /// as Kubernetes mounts a secret with `fsGroup` — and nothing for others, nor group write.
 /// Surrounding whitespace is dropped, and an empty secret is refused. The file's bytes and the
-/// secret are held in buffers wiped when they are dropped, on every path (SEC-secrets-wiped-and-locked); a caller
-/// whose library takes an owned copy makes it at that call.
+/// secret are held in buffers wiped when they are dropped, on every path
+/// (SEC-secrets-wiped-client-copies-locked); a caller whose library takes an owned copy makes it at
+/// that call.
 ///
 /// # Errors
 /// Returns an error naming the key and the file when it cannot be read, is not UTF-8 text, may be
@@ -2314,7 +2315,7 @@ mod tests {
     /// it is dropped, its surrounding whitespace trimmed inside it: were `read_secret_file` to
     /// return a plain `String` again, this would not compile. A file that is not UTF-8 text is
     /// refused naming the key, without its bytes.
-    /// Verifies: SEC-secrets-wiped-and-locked
+    /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn a_secret_file_is_read_into_a_zeroizing_buffer() {
         let dir = tempfile::tempdir().expect("tempdir");

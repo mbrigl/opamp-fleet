@@ -58,7 +58,7 @@ pub fn leaf(params: &mut CertificateParams, role: Role) -> Result<SerialNumber, 
 }
 
 /// The private key in `key_file`, PKCS#8 PEM. The text is wiped when it is dropped; what `rcgen`
-/// and `ring` keep of it is theirs (SEC-secrets-wiped-and-locked).
+/// and `ring` keep of it is theirs (SEC-secrets-wiped-client-copies-locked).
 ///
 /// # Errors
 /// Returns an error naming `key_file` when it cannot be read or holds no key `rcgen` reads.

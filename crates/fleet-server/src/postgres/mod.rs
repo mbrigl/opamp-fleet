@@ -255,7 +255,7 @@ impl Database {
         )?;
         let tls = tls(config)?;
         // `tokio-postgres` copies the password into its own `Config`; the one read is wiped when it
-        // is dropped (SEC-secrets-wiped-and-locked §3 and §4).
+        // is dropped (SEC-secrets-wiped-client-copies-locked §3 and §4).
         let origin = new_origin()?;
         let mut pg = pg_config(config, &password, schema);
         // Every connection names this instance as the origin of what it announces
