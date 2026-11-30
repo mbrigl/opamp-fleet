@@ -191,6 +191,8 @@ or a site without bound, or without a sign:
   Supervisors that were not healthy again; the echo of a failed self-update outlasts a restart, a
   defect found while the retry was built; after a local drift, a Server set that changes a
   Supervisor in `remote_config_disabled` is refused whole, as documented.
+- Clarified by the human, fifth round: the echo and the status of a failed Supervisor package
+  outlast a restart too, confirmed by a read of the code; a refused offer counts as a failure.
 
 ## Testing decisions
 
@@ -263,6 +265,8 @@ or a site without bound, or without a sign:
   - CLT-self-update-deadline-names-cause, superseding CLT-self-update-probation-deadline, whose
     clause 5 names one cause;
   - CLT-self-update-echo-outlasts-restarts, beside CLT-self-update-commits-with-supervisors.
+- New in the fifth round, proposed before implementation: CLT-supervisor-echo-outlasts-restarts,
+  beside PKG-signed-packages-and-delivery.
 - Each ticket that lands a successor moves the `Verifies:` markers and citations of the record it
   supersedes.
 - Notes for the next normalization, since accepted records change only by supersession:
