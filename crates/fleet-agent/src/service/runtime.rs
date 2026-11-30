@@ -1312,6 +1312,8 @@ mod tests {
             attempts: 1,
             switched_at: None,
             supervisors: Vec::new(),
+            replied: false,
+            unhealthy: Vec::new(),
             trace: None,
         };
         // `update::installer` owns this file name; the test names it to prove the file was consumed.

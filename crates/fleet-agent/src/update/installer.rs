@@ -82,6 +82,14 @@ pub struct UpdateMarker {
     /// wrote, which names none: the Server's reply alone commits it.
     #[serde(default)]
     pub supervisors: Vec<String>,
+    /// Whether the Server has replied to a run of this version on probation
+    /// (CLT-self-update-deadline-names-cause §5). Absent in a marker an older Client wrote.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replied: bool,
+    /// The named Supervisors that were not healthy again when the run last looked: once the
+    /// deadline has passed, those it rolled back for (CLT-self-update-deadline-names-cause §5).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unhealthy: Vec<String>,
     /// The trace the install belongs to, and the span inside it that staged this version
     /// (CLT-agent-reports-and-measures §21) — hex, as OpenTelemetry writes them.
     ///
@@ -119,6 +127,8 @@ impl UpdateMarker {
             attempts: 0,
             switched_at: Some(unix_now()),
             supervisors: healthy.to_vec(),
+            replied: false,
+            unhealthy: Vec::new(),
             trace: crate::telemetry::current_trace()
                 .map(|(trace_id, span_id)| TraceRef { trace_id, span_id }),
         }
@@ -146,13 +156,24 @@ pub fn unix_now() -> u64 {
 }
 
 /// Why a version on probation rolled back at its deadline, as the previous version reports it
-/// (CLT-self-update-probation-deadline §5).
+/// (CLT-self-update-deadline-names-cause §5): the Supervisors the marker records once a reply has
+/// come, the Server otherwise. A reply with no Supervisor recorded down names the Server too: the
+/// run that rolled back had no reply of its own.
 fn past_deadline(marker: &UpdateMarker, deadline: Duration) -> String {
-    format!(
-        "the new version {} did not reach the Server within {} s",
-        marker.version,
-        deadline.as_secs()
-    )
+    let secs = deadline.as_secs();
+    if marker.replied && !marker.unhealthy.is_empty() {
+        format!(
+            "the new version {} reached the Server, but its Supervisors {} were not healthy again \
+             within {secs} s",
+            marker.version,
+            marker.unhealthy.join(", ")
+        )
+    } else {
+        format!(
+            "the new version {} did not reach the Server within {secs} s",
+            marker.version
+        )
+    }
 }
 
 /// The two ids that name a span in a trace, as [`UpdateMarker`] carries them across the restart.
@@ -325,6 +346,14 @@ impl SelfUpdater for Installer {
     fn commit_probation(&mut self) {
         if let Some(marker) = self.probation.take() {
             commit(&self.state_dir, &marker);
+        }
+    }
+
+    fn record_probation(&mut self, replied: bool, unhealthy: &[String]) {
+        if let Some(marker) = &mut self.probation {
+            if let Err(e) = record_probation(&self.state_dir, marker, replied, unhealthy) {
+                warn!(error = %e, "cannot record the state of the Client's probation");
+            }
         }
     }
 
@@ -793,6 +822,27 @@ pub async fn watch_deadline(watch: super::ProbationWatch, left: Duration) {
     }
 }
 
+/// Records in the marker of a run on probation that the Server replied, once `replied` says so,
+/// and the named Supervisors `unhealthy` (CLT-self-update-deadline-names-cause §5). A reply stays
+/// recorded across restarts. The marker is written only when what it records changes.
+///
+/// # Errors
+/// Returns an error when the marker cannot be written.
+fn record_probation(
+    state_dir: &Path,
+    marker: &mut UpdateMarker,
+    replied: bool,
+    unhealthy: &[String],
+) -> Result<(), String> {
+    let replied = marker.replied || replied;
+    if marker.replied == replied && marker.unhealthy == unhealthy {
+        return Ok(());
+    }
+    marker.replied = replied;
+    marker.unhealthy = unhealthy.to_vec();
+    store_marker(state_dir, marker)
+}
+
 /// Rolls a run on probation back whose deadline passed before a reply committed it: `current`
 /// points at the previous version, and the outcome names the deadline
 /// (CLT-self-update-probation-deadline §4, §5). The run then ends with the update's exit code.
@@ -1049,6 +1099,8 @@ mod tests {
             attempts,
             switched_at: Some(1_000),
             supervisors: Vec::new(),
+            replied: false,
+            unhealthy: Vec::new(),
         }
     }
 
@@ -1563,14 +1615,16 @@ mod tests {
         );
     }
 
-    /// A run rolled back at its deadline leaves the previous version an outcome that names the
-    /// deadline, failed and counted as a rollback.
+    /// A run rolled back at its deadline without a reply leaves the previous version an outcome
+    /// that names the Server and the deadline, failed and counted as a rollback. The Supervisors
+    /// down do not change that.
     /// Verifies: CLT-self-update-probation-deadline
     #[test]
     fn the_outcome_of_a_deadline_rollback_names_the_deadline() {
         let dir = tempfile::tempdir().expect("tempdir");
         let state = dir.path().join("state");
-        let (marker, layout, exe) = switched(&dir.path().join("install"), &state);
+        let (mut marker, layout, exe) = switched(&dir.path().join("install"), &state);
+        record_probation(&state, &mut marker, false, &["otelcol-0".to_string()]).expect("record");
 
         roll_back(&state, &exe, &marker, past_deadline(&marker, DEADLINE)).expect("roll back");
         assert_eq!(
@@ -1594,6 +1648,64 @@ mod tests {
         assert_eq!(
             outcome.failure(),
             Some(crate::telemetry::UpdateResult::RolledBack)
+        );
+    }
+
+    /// A run on probation that had a reply records it in the marker, with the named Supervisors
+    /// still down. A rollback at the deadline then names those Supervisors, in the run and on a
+    /// start past the deadline, and so does the audit record.
+    /// Verifies: CLT-self-update-deadline-names-cause
+    #[test]
+    fn a_deadline_rollback_after_a_reply_names_the_supervisors() {
+        let names = ["otelcol-0".to_string(), "otelcol-2".to_string()];
+        let reason = "reached the Server, but its Supervisors otelcol-0, otelcol-2 were not \
+                      healthy again within 1800 s";
+
+        // In the run: the deadline passes with the reply and the Supervisors recorded.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (mut marker, _layout, exe) = switched(&dir.path().join("install"), &state);
+        record_probation(&state, &mut marker, true, &names).expect("record");
+        roll_back(&state, &exe, &marker, past_deadline(&marker, DEADLINE)).expect("roll back");
+        let owed = load_outcome(&state).expect("an outcome is owed");
+        assert!(
+            owed.error.as_deref().is_some_and(|e| e.contains(reason)),
+            "{owed:?}"
+        );
+        assert!(owed.rolled_back, "{owed:?}");
+        let entries = crate::audit::entries(&state);
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry["event"] == "self_update.rolled_back"
+                    && entry["reason"].as_str().is_some_and(|r| r.contains(reason))),
+            "{entries:#?}"
+        );
+
+        // On a start past the deadline: the marker on disk carries both facts.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, _layout, exe) = switched(&dir.path().join("install"), &state);
+        let past = marker.switched_at.expect("the switch time") + DEADLINE.as_secs();
+        let mut installer = Installer::new(state.clone(), None, Some(marker), DEADLINE);
+        installer.record_probation(true, &names);
+        let stored = load_marker(&state).expect("the marker stays");
+        assert!(stored.replied);
+        assert_eq!(stored.unhealthy, names);
+        installer.record_probation(false, &names[1..]);
+        assert!(
+            load_marker(&state).expect("the marker stays").replied,
+            "a recorded reply stays"
+        );
+        let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, past).expect("start");
+        assert!(matches!(startup, Startup::RolledBack(_)), "{startup:?}");
+        let owed = load_outcome(&state).expect("an outcome is owed");
+        assert!(
+            owed.error
+                .as_deref()
+                .is_some_and(|e| e
+                    .contains("its Supervisors otelcol-2 were not healthy again within 1800 s")),
+            "{owed:?}"
         );
     }
 
@@ -1621,7 +1733,7 @@ mod tests {
         // A reply first ends the watch, and the timer never resolves.
         let mut answered = super::super::SelfUpdate::default();
         let timer = tokio::spawn(watch_deadline(answered.watch_probation(), left));
-        answered.server_answered(true);
+        answered.server_answered(&[]);
         assert!(
             tokio::time::timeout(left * 2, timer).await.is_err(),
             "the watch has ended"

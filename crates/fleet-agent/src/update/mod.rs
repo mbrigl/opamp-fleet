@@ -51,9 +51,15 @@ pub trait SelfUpdater: Send {
     /// nothing a second time.
     fn commit_probation(&mut self);
 
+    /// Records in the marker of a version on probation that the Server has replied, once
+    /// `replied` says so, and the named Supervisors `unhealthy` that are not healthy again
+    /// (CLT-self-update-deadline-names-cause §5). Nothing otherwise.
+    fn record_probation(&mut self, replied: bool, unhealthy: &[String]);
+
     /// Rolls this process back if it is a version on probation whose deadline passed before a
     /// reply committed it: `current` points at the previous version, and the outcome it reports
-    /// names the deadline (CLT-self-update-probation-deadline §4, §5). Nothing otherwise.
+    /// names the cause the marker records (CLT-self-update-deadline-names-cause §4, §5). Nothing
+    /// otherwise.
     fn roll_back_probation(&mut self);
 
     /// Deletes a verified artifact the Engine will not install: a self-update held when the run
@@ -171,19 +177,43 @@ impl SelfUpdate {
     }
 
     /// The Server answered this process: the first of the two facts a version on probation needs
-    /// to commit (CLT-self-update-commits-with-supervisors §9). `supervisors_back` is the second:
-    /// whether every Supervisor the marker names, and the set still holds, reports healthy.
-    pub fn server_answered(&mut self, supervisors_back: bool) {
+    /// to commit (CLT-self-update-commits-with-supervisors §9). `unhealthy` decides the second:
+    /// the Supervisors the marker names, and the set still holds, that do not report healthy.
+    /// Without a commit, the marker records the reply and `unhealthy`
+    /// (CLT-self-update-deadline-names-cause §5).
+    pub fn server_answered(&mut self, unhealthy: &[String]) {
         self.server_answered = true;
-        self.commit_once(supervisors_back);
+        self.commit_once(unhealthy.is_empty());
+        self.record(unhealthy);
     }
 
-    /// A named Supervisor's health changed, or the set changed: `supervisors_back` says whether
-    /// every Supervisor the marker names, and the set still holds, reports healthy now. Commits
-    /// once the Server has answered too (CLT-self-update-commits-with-supervisors §9).
-    pub fn supervisors_changed(&mut self, supervisors_back: bool) {
+    /// A named Supervisor's health changed, or the set changed: `unhealthy` names the
+    /// Supervisors the marker names, and the set still holds, that do not report healthy now.
+    /// Commits once the Server has answered too (CLT-self-update-commits-with-supervisors §9).
+    /// Without a commit, the marker records `unhealthy` (CLT-self-update-deadline-names-cause §5).
+    pub fn supervisors_changed(&mut self, unhealthy: &[String]) {
         if self.server_answered {
-            self.commit_once(supervisors_back);
+            self.commit_once(unhealthy.is_empty());
+        }
+        self.record(unhealthy);
+    }
+
+    /// Hands the updater what the marker of a version on probation records: whether the Server
+    /// has answered, and the named Supervisors `unhealthy` (CLT-self-update-deadline-names-cause
+    /// §5). Nothing once the probation is settled: what the run stops after the deadline is not
+    /// why it rolled back.
+    fn record(&mut self, unhealthy: &[String]) {
+        let watching = self.probation.as_ref().is_none_or(|probation| {
+            *probation
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                == Probation::Watching
+        });
+        if self.settled || !watching {
+            return;
+        }
+        if let Some(updater) = &mut self.updater {
+            updater.record_probation(self.server_answered, unhealthy);
         }
     }
 
@@ -205,7 +235,7 @@ impl SelfUpdate {
         }
         self.settled = true;
         // A deadline that passed first has the version rolled back; a commit after it commits
-        // nothing (CLT-self-update-probation-deadline §4).
+        // nothing (CLT-self-update-deadline-names-cause §4).
         if self
             .probation
             .as_ref()
@@ -360,6 +390,7 @@ mod tests {
         outcome: fn() -> Result<SelfInstall, String>,
         commits: Arc<AtomicUsize>,
         rollbacks: Arc<AtomicUsize>,
+        records: Records,
     }
 
     impl SelfUpdater for Fake {
@@ -378,6 +409,12 @@ mod tests {
         }
         fn commit_probation(&mut self) {
             self.commits.fetch_add(1, Ordering::SeqCst);
+        }
+        fn record_probation(&mut self, replied: bool, unhealthy: &[String]) {
+            self.records
+                .lock()
+                .expect("records")
+                .push((replied, unhealthy.to_vec()));
         }
         fn roll_back_probation(&mut self) {
             self.rollbacks.fetch_add(1, Ordering::SeqCst);
@@ -398,15 +435,60 @@ mod tests {
     fn armed_counting(
         outcome: fn() -> Result<SelfInstall, String>,
     ) -> (SelfUpdate, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+        let (update, commits, rollbacks, _) = armed_recording(outcome);
+        (update, commits, rollbacks)
+    }
+
+    /// The records an updater was handed: whether the Server replied, and the Supervisors down.
+    type Records = Arc<Mutex<Vec<(bool, Vec<String>)>>>;
+
+    /// [`armed_counting`], with what its updater was handed to record in the marker.
+    fn armed_recording(
+        outcome: fn() -> Result<SelfInstall, String>,
+    ) -> (SelfUpdate, Arc<AtomicUsize>, Arc<AtomicUsize>, Records) {
         let commits = Arc::new(AtomicUsize::new(0));
         let rollbacks = Arc::new(AtomicUsize::new(0));
+        let records = Records::default();
         let mut update = SelfUpdate::default();
         update.arm(Fake {
             outcome,
             commits: commits.clone(),
             rollbacks: rollbacks.clone(),
+            records: records.clone(),
         });
-        (update, commits, rollbacks)
+        (update, commits, rollbacks, records)
+    }
+
+    /// The marker records the reply and the named Supervisors that are down, as they change,
+    /// until the deadline passes. What changes after it, as the run stops the Supervisors, is not
+    /// recorded. A commit records nothing.
+    /// Verifies: CLT-self-update-deadline-names-cause
+    #[test]
+    fn the_marker_records_the_reply_and_the_supervisors_down_until_the_deadline() {
+        let down = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let (mut update, commits, _, records) = armed_recording(|| Ok(SelfInstall::Staged));
+        let watch = update.watch_probation();
+
+        update.supervisors_changed(&down(&["otelcol-0", "otelcol-1"]));
+        update.server_answered(&down(&["otelcol-1"]));
+        assert!(watch.pass(), "no commit came first");
+        update.supervisors_changed(&down(&["otelcol-0", "otelcol-1"]));
+
+        assert_eq!(
+            *records.lock().expect("records"),
+            vec![
+                (false, down(&["otelcol-0", "otelcol-1"])),
+                (true, down(&["otelcol-1"])),
+            ]
+        );
+        assert_eq!(commits.load(Ordering::SeqCst), 0);
+
+        let (mut update, commits, _, records) = armed_recording(|| Ok(SelfInstall::Staged));
+        let _watch = update.watch_probation();
+        update.server_answered(&[]);
+        update.supervisors_changed(&down(&["otelcol-0"]));
+        assert_eq!(commits.load(Ordering::SeqCst), 1);
+        assert!(records.lock().expect("records").is_empty());
     }
 
     /// A version on probation that no reply reaches rolls back when its deadline passes: the
@@ -431,7 +513,7 @@ mod tests {
         );
         assert!(!update.roll_back_past_deadline(), "and only once");
 
-        update.server_answered(true);
+        update.server_answered(&[]);
         assert_eq!(commits.load(Ordering::SeqCst), 0);
     }
 
@@ -443,7 +525,7 @@ mod tests {
         let (mut update, commits, rollbacks) = armed_counting(|| Ok(SelfInstall::Staged));
         let watch = update.watch_probation();
 
-        update.server_answered(true);
+        update.server_answered(&[]);
         assert_eq!(commits.load(Ordering::SeqCst), 1, "the reply commits");
 
         assert!(!watch.pass(), "the watch has ended");
@@ -455,8 +537,8 @@ mod tests {
     #[test]
     fn only_the_first_answer_of_the_server_commits_a_probation() {
         let (mut update, commits) = armed(|| Ok(SelfInstall::Staged));
-        update.server_answered(true);
-        update.server_answered(true);
+        update.server_answered(&[]);
+        update.server_answered(&[]);
         assert_eq!(commits.load(Ordering::SeqCst), 1);
     }
 

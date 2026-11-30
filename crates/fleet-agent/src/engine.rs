@@ -718,22 +718,28 @@ impl Engine {
             .filter(|agent| !agent.retired && agent.commands.is_some())
     }
 
-    /// Whether every Supervisor the marker of this version on probation names reports healthy.
+    /// The Supervisors the marker of this version on probation names that do not report healthy.
     /// A named Supervisor that has left the set no longer counts, and one the marker does not name
-    /// never counts (CLT-self-update-commits-with-supervisors §9).
-    fn named_supervisors_back(&self) -> bool {
-        self.self_update.named_supervisors().iter().all(|name| {
-            self.live_supervisors()
-                .filter(|agent| agent.block_name.as_ref() == Some(name))
-                .all(|agent| agent.state.process_healthy())
-        })
+    /// never counts (CLT-self-update-commits-with-supervisors §9). None means all are back.
+    fn named_supervisors_down(&self) -> Vec<String> {
+        self.self_update
+            .named_supervisors()
+            .iter()
+            .filter(|name| {
+                self.live_supervisors()
+                    .filter(|agent| agent.block_name.as_ref() == Some(*name))
+                    .any(|agent| !agent.state.process_healthy())
+            })
+            .cloned()
+            .collect()
     }
 
     /// Commits this version on probation once the Server has answered and the Supervisors it
-    /// names are back (CLT-self-update-commits-with-supervisors §9).
+    /// names are back (CLT-self-update-commits-with-supervisors §9). Until then the marker records
+    /// those still down (CLT-self-update-deadline-names-cause §5).
     fn commit_when_supervisors_back(&mut self) {
-        let back = self.named_supervisors_back();
-        self.self_update.supervisors_changed(back);
+        let down = self.named_supervisors_down();
+        self.self_update.supervisors_changed(&down);
     }
 
     /// A package download or verification failed (PKG-signed-packages-and-delivery): the owning Agent reports
@@ -831,8 +837,8 @@ impl Engine {
         };
         // The Server answered, so this version connected and is being spoken to: the first fact a
         // freshly installed one needs to commit (CLT-self-update-commits-with-supervisors §9).
-        let back = self.named_supervisors_back();
-        self.self_update.server_answered(back);
+        let down = self.named_supervisors_down();
+        self.self_update.server_answered(&down);
         // An offer of another aggregate ends a retry (CLT-self-update-retries-once §6).
         if let Some(offer) = reply
             .packages_available
@@ -1260,6 +1266,7 @@ pub(crate) mod updating {
             &[]
         }
         fn commit_probation(&mut self) {}
+        fn record_probation(&mut self, _: bool, _: &[String]) {}
         fn roll_back_probation(&mut self) {}
         fn discard(&self, staged: &std::path::Path) {
             let _ = std::fs::remove_file(staged);
@@ -1716,7 +1723,12 @@ mod tests {
         healthy: Arc<Mutex<Vec<String>>>,
         commits: Arc<std::sync::atomic::AtomicUsize>,
         rollbacks: Arc<std::sync::atomic::AtomicUsize>,
+        recorded: Recorded,
     }
+
+    /// What an [`OnProbation`] updater last recorded: whether the Server replied, and the
+    /// Supervisors down.
+    type Recorded = Arc<Mutex<Option<(bool, Vec<String>)>>>;
 
     impl crate::update::SelfUpdater for OnProbation {
         fn install(
@@ -1738,6 +1750,9 @@ mod tests {
             self.commits
                 .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
+        fn record_probation(&mut self, replied: bool, unhealthy: &[String]) {
+            *self.recorded.lock().expect("recorded") = Some((replied, unhealthy.to_vec()));
+        }
         fn roll_back_probation(&mut self) {
             self.rollbacks
                 .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -1757,6 +1772,7 @@ mod tests {
         healthy: Arc<Mutex<Vec<String>>>,
         commits: Arc<std::sync::atomic::AtomicUsize>,
         rollbacks: Arc<std::sync::atomic::AtomicUsize>,
+        recorded: Recorded,
         commands: Vec<mpsc::Receiver<ProcessCommand>>,
         dir: tempfile::TempDir,
     }
@@ -1831,25 +1847,60 @@ mod tests {
         let healthy = Arc::new(Mutex::new(Vec::new()));
         let commits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let rollbacks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let recorded = Recorded::default();
         engine.arm_self_update(OnProbation {
             named: named.iter().map(ToString::to_string).collect(),
             healthy: healthy.clone(),
             commits: commits.clone(),
             rollbacks: rollbacks.clone(),
+            recorded: recorded.clone(),
         });
         Probation {
             engine,
             healthy,
             commits,
             rollbacks,
+            recorded,
             commands,
             dir,
         }
     }
 
+    /// After a reply, the marker records the named Supervisors still down, as the Engine sees
+    /// them, and stops recording once the deadline has passed
+    /// (CLT-self-update-deadline-names-cause §5).
+    /// Verifies: CLT-self-update-deadline-names-cause
+    #[test]
+    fn the_marker_records_the_named_supervisors_still_down_after_a_reply() {
+        let mut probation = on_probation(3, &["otelcol-0", "otelcol-1", "otelcol-2"]);
+        let watch = probation.engine.watch_probation();
+        probation.health(0, true);
+        probation.health(2, false);
+        probation.reply();
+        assert_eq!(
+            *probation.recorded.lock().expect("recorded"),
+            Some((true, vec!["otelcol-1".to_string(), "otelcol-2".to_string()]))
+        );
+
+        probation.health(2, true);
+        assert_eq!(
+            *probation.recorded.lock().expect("recorded"),
+            Some((true, vec!["otelcol-1".to_string()]))
+        );
+
+        assert!(watch.pass(), "the deadline passed before a commit");
+        probation.health(0, false);
+        assert_eq!(
+            *probation.recorded.lock().expect("recorded"),
+            Some((true, vec!["otelcol-1".to_string()])),
+            "what changes after the deadline is not recorded"
+        );
+        assert!(probation.engine.roll_back_past_deadline());
+    }
+
     /// A reply alone commits nothing while a Supervisor the marker names is down; when it never
     /// recovers, the deadline rolls the version back (CLT-self-update-commits-with-supervisors §9,
-    /// CLT-self-update-probation-deadline §4).
+    /// CLT-self-update-deadline-names-cause §4).
     /// Verifies: CLT-self-update-commits-with-supervisors
     #[test]
     fn a_reply_alone_does_not_commit_while_a_named_supervisor_is_down() {
@@ -2505,6 +2556,8 @@ mod tests {
             attempts: 1,
             switched_at: Some(1_000),
             supervisors: Vec::new(),
+            replied: false,
+            unhealthy: Vec::new(),
             trace: None,
         };
         let spent = crate::update::installer::UpdateRetry {

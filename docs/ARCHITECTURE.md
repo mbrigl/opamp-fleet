@@ -570,7 +570,8 @@ nowhere and the test does not exempt it.
   the transport. A deadline that passes before the commit rolls the version back
   ([CLT-self-update-probation-deadline](adr/CLT-self-update-probation-deadline.md)). The commit
   needs the Server's reply and the Supervisors the marker names healthy again; the Engine tells
-  `SelfUpdate` when they are.
+  `SelfUpdate` when they are. Until then the marker records the reply and the Supervisors still
+  down, and a deadline rollback names that cause.
   The Engine holds a verified self-update while a Supervisor installs, and the transport
   installs it after the reply that follows the last outcome
   ([CLT-self-update-waits-for-installs](adr/CLT-self-update-waits-for-installs.md)). A

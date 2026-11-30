@@ -2752,12 +2752,19 @@ commits it.
 
 **A new version that never commits rolls back too.** It has
 `[packages] probation_deadline_secs` from the switch, 30 minutes by default, to get a reply and its
-Supervisors back. The
-marker records the time of the switch, so a restart does not reset the deadline. A version
-without a reply by then points `current` back and exits as for an update. The previous version
-starts and reports the package failed with `did not reach the Server within <n> s`. It counts as a
-rollback, with `update.outcome` `rolled_back` in `opamp_fleet.self_update.results`. A Server
-outage longer than the deadline during a rollout rolls the updated hosts back as well.
+Supervisors back. The marker records the time of the switch, so a restart does not reset the
+deadline. A version that has not committed by then points `current` back and exits as for an
+update. The previous version starts and reports the package failed, with the cause:
+
+- `did not reach the Server within <n> s` when no reply came;
+- `its Supervisors <names> were not healthy again within <n> s` when a reply came, but the named
+  Supervisors were still down.
+
+The marker records the reply and the Supervisors still down, so the cause survives a restart.
+Either way it counts as a rollback, with `update.outcome` `rolled_back` in
+`opamp_fleet.self_update.results`. The `reason` of the `self_update.rolled_back` entry in the
+audit record carries the same text. A Server outage longer than the deadline during a rollout
+rolls the updated hosts back as well.
 
 **A rolled-back version is tried once more.** After a rollback, the previous version reports the
 package failed and stops the Server from offering it again. It also records the retry in
