@@ -8,8 +8,9 @@
 # file, a directory, a path that does not exist, or no line at all — and the cases change one
 # path on a branch and assert which self-tests ran. The checks themselves run in every case.
 #
-# One case runs scripts/check-rust.sh with a stub cargo, for the variables its workspace test run
-# keeps away from the tests: check-all.sh runs the tests those variables name in other steps.
+# Cases run scripts/check-rust.sh with a stub cargo, for the variables its workspace test run
+# keeps away from the tests: check-all.sh runs the tests those variables name in other steps. They
+# also hold the structural tests before the workspace's build, and a failing one ending the run.
 #
 # Inputs: scripts/check-all.sh scripts/check-rust.sh scripts/lib/
 #
@@ -388,6 +389,34 @@ check "the workspace's test run sees no store's variable and not FLEET_G20_STACK
   test "${out/LEAKED/}" = "$out"
 check "the workspace's test run keeps every other variable" grep -qxF "OTHER KEPT" <<< "$out"
 [[ "$out" == *LEAKED* ]] && grep -F LEAKED <<< "$out" | sed 's/^/    /' >&2
+
+# The structural tests run before the workspace's build, each with its own crate, and the first
+# that fails ends the run: a change they refuse fails without the workspace's build.
+cat > "$rust/bin/cargo" <<'STUB'
+#!/bin/sh
+echo "$*" >> "$CARGO_CALLS"
+[ "$*" = "$CARGO_FAILS" ] && exit 101
+exit 0
+STUB
+calls="$work/cargo-calls"
+: > "$calls"
+env -i PATH="$rust/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" CARGO_FAILS=none \
+  bash "$rust/scripts/check-rust.sh" > /dev/null 2>&1
+first="$(head -5 "$calls" | tr '\n' ';')"
+want="test -p fleet-core --test dependency_direction --locked;"
+want+="test -p fleet-util --test who_shares --locked;"
+want+="test -p fleet-agent --test privileged_steps_follow_no_link --locked;"
+want+="test -p fleet-agent --test at_calls --locked;build --workspace --locked;"
+check "check-rust.sh runs the four structural tests first, then the workspace's build" \
+  test "$first" = "$want"
+[[ "$first" == "test -p fleet-core"* ]] || sed 's/^/    ran: /' "$calls" | head -5 >&2
+: > "$calls"
+env -i PATH="$rust/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
+  CARGO_FAILS="test -p fleet-util --test who_shares --locked" \
+  bash "$rust/scripts/check-rust.sh" > /dev/null 2>&1; rc=$?
+check "a structural test that fails ends check-rust.sh" test "$rc" -ne 0
+check "a structural test that fails ends the run before the workspace's build" \
+  test "$(tail -1 "$calls")" = "test -p fleet-util --test who_shares --locked"
 
 d="$(repo jobs-zero)"
 CHECK_ALL_JOBS=0 expect_exit "CHECK_ALL_JOBS=0 exits 2" 2 "$d"

@@ -19,6 +19,9 @@
 # Q-2, DEV-six-crates-tokio-axum-zeroize §15). The check compiles libFuzzer's C++ sources, which needs a C++ compiler;
 # the fuzzing itself needs nightly and runs in .github/workflows/fuzz.yml.
 #
+# The structural tests run first, each with its own crate, so a change they refuse fails before
+# the workspace's build. They read source text and need only their own crate built.
+#
 # Needs the Rust toolchain of rust-toolchain.toml, and SoftHSM2 for the tests of the keys on a
 # token; the Dev Container provides both.
 #
@@ -46,6 +49,18 @@ softhsm_env
 log="$(mktemp)"
 trap 'rm -rf "$log" ${SOFTHSM_DIR:+"$SOFTHSM_DIR"}' EXIT
 
+# The structural tests, each alone with its crate, so a refusal fails within that crate's build.
+# The workspace's tests below run them again, in a few seconds. A new one is added to this list.
+structural=(
+  "fleet-core dependency_direction"
+  "fleet-util who_shares"
+  "fleet-agent privileged_steps_follow_no_link"
+  "fleet-agent at_calls"
+)
+for entry in "${structural[@]}"; do
+  read -r crate test <<< "$entry"
+  cargo test -p "$crate" --test "$test" --locked
+done
 cargo build --workspace --locked
 # The tests on the stores run in scripts/check-store.sh, which runs the whole library and the
 # integration tests that open them, and the G-20 tests in scripts/check-g20.sh. Run here as well,
