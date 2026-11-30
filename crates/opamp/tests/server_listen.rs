@@ -517,6 +517,98 @@ async fn a_tls_connection_past_the_rate_is_answered_503_over_http_1_1() {
     );
 }
 
+/// Over TLS, a connection past the rate that sends the HTTP/2 preface anyway, though ALPN chose
+/// HTTP/1.1, gets no answer and is closed: it is not served HTTP/2 on a connection that never
+/// closes (SEC-tls13-bounded-input-capped-waits §4).
+/// Verifies: SEC-tls13-bounded-input-capped-waits
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed() {
+    use std::io::{Read as _, Write as _};
+    let pki = Pki::new();
+    opamp::tls::install_ring_provider();
+    let tls = ServerTls {
+        identity: pki.issue("localhost"),
+        client_auth: ClientAuth::None,
+    }
+    .rustls_config()
+    .expect("server config");
+    let (listener, port) = bind();
+    spawn(
+        Listener::new(listener, Handle::new())
+            .with_tls(tls)
+            .with_max_new_connections_per_sec(1),
+    );
+    let ca = pki.ca_pem.clone();
+    let connect = move |preface: bool| {
+        let mut config = opamp::tls::client_builder()
+            .with_root_certificates(opamp::tls::root_store(ca.as_bytes()).expect("roots"))
+            .with_no_client_auth();
+        config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        let mut tls = rustls::ClientConnection::new(
+            std::sync::Arc::new(config),
+            "localhost".try_into().expect("name"),
+        )
+        .expect("client");
+        let mut tcp = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        while tls.is_handshaking() {
+            tls.complete_io(&mut tcp).expect("handshake");
+        }
+        let alpn = tls.alpn_protocol().map(<[u8]>::to_vec);
+        if !preface {
+            return (alpn, None);
+        }
+        tcp.set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("read timeout");
+        let mut stream = rustls::Stream::new(&mut tls, &mut tcp);
+        // The preface, then an empty SETTINGS frame, as an HTTP/2 client opens.
+        stream
+            .write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0")
+            .expect("the preface");
+        let mut answer = Vec::new();
+        let read = stream.read_to_end(&mut answer);
+        (alpn, Some((read.map_err(|e| e.kind()), answer)))
+    };
+    let (first, second) = tokio::task::spawn_blocking(move || (connect(false), connect(true)))
+        .await
+        .expect("the client's thread");
+    assert_eq!(
+        first.0.as_deref(),
+        Some(b"h2".as_slice()),
+        "within the rate"
+    );
+    assert_eq!(
+        second.0.as_deref(),
+        Some(b"http/1.1".as_slice()),
+        "past the rate"
+    );
+    let (read, answer) = second.1.expect("the preface was sent");
+    assert!(
+        answer.is_empty(),
+        "the listener answered the HTTP/2 preface: {answer:?}"
+    );
+    // A close without TLS's close_notify reads as an unexpected end; a timeout means it stayed
+    // open.
+    assert!(
+        matches!(read, Ok(_) | Err(std::io::ErrorKind::UnexpectedEof)),
+        "the connection stayed open: {read:?}"
+    );
+}
+
+/// A plain connection past the rate that sends the HTTP/2 preface of prior knowledge gets no
+/// answer and is closed, as one over TLS (SEC-tls13-bounded-input-capped-waits §4).
+/// Verifies: SEC-tls13-bounded-input-capped-waits
+#[tokio::test]
+async fn a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed() {
+    let (listener, port) = bind();
+    spawn(Listener::new(listener, Handle::new()).with_max_new_connections_per_sec(1));
+    // The one new connection of this second.
+    let _within = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("within the rate");
+    let preface = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0";
+    assert_eq!(answer_to(port, preface).await, None, "HTTP/2 past the rate");
+}
+
 /// A listener without TLS on an address other than the loopback literals is refused before it
 /// accepts anything: plaintext is for the loopback alone.
 /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-1

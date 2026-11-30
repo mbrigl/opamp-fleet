@@ -346,10 +346,11 @@ impl Listener {
     }
 
     /// Takes at most `rate` new connections a second
-    /// (SEC-tls13-bounded-input-capped-waits §4). A connection past it is served
-    /// nothing but `503` with a `Retry-After` of whole seconds drawn from 1 to 30, so a fleet that
-    /// comes back at once is spread rather than turned away together; the connections already
-    /// held keep working. Without it, a listener takes new connections as fast as they come; a rate
+    /// (SEC-tls13-bounded-input-capped-waits §4). A connection past it is served HTTP/1.1 alone,
+    /// whatever ALPN chose: its one request is answered `503` with a `Retry-After` of whole seconds
+    /// drawn from 1 to 30, so a fleet that comes back at once is spread rather than turned away
+    /// together, and the connection is closed after it. A peer that sends the HTTP/2 preface
+    /// instead is closed on without an answer. The connections already held keep working. Without it, a listener takes new connections as fast as they come; a rate
     /// of `0` throttles every one, which an application refuses before it gets here.
     #[must_use]
     pub fn with_max_new_connections_per_sec(mut self, rate: u32) -> Self {
@@ -658,12 +659,6 @@ impl AsyncWrite for Counted {
     }
 }
 
-/// What a connection past the rate of new ones is served: `503` to every request, with a
-/// `Retry-After` drawn from 1 to 30 seconds, and the connection closed after it.
-fn throttled() -> Router {
-    Router::new().fallback(|| async { unavailable() })
-}
-
 /// `503` with a `Retry-After` of whole seconds drawn from 1 to 30, and the connection closed after
 /// it.
 fn unavailable() -> axum::response::Response {
@@ -679,11 +674,12 @@ fn unavailable() -> axum::response::Response {
         .into_response()
 }
 
-/// Serves a connection answered past the cap, within `within`, and returns why it is not served
-/// on (CLT-gateway-bounds-answered-downstreams §6). It is served HTTP/1.1 alone, whatever ALPN
-/// chose: hyper's HTTP/1 connection reads the HTTP/2 preface as an error and closes without an
-/// answer. Its one request is answered [`unavailable`], and keep-alive is off, so the connection
-/// closes after it whatever the request asked for.
+/// Serves a connection answered past the cap or past the rate of new connections, within
+/// `within`, and returns why it is not served on (CLT-gateway-bounds-answered-downstreams §6,
+/// SEC-tls13-bounded-input-capped-waits §4). It is served HTTP/1.1 alone, whatever ALPN chose:
+/// hyper's HTTP/1 connection reads the HTTP/2 preface as an error and closes without an answer.
+/// Its one request is answered [`unavailable`], and keep-alive is off, so the connection closes
+/// after it whatever the request asked for.
 async fn answer<S>(stream: S, within: Duration) -> io::Error
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -697,7 +693,7 @@ where
     let _ = tokio::time::timeout(within, served).await;
     io::Error::new(
         io::ErrorKind::ConnectionRefused,
-        "answered past the connection cap",
+        "answered `503` past the connection cap or the rate of new connections",
     )
 }
 
@@ -731,12 +727,11 @@ impl Accept<TcpStream, Router> for Plain {
         let peer = stream.peer_addr().ok();
         // A connection past the cap takes no place in the rate.
         match self.0.take(stream, peer) {
+            Taken::Held(stream) if !self.0.within_rate() => {
+                let within = self.0.answer_within;
+                Box::pin(async move { Err(answer(stream, within).await) })
+            }
             Taken::Held(stream) => {
-                let service = if self.0.within_rate() {
-                    service
-                } else {
-                    throttled()
-                };
                 let pace = self.0.pace();
                 Box::pin(std::future::ready(Ok((
                     stream,
@@ -776,16 +771,23 @@ impl Accept<TcpStream, Router> for Tls {
         // rate completes the handshake and is answered `503`, so the peer learns when to come back,
         // and so does one past the cap on a listener that answers it.
         let within = matches!(taken, Taken::Held(_)) && self.slots.within_rate();
-        let (inner, service) = if within {
-            (self.served.clone(), service)
+        let inner = if within {
+            self.served.clone()
         } else {
-            (self.throttled.clone(), throttled())
+            self.throttled.clone()
         };
         let pace = self.slots.pace();
         let slots = self.slots.clone();
         Box::pin(async move {
             let (stream, past_the_cap) = match taken {
-                Taken::Held(stream) => (stream, false),
+                Taken::Held(stream) if within => (stream, false),
+                Taken::Held(stream) => {
+                    let (stream, _) = inner.accept(stream, ()).await?;
+                    // Answered here, as past the cap: the server would serve HTTP/2 to a peer
+                    // that sends the preface, on a connection that never closes
+                    // (SEC-tls13-bounded-input-capped-waits §4).
+                    return Err(answer(stream, slots.answer_within).await);
+                }
                 Taken::Answered(stream) => (stream, true),
                 Taken::Full => return Err(full()),
             };
