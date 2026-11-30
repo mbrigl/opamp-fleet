@@ -1,6 +1,6 @@
 # CLT-windows-path-through-current: On Windows the machine `Path` names the Client through `current`
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** `service install` and `service uninstall` on Windows in `crates/fleet-agent/src/service/manager.rs` and `crates/fleet-agent/src/service/windows_config.rs`, and every document that tells an operator how to run the Client's command line on Windows
