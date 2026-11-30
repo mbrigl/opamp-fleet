@@ -1,6 +1,6 @@
 # CLT-install-script-for-windows: Each release ships `install.ps1`, which checks and installs its `.msi`
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** a new `packaging/install/install.ps1` template and its render, the release workflow that renders and attaches it, and every document that tells an operator how to install the Client on Windows
