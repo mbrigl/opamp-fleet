@@ -1,6 +1,6 @@
 # CLT-gateway-cache-size-measured: A Gateway reports how full its package cache is
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** the Gateway's package cache in `crates/fleet-agent/src/gateway/cache.rs`, the Client's own measures in `crates/fleet-agent/src/telemetry.rs`, and every document that lists the Gateway's measures
