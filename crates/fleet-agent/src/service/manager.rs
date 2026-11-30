@@ -1707,7 +1707,8 @@ pub fn deregister_then_purge(
 /// On Windows the SCM's stop is waited out as [`halt_for_removal`] waits. At system scope on Linux
 /// and macOS each is stopped as a stop for a change stops it: systemd's stop is waited for, and a
 /// launchd job is removed from launchd, since `launchctl stop` sees a `KeepAlive` job started
-/// again. At user scope the manager stops each.
+/// again. At user scope the manager stops each, and the purge waits until the manager reports it
+/// running no more, up to [`STOPPING`]: `launchctl stop` returns once it has sent the signal.
 ///
 /// # Errors
 /// Returns why each that could not be stopped was not, naming it.
@@ -1731,22 +1732,31 @@ pub fn halt_for_purge(level: ServiceLevel) -> Result<(), String> {
             });
         }
         let manager = manager(level)?;
-        halt_for_removal_with(&mut |label| stop_through(&*manager, label))
+        halt_for_removal_with(&mut |label| stop_through(&*manager, label, STOPPING))
     }
 }
 
-/// Stops `label` through `manager` where the manager knows it and it runs; answers whether it ran.
+/// Stops `label` through `manager` where the manager knows it and it runs, and waits until the
+/// manager reports it running no more, up to `within`; answers whether it ran. launchd reports a
+/// job running while it has a process, and `launchctl stop` does not wait for that process to end.
 ///
 /// # Errors
-/// Returns why it could not be asked or stopped, naming it.
+/// Returns why it could not be asked or stopped, naming it, or that it still ran after `within`.
 #[cfg(any(unix, test))]
-fn stop_through(manager: &dyn ServiceManager, label: &ServiceLabel) -> Result<bool, String> {
-    let status = manager
-        .status(ServiceStatusCtx {
-            label: label.clone(),
-        })
-        .map_err(|e| format!("cannot stop {label}: cannot ask whether it runs: {e}"))?;
-    if status != ServiceStatus::Running {
+fn stop_through(
+    manager: &dyn ServiceManager,
+    label: &ServiceLabel,
+    within: std::time::Duration,
+) -> Result<bool, String> {
+    let runs = || {
+        manager
+            .status(ServiceStatusCtx {
+                label: label.clone(),
+            })
+            .map(|status| status == ServiceStatus::Running)
+            .map_err(|e| format!("cannot stop {label}: cannot ask whether it runs: {e}"))
+    };
+    if !runs()? {
         return Ok(false);
     }
     manager
@@ -1754,6 +1764,16 @@ fn stop_through(manager: &dyn ServiceManager, label: &ServiceLabel) -> Result<bo
             label: label.clone(),
         })
         .map_err(|e| format!("cannot stop {label}: {e}"))?;
+    let until = std::time::Instant::now() + within;
+    while runs()? {
+        if std::time::Instant::now() >= until {
+            return Err(format!(
+                "{label} still runs {}s after its stop",
+                within.as_secs()
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
     Ok(true)
 }
 
@@ -4329,12 +4349,14 @@ mod tests {
     }
 
     /// A service manager that notes its stops and deregistrations in order, and whether each of
-    /// `roots` exists when it deregisters the Client. With `refuse_stop` the Client does not stop.
+    /// `roots` exists when it deregisters the Client. A service runs until it is stopped. With
+    /// `refuse_stop` the Client does not stop; with `lingers` its process outlives the stop.
     struct Deregistering {
         roots: Vec<PathBuf>,
         seen: std::cell::RefCell<Option<Vec<bool>>>,
         calls: std::cell::RefCell<Vec<String>>,
         refuse_stop: bool,
+        lingers: bool,
     }
 
     impl Deregistering {
@@ -4344,6 +4366,7 @@ mod tests {
                 seen: std::cell::RefCell::new(None),
                 calls: std::cell::RefCell::new(Vec::new()),
                 refuse_stop: false,
+                lingers: false,
             }
         }
 
@@ -4366,7 +4389,11 @@ mod tests {
         ) -> Result<Option<Purged>, String> {
             let purge = plan_purge_on(args, config, None, host)?;
             deregister_then_purge(
-                &mut || halt_for_removal_with(&mut |label| stop_through(self, label)),
+                &mut || {
+                    halt_for_removal_with(&mut |label| {
+                        stop_through(self, label, std::time::Duration::from_millis(300))
+                    })
+                },
                 &mut || {
                     uninstall_with(Ok(self), &mut || {
                         ServiceManager::uninstall(
@@ -4420,8 +4447,14 @@ mod tests {
         fn set_level(&mut self, _level: SmLevel) -> std::io::Result<()> {
             Ok(())
         }
-        fn status(&self, _ctx: ServiceStatusCtx) -> std::io::Result<ServiceStatus> {
-            Ok(ServiceStatus::Running)
+        fn status(&self, ctx: ServiceStatusCtx) -> std::io::Result<ServiceStatus> {
+            let stopped = self.calls().contains(&format!("stop {}", ctx.label))
+                && !(ctx.label == label() && (self.refuse_stop || self.lingers));
+            Ok(if stopped {
+                ServiceStatus::Stopped(None)
+            } else {
+                ServiceStatus::Running
+            })
         }
     }
 
@@ -4729,6 +4762,34 @@ mod tests {
             .expect_err("the stop failed");
         assert!(
             failed.contains(&format!("cannot stop {}", label())),
+            "{failed}"
+        );
+        assert!(failed.contains("nothing was deregistered"), "{failed}");
+        assert_eq!(
+            manager.calls(),
+            stopped_then_deregistered()[..2].to_vec(),
+            "both stops tried, nothing deregistered"
+        );
+        assert!(layout_root.join("current").exists() && data_root.join("supervisor.toml").exists());
+    }
+
+    /// A Client whose process outlives its stop, as one `launchctl stop` signalled and did not
+    /// wait for, fails the purge after the wait: nothing is deregistered and nothing removed
+    /// (CLT-uninstall-purges-guarded-roots §2).
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[test]
+    fn a_purge_waits_for_the_stopped_client_and_fails_where_it_still_runs() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (layout_root, data_root) = installed(dir.path());
+        let manager = Deregistering {
+            lingers: true,
+            ..Deregistering::of(&[&layout_root, &data_root])
+        };
+        let failed = manager
+            .uninstall(&uninstall_args(true, &layout_root, &data_root), None)
+            .expect_err("the Client still runs");
+        assert!(
+            failed.contains(&format!("{} still runs", label())),
             "{failed}"
         );
         assert!(failed.contains("nothing was deregistered"), "{failed}");
