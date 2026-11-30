@@ -161,6 +161,8 @@ carries a date once its tag exists.
   A download whose connection broke off used to fail and start from the first byte next time. On
   a link that drops every few minutes, a large artifact never arrived. Now the Client keeps the
   bytes it holds and asks for the rest with `Range: bytes=<n>-`, up to 5 times in one download.
+  Only a broken link resumes. A refused resume request, such as a redirect to another host, fails
+  the download at once with its own reason.
   A Gateway's fetch into its cache resumes the same way. The Server's download route and the
   Gateway's answer such a range with `206` and the rest, and a start past the end with `416`. The
   hash still covers the whole file, and a failed download still leaves no file. Each resume is

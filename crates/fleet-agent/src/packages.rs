@@ -243,33 +243,56 @@ pub(crate) async fn send_download(
     url: &str,
     headers: &[(String, String)],
     range: Option<u64>,
-) -> Result<reqwest::Response, String> {
-    let mut current =
-        reqwest::Url::parse(url).map_err(|e| format!("cannot parse {}: {e}", source_of(url)))?;
+) -> Result<reqwest::Response, Unsent> {
+    let mut current = reqwest::Url::parse(url)
+        .map_err(|e| Unsent::Refused(format!("cannot parse {}: {e}", source_of(url))))?;
     for _ in 0..=MAX_REDIRECTS {
-        origin.permit(&current)?;
-        let mut request = with_headers(client.get(current.clone()), headers)?;
+        origin.permit(&current).map_err(Unsent::Refused)?;
+        let mut request =
+            with_headers(client.get(current.clone()), headers).map_err(Unsent::Refused)?;
         if let Some(offset) = range {
             request = request.header(reqwest::header::RANGE, format!("bytes={offset}-"));
         }
-        let response = request
-            .send()
-            .await
-            .map_err(|e| format!("cannot download {}: {e}", source_of(current.as_str())))?;
+        let response = request.send().await.map_err(|e| {
+            Unsent::Unreached(format!(
+                "cannot download {}: {e}",
+                source_of(current.as_str())
+            ))
+        })?;
         let Some(location) = redirect_target(&response) else {
             return Ok(response);
         };
         current = current.join(&location).map_err(|e| {
-            format!(
+            Unsent::Refused(format!(
                 "{} redirected to an unusable location: {e}",
                 source_of(current.as_str())
-            )
+            ))
         })?;
     }
-    Err(format!(
+    Err(Unsent::Refused(format!(
         "{} redirected more than {MAX_REDIRECTS} times",
         source_of(url)
-    ))
+    )))
+}
+
+/// Why a download request brought no answer to read. Only an [`Unsent::Unreached`] request is the
+/// broken link a resume retries; a refusal ends the attempt with its own reason
+/// (PKG-download-resumes-within-its-attempt §2).
+#[derive(Debug)]
+pub(crate) enum Unsent {
+    /// The request did not reach the origin, or its connection failed.
+    Unreached(String),
+    /// The request was refused before it was sent, or its answer ends the download: a redirect
+    /// off the Server's origin or past [`MAX_REDIRECTS`], or a wait past the deadline.
+    Refused(String),
+}
+
+impl From<Unsent> for String {
+    fn from(unsent: Unsent) -> Self {
+        match unsent {
+            Unsent::Unreached(e) | Unsent::Refused(e) => e,
+        }
+    }
 }
 
 /// [`send_download`], waiting out a `429` or `503` with `Retry-After` in seconds from the Server's
@@ -284,7 +307,9 @@ pub(crate) async fn send_patiently(
     headers: &[(String, String)],
     patience: Patience,
 ) -> Result<reqwest::Response, String> {
-    send_waiting(origin, client, url, headers, &Waits::new(patience), None).await
+    send_waiting(origin, client, url, headers, &Waits::new(patience), None)
+        .await
+        .map_err(String::from)
 }
 
 /// [`send_patiently`] within the bound `waits` keeps for the whole download, its resumes included,
@@ -296,10 +321,10 @@ async fn send_waiting(
     headers: &[(String, String)],
     waits: &Waits,
     range: Option<u64>,
-) -> Result<reqwest::Response, String> {
+) -> Result<reqwest::Response, Unsent> {
     loop {
         let response = send_download(origin, client, url, headers, range).await?;
-        match waits.asked(url, &response)? {
+        match waits.asked(url, &response).map_err(Unsent::Refused)? {
             Some(wait) => tokio::time::sleep(wait).await,
             None => return Ok(response),
         }
@@ -618,9 +643,10 @@ impl Resuming<'_> {
             )
             .await
             {
-                // A resume request that cannot reach the origin is the same broken link.
-                Err(e) if resumes > 0 => e,
-                Err(e) => return Err(e),
+                // A resume request that cannot reach the origin is the same broken link; a
+                // refusal ends the attempt (PKG-download-resumes-within-its-attempt §2).
+                Err(Unsent::Unreached(e)) if resumes > 0 => e,
+                Err(e) => return Err(e.into()),
                 Ok(mut response) => {
                     let append = match range {
                         None if response.status().is_success() => false,
@@ -1461,6 +1487,10 @@ mod tests {
         Whole,
         /// `206` whose `Content-Range` starts one byte past the range asked for.
         Misplaced,
+        /// `302` to this location.
+        Redirect(&'static str),
+        /// `503` without a `Retry-After`.
+        Unavailable,
     }
 
     /// A loopback origin serving `artifact` at `/file`, answering the requests in turn by
@@ -1515,6 +1545,19 @@ mod tests {
                         .parse()
                         .ok()
                 });
+                let refusal = match answer {
+                    Answer::Redirect(location) => {
+                        Some(format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\n"))
+                    }
+                    Answer::Unavailable => Some("HTTP/1.1 503 Service Unavailable\r\n".to_string()),
+                    _ => None,
+                };
+                if let Some(head) = refusal {
+                    let head = format!("{head}Content-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = socket.write_all(head.as_bytes()).await;
+                    let _ = socket.shutdown().await;
+                    continue;
+                }
                 let size = artifact.len();
                 let (status, from, cut) = match (answer, start) {
                     (Answer::Whole, _) | (_, None) => ("200 OK", 0, None),
@@ -1658,6 +1701,48 @@ mod tests {
                 .expect_err("a 206 that does not continue the file");
         assert!(err.contains("does not continue"), "{err}");
         assert_eq!(staged_files(&staging), Vec::<PathBuf>::new());
+    }
+
+    /// A resume answered by a refusal ends the attempt at once with the refusal's own reason, not
+    /// as one more broken link: a redirect off the Server's origin, a redirect past the limit, a
+    /// `503` without a `Retry-After`. No staging file is left.
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[tokio::test]
+    async fn a_refused_resume_ends_the_attempt_with_its_reason() {
+        let artifact = resumed_artifact();
+        for (answer, requests, reason) in [
+            (
+                Answer::Redirect("http://127.0.0.1:1/file"),
+                2,
+                "refusing a download from",
+            ),
+            (Answer::Redirect("/file"), 7, "redirected more than 5 times"),
+            (Answer::Unavailable, 2, "answered 503"),
+        ] {
+            let (server, ranges) = flaky(
+                artifact.clone(),
+                std::iter::once(Answer::Cut(100_000))
+                    .chain(std::iter::repeat_n(answer, 20))
+                    .collect(),
+            )
+            .await;
+            let dir = tempfile::tempdir().expect("tempdir");
+            let staging = dir.path().join("packages");
+            let (config, package) = resuming_client(server, dir.path(), &artifact);
+            let err = download_and_verify_patiently(
+                &package,
+                &config,
+                &staging,
+                &Progress::default(),
+                SHORT,
+            )
+            .await
+            .expect_err("a refused resume");
+            assert!(err.contains(reason), "{reason}: {err}");
+            assert!(!err.contains("resumes"), "{reason}: {err}");
+            assert_eq!(ranges.lock().expect("ranges").len(), requests, "{reason}");
+            assert_eq!(staged_files(&staging), Vec::<PathBuf>::new());
+        }
     }
 
     /// A download goes to the Server's own origin and nowhere else — not another port, not

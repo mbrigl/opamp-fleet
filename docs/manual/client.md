@@ -1871,8 +1871,9 @@ source to allow.
   fails, the Client keeps the bytes it holds and asks for the rest with `Range: bytes=<held>-`.
   It resumes at most 5 times in one download. Each resume waits a backoff step of 1 second and
   more, at most 60 seconds, within the same 30 minutes. A `206` that continues the bytes held is
-  appended. A `200` starts the file again. Any other answer fails the download. The hash covers
-  the whole file at the end, and a failed download leaves no file behind.
+  appended. A `200` starts the file again. Any other answer fails the download. So does a
+  refused resume request, such as a redirect to another host, at once and with its own reason.
+  The hash covers the whole file at the end, and a failed download leaves no file behind.
 
 Every download is TLS 1.3, on this Client's trust: `[tls] ca_file` when it is set, the system's
 trust store otherwise.

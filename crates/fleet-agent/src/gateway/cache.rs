@@ -1309,9 +1309,10 @@ impl PackageCache {
                 }
             };
             let broken = match sent {
-                // A resume request that cannot reach the Server is the same broken link.
-                Err(e) if resumes > 0 => e,
-                Err(e) => return Err(Failure::Other(e)),
+                // A resume request that cannot reach the Server is the same broken link; a
+                // refusal ends the fetch (PKG-download-resumes-within-its-attempt §2).
+                Err(crate::packages::Unsent::Unreached(e)) if resumes > 0 => e,
+                Err(e) => return Err(Failure::Other(e.into())),
                 Ok((mut response, _slot)) => {
                     let append = match range {
                         None if response.status().is_success() => false,
@@ -2555,6 +2556,286 @@ mod tests {
         stop.send(true).expect("stop");
         until(&cache, "the fetch ended", |inner| inner.fetching.is_empty()).await;
         assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    /// How the [`scripted`] upstream answers one request of a fetch.
+    #[derive(Clone)]
+    enum Reply {
+        /// As [`Reply::Honest`], but the connection closes after this many bytes of the body.
+        Cut(usize),
+        /// `206` with the rest for a range, `200` with the whole artifact without one.
+        Honest,
+        /// `200` with these bytes, whatever the range.
+        Whole(Vec<u8>),
+        /// `206` whose `Content-Range` starts one byte past the range asked for.
+        Misplaced,
+        /// `416`.
+        Unsatisfiable,
+        /// `302` to this location.
+        Redirect(&'static str),
+    }
+
+    /// A loopback upstream serving `bytes` on any path, answering the requests in turn by
+    /// `replies` and honestly once they run out. Returns its address and the `Range` of each
+    /// request. Written on the socket, so a cut body is a closed connection, as a broken link
+    /// leaves it.
+    async fn scripted(
+        bytes: Vec<u8>,
+        replies: Vec<Reply>,
+    ) -> (std::net::SocketAddr, Arc<Mutex<Vec<Option<String>>>>) {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let ranges: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
+        let seen = ranges.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let mut head = Vec::new();
+                let mut buffer = [0u8; 1024];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match socket.read(&mut buffer).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(read) => head.extend_from_slice(&buffer[..read]),
+                    }
+                }
+                let head = String::from_utf8_lossy(&head).to_string();
+                let range = head.lines().find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("range")
+                        .then(|| value.trim().to_string())
+                });
+                let reply = {
+                    let mut seen = seen.lock().expect("ranges");
+                    seen.push(range.clone());
+                    replies
+                        .get(seen.len() - 1)
+                        .cloned()
+                        .unwrap_or(Reply::Honest)
+                };
+                let start: Option<usize> = range.as_deref().and_then(|range| {
+                    range
+                        .strip_prefix("bytes=")?
+                        .strip_suffix('-')?
+                        .parse()
+                        .ok()
+                });
+                let size = bytes.len();
+                let (head, body): (String, Vec<u8>) = match (reply, start) {
+                    (Reply::Unsatisfiable, _) => (
+                        format!("416 Range Not Satisfiable\r\nContent-Range: bytes */{size}"),
+                        Vec::new(),
+                    ),
+                    (Reply::Redirect(location), _) => {
+                        (format!("302 Found\r\nLocation: {location}"), Vec::new())
+                    }
+                    (Reply::Whole(whole), _) => ("200 OK".to_string(), whole),
+                    (Reply::Cut(cut), None) => ("200 OK".to_string(), bytes[..cut].to_vec()),
+                    (_, None) => ("200 OK".to_string(), bytes.clone()),
+                    (Reply::Misplaced, Some(start)) => (
+                        format!(
+                            "206 Partial Content\r\nContent-Range: bytes {}-{}/{size}",
+                            start + 1,
+                            size - 1
+                        ),
+                        bytes[start + 1..].to_vec(),
+                    ),
+                    (reply, Some(start)) => {
+                        let rest = &bytes[start..];
+                        let cut = match reply {
+                            Reply::Cut(cut) => cut.min(rest.len()),
+                            _ => rest.len(),
+                        };
+                        (
+                            format!(
+                                "206 Partial Content\r\nContent-Range: bytes {start}-{}/{size}",
+                                size - 1
+                            ),
+                            rest[..cut].to_vec(),
+                        )
+                    }
+                };
+                // A cut body is announced at its full length, so the closed connection breaks it.
+                let length = match (&head, start) {
+                    (head, None) if head.starts_with("200") && body.len() < size => size,
+                    (head, Some(start)) if head.starts_with("206") => size - start,
+                    _ => body.len(),
+                };
+                let head = format!(
+                    "HTTP/1.1 {head}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+                );
+                let _ = socket.write_all(head.as_bytes()).await;
+                let _ = socket.write_all(&body).await;
+                let _ = socket.flush().await;
+                let _ = socket.shutdown().await;
+            }
+        });
+        (addr, ranges)
+    }
+
+    /// A cache in `dir` in front of `server` whose waits, resumes included, are short.
+    async fn impatient_cache(server: std::net::SocketAddr, dir: &Path) -> Arc<PackageCache> {
+        PackageCache::open_with(
+            config(server, dir, 1 << 20),
+            shutdown(),
+            Knobs {
+                patience: Patience {
+                    per_wait: Duration::from_millis(10),
+                    total: Duration::from_secs(5),
+                },
+                ..Knobs::default()
+            },
+        )
+        .await
+        .expect("cache")
+    }
+
+    /// The artifact the resume tests fetch: several chunks long.
+    fn resumed_bytes() -> Vec<u8> {
+        (0..100_000u32).map(|i| (i % 251) as u8).collect()
+    }
+
+    /// The files in the cache directory, the bindings' store aside.
+    fn files_in(cache: &PackageCache) -> Vec<String> {
+        std::fs::read_dir(&cache.dir)
+            .expect("read the cache directory")
+            .map(|entry| {
+                entry
+                    .expect("entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .filter(|name| name != store::NAME)
+            .collect()
+    }
+
+    /// Fetches `bytes` from an upstream answering by `replies`, through an offer as the Gateway
+    /// relays one. Returns whether the artifact came to be held, the `Range` of each request, and
+    /// the files the fetch left.
+    async fn fetch_by(
+        bytes: &[u8],
+        replies: Vec<Reply>,
+    ) -> (bool, Vec<Option<String>>, Vec<String>) {
+        let (server, ranges) = scripted(bytes.to_vec(), replies).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache = impatient_cache(server, dir.path()).await;
+        let one = artifact("1", bytes);
+        offer_to_new_agent(&cache, &[&one]).await;
+        until(&cache, "the fetch settled", |inner| {
+            inner.fetching.is_empty()
+        })
+        .await;
+        let held = cache.inner().held.contains_key(&one.hash);
+        assert!(
+            cache.inner().reserved.is_empty(),
+            "no reservation outlives its fetch"
+        );
+        let ranges = ranges.lock().expect("ranges").clone();
+        (held, ranges, files_in(&cache))
+    }
+
+    /// The Gateway's fetch ends as a Client's download does: past its five resumes, on a `206`
+    /// that does not continue the bytes held, and on a `416`; each time it holds nothing and
+    /// leaves no partial file in the cache.
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[tokio::test]
+    async fn a_failed_fetch_resume_holds_nothing_and_leaves_no_file() {
+        let bytes = resumed_bytes();
+        let (held, ranges, files) = fetch_by(&bytes, vec![Reply::Cut(10_000); 10]).await;
+        assert!(!held, "broken past its resumes");
+        let asked: Vec<Option<String>> = (0..6u32)
+            .map(|n| (n > 0).then(|| format!("bytes={}-", n * 10_000)))
+            .collect();
+        assert_eq!(ranges, asked);
+        assert_eq!(files, Vec::<String>::new());
+
+        for (refusal, what) in [
+            (Reply::Misplaced, "a 206 that does not continue"),
+            (Reply::Unsatisfiable, "a 416"),
+        ] {
+            let (held, ranges, files) = fetch_by(&bytes, vec![Reply::Cut(40_000), refusal]).await;
+            assert!(!held, "{what}");
+            assert_eq!(
+                ranges,
+                vec![None, Some("bytes=40000-".to_string())],
+                "{what} ends the fetch"
+            );
+            assert_eq!(files, Vec::<String>::new(), "{what}");
+        }
+    }
+
+    /// A `200` to a range restarts the file: the whole artifact is taken again and held.
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[tokio::test]
+    async fn a_200_to_a_resume_restarts_the_fetch() {
+        let bytes = resumed_bytes();
+        let (held, ranges, files) = fetch_by(
+            &bytes,
+            vec![Reply::Cut(40_000), Reply::Whole(bytes.clone())],
+        )
+        .await;
+        assert!(held, "restarted and held");
+        assert_eq!(ranges, vec![None, Some("bytes=40000-".to_string())]);
+        assert_eq!(files.len(), 1, "one copy, no staging file left: {files:?}");
+    }
+
+    /// A restart keeps the reservation of the first answer: a `200` longer than the first
+    /// `Content-Length` is cut where it passes it, and fails the fetch.
+    /// Verifies: PKG-download-resumes-within-its-attempt, PKG-signed-packages-and-delivery
+    #[tokio::test]
+    async fn a_restart_longer_than_the_first_answer_fails_the_fetch() {
+        let bytes = resumed_bytes();
+        let longer = [bytes.as_slice(), &[0u8; 50_000]].concat();
+        let (server, ranges) = scripted(
+            bytes.clone(),
+            vec![Reply::Cut(40_000), Reply::Whole(longer)],
+        )
+        .await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache = impatient_cache(server, dir.path()).await;
+        let one = artifact("1", &bytes);
+        let staged = dir.path().join("staged");
+        let Err(Failure::Other(e)) = cache.download(&one, &staged).await else {
+            panic!("a restart past the first reservation fetched");
+        };
+        assert!(e.contains("longer than its Content-Length"), "{e}");
+        assert_eq!(ranges.lock().expect("ranges").len(), 2);
+    }
+
+    /// A resume answered by a refusal ends the fetch at once with the refusal's own reason, not
+    /// as one more broken link: a redirect off the Server's origin, and one past the limit.
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[tokio::test]
+    async fn a_refused_fetch_resume_ends_the_fetch_with_its_reason() {
+        let bytes = resumed_bytes();
+        for (refusal, requests, reason) in [
+            (
+                Reply::Redirect("http://127.0.0.1:1/file"),
+                2,
+                "refusing a download from",
+            ),
+            (Reply::Redirect("/again"), 7, "redirected more than 5 times"),
+        ] {
+            let replies = std::iter::once(Reply::Cut(40_000))
+                .chain(std::iter::repeat_n(refusal, 20))
+                .collect();
+            let (server, ranges) = scripted(bytes.clone(), replies).await;
+            let dir = tempfile::tempdir().expect("tempdir");
+            let cache = impatient_cache(server, dir.path()).await;
+            let one = artifact("1", &bytes);
+            let Err(Failure::Other(e)) = cache.download(&one, &dir.path().join("staged")).await
+            else {
+                panic!("{reason}: a refused resume fetched");
+            };
+            assert!(e.contains(reason), "{reason}: {e}");
+            assert!(!e.contains("resumes"), "{reason}: {e}");
+            assert_eq!(ranges.lock().expect("ranges").len(), requests, "{reason}");
+        }
     }
 
     /// A fetch cannot reserve room that other fetches hold.
