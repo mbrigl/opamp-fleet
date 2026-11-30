@@ -3,7 +3,8 @@
 //! The program under test is this test binary, run again as a child: [`panicking_client`] sets up
 //! what `main` sets up first, the panic hook and the log file, on the daemon's runtime, and panics
 //! in a spawned task. A Client that carried on would leave the child running until it gave up and
-//! ended with a success code.
+//! ended with a success code. One test runs the Client binary itself, so that `main` installing
+//! the hook is decided too.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -199,6 +200,52 @@ fn a_panic_leaves_a_record_in_the_state_directory() {
         Some(&blocked.join("state")),
     );
     assert_eq!(output.status.code(), Some(101), "{output:?}");
+}
+
+/// The Client binary itself installs the hook: a panic on its main thread, once the run knows its
+/// state directory, leaves its record there. The panic is the program's own: its last line of
+/// stderr goes to a pipe nobody reads, and printing it panics. Without the hook the process ends
+/// with 101 all the same, and leaves no record (CLT-panic-ends-the-client §1,
+/// CLT-panic-reported-after-restart §1).
+/// Verifies: CLT-panic-ends-the-client, CLT-panic-reported-after-restart
+#[test]
+fn the_client_binary_records_a_panic_of_its_own() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = dir.path().join("state");
+    std::fs::create_dir_all(&state).expect("state");
+    let config = dir.path().join("supervisor.toml");
+    // No `[tls]`: the run names its state directory, then ends with an error to print.
+    std::fs::write(
+        &config,
+        format!(
+            "endpoint = \"ws://127.0.0.1:1/v1/opamp\"\nstate_dir = {:?}\n",
+            state.to_string_lossy()
+        ),
+    )
+    .expect("write the configuration");
+    // The reading end is gone before the Client starts, so its first write to stderr fails.
+    let (reader, writer) = std::io::pipe().expect("a pipe");
+    drop(reader);
+    let output = Command::new(env!("CARGO_BIN_EXE_supervisor"))
+        .arg("run")
+        .arg("--config")
+        .arg(&config)
+        .stdin(std::process::Stdio::null())
+        .stderr(writer)
+        .output()
+        .expect("run the Client");
+    assert_eq!(output.status.code(), Some(101), "{output:?}");
+
+    let record = std::fs::read(state.join(fleet_agent::logging::LAST_PANIC_FILE))
+        .expect("the hook records the panic");
+    let record: serde_json::Value = serde_json::from_slice(&record).expect("a record");
+    assert_eq!(record["thread"], "main", "{record}");
+    assert!(
+        record["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("failed printing to stderr")),
+        "{record}"
+    );
 }
 
 /// Not a test of its own: the child the tests above run. Without [`CHILD`] it does nothing.
