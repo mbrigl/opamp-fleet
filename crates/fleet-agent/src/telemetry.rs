@@ -2589,6 +2589,36 @@ mod tests {
         assert!(!body.contains("gateway"), "no Gateway, no gateway point");
     }
 
+    /// A certificate that has ended is exported with a negative value: its end minus the time of
+    /// the reading (CLT-certificate-expiry-measured §2).
+    /// Verifies: CLT-certificate-expiry-measured
+    #[tokio::test]
+    async fn an_ended_certificates_remaining_seconds_are_negative() {
+        let ends: &'static CertificateEnds = Box::leak(Box::new(CertificateEnds::new()));
+        let now = unix_seconds();
+        ends.keep(
+            CertificateRole::Client,
+            Validity {
+                not_before: now - 2000,
+                not_after: now - 1000,
+            },
+        );
+        let bytes = exported_bytes(|provider| {
+            let _certificates = certificate_instrument(&provider.meter(SCOPE), ends);
+        })
+        .await;
+        // As in the test above: field 6 of the `NumberDataPoint`, an `sfixed64`.
+        let carries = |seconds: i64| {
+            let mut field = vec![0x31];
+            field.extend_from_slice(&seconds.to_le_bytes());
+            bytes.windows(field.len()).any(|window| window == field)
+        };
+        assert!(
+            (-1060..=-1000).any(carries),
+            "the value is negative once the certificate has ended"
+        );
+    }
+
     /// A self-update's result is learnt before any destination is in force, so it waits for one
     /// instead of being lost (CLT-agent-reports-and-measures §15). So does a panic of an earlier
     /// run (CLT-panic-reported-after-restart §2).
