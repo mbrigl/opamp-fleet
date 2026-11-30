@@ -81,9 +81,10 @@ test and run commands, for humans and agents alike. [`scripts/check-rust.sh`](sc
 runs the build, test and lint commands and the first two rows of the table below, locally through
 `scripts/check-all.sh` before every push and in CI as the `rust` job of
 [`checks.yml`](.github/workflows/checks.yml); [`ci.yml`](.github/workflows/ci.yml) release-builds
-the Client for Linux, Windows and macOS and the Server for Linux. `check-rust.sh` runs the four
-structural tests first, each as `cargo test -p <crate> --test <name>`, then the build, the tests and
-the lints. A change those tests refuse thus fails before the workspace's build.
+the Client for Linux, Windows and macOS and the Server for Linux. `check-rust.sh` runs the
+structural tests first, each as `cargo test --workspace --test <name>`, then the build, the tests
+and the lints. A structural test is a file of `crates/*/tests/` whose first line begins
+`//! Structural:`. A change those tests refuse thus fails before the workspace's build.
 
 - **Build:** `cargo build --workspace`
 - **Test:** `cargo test --workspace`

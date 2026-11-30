@@ -19,8 +19,8 @@
 # Q-2, DEV-six-crates-tokio-axum-zeroize §15). The check compiles libFuzzer's C++ sources, which needs a C++ compiler;
 # the fuzzing itself needs nightly and runs in .github/workflows/fuzz.yml.
 #
-# The structural tests run first, each with its own crate, so a change they refuse fails before
-# the workspace's build. They read source text and need only their own crate built.
+# The structural tests run first, so a change they refuse fails before the workspace's build. A
+# structural test is a file of crates/*/tests/ whose first line begins `//! Structural:`.
 #
 # Needs the Rust toolchain of rust-toolchain.toml, and SoftHSM2 for the tests of the keys on a
 # token; the Dev Container provides both.
@@ -49,17 +49,21 @@ softhsm_env
 log="$(mktemp)"
 trap 'rm -rf "$log" ${SOFTHSM_DIR:+"$SOFTHSM_DIR"}' EXIT
 
-# The structural tests, each alone with its crate, so a refusal fails within that crate's build.
-# The workspace's tests below run them again, in a few seconds. A new one is added to this list.
-structural=(
-  "fleet-core dependency_direction"
-  "fleet-util who_shares"
-  "fleet-agent privileged_steps_follow_no_link"
-  "fleet-agent at_calls"
-)
-for entry in "${structural[@]}"; do
-  read -r crate test <<< "$entry"
-  cargo test -p "$crate" --test "$test" --locked
+# The structural tests, one run each, so the first refusal ends the run after the build of its
+# crate. The crates come in the order of the workspace's members, which lists a crate after those
+# it depends on. Each run resolves features for the whole workspace, as the build below does, so
+# the two share every artifact. The workspace's tests below run them again, in a few seconds.
+mapfile -t members < <(sed -n 's/^members *= *\[\(.*\)\]/\1/p' Cargo.toml \
+  | tr -d '" ' | tr ',' '\n')
+(( ${#members[@]} )) || { echo "Cargo.toml names no workspace members on one line" >&2; exit 1; }
+for member in "${members[@]}"; do
+  for file in "$member"/tests/*.rs; do
+    first=""
+    if [[ -f "$file" ]]; then IFS= read -r first < "$file" || true; fi
+    if [[ "$first" == "//! Structural:"* ]]; then
+      cargo test --workspace --locked --test "$(basename "$file" .rs)"
+    fi
+  done
 done
 cargo build --workspace --locked
 # The tests on the stores run in scripts/check-store.sh, which runs the whole library and the
