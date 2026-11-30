@@ -19,8 +19,8 @@ a crash leaves. The evidence:
   marker that a second offer overwrote (finding 2);
 - the fixes' review found a leftover outcome that can take a new version off probation (note 6)
   and a rollback whose audit entry is written twice (note 5);
-- the backlog entry `docs/backlog/a-retried-self-update-can-be-retried-twice.md` arises because
-  the retry file and the probation end apart. One of its two directions is this ticket.
+- a retried offer can earn a second retry, because the retry file and the probation end apart.
+  Ticket 14 fixes it first, with the retry recorded in the marker.
 
 The session proposes, with the human, how the self-update records its progress: one record
 written atomically, or the present files with one order of writes that a test pins. The answer
@@ -46,9 +46,8 @@ supersedes the self-update records whose clauses name the files. Then it impleme
 
 ## Blocked by
 
-- None (can start immediately)
+- docs/plan/revision-2026-11-30/14-a-retried-self-update-is-retried-once.md
 
 ## Mode
 
-with the human: it changes what a crash leaves and supersedes accepted records. The human also
-decides the backlog entry's direction.
+with the human: it changes what a crash leaves and supersedes accepted records.

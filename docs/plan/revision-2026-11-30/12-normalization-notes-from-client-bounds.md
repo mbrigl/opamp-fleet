@@ -18,9 +18,8 @@ CLT-self-update-waits-for-probation. Their set reads as one sentence: a self-upd
 Supervisors and for any probation, and commits once the Server replied and its Supervisors run
 again. Otherwise it rolls back at a deadline that names its cause, is retried once, and echoes its
 failure across restarts. Two defects arose between them: a second offer that overwrote the marker
-(self-update review, finding 2), and the backlog entry
-`docs/backlog/a-retried-self-update-can-be-retried-twice.md`. The normalization merges them into
-one record with a new identifier, unless ticket
+(self-update review, finding 2), and a retried offer that earned a second retry
+(ticket 14). The normalization merges them into one record with a new identifier, unless ticket
 `docs/plan/revision-2026-11-30/05-the-self-updates-state-on-disk.md` supersedes them first. The
 same holds for CLT-gateway-and-download-measures, or its successor, into
 CLT-agent-reports-and-measures, as that record's *Follow-ups* name.

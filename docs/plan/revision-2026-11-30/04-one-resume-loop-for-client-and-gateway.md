@@ -35,8 +35,8 @@ trait. The Gateway's differences are its reservation `need`, its pace floor and 
 - Touches: `crates/fleet-agent/src/packages.rs`, `crates/fleet-agent/src/gateway/cache.rs`,
   `crates/fleet-agent/tests/gateway_package_cache.rs`
 - `docs/CONVENTIONS.md`, "A rule two paths apply is one function".
-- The backlog entry `docs/backlog/a-slow-download-cannot-resume-past-thirty-minutes.md`, which
-  touches the same deadline in both copies.
+- Ticket `docs/plan/revision-2026-11-30/15-a-slow-download-resumes-past-thirty-minutes.md`
+  changes the deadline of the one loop next. Keep that deadline in one place.
 
 ## Blocked by
 
