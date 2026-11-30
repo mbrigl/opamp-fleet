@@ -2998,6 +2998,11 @@ mod tests {
     /// while the Server floods it; the other keeps receiving its replies. The slow peer's queue
     /// fills: its connection ends, though it still reads nothing, and the refusal is counted
     /// under `slow_reader`. Reconnected, it is carried again.
+    ///
+    /// The flood ends at the cut, within milliseconds, and a round trip may take 30 s. So "keeps
+    /// receiving" means eventually, not promptly: a Gateway that held the other Agents for
+    /// seconds before it cut the slow peer would pass, and the quick peer's round trips may all
+    /// land after the cut. What the flood sends past the cut is the few messages in flight.
     /// Verifies: CLT-gateway-bounds-answered-downstreams
     #[tokio::test]
     async fn a_slow_downstream_is_disconnected_and_the_others_keep_receiving() {
@@ -3026,7 +3031,7 @@ mod tests {
         for _ in 0..5 {
             assert!(
                 round_trip(&mut quick, quick_uid).await,
-                "the other Agent hears back while the slow peer's queue fills"
+                "the other Agent hears back while the slow peer reads nothing"
             );
         }
         // The flood ends once the full queue has cut the slow peer.
