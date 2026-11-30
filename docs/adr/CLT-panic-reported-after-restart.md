@@ -1,6 +1,6 @@
 # CLT-panic-reported-after-restart: The run after a panic reports it to the Server
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** the panic hook in `crates/fleet-agent/src/logging.rs`, the start of a run in `crates/fleet-agent/src/service/runtime.rs`, the health of the Client Agent in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's own measures in `crates/fleet-agent/src/telemetry.rs`, and every document that tells an operator where a Client's panic shows
