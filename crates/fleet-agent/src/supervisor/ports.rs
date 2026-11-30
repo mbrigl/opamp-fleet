@@ -467,7 +467,7 @@ pub trait PluginRegistry: Send + Sync {
     ///
     /// # Errors
     /// Each answer, in the order of `removed`, is why something is left: the purge then leaves an
-    /// orphan, with a warning (CLT-server-manages-the-supervisor-set §9).
+    /// orphan, with a warning (CLT-server-manages-set-and-logging §9).
     fn purge<'a>(&'a self, removed: &'a [(String, std::path::PathBuf)]) -> Purged<'a> {
         Box::pin(std::future::ready(removed.iter().map(|_| Ok(())).collect()))
     }

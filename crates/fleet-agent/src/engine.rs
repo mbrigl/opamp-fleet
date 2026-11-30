@@ -70,7 +70,7 @@ pub struct EngineAgent {
     pub stop: Option<watch::Sender<bool>>,
     /// The `[[supervisor]]` block name behind this Agent — what package staging and the
     /// Supervisor-set diff are keyed by, since an Engine index stops naming a block position the
-    /// moment the set changes at runtime (CLT-server-manages-the-supervisor-set).
+    /// moment the set changes at runtime (CLT-server-manages-set-and-logging).
     pub block_name: Option<String>,
 }
 
@@ -84,7 +84,7 @@ struct SupervisedAgent {
     block_name: Option<String>,
     /// A handled reply asked for an immediate report (config outcome, demanded full state).
     owes_report: bool,
-    /// Retired by a Supervisor-set change (CLT-server-manages-the-supervisor-set): its goodbye is sent, its adapter is gone,
+    /// Retired by a Supervisor-set change (CLT-server-manages-set-and-logging): its goodbye is sent, its adapter is gone,
     /// and it is skipped everywhere. The slot stays — the event channel and package routing are
     /// keyed by index, and a shifted index would misdeliver to a live neighbour.
     retired: bool,
@@ -120,7 +120,7 @@ pub struct Engine {
     /// The sending side of that channel, kept to start Supervisors at runtime (CLT-plugins-act-through-the-core) — a
     /// fresh adapter needs a tagged sender into the same channel.
     event_tx: mpsc::Sender<(usize, ProcessEvent)>,
-    /// The self-Agent's received configuration awaiting the Supervisor-set apply (CLT-server-manages-the-supervisor-set),
+    /// The self-Agent's received configuration awaiting the Supervisor-set apply (CLT-server-manages-set-and-logging),
     /// taken by the transport exactly once.
     pending_self_config: Option<AgentRemoteConfig>,
     /// A connection-settings offer awaiting the transport's verification (SEC-connection-settings-never-plaintext). The offer
@@ -838,7 +838,7 @@ impl Engine {
         // ConfigApplied event closes the APPLYING → APPLIED/FAILED lifecycle. The self-Agent's
         // goes to the Engine's pending slot instead (assigned after `agent`'s borrow ends): its
         // configuration is the Supervisor set, which the transport applies through
-        // [`crate::reconfigure`] (CLT-server-manages-the-supervisor-set).
+        // [`crate::reconfigure`] (CLT-server-manages-set-and-logging).
         let mut self_config = None;
         if let Some(config) = agent.state.take_pending_apply() {
             if index == SELF_AGENT_INDEX && !agent.state.is_managed() {
@@ -895,12 +895,12 @@ impl Engine {
     }
 
     /// The self-Agent's received configuration, taken exactly once for the Supervisor-set apply
-    /// (CLT-server-manages-the-supervisor-set).
+    /// (CLT-server-manages-set-and-logging).
     pub fn take_self_config(&mut self) -> Option<AgentRemoteConfig> {
         self.pending_self_config.take()
     }
 
-    /// Closes the self-Agent's `APPLYING` → `APPLIED`/`FAILED` lifecycle (CLT-server-manages-the-supervisor-set): the verdict
+    /// Closes the self-Agent's `APPLYING` → `APPLIED`/`FAILED` lifecycle (CLT-server-manages-set-and-logging): the verdict
     /// of the Supervisor-set apply, where a Managed Process's `ConfigApplied` event would stand.
     pub fn self_config_applied(&mut self, hash: Vec<u8>, result: Result<(), String>) {
         let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) else {
@@ -911,7 +911,7 @@ impl Engine {
     }
 
     /// Refreshes what the self-Agent reports as its effective configuration — the (redacted)
-    /// text of `supervisor.toml`, which an applied Supervisor set just rewrote (CLT-server-manages-the-supervisor-set).
+    /// text of `supervisor.toml`, which an applied Supervisor set just rewrote (CLT-server-manages-set-and-logging).
     pub fn set_self_effective_config(&mut self, source: String) {
         let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) else {
             return;
@@ -966,14 +966,14 @@ impl Engine {
         self.refresh_sampling();
     }
 
-    /// Retires the Agents whose `[[supervisor]]` blocks left the set (CLT-server-manages-the-supervisor-set): each one's
+    /// Retires the Agents whose `[[supervisor]]` blocks left the set (CLT-server-manages-set-and-logging): each one's
     /// adapter stops the Managed Process within the stop budget, its Endpoint releases the port,
     /// the adapter's exit is awaited, and the goodbyes to send are returned. The slots stay (see
     /// [`SupervisedAgent::retired`]); unnamed Agents run on untouched.
     ///
-    /// A name in `uninstalling` is leaving the set *for good* (CLT-server-manages-the-supervisor-set): its adapter is told to
+    /// A name in `uninstalling` is leaving the set *for good* (CLT-server-manages-set-and-logging): its adapter is told to
     /// uninstall — stop, undo what installing it did, answer — before the caller purges its
-    /// directory (CLT-server-manages-the-supervisor-set). A name only in `names` merely changed: it is stopped, restarts
+    /// directory (CLT-server-manages-set-and-logging). A name only in `names` merely changed: it is stopped, restarts
     /// under its name, and keeps what it installed. The adapter's own stop budget bounds either
     /// path; an uninstall that cannot be delivered falls back to the plain stop.
     pub async fn retire_supervisors(

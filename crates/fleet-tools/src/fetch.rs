@@ -2772,7 +2772,7 @@ mod tests {
             let service_name = agent.source().service_name;
             if matches!(agent, AgentKind::Supervisor) {
                 // The one package nothing supervises. A Client reads `supervisor.toml` on its own
-                // host, and the fleet owns only the `[[supervisor]]` half of it (CLT-server-manages-the-supervisor-set), so
+                // host, and the fleet owns only the `[[supervisor]]` half of it (CLT-server-manages-set-and-logging), so
                 // there is no body this tool could put on a Server — and an offer needs none: the
                 // consent that admits this package is already in that file (CLT-self-update-commits-with-supervisors).
                 assert!(

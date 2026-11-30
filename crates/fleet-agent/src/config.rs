@@ -96,7 +96,7 @@ pub struct ClientConfig {
     #[serde(skip)]
     pub source: Option<String>,
     /// The path this configuration was loaded from — where an accepted Supervisor set is written
-    /// back to (CLT-server-manages-the-supervisor-set). Kept even when the file does not exist yet: the first applied offer
+    /// back to (CLT-server-manages-set-and-logging). Kept even when the file does not exist yet: the first applied offer
     /// creates it. `None` only for a configuration never loaded from a path (tests, defaults).
     #[serde(skip)]
     pub path: Option<PathBuf>,
@@ -780,22 +780,22 @@ pub struct SupervisorsConfig {
     #[serde(default = "default_apply_grace_secs")]
     pub apply_grace_secs: u64,
     /// The environment variables a Server-delivered block may set, each name exact or ending in
-    /// `*` as a prefix (CLT-server-manages-the-supervisor-set §10). Empty — the default — lets a delivered block keep only
+    /// `*` as a prefix (CLT-server-manages-set-and-logging §10). Empty — the default — lets a delivered block keep only
     /// the environment its running block already has.
     #[serde(default)]
     pub delivered_env: Vec<String>,
     /// Whether a Server-delivered block may state `args` and `version_args` its running block does
-    /// not already have (CLT-server-manages-the-supervisor-set §10).
+    /// not already have (CLT-server-manages-set-and-logging §10).
     #[serde(default)]
     pub delivered_args: bool,
-    /// The Supervisors whose Agents neither declare nor act on remote configuration (CLT-server-manages-the-supervisor-set),
+    /// The Supervisors whose Agents neither declare nor act on remote configuration (CLT-server-manages-set-and-logging),
     /// by name: each runs only on what the operator placed in its `config/` directory, and a
     /// delivered block brings it no `args`, `version_args` or `env`. Read from this file only —
     /// the Supervisor-set apply never writes this section.
     #[serde(default)]
     pub remote_config_disabled: Vec<String>,
     /// Whether the Server manages the set of `[[supervisor]]` blocks through the Client's own
-    /// Agent (CLT-server-manages-the-supervisor-set §1 and §13). `false` builds that Agent without remote configuration,
+    /// Agent (CLT-server-manages-set-and-logging §1 and §13). `false` builds that Agent without remote configuration,
     /// and the blocks in this file are the operator's alone. Read from this file only, like the
     /// rest of the section.
     #[serde(default = "default_server_manages_set")]
@@ -1185,7 +1185,7 @@ impl ClientConfig {
     pub fn checked(self, path: &Path) -> Result<Self, String> {
         let mut config = self;
         config.check_supervisor_names()?;
-        // A name no block can ever carry would switch nothing off, silently (CLT-server-manages-the-supervisor-set §21).
+        // A name no block can ever carry would switch nothing off, silently (CLT-server-manages-set-and-logging §21).
         for name in &config.supervisor_defaults.remote_config_disabled {
             parse_instance_name(name).map_err(|e| {
                 format!(
@@ -1387,7 +1387,7 @@ impl ClientConfig {
     }
 
     /// Whether the operator switched remote configuration off for the Supervisor `name`
-    /// (CLT-server-manages-the-supervisor-set).
+    /// (CLT-server-manages-set-and-logging).
     #[must_use]
     pub fn remote_config_disabled(&self, name: &str) -> bool {
         self.supervisor_defaults
@@ -1396,7 +1396,7 @@ impl ClientConfig {
             .any(|listed| listed == name)
     }
 
-    /// Whether the Server manages this Client's Supervisor set (CLT-server-manages-the-supervisor-set §13).
+    /// Whether the Server manages this Client's Supervisor set (CLT-server-manages-set-and-logging §13).
     #[must_use]
     pub fn server_manages_set(&self) -> bool {
         self.supervisor_defaults.server_manages_set
@@ -2437,8 +2437,8 @@ mod tests {
     }
 
     /// The switch is a list of Supervisor names in `[supervisors]`, empty unless the operator
-    /// writes one (CLT-server-manages-the-supervisor-set §20).
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// writes one (CLT-server-manages-set-and-logging §20).
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn remote_config_disabled_defaults_to_empty_and_lists_supervisor_names() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2463,8 +2463,8 @@ mod tests {
         assert!(!listed.remote_config_disabled("fluent-bit"));
     }
 
-    /// A value no block can ever carry fails startup, naming the key and the value (CLT-server-manages-the-supervisor-set §3).
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// A value no block can ever carry fails startup, naming the key and the value (CLT-server-manages-set-and-logging §3).
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_remote_config_disabled_name_outside_the_instance_name_grammar_fails_startup() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2482,8 +2482,8 @@ mod tests {
     }
 
     /// The switch is a boolean in `[supervisors]`, `true` unless the operator writes `false`
-    /// (CLT-server-manages-the-supervisor-set §13).
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// (CLT-server-manages-set-and-logging §13).
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn server_manages_set_defaults_to_true_and_reads_false() {
         let dir = tempfile::tempdir().expect("tempdir");

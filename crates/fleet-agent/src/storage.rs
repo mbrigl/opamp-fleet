@@ -157,7 +157,7 @@ impl Storage {
     }
 
     /// Takes a stored remote configuration out of force for a Supervisor whose remote
-    /// configuration is switched off (CLT-server-manages-the-supervisor-set §24): each entry file, and `.supplementary`,
+    /// configuration is switched off (CLT-server-manages-set-and-logging §24): each entry file, and `.supplementary`,
     /// whose bytes are still the ones the stored map would write is deleted, every other file in
     /// `config/` stays, and `remote-config.pb` goes. A `.pb` that does not decode is deleted and
     /// `config/` is left alone. `None` when nothing was stored.
@@ -196,7 +196,7 @@ impl Storage {
 
 impl Storage {
     /// Takes the Client's own stored Supervisor set out of the way on a host that keeps its set
-    /// (CLT-server-manages-the-supervisor-set §16): `remote-config.pb` goes **first**, so nothing that fails after it can
+    /// (CLT-server-manages-set-and-logging §16): `remote-config.pb` goes **first**, so nothing that fails after it can
     /// leave a hash to report, and then each entry copy in `config/` whose bytes are still the
     /// stored ones goes as far as it can. Nothing runs on the copies, so one that cannot be read
     /// or deleted is named in the result, not an error. A `.pb` that does not decode is deleted
@@ -238,7 +238,7 @@ impl Storage {
     }
 }
 
-/// What [`Storage::drop_stored_set`] found and did (CLT-server-manages-the-supervisor-set §16).
+/// What [`Storage::drop_stored_set`] found and did (CLT-server-manages-set-and-logging §16).
 #[derive(Debug, PartialEq, Eq)]
 pub enum DroppedStoredSet {
     /// `remote-config.pb` is gone, and so is every entry copy still as stored; `kept` names the
@@ -253,7 +253,7 @@ pub enum DroppedStoredSet {
     Undecodable,
 }
 
-/// What [`Storage::drop_remote_config`] found and did (CLT-server-manages-the-supervisor-set §24).
+/// What [`Storage::drop_remote_config`] found and did (CLT-server-manages-set-and-logging §24).
 #[derive(Debug, PartialEq, Eq)]
 pub enum DroppedRemoteConfig {
     /// The stored configuration and the files it wrote are gone; `kept` names the files
@@ -377,7 +377,7 @@ impl AgentStorage for Storage {
             write_shared(&config_dir.join(file_name), &body, self.config_group())?;
         }
         // Last: a store cut short leaves the previous `.pb`, never a new one beside the previous
-        // offer's files, which `drop_remote_config` would keep as the operator's (CLT-server-manages-the-supervisor-set §6).
+        // offer's files, which `drop_remote_config` would keep as the operator's (CLT-server-manages-set-and-logging §6).
         write_private(&self.dir.join(CONFIG_PB_FILE), &config.encode_to_vec())
     }
 
@@ -2563,10 +2563,10 @@ mod tests {
 
     /// A store cut short leaves the previous `remote-config.pb`, never a new one beside the
     /// previous offer's files: the drop then still reads the previous map and deletes what it
-    /// wrote instead of keeping it as the operator's (CLT-server-manages-the-supervisor-set §24). The store is stopped
+    /// wrote instead of keeping it as the operator's (CLT-server-manages-set-and-logging §24). The store is stopped
     /// by a directory standing where the next offer's entry file goes — `create_private_dir`
     /// resets the mode of `config/`, so a failed removal cannot be staged from here.
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_store_cut_short_leaves_no_previous_entry_file_beside_a_new_pb() {
         let dir = tempfile::tempdir().expect("tempdir");

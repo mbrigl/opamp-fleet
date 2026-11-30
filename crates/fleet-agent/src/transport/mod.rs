@@ -168,7 +168,7 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
 /// 4. **The self-update restart, before anything is applied after it.** The `Installing` the
 ///    package step just owed is the last thing this version says (CLT-self-update-commits-with-supervisors). It ends the run, so
 ///    `AfterReply::End` means exactly this.
-/// 5. The self-Agent's Supervisor set (CLT-server-manages-the-supervisor-set), whose retired Agents' goodbyes go out with it.
+/// 5. The self-Agent's Supervisor set (CLT-server-manages-set-and-logging), whose retired Agents' goodbyes go out with it.
 ///
 /// While `enrolling` over plain HTTP the request rides the enrolment report instead (CLT-modes-and-gateway).
 pub async fn after_reply<S: ReportSink>(
@@ -322,7 +322,7 @@ pub async fn process_package_downloads<S: ReportSink>(
     true
 }
 
-/// Applies the self-Agent's received configuration — its Supervisor set (CLT-server-manages-the-supervisor-set) — if one is
+/// Applies the self-Agent's received configuration — its Supervisor set (CLT-server-manages-set-and-logging) — if one is
 /// pending, and sends the retired Agents' goodbyes through `sink`. Returns whether an apply ran,
 /// so the caller flushes the owed status reports.
 pub async fn process_self_configuration<S: ReportSink>(
@@ -335,7 +335,7 @@ pub async fn process_self_configuration<S: ReportSink>(
         return false;
     };
     // A second gate behind the capability the Agent does not declare: on a host that keeps its
-    // set no path reaches the apply (CLT-server-manages-the-supervisor-set §15).
+    // set no path reaches the apply (CLT-server-manages-set-and-logging §15).
     if !config.server_manages_set() {
         tracing::warn!(
             hash = %hex::encode(&offer.config_hash),
@@ -682,8 +682,8 @@ mod tests {
     }
 
     /// The Supervisor-set apply refuses to run on a host that keeps its set, whatever put a set in
-    /// front of it: nothing is written and nothing is sent (CLT-server-manages-the-supervisor-set §15).
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// front of it: nothing is written and nothing is sent (CLT-server-manages-set-and-logging §15).
+    /// Verifies: CLT-server-manages-set-and-logging
     #[tokio::test]
     async fn the_supervisor_set_apply_refuses_to_run_on_a_host_that_keeps_its_set() {
         let dir = tempfile::tempdir().expect("tempdir");

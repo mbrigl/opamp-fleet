@@ -361,7 +361,7 @@ pub(crate) fn read_held(path: &Path) -> Result<zeroize::Zeroizing<Vec<u8>>, Stri
 /// either, and a link at either name is replaced and never written through (CLT-accounts-service-runs-under §11).
 /// The directory is synced after the rename, so an apply reported applied survives a power loss.
 /// The mode is the caller's: owner-only for an install or a `service config` (CLT-installed-service-capped-log §25),
-/// the operator's own for an apply (CLT-server-manages-the-supervisor-set §5).
+/// the operator's own for an apply (CLT-server-manages-set-and-logging §5).
 pub(crate) fn replace(
     path: &Path,
     contents: &[u8],

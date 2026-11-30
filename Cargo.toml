@@ -29,7 +29,7 @@ protox = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
-# Format-preserving TOML editing (CLT-server-manages-the-supervisor-set §5): rewriting the
+# Format-preserving TOML editing (CLT-server-manages-set-and-logging §5): rewriting the
 # `[[supervisor]]` blocks must not destroy the operator's comments and layout in the rest of the
 # file.
 toml_edit = "0.25"
