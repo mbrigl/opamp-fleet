@@ -1,6 +1,6 @@
 # CLT-supervisor-echo-outlasts-restarts: The echo of a failed Supervisor package outlasts a restart
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
 - **Applies to:** the echo of `all_packages_hash` and the package statuses of a Supervisor Agent in `crates/fleet-agent/src/supervisor/agent.rs` and `crates/fleet-agent/src/supervisor/agent/packages.rs`, the package records of a Supervisor Agent in `crates/fleet-agent/src/storage.rs` and `crates/fleet-agent/src/supervisor/ports.rs`, and every document that tells an operator what a Client does after a failed package
