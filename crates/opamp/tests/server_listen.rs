@@ -1034,3 +1034,67 @@ async fn a_spread_drain_closes_the_sessions_over_its_window() {
     .expect("the serve task")
     .expect("serve");
 }
+
+/// What a plain connection to `port` reads after it sent `request`: `None` when the listener
+/// closed it without an answer.
+async fn answer_to(port: u16, request: &[u8]) -> Option<Vec<u8>> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("connect");
+    // A listener that closed on accept may refuse the write; the read below sees that close.
+    let _ = stream.write_all(request).await;
+    let mut answer = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut answer))
+        .await
+        .expect("the listener left the connection open");
+    (read.is_ok() && !answer.is_empty()).then_some(answer)
+}
+
+/// A plain listener that answers past its cap does so as the Gateway's does: over HTTP/1.1 alone,
+/// so the HTTP/2 preface of prior knowledge is closed on without an answer, and at most
+/// `MAX_ANSWERED_PAST_THE_CAP` at once, past which a connection is closed on accept.
+/// Verifies: CLT-gateway-bounds-answered-downstreams
+#[tokio::test]
+async fn a_plain_listener_answers_past_its_cap_over_http1_within_its_budget() {
+    let (listener, port) = bind();
+    let handle = Handle::new();
+    spawn(
+        Listener::new(listener, handle.clone())
+            .with_max_connections(1)
+            .answering_past_the_cap(|_, _| {}),
+    );
+    let _held = TcpStream::connect(("127.0.0.1", port)).await.expect("held");
+    open_connections(&handle, 1).await;
+
+    let answer = answer_to(port, b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .await
+        .expect("an answer past the cap");
+    assert!(
+        answer.starts_with(b"HTTP/1.1 503"),
+        "{}",
+        String::from_utf8_lossy(&answer)
+    );
+    let preface = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0";
+    assert_eq!(answer_to(port, preface).await, None, "HTTP/2 past the cap");
+
+    let mut stalled = Vec::new();
+    for _ in 0..opamp::server::listen::MAX_ANSWERED_PAST_THE_CAP {
+        stalled.push(
+            TcpStream::connect(("127.0.0.1", port))
+                .await
+                .expect("stalled"),
+        );
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while answer_to(port, b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .await
+        .is_some()
+    {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the budget past the cap never fills"
+        );
+        // timed: the poll's own pace while the listener takes the stalled connections.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}

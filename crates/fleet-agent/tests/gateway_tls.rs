@@ -801,3 +801,255 @@ async fn a_closed_connection_makes_room_for_a_new_one() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
+
+/// A Gateway with `max_connections = 2` and two peers that hold both connections, so that every
+/// further connection is past the cap.
+struct Full {
+    gateway: SocketAddr,
+    pki: Pki,
+    _peers: [reqwest::Client; 2],
+    _stop: tokio::sync::watch::Sender<bool>,
+    _dirs: [tempfile::TempDir; 2],
+}
+
+async fn spawn_full_gateway() -> Full {
+    let pki = Pki::new();
+    let (gateway, stop, dir, server_dir) = spawn_capped_gateway(&pki).await;
+    let first = holding_peer(&pki, gateway, "edge-01").await;
+    let second = holding_peer(&pki, gateway, "edge-02").await;
+    Full {
+        gateway,
+        pki,
+        _peers: [first, second],
+        _stop: stop,
+        _dirs: [dir, server_dir],
+    }
+}
+
+/// A rustls client configuration of a downstream peer named `name`, offering `alpn`.
+fn peer_tls(pki: &Pki, name: &str, alpn: &[&[u8]]) -> Arc<rustls::ClientConfig> {
+    opamp::tls::install_ring_provider();
+    let (cert, key) = pki.issue(name);
+    let mut config = opamp::tls::client_builder()
+        .with_root_certificates(opamp::tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
+        .with_client_auth_cert(
+            opamp::tls::certificates(cert.as_bytes()).expect("cert"),
+            opamp::tls::private_key(key.as_bytes()).expect("key"),
+        )
+        .expect("client auth");
+    config.alpn_protocols = alpn.iter().map(|protocol| protocol.to_vec()).collect();
+    Arc::new(config)
+}
+
+type TlsPeer = rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream>;
+
+/// A blocking TLS connection to `gateway` with its handshake done; it reads for 5 seconds at most.
+fn handshaken(config: &Arc<rustls::ClientConfig>, gateway: SocketAddr) -> TlsPeer {
+    let name = rustls::pki_types::ServerName::try_from("127.0.0.1").expect("name");
+    let connection = rustls::ClientConnection::new(config.clone(), name).expect("tls");
+    let tcp = std::net::TcpStream::connect(gateway).expect("connect");
+    tcp.set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("read timeout");
+    let mut tls = rustls::StreamOwned::new(connection, tcp);
+    while tls.conn.is_handshaking() {
+        tls.conn
+            .complete_io(&mut tls.sock)
+            .expect("the handshake of an answered connection");
+    }
+    tls
+}
+
+/// Everything `peer` reads until the Gateway closes the connection. A read that waits past its
+/// bound fails the test: the connection was left open.
+fn read_until_closed(peer: &mut impl std::io::Read) -> Vec<u8> {
+    let mut read = Vec::new();
+    let mut buffer = [0u8; 4096];
+    loop {
+        match peer.read(&mut buffer) {
+            Ok(0) => return read,
+            Ok(n) => read.extend_from_slice(&buffer[..n]),
+            Err(e) => {
+                assert!(
+                    !matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ),
+                    "the Gateway left the connection open after {} bytes",
+                    read.len()
+                );
+                return read;
+            }
+        }
+    }
+}
+
+/// Whether the Gateway closes a new connection without a byte of its handshake: the peer sends
+/// its ClientHello and reads the close, not the Gateway's answer to it.
+fn closed_before_the_handshake(config: &Arc<rustls::ClientConfig>, gateway: SocketAddr) -> bool {
+    use std::io::Read as _;
+    let name = rustls::pki_types::ServerName::try_from("127.0.0.1").expect("name");
+    let mut connection = rustls::ClientConnection::new(config.clone(), name).expect("tls");
+    let mut tcp = std::net::TcpStream::connect(gateway).expect("connect");
+    tcp.set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("read timeout");
+    // The Gateway may close before the ClientHello arrives; a write that fails then is the close.
+    let _ = connection.write_tls(&mut tcp);
+    match tcp.read(&mut [0u8; 1]) {
+        Ok(0) => true,
+        Ok(_) => false,
+        Err(e) => {
+            assert!(
+                !matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ),
+                "the Gateway neither answered the ClientHello nor closed"
+            );
+            true
+        }
+    }
+}
+
+/// Fills the budget of connections the full Gateway answers past its cap: one peer that completed
+/// its handshake and sends nothing, and the rest stalled before the handshake. Returns once a new
+/// connection is closed before its handshake.
+async fn fill_the_answered_budget(full: &Full) -> (TlsPeer, Vec<std::net::TcpStream>) {
+    let budget = opamp::server::listen::MAX_ANSWERED_PAST_THE_CAP;
+    let gateway = full.gateway;
+    let silent_config = peer_tls(&full.pki, "edge-silent", &[]);
+    let probe = peer_tls(&full.pki, "edge-probe", &[]);
+    tokio::task::spawn_blocking(move || {
+        let silent = handshaken(&silent_config, gateway);
+        let stalled: Vec<_> = (1..budget)
+            .map(|_| std::net::TcpStream::connect(gateway).expect("a stalled connection"))
+            .collect();
+        // The Gateway takes the stalled connections in tasks of their own; a probe answered
+        // meanwhile holds its place only until it closes, below.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !closed_before_the_handshake(&probe, gateway) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{budget} connections past the cap never fill a budget"
+            );
+            // timed: the poll's own pace while the Gateway takes the stalled connections.
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        (silent, stalled)
+    })
+    .await
+    .expect("join")
+}
+
+/// Past the cap, an answered connection holds its place in the budget from its accept until it
+/// closes: a peer that completed its handshake and peers stalled before theirs fill the budget,
+/// and the place one of them leaves when it closes is taken again.
+/// Verifies: CLT-gateway-bounds-answered-downstreams
+#[tokio::test]
+async fn an_answered_connection_holds_its_place_until_it_closes() {
+    let full = spawn_full_gateway().await;
+    let (_silent, mut stalled) = fill_the_answered_budget(&full).await;
+    drop(stalled.pop());
+    let gateway = full.gateway;
+    let probe = peer_tls(&full.pki, "edge-probe", &[]);
+    tokio::task::spawn_blocking(move || {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while closed_before_the_handshake(&probe, gateway) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "a closed answered connection leaves no place"
+            );
+            // timed: the poll's own pace while the Gateway sees the stalled connection go.
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    })
+    .await
+    .expect("join");
+    drop(stalled);
+}
+
+/// With the budget of answered connections full, a new connection is closed before its handshake,
+/// with no answer, and the refusal is counted under `connection_cap`.
+/// Verifies: CLT-gateway-bounds-answered-downstreams
+#[tokio::test]
+async fn a_connection_past_the_budget_is_closed_before_the_handshake() {
+    let full = spawn_full_gateway().await;
+    let (_silent, _stalled) = fill_the_answered_budget(&full).await;
+    let counts = &fleet_agent::telemetry::GATEWAY;
+    let before = counts.refusals(fleet_agent::telemetry::Refusal::ConnectionCap);
+    let gateway = full.gateway;
+    let probe = peer_tls(&full.pki, "edge-probe", &[]);
+    let closed = tokio::task::spawn_blocking(move || closed_before_the_handshake(&probe, gateway))
+        .await
+        .expect("join");
+    assert!(closed, "a connection past the budget got a handshake");
+    assert!(
+        counts.refusals(fleet_agent::telemetry::Refusal::ConnectionCap) > before,
+        "the refusal past the budget is counted"
+    );
+}
+
+/// An answered connection is served HTTP/1.1 alone: a peer that offered `h2` and sends the HTTP/2
+/// preface anyway gets no answer, and the connection is closed.
+/// Verifies: CLT-gateway-bounds-answered-downstreams
+#[tokio::test]
+async fn an_answered_connection_that_sends_the_http2_preface_is_closed() {
+    use std::io::Write as _;
+    let full = spawn_full_gateway().await;
+    let gateway = full.gateway;
+    let config = peer_tls(&full.pki, "edge-03", &[b"h2", b"http/1.1"]);
+    let read = tokio::task::spawn_blocking(move || {
+        let mut peer = handshaken(&config, gateway);
+        // The preface, then an empty SETTINGS frame, as an HTTP/2 client opens.
+        peer.write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0")
+            .expect("the preface");
+        peer.flush().expect("flush");
+        read_until_closed(&mut peer)
+    })
+    .await
+    .expect("join");
+    assert!(
+        read.is_empty(),
+        "the Gateway answered the HTTP/2 preface: {read:?}"
+    );
+}
+
+/// An answered connection is closed after its one `503`, though the peer asked to keep it alive
+/// and sends a second request on it.
+/// Verifies: CLT-gateway-bounds-answered-downstreams
+#[tokio::test]
+async fn an_answered_connection_is_closed_after_its_one_answer() {
+    use std::io::{Read as _, Write as _};
+    let full = spawn_full_gateway().await;
+    let gateway = full.gateway;
+    let config = peer_tls(&full.pki, "edge-03", &[b"http/1.1"]);
+    let (first, rest) = tokio::task::spawn_blocking(move || {
+        let request = b"GET /v1/opamp HTTP/1.1\r\nHost: gateway\r\nConnection: keep-alive\r\n\r\n";
+        let mut peer = handshaken(&config, gateway);
+        peer.write_all(request).expect("the first request");
+        peer.flush().expect("flush");
+        let mut first = Vec::new();
+        let mut byte = [0u8; 1];
+        while !first.ends_with(b"\r\n\r\n") {
+            match peer.read(&mut byte) {
+                Ok(1) => first.push(byte[0]),
+                other => panic!("the first answer ends early: {other:?} after {first:?}"),
+            }
+        }
+        // The connection may be closed already; a write that fails then is that close.
+        let _ = peer.write_all(request).and_then(|()| peer.flush());
+        (first, read_until_closed(&mut peer))
+    })
+    .await
+    .expect("join");
+    let first = String::from_utf8(first).expect("text");
+    assert!(first.starts_with("HTTP/1.1 503"), "{first}");
+    assert!(
+        first.to_ascii_lowercase().contains("\r\nretry-after: "),
+        "{first}"
+    );
+    assert!(
+        rest.is_empty(),
+        "a second answer on the connection: {}",
+        String::from_utf8_lossy(&rest)
+    );
+}

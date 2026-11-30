@@ -1971,8 +1971,12 @@ nothing the Gateway sends depends on which downstream peer an Agent came through
 `max_connections` caps the **downstream** connections the Gateway holds at once, 10 000 by
 default; `0` fails startup. A connection counts from its accept until it closes. One past the cap
 completes its TLS handshake and is answered `503` with a `Retry-After` of 1 to 30 seconds, drawn
-at random, so that the hosts behind a restarted Gateway come back spread out. The connections
-already open keep working. Each refusal is logged with the peer's host and counted under
+at random, so that the hosts behind a restarted Gateway come back spread out. That answer is
+HTTP/1.1 alone, and the connection closes after it; a peer that sends HTTP/2 there is closed on
+without an answer. The Gateway answers at most 64 connections past the cap at once, each from its
+accept until it closes. One past those 64 is closed right after its accept, before the handshake,
+with no answer. The connections already open keep working. Each refusal is logged with the peer's
+host, or with its address alone when it was closed before the handshake, and counted under
 `connection_cap`. A site larger than 10 000 connections behind one Gateway raises the key
 together with the process's limit on open files.
 

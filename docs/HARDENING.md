@@ -333,8 +333,9 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
   - ✅ a downstream peer that never finishes its headers after the handshake is hung up on
     ([`gateway_tls.rs`](../crates/fleet-agent/tests/gateway_tls.rs))
   - ✅ downstream connections capped (`[gateway] max_connections`, 10 000); one past the cap is
-    answered `503` with a `Retry-After` of 1 to 30 s, logged and counted
-    (CLT-gateway-bounds-downstreams)
+    answered `503` with a `Retry-After` of 1 to 30 s over HTTP/1.1 alone, then closed, logged and
+    counted; at most 64 are answered at once, and one past those is closed on accept, before its
+    handshake (CLT-gateway-bounds-answered-downstreams)
   - ✅ a Server message is handed to a downstream peer's queue without waiting; a peer whose queue
     is full is disconnected, logged and counted, and the upstream reader reads on
     (CLT-gateway-bounds-downstreams)

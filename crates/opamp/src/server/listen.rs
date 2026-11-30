@@ -30,7 +30,7 @@ use axum::{Extension, Router};
 use axum_server::accept::Accept;
 use axum_server::tls_rustls::{RustlsAcceptor, RustlsConfig};
 use axum_server::Server;
-use hyper_util::rt::TokioTimer;
+use hyper_util::rt::{TokioIo, TokioTimer};
 use rustls::pki_types::CertificateDer;
 use rustls::server::WebPkiClientVerifier;
 use rustls::ServerConfig;
@@ -62,6 +62,11 @@ pub const H2_KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long the TLS handshake may take before the connection is dropped — `axum_server`'s default,
 /// stated so that every listener visibly has one.
 pub const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The connections past its cap a listener answers at once, when it answers them
+/// ([`Listener::answering_past_the_cap`]). One past this budget is closed on accept, before any
+/// TLS handshake (CLT-gateway-bounds-answered-downstreams §5).
+pub const MAX_ANSWERED_PAST_THE_CAP: usize = 64;
 
 /// Shuts listeners down. One handle may drain several; how long a drain may take is the caller's
 /// to state (DEV-six-crates-tokio-axum-zeroize §6).
@@ -254,8 +259,9 @@ impl PeerCertificate {
     }
 }
 
-/// What a listener that answers a connection past its cap tells the application of each one: the
-/// peer's address and the certificate it presented ([`Listener::answering_past_the_cap`]).
+/// What a listener that answers a connection past its cap tells the application of each one it
+/// refuses: the peer's address, and the certificate it presented when it was answered. One closed
+/// past [`MAX_ANSWERED_PAST_THE_CAP`] has presented none ([`Listener::answering_past_the_cap`]).
 pub type PastTheCap =
     Arc<dyn Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>) + Send + Sync>;
 
@@ -320,12 +326,16 @@ impl Listener {
         self
     }
 
-    /// Answers a connection past the cap instead of closing it on accept. It completes its TLS
-    /// handshake and is offered HTTP/1.1 alone. Every request on it is answered `503` with a
-    /// `Retry-After` of whole seconds drawn from 1 to 30, and the connection is closed after it.
-    /// It holds no place of the cap and takes none of the rate of new connections. `refused` is
-    /// told of each such connection once its handshake is done
-    /// (CLT-gateway-bounds-downstreams §2).
+    /// Answers a connection past the cap instead of closing it on accept, up to
+    /// [`MAX_ANSWERED_PAST_THE_CAP`] at once. Such a connection holds a place of that budget from
+    /// its accept until it closes, takes no place of the cap and none of the rate of new
+    /// connections. It completes its TLS handshake and is served HTTP/1.1 alone, whatever ALPN
+    /// chose or the peer sends: its one request is answered `503` with a `Retry-After` of whole
+    /// seconds drawn from 1 to 30, and the connection is closed after it. A peer that sends the
+    /// HTTP/2 preface instead is closed on without an answer. Past the budget a connection is
+    /// closed on accept, before any TLS handshake. `refused` is told of each connection answered,
+    /// once its handshake is done, and of each one closed past the budget, on its accept
+    /// (CLT-gateway-bounds-answered-downstreams §2, §5, §6).
     #[must_use]
     pub fn answering_past_the_cap(
         mut self,
@@ -373,6 +383,7 @@ impl Listener {
             self.pace,
             self.max_new_per_sec,
             self.past_the_cap,
+            self.header_read_timeout,
         );
         let sessions = Sessions {
             shutdown: self.handle.shutdown.subscribe(),
@@ -464,15 +475,20 @@ struct Slots {
     new: Option<Arc<std::sync::Mutex<Bucket>>>,
     /// Told of a connection past the cap, which is answered rather than closed; `None` closes it.
     past_the_cap: Option<PastTheCap>,
+    /// The connections answered past the cap, against [`MAX_ANSWERED_PAST_THE_CAP`].
+    answered: Arc<AtomicUsize>,
+    /// How long an answered connection may take to its one answer.
+    answer_within: Duration,
 }
 
 /// What a listener does with a connection it accepted.
 enum Taken {
     /// Within the cap: it holds a slot until it is dropped.
     Held(Counted),
-    /// Past the cap, on a listener that answers it: `503`, then closed, holding no slot.
+    /// Past the cap, on a listener that answers it: `503`, then closed. It holds a place of the
+    /// answered budget instead of a slot.
     Answered(Counted),
-    /// Past the cap: closed on accept.
+    /// Past the cap, or past the answered budget: closed on accept.
     Full,
 }
 
@@ -512,6 +528,7 @@ impl Slots {
         pace: (Duration, u64),
         max_new_per_sec: Option<u32>,
         past_the_cap: Option<PastTheCap>,
+        answer_within: Duration,
     ) -> Self {
         Slots {
             held: Arc::new(AtomicUsize::new(0)),
@@ -519,6 +536,8 @@ impl Slots {
             pace,
             new: max_new_per_sec.map(|rate| Arc::new(std::sync::Mutex::new(Bucket::new(rate)))),
             past_the_cap,
+            answered: Arc::new(AtomicUsize::new(0)),
+            answer_within,
         }
     }
 
@@ -532,21 +551,26 @@ impl Slots {
         })
     }
 
-    /// One slot for `stream`; past the cap, the stream to answer, or [`Taken::Full`] when it is
-    /// to be closed.
-    fn take(&self, stream: TcpStream) -> Taken {
-        let held = self.held.fetch_add(1, Ordering::AcqRel);
-        if held >= self.max {
-            self.held.fetch_sub(1, Ordering::AcqRel);
-            return match self.past_the_cap {
-                Some(_) => Taken::Answered(Counted { stream, held: None }),
-                None => Taken::Full,
-            };
+    /// One slot for `stream`; past the cap, a place of the answered budget, or [`Taken::Full`]
+    /// when it is to be closed. One closed past the budget is refused here, on its accept.
+    fn take(&self, stream: TcpStream, peer: Option<SocketAddr>) -> Taken {
+        if take_one(&self.held, self.max) {
+            return Taken::Held(Counted {
+                stream,
+                held: self.held.clone(),
+            });
         }
-        Taken::Held(Counted {
-            stream,
-            held: Some(self.held.clone()),
-        })
+        if self.past_the_cap.is_none() {
+            return Taken::Full;
+        }
+        if take_one(&self.answered, MAX_ANSWERED_PAST_THE_CAP) {
+            return Taken::Answered(Counted {
+                stream,
+                held: self.answered.clone(),
+            });
+        }
+        self.refused(peer, None);
+        Taken::Full
     }
 
     /// Tells the application of a connection past the cap that is being answered.
@@ -565,6 +589,15 @@ impl Slots {
     }
 }
 
+/// Takes one place of `count` when it holds fewer than `max`.
+fn take_one(count: &AtomicUsize, max: usize) -> bool {
+    if count.fetch_add(1, Ordering::AcqRel) < max {
+        return true;
+    }
+    count.fetch_sub(1, Ordering::AcqRel);
+    false
+}
+
 fn full() -> io::Error {
     io::Error::new(
         io::ErrorKind::ConnectionRefused,
@@ -572,18 +605,16 @@ fn full() -> io::Error {
     )
 }
 
-/// A stream that holds one slot of its listener until it is dropped, or none when it is past the
-/// cap and only answered.
+/// A stream that holds one place of its listener until it is dropped: a slot of the cap, or a
+/// place of the answered budget past it.
 struct Counted {
     stream: TcpStream,
-    held: Option<Arc<AtomicUsize>>,
+    held: Arc<AtomicUsize>,
 }
 
 impl Drop for Counted {
     fn drop(&mut self) {
-        if let Some(held) = &self.held {
-            held.fetch_sub(1, Ordering::AcqRel);
-        }
+        self.held.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -630,16 +661,44 @@ impl AsyncWrite for Counted {
 /// What a connection past the rate of new ones is served: `503` to every request, with a
 /// `Retry-After` drawn from 1 to 30 seconds, and the connection closed after it.
 fn throttled() -> Router {
-    Router::new().fallback(|| async {
-        let seconds = 1 + crate::random::below(30);
-        (
-            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-            [
-                (axum::http::header::RETRY_AFTER, seconds.to_string()),
-                (axum::http::header::CONNECTION, "close".to_string()),
-            ],
-        )
-    })
+    Router::new().fallback(|| async { unavailable() })
+}
+
+/// `503` with a `Retry-After` of whole seconds drawn from 1 to 30, and the connection closed after
+/// it.
+fn unavailable() -> axum::response::Response {
+    use axum::response::IntoResponse as _;
+    let seconds = 1 + crate::random::below(30);
+    (
+        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        [
+            (axum::http::header::RETRY_AFTER, seconds.to_string()),
+            (axum::http::header::CONNECTION, "close".to_string()),
+        ],
+    )
+        .into_response()
+}
+
+/// Serves a connection answered past the cap, within `within`, and returns why it is not served
+/// on (CLT-gateway-bounds-answered-downstreams §6). It is served HTTP/1.1 alone, whatever ALPN
+/// chose: hyper's HTTP/1 connection reads the HTTP/2 preface as an error and closes without an
+/// answer. Its one request is answered [`unavailable`], and keep-alive is off, so the connection
+/// closes after it whatever the request asked for.
+async fn answer<S>(stream: S, within: Duration) -> io::Error
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let mut http1 = hyper::server::conn::http1::Builder::new();
+    http1.keep_alive(false);
+    let service = hyper::service::service_fn(|_request| async {
+        Ok::<_, std::convert::Infallible>(unavailable())
+    });
+    let served = http1.serve_connection(TokioIo::new(stream), service);
+    let _ = tokio::time::timeout(within, served).await;
+    io::Error::new(
+        io::ErrorKind::ConnectionRefused,
+        "answered past the connection cap",
+    )
 }
 
 /// The per-connection extensions, attached to the router that serves the connection. The router is
@@ -666,29 +725,31 @@ struct Plain(Slots);
 impl Accept<TcpStream, Router> for Plain {
     type Stream = Counted;
     type Service = Router;
-    type Future = std::future::Ready<io::Result<(Counted, Router)>>;
+    type Future = Pin<Box<dyn Future<Output = io::Result<(Counted, Router)>> + Send>>;
 
     fn accept(&self, stream: TcpStream, service: Router) -> Self::Future {
         let peer = stream.peer_addr().ok();
         // A connection past the cap takes no place in the rate.
-        std::future::ready(match self.0.take(stream) {
+        match self.0.take(stream, peer) {
             Taken::Held(stream) => {
                 let service = if self.0.within_rate() {
                     service
                 } else {
                     throttled()
                 };
-                Ok((stream, with_connection(service, peer, None, self.0.pace())))
+                let pace = self.0.pace();
+                Box::pin(std::future::ready(Ok((
+                    stream,
+                    with_connection(service, peer, None, pace),
+                ))))
             }
             Taken::Answered(stream) => {
                 self.0.refused(peer, None);
-                Ok((
-                    stream,
-                    with_connection(throttled(), peer, None, self.0.pace()),
-                ))
+                let within = self.0.answer_within;
+                Box::pin(async move { Err(answer(stream, within).await) })
             }
-            Taken::Full => Err(full()),
-        })
+            Taken::Full => Box::pin(std::future::ready(Err(full()))),
+        }
     }
 }
 
@@ -708,8 +769,9 @@ impl Accept<TcpStream, Router> for Tls {
 
     fn accept(&self, stream: TcpStream, service: Router) -> Self::Future {
         let peer = stream.peer_addr().ok();
-        // The slot is taken before the handshake: a peer that never completes one still counts.
-        let taken = self.slots.take(stream);
+        // The slot is taken before the handshake: a peer that never completes one still counts,
+        // and so does one answered past the cap, against the answered budget.
+        let taken = self.slots.take(stream, peer);
         // So is its place in the rate of new connections, unless it is past the cap; one past the
         // rate completes the handshake and is answered `503`, so the peer learns when to come back,
         // and so does one past the cap on a listener that answers it.
@@ -740,6 +802,9 @@ impl Accept<TcpStream, Router> for Tls {
                 .and_then(|chain| chain.first().cloned());
             if past_the_cap {
                 slots.refused(peer, certificate.as_ref());
+                // Answered here, not by the server: it would serve HTTP/2 to a peer that sends the
+                // preface, whatever ALPN chose (CLT-gateway-bounds-answered-downstreams §6).
+                return Err(answer(stream, slots.answer_within).await);
             }
             Ok((stream, with_connection(service, peer, certificate, pace)))
         })

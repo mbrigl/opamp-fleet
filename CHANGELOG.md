@@ -211,6 +211,14 @@ carries a date once its tag exists.
   as many connections as its process could open, so one runaway host behind it could exhaust its
   descriptors. A site larger than 10 000 connections raises the key with the process's limit on
   open files.
+- **A Gateway bounds the connections it answers past its cap**
+  ([CLT-gateway-bounds-answered-downstreams](docs/adr/CLT-gateway-bounds-answered-downstreams.md)).
+  It answers at most 64 of them at once, each from its accept until it closes. One past those 64
+  is closed right after its accept, before the handshake, with no answer; it is logged with the
+  peer's address and counted under `connection_cap`. An answered connection is served HTTP/1.1
+  alone and closed after its one `503`, and a peer that sends the HTTP/2 preface on it is closed
+  without an answer. Answered connections used to count nowhere, and one that spoke HTTP/2 could
+  stay open.
 - **A Gateway disconnects a downstream peer that cannot keep up**
   ([CLT-gateway-bounds-downstreams](docs/adr/CLT-gateway-bounds-downstreams.md)). A Gateway used
   to wait for room when a peer's queue of 64 Server messages was full. Meanwhile it read nothing

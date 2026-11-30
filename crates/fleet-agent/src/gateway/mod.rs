@@ -337,7 +337,9 @@ pub async fn run_on_timed(
     let handle = Handle::new();
     // Past the cap a peer is answered `503` with a spread `Retry-After` rather than closed on, so
     // that a site comes back spread out; the refusal is logged and counted
-    // (CLT-gateway-bounds-downstreams §2, §4).
+    // (CLT-gateway-bounds-downstreams §2, §4). Past the budget of answered connections a peer is
+    // closed on accept, before its handshake, and named by its address alone
+    // (CLT-gateway-bounds-answered-downstreams §5).
     let downstream = Listener::new(listener, handle.clone())
         .with_tls(config)
         .with_header_read_timeout(header_read_timeout)
