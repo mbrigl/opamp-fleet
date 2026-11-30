@@ -2803,6 +2803,9 @@ update. The previous version starts and reports the package failed, with the cau
   Supervisors were still down.
 
 The marker records the reply and the Supervisors still down, so the cause survives a restart.
+It also records the rollback before `current` moves back, so a crash in between keeps the cause.
+A previous version older than 0.8.9 does not read that record. After such a crash it reports an
+update that did not take over, without the cause.
 Either way it counts as a rollback, with `update.outcome` `rolled_back` in
 `opamp_fleet.self_update.results`. The `reason` of the `self_update.rolled_back` entry in the
 audit record carries the same text. A Server outage longer than the deadline during a rollout
@@ -2825,7 +2828,8 @@ the rollback across restarts. A second rollback of the same offer is final: the 
 previous version until the Server offers another. Only a rollback earns the retry. A refused
 signature or check, or a failed self-check, earns none, since it fails the same way again. An
 offer of another version, or a committed update, removes the file. `rollback_retry_secs = 0`
-turns the retry off.
+turns the retry off. The previous version keeps the retry, so a rollback to a version older than
+0.8.9 earns none.
 
 **A self-update waits while a supervised program installs.** A rollout may offer this Client and
 one of its Supervisors a package in the same round. When the Client's own artifact is verified

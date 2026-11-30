@@ -38,7 +38,9 @@ carries a date once its tag exists.
   the Server for its offer once more, and the Server offers what the rollout assigns. A second
   rollback of the same offer is final. A refused signature, check or self-check earns no retry.
   The new key `[packages] rollback_retry_secs` sets the delay, 21 600 seconds by default; `0` turns
-  the retry off.
+  the retry off. The previous version keeps the retry, so a rollback to 0.8.8 or older earns none.
+  Such a version also loses the cause where a crash cuts the rollback short. It then reports an
+  update that did not take over.
 - **A Client that panicked says so in the fleet view**
   ([CLT-panic-reported-after-restart](docs/adr/CLT-panic-reported-after-restart.md)). A panic
   used to show only in the host's log; in the fleet view the Client merely reconnected. Now the
