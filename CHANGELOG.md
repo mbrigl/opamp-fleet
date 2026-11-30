@@ -77,6 +77,13 @@ carries a date once its tag exists.
   each path it failed to remove and then fails. Pass the `--root` and `--data-root` the install
   took. The identity goes too, so a later install enrols as a new Agent. Without `--purge`
   nothing changes.
+- **On Windows the machine `Path` names the Client through `current`**
+  ([CLT-windows-path-through-current](docs/adr/CLT-windows-path-through-current.md)). Nothing
+  added a directory to `Path` on Windows. An operator typed a full path and often ran the MSI's
+  copy, which is the old version after a self-update. Now a system-scope `service install` adds
+  `<layout-root>\current` to the machine `Path` once. `service uninstall` removes that entry and
+  leaves the others. A failed change is a warning that names the entry. A shell opened before the
+  install sees the entry once it is opened anew.
 
 ### Changed
 

@@ -321,6 +321,7 @@ fn agents_args(agents: &Agents) -> Vec<OsString> {
 /// # Errors
 /// Returns an error if the manager rejects the install (commonly: not running as
 /// root/Administrator for a system-level service), or if the recovery actions cannot be set.
+/// A failed change of the machine `Path` on Windows is a warning, not an error.
 pub fn install(spec: &InstallSpec) -> Result<(), String> {
     // The second service first: the Client's unit names it as what it wants and starts after.
     if let Some(agents) = &spec.agents {
@@ -344,6 +345,17 @@ pub fn install(spec: &InstallSpec) -> Result<(), String> {
     if configured.is_err() && first {
         if let Ok(manager) = manager(spec.level) {
             let _ = manager.uninstall(ServiceUninstallCtx { label: label() });
+        }
+    }
+    // The machine `Path` names the layout's `current`, the program's directory
+    // (CLT-windows-path-through-current). A failed change leaves the service registered.
+    #[cfg(windows)]
+    if configured.is_ok() && spec.level == ServiceLevel::System {
+        if let Some(current) = spec.program.parent() {
+            let machine = super::windows_config::MachineEnvironment;
+            if let Some(warning) = add_path_entry(&machine, current) {
+                println!("warning: {warning}");
+            }
         }
     }
     configured
@@ -1105,12 +1117,185 @@ fn command_line_arguments(line: &str) -> Vec<String> {
 /// Each is tried whatever became of the other: a Client whose deregistration failed leaves no
 /// second service registered behind it.
 ///
+/// On Windows the machine `Path` then loses the entry the system install added, and only that
+/// one (CLT-windows-path-through-current). A failed change of it is a warning.
+///
 /// # Errors
 /// Returns every error: the manager cannot uninstall the service, or stop or uninstall the second
 /// service.
 pub fn uninstall(level: ServiceLevel) -> Result<(), String> {
+    // Read while the registration still names the program (CLT-windows-path-through-current).
+    #[cfg(windows)]
+    let entry = registered_path_entry(level);
     let manager = manager(level);
-    uninstall_with(manager.as_deref(), &mut || remove_agents(level).map(|_| ()))
+    let result = uninstall_with(manager.as_deref(), &mut || remove_agents(level).map(|_| ()));
+    // The entry goes once the Client is deregistered, or marked for deletion where the uninstall
+    // succeeded; a failed change leaves it deregistered.
+    #[cfg(windows)]
+    if result.is_ok() || matches!(registration(level), Ok(None)) {
+        let machine = super::windows_config::MachineEnvironment;
+        let warning = match entry {
+            Ok(Some(current)) => remove_path_entry(&machine, &current),
+            Ok(None) => None,
+            Err(e) => Some(format!(
+                "the machine Path was left as it was, since the registration could not be read: \
+                 {e}"
+            )),
+        };
+        if let Some(warning) = warning {
+            println!("warning: {warning}");
+        }
+    }
+    result
+}
+
+/// The `Path` entry a system registration put in place: the directory of the registered program,
+/// where that is the layout's `current` (CLT-windows-path-through-current). `None` where no
+/// registration exists, and where it names another program.
+///
+/// # Errors
+/// Returns why the registration cannot be read.
+#[cfg(windows)]
+fn registered_path_entry(level: ServiceLevel) -> Result<Option<PathBuf>, String> {
+    let Some(arguments) = registered_arguments(level)? else {
+        return Ok(None);
+    };
+    let Some(program) = arguments.into_iter().next().map(PathBuf::from) else {
+        return Ok(None);
+    };
+    Ok(program
+        .parent()
+        .filter(|dir| dir.is_absolute() && dir.file_name() == Some(std::ffi::OsStr::new("current")))
+        .map(Path::to_path_buf))
+}
+
+/// The machine `Path`, read and written as one value (CLT-windows-path-through-current).
+#[cfg(any(windows, test))]
+pub trait MachinePath {
+    /// The value as stored.
+    ///
+    /// # Errors
+    /// Returns why it cannot be read.
+    fn read(&self) -> Result<String, String>;
+    /// Replaces the value with `value`.
+    ///
+    /// # Errors
+    /// Returns why it cannot be written.
+    fn write(&self, value: &str) -> Result<(), String>;
+}
+
+/// Adds `entry` to the machine `Path` where no entry equals it
+/// (CLT-windows-path-through-current §1).
+/// Returns a warning that names the entry where the change failed, and never fails itself: the
+/// service is registered all the same.
+#[cfg(any(windows, test))]
+#[must_use]
+pub fn add_path_entry(path: &dyn MachinePath, entry: &Path) -> Option<String> {
+    change_path(path, entry, path_with_entry).err().map(|e| {
+        format!(
+            "{} was not added to the machine Path: {e}. The service is registered; add the entry \
+             by hand to run supervisor by name",
+            entry.display()
+        )
+    })
+}
+
+/// Removes every entry of the machine `Path` that equals `entry`, and nothing else
+/// (CLT-windows-path-through-current §2).
+/// Returns a warning that names the entry where the change failed, and never fails itself.
+#[cfg(any(windows, test))]
+#[must_use]
+pub fn remove_path_entry(path: &dyn MachinePath, entry: &Path) -> Option<String> {
+    change_path(path, entry, path_without_entry).err().map(|e| {
+        format!(
+            "{} was not removed from the machine Path: {e}. Remove the entry by hand",
+            entry.display()
+        )
+    })
+}
+
+/// Reads the machine `Path`, and writes what `change` makes of it, where that differs.
+#[cfg(any(windows, test))]
+fn change_path(
+    path: &dyn MachinePath,
+    entry: &Path,
+    change: fn(&str, &str) -> Option<String>,
+) -> Result<(), String> {
+    let entry = entry
+        .to_str()
+        .ok_or_else(|| "the entry is no Unicode text".to_string())?;
+    match change(&path.read()?, entry) {
+        Some(value) => path.write(&value),
+        None => Ok(()),
+    }
+}
+
+/// `path` with `entry` appended; `None` where an entry equals it already. An entry that holds a
+/// `;` is written in double quotes.
+#[cfg(any(windows, test))]
+fn path_with_entry(path: &str, entry: &str) -> Option<String> {
+    if path_segments(path)
+        .iter()
+        .any(|segment| same_path_entry(segment, entry))
+    {
+        return None;
+    }
+    let entry = if entry.contains(';') {
+        format!("\"{entry}\"")
+    } else {
+        entry.to_string()
+    };
+    Some(if path.is_empty() || path.ends_with(';') {
+        format!("{path}{entry}")
+    } else {
+        format!("{path};{entry}")
+    })
+}
+
+/// `path` without each entry that equals `entry`, every other entry as it stood, empty ones
+/// among them; `None` where no entry equals it.
+#[cfg(any(windows, test))]
+fn path_without_entry(path: &str, entry: &str) -> Option<String> {
+    let segments = path_segments(path);
+    let kept: Vec<&str> = segments
+        .iter()
+        .copied()
+        .filter(|segment| !same_path_entry(segment, entry))
+        .collect();
+    (kept.len() != segments.len()).then(|| kept.join(";"))
+}
+
+/// The entries of a `Path` value, each as written: split at each `;` outside double quotes.
+#[cfg(any(windows, test))]
+fn path_segments(path: &str) -> Vec<&str> {
+    let mut segments = Vec::new();
+    let mut start = 0;
+    let mut quoted = false;
+    for (at, c) in path.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            ';' if !quoted => {
+                segments.push(&path[start..at]);
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    segments.push(&path[start..]);
+    segments
+}
+
+/// Whether the `Path` entry `segment` names the directory `entry`: compared without regard to
+/// case, without its double quotes, and without trailing backslashes. An empty entry names none.
+#[cfg(any(windows, test))]
+fn same_path_entry(segment: &str, entry: &str) -> bool {
+    let key = |text: &str| {
+        text.replace('"', "")
+            .trim_end_matches(['\\', '/'])
+            .to_uppercase()
+    };
+    let entry = key(entry);
+    !entry.is_empty() && key(segment) == entry
 }
 
 /// Deregisters the Client through `manager`, then the second service through `remove_agents`,
@@ -4167,5 +4352,142 @@ mod tests {
         assert!(!layout_root.exists(), "the rest is removed all the same");
         assert!(!data_root.join("supervisor.toml").exists());
         assert!(!data_root.join("state").join("logs").exists());
+    }
+
+    /// The machine `Path` as a string the tests read and write, and refuse to write when asked.
+    struct FakePath {
+        value: std::cell::RefCell<String>,
+        writes: std::cell::Cell<usize>,
+        refuse: bool,
+    }
+
+    impl FakePath {
+        fn holding(value: &str) -> FakePath {
+            FakePath {
+                value: std::cell::RefCell::new(value.to_string()),
+                writes: std::cell::Cell::new(0),
+                refuse: false,
+            }
+        }
+    }
+
+    impl MachinePath for FakePath {
+        fn read(&self) -> Result<String, String> {
+            Ok(self.value.borrow().clone())
+        }
+
+        fn write(&self, value: &str) -> Result<(), String> {
+            if self.refuse {
+                return Err("access is denied".to_string());
+            }
+            self.writes.set(self.writes.get() + 1);
+            *self.value.borrow_mut() = value.to_string();
+            Ok(())
+        }
+    }
+
+    const CURRENT: &str = r"C:\ProgramData\opamp-fleet\current";
+
+    /// Verifies: CLT-windows-path-through-current
+    #[test]
+    fn the_path_gains_current_once() {
+        let entry = Path::new(CURRENT);
+        let path = FakePath::holding(r"%SystemRoot%\system32;C:\Tools\");
+        assert_eq!(add_path_entry(&path, entry), None);
+        assert_eq!(
+            *path.value.borrow(),
+            format!(r"%SystemRoot%\system32;C:\Tools\;{CURRENT}")
+        );
+        assert_eq!(add_path_entry(&path, entry), None);
+        assert_eq!(path.writes.get(), 1, "a second install adds nothing");
+
+        // An entry already there, in another case, quoted or with a trailing backslash.
+        for present in [
+            r"C:\PROGRAMDATA\OPAMP-FLEET\CURRENT",
+            r"C:\ProgramData\opamp-fleet\current\",
+            r#""C:\ProgramData\opamp-fleet\current""#,
+        ] {
+            assert_eq!(
+                path_with_entry(&format!(r"C:\a;{present};C:\b"), CURRENT),
+                None
+            );
+        }
+        // A trailing or a lone separator gains no empty entry.
+        assert_eq!(path_with_entry("", CURRENT), Some(CURRENT.to_string()));
+        assert_eq!(
+            path_with_entry(r"C:\a;", CURRENT),
+            Some(format!(r"C:\a;{CURRENT}"))
+        );
+        // A quoted `;` stays inside its entry, and an entry with one is quoted.
+        assert_eq!(
+            path_with_entry(r#""C:\x;y";C:\a"#, r"C:\x;y"),
+            None,
+            "the quoted entry is the same directory"
+        );
+        assert_eq!(
+            path_with_entry(r"C:\a", r"C:\x;y\current"),
+            Some(r#"C:\a;"C:\x;y\current""#.to_string())
+        );
+    }
+
+    /// Verifies: CLT-windows-path-through-current
+    #[test]
+    fn the_uninstall_removes_only_its_own_path_entry() {
+        let entry = Path::new(CURRENT);
+        let path = FakePath::holding(
+            &[
+                r"C:\a",
+                CURRENT,
+                "",
+                r#""C:\x;y""#,
+                r"c:\programdata\opamp-fleet\CURRENT\",
+                r"C:\ProgramData\opamp-fleet\current2",
+                r"C:\b",
+            ]
+            .join(";"),
+        );
+        assert_eq!(remove_path_entry(&path, entry), None);
+        assert_eq!(
+            *path.value.borrow(),
+            r#"C:\a;;"C:\x;y";C:\ProgramData\opamp-fleet\current2;C:\b"#,
+            "every equal entry goes, every other one stays as it was"
+        );
+        assert_eq!(remove_path_entry(&path, entry), None);
+        assert_eq!(path.writes.get(), 1, "nothing to remove writes nothing");
+
+        assert_eq!(
+            path_without_entry(&format!("{CURRENT};C:\\a"), CURRENT),
+            Some(r"C:\a".to_string())
+        );
+        assert_eq!(
+            path_without_entry(&format!("C:\\a;{CURRENT};"), CURRENT),
+            Some(r"C:\a;".to_string())
+        );
+        assert_eq!(
+            path_without_entry(&format!(r#""{CURRENT}""#), CURRENT),
+            Some(String::new())
+        );
+    }
+
+    /// Verifies: CLT-windows-path-through-current
+    #[test]
+    fn a_failed_path_change_is_a_warning() {
+        let entry = Path::new(CURRENT);
+        let path = FakePath {
+            refuse: true,
+            ..FakePath::holding(r"C:\a")
+        };
+        let warning = add_path_entry(&path, entry).expect("a warning");
+        assert!(warning.contains(CURRENT), "{warning}");
+        assert!(warning.contains("access is denied"), "{warning}");
+        assert!(warning.contains("registered"), "{warning}");
+
+        let path = FakePath {
+            refuse: true,
+            ..FakePath::holding(&format!(r"C:\a;{CURRENT}"))
+        };
+        let warning = remove_path_entry(&path, entry).expect("a warning");
+        assert!(warning.contains(CURRENT), "{warning}");
+        assert_eq!(*path.value.borrow(), format!(r"C:\a;{CURRENT}"));
     }
 }

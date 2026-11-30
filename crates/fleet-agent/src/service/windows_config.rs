@@ -37,6 +37,11 @@
 //! service with a display name still shows an empty one. It is set the same way, with the one
 //! `sc.exe` verb that carries it.
 //!
+//! The machine `Path` is read and written here too, as [`MachineEnvironment`]: the entry through
+//! `current` that `service install` adds and `service uninstall` removes
+//! (CLT-windows-path-through-current). What the value becomes is decided in
+//! [`manager`](super::manager), on a string, so that its tests run on every platform.
+//!
 //! Everything here is a no-op on Unix.
 
 /// Configure what the Windows backend does not: failure recovery, the display name, the
@@ -461,6 +466,44 @@ pub fn logon_account(service_name: &str) -> Result<Option<super::manager::Regist
             .map(|name| name.to_string_lossy().into_owned())
             .filter(|name| !name.is_empty()),
     }))
+}
+
+/// The key of the machine environment, beneath `HKEY_LOCAL_MACHINE`.
+#[cfg(windows)]
+const ENVIRONMENT: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
+
+/// The machine `Path`: the value `Path` of [`ENVIRONMENT`], kept as `REG_EXPAND_SZ`
+/// (CLT-windows-path-through-current).
+#[cfg(windows)]
+pub struct MachineEnvironment;
+
+#[cfg(windows)]
+impl super::manager::MachinePath for MachineEnvironment {
+    /// The value as stored, its variables not expanded; empty where there is none.
+    fn read(&self) -> Result<String, String> {
+        use crate::win32::{Key, KEY_QUERY_VALUE};
+        let cannot = |e: std::io::Error| format!(r"cannot read HKLM\{ENVIRONMENT}\Path: {e}");
+        let Some(key) = Key::open(ENVIRONMENT, KEY_QUERY_VALUE).map_err(cannot)? else {
+            return Ok(String::new());
+        };
+        Ok(key
+            .expandable_string("Path")
+            .map_err(cannot)?
+            .unwrap_or_default())
+    }
+
+    /// Writes `value` as `REG_EXPAND_SZ`, then tells running programs that the environment
+    /// changed.
+    fn write(&self, value: &str) -> Result<(), String> {
+        use crate::win32::{broadcast_environment_change, Key, KEY_SET_VALUE};
+        let cannot = |e: std::io::Error| format!(r"cannot write HKLM\{ENVIRONMENT}\Path: {e}");
+        let key = Key::open(ENVIRONMENT, KEY_SET_VALUE)
+            .map_err(cannot)?
+            .ok_or_else(|| format!(r"HKLM\{ENVIRONMENT} does not exist"))?;
+        key.set_expandable_string("Path", value).map_err(cannot)?;
+        broadcast_environment_change();
+        Ok(())
+    }
 }
 
 /// Runs `sc.exe` with a trailing value argument — the shape both fields above are set with, so

@@ -248,7 +248,7 @@ fn serve(
 /// The kill is the assertion the stand-in service manager cannot make, and the reason this test
 /// exists: `RestartPolicy::OnFailure` is what a self-update relies on to come back at all, and on
 /// Windows it is a set of recovery actions this Client registers itself.
-/// Verifies: CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log, G-11
+/// Verifies: CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log, G-11, CLT-windows-path-through-current
 #[test]
 #[ignore = "installs a real system service; run with --ignored in the service-smoke job"]
 fn the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_stop() {
@@ -289,6 +289,14 @@ fn the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_s
             .eq_ignore_ascii_case(&format!(r"NT SERVICE\{}", service_name())),
         "{}",
         logon_account_on_windows(service_name())
+    );
+    // The machine `Path` names the layout's `current` once (CLT-windows-path-through-current).
+    #[cfg(windows)]
+    assert_eq!(
+        machine_path_entries(&root.join("current")),
+        1,
+        "{}",
+        machine_path()
     );
 
     // launchd does not auto-start after an install (a known CLT-installed-service-capped-log gap), so every platform is
@@ -355,6 +363,38 @@ fn the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_s
         Duration::from_secs(30),
         || (service().state().ok()? == ServiceState::NotInstalled).then_some(()),
     );
+    #[cfg(windows)]
+    assert_eq!(
+        machine_path_entries(&root.join("current")),
+        0,
+        "{}",
+        machine_path()
+    );
+}
+
+/// The machine `Path` as the registry holds it, its variables expanded.
+#[cfg(windows)]
+fn machine_path() -> String {
+    let out = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-Command",
+            "[Environment]::GetEnvironmentVariable('Path', 'Machine')",
+        ])
+        .output()
+        .expect("run powershell");
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// How many entries of the machine `Path` name `dir`, compared without regard to case.
+#[cfg(windows)]
+fn machine_path_entries(dir: &Path) -> usize {
+    let dir = dir.display().to_string();
+    machine_path()
+        .split(';')
+        .filter(|entry| entry.trim_end_matches('\\').eq_ignore_ascii_case(&dir))
+        .count()
 }
 
 /// The package of the Client's own type the installed service is offered: its id, and the Client

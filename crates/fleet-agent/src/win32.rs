@@ -1000,6 +1000,8 @@ mod system {
     /// The 64-bit view of the registry, whatever the program (`KEY_WOW64_64KEY`).
     const KEY_WOW64_64KEY: u32 = 0x0100;
     const REG_SZ: u32 = 1;
+    /// A string that names environment variables to expand on use (`REG_EXPAND_SZ`).
+    const REG_EXPAND_SZ: u32 = 2;
     /// ERROR_FILE_NOT_FOUND: no such key or value.
     const NOT_FOUND: i32 = 2;
     /// ERROR_MORE_DATA.
@@ -1147,6 +1149,20 @@ mod system {
         /// # Errors
         /// Returns why it cannot be read, and `InvalidData` for a value that is no string.
         pub fn string(&self, name: &str) -> io::Result<Option<String>> {
+            self.text(name, &[REG_SZ])
+        }
+
+        /// The string value `name` as stored, `REG_EXPAND_SZ` or `REG_SZ`, its variables not
+        /// expanded; `None` where there is no such value.
+        ///
+        /// # Errors
+        /// Returns why it cannot be read, and `InvalidData` for a value that is no string.
+        pub fn expandable_string(&self, name: &str) -> io::Result<Option<String>> {
+            self.text(name, &[REG_EXPAND_SZ, REG_SZ])
+        }
+
+        /// The value `name` of one of the string `kinds`, without its terminating NULs.
+        fn text(&self, name: &str, kinds: &[u32]) -> io::Result<Option<String>> {
             let name = wide(OsStr::new(name));
             let mut data: Vec<u16> = vec![0; 256];
             loop {
@@ -1163,7 +1179,7 @@ mod system {
                         &mut len,
                     )
                 } {
-                    0 if kind == REG_SZ => {
+                    0 if kinds.contains(&kind) => {
                         data.truncate((len as usize).div_ceil(2));
                         while data.last() == Some(&0) {
                             data.pop();
@@ -1190,13 +1206,27 @@ mod system {
         /// # Errors
         /// Returns why it cannot be set.
         pub fn set_string(&self, name: &str, text: &str) -> io::Result<()> {
+            self.set_text(name, text, REG_SZ)
+        }
+
+        /// Sets the string value `name` to `text` as `REG_EXPAND_SZ`, NUL-terminated, so that
+        /// the variables it names are expanded on use.
+        ///
+        /// # Errors
+        /// Returns why it cannot be set.
+        pub fn set_expandable_string(&self, name: &str, text: &str) -> io::Result<()> {
+            self.set_text(name, text, REG_EXPAND_SZ)
+        }
+
+        /// Sets the value `name` to `text` as a string of `kind`.
+        fn set_text(&self, name: &str, text: &str, kind: u32) -> io::Result<()> {
             let name = wide(OsStr::new(name));
             let data = wide(OsStr::new(text));
             let len = u32::try_from(data.len() * 2)
                 .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "too long"))?;
             // SAFETY: a NUL-terminated name and `len` bytes of data.
             status(unsafe {
-                RegSetValueExW(self.0, name.as_ptr(), 0, REG_SZ, data.as_ptr().cast(), len)
+                RegSetValueExW(self.0, name.as_ptr(), 0, kind, data.as_ptr().cast(), len)
             })
         }
 
@@ -1259,6 +1289,45 @@ mod system {
                 RegGetKeySecurity(self.0, info, descriptor.as_mut_ptr().cast(), &mut needed)
             })?;
             descriptor_text(&mut descriptor, info)
+        }
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn SendMessageTimeoutW(
+            window: *mut c_void,
+            message: u32,
+            wparam: usize,
+            lparam: isize,
+            flags: u32,
+            timeout_ms: u32,
+            result: *mut usize,
+        ) -> isize;
+    }
+
+    /// Tells every top-level window that the environment changed (`WM_SETTINGCHANGE` with
+    /// `Environment`, sent to `HWND_BROADCAST`), so that Explorer hands the new machine
+    /// environment to the programs it starts. A window that hangs is passed over
+    /// (`SMTO_ABORTIFHUNG`), and none is waited for longer than five seconds.
+    pub fn broadcast_environment_change() {
+        const HWND_BROADCAST: usize = 0xffff;
+        const WM_SETTINGCHANGE: u32 = 0x001a;
+        const SMTO_ABORTIFHUNG: u32 = 0x0002;
+        let area = wide(OsStr::new("Environment"));
+        let mut result = 0usize;
+        // SAFETY: a NUL-terminated string alive across the call, and a result to write. The
+        // return value is not looked at: the value is written whatever a window answers, and a
+        // new session reads it.
+        unsafe {
+            SendMessageTimeoutW(
+                HWND_BROADCAST as *mut c_void,
+                WM_SETTINGCHANGE,
+                0,
+                area.as_ptr() as isize,
+                SMTO_ABORTIFHUNG,
+                5000,
+                &mut result,
+            );
         }
     }
 

@@ -131,7 +131,8 @@ knows never moves.
 
 The same indirection carries the command on your `PATH`, which is a symlink through `current` — so
 the installed command reports the running version rather than whichever one a package happened to
-deliver.
+deliver. On Windows the machine `Path` names `<layout-root>\current` instead, so `supervisor`
+answers for the running version there too.
 
 That command is named after the **product**, while the file it resolves to is named after the
 **program**: `opamp-fleet` on your `PATH`, `supervisor` on disk. The split is the same one the
@@ -749,7 +750,9 @@ A file with a second hard link is never re-owned or withdrawn; the install names
 macOS the socket's directory goes with the second service. On Windows `service uninstall` stops both
 itself and starts neither again; where it holds the install lock and both are stopped it completes
 a recorded withdrawal and removes the record, otherwise it says that the next `service install` or
-`service uninstall` completes it. It deregisters both services in every case.
+`service uninstall` completes it. It deregisters both services in every case. Once the service is
+deregistered, it removes `<layout-root>\current` from the machine `Path` and leaves every other
+entry. Where that change fails, it warns and names the entry; remove it by hand.
 
 `service uninstall --purge` removes an install for good. It suits an install from the archive, the
 install script or by hand, which has no package to purge. It asks nothing, so a script can use it.
@@ -1498,15 +1501,23 @@ the package's.
 The MSI delivers its program into its installation folder and then runs the same install the
 command line would, so a Windows host ends up with the same structure by a different route.
 
+On Windows a system-scope `service install` adds `<layout-root>\current` to the machine `Path`,
+once. `supervisor --version` so answers for the version the service runs, not for the MSI's copy.
+The entry is compared without regard to case, quotes or a trailing backslash. The install then
+tells running programs that the environment changed. A shell opened before the install may still
+need to be opened anew. Where the change fails, the service is registered all the same, and a
+warning names the entry. Add it by hand then. Two products built from this source on one host each
+add their own entry; `supervisor` runs the one listed first.
+
 ### What an uninstall leaves behind
 
 | What you do | What goes | What stays |
 |---|---|---|
-| `service uninstall` | the service registration, and the second service's where a process account is registered; on macOS the directory of its socket | everything on disk |
+| `service uninstall` | the service registration, and the second service's where a process account is registered; on macOS the directory of its socket; on Windows the machine `Path` entry | everything on disk |
 | `service uninstall --purge` | all of the above, then the layout root and the data root | whatever lies outside the two roots, which it names |
 | `apt remove` / `dnf remove` | the registration, the layout root, the `PATH` symlink | the data root: configuration, state, every Agent's identity |
 | `apt purge` | all of the above | nothing the package made |
-| MSI uninstall | the registration and the installation folder | everything under `%ProgramData%\<product>`: layout, configuration, state |
+| MSI uninstall | the registration, the machine `Path` entry and the installation folder | everything under `%ProgramData%\<product>`: layout, configuration, state |
 
 The process account stays in every case, after `apt purge` too: you created it, and you delete it
 once nothing else uses it. On Windows an uninstall that did not hold the install lock leaves
