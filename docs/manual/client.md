@@ -6,20 +6,26 @@ The Client is what runs on a managed host: one process, installed as a native op
 service on Linux, macOS, and Windows, that supervises local processes, applies the configuration the
 Server sends them, reports back what they are doing, and can replace their binaries — and its own.
 
-Everything about the Client is on this page: what it does, how it is built, how to run it, where it
-puts things, and every configuration key.
+Everything about the Client is on this page. It says what the Client does and how it is built, how
+to install and run it, what it records, where it puts things, and every configuration key. Gateway
+Mode, in which a Client carries other Clients, is here too.
 
 **Understand it**
 - [What the Client does](#what-the-client-does)
 - [How it is built](#how-it-is-built)
 
-**Run it**
+**Install and run it**
 - [Running it](#running-it)
-- [Running it as an OS service](#running-it-as-an-os-service)
-- [On-disk layout](#on-disk-layout)
+- [Running it as an OS service](#running-it-as-an-os-service): installing, the questionnaire, the
+  packages and install scripts, the service's account, a process account, and uninstalling
+
+**See what it did**
+- [What the Client records](#what-the-client-records): the log, panics, and the audit record
+- [Keeping its secrets on the host](#keeping-its-secrets-on-the-host)
+- [On-disk layout](#on-disk-layout), with every file of the state directory
 
 **Configure it**
-- [Configuration reference](#configuration-reference)
+- [Configuration reference](#configuration-reference), with every key and its default
 - [Gateway Mode: carrying other Clients](#gateway-mode-carrying-other-clients)
 - [Supervisors: putting a process under management](#supervisors-putting-a-process-under-management)
 - [Path placeholders](#path-placeholders)
@@ -27,7 +33,7 @@ puts things, and every configuration key.
 **Keep it current**
 - [Package updates](#package-updates)
 - [Agents that are more than one file](#agents-that-are-more-than-one-file)
-- [Updating the Client itself](#updating-the-client-itself)
+- [Updating the Client itself](#updating-the-client-itself): probation, commit, rollback and retry
 
 **When something is wrong**
 - [Connecting to the Server](#connecting-to-the-server)
@@ -58,6 +64,9 @@ puts things, and every configuration key.
   staging the new version beside the running one and asking the service manager for a restart.
 - **Accepts Server-offered connection settings**: a heartbeat interval, an endpoint, or a newly
   issued client certificate, which it verifies by connecting before it switches.
+- **Keeps a record of itself**: a log file capped by size, a hash-chained record of its security
+  decisions, and a note of its last panic
+  ([What the Client records](#what-the-client-records)).
 
 ## How it is built
 The sections below are the load-bearing ideas — what each buys and where each stops. Skip to
@@ -317,6 +326,378 @@ $ opamp-fleet service uninstall --purge   # deregisters, then removes both roots
 | `--run-as <account>` | `service install` | Run the service as this account, and hand its files over to it. Without it, a re-registration keeps the account the existing registration names. `--run-as root` chooses root, `--run-as LocalSystem` `LocalSystem`. See [Running it under its own account](#running-it-under-its-own-account). System scope only — a `--user` service already runs as its user. |
 | `--process-account <account>` | `service install` | Run every Managed Process under this account, through a second service that runs under it. Without it, a re-registration keeps the account the second service's registration names. See [Managed Processes under a process account](#managed-processes-under-a-process-account). System scope only. |
 | `--no-process-account` | `service install` | Stop and deregister the second service; the Client starts its Managed Processes itself again. Mutually exclusive with `--process-account`. |
+
+After a crash or a panic the service manager restarts the service; after an explicit stop it stays
+down. A known platform gap: on macOS `service status` is advisory and `install` does not
+auto-start.
+
+### What the service is called
+
+One name on every platform, and it is the **product's** name — not the program's:
+
+| Platform | Service |
+|---|---|
+| **Linux** (systemd) | `opamp-fleet.service` |
+| **macOS** (launchd) | `opamp-fleet` (job and plist) |
+| **Windows** (SCM) | `opamp-fleet` |
+
+So the same command works everywhere it exists: `systemctl status opamp-fleet`,
+`launchctl list opamp-fleet`, `sc query opamp-fleet`. Where a
+[process account](#managed-processes-under-a-process-account) is registered, the second service
+is `opamp-fleet-agents` on every platform.
+
+The name is fixed when the program is built, which is why there is no flag to change it. A second
+Client on one host is a second build with its own product name, and it therefore has its own
+service, its own package and its own directories — nothing about it collides with the first.
+
+Where a platform has a second, human-readable name, it is **OpAMP Fleet Agent**. That is the Windows
+services list; systemd shows the unit name as its `Description`, and a launchd job has no name
+besides its label.
+
+On Windows the services list also has a **Description** column. The install fills it with
+**OpAMP Fleet Agent for Windows**. The display name says what the service is, and the description
+says what it is for. It sets both right after the registration, with `sc.exe config` and
+`sc.exe description`.
+
+### Windows needs an elevated shell, and says so before it writes
+
+Registering a machine-wide service needs Administrator, and a running process cannot raise its own
+rights — there is no UAC prompt to be had from inside a command that has already started. So
+`service install` asks the service control manager up front whether this process may register a
+service at all, and stops with a message naming the fix if it may not:
+
+```console
+C:\> opamp-fleet service install
+the Windows service control manager denied access: registering a machine-wide service needs
+Administrator, and a running process cannot raise its own rights. Open a shell with "Run as
+administrator" — from PowerShell, `Start-Process powershell -Verb RunAs` — and run this command
+again. Nothing has been installed or written.
+```
+
+That the check comes *before* the first write is the point of it: `%ProgramData%` lets an ordinary
+user create folders, so an install refused only at `sc create` had already staged a version
+directory
+and pointed `current` at it, leaving half an install behind. `uninstall`, `start`, and `stop` write
+nothing beforehand and simply report the manager's own refusal.
+
+### Files beside the program
+
+`service install` looks in the directory of the program it runs from for the fleet's files, under
+the names the operator tools give them — or, with `--fleet-files <dir>`, in that directory instead,
+never in both:
+
+| File | What the install does with it |
+|---|---|
+| `server-ca.pem` | offers it as the CA certificate of the Server; without `--interactive`, copies it beside `supervisor.toml` and names it in `[tls] ca_file` |
+| `bootstrap.pem` and `bootstrap-key.pem` | offers them as the bootstrap pair; without `--interactive`, enrols with them and waits for an operator's approval. Both or neither: one alone is named in a warning and ignored |
+| `bootstrap.p12` | the bootstrap certificate and its key in one file under a password, as the Server hands it out; offered as the bootstrap certificate, and the password is asked with input hidden. Without `--interactive`, it enrols with it under the password `--bootstrap-password-file` reads. Lying beside `bootstrap.pem` or `bootstrap-key.pem`, neither identity is used, with a warning |
+| `package-signing-key.pub` | offers its content as the package verification key; without `--interactive`, writes it as `[packages] verification_key`. A file that holds no 64-digit hex key is named in a warning and ignored |
+
+So a host is set up by copying the program and these four files into one directory and running,
+from there:
+
+```console
+$ cd /root/fleet-files && sudo ./opamp-fleet service install --endpoint wss://fleet.example.com:4320/v1/opamp
+took the package verification key 3b6a27bc… from beside the program
+copied /var/lib/opamp-fleet/server-ca.pem
+wrote /var/lib/opamp-fleet/supervisor.toml for wss://fleet.example.com:4320/v1/opamp
+enrolling with /root/fleet-files/bootstrap.pem and /root/fleet-files/bootstrap-key.pem from beside the program
+enrolling with wss://fleet.example.com:4320/v1/opamp: an operator approves this host's request by the key fingerprint logged below (Ctrl-C stops waiting)
+INFO certificate request generated; an enrolling host waits for an operator's approval key_fingerprint=3f9a…
+enrolled: the issued certificate is in /var/lib/opamp-fleet/state
+installed opamp-fleet
+```
+
+A value the configuration file already holds wins over a file beside the program, and an existing
+configuration is never overwritten. The CA and the verification key are taken only for a `wss://`
+or `https://` endpoint, and the bootstrap pair only while the host holds no certificate the Server
+issued. An install run from a directory that holds a bootstrap pair waits for the approval; Ctrl-C
+stops it and registers nothing. The files stay where they are: remove the bootstrap pair once the
+host is enrolled. `service config` runs the installed copy of the program and does not look.
+
+**A `bootstrap.p12` needs its password.** `--bootstrap-password-file <path>` names a file whose
+first line is the password; it is read once and left as it is, and the password is never written
+and never sent — it only opens the file on this host. There is no way to give it on the command
+line or in the environment, where other processes could read it. The install opens the file before
+it writes anything, so a missing flag, a password that does not open the file, or the flag with no
+`bootstrap.p12` to open stops it with nothing changed:
+
+```console
+$ sudo ./opamp-fleet service install --endpoint wss://fleet.example.com:4320/v1/opamp \
+    --bootstrap-password-file /root/fleet-files/bootstrap.pass
+…
+enrolling with /root/fleet-files/bootstrap.p12
+```
+
+The key it decrypts is held in memory for the enrolment and never written to disk; what the host
+keeps is the key it makes for its own certificate.
+
+### The questionnaire: `--interactive` and `service config`
+
+A release artifact is the bare binary, so a freshly downloaded Client has no `supervisor.toml` to
+edit. Without one it still installs, but the service refuses to start: the defaults hold no client
+certificate. `--interactive` is the way past that. It needs the Server reachable and its
+[enrolment window](setup.md#5-enrol-the-client) open, because it enrols the host before it
+registers the service:
+
+```console
+$ opamp-fleet service install --interactive        # root / Administrator
+No configuration at /var/lib/opamp-fleet/supervisor.toml — answering these writes it (everything else keeps its default).
+Server OpAMP endpoint [wss://127.0.0.1:4320/v1/opamp]: wss://fleet.example.com/v1/opamp
+This Agent's name (service.instance.name) [Supervisor Agent]: host-01
+CA certificate of the Server — the CA that signed its certificate (PEM path): /etc/opamp/ca.pem
+Bootstrap certificate this Client enrols with (PEM, or a PKCS#12 .p12 path): /etc/opamp/bootstrap.pem
+Private key of the bootstrap certificate (PEM path): /etc/opamp/bootstrap-key.pem
+Package verification key (hex Ed25519 public key; empty takes no packages): 3b6a27bc…
+copied /var/lib/opamp-fleet/server-ca.pem
+wrote /var/lib/opamp-fleet/supervisor.toml
+enrolling with wss://fleet.example.com/v1/opamp: an operator approves this host's request by the key fingerprint logged below (Ctrl-C stops waiting)
+INFO certificate request generated; an enrolling host waits for an operator's approval key_fingerprint=3f9a…
+enrolled: the issued certificate is in /var/lib/opamp-fleet/state
+installed opamp-fleet
+…
+```
+
+`service config` asks the same questions of an installed Client and registers nothing. Each
+question offers what the file holds as its default, so Enter keeps it; afterwards restart the
+service to apply what changed:
+
+```console
+$ opamp-fleet service config                       # root / Administrator
+Editing /var/lib/opamp-fleet/supervisor.toml — Enter keeps the value shown (everything not asked stays as it is).
+Server OpAMP endpoint [wss://fleet.example.com/v1/opamp]:
+This Agent's name (service.instance.name) [host-01]: web-01
+CA certificate of the Server — the CA that signed its certificate (PEM path) [/var/lib/opamp-fleet/server-ca.pem]:
+enrolled: this Client holds a certificate the Server issued
+Package verification key (hex Ed25519 public key; - removes it) [3b6a27bc…]:
+copied /var/lib/opamp-fleet/server-ca.pem
+wrote /var/lib/opamp-fleet/supervisor.toml
+restart the service to apply: supervisor service stop && supervisor service start
+```
+
+It finds the file the way `install` does: `--config` when you name one, and otherwise
+`supervisor.toml` in the data root of the scope — pass the `--user`, `--root` and `--data-root`
+the Client was installed with. The file has to load before anything is asked; one that does not
+parse is corrected by hand, and the error names it.
+
+What the questionnaire asks about is only what has no useful default on a fresh host:
+
+- **the endpoint**, suggesting `wss://127.0.0.1:4320/v1/opamp`. A `ws://` or `http://` endpoint is
+  refused unless its host is `127.0.0.1` or `::1`, and the question is asked again;
+- **the Agent's name**;
+- **the CA certificate of the Server**, the CA that signed its certificate, whenever the endpoint
+  is `wss://` or `https://` ([`[tls]`](#tls)). It is copied beside `supervisor.toml` as
+  `server-ca.pem`, owner-only, and the file names the copy; the original can be removed
+  afterwards;
+- **the bootstrap certificate and its private key, only while the host is not enrolled** — while
+  its state directory holds no `client-cert.pem` and `client-key.pem`. They are neither copied nor
+  written into the file: the questionnaire [enrols](#enrolment-the-first-certificate) with them
+  where they lie, logs the request's key fingerprint and waits until an operator approves it, then
+  stores the issued certificate in the state directory. Ctrl-C stops the wait; the file stays
+  written, nothing is registered, and running the questionnaire again asks again and resumes the
+  same request, printing its fingerprint. A request an operator rejected stays rejected for its
+  key, in every later window too: the Server's refusal is logged and the wait goes on, so stop it,
+  delete `client-key.pending.pem` and `client-csr.pending.pem` from the state directory, and run
+  the questionnaire again for a fresh request with a new key. A path that names no readable file,
+  here or for the CA, is asked for again;
+- **the package verification key** ([`[packages]`](#packages)). It also decides whether the Server
+  may update this Client: a new file is written with `self_update = true`, which takes effect once
+  a key is set. An empty answer is accepted, and the questionnaire then says that this Client
+  installs no package, its own update included, until a key is set. Where the file holds a key,
+  `-` removes it.
+
+A new file gets everything else as commented defaults. An existing file is edited in place: only
+the keys asked about change, and every other key, every comment, the `[[supervisor]]` blocks and
+the self-update consent stay as you wrote them. No question asks for a credential, and the
+questionnaire writes no `[auth]` section; on Unix the file is mode `0600` and keeps its owner.
+
+Four rules worth knowing before you script around it:
+
+- **Interactivity is never assumed.** Without the flag, `install` asks nothing and never touches
+  an existing file. It prints a warning when the path it is about to bake into the unit holds no
+  file, or a file without a client certificate.
+- **Defaults are what is there.** Re-running `--interactive` or `service config` on a configured
+  host offers every answer typed into the first one, or edited since, and keeps whatever it does
+  not ask about.
+- **No terminal, no questionnaire.** `--interactive` or `service config` in a provisioning run, a
+  container build, or a pipeline fails with a message instead of blocking forever on an answer
+  nobody can give.
+- **Where it writes:** the path from `--config` when you name one, and otherwise
+  `supervisor.toml` inside the data root. The file is validated by the ordinary loader before the
+  service is registered; a file that does not parse, or a plaintext endpoint off the loopback,
+  fails the install, and the file stays on disk for you to correct.
+
+Where there is an answer but no terminal — a provisioning run, an MSI dialog, a `%post` script —
+`--endpoint` writes the same file without asking:
+
+```console
+$ opamp-fleet service install --endpoint wss://fleet.example.com/v1/opamp
+wrote /var/lib/opamp-fleet/supervisor.toml for wss://fleet.example.com/v1/opamp
+warning: /var/lib/opamp-fleet/supervisor.toml: [tls] cert_file and key_file are required — … The service is registered, and refuses to start until this is set (or re-run with --interactive).
+installed opamp-fleet
+…
+```
+
+It writes only the endpoint; everything else keeps its default. The service is registered, and it
+refuses to start until you add the client certificate and its key ([`[tls]`](#tls)) to the
+file. All four rules above hold unchanged — in particular, an existing file
+is kept.
+
+### Installing from a native package
+
+A release also ships a `.deb`, an `.rpm` and an `.msi`. They deliver the binary to
+`/usr/libexec/opamp-fleet` (Windows: the folder you choose) and then run `service install`
+themselves — the layout, the unit and the SCM entry are the same ones this page describes, because
+they are made by the same command. No package ships a unit file of its own. What lands on `PATH` —
+`/usr/bin/opamp-fleet` — is a symlink through the layout's `current` pointer, so
+the command you type is always the binary the service runs.
+
+```console
+$ sudo apt install ./supervisor_1.2.3_linux_amd64.deb
+$ sudo dnf install ./supervisor_1.2.3_linux_amd64.rpm
+```
+
+Each release also carries `install.sh` for Linux and `install.ps1` for Windows, which download the
+package, check it and install it in one step. winget installs the `.msi` too. macOS has no native
+installer; there, unpack the `.tar.gz` and run `service install` yourself.
+
+#### The `.deb` and the `.rpm`
+
+**The Linux program needs glibc 2.28 or newer.** The Client and `opamp-fleetctl` for Linux are
+built against glibc 2.28, so they run on RHEL 8, Debian 10, Ubuntu 20.04, SLES 15 SP4 and newer
+releases. They do not run on a Linux without glibc, such as Alpine. The `.deb` names the glibc
+it needs and depends on `passwd`, for the account the post-install creates.
+
+**The service is registered and left stopped.** That is deliberate: a Client with no configuration
+holds no client certificate, and it is refused at startup. Two steps remain:
+
+```console
+$ sudo opamp-fleet service install --interactive
+$ sudo systemctl start opamp-fleet
+```
+
+The first asks for the endpoint, the client certificate and its key, and the verification key.
+`--endpoint` alone writes a file the Client refuses until you add the certificate and its key. An
+upgrade of a host whose service was running restarts it on the delivered
+binary.
+
+**The `.deb` and the `.rpm` run the service under the system account `opamp-fleet`.** The
+post-install creates it where it is missing — no password, `/usr/sbin/nologin`, the data root as its
+home. Both packages declare the account in `/usr/lib/sysusers.d/opamp-fleet.conf`. Where
+`systemd-sysusers` is present, the post-install applies that file; elsewhere it runs `useradd`.
+When `systemd-sysusers` fails, the post-install warns on stderr and runs `useradd` instead. It
+passes `--run-as opamp-fleet` only when no unit is registered yet. Every upgrade runs
+`service install` without the flag, which keeps the account the unit names, so a host moved to
+another account or to root with `--run-as` stays there. A host that already ran as root before the
+packages created the account stays root; move it with
+`sudo opamp-fleet service install --run-as opamp-fleet` and a restart. No removal, not even a purge,
+deletes the account. See [Running it under its own account](#running-it-under-its-own-account) for
+what an account cannot do and how to grant it.
+
+**Without a terminal**, as configuration management installs a host, the package is installed first
+and the host enrolled in a step after it — the package's own install never enrols, so `apt` and
+`dnf` never wait for an approval. Put the fleet's files in a directory and name it:
+
+```console
+$ sudo dnf install -y ./supervisor_1.2.3_linux_amd64.rpm
+$ sudo opamp-fleet service install --endpoint wss://fleet.example.com:4320/v1/opamp \
+    --fleet-files /root/fleet --bootstrap-password-file /root/fleet/bootstrap.pass
+$ sudo systemctl start opamp-fleet
+```
+
+The second step waits for an operator's approval, as every enrolment does; run it as a task that may
+wait, such as an asynchronous task in Ansible, while the enrolment window is open. Remove the
+directory afterwards. With a PEM pair in it, `--bootstrap-password-file` is left out.
+
+#### `install.sh`: one line on Linux
+
+Each release carries `install.sh`. It picks that
+release's `.deb` or `.rpm` for the host's package manager and architecture, checks it against the
+SHA-256 the release wrote into the script, and installs it; nothing that does not match is
+installed. With `--endpoint` it then runs `service install` with `--fleet-files`,
+`--bootstrap-password-file` and `--no-self-update` as given, which is the step above. It runs as
+root, on Linux on amd64 and arm64, and starts no service:
+
+```console
+$ curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.sh | sudo sh
+$ curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.sh \
+    | sudo sh -s -- --endpoint wss://fleet.example.com:4320/v1/opamp --fleet-files /root/fleet
+```
+
+`latest` takes the newest release's script, which installs that release; a release's own URL,
+`…/releases/download/version/<version>/install.sh`, pins it. Read the script before you pipe it
+into a root shell, or check it first: it is a file of the release like the others, in `SHA256SUMS`
+and attested. `OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror of the release's files; the
+checksums in the script still decide.
+
+#### On Windows: the `.msi`, `install.ps1` and winget
+
+**The `.msi`** asks for the installation folder, the endpoint, and the self-update consent. The
+endpoint field is prefilled with `wss://127.0.0.1:4320/v1/opamp` in the interactive install only.
+The folder holds only the delivered program; `service install` puts the layout, `supervisor.toml`
+and the state under `%ProgramData%\opamp-fleet`. The same file installs unattended with the same
+answers, which is how Intune, Group Policy and SCCM deploy it:
+
+```console
+C:\> msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
+       INSTALLFOLDER="C:\Program Files\opamp-fleet" ^
+       ENDPOINT="wss://fleet.example.com/v1/opamp"
+```
+
+A silent install that names no `ENDPOINT` writes no configuration. The MSI asks for no client
+identity, because the certificate and its key are files you put on the host, and it starts no
+service. Name them as `cert_file` and `key_file` under `[tls]` in
+`%ProgramData%\opamp-fleet\supervisor.toml`, then start the service.
+
+The MSI's `service install` also adds `<layout-root>\current` to the machine `Path`, so
+`supervisor` answers for the version the service runs
+([What the packages add](#what-the-packages-add)).
+
+**`install.ps1`** is the one-step install. Each release carries it. It downloads that release's
+`.msi` and checks it against the SHA-256 the release wrote into the script. A file that does not
+match is removed, and nothing is installed. A matching file goes to
+`msiexec /qn /norestart`, and the script exits with `msiexec`'s exit code. The script holds the
+file open from the check until `msiexec` returns, so nothing can change it in between.
+`-Endpoint <URL>` passes `ENDPOINT`, and `-NoSelfUpdate` passes `SELFUPDATE=0`. It passes no
+other property and asks nothing. An `-Endpoint` with a character no URL holds, such as a quote or
+a space, is refused before the download. Run it from an elevated PowerShell, on 64-bit Windows on
+x64:
+
+```console
+PS C:\> Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 `
+          https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.ps1
+PS C:\> powershell -ExecutionPolicy Bypass -File .\install.ps1 `
+          -Endpoint wss://fleet.example.com:4320/v1/opamp
+```
+
+The script is not signed, so an execution policy may refuse it; `-ExecutionPolicy Bypass` runs it
+once. It needs no more than the Windows PowerShell 5.1 every supported Windows carries.
+`OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror, as for `install.sh`. This is the one-step install
+for a host without winget, such as Windows Server before 2025.
+
+**With winget**, once a release's manifest is in the winget community repository, the `.msi`
+installs as `OpAMPFleet.Agent`, and its properties pass with `--custom`. `SELFUPDATE=0` withdraws
+the self-update consent here as on `msiexec`:
+
+```console
+C:\> winget install OpAMPFleet.Agent --custom "ENDPOINT=wss://fleet.example.com/v1/opamp"
+```
+
+#### Living with a packaged install
+
+- **`dpkg -l` reports the version it *delivered*, not the one that is running.** After a fleet
+  self-update ([Updating the Client itself](#updating-the-client-itself)) the service runs the
+  binary
+  under `<root>/current/`, which no package manager owns — that separation is what keeps the next
+  `apt upgrade` from silently reverting the Server's decision. `opamp-fleet --version` goes
+  through `current` and answers for the running binary, as does the fleet view; those two
+  are the truth.
+- **Removing the package stops and unregisters the service and uninstalls every staged version.**
+  `versions/` and the `current` pointer go with the package; the state directory and
+  `supervisor.toml` stay, for the same reason an install never overwrites a configuration: it holds
+  what you wrote, and the host's identity. `apt purge` deletes those too — the instance directory
+  whole. A reinstall
+  after a plain remove keeps the host's identity and configuration and stages its own binary fresh.
 
 ### Running it under its own account
 
@@ -743,10 +1124,49 @@ it once nothing else uses it.
 
 A file with a second hard link is never re-owned or withdrawn; the install names it in a warning.
 
-#### Uninstalling
+#### Before going back to an older release
 
-`service uninstall` deregisters both services and leaves the files on disk. Stop them first, as the
-`.deb` and `.rpm` removal does: `opamp-fleet service stop`, then `opamp-fleet service uninstall`. On
+A release before the second service knows nothing of it: its `service install` rewrites the
+Client's registration without the second service, but neither stops, rewrites nor removes
+`opamp-fleet-agents`, withdraws nothing from the process account, and leaves a Windows record
+unread. The second service then runs a program that does not know `run --agents` and fails at every
+start. Before installing such a release, drop the process account with the release you run —
+`opamp-fleet service install --no-process-account` — and then install the older one.
+
+#### When the install refuses
+
+Every refusal comes before anything is written and names the way out. The ones you will meet:
+
+| Message about | What to do |
+|---|---|
+| `… does not exist on this host. Create it first (…)` | Linux and macOS: create the account with the command it shows, or name another. |
+| `… cannot be found on this host or its domain` | Windows: name an account that exists, or a gMSA whose domain is reachable. |
+| `… is root, and a process account never is` / `it is LocalSystem` | Run everything as root (`--run-as root`, no `--process-account`), or name an account of its own. |
+| `the Client runs as root` / `the Client runs as LocalSystem` | Name the Client's account with `--run-as`; on Windows `NT SERVICE\opamp-fleet`. |
+| `… is the account the Client runs as` | Name another account for the processes. |
+| `… has the primary group …, and the Client's account … is not in it` | Add the Client's account to the group with the command it shows. |
+| `… is a member of it beside the Client's account`, `… also the primary group of …`, `(gid 0)` | Give the process account a group of its own whose one member is the Client's account. |
+| `… is a member of the primary group of the Client's account` | Take the process account out of that group with the command it shows (`gpasswd --delete`, `dseditgroup -d`). |
+| `… names no account for the second service` | The unit or plist was edited: name one with `--process-account`, or drop it with `--no-process-account`. |
+| `a process account needs the second service, which only a system service under systemd …` | Not available at user scope or under another service manager. |
+| `… is, or lies in, …, the directory of the second service's socket` | Name a data root and a layout root outside it. |
+| `would need a password` / `belongs to another service` | Use a passwordless form: `NT SERVICE\opamp-fleet-agents`, a gMSA, `LocalService`, `NetworkService`. |
+| `what the former account … was granted cannot be withdrawn` | Windows: the former account, a gMSA among them, cannot be resolved. Run the install again once its domain is reachable. |
+| `… records what an install left to finish and cannot be read` | Windows: the record's key is not the install's own. Look at it, remove it, and install again. |
+| `another install, uninstall, start or stop still holds the install lock` | Windows: wait for the other run, or end it. |
+| `cannot hold the layout root …` | Windows: the layout root is a junction or a symbolic link. Remove the link, or name a plain directory with `--root`. |
+
+At run time, the Client logs `the second service is refused; no program starts until the process
+account serves this build on its socket` when the second service does not admit it: it serves
+another account than the one the Client runs as, or another build. `service install` again writes
+both registrations from one decision.
+
+### Uninstalling
+
+`service uninstall` deregisters the service, and the second service where a
+[process account](#managed-processes-under-a-process-account) is registered. It leaves the files on
+disk. Stop the services first, as the `.deb` and `.rpm` removal does: `opamp-fleet service stop`,
+then `opamp-fleet service uninstall`. On
 macOS the socket's directory goes with the second service. On Windows `service uninstall` stops both
 itself and starts neither again; where it holds the install lock and both are stopped it completes
 a recorded withdrawal and removes the record, otherwise it says that the next `service install` or
@@ -754,8 +1174,10 @@ a recorded withdrawal and removes the record, otherwise it says that the next `s
 deregistered, it removes `<layout-root>\current` from the machine `Path` and leaves every other
 entry. Where that change fails, it warns and names the entry; remove it by hand.
 
-`service uninstall --purge` removes an install for good. It suits an install from the archive, the
-install script or by hand, which has no package to purge. It asks nothing, so a script can use it.
+`service uninstall --purge` removes an install for good. It suits an install from the archive or by
+hand, which has no package to purge. A host installed from a package, by `install.sh`,
+`install.ps1` or winget as well, is removed by its package manager. The purge asks nothing, so a
+script can use it.
 
 - It first checks that both roots hold an install, and refuses otherwise. It refuses:
   - a filesystem, drive or share root, such as `/`, `C:\` or `\\server\share`;
@@ -795,373 +1217,41 @@ The purge takes the host's identity with it. A later install enrols anew, and th
 Agent. The audit record and the log go too. A package removal never purges this way: it calls
 `service uninstall` without `--purge`.
 
-#### Before going back to an older release
+#### What an uninstall leaves behind
 
-A release before the second service knows nothing of it: its `service install` rewrites the
-Client's registration without the second service, but neither stops, rewrites nor removes
-`opamp-fleet-agents`, withdraws nothing from the process account, and leaves a Windows record
-unread. The second service then runs a program that does not know `run --agents` and fails at every
-start. Before installing such a release, drop the process account with the release you run —
-`opamp-fleet service install --no-process-account` — and then install the older one.
+| What you do | What goes | What stays |
+|---|---|---|
+| `service uninstall` | the service registration, and the second service's where a process account is registered; on macOS the directory of its socket; on Windows the machine `Path` entry | everything on disk |
+| `service uninstall --purge` | all of the above, then the layout root and the data root | whatever lies outside the two roots, which it names |
+| `apt remove` / `dnf remove` | the registration, the layout root, the `PATH` symlink | the data root: configuration, state, every Agent's identity |
+| `apt purge` | all of the above | nothing the package made |
+| MSI uninstall | the registration, the machine `Path` entry and the installation folder | everything under `%ProgramData%\<product>`: layout, configuration, state |
 
-#### When the install refuses
+The process account stays in every case, after `apt purge` too: you created it, and you delete it
+once nothing else uses it. On Windows an uninstall that did not hold the install lock leaves
+`HKLM\SOFTWARE\opamp-fleet\WithdrawalPending` in place and says so; the next `service install`
+or `service uninstall` completes it (see [Uninstalling](#uninstalling)).
 
-Every refusal comes before anything is written and names the way out. The ones you will meet:
+The pattern is the same everywhere: **removing the program is not removing the host from the
+fleet.** A reinstall over a surviving data root comes back as the same Agent, with the same identity
+and the same client certificate, and the Agents it supervises come back as themselves too.
 
-| Message about | What to do |
-|---|---|
-| `… does not exist on this host. Create it first (…)` | Linux and macOS: create the account with the command it shows, or name another. |
-| `… cannot be found on this host or its domain` | Windows: name an account that exists, or a gMSA whose domain is reachable. |
-| `… is root, and a process account never is` / `it is LocalSystem` | Run everything as root (`--run-as root`, no `--process-account`), or name an account of its own. |
-| `the Client runs as root` / `the Client runs as LocalSystem` | Name the Client's account with `--run-as`; on Windows `NT SERVICE\opamp-fleet`. |
-| `… is the account the Client runs as` | Name another account for the processes. |
-| `… has the primary group …, and the Client's account … is not in it` | Add the Client's account to the group with the command it shows. |
-| `… is a member of it beside the Client's account`, `… also the primary group of …`, `(gid 0)` | Give the process account a group of its own whose one member is the Client's account. |
-| `… is a member of the primary group of the Client's account` | Take the process account out of that group with the command it shows (`gpasswd --delete`, `dseditgroup -d`). |
-| `… names no account for the second service` | The unit or plist was edited: name one with `--process-account`, or drop it with `--no-process-account`. |
-| `a process account needs the second service, which only a system service under systemd …` | Not available at user scope or under another service manager. |
-| `… is, or lies in, …, the directory of the second service's socket` | Name a data root and a layout root outside it. |
-| `would need a password` / `belongs to another service` | Use a passwordless form: `NT SERVICE\opamp-fleet-agents`, a gMSA, `LocalService`, `NetworkService`. |
-| `what the former account … was granted cannot be withdrawn` | Windows: the former account, a gMSA among them, cannot be resolved. Run the install again once its domain is reachable. |
-| `… records what an install left to finish and cannot be read` | Windows: the record's key is not the install's own. Look at it, remove it, and install again. |
-| `another install, uninstall, start or stop still holds the install lock` | Windows: wait for the other run, or end it. |
-| `cannot hold the layout root …` | Windows: the layout root is a junction or a symbolic link. Remove the link, or name a plain directory with `--root`. |
+This is also why the data root is not under `Program Files` on Windows or under `/opt` on Linux: an
+uninstall clears those, and a host's identity and the configuration someone wrote are not things an
+uninstall should quietly take with it.
 
-At run time, the Client logs `the second service is refused; no program starts until the process
-account serves this build on its socket` when the second service does not admit it: it serves
-another account than the one the Client runs as, or another build. `service install` again writes
-both registrations from one decision.
+## What the Client records
 
-### Files beside the program
+A Client on a host nobody logs in to has to explain itself afterwards. It keeps three records,
+each the Client's alone and, by default, under its state directory:
 
-`service install` looks in the directory of the program it runs from for the fleet's files, under
-the names the operator tools give them — or, with `--fleet-files <dir>`, in that directory instead,
-never in both:
+- **the log file**, capped by days and by size, which the Server can make more detailed for an
+  hour;
+- **the note of its last panic**, which the next run reports to the Server;
+- **the audit record**, a hash-chained list of its security decisions.
 
-| File | What the install does with it |
-|---|---|
-| `server-ca.pem` | offers it as the CA certificate of the Server; without `--interactive`, copies it beside `supervisor.toml` and names it in `[tls] ca_file` |
-| `bootstrap.pem` and `bootstrap-key.pem` | offers them as the bootstrap pair; without `--interactive`, enrols with them and waits for an operator's approval. Both or neither: one alone is named in a warning and ignored |
-| `bootstrap.p12` | the bootstrap certificate and its key in one file under a password, as the Server hands it out; offered as the bootstrap certificate, and the password is asked with input hidden. Without `--interactive`, it enrols with it under the password `--bootstrap-password-file` reads. Lying beside `bootstrap.pem` or `bootstrap-key.pem`, neither identity is used, with a warning |
-| `package-signing-key.pub` | offers its content as the package verification key; without `--interactive`, writes it as `[packages] verification_key`. A file that holds no 64-digit hex key is named in a warning and ignored |
-
-So a host is set up by copying the program and these four files into one directory and running,
-from there:
-
-```console
-$ cd /root/fleet-files && sudo ./opamp-fleet service install --endpoint wss://fleet.example.com:4320/v1/opamp
-took the package verification key 3b6a27bc… from beside the program
-copied /var/lib/opamp-fleet/server-ca.pem
-wrote /var/lib/opamp-fleet/supervisor.toml for wss://fleet.example.com:4320/v1/opamp
-enrolling with /root/fleet-files/bootstrap.pem and /root/fleet-files/bootstrap-key.pem from beside the program
-enrolling with wss://fleet.example.com:4320/v1/opamp: an operator approves this host's request by the key fingerprint logged below (Ctrl-C stops waiting)
-INFO certificate request generated; an enrolling host waits for an operator's approval key_fingerprint=3f9a…
-enrolled: the issued certificate is in /var/lib/opamp-fleet/state
-installed opamp-fleet
-```
-
-A value the configuration file already holds wins over a file beside the program, and an existing
-configuration is never overwritten. The CA and the verification key are taken only for a `wss://`
-or `https://` endpoint, and the bootstrap pair only while the host holds no certificate the Server
-issued. An install run from a directory that holds a bootstrap pair waits for the approval; Ctrl-C
-stops it and registers nothing. The files stay where they are: remove the bootstrap pair once the
-host is enrolled. `service config` runs the installed copy of the program and does not look.
-
-**A `bootstrap.p12` needs its password.** `--bootstrap-password-file <path>` names a file whose
-first line is the password; it is read once and left as it is, and the password is never written
-and never sent — it only opens the file on this host. There is no way to give it on the command
-line or in the environment, where other processes could read it. The install opens the file before
-it writes anything, so a missing flag, a password that does not open the file, or the flag with no
-`bootstrap.p12` to open stops it with nothing changed:
-
-```console
-$ sudo ./opamp-fleet service install --endpoint wss://fleet.example.com:4320/v1/opamp \
-    --bootstrap-password-file /root/fleet-files/bootstrap.pass
-…
-enrolling with /root/fleet-files/bootstrap.p12
-```
-
-The key it decrypts is held in memory for the enrolment and never written to disk; what the host
-keeps is the key it makes for its own certificate.
-
-### The questionnaire: `--interactive` and `service config`
-
-A release artifact is the bare binary, so a freshly downloaded Client has no `supervisor.toml` to
-edit. Without one it still installs, but the service refuses to start: the defaults hold no client
-certificate. `--interactive` is the way past that. It needs the Server reachable and its
-[enrolment window](setup.md#5-enrol-the-client) open, because it enrols the host before it
-registers the service:
-
-```console
-$ opamp-fleet service install --interactive        # root / Administrator
-No configuration at /var/lib/opamp-fleet/supervisor.toml — answering these writes it (everything else keeps its default).
-Server OpAMP endpoint [wss://127.0.0.1:4320/v1/opamp]: wss://fleet.example.com/v1/opamp
-This Agent's name (service.instance.name) [Supervisor Agent]: host-01
-CA certificate of the Server — the CA that signed its certificate (PEM path): /etc/opamp/ca.pem
-Bootstrap certificate this Client enrols with (PEM, or a PKCS#12 .p12 path): /etc/opamp/bootstrap.pem
-Private key of the bootstrap certificate (PEM path): /etc/opamp/bootstrap-key.pem
-Package verification key (hex Ed25519 public key; empty takes no packages): 3b6a27bc…
-copied /var/lib/opamp-fleet/server-ca.pem
-wrote /var/lib/opamp-fleet/supervisor.toml
-enrolling with wss://fleet.example.com/v1/opamp: an operator approves this host's request by the key fingerprint logged below (Ctrl-C stops waiting)
-INFO certificate request generated; an enrolling host waits for an operator's approval key_fingerprint=3f9a…
-enrolled: the issued certificate is in /var/lib/opamp-fleet/state
-installed opamp-fleet
-…
-```
-
-`service config` asks the same questions of an installed Client and registers nothing. Each
-question offers what the file holds as its default, so Enter keeps it; afterwards restart the
-service to apply what changed:
-
-```console
-$ opamp-fleet service config                       # root / Administrator
-Editing /var/lib/opamp-fleet/supervisor.toml — Enter keeps the value shown (everything not asked stays as it is).
-Server OpAMP endpoint [wss://fleet.example.com/v1/opamp]:
-This Agent's name (service.instance.name) [host-01]: web-01
-CA certificate of the Server — the CA that signed its certificate (PEM path) [/var/lib/opamp-fleet/server-ca.pem]:
-enrolled: this Client holds a certificate the Server issued
-Package verification key (hex Ed25519 public key; - removes it) [3b6a27bc…]:
-copied /var/lib/opamp-fleet/server-ca.pem
-wrote /var/lib/opamp-fleet/supervisor.toml
-restart the service to apply: supervisor service stop && supervisor service start
-```
-
-It finds the file the way `install` does: `--config` when you name one, and otherwise
-`supervisor.toml` in the data root of the scope — pass the `--user`, `--root` and `--data-root`
-the Client was installed with. The file has to load before anything is asked; one that does not
-parse is corrected by hand, and the error names it.
-
-What the questionnaire asks about is only what has no useful default on a fresh host:
-
-- **the endpoint**, suggesting `wss://127.0.0.1:4320/v1/opamp`. A `ws://` or `http://` endpoint is
-  refused unless its host is `127.0.0.1` or `::1`, and the question is asked again;
-- **the Agent's name**;
-- **the CA certificate of the Server**, the CA that signed its certificate, whenever the endpoint
-  is `wss://` or `https://` ([`[tls]`](#tls)). It is copied beside `supervisor.toml` as
-  `server-ca.pem`, owner-only, and the file names the copy; the original can be removed
-  afterwards;
-- **the bootstrap certificate and its private key, only while the host is not enrolled** — while
-  its state directory holds no `client-cert.pem` and `client-key.pem`. They are neither copied nor
-  written into the file: the questionnaire [enrols](#enrolment-the-first-certificate) with them
-  where they lie, logs the request's key fingerprint and waits until an operator approves it, then
-  stores the issued certificate in the state directory. Ctrl-C stops the wait; the file stays
-  written, nothing is registered, and running the questionnaire again asks again and resumes the
-  same request, printing its fingerprint. A request an operator rejected stays rejected for its
-  key, in every later window too: the Server's refusal is logged and the wait goes on, so stop it,
-  delete `client-key.pending.pem` and `client-csr.pending.pem` from the state directory, and run
-  the questionnaire again for a fresh request with a new key. A path that names no readable file,
-  here or for the CA, is asked for again;
-- **the package verification key** ([`[packages]`](#packages)). It also decides whether the Server
-  may update this Client: a new file is written with `self_update = true`, which takes effect once
-  a key is set. An empty answer is accepted, and the questionnaire then says that this Client
-  installs no package, its own update included, until a key is set. Where the file holds a key,
-  `-` removes it.
-
-A new file gets everything else as commented defaults. An existing file is edited in place: only
-the keys asked about change, and every other key, every comment, the `[[supervisor]]` blocks and
-the self-update consent stay as you wrote them. No question asks for a credential, and the
-questionnaire writes no `[auth]` section; on Unix the file is mode `0600` and keeps its owner.
-
-Four rules worth knowing before you script around it:
-
-- **Interactivity is never assumed.** Without the flag, `install` asks nothing and never touches
-  an existing file. It prints a warning when the path it is about to bake into the unit holds no
-  file, or a file without a client certificate.
-- **Defaults are what is there.** Re-running `--interactive` or `service config` on a configured
-  host offers every answer typed into the first one, or edited since, and keeps whatever it does
-  not ask about.
-- **No terminal, no questionnaire.** `--interactive` or `service config` in a provisioning run, a
-  container build, or a pipeline fails with a message instead of blocking forever on an answer
-  nobody can give.
-- **Where it writes:** the path from `--config` when you name one, and otherwise
-  `supervisor.toml` inside the data root. The file is validated by the ordinary loader before the
-  service is registered; a file that does not parse, or a plaintext endpoint off the loopback,
-  fails the install, and the file stays on disk for you to correct.
-
-Where there is an answer but no terminal — a provisioning run, an MSI dialog, a `%post` script —
-`--endpoint` writes the same file without asking:
-
-```console
-$ opamp-fleet service install --endpoint wss://fleet.example.com/v1/opamp
-wrote /var/lib/opamp-fleet/supervisor.toml for wss://fleet.example.com/v1/opamp
-warning: /var/lib/opamp-fleet/supervisor.toml: [tls] cert_file and key_file are required — … The service is registered, and refuses to start until this is set (or re-run with --interactive).
-installed opamp-fleet
-…
-```
-
-It writes only the endpoint; everything else keeps its default. The service is registered, and it
-refuses to start until you add the client certificate and its key ([`[tls]`](#tls)) to the
-file. All four rules above hold unchanged — in particular, an existing file
-is kept.
-
-### Installing from a native package
-
-A release also ships a `.deb`, an `.rpm` and an `.msi`. They deliver the binary to
-`/usr/libexec/opamp-fleet` (Windows: the folder you choose) and then run `service install`
-themselves — the layout, the unit and the SCM entry are the same ones this page describes, because
-they are made by the same command. No package ships a unit file of its own. What lands on `PATH` —
-`/usr/bin/opamp-fleet` — is a symlink through the layout's `current` pointer, so
-the command you type is always the binary the service runs.
-
-```console
-$ sudo apt install ./supervisor_1.2.3_linux_amd64.deb
-$ sudo dnf install ./supervisor_1.2.3_linux_amd64.rpm
-```
-
-**The Linux program needs glibc 2.28 or newer.** The Client and `opamp-fleetctl` for Linux are
-built against glibc 2.28, so they run on RHEL 8, Debian 10, Ubuntu 20.04, SLES 15 SP4 and newer
-releases. They do not run on a Linux without glibc, such as Alpine. The `.deb` names the glibc
-it needs and depends on `passwd`, for the account the post-install creates.
-
-**The service is registered and left stopped.** That is deliberate: a Client with no configuration
-holds no client certificate, and it is refused at startup. Two steps remain:
-
-```console
-$ sudo opamp-fleet service install --interactive
-$ sudo systemctl start opamp-fleet
-```
-
-The first asks for the endpoint, the client certificate and its key, and the verification key.
-`--endpoint` alone writes a file the Client refuses until you add the certificate and its key. An
-upgrade of a host whose service was running restarts it on the delivered
-binary.
-
-**The `.deb` and the `.rpm` run the service under the system account `opamp-fleet`.** The
-post-install creates it where it is missing — no password, `/usr/sbin/nologin`, the data root as its
-home. Both packages declare the account in `/usr/lib/sysusers.d/opamp-fleet.conf`. Where
-`systemd-sysusers` is present, the post-install applies that file; elsewhere it runs `useradd`.
-When `systemd-sysusers` fails, the post-install warns on stderr and runs `useradd` instead. It
-passes `--run-as opamp-fleet` only when no unit is registered yet. Every upgrade runs
-`service install` without the flag, which keeps the account the unit names, so a host moved to
-another account or to root with `--run-as` stays there. A host that already ran as root before the
-packages created the account stays root; move it with
-`sudo opamp-fleet service install --run-as opamp-fleet` and a restart. No removal, not even a purge,
-deletes the account. See [Running it under its own account](#running-it-under-its-own-account) for
-what an account cannot do and how to grant it.
-
-**Without a terminal**, as configuration management installs a host, the package is installed first
-and the host enrolled in a step after it — the package's own install never enrols, so `apt` and
-`dnf` never wait for an approval. Put the fleet's files in a directory and name it:
-
-```console
-$ sudo dnf install -y ./supervisor_1.2.3_linux_amd64.rpm
-$ sudo opamp-fleet service install --endpoint wss://fleet.example.com:4320/v1/opamp \
-    --fleet-files /root/fleet --bootstrap-password-file /root/fleet/bootstrap.pass
-$ sudo systemctl start opamp-fleet
-```
-
-The second step waits for an operator's approval, as every enrolment does; run it as a task that may
-wait, such as an asynchronous task in Ansible, while the enrolment window is open. Remove the
-directory afterwards. With a PEM pair in it, `--bootstrap-password-file` is left out.
-
-On Windows the `.msi` asks for the installation folder, the endpoint, and the self-update consent.
-The endpoint field is prefilled with `wss://127.0.0.1:4320/v1/opamp` in the interactive install
-only.
-The folder holds only the delivered program; `service install` puts the layout, `supervisor.toml`
-and the state under `%ProgramData%\opamp-fleet`. The same file installs unattended with the same
-answers, which is how Intune, Group Policy and SCCM deploy it:
-
-```console
-C:\> msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
-       INSTALLFOLDER="C:\Program Files\opamp-fleet" ^
-       ENDPOINT="wss://fleet.example.com/v1/opamp"
-```
-
-**In one line, with the install script.** Each release carries `install.sh`. It picks that
-release's `.deb` or `.rpm` for the host's package manager and architecture, checks it against the
-SHA-256 the release wrote into the script, and installs it; nothing that does not match is
-installed. With `--endpoint` it then runs `service install` with `--fleet-files`,
-`--bootstrap-password-file` and `--no-self-update` as given, which is the step above. It runs as
-root, on Linux on amd64 and arm64, and starts no service:
-
-```console
-$ curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.sh | sudo sh
-$ curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.sh \
-    | sudo sh -s -- --endpoint wss://fleet.example.com:4320/v1/opamp --fleet-files /root/fleet
-```
-
-`latest` takes the newest release's script, which installs that release; a release's own URL,
-`…/releases/download/version/<version>/install.sh`, pins it. Read the script before you pipe it
-into a root shell, or check it first: it is a file of the release like the others, in `SHA256SUMS`
-and attested. `OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror of the release's files; the
-checksums in the script still decide.
-
-**On Windows, with `install.ps1`.** Each release also carries `install.ps1`. It downloads that
-release's `.msi` and checks it against the SHA-256 the release wrote into the script. A file that
-does not match is removed, and nothing is installed. A matching file goes to
-`msiexec /qn /norestart`, and the script exits with `msiexec`'s exit code. The script holds the
-file open from the check until `msiexec` returns, so nothing can change it in between.
-`-Endpoint <URL>` passes `ENDPOINT`, and `-NoSelfUpdate` passes `SELFUPDATE=0`. It passes no
-other property and asks nothing. An `-Endpoint` with a character no URL holds, such as a quote or
-a space, is refused before the download. Run it from an elevated PowerShell, on 64-bit Windows on
-x64:
-
-```console
-PS C:\> Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 `
-          https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.ps1
-PS C:\> powershell -ExecutionPolicy Bypass -File .\install.ps1 `
-          -Endpoint wss://fleet.example.com:4320/v1/opamp
-```
-
-The script is not signed, so an execution policy may refuse it; `-ExecutionPolicy Bypass` runs it
-once. It needs no more than the Windows PowerShell 5.1 every supported Windows carries.
-`OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror, as for `install.sh`. This is the one-step install
-for a host without winget, such as Windows Server before 2025.
-
-**With winget**, once a release's manifest is in the winget community repository, the `.msi`
-installs as `OpAMPFleet.Agent`, and its properties pass with `--custom`. `SELFUPDATE=0` withdraws
-the self-update consent here as on `msiexec`:
-
-```console
-C:\> winget install OpAMPFleet.Agent --custom "ENDPOINT=wss://fleet.example.com/v1/opamp"
-```
-
-A silent install that names no `ENDPOINT` writes no configuration. The MSI asks for no client
-identity, because the certificate and its key are files you put on the host, and it starts no
-service. Name them as `cert_file` and `key_file` under `[tls]` in
-`%ProgramData%\opamp-fleet\supervisor.toml`, then start the service.
-
-Two things to know about living with a packaged install:
-
-- **`dpkg -l` reports the version it *delivered*, not the one that is running.** After a fleet
-  self-update ([Updating the Client itself](#updating-the-client-itself)) the service runs the
-  binary
-  under `<root>/current/`, which no package manager owns — that separation is what keeps the next
-  `apt upgrade` from silently reverting the Server's decision. `opamp-fleet --version` goes
-  through `current` and answers for the running binary, as does the fleet view; those two
-  are the truth.
-- **Removing the package stops and unregisters the service and uninstalls every staged version.**
-  `versions/` and the `current` pointer go with the package; the state directory and
-  `supervisor.toml` stay, for the same reason an install never overwrites a configuration: it holds
-  what you wrote, and the host's identity. `apt purge` deletes those too — the instance directory
-  whole. A reinstall
-  after a plain remove keeps the host's identity and configuration and stages its own binary fresh.
-
-macOS has no native installer; there, unpack the `.tar.gz` and run `service install` yourself.
-
-### What the service is called
-
-One name on every platform, and it is the **product's** name — not the program's:
-
-| Platform | Service |
-|---|---|
-| **Linux** (systemd) | `opamp-fleet.service` |
-| **macOS** (launchd) | `opamp-fleet` (job and plist) |
-| **Windows** (SCM) | `opamp-fleet` |
-
-So the same command works everywhere it exists: `systemctl status opamp-fleet`,
-`launchctl list opamp-fleet`, `sc query opamp-fleet`. Where a
-[process account](#managed-processes-under-a-process-account) is registered, the second service
-is `opamp-fleet-agents` on every platform.
-
-The name is fixed when the program is built, which is why there is no flag to change it. A second
-Client on one host is a second build with its own product name, and it therefore has its own
-service, its own package and its own directories — nothing about it collides with the first.
-
-Where a platform has a second, human-readable name, it is **OpAMP Fleet Agent**. That is the Windows
-services list; systemd shows the unit name as its `Description`, and a launchd job has no name
-besides its label.
+Its own telemetry, which goes to a destination the Server offers, is a separate channel:
+[Its own telemetry](#its-own-telemetry).
 
 ### Where the service's logs are
 
@@ -1198,15 +1288,18 @@ max_total_bytes = 1073741824    # the oldest files are deleted beyond this size
 enabled = false                 # write nothing; for a host whose platform already collects stderr
 ```
 
-`keep = 0`, `max_file_bytes = 0` and `max_total_bytes = 0` are **refused at startup**, and so is a
-`max_total_bytes` below `max_file_bytes`. Each is a bound, not a switch — on a fleet host the
-unbounded setting is the one that eventually fills a disk, so turning the log off is spelled
-`enabled = false` and cannot be reached by typing a zero. If the directory cannot be written, the
-Client says so and runs anyway: a monitoring agent that refuses to start because of its own log
-file has turned a diagnostic into an outage. When a later part cannot be opened, or a write fails
-as on a full disk, the Client writes one line to stderr that names the directory and the error.
-It writes the line once until a write succeeds again. The lines in between are lost. On Windows
-the SCM discards stderr, so the line reaches nobody there.
+- **Each bound is required.** While the log is enabled, `keep = 0`, `max_file_bytes = 0` and
+  `max_total_bytes = 0` are **refused at startup**, and so is a `max_total_bytes` below
+  `max_file_bytes`. On a fleet host the unbounded setting is the one that eventually fills a disk,
+  so turning the log off is spelled `enabled = false` and cannot be reached by typing a zero.
+- **A log that cannot be written stops nothing.** If the directory cannot be written at start, the
+  Client says so and runs anyway: a monitoring agent that refuses to start because of its own log
+  file has turned a diagnostic into an outage.
+- **A failed write is said once, on stderr.** When a later part cannot be opened, or a write fails
+  as on a full disk, the Client writes one line to stderr that names the directory and the error.
+  It writes the line once until a write succeeds again. The lines in between are lost. On Linux
+  and macOS stderr reaches the journal and the system log. On Windows the SCM discards stderr, so
+  the line reaches nobody there.
 
 Where a process account is registered, a `dir` the process account's group passes through or
 writes is refused the same way, and the Client runs without a log file: the state directory itself,
@@ -1252,20 +1345,6 @@ is exactly what a bad `supervisor.toml`, an unusable certificate, or a refused e
 give
 it. The file on disk is what explains those.
 
-The Windows services list has a **Description** column beside that name, and it is a separate field
-that nothing fills on its own — a service can carry a display name and still show an empty
-description, which is what this one did. It now reads **OpAMP Fleet Agent for Windows** — the
-display name beside it says what the service is, and the description says what it is for.
-
-Both are set right after the registration, with `sc.exe config` and `sc.exe description`.
-
-The service is registered against `current/supervisor` — a pointer, not a version directory — so
-switching versions never re-registers it. Where the layout and the data live on each platform, and
-what an uninstall leaves behind, is [On-disk layout](#on-disk-layout).
-
-After a crash the service manager restarts the service; after an explicit stop it stays down. A
-known platform gap: on macOS `service status` is advisory and `install` does not auto-start.
-
 ### When the Client panics
 
 A panic is a bug in the Client. On any thread, it ends the whole process with **exit code 101**.
@@ -1279,7 +1358,7 @@ connection's reconnect.
   from `supervisor.toml` and the state directory. The Managed Processes restart with it.
 - **A new version that panics rolls back.** During probation after a self-update, a run that
   panics counts as a failed attempt, so a version that keeps panicking is replaced by the previous
-  one.
+  one ([Probation: commit or rollback](#probation-commit-or-rollback)).
 - **The fleet view shows it after the restart.** Once the Client has read its configuration, a
   panic also leaves `last-panic.json` in `state_dir`. It holds the time in UTC, the version, the
   place, the thread and the first 256 bytes of the message. The next run counts the panic once in
@@ -1291,54 +1370,6 @@ connection's reconnect.
 
 A Client that keeps restarting with exit code 101 (`status=101` in `systemctl status`) is in a
 crash loop. The panic line in the log names the place to report.
-
-### No core dumps, and debugging as root
-
-Every process of the program keeps itself out of core dumps from its first line: the service, the
-second service and every CLI command alike. The Client holds its
-private key and its tokens in memory, and a core dump or a process of its own account could carry
-them off the host.
-
-- **On Linux the process is not dumpable** (`prctl(PR_SET_DUMPABLE, 0)`). It writes no core dump,
-  and no process of its account without `CAP_SYS_PTRACE` attaches to it or reads its memory. Its
-  files under `/proc/<pid>` belong to root, so a monitoring agent of the same account reads less
-  about the Client there.
-- **On Linux and macOS the soft core limit is zero.** The hard limit stays as the service manager
-  set it.
-- **The Managed Processes keep their own settings.** Each starts with the soft core limit the Client
-  found, and is dumpable as usual. A `LimitCORE=` in a systemd drop-in still reaches them.
-- **On Windows** nothing changes: Windows writes no dump of a service unless an administrator turns
-  on Windows Error Reporting's local dumps.
-
-A crash of the Client therefore leaves no core file. To debug a running Client, attach as root,
-for example `sudo gdb -p <pid>`; root is not kept out. Where a mark cannot be set, the Client logs a
-warning that names the call and runs on.
-
-### Secrets locked against swap
-
-The Client locks the memory of its long-lived secrets, so the kernel never writes them to swap:
-
-- the private key of the bootstrap identity, until the Client is enrolled;
-- `[packages] archive_key`;
-- the token of each Supervisor Endpoint.
-
-It locks with `mlock` on Linux and macOS and with `VirtualLock` on Windows. At the end of a
-secret's use the Client overwrites it, then unlocks it. The key of the Client's certificate is
-held by the TLS layer, and that copy is not locked.
-
-A locked page counts against the memory-lock limit of the process. On Linux and macOS this is
-`RLIMIT_MEMLOCK`, often 64 KiB for a service account; on Windows it is the working set. The
-secrets fit in a few pages. When a lock fails, the Client keeps the secret unlocked and runs on.
-It logs one warning per process, the first time a lock fails:
-
-```text
-WARN cannot lock [packages] archive_key in memory against swap (Cannot allocate memory
-(os error 12)); the Client keeps it unlocked and runs on, and reports no further failed lock
-— RLIMIT_MEMLOCK is 65536 bytes
-```
-
-The log writes it on one line. The warning names the kind of the secret, never its value. On
-Windows it names no limit. Nothing needs to change on the host.
 
 ### The audit record
 
@@ -1404,26 +1435,59 @@ Whoever removes the newest lines or files, rewrites the whole chain from its fir
 deletes the directory, leaves no trace. Keep a copy off the host to compare against. The Client
 does not send the record to the Server.
 
-### Windows needs an elevated shell, and says so before it writes
+## Keeping its secrets on the host
 
-Registering a machine-wide service needs Administrator, and a running process cannot raise its own
-rights — there is no UAC prompt to be had from inside a command that has already started. So
-`service install` asks the service control manager up front whether this process may register a
-service at all, and stops with a message naming the fix if it may not:
+The Client holds its private key, the archive key and the tokens of its Supervisor Endpoints in
+memory. Two measures keep them from leaving the host by a side door: no core dump, and no swap.
+Neither needs a setting.
 
-```console
-C:\> opamp-fleet service install
-the Windows service control manager denied access: registering a machine-wide service needs
-Administrator, and a running process cannot raise its own rights. Open a shell with "Run as
-administrator" — from PowerShell, `Start-Process powershell -Verb RunAs` — and run this command
-again. Nothing has been installed or written.
+### No core dumps, and debugging as root
+
+Every process of the program keeps itself out of core dumps from its first line: the service, the
+second service and every CLI command alike. The Client holds its
+private key and its tokens in memory, and a core dump or a process of its own account could carry
+them off the host.
+
+- **On Linux the process is not dumpable** (`prctl(PR_SET_DUMPABLE, 0)`). It writes no core dump,
+  and no process of its account without `CAP_SYS_PTRACE` attaches to it or reads its memory. Its
+  files under `/proc/<pid>` belong to root, so a monitoring agent of the same account reads less
+  about the Client there.
+- **On Linux and macOS the soft core limit is zero.** The hard limit stays as the service manager
+  set it.
+- **The Managed Processes keep their own settings.** Each starts with the soft core limit the Client
+  found, and is dumpable as usual. A `LimitCORE=` in a systemd drop-in still reaches them.
+- **On Windows** nothing changes: Windows writes no dump of a service unless an administrator turns
+  on Windows Error Reporting's local dumps.
+
+A crash of the Client therefore leaves no core file. To debug a running Client, attach as root,
+for example `sudo gdb -p <pid>`; root is not kept out. Where a mark cannot be set, the Client logs a
+warning that names the call and runs on.
+
+### Secrets locked against swap
+
+The Client locks the memory of its long-lived secrets, so the kernel never writes them to swap:
+
+- the private key of the bootstrap identity, until the Client is enrolled;
+- `[packages] archive_key`;
+- the token of each Supervisor Endpoint.
+
+It locks with `mlock` on Linux and macOS and with `VirtualLock` on Windows. At the end of a
+secret's use the Client overwrites it, then unlocks it. The key of the Client's certificate is
+held by the TLS layer, and that copy is not locked.
+
+A locked page counts against the memory-lock limit of the process. On Linux and macOS this is
+`RLIMIT_MEMLOCK`, often 64 KiB for a service account; on Windows it is the working set. The
+secrets fit in a few pages. When a lock fails, the Client keeps the secret unlocked and runs on.
+It logs one warning per process, the first time a lock fails:
+
+```text
+WARN cannot lock [packages] archive_key in memory against swap (Cannot allocate memory
+(os error 12)); the Client keeps it unlocked and runs on, and reports no further failed lock
+— RLIMIT_MEMLOCK is 65536 bytes
 ```
 
-That the check comes *before* the first write is the point of it: `%ProgramData%` lets an ordinary
-user create folders, so an install refused only at `sc create` had already staged a version
-directory
-and pointed `current` at it, leaving half an install behind. `uninstall`, `start`, and `stop` write
-nothing beforehand and simply report the manager's own refusal.
+The log writes it on one line. The warning names the kind of the secret, never its value. On
+Windows it names no limit. Nothing needs to change on the host.
 
 ## On-disk layout
 
@@ -1494,6 +1558,8 @@ under `Program Files` that it executes from would be a privilege-escalation surf
 stays under `%ProgramData%`, beside the data, and the MSI's folder under `Program Files` holds only
 the program it delivered.
 
+What each kind of uninstall removes, and what it leaves, is in [Uninstalling](#uninstalling).
+
 ### Inside the layout root
 
 ```
@@ -1524,16 +1590,8 @@ delete it: an administrator who removes the layout root waits until the run ends
 <data-root>/
   supervisor.toml           the file you edit
   server-ca.pem             the copy of the answered CA, if the questionnaire wrote the file
-  state/
-    instance-uid            this host's identity to the Server
-    remote-config.pb        the last configuration it received
-    connection-settings.pb  Server-offered settings, if any
-    installed-package.json  the update it last installed, if any
-    package-high-water.json the highest version installed per Agent type — see "A Supervisor never goes back"
-    package-floors.json     the highest floor the operator signed per Agent type — see "A signed floor"
-    packages/               staging for its own update
-    logs/                   the service's rotating log
-    supervisors/            one directory per Agent — see below
+  state/                    the state directory, state_dir — see the table below
+    supervisors/            one directory per Agent — see "One directory per Agent"
 ```
 
 `instance-uid` is the file that matters most. It is what makes this host *the same* Agent across
@@ -1546,9 +1604,37 @@ when that names an absolute path beneath the data root or the layout root, and r
 elsewhere: the service's account may rewrite the file, and the install hands the state directory
 over to that account. Left alone, it is `<data-root>/state`.
 
-Logs rotate daily and seven files are kept. On Linux and macOS the service's output also reaches the
-system journal; on Windows the file is the only copy, because the service manager discards a
-service's console output.
+Everything the Client itself keeps lies in the state directory. Each file is the Client's alone;
+only the Supervisors' directories are shared with a process account's group (see
+[On Linux](#on-linux)):
+
+| Path in `state_dir` | What it holds | There while |
+|---|---|---|
+| `instance-uid` | this Client's own Agent identity | always; nothing regenerates it |
+| `client-cert.pem`, `client-key.pem` | the certificate the Server issued, and its key | from the enrolment on |
+| `client-key.pending.pem`, `client-csr.pending.pem` | the key and the request of an enrolment or a renewal | until the Server answers |
+| `client-cert.pending.pem` | an issued certificate while it is put in force | a start completes the swap |
+| `connection-settings.pb` | settings the Server offered | from an accepted offer on |
+| `remote-config.pb` | the Supervisor set the Server delivered last | from the first applied set on |
+| `config/` | that set's entries as written | as `remote-config.pb` |
+| `installed-package.json` | the Client version a package installed | from the first committed self-update on |
+| `package-high-water.json` | the highest version installed per Agent type | see [A Supervisor never goes back](#a-supervisor-never-goes-back) |
+| `package-floors.json` | the highest floor the operator signed per Agent type | see [A signed floor](#a-signed-floor) |
+| `packages/` | staging for the Client's own update | during a download |
+| `update-marker.json` | a new version on probation: the switch time, the Supervisors it waits for, its attempts | from the switch to the commit or the rollback |
+| `update-outcome.json` | the outcome of a self-update the Server has not heard yet | until it is reported |
+| `update-echo.json` | the last failed self-update offer | until another version is offered or one commits |
+| `update-retry.json` | the one retry a rollback earns | from the rollback to the retry |
+| `last-panic.json` | the last panic of the running version | until a run of another version |
+| `audit/` | the audit record, `audit.<n>.jsonl` | always, up to 100 MiB |
+| `logs/` | the service's log, `supervisor.<date>.log` and its parts | written by the service, up to 1 GiB |
+| `gateway-packages/` | a Gateway's package cache and its `bindings` | with `[gateway]` |
+| `supervisors/` | one directory per Agent, unless `supervisor_dir` is elsewhere | with `[[supervisor]]` blocks |
+
+The update files are explained in [Updating the Client itself](#updating-the-client-itself), the
+log in [Where the service's logs are](#where-the-services-logs-are), the panic note in
+[When the Client panics](#when-the-client-panics), and the record in
+[The audit record](#the-audit-record).
 
 ### One directory per Agent
 
@@ -1620,29 +1706,6 @@ need to be opened anew. Where the change fails, the service is registered all th
 warning names the entry. Add it by hand then. Two products built from this source on one host each
 add their own entry; `supervisor` runs the one listed first.
 
-### What an uninstall leaves behind
-
-| What you do | What goes | What stays |
-|---|---|---|
-| `service uninstall` | the service registration, and the second service's where a process account is registered; on macOS the directory of its socket; on Windows the machine `Path` entry | everything on disk |
-| `service uninstall --purge` | all of the above, then the layout root and the data root | whatever lies outside the two roots, which it names |
-| `apt remove` / `dnf remove` | the registration, the layout root, the `PATH` symlink | the data root: configuration, state, every Agent's identity |
-| `apt purge` | all of the above | nothing the package made |
-| MSI uninstall | the registration, the machine `Path` entry and the installation folder | everything under `%ProgramData%\<product>`: layout, configuration, state |
-
-The process account stays in every case, after `apt purge` too: you created it, and you delete it
-once nothing else uses it. On Windows an uninstall that did not hold the install lock leaves
-`HKLM\SOFTWARE\opamp-fleet\WithdrawalPending` in place and says so; the next `service install`
-or `service uninstall` completes it (see [Uninstalling](#uninstalling)).
-
-The pattern is the same everywhere: **removing the program is not removing the host from the
-fleet.** A reinstall over a surviving data root comes back as the same Agent, with the same identity
-and the same client certificate, and the Agents it supervises come back as themselves too.
-
-This is also why the data root is not under `Program Files` on Windows or under `/opt` on Linux: an
-uninstall clears those, and a host's identity and the configuration someone wrote are not things an
-uninstall should quietly take with it.
-
 ### Persisted connection settings override the file
 
 `<data-root>/state/connection-settings.pb` takes precedence over `endpoint` and the
@@ -1656,6 +1719,58 @@ refuses to start without one; every other key is optional. An unknown key fails 
 than being ignored, with one exception: a leftover [`[auth]`](#a-leftover-auth) is ignored with a
 notice.
 
+### Every key at a glance
+
+Each key, its default and what a zero does. The sections below, and the sections they link to,
+explain each key.
+
+| Section | Key | Default | `0` |
+|---|---|---|---|
+| top level | `endpoint` | `"wss://127.0.0.1:4320/v1/opamp"` | |
+| | `name` | `"Supervisor Agent"` | |
+| | `service_namespace` | unset | |
+| | `poll_interval_secs` | `30` | |
+| | `heartbeat_interval_secs` | `30` | disables heartbeats |
+| | `max_message_size_bytes` | `67108864` (64 MiB) | fails startup |
+| | `max_artifact_size_bytes` | `1073741824` (1 GiB) | fails startup |
+| | `state_dir` | `"client-state"` | |
+| | `supervisor_dir` | `<state_dir>/supervisors` | |
+| [`[attributes]`](#attributes) | any key outside `supervisor.` | none | |
+| [`[tls]`](#tls) | `ca_file` | unset: the built-in roots | |
+| | `cert_file`, `key_file` | required | |
+| [`[packages]`](#packages) | `self_update` | `true` | |
+| | `verification_key` | unset: no package is taken | |
+| | `archive_key` | unset | |
+| | `probation_deadline_secs` | `1800` (30 minutes) | fails startup |
+| | `rollback_retry_secs` | `21600` (six hours) | turns the retry off |
+| [`[logging]`](#where-the-services-logs-are) | `enabled` | `true` | |
+| | `dir` | `<state_dir>/logs` | |
+| | `keep` | `7` | fails startup |
+| | `max_file_bytes` | `104857600` (100 MiB) | fails startup |
+| | `max_total_bytes` | `1073741824` (1 GiB) | fails startup |
+| | `remote_level_secs` | `3600` (one hour) | fails startup |
+| [`[supervisors]`](#timing-is-the-fleets-then-the-agents) | `stop_timeout_secs` | `10` | |
+| | `apply_grace_secs` | `3` | acknowledges on start |
+| | [`delivered_env`](#the-configuration-file-has-two-owners) | `[]` | |
+| | [`delivered_args`](#the-configuration-file-has-two-owners) | `false` | |
+| | [`remote_config_disabled`](#switching-remote-configuration-off-for-one-supervisor) | `[]` | |
+| | [`server_manages_set`](#keeping-the-supervisor-set-on-the-host) | `true` | |
+| [`[updates]`](#package-updates-rollback-and-retention) | `retain_previous_secs` | `86400` (one day) | deletes on success |
+| [`[gateway]`](#gateway-mode-carrying-other-clients) | `listen` | required | |
+| | `upstream_connections` | `10` | fails startup |
+| | `max_connections` | `10000` | fails startup |
+| | `max_carried_agents` | `10000` | fails startup |
+| | [`package_cache_bytes`](#the-package-cache) | `10737418240` (10 GiB) | fails startup |
+| `[gateway.tls]` | `cert_file`, `key_file`, `client_ca_file` | required | |
+| | [`bootstrap_ca_file`](#enrolment-through-a-gateway) | unset | |
+| [`[gateway.rate_limit]`](#how-often-a-host-behind-it-may-be-heard) | `messages_per_sec` | `10` | fails startup |
+| | `burst` | `300` | fails startup |
+| `[[supervisor]]` | [each block's keys](#keys-every-block-accepts) | | |
+
+`[logging]`'s `keep`, `max_file_bytes` and `max_total_bytes` fail at zero only while `enabled` is
+`true`. A key added in a release is unknown to an earlier one, which then refuses the file. Add a
+new key only once the host runs the release that knows it.
+
 ### Top level
 
 | Key | Default | Meaning |
@@ -1665,6 +1780,7 @@ notice.
 | `poll_interval_secs` | `30` | How often the plain-HTTP transport polls. Ignored on WebSocket. |
 | `heartbeat_interval_secs` | `30` | Heartbeat interval on WebSocket. `0` disables heartbeats and undeclares the capability; on plain HTTP every poll already is the periodic report. It also bounds the silence of a WebSocket, a Gateway's upstream connections included: one on which nothing arrives for half an interval is pinged, one on which nothing arrives for a whole interval (30 seconds with heartbeats disabled) is ended and reconnected as after a lost connection. Opening a connection, the TLS handshake and the upgrade included, gets one interval too: at `1`, a link whose round trip is above about 300 ms cannot connect at all. |
 | `max_message_size_bytes` | `67108864` (64 MiB) | The largest OpAMP message sent or accepted, in either direction — including on the Supervisor Endpoint. A message past it is never sent, and an oversized one from the Server is refused. |
+| `max_artifact_size_bytes` | `1073741824` (1 GiB) | The largest package or self-update artifact the Client downloads, the Server's own limit by default. A larger download fails before it fills the disk. A Gateway stores no larger artifact in its cache. `0` fails startup. |
 | `state_dir` | `"client-state"` | Where the Client persists its own Agent's identity, its remote configuration, and any Server-offered connection settings. A self-update artifact is streamed here first, so it needs room for one agent binary. |
 | `supervisor_dir` | `<state_dir>/supervisors` | Where the per-Supervisor directories live. Set it when the programs must not live where the state does — `/var/lib` is often mounted `noexec`, and sized for state rather than for a few hundred megabytes of Collector. Where it is the state directory itself, a Supervisor named after what the Client keeps there — `instance-uid`, `config`, `packages`, `logs`, `gateway-packages`, `supervisors` — is refused at startup and in a set the Server offers, and no Supervisor's directory may be the state directory or hold it. Outside the data root, the layout root and the state directory, `service install` creates and hands over nothing for it: create it yourself, writable by the service's account only. |
 
@@ -1902,6 +2018,7 @@ them over mutual TLS 1.3 only, and `[gateway.tls]` with its `client_ca_file` is 
 [gateway]
 listen = "0.0.0.0:4320"
 upstream_connections = 10          # a cap, not a count
+max_carried_agents = 10000         # instance_uids one host behind it may bind
 max_connections = 10000            # downstream connections held at once; 0 fails startup
 package_cache_bytes = 10737418240  # the package cache's bound, 10 GiB
 [gateway.tls]
@@ -1951,6 +2068,44 @@ at once, revoke the old host's certificate, which ends every binding that host h
 certificate renewed through a Gateway is renewed with a renewal proof, which this Client always
 sends; the Server refuses a request without one there.
 
+### Connections, upstream and downstream
+
+`upstream_connections` is a **ceiling**. Connections are opened as Agents appear, so a Gateway in
+front of three Agents holds three, and each Agent stays on its connection while that lives. Any
+connection carries any Agent: every one presents this Gateway's own certificate upstream, so
+nothing the Gateway sends depends on which downstream peer an Agent came through.
+
+`max_connections` caps the **downstream** connections the Gateway holds at once, 10 000 by
+default; `0` fails startup. A connection counts from its accept until it closes. Past the cap:
+
+- **A connection is answered `503`.** It completes its TLS handshake and gets a `Retry-After` of 1
+  to 30 seconds, drawn at random, so the hosts behind a restarted Gateway come back spread out.
+  The answer is HTTP/1.1 alone, and the connection closes after it. A peer that sends HTTP/2 there
+  is closed without an answer.
+- **At most 64 such answers run at once**, each from its accept until it closes. A connection past
+  those 64 is closed right after its accept, before the handshake, with no answer.
+- **The connections already open keep working.**
+- **Each refusal is logged** with the peer's host, or with its address alone when it was closed
+  before the handshake. It is counted in `opamp_fleet.gateway.refusals` under `connection_cap`.
+
+A site larger than 10 000 connections behind one Gateway raises the key together with the
+process's limit on open files.
+
+The Gateway never waits for a downstream peer that reads slowly. Each WebSocket peer has a queue
+of 64 Server messages. When it is full, the Gateway ends that peer's connection and drops the
+message, and the other Agents on the upstream connection keep receiving theirs. The peer
+reconnects with its backoff and sends a full status report, so the Server sends it what it missed.
+Each such end is logged with the peer's host and the Agent. It is counted in
+`opamp_fleet.gateway.refusals` under `slow_reader`. A reply to a plain-HTTP exchange is not
+affected.
+
+The upstream endpoint must be `wss://`, or `ws://` to `127.0.0.1` or `::1`. A polling connection
+cannot carry the Server's pushes to the Agents behind a Gateway, and the configuration refuses it
+at startup rather than leaving you to notice that configuration changes never arrive.
+
+This mode composes with `[[supervisor]]` blocks: one host may supervise its own processes *and*
+gateway for others.
+
 ### Enrolment through a Gateway
 
 A host that reaches the Server only through a Gateway enrols through it. Give the Gateway the
@@ -1986,33 +2141,6 @@ sends its request alone until the certificate arrives. Over `wss://` it enrols a
 reaches a Server directly but not through a Gateway. Switch it to `wss://` once it is enrolled, if
 it should hear the Server's pushes at once. An enrolment through a Gateway behind another Gateway
 is not relayed.
-
-`upstream_connections` is a **ceiling**. Connections are opened as Agents appear, so a Gateway in
-front of three Agents holds three, and each Agent stays on its connection while that lives. Any
-connection carries any Agent: every one presents this Gateway's own certificate upstream, so
-nothing the Gateway sends depends on which downstream peer an Agent came through.
-
-`max_connections` caps the **downstream** connections the Gateway holds at once, 10 000 by
-default; `0` fails startup. A connection counts from its accept until it closes. One past the cap
-completes its TLS handshake and is answered `503` with a `Retry-After` of 1 to 30 seconds, drawn
-at random, so that the hosts behind a restarted Gateway come back spread out. That answer is
-HTTP/1.1 alone, and the connection closes after it; a peer that sends HTTP/2 there is closed on
-without an answer. The Gateway answers at most 64 connections past the cap at once, each from its
-accept until it closes. One past those 64 is closed right after its accept, before the handshake,
-with no answer. The connections already open keep working. Each refusal is logged with the peer's
-host, or with its address alone when it was closed before the handshake, and counted under
-`connection_cap`. A site larger than 10 000 connections behind one Gateway raises the key
-together with the process's limit on open files.
-
-The Gateway never waits for a downstream peer that reads slowly. Each WebSocket peer has a queue
-of 64 Server messages. When it is full, the Gateway ends that peer's connection and drops the
-message, and the other Agents on the upstream connection keep receiving theirs. The peer
-reconnects with its backoff and sends a full status report, so the Server sends it what it missed.
-Each such end is logged with the peer's host and the Agent, and counted under `slow_reader`. A
-reply to a plain-HTTP exchange is not affected.
-
-This mode composes with `[[supervisor]]` blocks: one host may supervise its own processes *and*
-gateway for others.
 
 ### The package cache
 
@@ -2067,6 +2195,8 @@ The offers the cache serves are kept in memory. After the Gateway restarts, an A
 is still under way re-draws its offer when it reconnects. One that already reported a failed
 install and retries is answered `404` until the Server offers it another version; rolling out the
 same version again does not re-send the offer.
+
+How full the cache is shows in two gauges: [Watching a Gateway](#watching-a-gateway).
 
 ### How often a host behind it may be heard
 
@@ -2154,9 +2284,22 @@ file was protecting. A missing file is an empty one.
   proof and decides; a revoked bootstrap certificate is refused
   by the Server. Without `bootstrap_ca_file` its handshake refuses every bootstrap certificate.
 
-The upstream endpoint must be `wss://`, or `ws://` to `127.0.0.1` or `::1`. A polling connection
-cannot carry the Server's pushes to the Agents behind a Gateway, and the configuration refuses it
-at startup rather than leaving you to notice that configuration changes never arrive.
+### Watching a Gateway
+
+A Gateway reports these besides the Client's own metrics, where the Server offers a metrics
+destination. [Its own telemetry](#its-own-telemetry) defines each. Nothing is configured on the
+Gateway; add the alert rules where the metrics arrive.
+
+| Metric | Watch for |
+|---|---|
+| `opamp_fleet.gateway.connections` | the count nearing `max_connections` |
+| `opamp_fleet.gateway.refusals` | `connection_cap` and `slow_reader` above, and the refusals of a host behind it |
+| `opamp_fleet.gateway.downloads` | `refused` answers of the package cache |
+| `opamp_fleet.gateway.cache.size`, `opamp_fleet.gateway.cache.limit` | the size nearing the limit, before artifacts stop fitting |
+| `opamp_fleet.certificate.remaining`, `certificate.role` `gateway` | the certificate of `[gateway.tls]` nearing its end; nothing renews it |
+
+The Gateway also logs a warning at start and once an hour once that certificate has less than a
+sixth of its validity left.
 
 ## Supervisors: putting a process under management
 
@@ -2217,9 +2360,11 @@ exactly as before. Note that once one applied, the Server's set is authoritative
 - It compares the blocks as it reads them. A comment, other formatting or another order of the
   same blocks is no difference.
 - On a difference, the Client logs a warning that lists each Supervisor whose block changed
-  (`changed`), was added (`added`) or is gone (`gone`). It runs the blocks of the file.
+  (`changed`), was added (`added`) or is gone (`gone`). It runs the blocks of the file. The audit
+  record notes `supervisor_set.edited`.
 - The Client then reports no applied set. The Server's next offer, even of the same set, is
-  applied, and the blocks that differ are written back.
+  applied, and the blocks that differ are written back. A Supervisor that only the file named is
+  removed, and its directory with its identity is purged.
 
 An edit made while the Server is down holds until the Client reconnects. An edit made while the
 Client runs is found at the next start. To keep an edit, set `server_manages_set = false`. A
@@ -2748,14 +2893,30 @@ which costs nothing for a tree that runs on Windows.
 ## Updating the Client itself
 
 The Client is always its own Agent, so the Server can always see which version a host runs. Letting
-the Server *replace* that version is a consent that stands by default, and it takes one package,
-named after this Client's own Agent type, `supervisor`:
+the Server *replace* that version is a consent that stands by default. It takes one package, named
+after this Client's own Agent type, `supervisor`:
 
 ```toml
 [packages]
 self_update = true                 # the default
 verification_key = "<hex-encoded Ed25519 public key>"
+probation_deadline_secs = 1800     # the default: a new version has 30 minutes to commit
+rollback_retry_secs = 21600        # the default: a rolled-back version is tried once more after 6 h
 ```
+
+Self-update requires an installed service, because the service manager performs the restart. This
+section follows one update from its offer to its end:
+
+1. [Which offers it takes](#which-offers-it-takes)
+2. [From the offer to the switch](#from-the-offer-to-the-switch), with the waits that hold it
+3. [Probation: commit or rollback](#probation-commit-or-rollback)
+4. [After a failure: the echo and the one retry](#after-a-failure-the-echo-and-the-one-retry)
+5. [Going back to a version before 0.8.9](#going-back-to-a-version-before-089)
+
+Two more sections say [which version it reports](#the-version-it-reports) and how to
+[publish a release as a Package](#publishing-a-release-as-a-package).
+
+### Which offers it takes
 
 The consent takes effect only while `verification_key` is set, and the artifact must
 carry a signature that verifies against it. An offer without a
@@ -2773,94 +2934,124 @@ Package carries on the wire, so the two cannot drift apart.
 Neither guard replaces the other — an operator who types a Collector artifact as `supervisor` gets
 past the Server, and this name is what is left.
 
-On an accepted offer the artifact is verified like any other, staged as a new version *beside* the
-running one in the install layout, and proved by running `supervisor self-check` on it before the
-`current` pointer moves — which asks two things at once: does this binary run at all on this host,
-and is it actually an OpAMP Fleet Agent at the version offered. The process then shuts down exactly
-as an ordinary stop does — Managed Processes stopped gracefully, the goodbyes sent — and
-exits, asking the service manager to restart it; it does not restart itself. A marker in `state_dir`
-carries the
-outcome across that restart. The new version commits itself once it reaches the Server and every
-Supervisor that was healthy at the switch reports healthy again. One that will not stay up is
-rolled back to its predecessor after three attempts. Either outcome is reported to the Server by
-whichever version came up.
+### From the offer to the switch
 
-**A new version commits only once the Supervisors run again.** The marker names each Supervisor
-whose program was healthy when `current` moved. A new version that reaches the Server while one
-of them is still down waits, and its package stays `Installing`. A Supervisor that was already
-down at the switch is not named and holds nothing. A named Supervisor that the Server removes from
-the set no longer counts. A marker that an older Client wrote names none, so the reply alone
-commits it.
+On an accepted offer the artifact is downloaded and verified like any other. It is staged as a new
+version *beside* the running one in the install layout. The Client then runs
+`supervisor self-check` on it, before the `current` pointer moves. That asks two things at once:
+does this binary run at all on this host, and is it an OpAMP Fleet Agent at the version offered.
 
-**A new version that never commits rolls back too.** It has
-`[packages] probation_deadline_secs` from the switch, 30 minutes by default, to get a reply and its
-Supervisors back. The marker records the time of the switch, so a restart does not reset the
-deadline. A version that has not committed by then points `current` back and exits as for an
-update. The previous version starts and reports the package failed, with the cause:
+**It waits while something else is under way.** The Client holds a verified artifact while one of
+these lasts. Its package stays `Installing`, and its message names the first that applies, in this
+order:
 
-- `did not reach the Server within <n> s` when no reply came;
+| Message | The Client holds the update while |
+|---|---|
+| `waiting for the probation of <version>` | the version it runs is still on probation, as when a hotfix follows a release |
+| `waiting for the install of <supervisor>` | a Supervisor still installs a package of its own |
+| `waiting for the apply of <supervisor>` | a Supervisor reports its configuration `APPLYING` |
+
+- Once nothing holds it, the self-update goes ahead after the Server's next reply.
+- A Configuration or a package that arrives meanwhile is handled as usual. The self-update waits
+  for it too.
+- A Supervisor removed from the set, or one whose supervision has ended, holds nothing.
+- The wait for a probation lasts up to `probation_deadline_secs`. A version that rolls back
+  installs nothing it held. The previous version reports the rollback, and the Server offers the
+  held version again as its rollout decides.
+- A run that ends while the self-update waits installs nothing, and the Server offers it again.
+- The other way round, a Supervisor's package verified after the self-update has moved `current` is
+  not installed. The Server keeps offering it, and the new version installs it.
+
+**Then it switches.** The Client writes a marker, `update-marker.json` in `state_dir`, and moves
+`current`. The audit record notes `self_update.staged`. The process then shuts down exactly as an
+ordinary stop does: Managed Processes stopped gracefully, the goodbyes sent. It exits and asks the
+service manager for the restart; it does not restart itself.
+
+### Probation: commit or rollback
+
+The new version starts on probation. The marker carries it across every restart. It holds the time
+of the switch and each Supervisor whose program was healthy at the switch.
+
+**The new version commits** once both of these hold:
+
+- the Server has replied to it;
+- each Supervisor the marker names, and still in the set, reports healthy again.
+
+Until then its package stays `Installing`. A Supervisor already down at the switch is not named and
+holds nothing. A named Supervisor that the Server removes from the set no longer counts. On the
+commit the package reports `Installed`, and the audit record notes `self_update.committed`.
+
+**The new version rolls back** to its predecessor in two cases:
+
+- **It does not stay up.** Each start counts as an attempt, and a run that ends in a
+  [panic](#when-the-client-panics) is a failed one. After three attempts it rolls back.
+- **It does not commit in time.** It has `[packages] probation_deadline_secs` from the switch,
+  30 minutes by default. A restart does not reset the deadline. Past it, the version points
+  `current` back and exits as for an update.
+
+The previous version then starts and reports the package failed, with the cause:
+
+- `the new version <version> did not stay up after 3 attempts` after its attempts;
+- `did not reach the Server within <n> s` when no reply came by the deadline;
 - `its Supervisors <names> were not healthy again within <n> s` when a reply came, but the named
   Supervisors were still down.
 
-The marker records the reply and the Supervisors still down, so the cause survives a restart.
-It also records the rollback before `current` moves back, so a crash in between keeps the cause.
-A previous version older than 0.8.9 does not read that record. After such a crash it reports an
-update that did not take over, without the cause.
-Either way it counts as a rollback, with `update.outcome` `rolled_back` in
-`opamp_fleet.self_update.results`. The `reason` of the `self_update.rolled_back` entry in the
-audit record carries the same text. A Server outage longer than the deadline during a rollout
-rolls the updated hosts back as well.
+The marker records the reply and the Supervisors still down. It also records the rollback before
+`current` moves back. So the cause survives a restart, and a crash in the middle of the rollback.
+Every rollback counts with `update.outcome` `rolled_back` in `opamp_fleet.self_update.results`. The
+`reason` of the `self_update.rolled_back` entry in the audit record carries the same text.
 
-**A failed update is not installed again after a restart.** When a self-update fails or is
-refused, the Client records the offer in `update-echo.json` in `state_dir`. It writes the file
-before it reports the failure. Every start then tells the Server that the offer is answered, so the
-Server does not offer it again. This holds for a rollback, a refused signature or check, and an
-update that did not take over. An offer of another version, or a committed update, removes the
-file. The retry below removes it too, before it asks for the offer once more. A second rollback
-writes it again.
+**A Server outage longer than the deadline rolls hosts back.** A host updated during a rollout that
+cannot reach the Server for 30 minutes rolls back, though the build was fine. The retry below takes
+it to the new version once more after six hours. Raise `probation_deadline_secs` where outages of
+that length are routine.
 
-**A rolled-back version is tried once more.** After a rollback, the previous version reports the
-package failed and stops the Server from offering it again. It also records the retry in
-`update-retry.json` in `state_dir`. Once `[packages] rollback_retry_secs` has passed, six hours by
-default, the Client asks the Server for its offer once more. The Server then offers what the
-rollout assigns this host, and the Client installs it as any other offer. The delay counts from
-the rollback across restarts. A second rollback of the same offer is final: the host stays on the
-previous version until the Server offers another. Only a rollback earns the retry. A refused
-signature or check, or a failed self-check, earns none, since it fails the same way again. An
-offer of another version, or a committed update, removes the file. `rollback_retry_secs = 0`
-turns the retry off. The previous version keeps the retry, so a rollback to a version older than
-0.8.9 earns none.
+### After a failure: the echo and the one retry
 
-**A self-update waits while a supervised program installs.** A rollout may offer this Client and
-one of its Supervisors a package in the same round. When the Client's own artifact is verified
-while a Supervisor is still installing its package, the Client holds it: its status stays
-`Installing`, with `waiting for the install of <supervisor>` as its message. Once the last install
-has reported its outcome, the self-update goes ahead after the Server's next reply. The other way
-round, a Supervisor's package verified after the self-update has moved `current` is not installed:
-the Server keeps offering it, and the new version installs it. A run that ends while a self-update
-waits installs nothing, and the Server offers it again.
+**A failed update is not installed again after a restart.** When a self-update fails or is refused,
+the Client records the offer in `update-echo.json` in `state_dir`. It writes the file before it
+reports the failure. Every start then tells the Server that the offer is answered, so the Server
+does not offer it again. This holds for a rollback, a refused signature or check, and an update
+that did not take over. An offer of another version, or a committed update, removes the file.
 
-**A self-update waits while a supervised program applies a configuration too.** A rollout may
-release a Configuration and a Client version in the same round. While a Supervisor reports its
-configuration `APPLYING`, the Client holds its verified artifact the same way. Its message is then
-`waiting for the apply of <supervisor>`. A Supervisor that installs and applies at once is named for
-its install. Once the last apply has reported `APPLIED` or `FAILED`, the self-update goes ahead
-after the Server's next reply. A Configuration that arrives meanwhile is applied as usual, and the
-self-update waits for it too. A Supervisor removed from the set, or one whose supervision has ended,
-holds nothing.
+**A rolled-back version is tried once more.** After a rollback, the previous version also records
+the retry in `update-retry.json` in `state_dir`. Once `[packages] rollback_retry_secs` has passed,
+six hours by default, the Client removes `update-echo.json` and asks the Server for its offer once
+more. The audit record notes `self_update.retried`. The Server then offers what the rollout assigns
+this host, and the Client installs it as any other offer.
 
-**A self-update waits while this Client's version is on probation.** A new version is on probation
-from its start until it commits or rolls back. A rollout may offer another version in that window,
-such as a hotfix. The Client then holds the verified artifact, and its status stays `Installing`.
-Its message is `waiting for the probation of <version>`, the version this Client runs. The
-probation is named before a Supervisor's install or apply. Once the running version commits, the
-self-update goes ahead after the Server's next reply, unless a Supervisor still installs or
-applies. A version that rolls back installs nothing it held. The previous version reports the
-rollback, and the Server offers the held version again as its rollout decides. The wait can thus
-last up to `[packages] probation_deadline_secs`, 30 minutes by default.
+- The delay counts from the rollback, across restarts.
+- A second rollback of the same offer is final. It writes the echo again, and the host stays on the
+  previous version until the Server offers another.
+- Only a rollback earns the retry. A refused signature or check, or a failed self-check, earns none,
+  since it fails the same way again.
+- An offer of another version, or a committed update, removes the file.
+- `rollback_retry_secs = 0` turns the retry off.
 
-Self-update therefore requires an installed service — it is the service manager that performs the
-restart.
+The Server does not offer the same bytes to a host that echoes them. A new rollout of the same
+version does not change that. To try sooner than the retry, offer a new version.
+
+### Going back to a version before 0.8.9
+
+The retry, the echo across restarts and the record of a rollback's cause are kept by the *previous*
+version. A version before 0.8.9 has none of them. So a rollback to such a version:
+
+- earns no retry;
+- forgets the failed offer at its next restart. The Server then offers the new version again, and
+  the host installs it once more;
+- reports an update that did not take over, without the cause, where a crash cuts the rollback
+  short.
+
+The other way round, a version before 0.8.9 that installs this one writes a marker without a switch
+time and without Supervisors. The new version then commits on the Server's first reply, and its
+deadline counts from its first start.
+
+A version before 0.8.9 also refuses a key it does not know, such as `probation_deadline_secs`. A
+host taken back to it by hand needs those keys removed from its file first. A host with a process
+account needs one more step: [Before going back to an older
+release](#before-going-back-to-an-older-release).
+
+### The version it reports
 
 **What the Client says it has is the version it runs**, whether a package put it there or a `.deb`,
 an `.rpm`, an MSI or a hand did. It reports that under its Agent type, the name the consent takes,
@@ -2879,6 +3070,8 @@ record. A record that does not name the version the running binary *is* is disca
 with a warning naming both versions. The Client then reports the version it actually runs, the
 Server sees its published package as the upgrade it now is, and the host is updated back to it. To
 hold a host on an older Client, withdraw its consent with `self_update = false` under `[packages]`.
+
+### Publishing a release as a Package
 
 **Where the artifact comes from.** Every release publishes one archive per platform, named
 `supervisor_<version>_<os>_<arch>.tar.gz` — and
@@ -3036,6 +3229,33 @@ The ones you are most likely to meet:
 | an endpoint refused as plaintext | `ws://` and `http://` are accepted only to `127.0.0.1` or `::1`. Use `wss://` or `https://`, and set `[tls] ca_file` for a private CA. |
 | `[gateway.tls] is required`, or its `client_ca_file` | A Gateway serves its Agents over mutual TLS only; give it `cert_file`, `key_file` and `client_ca_file`. |
 | `[packages] allowed_sources is removed` | The key no longer exists: a Client downloads only from its own Server's origin. Delete it. |
+
+**The Client restarts with exit code 101.** It panicked. The `ERROR` line in its log names the
+place to report, and the fleet view shows it after the restart (see
+[When the Client panics](#when-the-client-panics)).
+
+**The Client's own package stays `Installing`.** Its message says what it waits for: a probation, a
+Supervisor's install, or a Supervisor's apply. A new version on probation stays `Installing` too,
+until the Server has replied and its Supervisors run again. See
+[Updating the Client itself](#updating-the-client-itself).
+
+**A Client version rolled back, naming `did not reach the Server` or its Supervisors.** The new
+version did not commit within `probation_deadline_secs`. Fix the cause the message names. The host
+tries the version once more after `rollback_retry_secs` (see
+[Probation: commit or rollback](#probation-commit-or-rollback)).
+
+**The Server's set replaced blocks edited on the host.** A local edit lasts only until the Server's
+next offer. The start logs a warning naming each changed block. To keep edits on a host, set
+`[supervisors] server_manages_set = false` (see
+[The Server can manage the set](#the-server-can-manage-the-set)).
+
+**The log file stopped growing.** The log directory is full or cannot be written. The Client said
+so once on stderr, which `journalctl -u opamp-fleet` shows on Linux (see
+[Where the service's logs are](#where-the-services-logs-are)).
+
+**Clients behind a Gateway are answered `503` with a `Retry-After`.** The Gateway holds
+`max_connections` downstream connections. Raise the key with the process's limit on open files (see
+[Connections, upstream and downstream](#connections-upstream-and-downstream)).
 
 **Every Client behind a Gateway is answered `503`.** Either the Gateway holds no current
 revocation list, or it cannot read the file of its bindings; its log says which, the second at
