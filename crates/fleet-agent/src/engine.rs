@@ -580,13 +580,13 @@ impl Engine {
     }
 
     /// Starts the watch on the deadline of this version on probation
-    /// (CLT-self-update-probation-deadline §4). The run times it beside the transport.
+    /// (CLT-self-update-deadline-names-cause §4). The run times it beside the transport.
     pub fn watch_probation(&mut self) -> crate::update::ProbationWatch {
         self.self_update.watch_probation()
     }
 
     /// Rolls this version on probation back once its watch has passed the deadline
-    /// (CLT-self-update-probation-deadline §4). Returns whether it did.
+    /// (CLT-self-update-deadline-names-cause §4). Returns whether it did.
     pub fn roll_back_past_deadline(&mut self) -> bool {
         self.self_update.roll_back_past_deadline()
     }

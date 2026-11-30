@@ -573,8 +573,8 @@ pub struct PackagesConfig {
     #[serde(default, deserialize_with = "secret")]
     pub archive_key: Option<crate::locked::Locked<String>>,
     /// How long a new version of this Client has, from the switch, to be committed by a reply
-    /// before it rolls back (CLT-self-update-probation-deadline). The new version reads it from its
-    /// own file. Zero would roll every update back at once, so it fails startup.
+    /// before it rolls back (CLT-self-update-deadline-names-cause). The new version reads it from
+    /// its own file. Zero would roll every update back at once, so it fails startup.
     #[serde(default = "default_probation_deadline_secs")]
     pub probation_deadline_secs: u64,
     /// How long after a rollback this Client asks the Server once more for the offer that rolled
@@ -1183,7 +1183,7 @@ impl ClientConfig {
     }
 
     /// How long a version on probation has from the switch to be committed
-    /// (CLT-self-update-probation-deadline §1): `[packages] probation_deadline_secs`, 30 minutes
+    /// (CLT-self-update-deadline-names-cause §1): `[packages] probation_deadline_secs`, 30 minutes
     /// when the key or the section is absent.
     #[must_use]
     pub fn probation_deadline(&self) -> std::time::Duration {
@@ -1258,7 +1258,7 @@ impl ClientConfig {
             ));
         }
         // A deadline of zero would roll every update back at its first start
-        // (CLT-self-update-probation-deadline §1).
+        // (CLT-self-update-deadline-names-cause §1).
         if config
             .packages
             .as_ref()
@@ -1909,7 +1909,7 @@ mod tests {
 
     /// A version on probation has 30 minutes from the switch by default, and a deadline of zero,
     /// which would roll every update back at once, fails startup naming the key.
-    /// Verifies: CLT-self-update-probation-deadline
+    /// Verifies: CLT-self-update-deadline-names-cause
     #[test]
     fn a_probation_deadline_of_zero_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -130,8 +130,9 @@ impl RetryWatch {
     }
 }
 
-/// Where a version on probation stands against its deadline (CLT-self-update-probation-deadline §4).
-/// A reply and the deadline race for the one move out of `Watching`; the loser does nothing.
+/// Where a version on probation stands against its deadline
+/// (CLT-self-update-deadline-names-cause §4). A reply and the deadline race for the one move out
+/// of `Watching`; the loser does nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Probation {
     Watching,
@@ -153,7 +154,7 @@ fn settle(probation: &Mutex<Probation>, to: Probation) -> bool {
 }
 
 /// The deadline of a version on probation, as the run's timer reports it
-/// (CLT-self-update-probation-deadline §4). [`SelfUpdate::watch_probation`] hands it out; the
+/// (CLT-self-update-deadline-names-cause §4). [`SelfUpdate::watch_probation`] hands it out; the
 /// clock that decides when the deadline is reached is the adapter's
 /// ([`installer::watch_deadline`]).
 pub struct ProbationWatch {
@@ -304,8 +305,8 @@ impl SelfUpdate {
     }
 
     /// Starts the watch on the deadline of a version on probation
-    /// (CLT-self-update-probation-deadline §4). A commit and the returned watch race to settle it.
-    /// When the watch passes first, [`roll_back_past_deadline`](Self::roll_back_past_deadline)
+    /// (CLT-self-update-deadline-names-cause §4). A commit and the returned watch race to settle
+    /// it. When the watch passes first, [`roll_back_past_deadline`](Self::roll_back_past_deadline)
     /// rolls back.
     pub fn watch_probation(&mut self) -> ProbationWatch {
         let probation = Arc::new(Mutex::new(Probation::Watching));
@@ -494,7 +495,7 @@ mod tests {
     /// A version on probation that no reply reaches rolls back when its deadline passes: the
     /// watch passes, the updater points `current` back, and the run ends. A reply after it commits
     /// nothing.
-    /// Verifies: CLT-self-update-probation-deadline
+    /// Verifies: CLT-self-update-deadline-names-cause
     #[test]
     fn a_run_on_probation_without_a_reply_rolls_back_at_the_deadline() {
         let (mut update, commits, rollbacks) = armed_counting(|| Ok(SelfInstall::Staged));
@@ -519,7 +520,7 @@ mod tests {
 
     /// A reply before the deadline commits the version as before, and the watch has ended: the
     /// deadline that comes later rolls nothing back.
-    /// Verifies: CLT-self-update-probation-deadline
+    /// Verifies: CLT-self-update-deadline-names-cause
     #[test]
     fn a_reply_before_the_deadline_commits_and_ends_the_watch() {
         let (mut update, commits, rollbacks) = armed_counting(|| Ok(SelfInstall::Staged));

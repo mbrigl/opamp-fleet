@@ -568,7 +568,7 @@ nowhere and the test does not exempt it.
   due. `update::installer` implements the port on the version directories and holds the start-up
   check of the process that follows an install. The run watches the probation deadline beside
   the transport. A deadline that passes before the commit rolls the version back
-  ([CLT-self-update-probation-deadline](adr/CLT-self-update-probation-deadline.md)). The commit
+  ([CLT-self-update-deadline-names-cause](adr/CLT-self-update-deadline-names-cause.md)). The commit
   needs the Server's reply and the Supervisors the marker names healthy again; the Engine tells
   `SelfUpdate` when they are. Until then the marker records the reply and the Supervisors still
   down, and a deadline rollback names that cause.

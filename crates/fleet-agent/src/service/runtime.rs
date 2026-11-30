@@ -390,7 +390,8 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
 
     // Resolve any self-update in flight before anything else runs (CLT-self-update-commits-with-supervisors): this process may be
     // a freshly installed version on probation, or the previous one brought back after a rollback.
-    // The new version reads its deadline from its own file (CLT-self-update-probation-deadline §1).
+    // The new version reads its deadline from its own file
+    // (CLT-self-update-deadline-names-cause §1).
     let deadline = config.probation_deadline();
     let startup = crate::update::installer::on_start(&config.state_dir, deadline)?;
     let (probation, owed_outcome) = match startup {
@@ -402,7 +403,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         crate::update::installer::Startup::RolledBack(_) => return Ok(Exit::RestartForUpdate),
     };
     // A version on probation is watched against its deadline from the switch, only while
-    // self-update is armed: nothing else commits it (CLT-self-update-probation-deadline §4).
+    // self-update is armed: nothing else commits it (CLT-self-update-deadline-names-cause §4).
     let probation_left = probation
         .as_ref()
         .filter(|_| config.self_update_package().is_some())
@@ -599,7 +600,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             // the last records are worth having — a crash-and-restart is what they explain.
             RunOutcome::Shutdown => {
                 // Past the deadline, `current` points back before the exit asks for the restart
-                // that starts the previous version (CLT-self-update-probation-deadline §4).
+                // that starts the previous version (CLT-self-update-deadline-names-cause §4).
                 let rolled_back =
                     past_deadline.load(Ordering::SeqCst) && engine.roll_back_past_deadline();
                 telemetry.shutdown();
@@ -882,7 +883,7 @@ fn or_left_behind(
 
 /// The run's shutdown for a version on probation: `shutdown`, or `passed` resolving — the deadline
 /// passed before a reply committed this version, and `past_deadline` then says so, which ends the
-/// run for the rollback (CLT-self-update-probation-deadline §4).
+/// run for the rollback (CLT-self-update-deadline-names-cause §4).
 fn or_past_deadline(
     mut shutdown: Shutdown,
     passed: impl Future<Output = ()> + Send + 'static,

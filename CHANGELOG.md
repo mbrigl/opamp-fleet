@@ -20,7 +20,7 @@ carries a date once its tag exists.
 ### Added
 
 - **A new Client version that never reaches the Server rolls back**
-  ([CLT-self-update-probation-deadline](docs/adr/CLT-self-update-probation-deadline.md)). A
+  ([CLT-self-update-deadline-names-cause](docs/adr/CLT-self-update-deadline-names-cause.md)). A
   self-updated Client that stayed up without a reply used to stay on probation for as long as it
   ran, off the fleet until someone logged in. Now it has 30 minutes from the switch. Without a
   reply by then it points `current` back and exits, and the previous version reports the package

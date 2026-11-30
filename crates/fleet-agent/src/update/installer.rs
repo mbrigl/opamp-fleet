@@ -15,7 +15,7 @@
 //! previous process left, counts the attempt, and either lets the run proceed on probation — until
 //! [`commit`] declares the new version good — or gives up and points `current` back. A run on
 //! probation that no reply commits within the deadline from the switch gives up the same way
-//! (CLT-self-update-probation-deadline).
+//! (CLT-self-update-deadline-names-cause).
 //!
 //! **Once more.** A rollback that the previous version reports leaves an [`UpdateRetry`] in the
 //! state directory. After `[packages] rollback_retry_secs` the run withdraws the echo of that offer
@@ -72,7 +72,7 @@ pub struct UpdateMarker {
     /// How many times a process has started and found this marker.
     pub attempts: u32,
     /// When the installing run moved `current`, in Unix seconds: the probation deadline counts
-    /// from here across every restart (CLT-self-update-probation-deadline §2). Absent in a marker
+    /// from here across every restart (CLT-self-update-deadline-names-cause §2). Absent in a marker
     /// an older Client wrote; the first start that finds it so writes its own time.
     #[serde(default)]
     pub switched_at: Option<u64>,
@@ -135,7 +135,7 @@ impl UpdateMarker {
     }
 
     /// How long is left at `now` until the deadline `deadline` from the switch passes; zero once it
-    /// has (CLT-self-update-probation-deadline §4). A marker without a switch time has the whole
+    /// has (CLT-self-update-deadline-names-cause §4). A marker without a switch time has the whole
     /// deadline left. A clock stepped back gives no more than the whole deadline.
     #[must_use]
     pub fn deadline_left(&self, deadline: Duration, now: u64) -> Duration {
@@ -270,7 +270,8 @@ fn store_marker(state_dir: &Path, marker: &UpdateMarker) -> Result<(), String> {
 /// The [`SelfUpdater`] on this host (CLT-self-update-commits-with-supervisors): the state directory the marker lives in, the key
 /// that opens an encrypted archive, the marker this process commits if it is itself a freshly
 /// installed version, the deadline that marker has to be committed within
-/// (CLT-self-update-probation-deadline), and the floors its own Agent type is held to (PKG-versions-high-water-mark-floor §21).
+/// (CLT-self-update-deadline-names-cause), and the floors its own Agent type is held to
+/// (PKG-versions-high-water-mark-floor §21).
 pub struct Installer {
     state_dir: PathBuf,
     archive_key: Option<crate::locked::Locked<String>>,
@@ -675,7 +676,7 @@ fn probe(binary: &Path, expected_version: &str) -> Result<(), String> {
 
 /// What this process should do about an update in flight — called once, before the daemon body.
 /// `deadline` is how long a version on probation has from the switch
-/// (CLT-self-update-probation-deadline §1).
+/// (CLT-self-update-deadline-names-cause §1).
 ///
 /// # Errors
 /// Returns an error only when a rollback is needed and the pointer cannot be moved, which leaves
@@ -748,7 +749,7 @@ fn on_start_as(
     }
 
     // A marker an older Client wrote names no switch: the deadline counts from this start
-    // (CLT-self-update-probation-deadline §2), and the store below keeps it for the next one.
+    // (CLT-self-update-deadline-names-cause §2), and the store below keeps it for the next one.
     marker.switched_at.get_or_insert(now);
 
     if marker.attempts > MAX_ATTEMPTS {
@@ -760,7 +761,7 @@ fn on_start_as(
         return Ok(Startup::RolledBack(marker.into()));
     }
     // A start past the deadline rolls back as a start past its attempts does
-    // (CLT-self-update-probation-deadline §3).
+    // (CLT-self-update-deadline-names-cause §3).
     if marker.deadline_left(deadline, now).is_zero() {
         roll_back(state_dir, exe, &marker, past_deadline(&marker, deadline))?;
         return Ok(Startup::RolledBack(marker.into()));
@@ -813,7 +814,7 @@ fn roll_back(
 }
 
 /// Waits out what is `left` of the deadline of this run on probation, and resolves when it passes
-/// before a reply committed the version (CLT-self-update-probation-deadline §4). Once a reply has
+/// before a reply committed the version (CLT-self-update-deadline-names-cause §4). Once a reply has
 /// committed it, it never resolves: the watch has ended.
 pub async fn watch_deadline(watch: super::ProbationWatch, left: Duration) {
     tokio::time::sleep(left).await;
@@ -845,7 +846,7 @@ fn record_probation(
 
 /// Rolls a run on probation back whose deadline passed before a reply committed it: `current`
 /// points at the previous version, and the outcome names the deadline
-/// (CLT-self-update-probation-deadline §4, §5). The run then ends with the update's exit code.
+/// (CLT-self-update-deadline-names-cause §4, §5). The run then ends with the update's exit code.
 ///
 /// # Errors
 /// Returns an error when this executable is not in an install layout or the pointer cannot be
@@ -1554,7 +1555,7 @@ mod tests {
 
     /// A start that finds the deadline from the switch passed points `current` back and exits, as a
     /// start past its attempts does, though the version has used one attempt only.
-    /// Verifies: CLT-self-update-probation-deadline
+    /// Verifies: CLT-self-update-deadline-names-cause
     #[test]
     fn a_start_past_the_deadline_points_current_back() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1586,7 +1587,7 @@ mod tests {
 
     /// A marker an older Client wrote names no switch. The first start writes its own time into
     /// it, and the deadline counts from there on every later start.
-    /// Verifies: CLT-self-update-probation-deadline
+    /// Verifies: CLT-self-update-deadline-names-cause
     #[test]
     fn a_marker_without_a_switch_time_gets_one_on_start() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1618,7 +1619,7 @@ mod tests {
     /// A run rolled back at its deadline without a reply leaves the previous version an outcome
     /// that names the Server and the deadline, failed and counted as a rollback. The Supervisors
     /// down do not change that.
-    /// Verifies: CLT-self-update-probation-deadline
+    /// Verifies: CLT-self-update-deadline-names-cause
     #[test]
     fn the_outcome_of_a_deadline_rollback_names_the_deadline() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1711,7 +1712,7 @@ mod tests {
 
     /// The run's timer resolves when what is left of the deadline has run out, not before, and
     /// never after a reply has committed the version. Under a paused clock.
-    /// Verifies: CLT-self-update-probation-deadline
+    /// Verifies: CLT-self-update-deadline-names-cause
     #[tokio::test(start_paused = true)]
     async fn the_watch_passes_when_the_deadline_runs_out() {
         let mut update = super::super::SelfUpdate::default();
