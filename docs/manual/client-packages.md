@@ -44,8 +44,9 @@ rollback. The Client's own update uses the same download and adds its own steps:
 
 A download goes to this Client's own Server origin: the scheme, host and port of its endpoint.
 `wss` reads as `https`, and `ws` as `http` on the loopback. Every artifact is uploaded to the
-Server, so there is no other source. A Client behind a Gateway reaches the Gateway, which serves
-from its [package cache](client-gateway.md#the-package-cache).
+Server, so there is no other source. A Client behind a Gateway reaches the Gateway. The Gateway
+answers `503` with `Retry-After: 30` while it fetches the artifact, and then serves it from its
+[package cache](client-gateway.md#the-package-cache).
 
 ```mermaid
 ---
@@ -69,12 +70,6 @@ flowchart TD
     E -- "yes" --> H{"hash and signature hold?"}
     H -- "no" --> F
     H -- "yes" --> I["unpack and swap"]
-    subgraph gw["Gateway in between (today)"]
-        G1["fetch once from the Server"] --> G2{"below 64 KiB/s on average<br/>after the first minute?"}
-        G2 -- "yes" --> G3["cut; resume by range"]
-        G2 -- "no" --> G4["cache and serve"]
-    end
-    Q -. "503 Retry-After: 30<br/>while the Gateway fetches" .-> gw
 ```
 
 | Situation | What happens |
@@ -83,13 +78,12 @@ flowchart TD
 | An absolute URL on another origin | refused without a byte fetched; `InstallFailed`, naming the origin |
 | A redirect | followed up to 5 times while every hop stays on the own origin; a hop off it fails the download, naming the origin |
 | The offer's headers | sent only to the own origin, never logged |
-| `429` or `503` with `Retry-After` from the own origin | waited out: the `Retry-After`, at least 1 and at most 60 s; the status stays `Downloading` |
+| `429` or `503` with `Retry-After` from the own origin, a Gateway's included | waited out: the `Retry-After`, at least 1 and at most 60 s; the status stays `Downloading` |
 | The same from any other host, or past 30 minutes | the download fails, `InstallFailed` |
 | The body ends early or a read fails | the bytes stay. The Client asks `Range: bytes=<held>-`, at most 5 times, within the same 30 minutes. Each resume waits a backoff step of 1 to 60 s. |
 | The answer to a resume | `206` that continues: appended. `200`: the file starts again. Anything else, or a refused request such as a redirect off origin: fails at once with its own reason. |
 | A shutdown | ends the download |
 | At the end | the hash covers the whole file; a failed download leaves no file |
-| A Gateway's own fetch | cut below 64 KiB/s on average after its first minute, then resumed by range; the pace floor counts from each resumed request |
 
 Every download is TLS 1.3 with the client certificate, on this Client's trust: `[tls] ca_file`
 when set, the system's store otherwise.

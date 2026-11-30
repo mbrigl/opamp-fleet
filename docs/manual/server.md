@@ -1898,8 +1898,7 @@ stored. Approve only what you can match to a host you are setting up.
 
 A host that reaches the Server only through a Gateway enrols through it, once the Gateway names
 the public certificate of `bootstrap_ca_file` as `[gateway.tls] bootstrap_ca_file` (see
-[Enrolment through a Gateway](client-gateway.md#enrolment-through-a-gateway) for the Gateway's
-side). The
+[Enrolment through a Gateway](client-gateway.md#enrolment-through-a-gateway) for its side). The
 Gateway relays the host's request over its own certificate, so a request through a Gateway is a
 certificate signing request with a bootstrap proof over the certificate of a host marked as a
 Gateway. The Gateway relays it only when its proof embeds the very certificate the host presented
@@ -3153,8 +3152,7 @@ ignored. A Client sends no credential, so a Server that still demands one answer
    ignores a leftover `[auth]` in `supervisor.toml` with a notice at startup, and drops an
    `Authorization` header a credential rotation left in its persisted connection settings,
    rewriting the file without it (see [the Client](client-connection.md#a-leftover-auth)). A Gateway
-   forwards
-   no `Authorization` and shares its upstream connections among every Agent it carries.
+   forwards no `Authorization` and shares its upstream connections among every Agent it carries.
 
 ## TLS
 

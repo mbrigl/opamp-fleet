@@ -139,7 +139,7 @@ remote_config_disabled = ["otelcol"]   # Supervisor names, by their block's `nam
 | What the Server sees | The Agent declares neither `AcceptsRemoteConfig` nor `ReportsRemoteConfig`. It still restarts on command and takes signed packages. |
 | A configuration that arrives anyway | not stored, written, applied or answered; one warning per hash |
 | What it runs on | your files in `<supervisor_dir>/<name>/config/`: any unroled file for `collector`, what `args` names for `command`. Roles go into `.supplementary`, one `<file> <role>` per line. A `collector` without a file waits and says so. |
-| Its block | A delivered block repeats the running block exactly, whatever `delivered_args` and `delivered_env` allow. One that adds it carries only `type`, `name` and `binary` or `command`. Otherwise the set fails before anything stops. |
+| Its block | A delivered block repeats the running block exactly, whatever `delivered_args` and `delivered_env` allow. One that adds it carries only `type`, `name` and `binary` or `command`. Otherwise the set fails before anything stops. Any other key is remote configuration by another route: a Collector reads a whole configuration from `--config=yaml:…` or an environment variable. |
 | A configuration delivered earlier | At its start the Client deletes its `remote-config.pb` and each unchanged file that configuration wrote, `.supplementary` included. Files you edited or added stay and are logged. |
 | An unreadable `remote-config.pb` | deleted; `config/` stays as it is, with a warning |
 | A file that must go and cannot | the Supervisor does not start; at Client start the Client stops with an error naming it |

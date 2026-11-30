@@ -31,6 +31,12 @@ flowchart LR
     A --> P2(["Managed Process"])
 ```
 
+| Part | Runs as | Command line |
+|---|---|---|
+| `opamp-fleet` | the Client's own account | `supervisor run --service …` |
+| `opamp-fleet-agents` | the process account | `supervisor run --agents …` |
+| the channel between them | — | a Unix socket or a named pipe that admits only the Client's account |
+
 The Client asks the second service to start, signal and stop each program. It starts none of them
 itself.
 

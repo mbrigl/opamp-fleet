@@ -82,8 +82,9 @@ The log file and stderr then log at that level. After `remote_level_secs` the st
 | The status stays `APPLIED` | after the time runs out. Change the Configuration to raise it again. |
 | Not with `server_manages_set = false` | the Client then takes no Configuration of its own |
 
-This differs from the Client's own telemetry, which needs a Server it can reach. A bad
-`supervisor.toml`, an unusable certificate or a refused endpoint shows only in the file.
+This differs from the Client's own telemetry (`ReportsOwnLogs`), which needs a Server it can
+reach. A bad `supervisor.toml`, an unusable certificate or a refused endpoint shows only in the
+file.
 
 ## When the Client panics
 

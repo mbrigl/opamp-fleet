@@ -75,22 +75,20 @@ password. The Server issues them on an operator's request
 - A file written by hand names the pair as `cert_file` and `key_file`. The service enrols at start.
   A `bootstrap.p12` cannot be named there.
 
+**Directly, over `wss://`:**
+
 ```mermaid
----
-config:
-  look: handDrawn
----
 sequenceDiagram
     autonumber
     actor Op as Operator
     participant C as Client (new host)
     participant S as Server
     Op->>S: open the enrolment window
-    C->>C: make a key, log its fingerprint
-    loop until the request is answered
-        C->>S: certificate request + bootstrap proof
-        S-->>C: pending (503 while the window is closed)
-    end
+    C->>S: connect with the bootstrap certificate (503 while the window is closed)
+    C->>S: first report
+    S-->>C: first answer: the Server signs certificates
+    C->>C: make a key, write the pending files, log key_fingerprint
+    C->>S: report with the certificate request and bootstrap proof
     Op->>S: approve the request whose id is the fingerprint
     S-->>C: connection settings offer with the certificate
     C->>S: connect with the issued certificate
@@ -100,51 +98,56 @@ sequenceDiagram
 | Step | What happens |
 |---|---|
 | 1 | An operator opens the window ([Enrolment](server.md#enrolment-a-new-host-approved-by-an-operator)). |
-| 2 | The Client connects with the bootstrap certificate and makes a key that never leaves the host. |
-| 3 | It sends a certificate request once the Server's first answer says it signs certificates. A signature with the bootstrap key proves the bootstrap certificate. |
-| 4 | It logs `key_fingerprint=…`, the SHA-256 of the key. |
-| 5 | The operator approves the pending request whose `id` is that fingerprint. |
-| 6 | The certificate arrives in a connection settings offer. The Client connects with it, stores it, and uses it from then on. |
+| 2 | The Client connects with the bootstrap certificate. A closed window answers `503`, which the Client retries with its backoff. It does not count toward the Server's admission throttle. |
+| 3 | The Client sends its first report. |
+| 4 | The Server's first answer says it signs certificates. |
+| 5 | The Client makes a key that never leaves the host, keeps it as `client-key.pending.pem`, and logs its SHA-256 as `key_fingerprint`. |
+| 6 | It sends the certificate request. A signature with the bootstrap key proves the bootstrap certificate, and the Server files the request under it. |
+| 7 | The operator approves the pending request whose `id` is that fingerprint. Until then the Client waits for an offer. |
+| 8 | The certificate arrives in a connection settings offer. |
+| 9 | The Client proves the certificate by connecting with it. |
+| 10 | It stores the pair in its state directory and uses it from then on. |
 
 ```text
 INFO certificate request generated; an enrolling host waits for an operator's approval key_fingerprint=3f9a…
 ```
 
-**Through a Gateway** the host polls over `https://`. The Gateway relays its request and nothing
-else ([Enrolment through a Gateway](client-gateway.md#enrolment-through-a-gateway)):
+**Over `https://`, and through a Gateway,** the request goes alone, before the Server's first
+answer, and again at every poll. A host behind a Gateway enrols this way only. The Gateway relays
+its request and nothing else
+([Enrolment through a Gateway](client-gateway.md#enrolment-through-a-gateway)):
 
 ```mermaid
----
-config:
-  look: handDrawn
----
 sequenceDiagram
     autonumber
     participant C as Client (https://)
     participant G as Gateway
     participant S as Server
     actor Op as Operator
-    loop every poll until approved
-        C->>G: plain-HTTP report with the request and proof
-        G->>G: proof names the handshake certificate? else 403
+    loop every poll until the certificate arrives
+        C->>G: plain-HTTP report with only the request and proof
+        G->>G: does the proof name the handshake certificate? else 403
         G->>S: relay the request
-        S-->>G: pending, or Unavailable outside the window
-        G-->>C: the same answer
+        S-->>G: a reply without a certificate (Unavailable outside the window)
+        G-->>C: the same reply
     end
     Op->>S: approve
     C->>G: next poll
     G->>S: relay
-    S-->>G: the issued certificate
-    G-->>C: the issued certificate
+    S-->>G: connection settings offer with the certificate
+    G-->>C: the same offer
     C->>G: report as a member under its own instance_uid
 ```
 
-| Direct | Through a Gateway |
+| Step | What happens |
 |---|---|
-| `wss://` or `https://` | `https://` only, while the host holds no issued certificate |
-| over `wss://` the request follows the first answer | over `https://` the request goes alone, at every poll |
-| — | the Gateway checks that the proof names the handshake certificate; the Server checks the signature |
-| — | the queue shows the Gateway's host as the request's origin |
+| 1 | At every poll the Client sends a report that carries only its request and the bootstrap proof. |
+| 2 | The Gateway checks that the proof embeds the certificate of the handshake. Otherwise it answers `403` and logs it. |
+| 3 | The Gateway relays the request. The Server checks the proof's signature and files the request; its queue names the Gateway's host. |
+| 4–5 | Without approval the reply carries no certificate. Outside the window it is `Unavailable`, which the Client waits out. |
+| 6 | The operator approves the request. |
+| 7–10 | The next poll is relayed, and the offer with the certificate returns the same way. |
+| 11 | The host reports through the Gateway as a member, under its own `instance_uid`. |
 
 **Rules of the request:**
 

@@ -41,7 +41,7 @@ markers.
 ## Read first
 
 - Touches: `crates/fleet-agent/src/update/installer.rs`, `crates/fleet-agent/src/update/mod.rs`,
-  `docs/manual/client.md`
+  `docs/manual/client-self-update.md`
 - ADRs: CLT-self-update-retries-once, CLT-self-update-waits-for-probation,
   CLT-self-update-echo-outlasts-restarts, CLT-self-update-deadline-names-cause.
 - The proposed successor

@@ -334,7 +334,7 @@ holds the `[tls]` section that names them there.
 
 **Install the Client** from the release's `.deb`, `.rpm` or `.msi`. The package registers the
 service and leaves it stopped (see [Installing from a native
-package](client-install.md#installing-from-a-native-package)). The release's `install.sh` on Linux
+package](client-install-packages.md)). The release's `install.sh` on Linux
 and `install.ps1` on Windows download that package, check it against its SHA-256 and install it
 in one step. winget installs the `.msi` too, once the release's manifest is in its repository.
 On Linux the service runs as the system account `opamp-fleet`, which the package creates. The

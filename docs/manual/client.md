@@ -15,17 +15,18 @@ it also carries other Clients to the Server.
 | Service | `opamp-fleet` under systemd, launchd and the Windows SCM |
 | Configuration | `supervisor.toml`, TOML, edited by hand; an unknown key stops the start |
 | Proof of membership | a client certificate in every TLS handshake, and nothing else |
-| Transport | `wss://` (the Server sends at once) or `https://` (polled), always TLS 1.3 |
+| Transport | `wss://` (the Server sends at once) or `https://` (polled); TLS 1.3 off the host, plaintext only to the loopback ([more](client-connection.md#transport-and-tls)) |
 | Agents it presents | the Client Agent, always, and one more per `[[supervisor]]` block |
 | Packages | signed ones only, and only while `[packages] verification_key` is set |
 | Self-update | consented by default; needs the verification key and an installed service |
-| Exit codes | `10`: restart me on another version; `101`: a panic |
+| Exit codes | `10`: a self-update switched or rolled back, and the service manager restarts it; `101`: a panic. The Client never restarts itself. |
 
 ## The pages
 
 | Page | Read it to |
 |---|---|
-| [Installing and removing](client-install.md) | install from a package, a script or the archive; run the service under an account; uninstall and purge |
+| [Installing and removing](client-install.md) | install by hand, answer the questionnaire, run the service under an account; uninstall and purge |
+| [Native packages and scripts](client-install-packages.md) | install from a `.deb`, `.rpm` or `.msi`, with `install.sh`, `install.ps1` or winget |
 | [Process account](client-process-account.md) | run the Managed Processes under an account apart from the Client's |
 | [Connecting and enrolment](client-connection.md) | choose a transport, enrol a new host, and see what the Server may change |
 | [Supervisors](client-supervisors.md) | put a Collector or any other program under management, and decide who owns the blocks |
@@ -97,12 +98,9 @@ host without a clash. From an unpacked archive there is no link; run the file it
 | authorize per Agent | The trust boundary is the endpoint, not the row. |
 | run a program it did not install | An absolute path in a block fails the start. |
 | install an unsigned package | Without a verification key it takes none at all. |
-| speak plaintext off the host | `ws://` and `http://` are accepted only to `127.0.0.1` and `::1`; anything else fails the start. |
-| restart itself | It exits with code `10`, and the service manager starts it again. |
 | invent telemetry semantics | Metrics and logs follow the OpenTelemetry conventions. Spans carry this project's operation names and the standard's status. |
 | keep state keyed to a connection | So a reconnect, or a Gateway, changes nothing. |
-| accept a key it does not know | An unknown key stops the start. |
-| start without its configuration file | The defaults hold no client certificate, so `run` refuses and names `[tls] cert_file` and `key_file`. |
+| start without its configuration file | The defaults hold no client certificate. Coming up anyway would dial a development endpoint and manage nothing, unnoticed. |
 
 ## Running it in the foreground
 

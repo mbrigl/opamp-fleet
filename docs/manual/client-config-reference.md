@@ -5,7 +5,7 @@
 Every key of `supervisor.toml`, and every file the Client keeps on disk. The annotated example is
 [`config/supervisor.toml`](../../config/supervisor.toml).
 
-## At a glance
+Rules of the file:
 
 - **Required:** `[tls] cert_file` and `key_file`. Without them the Client refuses to start.
 - **Everything else** is optional and has the default below.
@@ -14,10 +14,10 @@ Every key of `supervisor.toml`, and every file the Client keeps on disk. The ann
 - **No environment fallbacks.** What the file says is what runs.
 - **A key added in a release** is unknown to an earlier one, which then refuses the file. Add it
   once the host runs the release that knows it.
-- **Stored state wins** in two places: an
-  [issued certificate](client-connection.md#tls-trust-and-identity)
-  over `[tls]`, and [offered settings](client-connection.md#server-offered-connection-settings) over
-  `endpoint` and the intervals.
+- **Stored state wins** in two places. An
+  [issued certificate](client-connection.md#tls-trust-and-identity) wins over `[tls]`.
+  [Offered settings](client-connection.md#server-offered-connection-settings) win over `endpoint`
+  and the intervals.
 
 ## Every key at a glance
 
@@ -135,8 +135,8 @@ region = "eu-central"
 - **An attribute the host cannot answer is left out**, never empty. A container without
   `/etc/machine-id` reports no `host.id`.
 - **A Managed Process states only its own `service.*` attributes**, such as its version.
-  `host.*`, `os.*`, `supervisor.*` and its own namespaces, such as a Collector's resource
-  attributes, are dropped.
+  `host.*`, `os.*`, `supervisor.*` and its own namespaces are dropped, such as a Collector's
+  `agent_description.non_identifying_attributes` and resource attributes.
 - Within `service.*` it cannot restate `service.instance.id`, `service.instance.name`, a set
   `service.namespace`, or a key `[attributes]` sets.
 - **It never states the type.** A type it reports, such as a Collector's `dist.name`, is dropped.

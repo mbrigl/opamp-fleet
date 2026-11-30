@@ -23,14 +23,13 @@ flowchart TD
     Q --> X0["Client will not start"] --> A0["the error names the key:<br/>see Start errors"]
     Q --> X1["restarts with exit 101"] --> A1["a panic: report the place<br/>the ERROR line names"]
     Q --> X2["restarts with exit 10"] --> A2{"supervisor package<br/>status?"}
-    A2 -- "Installed" --> A2a["a switch to a new version: expected"]
+    A2 -- "Installed, the new version" --> A2a["switched; on probation until it commits:<br/>look for self_update.committed"]
     A2 -- "InstallFailed, did not stay up" --> A2b["rolled back after 3 attempts:<br/>read the new version's log lines"]
     A2 -- "InstallFailed, did not reach the Server<br/>or Supervisors not healthy" --> A2c["rolled back at the deadline:<br/>fix the cause; retry follows"]
     Q --> X3["log file stops growing"] --> A3["disk full or directory unwritable:<br/>stderr says so once"]
     Q --> X4["a package stays Installing"] --> A4{"message?"}
     A4 -- "waiting for …" --> A4a["a probation, install or apply holds it"]
     A4 -- "names the second service" --> A4b["start opamp-fleet-agents"]
-    A4 -- "none, new version running" --> A4c["on probation until reply<br/>and Supervisors healthy"]
     Q --> X5["local edits to blocks gone"] --> A5["the Server's set won:<br/>set server_manages_set = false"]
     Q --> X6["Gateway answers 503"] --> A6{"to every Client?"}
     A6 -- "only some, with Retry-After" --> A6a["max_connections reached"]
@@ -41,10 +40,10 @@ flowchart TD
 |---|---|---|
 | The Client will not start | A configuration error. Each is fatal and names the key. | See [Start errors](#start-errors). |
 | It restarts with exit code `101` | It [panicked](client-logging-audit.md#when-the-client-panics). | Report the place the `ERROR` line names. The fleet view shows it after the restart. |
-| It restarts with exit code `10`, package `Installed` | A self-update switched to a new version. | Nothing. |
-| It restarts with exit code `10`, package `InstallFailed` | A new version [rolled back](client-self-update.md#probation-commit-or-rollback). The message names the cause. | Fix it. The host tries once more after `rollback_retry_secs`. |
+| It restarts with exit code `10`, package `Installed` at the new version | A self-update switched. The new version is on probation and may still roll back; `Installed` does not mean committed. | Nothing. The audit entry `self_update.committed` marks the commit. |
+| It restarts with exit code `10`, package `InstallFailed` | A new version [rolled back](client-self-update.md#probation-commit-or-rollback). The message names the cause: `did not stay up`, `did not reach the Server`, or Supervisors not healthy. | Fix it. Raise `probation_deadline_secs` where outages or slow Supervisors are routine. The host tries once more after `rollback_retry_secs`. |
 | The log file stops growing | The log directory is full or unwritable. | Read the one line on stderr: `journalctl -u opamp-fleet` on Linux. On Windows nobody sees it; check the disk. [More](client-logging-audit.md#where-the-services-logs-are). |
-| The `supervisor` package stays `Installing` | The update [waits](client-self-update.md#the-waits) for a probation, an install or an apply, or the new version is on probation. | Let the named wait end. Probation ends at the Server's reply with the Supervisors healthy, or at the deadline. |
+| The `supervisor` package stays `Installing`, `waiting for …` | The update [waits](client-self-update.md#the-waits) for a probation, an install or an apply. | Let the named wait end. A probation ends at the commit or at the deadline. |
 | A Supervisor's package stays `Installing`, naming the second service | The [second service](client-process-account.md) is down. | Start it: `systemctl start opamp-fleet-agents`. |
 | Local edits to `[[supervisor]]` blocks are gone | A local edit lasts until the Server's next offer. The start logged each changed block. | Put the edit into the Configuration, or set [`server_manages_set = false`](client-supervisors.md#keeping-the-supervisor-set-on-the-host). |
 | Some Clients behind a Gateway get `503` with `Retry-After` | The Gateway holds `max_connections`. | Raise it with the process's open-file limit ([Connections](client-gateway.md#connections-upstream-and-downstream)). |
@@ -67,7 +66,6 @@ flowchart TD
 
 | Symptom | Cause | What to do |
 |---|---|---|
-| A rollback names `did not reach the Server` or Supervisors | The new version did not commit within `probation_deadline_secs`. | Fix what the message names. Raise the deadline where outages or slow Supervisors are routine. |
 | A Foreign Agent runs but never gets new configuration | Its command line points where the Client does not write. | Use [`${config_dir}`](client-supervisors.md#path-placeholders), and match the file name to the Configuration's name. |
 | An Agent is connected but out of sync | The Client refused a configuration. | Read `remote_config_status` and `remote_config_error` on its row in `GET /api/v1/agents`. |
 | An Agent is offered no package | No `verification_key`, so no `AcceptsPackages`; or two Deployments claim it (`package_conflict` on its row); or its platform's entry is unsigned. | The start log names a missing key. |

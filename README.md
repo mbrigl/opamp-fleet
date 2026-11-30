@@ -134,8 +134,8 @@ restarted by the manager, a stop that stays stopped, uninstall, and an install t
 What still needs a human, per platform:
 
 - starting at **boot**, the service's
-  [log](docs/manual/client-logging-audit.md#where-the-services-logs-are), and
-  the Agent in the fleet UI;
+  [log](docs/manual/client-logging-audit.md#where-the-services-logs-are), and the Agent in the
+  fleet UI;
 - an **SELinux-enforcing host**: the `.rpm` install must start, and a service dying with
   `status=203/EXEC` and an AVC denial is the failure CLT-installed-service-capped-log §12 prevents;
 - each wrapped kind under the packaged account `opamp-fleet` and under `--run-as root`: it starts,

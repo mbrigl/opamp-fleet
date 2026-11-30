@@ -32,8 +32,7 @@ Reading them first is cheaper than discovering them at rollout time.
   the shared objects it loads, such as Fluent Bit, needs `program_path` in its block, which unpacks
   the whole archive instead of one member; see
   [Agents that are more than one file](client-packages.md#agents-that-are-more-than-one-file).
-  Everything
-  below applies to both.
+  Everything below applies to both.
 - **`.tar.gz`, `.7z`, and `.zip` are opened.** The Client decides what an artifact is by its
   **leading bytes**, not its name, and anything that is none of the three is taken to *be* the
   program. Only `.7z` may be encrypted; an encrypted `.zip` is refused rather than opened. A

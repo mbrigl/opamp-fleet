@@ -129,12 +129,37 @@ One artifact crosses the upstream link once, not once per Agent.
 | **What it fetches** | An offer whose `download_url` is a path on the Server's download route. It fetches once, before any Agent asks, with this Client's certificate. |
 | **While fetching** | A request for it gets `503` with `Retry-After: 30`, which the Client behind waits out. |
 | **At most** | four fetches at once |
-| **Pace floor** | a fetch below 64 KiB/s on average after its first minute is cut. It resumes by range, and the floor counts from each resumed request. |
+| **Pace floor** | a fetch below 64 KiB/s on average after the first minute of a request fails. It does not resume. |
+| **A body that breaks off** | resumes by range, up to 5 times, as a Client's download does. The pace floor counts from each resumed request. |
 | **Rate at the Server** | each fetch costs one request of the Gateway's rate. A `429` is waited out, and the fetch frees its slot meanwhile. |
 | **Not marked as a Gateway** | the Server refuses the fetch until the operator marks the host as a Gateway; the log says so |
 | **A failed fetch** | refused, interrupted or wrong bytes. The Agents' requests get `404`, and relaying the same offer again does not retry. The artifact is fetched again when it newly appears in an Agent's offer. |
 | **What it does not fetch** | an offer with an absolute URL, which only a foreign Server sends. The Client refuses such a download anyway. |
 | **What it holds** | only bytes whose SHA-256 is the offer's: staged, hashed, renamed when they match. The Agent still checks hash and signature itself. |
+
+```mermaid
+---
+config:
+  look: handDrawn
+---
+flowchart TD
+    O(["offer relayed: a path on the download route"]) --> S{"a free slot of four?"}
+    S -- "no: wait" --> S
+    S -- "yes" --> Q["request from the Server"]
+    Q --> A{"answer"}
+    A -- "429" --> W["wait it out, slot freed"] --> S
+    A -- "refused" --> F["fetch fails:<br/>Agents get 404 until the<br/>artifact newly appears in an offer"]
+    A -- "200 or 206" --> B["stream to the cache"]
+    B -- "below 64 KiB/s on average<br/>after the request's first minute" --> F
+    B -- "body broke off,<br/>fewer than 5 resumes" --> R["resume by range"] --> Q
+    B -- "body broke off, 5 resumes used" --> F
+    B -- "complete" --> H{"SHA-256 is the offer's?"}
+    H -- "no" --> F
+    H -- "yes" --> C["rename into the cache, serve"]
+```
+
+While the fetch runs, a Client asking for the artifact gets `503` with `Retry-After: 30`. The
+table above says each step in words.
 
 **Who receives it.** The download route listens on `listen`, behind the same handshake and
 revocation list.

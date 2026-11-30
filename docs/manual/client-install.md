@@ -7,23 +7,14 @@ file of its own: every way to install ends in the same `service install`.
 
 ## At a glance
 
-| Way | Platform | Registers the service | Starts it | Enrols the host |
-|---|---|---|---|---|
-| [`.deb`, `.rpm`](#the-deb-and-the-rpm) | Linux, glibc 2.28 or newer | yes | no; an upgrade restarts a running one | no |
-| [`install.sh`](#installsh-one-line-on-linux) | Linux on amd64 and arm64 | yes, through the package | no | with `--endpoint` and a bootstrap identity |
-| [`.msi`, winget](#on-windows-the-msi-installps1-and-winget) | Windows | yes | no | no |
-| [`install.ps1`](#on-windows-the-msi-installps1-and-winget) | 64-bit Windows on x64 | yes, through the `.msi` | no | no |
-| [archive + `service install`](#running-it-as-an-os-service) | every platform; the only way on macOS | yes | no | with a bootstrap identity |
-
-| Default | Value |
+| | |
 |---|---|
-| Service name | `opamp-fleet`, on every platform |
-| Account | `opamp-fleet` from the Linux packages; root on a first registration by hand; `NT SERVICE\opamp-fleet` on Windows |
-| Layout root | `/opt/opamp-fleet` (Linux system scope); elsewhere the same as the data root |
-| Data root | `/var/lib/opamp-fleet`, `/Library/Application Support/opamp-fleet`, `%ProgramData%\opamp-fleet` |
+| Install | from a [package or script](client-install-packages.md), or by hand: `opamp-fleet service install` |
+| Service | `opamp-fleet` on every platform; registered by the Client itself, left stopped |
+| Account | `opamp-fleet` from the Linux packages; root by hand; `NT SERVICE\opamp-fleet` on Windows |
+| Roots | layout `/opt/opamp-fleet` and data `/var/lib/opamp-fleet` on Linux; one root elsewhere ([layout](client-config-reference.md#on-disk-layout)) |
 | An existing `supervisor.toml` | never overwritten by an install |
-
-Where the roots lie in every scope: [On-disk layout](client-config-reference.md#on-disk-layout).
+| Remove | `service uninstall` keeps the files; `--purge` removes both roots |
 
 ## Running it as an OS service
 
@@ -206,131 +197,6 @@ wrote /var/lib/opamp-fleet/supervisor.toml for wss://fleet.example.com/v1/opamp
 warning: /var/lib/opamp-fleet/supervisor.toml: [tls] cert_file and key_file are required — … The service is registered, and refuses to start until this is set (or re-run with --interactive).
 installed opamp-fleet
 ```
-
-## Installing from a native package
-
-The `.deb` and `.rpm` deliver the binary to `/usr/libexec/opamp-fleet`; the `.msi` delivers it to
-the folder you choose. Each then runs `service install`. `/usr/bin/opamp-fleet` is a link through
-`current`, so the command is always the binary the service runs.
-
-### The `.deb` and the `.rpm`
-
-```console
-$ sudo apt install ./supervisor_1.2.3_linux_amd64.deb
-$ sudo dnf install ./supervisor_1.2.3_linux_amd64.rpm
-$ sudo opamp-fleet service install --interactive
-$ sudo systemctl start opamp-fleet
-```
-
-- **glibc 2.28 or newer.** The Client and `opamp-fleetctl` run on RHEL 8, Debian 10, Ubuntu 20.04,
-  SLES 15 SP4 and newer. They do not run without glibc, such as on Alpine.
-- **The `.deb`** names the glibc it needs and depends on `passwd`.
-- **The service is registered and left stopped.** Without a configuration it holds no
-  certificate and refuses to start. An upgrade restarts a service that was running.
-- **The account `opamp-fleet`.** The packages declare it in `/usr/lib/sysusers.d/opamp-fleet.conf`.
-  The post-install applies the file with `systemd-sysusers`, else, or on its failure, runs
-  `useradd`. The account has no password, `/usr/sbin/nologin` and the data root as home.
-- **`--run-as opamp-fleet`** is passed only when no unit is registered yet. An upgrade keeps the
-  account the unit names. A host that ran as root before the packages made the account stays root.
-  Move it with `sudo opamp-fleet service install --run-as opamp-fleet` and a restart.
-- No removal deletes the account, not even a purge.
-
-**Without a terminal**, as configuration management installs a host, enrol in a step after the
-package. The package's own install never enrols, so `apt` and `dnf` never wait:
-
-```console
-$ sudo dnf install -y ./supervisor_1.2.3_linux_amd64.rpm
-$ sudo opamp-fleet service install --endpoint wss://fleet.example.com:4320/v1/opamp \
-    --fleet-files /root/fleet --bootstrap-password-file /root/fleet/bootstrap.pass
-$ sudo systemctl start opamp-fleet
-```
-
-The second step waits for approval. Run it as a task that may wait, such as an asynchronous task
-in Ansible, while the window is open. Remove the directory afterwards. Leave out the password file
-for a PEM pair.
-
-### `install.sh`: one line on Linux
-
-```console
-$ curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.sh | sudo sh
-$ curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.sh \
-    | sudo sh -s -- --endpoint wss://fleet.example.com:4320/v1/opamp --fleet-files /root/fleet
-```
-
-- It picks the release's `.deb` or `.rpm` for the package manager and architecture.
-- It checks the file against the SHA-256 the release wrote into the script. Nothing that differs
-  is installed.
-- With `--endpoint` it runs `service install` with `--fleet-files`, `--bootstrap-password-file`
-  and `--no-self-update` as given.
-- It runs as root, on amd64 and arm64, and starts no service.
-- `latest` installs the newest release. `…/releases/download/version/<version>/install.sh` pins one.
-- The script is a release file like the others: in `SHA256SUMS` and attested. Read or check it
-  before you pipe it into a root shell.
-- `OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror. The checksums in the script still decide.
-
-### On Windows: the `.msi`, `install.ps1` and winget
-
-**The `.msi`** asks for the installation folder, the endpoint and the self-update consent. The
-endpoint is prefilled with `wss://127.0.0.1:4320/v1/opamp` in the interactive install only. The
-same file installs unattended, as Intune, Group Policy and SCCM install it:
-
-```console
-C:\> msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
-       INSTALLFOLDER="C:\Program Files\opamp-fleet" ^
-       ENDPOINT="wss://fleet.example.com/v1/opamp"
-```
-
-| Property | Effect |
-|---|---|
-| `INSTALLFOLDER` | holds the delivered program only; layout, configuration and state go to `%ProgramData%\opamp-fleet` |
-| `ENDPOINT` | written into `supervisor.toml`; a silent install without it writes no configuration |
-| `SELFUPDATE=0` | writes `self_update = false`, as the cleared checkbox does |
-
-- The MSI asks for no client identity and starts no service. Name the certificate and key as
-  `[tls] cert_file` and `key_file` in `%ProgramData%\opamp-fleet\supervisor.toml`, then start it.
-- Its `service install` adds `<layout-root>\current` to the machine `Path`, so `supervisor`
-  answers for the running version
-  ([What the packages add](client-config-reference.md#what-the-packages-add)).
-- It passes no `--process-account`. Register one after it; later upgrades keep it.
-
-**`install.ps1`** is the one-step install for a host without winget, such as Windows Server
-before 2025:
-
-```console
-PS C:\> Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 `
-          https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.ps1
-PS C:\> powershell -ExecutionPolicy Bypass -File .\install.ps1 `
-          -Endpoint wss://fleet.example.com:4320/v1/opamp
-```
-
-- It downloads the release's `.msi` and checks its SHA-256. A file that differs is removed, and
-  nothing is installed.
-- It holds the file open from the check until `msiexec /qn /norestart` returns, and exits with
-  `msiexec`'s code.
-- `-Endpoint <URL>` passes `ENDPOINT`; `-NoSelfUpdate` passes `SELFUPDATE=0`. Nothing else is
-  passed or asked.
-- An `-Endpoint` with a character no URL holds, such as a quote or a space, is refused before the
-  download.
-- Run it from an elevated PowerShell. It needs Windows PowerShell 5.1. It is not signed, so
-  `-ExecutionPolicy Bypass` runs it once.
-- `OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror.
-
-**winget** installs the `.msi` as `OpAMPFleet.Agent` once the release's manifest is in the
-community repository. Properties pass with `--custom`:
-
-```console
-C:\> winget install OpAMPFleet.Agent --custom "ENDPOINT=wss://fleet.example.com/v1/opamp"
-```
-
-### Living with a packaged install
-
-- **`dpkg -l` reports the version it delivered, not the one running.** After a self-update the
-  service runs a binary under `current`, which no package manager owns. So the next `apt upgrade`
-  does not revert the Server's decision. `opamp-fleet --version` and the fleet view tell the truth.
-- **Removing the package** stops and deregisters the service and removes every staged version.
-  The state directory and `supervisor.toml` stay. A reinstall keeps the host's identity.
-- **`apt purge`** deletes those too. See
-  [What an uninstall leaves](#what-an-uninstall-leaves-behind).
 
 ## Running it under its own account
 
@@ -520,7 +386,7 @@ flowchart TD
 | `service uninstall --purge` | the same, then the layout root and the data root | what lies outside the two roots, named |
 | `apt remove` / `dnf remove` | the registration, the layout root, the `PATH` link | the data root: configuration, state, every Agent's identity |
 | `apt purge` | all of the above | nothing the package made |
-| MSI uninstall | the registration, the `Path` entry, the installation folder | everything under `%ProgramData%\opamp-fleet` |
+| MSI uninstall: Add or Remove Programs, or `msiexec /x supervisor_1.2.3_windows_amd64.msi` | the registration, the `Path` entry, the installation folder | everything under `%ProgramData%\opamp-fleet` |
 
 - **The process account stays** in every case. You created it; delete it once nothing uses it.
 - A package removal never purges this way: it calls `service uninstall` without `--purge`.

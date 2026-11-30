@@ -98,7 +98,7 @@ The bootstrap certificate is used only for this first request. Once the host hol
 certificate, the bootstrap files, and a password file, can be removed.
 
 Details: [Configure and install a Client](setup.md#4-configure-and-install-a-client) and
-[Installing from a native package](client-install.md#installing-from-a-native-package).
+[Installing from a native package](client-install-packages.md).
 
 ## 3. Enrol the host
 

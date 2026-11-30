@@ -121,9 +121,8 @@ A 0.8.9 that rolls back hands the host to 0.8.8. Three things are missing there:
 
 A host that rolled back logs the cause in 0.8.9's lines of its log
 ([Where the service's logs are](client-logging-audit.md#where-the-services-logs-are)). Fix it. The
-host takes
-0.8.9 again at its next restart, since 0.8.8 forgets the failed offer. Watch the canary hosts for
-a rollback before the stable channel takes the release.
+host takes 0.8.9 again at its next restart, since 0.8.8 forgets the failed offer. Watch the canary
+hosts for a rollback before the stable channel takes the release.
 
 ## From 0.5
 
@@ -210,12 +209,10 @@ and its service stays down.
 - **Replace each block of a kind this build no longer carries.** Its `type` is unknown to this
   Client, so the file fails its start and an offered set naming it is refused. Run the same
   program under a [`type = "command"`](client-supervisors.md#type--command) block: its program, its
-  arguments
-  and its environment, and [`program_path`](client-packages.md#agents-that-are-more-than-one-file)
-  where
-  its package is a whole tree. Set `service_name` to the Agent type the old block presented, so the
-  Configurations and Packages made for that type still reach it. A 0.5 Client runs the `command`
-  block the same way.
+  arguments and its environment, and
+  [`program_path`](client-packages.md#agents-that-are-more-than-one-file) where its package is a
+  whole tree. Set `service_name` to the Agent type the old block presented, so the Configurations
+  and Packages made for that type still reach it. A 0.5 Client runs the `command` block alike.
 - **Rename a Supervisor whose directory would collide with the Client's own.** Where
   `supervisor_dir` is `state_dir`, a Supervisor may not be named `instance-uid`, `config`,
   `packages`, `logs`, `gateway-packages` or `supervisors`, and on every host none may have a
@@ -245,8 +242,7 @@ and its service stays down.
   no longer reach the Server. A Deployment whose Selector matched one of them stops reaching the
   updated host: put that tag into a Server label or into
   [`[attributes]`](client-config-reference.md#attributes) instead. A reported attribute whose key
-  starts `fleet.` is
-  left out of what Selectors match, too.
+  starts `fleet.` is left out of what Selectors match, too.
 
 ### 2. Upgrade the Server
 
@@ -336,9 +332,8 @@ What a 0.5 fleet has to get right:
    signature, the version, the platform. After a rollback the host runs 0.5 again, and the reason
    is in the new version's lines of the Client's log
    ([Where the service's logs are](client-logging-audit.md#where-the-services-logs-are)). The rows
-   of
-   [the Client's troubleshooting](client-troubleshooting.md) name the messages a file meets. Fix the
-   file before the next attempt. A rollback to 0.5 earns no retry, as
+   of [the Client's troubleshooting](client-troubleshooting.md) name the messages a file meets. Fix
+   the file before the next attempt. A rollback to 0.5 earns no retry, as
    [A rollback to 0.8.8](#a-rollback-to-088) describes for 0.8.8.
 5. **Move the release** once the canary hosts run it: give each channel the same Package and roll
    it out ([The canary shape](server.md#the-canary-shape)). A Gateway is a Client and updates the
@@ -353,7 +348,7 @@ service runs under. That is root for a host installed from a 0.5 `.deb` or `.rpm
 **A host that cannot update itself** needs its package manager or a hand: one whose Client is not
 installed as a service, or holds `self_update = false`. A `.deb` or `.rpm` upgrade re-registers
 the service and keeps the account its unit names
-([Installing from a native package](client-install.md#installing-from-a-native-package)).
+([Installing from a native package](client-install-packages.md)).
 An MSI upgrade keeps the account the SCM holds, and stops the Client and its Managed Processes for
 as long as it runs. Neither rolls back, so clean the file up first.
 
@@ -367,8 +362,7 @@ None of these is needed for the fleet to run.
 - **The account.** Move a host off root or `LocalSystem` with `service install --run-as …`, after
   checking that its agents work without the privilege
   ([Running it under its own account](client-install.md#running-it-under-its-own-account)). A
-  process
-  account of its own for the Managed Processes is a further step
+  process account of its own for the Managed Processes is a further step
   ([Managed Processes under a process account](client-process-account.md)).
 - **The `fleet.host.*` values.** A certificate the Server issued before 0.5.5 carries no subject
   values, and its renewals carry none either. Its host's Agents match no `fleet.host.*` Selector

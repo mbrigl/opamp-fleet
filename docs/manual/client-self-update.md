@@ -36,8 +36,10 @@ config:
 ---
 stateDiagram-v2
     [*] --> Offered
-    Offered --> Refused: no key, bad signature, older, below floor, not SemVer, wrong type
-    Offered --> Verified: downloaded, hash and signature hold
+    Offered --> Refused: unsigned, older, below floor, not SemVer, wrong type
+    Offered --> Downloading
+    Downloading --> Refused: hash or signature fails
+    Downloading --> Verified: hash and signature hold
     Verified --> Held: probation, install or apply under way
     Held --> Verified: nothing holds it any more
     Verified --> Refused: self-check fails
@@ -57,11 +59,12 @@ stateDiagram-v2
 |---|---|---|---|
 | Offered | — | The offer is checked before anything is staged ([which offers](#which-offers-it-takes)). | — |
 | Refused | `InstallFailed` | Nothing is staged. The offer goes into `update-echo.json`. | `package.refused` or `self_update.failed` |
-| Verified | `Downloading` | Downloaded and checked like any package ([the download](client-packages.md#where-a-download-may-come-from)). | — |
+| Downloading | `Downloading` | Fetched like any package ([the download](client-packages.md#where-a-download-may-come-from)). | — |
+| Verified | `Installing` | The hash and the signature hold. | — |
 | Held | `Installing`, `waiting for …` | The verified artifact waits ([the waits](#the-waits)). | — |
 | Staged | `Installing` | The new version sits beside the running one, and `self-check` passes. | `self_update.staged` |
-| Probation | `Installing` | `update-marker.json` carries it across restarts. | — |
-| Committed | `Installed` | The marker is closed. | `self_update.committed` |
+| Probation | `Installed` once the Server offers the version again | `update-marker.json` carries it across restarts. The version may still roll back. | — |
+| Committed | `Installed` | The marker is closed. The commit counts in `opamp_fleet.self_update.results`. | `self_update.committed` |
 | RolledBack | `InstallFailed`, with the cause | `current` points back, the process exits `10`, the previous version starts. | `self_update.rolled_back` |
 | Waiting | `InstallFailed` | `update-retry.json` counts down `rollback_retry_secs`. | `self_update.retried` when it ends |
 | Final | `InstallFailed` | The echo stays until another version is offered or one commits. | — |
@@ -70,7 +73,7 @@ stateDiagram-v2
 
 | The offer… | Result |
 |---|---|
-| arrives without `verification_key` set | refused; the consent takes effect only with a key |
+| arrives anyway, though no `verification_key` is set | refused before download; without a key none is normally offered |
 | has no signature, or one that does not verify | `InstallFailed`, nothing staged |
 | is older than the running version | refused: a signature carries no order |
 | is not SemVer | refused |
@@ -128,6 +131,10 @@ The marker holds the switch time and each Supervisor healthy at the switch.
 
 A Supervisor already down at the switch is not named. A named one the Server removes from the set
 no longer counts.
+
+**`Installed` does not mean committed.** A version on probation reports its package `Installed`
+as soon as the Server offers that version again. The commit shows as `self_update.committed` in
+the audit record and as `committed` in `opamp_fleet.self_update.results`.
 
 **It rolls back** to its predecessor:
 
