@@ -202,15 +202,15 @@ carries a date once its tag exists.
 ### Security
 
 - **A Gateway caps its downstream connections**
-  ([CLT-gateway-bounds-downstreams](docs/adr/CLT-gateway-bounds-downstreams.md)). The new key
-  `[gateway] max_connections` caps the connections a Gateway holds at once, 10 000 by default;
-  `0` fails startup. A connection past the cap completes its handshake and is answered `503`
-  with a `Retry-After` drawn from 1 to 30 seconds, then closed. The connections already open keep
-  working. Each refusal is logged with the peer's host and counted in
-  `opamp_fleet.gateway.refusals` with `refusal.reason` `connection_cap`. A Gateway used to hold
-  as many connections as its process could open, so one runaway host behind it could exhaust its
-  descriptors. A site larger than 10 000 connections raises the key with the process's limit on
-  open files.
+  ([CLT-gateway-bounds-answered-downstreams](docs/adr/CLT-gateway-bounds-answered-downstreams.md)).
+  The new key `[gateway] max_connections` caps the connections a Gateway holds at once, 10 000 by
+  default; `0` fails startup. A connection past the cap completes its handshake and is answered
+  `503` with a `Retry-After` drawn from 1 to 30 seconds, then closed. The connections already open
+  keep working. Each refusal is logged with the peer's host and counted in
+  `opamp_fleet.gateway.refusals` with `refusal.reason` `connection_cap`. A Gateway used to hold as
+  many connections as its process could open, so one runaway host behind it could exhaust its
+  descriptors. A site larger than 10 000 connections raises the key with the process's limit on open
+  files.
 - **A Gateway bounds the connections it answers past its cap**
   ([CLT-gateway-bounds-answered-downstreams](docs/adr/CLT-gateway-bounds-answered-downstreams.md)).
   It answers at most 64 of them at once, each from its accept until it closes. One past those 64
@@ -220,12 +220,12 @@ carries a date once its tag exists.
   without an answer. Answered connections used to count nowhere, and one that spoke HTTP/2 could
   stay open.
 - **A Gateway disconnects a downstream peer that cannot keep up**
-  ([CLT-gateway-bounds-downstreams](docs/adr/CLT-gateway-bounds-downstreams.md)). A Gateway used
-  to wait for room when a peer's queue of 64 Server messages was full. Meanwhile it read nothing
-  else from that upstream connection, so one slow host stalled every Agent carried on it. Now the
-  Gateway ends that peer's connection and drops the message, and the other Agents keep receiving.
-  The peer reconnects with its backoff and sends a full status report. Each such end is logged
-  with the peer's host and the Agent, and counted in `opamp_fleet.gateway.refusals` with
+  ([CLT-gateway-bounds-answered-downstreams](docs/adr/CLT-gateway-bounds-answered-downstreams.md)).
+  A Gateway used to wait for room when a peer's queue of 64 Server messages was full. Meanwhile it
+  read nothing else from that upstream connection, so one slow host stalled every Agent carried on
+  it. Now the Gateway ends that peer's connection and drops the message, and the other Agents keep
+  receiving. The peer reconnects with its backoff and sends a full status report. Each such end is
+  logged with the peer's host and the Agent, and counted in `opamp_fleet.gateway.refusals` with
   `refusal.reason` `slow_reader`. Nothing is configured.
 - **Every process of the Client keeps itself out of core dumps**
   ([SEC-client-out-of-core-dumps](docs/adr/SEC-client-out-of-core-dumps.md)). On Linux the

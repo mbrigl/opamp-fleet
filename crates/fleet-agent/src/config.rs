@@ -898,8 +898,9 @@ pub struct GatewayConfig {
     #[serde(default = "default_max_carried_agents")]
     pub max_carried_agents: usize,
     /// The most downstream connections this Gateway holds at once, counted from the accept until
-    /// the connection closes (CLT-gateway-bounds-downstreams §1). A connection past it is answered
-    /// `503` with a spread `Retry-After` and closed. `0` is refused at load.
+    /// the connection closes (CLT-gateway-bounds-answered-downstreams §1). A connection past it is
+    /// answered `503` with a spread `Retry-After` and closed, up to a budget of answered ones past
+    /// which it is closed on accept. `0` is refused at load.
     #[serde(default = "default_max_connections")]
     pub max_connections: usize,
     /// The most bytes of package artifacts this Gateway holds for the Agents behind it
@@ -1104,7 +1105,7 @@ fn default_max_carried_agents() -> usize {
 }
 
 /// The Server's Agent plane holds as many: a site behind one Gateway is a fleet of its own
-/// (CLT-gateway-bounds-downstreams §1).
+/// (CLT-gateway-bounds-answered-downstreams §1).
 fn default_max_connections() -> usize {
     10_000
 }
@@ -1880,7 +1881,7 @@ mod tests {
 
     /// A Gateway holds at most 10 000 downstream connections by default, and a cap of zero, which
     /// would admit nothing, fails startup naming the key.
-    /// Verifies: CLT-gateway-bounds-downstreams
+    /// Verifies: CLT-gateway-bounds-answered-downstreams
     #[test]
     fn a_gateway_max_connections_of_zero_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");

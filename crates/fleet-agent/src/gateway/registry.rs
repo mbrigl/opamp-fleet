@@ -26,7 +26,7 @@ use crate::gateway::policy::End;
 use crate::telemetry::{GatewayCounts, Refusal};
 
 /// A WebSocket peer's way down: its queue, and the cut that ends its connection once the queue is
-/// full (CLT-gateway-bounds-downstreams §3).
+/// full (CLT-gateway-bounds-answered-downstreams §3).
 #[derive(Clone)]
 pub struct Socket {
     pub sink: mpsc::Sender<ServerToAgent>,
@@ -93,7 +93,8 @@ pub struct Registry {
     exchanges: AtomicU64,
     /// What sees every offer on its way down (PKG-signed-packages-and-delivery §41).
     cache: Arc<PackageCache>,
-    /// Where a peer cut for its full queue is counted (CLT-gateway-bounds-downstreams §4).
+    /// Where a peer cut for its full queue is counted
+    /// (CLT-gateway-bounds-answered-downstreams §4).
     counts: &'static GatewayCounts,
 }
 
@@ -287,7 +288,7 @@ impl Registry {
     ///
     /// A WebSocket peer's queue is handed the reply without waiting for room: when it is full, the
     /// peer's connection is cut and the reply dropped, and the caller reads on at once
-    /// (CLT-gateway-bounds-downstreams §3, §4).
+    /// (CLT-gateway-bounds-answered-downstreams §3, §4).
     pub fn deliver(&self, uid: InstanceUid, reply: ServerToAgent) {
         let route = {
             let mut routes = self.routes.lock().expect("registry lock");

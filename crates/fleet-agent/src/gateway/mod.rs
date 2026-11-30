@@ -336,10 +336,9 @@ pub async fn run_on_timed(
         .map_err(|e| format!("the gateway endpoint: {e}"))?;
     let handle = Handle::new();
     // Past the cap a peer is answered `503` with a spread `Retry-After` rather than closed on, so
-    // that a site comes back spread out; the refusal is logged and counted
-    // (CLT-gateway-bounds-downstreams §2, §4). Past the budget of answered connections a peer is
-    // closed on accept, before its handshake, and named by its address alone
-    // (CLT-gateway-bounds-answered-downstreams §5).
+    // that a site comes back spread out; the refusal is logged and counted. Past the budget of
+    // answered connections a peer is closed on accept, before its handshake, and named by its
+    // address alone (CLT-gateway-bounds-answered-downstreams §2, §4, §5).
     let downstream = Listener::new(listener, handle.clone())
         .with_tls(config)
         .with_header_read_timeout(header_read_timeout)
@@ -536,7 +535,7 @@ impl Drop for Release<'_> {
     }
 }
 
-/// The close reason of a socket whose queue was full (CLT-gateway-bounds-downstreams §3).
+/// The close reason of a socket whose queue was full (CLT-gateway-bounds-answered-downstreams §3).
 const SLOW_READER: &str = "the peer reads too slowly";
 
 /// What the Server says about the Agents a socket carries, routed back to it by the registry —
@@ -547,7 +546,7 @@ struct Replies {
     changes: tokio::sync::watch::Receiver<u64>,
     certificate: Vec<u8>,
     ended: Arc<Mutex<Option<&'static str>>>,
-    /// Cut by the registry once the queue is full (CLT-gateway-bounds-downstreams §3).
+    /// Cut by the registry once the queue is full (CLT-gateway-bounds-answered-downstreams §3).
     cut: registry::Cut,
 }
 
@@ -2996,7 +2995,7 @@ mod tests {
     /// while the Server floods it; the other keeps receiving its replies. The slow peer's queue
     /// fills: its connection ends, though it still reads nothing, and the refusal is counted
     /// under `slow_reader`. Reconnected, it is carried again.
-    /// Verifies: CLT-gateway-bounds-downstreams
+    /// Verifies: CLT-gateway-bounds-answered-downstreams
     #[tokio::test]
     async fn a_slow_downstream_is_disconnected_and_the_others_keep_receiving() {
         let (slow_uid, quick_uid) = (InstanceUid::default(), InstanceUid::default());

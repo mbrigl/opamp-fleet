@@ -308,10 +308,11 @@ pub enum Refusal {
     ForeignAgent,
     /// An enrolling peer's message that is not one plain enrolment request.
     Enrolment,
-    /// A downstream connection past `[gateway] max_connections` (CLT-gateway-bounds-downstreams §4).
+    /// A downstream connection past `[gateway] max_connections`
+    /// (CLT-gateway-bounds-answered-downstreams §4).
     ConnectionCap,
     /// A downstream peer whose queue was full, and whose connection was ended
-    /// (CLT-gateway-bounds-downstreams §4).
+    /// (CLT-gateway-bounds-answered-downstreams §4).
     SlowReader,
 }
 

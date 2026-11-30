@@ -739,7 +739,7 @@ fn spread_retry_after(response: &reqwest::Response) -> u64 {
 /// With `max_connections = 2` and two downstream connections open, a third peer is answered `503`
 /// with a `Retry-After` drawn from 1 to 30 seconds, and the refusal is counted under
 /// `connection_cap`. The two connections already open keep working.
-/// Verifies: CLT-gateway-bounds-downstreams
+/// Verifies: CLT-gateway-bounds-answered-downstreams
 #[tokio::test]
 async fn a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after() {
     let pki = Pki::new();
@@ -775,7 +775,7 @@ async fn a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after() {
 
 /// Once one of the two connections a Gateway with `max_connections = 2` holds closes, a new peer
 /// is admitted.
-/// Verifies: CLT-gateway-bounds-downstreams
+/// Verifies: CLT-gateway-bounds-answered-downstreams
 #[tokio::test]
 async fn a_closed_connection_makes_room_for_a_new_one() {
     let pki = Pki::new();
