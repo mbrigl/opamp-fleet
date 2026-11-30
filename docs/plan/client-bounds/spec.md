@@ -87,9 +87,9 @@ or a site without bound, or without a sign:
   commit; CLT-self-update-waits-for-installs decides the wait for an install. Both stay.
   The Engine's unit tests and the self-update end-to-end test pin them.
 - Panics: the release profile keeps unwinding; no hook is set today.
-- Core dumps: [CLT-accounts-service-runs-under §19](../../adr/CLT-accounts-service-runs-under.md)
-  marks the second service not dumpable. It
-  stays.
+- Core dumps:
+  [CLT-accounts-network-and-sysusers §19](../../adr/CLT-accounts-network-and-sysusers.md)
+  marks the second service not dumpable. It stays.
 - Certificate renewal:
   [SEC-admission-by-client-certificate §10](../../adr/SEC-admission-by-client-certificate.md)
   decides renewal at two thirds
