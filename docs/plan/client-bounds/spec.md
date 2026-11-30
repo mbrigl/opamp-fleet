@@ -187,6 +187,10 @@ or a site without bound, or without a sign:
   `server_manages_set` is false.
 - The retry withdraws the echo of the offer's aggregate, so the Server decides what it offers again.
 - The raised level is not written to the file and not restored at start.
+- Clarified by the human, fourth round: a deadline rollback names its cause, the Server or the
+  Supervisors that were not healthy again; the echo of a failed self-update outlasts a restart, a
+  defect found while the retry was built; after a local drift, a Server set that changes a
+  Supervisor in `remote_config_disabled` is refused whole, as documented.
 
 ## Testing decisions
 
@@ -255,6 +259,10 @@ or a site without bound, or without a sign:
   - CLT-accounts-network-and-sysusers, superseding CLT-accounts-service-runs-under, whose clause 4
     ships no `sysusers.d` entry and whose clause 7 fixes the unit's text;
   - CLT-windows-path-through-current and CLT-install-script-for-windows.
+- New in the fourth round, proposed before implementation:
+  - CLT-self-update-deadline-names-cause, superseding CLT-self-update-probation-deadline, whose
+    clause 5 names one cause;
+  - CLT-self-update-echo-outlasts-restarts, beside CLT-self-update-commits-with-supervisors.
 - Each ticket that lands a successor moves the `Verifies:` markers and citations of the record it
   supersedes.
 - Notes for the next normalization, since accepted records change only by supersession:
