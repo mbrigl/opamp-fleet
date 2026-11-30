@@ -1,9 +1,9 @@
-//! The channel between the Client and the second service (CLT-accounts-service-runs-under): the private protocol both ends
+//! The channel between the Client and the second service (CLT-accounts-network-and-sysusers): the private protocol both ends
 //! speak, the second service that starts, signals and stops programs on the Client's request, and
 //! the Client's end, through which [`Spawner::Channel`](super::process::Spawner) starts a Managed
 //! Process.
 //!
-//! The protocol is private to the build (CLT-accounts-service-runs-under §20): both ends run from the same `current`,
+//! The protocol is private to the build (CLT-accounts-network-and-sysusers §20): both ends run from the same `current`,
 //! so a message is a length-prefixed JSON document — a four-byte big-endian length, then the body —
 //! and the first message each way is a handshake that names the build. A peer that names another
 //! build is refused.
@@ -12,7 +12,7 @@
 //! credentials or the pipe client's token, and serves one connection at a time. When that
 //! connection closes it stops every program it started, by the program's process group on Unix and
 //! its job object on Windows, so a Client that restarts finds no process it did not start
-//! (CLT-accounts-service-runs-under §19).
+//! (CLT-accounts-network-and-sysusers §19).
 //!
 //! On Linux and macOS the channel is a Unix socket and an account is its uid; on Windows it is a
 //! named pipe ([`windows`]) and an account is its SID. The protocol, and everything the two ends do
@@ -132,7 +132,7 @@ pub(crate) const TREES_END: Duration = Duration::from_secs(5);
 
 /// Ends every process the trees hold and waits, up to [`TREES_END`], until none holds one — so that
 /// a stop that reports the second service stopped leaves nothing it started holding a handle
-/// (CLT-accounts-service-runs-under §19). Unix holds no tree and waits for nothing.
+/// (CLT-accounts-network-and-sysusers §19). Unix holds no tree and waits for nothing.
 async fn end_trees(trees: Vec<Tree>) {
     for tree in &trees {
         tree.end();
@@ -187,8 +187,8 @@ impl Captured {
 /// directories of the Supervisors one apply purges, all of them together and reaching the service
 /// included: as long as a program has to end when the Client's connection closes. However many
 /// Supervisors are purged and however much the process account wrote, a purge that
-/// outlasts it leaves an orphan, as one the Client cannot delete does (CLT-server-manages-the-supervisor-set §9), and
-/// the Client's management goes on (CLT-accounts-service-runs-under §17).
+/// outlasts it leaves an orphan, as one the Client cannot delete does (CLT-server-manages-set-and-logging §9), and
+/// the Client's management goes on (CLT-accounts-network-and-sysusers §17).
 pub(crate) const PURGE_ANSWER: Duration = CLOSE_GRACE;
 
 /// What the Client asks of the second service.
@@ -206,7 +206,7 @@ pub(crate) enum Request {
     /// Kill the program, and its process group where it was asked to lead one.
     Stop { id: u64 },
     /// Remove what the process account wrote under `dir`, the directory of the Supervisor named
-    /// `supervisor`, when the Supervisor is purged (CLT-accounts-service-runs-under §20): what the Client cannot
+    /// `supervisor`, when the Supervisor is purged (CLT-accounts-network-and-sysusers §20): what the Client cannot
     /// remove itself. `shared` names, relative to `dir`, the Client's directories the process
     /// account's group writes, where alone the process account can have written; the service
     /// looks for its own entries there itself. Answered by [`Reply::Purged`].
@@ -255,7 +255,7 @@ pub(crate) enum Reply {
     },
     /// The program ended: its raw wait status, or why waiting for it failed. `closing` says that
     /// the service stopped it because the connection or the service itself ends: the program went
-    /// with the service and did not exit on its own (CLT-accounts-service-runs-under §17).
+    /// with the service and did not exit on its own (CLT-accounts-network-and-sysusers §17).
     Exited {
         id: u64,
         status: Result<i32, String>,
@@ -288,7 +288,7 @@ pub(crate) fn log_line(supervisor: &str, stream: Stream, line: &str) {
     info!(supervisor = %supervisor, stream = %stream.name(), line = ?line, "output");
 }
 
-/// The build both ends must share (CLT-accounts-service-runs-under §20).
+/// The build both ends must share (CLT-accounts-network-and-sysusers §20).
 fn this_build() -> &'static str {
     fleet_core::version::current()
 }
@@ -298,8 +298,9 @@ fn this_build() -> &'static str {
 /// # Errors
 /// Returns `InvalidInput` for a message larger than [`MAX_FRAME`], which no peer would read.
 pub(crate) fn encode<T: Serialize>(message: &T) -> io::Result<Zeroizing<Vec<u8>>> {
-    // A start carries the Supervisor Endpoint's token, so every frame is wiped (SEC-secrets-wiped-on-drop). The
-    // frame is sized before it is written: a buffer that grew would leave copies behind unwiped.
+    // A start carries the Supervisor Endpoint's token, so every frame is wiped
+    // (SEC-secrets-wiped-client-copies-locked). The frame is sized before it is written: a buffer
+    // that grew would leave copies behind unwiped.
     let mut count = Count(0);
     serde_json::to_writer(&mut count, message).map_err(io::Error::other)?;
     let len = u32::try_from(count.0)
@@ -379,7 +380,7 @@ where
 // The second service
 // ---------------------------------------------------------------------------------------------
 
-/// Whether a connecting peer is the Client's account (CLT-accounts-service-runs-under §19): only its uid is served.
+/// Whether a connecting peer is the Client's account (CLT-accounts-network-and-sysusers §19): only its uid is served.
 ///
 /// # Errors
 /// Returns why the peer is refused.
@@ -395,7 +396,7 @@ pub fn admit(peer_uid: u32, client_uid: u32) -> Result<(), String> {
 }
 
 /// Whether the service, running as `own_uid`, may serve `client_uid` as the Client's account
-/// (CLT-accounts-service-runs-under §16): the service itself never runs as root, the Client's account is never root,
+/// (CLT-accounts-network-and-sysusers §16): the service itself never runs as root, the Client's account is never root,
 /// and never the process account the service runs as — a service that served its own account
 /// would separate nothing.
 ///
@@ -425,7 +426,7 @@ pub fn check_client_uid(client_uid: u32, own_uid: u32) -> Result<(), String> {
 ///
 /// A socket left behind by an earlier run is removed first; anything else at that path is not, and
 /// the bind fails on it. The socket is made `0660`: the Client's account reaches it through the
-/// process account's group (CLT-accounts-service-runs-under §21), and the peer check decides who is served.
+/// process account's group (CLT-accounts-network-and-sysusers §21), and the peer check decides who is served.
 ///
 /// # Errors
 /// Returns an error when the path holds something other than a socket, or the bind fails.
@@ -455,13 +456,13 @@ pub enum Served {
     /// The Client's connection ended — it is another build, or the self-update restarts it — and
     /// `current` no longer names the version this service runs: the self-update switched it. The
     /// process exits non-zero so the service manager starts the version `current` names, as it does
-    /// for the Client (CLT-accounts-service-runs-under §17).
+    /// for the Client (CLT-accounts-network-and-sysusers §17).
     Superseded,
 }
 
-/// `supervisor run --agents <socket> --client-uid <uid>`: the second service (CLT-accounts-service-runs-under), until
+/// `supervisor run --agents <socket> --client-uid <uid>`: the second service (CLT-accounts-network-and-sysusers), until
 /// `SIGTERM` or `SIGINT`, or until a self-update leaves it behind. `SIGHUP` is ignored, as the
-/// Client ignores it (CLT-installed-service-and-state §18): its default disposition would end the service and leave
+/// Client ignores it (CLT-installed-service-capped-log §18): its default disposition would end the service and leave
 /// its programs running.
 ///
 /// # Errors
@@ -504,8 +505,8 @@ pub fn run_service(socket: &Path, client_uid: u32) -> Result<Served, String> {
 }
 
 /// Whether the command line `args`, the program's name left out, runs the second service
-/// (`run --agents`): read before anything else, so that its program marks itself not dumpable
-/// first ([`mark_not_dumpable`]).
+/// (`run --agents`): read before anything else, so that its program closes itself on Windows
+/// first.
 pub fn runs_the_second_service(mut args: impl Iterator<Item = std::ffi::OsString>) -> bool {
     args.any(|arg| {
         arg == "--agents" || arg.to_str().is_some_and(|arg| arg.starts_with("--agents="))
@@ -514,7 +515,7 @@ pub fn runs_the_second_service(mut args: impl Iterator<Item = std::ffi::OsString
 
 /// The value of `--client-sid` on the command line `args`, the program's name left out: read
 /// before anything else, so that the second service closes its process on Windows to every account
-/// but the Client's first (CLT-accounts-service-runs-under). `None` where it is not named; a value named twice is the
+/// but the Client's first (CLT-accounts-network-and-sysusers). `None` where it is not named; a value named twice is the
 /// first.
 pub fn named_client_sid(mut args: impl Iterator<Item = std::ffi::OsString>) -> Option<String> {
     while let Some(arg) = args.next() {
@@ -529,19 +530,7 @@ pub fn named_client_sid(mut args: impl Iterator<Item = std::ffi::OsString>) -> O
     None
 }
 
-/// Closes the second service's process to the Managed Processes (CLT-accounts-service-runs-under §19): marked not
-/// dumpable, no process of its account without `CAP_SYS_PTRACE` attaches to it, reads or writes its
-/// memory, or takes its descriptors, whatever `kernel.yama.ptrace_scope` says. The first thing its
-/// program does, before it parses its command line or sets up its log; the programs it starts are
-/// dumpable as usual, since `execve(2)` resets the mark. [`run_service`] does not listen where the
-/// mark is not set.
-#[cfg(target_os = "linux")]
-pub fn mark_not_dumpable() {
-    // SAFETY: prctl(2) with an integer argument; no memory is touched.
-    unsafe { libc::prctl(libc::PR_SET_DUMPABLE, libc::c_ulong::from(0u8)) };
-}
-
-/// Whether the second service's process is closed (CLT-accounts-service-runs-under §19): it is not dumpable, and no
+/// Whether the second service's process is closed (CLT-accounts-network-and-sysusers §19): it is not dumpable, and no
 /// process traces it. A tracer attached before the mark stays attached, so a service that is traced
 /// does not listen, and the service manager starts it again.
 ///
@@ -819,7 +808,7 @@ async fn serve_connection<F: Future<Output = ()>>(
     // connection ends.
     let mut left_behind: Vec<JoinHandle<()>> = Vec::new();
     // The process trees of programs that ended while something they started still runs: held, so
-    // that it ends with the connection too (CLT-accounts-service-runs-under §19).
+    // that it ends with the connection too (CLT-accounts-network-and-sysusers §19).
     let mut trees: Vec<Tree> = Vec::new();
     let ended = loop {
         tokio::select! {
@@ -923,7 +912,7 @@ async fn serve_connection<F: Future<Output = ()>>(
             () = shutdown.as_mut() => break Ended::Shutdown,
         }
     };
-    // Whatever ended the connection, nothing it started outlives it (CLT-accounts-service-runs-under §19).
+    // Whatever ended the connection, nothing it started outlives it (CLT-accounts-network-and-sysusers §19).
     for control in programs.values() {
         let _ = control.send(Control::Close);
     }
@@ -934,7 +923,7 @@ async fn serve_connection<F: Future<Output = ()>>(
         }
     }
     // What the programs left running ends here, and is waited for: before a stop reports the
-    // service stopped, nothing it started holds a handle any more (CLT-accounts-service-runs-under §19).
+    // service stopped, nothing it started holds a handle any more (CLT-accounts-network-and-sysusers §19).
     end_trees(trees).await;
     // A process that left its program's group — through `setsid` — outlives the stop, and its pipe
     // would hold a relay and a descriptor of the service's for as long as it keeps the pipe open.
@@ -1008,7 +997,7 @@ impl Replies {
 ///
 /// Its environment is the service's own, with the process account's `HOME`, `USER` and `LOGNAME`,
 /// and the request's environment laid over it — the block's `env`, then the Supervisor Endpoint's
-/// token (CLT-accounts-service-runs-under §22).
+/// token (CLT-accounts-network-and-sysusers §22).
 #[cfg(unix)]
 fn start(launch: &Launch) -> io::Result<(Child, Tree)> {
     let mut command = Command::new(&launch.program);
@@ -1025,8 +1014,10 @@ fn start(launch: &Launch) -> io::Result<(Child, Tree)> {
         command.current_dir(dir);
     }
     // The program keeps the service's own umask, never one widened for the Client's sake
-    // (CLT-accounts-service-runs-under §20): what it makes that the Client cannot remove, the service removes for
-    // it when the Supervisor is purged (`Request::Purge`).
+    // (CLT-accounts-network-and-sysusers §20): what it makes that the Client cannot remove, the service removes for
+    // it when the Supervisor is purged (`Request::Purge`). It gets back the soft core limit the
+    // service found, not the zero the service set for itself (SEC-client-out-of-core-dumps §5).
+    crate::process_marks::keep_their_core_limit(&mut command);
     let child = command.spawn()?;
     let group = child.id();
     Ok((child, Tree(group)))
@@ -1051,7 +1042,7 @@ impl Tree {
 }
 
 /// Removes what the process account wrote under `dir`, the directory of the Supervisor named
-/// `supervisor`, which the Client purges (CLT-accounts-service-runs-under §20): every entry this service's account
+/// `supervisor`, which the Client purges (CLT-accounts-network-and-sysusers §20): every entry this service's account
 /// owns in each of the directories `shared` names relative to `dir`, and in the directories beneath
 /// them it can read, with everything beneath it. The service holds the request to that and no
 /// more:
@@ -1201,7 +1192,7 @@ fn remove_own(dir: &std::os::fd::OwnedFd, path: &Path) -> Result<(), String> {
 /// Under systemd this repeats what the service manager already sets for a unit with `User=`
 /// (`SetLoginEnvironment=`, systemd.exec(5)), unless an operator's drop-in turns that off. It
 /// stays for launchd, whose plist names the account in `UserName` and whose manual does not say
-/// that it sets these variables for it, and so that CLT-accounts-service-runs-under §22 holds whatever the service
+/// that it sets these variables for it, and so that CLT-accounts-network-and-sysusers §22 holds whatever the service
 /// manager does.
 #[cfg(unix)]
 fn account_env() -> &'static [(String, std::ffi::OsString)] {
@@ -1454,15 +1445,15 @@ pub struct Channel {
 
 struct Shared {
     socket: PathBuf,
-    /// The account the socket must be served by: the process account (CLT-accounts-service-runs-under §19).
+    /// The account the socket must be served by: the process account (CLT-accounts-network-and-sysusers §19).
     service: Account,
-    /// Who names the process the socket must be served by: the second service's (CLT-accounts-service-runs-under §19).
+    /// Who names the process the socket must be served by: the second service's (CLT-accounts-network-and-sysusers §19).
     process: ServiceProcess,
     state: tokio::sync::Mutex<State>,
     /// Whether `current` names a version other than the one this Client runs from.
     superseded: fn() -> bool,
     /// Set once the second service is another build and `current` no longer names this Client's
-    /// version: the self-update left this Client behind (CLT-accounts-service-runs-under §17).
+    /// version: the self-update left this Client behind (CLT-accounts-network-and-sysusers §17).
     left_behind: tokio::sync::watch::Sender<bool>,
 }
 
@@ -1476,7 +1467,7 @@ struct State {
     refusals: Refusals,
     /// The peers refused as not the second service, logged sparingly too, apart from the
     /// refusals: a warning about a build or an account never holds back the error that names an
-    /// impostor (CLT-accounts-service-runs-under §19).
+    /// impostor (CLT-accounts-network-and-sysusers §19).
     impostors: Refusals,
 }
 
@@ -1557,7 +1548,7 @@ impl Channel {
     /// Resolves once the second service turned out to be another build while `current` no longer
     /// names the version this Client runs: the self-update left the Client behind, and it ends for
     /// the restart that starts the version `current` names, as the service does in its place
-    /// (CLT-accounts-service-runs-under §17). Only the process account's socket can tell it so (clause 4).
+    /// (CLT-accounts-network-and-sysusers §17). Only the process account's socket can tell it so (clause 4).
     pub async fn left_behind(&self) {
         let mut left_behind = self.shared.left_behind.subscribe();
         let _ = left_behind.wait_for(|left| *left).await;
@@ -1598,7 +1589,7 @@ impl Channel {
 
     /// Asks the service to run `launch` for the Supervisor named `supervisor` to its end, and
     /// returns what it wrote — the last [`CAPTURED`] bytes of each stream — with how it ended: the
-    /// version probe and the preflight, run under the process account (CLT-accounts-service-runs-under §18).
+    /// version probe and the preflight, run under the process account (CLT-accounts-network-and-sysusers §18).
     ///
     /// Cancel-safe: dropped before the end, it asks the service to stop the program.
     ///
@@ -1666,7 +1657,7 @@ impl Channel {
     }
 
     /// Asks the service to remove what the process account wrote in each of `removed` — the
-    /// Supervisor's name and its directory — and the Client cannot remove itself (CLT-accounts-service-runs-under §20),
+    /// Supervisor's name and its directory — and the Client cannot remove itself (CLT-accounts-network-and-sysusers §20),
     /// one request per Supervisor: the service looks for its own entries in the
     /// directories the Client shares for writing beneath the directory
     /// ([`crate::storage::handle::shared_for_writing`]). A file the process account owns in a
@@ -1771,7 +1762,7 @@ impl Channel {
                 Err(e) => {
                     waiting.in_vain = true;
                     // Whoever serves the socket is not the second service: it heard nothing, and
-                    // the service is waited for as one that is away (CLT-accounts-service-runs-under §19).
+                    // the service is waited for as one that is away (CLT-accounts-network-and-sysusers §19).
                     if let Some(peer) = other_process(&e) {
                         if let Some(unlogged) =
                             waiting.state.impostors.note(std::time::Instant::now())
@@ -1817,8 +1808,8 @@ impl Connection {
     ///
     /// The socket's peer is checked before anything is written: whoever serves it learns every
     /// program's command line and environment, the Supervisor Endpoint's token among them, so only
-    /// the process account is told (CLT-accounts-service-runs-under §19), and of its processes only the one `process`
-    /// names as the second service (CLT-accounts-service-runs-under §19).
+    /// the process account is told (CLT-accounts-network-and-sysusers §19), and of its processes only the one `process`
+    /// names as the second service (CLT-accounts-network-and-sysusers §19).
     async fn open(
         socket: &Path,
         service: &Account,
@@ -2089,7 +2080,7 @@ impl Connection {
                     started
                 };
                 if let Some(started) = started {
-                    // Quoted as a refusal is: whoever serves the socket says it (CLT-accounts-service-runs-under §19 and §20),
+                    // Quoted as a refusal is: whoever serves the socket says it (CLT-accounts-network-and-sysusers §19 and §20),
                     // and from here it reaches the log and the Server.
                     let error = match os_error {
                         Some(code) => io::Error::from_raw_os_error(code),
@@ -2268,7 +2259,7 @@ fn unreachable(error: io::Error) -> io::Error {
 
 /// Whether `error` says that the second service was not reached, rather than that a program did
 /// not start or failed: a start or a wait that ended so is no failure of the program's, and a
-/// Supervisor tries again once the service is back (CLT-accounts-service-runs-under §17).
+/// Supervisor tries again once the service is back (CLT-accounts-network-and-sysusers §17).
 #[must_use]
 pub fn is_unreachable(error: &io::Error) -> bool {
     error
@@ -2287,10 +2278,10 @@ pub fn is_refused(error: &io::Error) -> bool {
         .is_some_and(|unreachable| unreachable.refused)
 }
 
-/// Whether the socket is served by the process account (CLT-accounts-service-runs-under §19). Its directory belongs
+/// Whether the socket is served by the process account (CLT-accounts-network-and-sysusers §19). Its directory belongs
 /// to that account, so any process the account runs could put a socket of its own in its place;
 /// only one of another account is told apart here — the Managed Processes share the account, and
-/// read one another's environment already (CLT-accounts-service-runs-under, Consequences).
+/// read one another's environment already (CLT-accounts-network-and-sysusers, Consequences).
 ///
 /// # Errors
 /// Returns `PermissionDenied` naming both accounts.
@@ -2315,7 +2306,7 @@ const ACCOUNT_IS: &str = "uid";
 #[cfg(windows)]
 const ACCOUNT_IS: &str = "SID";
 
-/// Names the process the service manager runs as the second service (CLT-accounts-service-runs-under §19): systemd
+/// Names the process the service manager runs as the second service (CLT-accounts-network-and-sysusers §19): systemd
 /// the unit's `MainPID`, launchd the job's `pid`, the SCM the service's process id — `None` where
 /// it runs none. Asked anew at every connection; a test names one in its place.
 #[derive(Clone)]
@@ -2346,14 +2337,14 @@ impl ServiceProcess {
     }
 }
 
-/// The process at the other end of a connection, as the platform reports it (CLT-accounts-service-runs-under §19).
+/// The process at the other end of a connection, as the platform reports it (CLT-accounts-network-and-sysusers §19).
 pub(crate) struct PeerProcess {
     pub(crate) pid: u32,
     /// On Linux from 6.5, a pidfd for that process: it refers to that process alone, never to a
     /// later holder of its id.
     #[cfg(target_os = "linux")]
     pidfd: Option<std::os::fd::OwnedFd>,
-    /// On Windows, the process opened by its id before the SCM is asked (CLT-accounts-service-runs-under): while it is
+    /// On Windows, the process opened by its id before the SCM is asked (CLT-accounts-network-and-sysusers): while it is
     /// open, the id names that process alone.
     #[cfg(windows)]
     handle: std::os::windows::io::OwnedHandle,
@@ -2487,11 +2478,11 @@ fn process_id(pid: libc::pid_t) -> io::Result<u32> {
 }
 
 /// Whether the socket is served by the process the service manager runs as the second service
-/// (CLT-accounts-service-runs-under §19). The account alone cannot tell: the Managed Processes run under the process
+/// (CLT-accounts-network-and-sysusers §19). The account alone cannot tell: the Managed Processes run under the process
 /// account too, and can put a socket of their own in its place, or an instance of the pipe beside
 /// its own. A peer whose process cannot be read, or for which the manager names no process, is
 /// refused as one whose process differs. With a pidfd, and on Windows with the handle the peer's
-/// process is held by (CLT-accounts-service-runs-under), its process must still run once the manager has answered, so
+/// process is held by (CLT-accounts-network-and-sysusers), its process must still run once the manager has answered, so
 /// that its id cannot have passed to the second service in between.
 ///
 /// # Errors
@@ -2557,7 +2548,7 @@ async fn check_process(
 }
 
 /// The socket is served by a process other than the second service's, or by one that cannot be
-/// read (CLT-accounts-service-runs-under §19).
+/// read (CLT-accounts-network-and-sysusers §19).
 #[derive(Debug)]
 struct OtherProcess {
     pid: Option<u32>,
@@ -2790,7 +2781,7 @@ pub(crate) mod peer {
     }
 
     /// The process this test runs as, named as the second service's: it serves the stand-ins and
-    /// the in-process services (CLT-accounts-service-runs-under §19).
+    /// the in-process services (CLT-accounts-network-and-sysusers §19).
     pub(crate) fn this_process() -> ServiceProcess {
         ServiceProcess::named(|| Ok(Some(std::process::id())))
     }
@@ -2858,7 +2849,7 @@ mod pump_tests {
 
     /// A request the Client cannot write fails what waits for the service at once, before the
     /// reader has seen the service go — here it never does: a start must not wait for ever.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_write_that_fails_fails_what_waits() {
         let (read, _open) = tokio::io::duplex(64);
@@ -2953,9 +2944,9 @@ mod tests {
 
     /// A program the service starts has the process account's `HOME`, `USER` and `LOGNAME` from
     /// the password database, the block's `env` over the service's own environment, and the
-    /// Supervisor Endpoint's token last, so no `env` can replace it (CLT-accounts-service-runs-under §22). Its output
+    /// Supervisor Endpoint's token last, so no `env` can replace it (CLT-accounts-network-and-sysusers §22). Its output
     /// comes back to the one who ran it.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_program_has_the_process_accounts_home_and_the_token_last() {
         let account = crate::service::run_as::account_of(own_uid())
@@ -2991,9 +2982,9 @@ mod tests {
     }
 
     /// A program the second service starts keeps the service's own umask, never one widened for
-    /// the Client's sake (CLT-accounts-service-runs-under §20): what it creates has the modes what the service
+    /// the Client's sake (CLT-accounts-network-and-sysusers §20): what it creates has the modes what the service
     /// itself creates has.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_program_keeps_the_services_umask() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -3015,6 +3006,24 @@ mod tests {
         assert_eq!(mode(&made.join("file")), mode(&reference.join("file")));
     }
 
+    /// A program the second service starts gets back the soft core limit the service found at its
+    /// start, not the zero the service set for itself (SEC-client-out-of-core-dumps §5).
+    /// Verifies: SEC-client-out-of-core-dumps
+    #[tokio::test]
+    async fn a_program_starts_with_the_soft_core_limit_the_service_found() {
+        let found = crate::process_marks::found_for_tests();
+        let service = service(own_uid());
+        let channel = Channel::connect(&service.socket, own_uid(), this_process())
+            .await
+            .expect("connect");
+        let output = channel.output("test", sh("ulimit -c")).await.expect("ran");
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            crate::process_marks::ulimit_c_for_tests(found)
+        );
+    }
+
     /// A Supervisor's directory as a Managed Process leaves it under the process account: a data
     /// directory the Client shares for writing, holding a directory it made with `MkdirAll`'s
     /// `0755`, a read-only one inside it as a Go module cache makes them, files, and a link out of
@@ -3034,8 +3043,8 @@ mod tests {
 
     /// The second service removes what a purged Supervisor's Managed Processes wrote — read-only
     /// directories included, a link as a link — so the Client's purge that follows leaves
-    /// nothing (CLT-accounts-service-runs-under §20, PKG-versions-high-water-mark-floor §13).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// nothing (CLT-accounts-network-and-sysusers §20, PKG-versions-high-water-mark-floor §13).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn the_second_service_removes_what_a_purged_supervisors_processes_wrote() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3062,8 +3071,8 @@ mod tests {
 
     /// The service removes no more than a purge asks of it: its own entries in directories beneath
     /// the tombstone of the Supervisor it names, of plain names, reached through no link, in a
-    /// directory the Client's account owns (CLT-accounts-service-runs-under §20).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// directory the Client's account owns (CLT-accounts-network-and-sysusers §20).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn a_purge_removes_nothing_outside_the_supervisors_directory() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3108,8 +3117,8 @@ mod tests {
     /// The service purges the tombstone of the Supervisor it names, a directory the Client moved
     /// aside beneath the Supervisors' root, and nothing that only looks like one: another
     /// Supervisor's tombstone, a name of no tombstone, a link of that name, or the Supervisor's
-    /// own directory, which a Supervisor added again under the same name holds (CLT-accounts-service-runs-under §20, PKG-versions-high-water-mark-floor §13).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// own directory, which a Supervisor added again under the same name holds (CLT-accounts-network-and-sysusers §20, PKG-versions-high-water-mark-floor §13).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn a_purge_takes_only_the_tombstone_of_the_supervisor_it_names() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -3152,10 +3161,10 @@ mod tests {
     }
 
     /// The second service passes through the Supervisors' root and the tombstone, which the
-    /// process account may search and not read (`0710`, CLT-accounts-service-runs-under §21), to the data its
+    /// process account may search and not read (`0710`, CLT-accounts-network-and-sysusers §21), to the data its
     /// programs wrote: on Linux through a path-only handle, on macOS through `O_SEARCH`. Run
     /// unprivileged, the test's own account holds the search right alone on both.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn a_purge_passes_through_directories_it_may_only_search() {
@@ -3182,8 +3191,8 @@ mod tests {
 
     /// A tombstone a start and a purge both set out to remove is gone for whichever comes second:
     /// neither the service nor the Client asking it takes that for what the process account
-    /// wrote and could not be removed (CLT-accounts-service-runs-under §25).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// wrote and could not be removed (CLT-accounts-network-and-sysusers §25).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_tombstone_gone_already_is_no_error() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3204,8 +3213,8 @@ mod tests {
     /// root's and the Client's account's — and not its own: it runs as the process account, which
     /// is not the Client's. Run unprivileged, a link of this test's own account is refused where
     /// the Client is another account; run as root, a link of the Client's account is followed and
-    /// one of a third account is refused (CLT-accounts-service-runs-under §20, CLT-server-manages-the-supervisor-set §8).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// one of a third account is refused (CLT-accounts-network-and-sysusers §20, CLT-server-manages-set-and-logging §8).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn a_purge_follows_the_clients_links_above_the_root_and_not_the_services() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3245,8 +3254,8 @@ mod tests {
     /// so whoever serves the process account's socket holds it [`PURGE_ANSWER`] and no longer,
     /// however many entries the process account wrote: a service that answers each request just
     /// before the Client gives up on it is asked once, and one that never answers is given up on
-    /// (CLT-accounts-service-runs-under §17, CLT-server-manages-the-supervisor-set §9).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// (CLT-accounts-network-and-sysusers §17, CLT-server-manages-set-and-logging §9).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_purge_waits_for_the_service_once_however_much_was_written() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -3309,8 +3318,8 @@ mod tests {
     }
 
     /// A purge the service does not answer in time is forgotten with the wait: the connection
-    /// keeps no route for an answer nobody waits for (CLT-accounts-service-runs-under §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// keeps no route for an answer nobody waits for (CLT-accounts-network-and-sysusers §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_purge_given_up_on_leaves_no_route_behind() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -3332,7 +3341,7 @@ mod tests {
 
     /// What a program run to its end writes is kept up to its last [`CAPTURED`] bytes per stream,
     /// so a program that writes without end costs the Client no more than that.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn what_a_program_run_to_its_end_writes_is_kept_to_its_tail() {
         let mut captured = Captured::default();
@@ -3348,7 +3357,7 @@ mod tests {
     }
 
     /// The admission rule itself: the Client's uid, and nobody else's — root included.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn only_the_clients_uid_is_admitted() {
         assert!(admit(1000, 1000).is_ok());
@@ -3357,7 +3366,7 @@ mod tests {
     }
 
     /// The service serves neither root nor its own account as the Client's.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn the_client_uid_is_neither_root_nor_the_services_own() {
         assert!(check_client_uid(998, 997).is_ok());
@@ -3366,7 +3375,7 @@ mod tests {
     }
 
     /// The second service never runs as root, whichever account it is told to serve.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn the_service_refuses_to_run_as_root() {
         let refused = check_client_uid(998, 0).expect_err("it ran as root");
@@ -3376,7 +3385,7 @@ mod tests {
     /// The Client tells a Managed Process's environment and the Supervisor Endpoint's token to the
     /// process account alone: a socket served by another uid is refused before anything is written
     /// to it. Run without a second account by naming another uid as the process account's.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn the_client_talks_only_to_the_process_account() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3404,7 +3413,7 @@ mod tests {
 
     /// The second service restarted — its programs ended with it — and the next start reaches the
     /// service that came back instead of failing on the channel that went.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_start_reaches_the_service_after_it_restarted() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3438,7 +3447,7 @@ mod tests {
 
     /// A kill the service does not report — it is shutting down, or gone quiet — gives up after
     /// [`KILL_ANSWER`] instead of holding up the stop that sent it for ever.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_kill_the_service_does_not_report_gives_up_in_time() {
         let peer = peer::connect(peer::deaf).await;
@@ -3454,7 +3463,7 @@ mod tests {
 
     /// A Client of another build ends a service that a self-update left behind, so the version
     /// `current` names takes its place; a service that is current itself only refuses it.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn another_build_ends_only_a_superseded_service() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3474,8 +3483,8 @@ mod tests {
 
     /// Only a peer of the Client's account can make a superseded service end: one of another
     /// account that names another build is refused before it is served, and the service goes on
-    /// (CLT-accounts-service-runs-under §17 and §19).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// (CLT-accounts-network-and-sysusers §17 and §19).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_peer_of_another_account_ends_no_superseded_service() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3498,8 +3507,8 @@ mod tests {
     }
 
     /// The service goes while a start is on its way: the start goes to the service that comes back
-    /// rather than failing on the connection that went (CLT-accounts-service-runs-under §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// rather than failing on the connection that went (CLT-accounts-network-and-sysusers §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_start_the_service_cut_short_goes_to_the_service_that_comes_back() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3537,7 +3546,7 @@ mod tests {
     /// A start that waited for the service in vain makes the next ones in the same outage try
     /// once, rather than each waiting out the reconnect again; once that has passed, a start waits
     /// again. Every one fails as not reaching the service.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test(start_paused = true)]
     async fn a_start_in_an_outage_that_was_waited_out_tries_once() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3569,7 +3578,7 @@ mod tests {
 
     /// The self-update restarts the Client, whose connection closes: a service that `current` no
     /// longer names ends then, beside the Client, rather than only once the new Client has met it.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_superseded_service_ends_when_the_clients_connection_closes() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3603,8 +3612,8 @@ mod tests {
 
     /// A Client that meets a second service of another build while `current` no longer names its
     /// own version is the one a self-update left behind, and is told so; one that `current` still
-    /// names is only refused (CLT-accounts-service-runs-under §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// names is only refused (CLT-accounts-network-and-sysusers §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_client_left_behind_by_a_self_update_is_told_so() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3640,7 +3649,7 @@ mod tests {
 
     /// A process that left its program's group — through `setsid` — and holds its pipe open
     /// keeps no relay and no descriptor of the service's once the connection has ended.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn the_output_of_a_process_left_behind_ends_with_the_connection() {
@@ -3735,7 +3744,7 @@ mod tests {
     /// one the service manager names as the second service's. One whose process differs, one the
     /// manager names no process for, one the manager cannot be asked about and one whose process
     /// cannot be read are refused before anything is written to them.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn the_client_speaks_only_to_the_process_the_manager_names() {
         let service = service(own_uid());
@@ -3782,7 +3791,7 @@ mod tests {
     /// A peer that is not the second service is no refusal of the service's, which no restart
     /// mends: the service is away, and is tried again on a new connection until the start gives
     /// up. On a paused clock, since the start waits out [`RECONNECT`].
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test(start_paused = true)]
     async fn a_peer_that_is_not_the_second_service_is_away_and_tried_anew() {
         let service = service(own_uid());
@@ -3814,7 +3823,7 @@ mod tests {
     /// whenever the runtime has nothing ready, so a moment's real delay before the service
     /// answers, on a busy machine or beside tests that start processes, would run out the Client's
     /// handshake on the third connection and make a fourth.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn each_connection_to_the_second_service_is_checked_anew() {
         let service = service(own_uid());
@@ -3843,7 +3852,7 @@ mod tests {
     /// (`SO_PEERPIDFD`) refers to the process that listened, never to a later holder of its id, and
     /// is looked at once the manager has answered. The kernel must know the option, or this fails
     /// rather than passes on the id alone.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn a_listener_that_ended_is_refused_though_its_id_is_named() {
@@ -3938,8 +3947,9 @@ mod tests {
     }
 
     /// A second service whose program did not mark it not dumpable does not listen: this test's
-    /// process, which nothing marked, is refused as dumpable (CLT-accounts-service-runs-under §19).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// process, which nothing marked, is refused as dumpable
+    /// (CLT-accounts-network-and-sysusers §19).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(target_os = "linux")]
     #[test]
     fn a_second_service_that_is_dumpable_does_not_listen() {
@@ -3948,9 +3958,9 @@ mod tests {
     }
 
     /// The second service's command line is told by `--agents` alone, before it is parsed, so
-    /// that its program marks itself not dumpable first; the Client's `--agents-socket` is not it
-    /// (CLT-accounts-service-runs-under §19).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// that its program closes itself on Windows first; the Client's `--agents-socket` is not it
+    /// (CLT-accounts-network-and-sysusers §19).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn the_second_services_command_line_is_known_before_it_is_parsed() {
         let args = |line: &[&str]| {
@@ -3981,8 +3991,8 @@ mod tests {
     }
 
     /// The Client's SID the second service closes its process to on Windows is read from its
-    /// command line before that is parsed, in both spellings (CLT-accounts-service-runs-under).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// command line before that is parsed, in both spellings (CLT-accounts-network-and-sysusers).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn the_clients_sid_is_known_before_the_command_line_is_parsed() {
         let args = |line: &[&str]| {
@@ -4014,7 +4024,7 @@ mod tests {
 
     /// An error of `SO_PEERPIDFD` other than `ENOPROTOOPT` is the error the peer is refused with:
     /// nothing is fallen back to, and no process id read another way.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(target_os = "linux")]
     #[test]
     fn an_error_of_so_peerpidfd_falls_back_to_nothing() {
@@ -4034,7 +4044,7 @@ mod tests {
     /// A peer whose uid is not the Client's is refused at the socket, before any request. Run
     /// without a second account by naming another uid as the Client's: this process is then the
     /// stranger.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_peer_of_another_uid_is_refused() {
         let service = service(own_uid().wrapping_add(1));
@@ -4054,9 +4064,9 @@ mod tests {
 
     /// Both ends read the other's account on Linux and on macOS alike: `peer_cred` is
     /// `SO_PEERCRED` on Linux and `getpeereid` on macOS, and either end finds the other's uid there
-    /// for the checks of CLT-accounts-service-runs-under §19. Run as one account, the test cannot tell an effective
+    /// for the checks of CLT-accounts-network-and-sysusers §19. Run as one account, the test cannot tell an effective
     /// uid from a real one: that both calls give the effective uid is their documentation's.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_peer_is_known_by_its_uid_at_either_end() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4079,7 +4089,7 @@ mod tests {
     /// Nothing is read from a refused peer and nothing waits on it: a stranger that says nothing
     /// is told and dropped at once, however many of them connect, rather than each holding a
     /// descriptor for the length of a handshake.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_refused_peer_is_dropped_at_once() {
         let service = service(own_uid().wrapping_add(1));
@@ -4105,7 +4115,7 @@ mod tests {
 
     /// The handshake is a few bytes: a first message that claims more is refused without waiting
     /// for it.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_handshake_larger_than_a_handshake_is_refused_at_once() {
         let service = service(own_uid());
@@ -4136,7 +4146,7 @@ mod tests {
     }
 
     /// Both ends are one build: a peer that names another is refused.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_peer_of_another_build_is_refused() {
         let service = service(own_uid());
@@ -4158,7 +4168,7 @@ mod tests {
     /// and through it the Supervisor's health on the Server — bounded and escaped: a Managed
     /// Process of the process account can put a socket of its own in the service's place, and
     /// say up to a handshake's worth of anything.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_refusal_is_no_outage_and_quotes_the_peer_bounded_and_escaped() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4193,7 +4203,7 @@ mod tests {
     /// What a peer says of a program — why it did not start, why waiting for it failed, why a
     /// signal was not sent — reaches the Client's errors bounded and escaped: whoever serves the
     /// socket says it, a program of the process account among them.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn what_a_peer_says_of_a_program_is_quoted_bounded_and_escaped() {
         const FORGED: &str = "\u{1b}[2Jforged log line\nsecond line";
@@ -4265,7 +4275,7 @@ mod tests {
 
     /// A program that has ended by the time the connection closes is reported as the exit it is,
     /// never as one the close caused: the close cannot pass a crash off as a stop.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn an_exit_that_meets_the_close_is_the_programs_own() {
         for _ in 0..32 {
@@ -4301,7 +4311,7 @@ mod tests {
     }
 
     /// One connection is served at a time; a second is refused while the first is open.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_second_connection_is_refused_while_one_is_served() {
         let service = service(own_uid());
@@ -4314,7 +4324,7 @@ mod tests {
 
     /// A program started through the channel runs, its output comes back line by line from both
     /// streams, and its exit status arrives last.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_started_program_reports_its_output_and_exit() {
         let service = service(own_uid());
@@ -4354,7 +4364,7 @@ mod tests {
 
     /// An id names one program: a start that names a running one fails, and the running program
     /// is still the one its id stops.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_start_that_reuses_a_running_id_fails() {
         let service = service(own_uid());
@@ -4396,7 +4406,7 @@ mod tests {
 
     /// A program's output reaches the Client's log as events of the Supervisor it runs for, one
     /// per line and escaped, so no line a program writes reads as one of the Client's.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn output_is_logged_under_its_supervisor_and_escaped() {
         // A current-thread runtime: every task of the test runs on this thread, whose log
@@ -4436,7 +4446,7 @@ mod tests {
 
     /// A signal the service could not send is an error at the Client, as it is when the Client
     /// signals a program itself, so a reload that cannot be signalled falls back to the restart.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_signal_that_cannot_be_sent_is_an_error() {
         let service = service(own_uid());
@@ -4457,7 +4467,7 @@ mod tests {
 
     /// A signal the service does not answer — it is stopping its programs on shutting down — fails
     /// after [`SIGNAL_ANSWER`] instead of holding up the stop or the reload that sent it.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_signal_the_service_does_not_answer_fails_in_time() {
         let peer = peer::connect(peer::mute).await;
@@ -4470,7 +4480,7 @@ mod tests {
 
     /// A start that failed answers only a start still waiting: one that names a running program
     /// takes nothing from it, and its exit still reaches it.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_failed_start_under_a_running_id_leaves_its_program_alone() {
         let peer = peer::connect(|request| match request {
@@ -4494,7 +4504,7 @@ mod tests {
 
     /// A program that cannot start is reported with its OS error, so the Client still tells a
     /// missing program from any other failure.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_program_that_cannot_start_keeps_its_os_error() {
         let service = service(own_uid());
@@ -4513,7 +4523,7 @@ mod tests {
 
     /// A start too large for one message fails alone, with `InvalidInput`: the connection, and every
     /// program it runs, carries on.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_start_too_large_for_a_message_fails_alone() {
         let service = service(own_uid());
@@ -4545,7 +4555,7 @@ mod tests {
 
     /// A frame is written into a buffer of its final size, so no outgrown copy of a start's token
     /// is left unwiped.
-    /// Verifies: SEC-secrets-wiped-on-drop
+    /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn a_frame_never_outgrows_its_buffer() {
         for size in [0, 1, 100, 4_000, 70_000] {
@@ -4558,7 +4568,7 @@ mod tests {
 
     /// A start abandoned before the service answered leaves nothing behind: the program it may
     /// have started is stopped, and its route is gone.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn an_abandoned_start_stops_its_program() {
@@ -4613,7 +4623,7 @@ mod tests {
     /// A Client slow to read a program's output holds up that program alone: the service still
     /// starts and stops programs while the output waits — here it stops the flood itself, with
     /// nothing read from the connection at all.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn output_the_client_has_not_read_holds_up_no_request() {
@@ -4744,7 +4754,7 @@ mod tests {
 
     /// Closing the Client's connection stops every program the service started, with everything
     /// in its process group — here a shell and the `sleep` it started.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn closing_the_connection_stops_the_whole_process_group() {
@@ -4794,8 +4804,8 @@ mod tests {
     }
 
     /// The shutdown of the service is a close too: what it started does not outlive it, and its
-    /// end is the service's going, not an exit of the program's own (CLT-accounts-service-runs-under §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// end is the service's going, not an exit of the program's own (CLT-accounts-network-and-sysusers §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn the_service_stops_its_programs_when_it_shuts_down() {
         let mut service = service(own_uid());

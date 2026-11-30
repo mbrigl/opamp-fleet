@@ -1069,8 +1069,8 @@ mod tests {
             self.pause("put");
             put
         }
-        fn get(&self, sha256: &str) -> Result<Box<dyn std::io::Read + Send>, String> {
-            self.inner.get(sha256)
+        fn get(&self, sha256: &str, from: u64) -> Result<Box<dyn std::io::Read + Send>, String> {
+            self.inner.get(sha256, from)
         }
         fn exists(&self, sha256: &str) -> Result<bool, String> {
             self.pause("exists");

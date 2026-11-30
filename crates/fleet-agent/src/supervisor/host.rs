@@ -36,17 +36,17 @@ pub use files::{DATA_DIR, READ_LIMIT, STATE_DIR};
 /// An empty token is one the Runner does not set.
 fn handed_token(
     manifest: &port::Manifest,
-    token: &zeroize::Zeroizing<String>,
-) -> zeroize::Zeroizing<String> {
+    token: &crate::locked::Locked<String>,
+) -> crate::locked::Locked<String> {
     if manifest.endpoint_token {
         token.clone()
     } else {
-        zeroize::Zeroizing::default()
+        crate::supervisor::endpoint::no_token()
     }
 }
 
 /// Starts the Supervisor `ctx` describes on `plugin`: makes its instance, the `Runner` of its
-/// Managed Process with programs started through `spawner` (CLT-accounts-service-runs-under §18),
+/// Managed Process with programs started through `spawner` (CLT-accounts-network-and-sysusers §18),
 /// and the tasks that feed the instance its inputs and carry out its host functions.
 ///
 /// # Errors
@@ -334,7 +334,7 @@ struct CoreHost {
     configs: Mutex<HashMap<Vec<u8>, ProcessCommand>>,
     packages: Mutex<HashMap<Vec<u8>, ProcessCommand>>,
     /// What starts a program the instance runs once: the same as starts the Managed Process
-    /// (CLT-accounts-service-runs-under §18).
+    /// (CLT-accounts-network-and-sysusers §18).
     spawner: Spawner,
     timers: Arc<Timers>,
     /// The account the Supervisor's programs run under and its primary group, asked once
@@ -560,7 +560,7 @@ impl Host for CoreHost {
 
     /// The program from the `program` root, through the spawner the Managed Process starts
     /// through: the second service where a process account is registered
-    /// (CLT-accounts-service-runs-under §18). It is handed no Endpoint token.
+    /// (CLT-accounts-network-and-sysusers §18). It is handed no Endpoint token.
     fn run(&self, run: Run) -> Call<'_, Ran> {
         Box::pin(async move {
             let program = self.roots.path(&RootPath {
@@ -883,7 +883,10 @@ mod tests {
     /// Verifies: CLT-modes-and-gateway
     #[test]
     fn a_manifest_that_declares_no_connection_hands_no_token() {
-        let token = zeroize::Zeroizing::new("the token".to_string());
+        let token = crate::locked::Locked::new(
+            crate::locked::SecretKind::EndpointToken,
+            "the token".to_string(),
+        );
         let connects = port::Manifest::of("kind", "command");
         assert_eq!(handed_token(&connects, &token).as_str(), "the token");
         let silent = port::Manifest {
@@ -1408,7 +1411,7 @@ mod tests {
     }
 
     /// Where a process account is registered, a program a Plugin runs goes through the second
-    /// service, as the Managed Process does (CLT-accounts-service-runs-under §18): once the
+    /// service, as the Managed Process does (CLT-accounts-network-and-sysusers §18): once the
     /// service is gone, the program does not run, where the Client could start it itself.
     /// Verifies: CLT-plugins-act-through-the-core
     #[cfg(unix)]

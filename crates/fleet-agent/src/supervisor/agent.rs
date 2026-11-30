@@ -1,7 +1,7 @@
 //! One Agent's state machine: builds `AgentToServer` reports and reacts to `ServerToAgent`
 //! replies.
 //!
-//! Transport-agnostic on purpose (SEC-tls13-bounded-input-chosen-planes): the WebSocket and plain-HTTP loops feed the same
+//! Transport-agnostic on purpose (SEC-tls13-bounded-input-capped-waits): the WebSocket and plain-HTTP loops feed the same
 //! state machine, so transport is carriage, never semantics. The [`Engine`](crate::engine)
 //! carries n of these over one connection (CLT-modes-and-gateway, CLT-plugins-act-through-the-core) — a Supervisor-backed Agent and
 //! the self-Agent fallback are the same state machine.
@@ -23,7 +23,7 @@ use opamp::uid::InstanceUid;
 use tracing::{info, warn};
 
 use crate::supervisor::ports::{
-    AgentStorage, HighWaterMarks, HostFacts, InstalledPackage, PackageFloors,
+    AgentStorage, AuditRecord, HighWaterMarks, HostFacts, InstalledPackage, PackageFloors,
 };
 
 use connection_settings::{carries_settings, settings_status};
@@ -50,7 +50,7 @@ pub const AGENT_CAPABILITIES: u64 = AgentCapabilities::ReportsStatus as u64
     | AgentCapabilities::ReportsOwnLogs as u64;
 
 /// What a Supervisor's Agent declares when the operator switched its remote configuration off
-/// (CLT-server-manages-the-supervisor-set §22): the base set without either remote-configuration bit.
+/// (CLT-server-manages-set-and-logging §22): the base set without either remote-configuration bit.
 pub const AGENT_CAPABILITIES_WITHOUT_REMOTE_CONFIG: u64 = AGENT_CAPABILITIES
     & !(AgentCapabilities::AcceptsRemoteConfig as u64
         | AgentCapabilities::ReportsRemoteConfig as u64);
@@ -70,34 +70,38 @@ pub struct Handled {
     /// A package to download, verify, and hand to the Supervisor (PKG-signed-packages-and-delivery). The state machine
     /// has acknowledged `Installing`; the transport owns the download and verification.
     pub package_download: Option<PackageDownload>,
+    /// The package offer was refused and its aggregate echoed at once: a terminal failure, whose
+    /// echo the Client Agent records for its own package (CLT-self-update-echo-outlasts-restarts
+    /// §1).
+    pub refused_offer: bool,
 }
 
-/// The Agent type the Client's own Agent presents as `service.name` (CLT-agent-reports-and-measures, CLT-installed-service-and-state): the role
+/// The Agent type the Client's own Agent presents as `service.name` (CLT-agent-reports-and-measures, CLT-installed-service-capped-log): the role
 /// it plays on the host, the Agent that supervises the others. A constant, not the configured
 /// instance name — every Client in a fleet is the same kind of thing, and that is what a type says.
 ///
-/// It is also the shipped program's name and its configuration file's (CLT-installed-service-and-state) — see
+/// It is also the shipped program's name and its configuration file's (CLT-installed-service-capped-log) — see
 /// [`layout::COMPONENT`](crate::service::layout::COMPONENT), which holds the same string as a
-/// **separate** constant. It is *not* the service's name: CLT-accounts-service-runs-under §17 gives the service the
-/// product's name, and CLT-accounts-service-runs-under §6 keeps this one off
+/// **separate** constant. It is *not* the service's name: CLT-accounts-network-and-sysusers §17 gives the service the
+/// product's name, and CLT-accounts-network-and-sysusers §6 keeps this one off
 /// [`PRODUCT_NAME`](crate::product::PRODUCT_NAME) deliberately — the archive member a self-update
 /// extracts is the same in every variant build, which is what lets one published package Set
 /// serve them all. Derive this from the product and the fleet carries N products where it has one.
 ///
 /// The package that carries this Client is named after the type, and the self-update takes no other
-/// name (CLT-self-update-signed-package).
+/// name (CLT-self-update-commits-with-supervisors).
 pub const CLIENT_AGENT_TYPE: &str = "supervisor";
 
 pub struct AgentState {
     /// What OpAMP defines about this Agent: identity, sequence numbers, the two Capability Sets,
-    /// what the next report owes, and the status messages (DEV-six-crates-tokio-axum).
+    /// what the next report owes, and the status messages (DEV-six-crates-tokio-axum-zeroize).
     protocol: AgentProtocol,
     /// What this Client reports about it.
     local: Local,
     storage: Box<dyn AgentStorage>,
     /// A received configuration awaiting dispatch to the process adapter.
     pending_apply: Option<AgentRemoteConfig>,
-    /// The self-Agent's configuration in flight (CLT-server-manages-the-supervisor-set §6): stored
+    /// The self-Agent's configuration in flight (CLT-server-manages-set-and-logging §6): stored
     /// only once the apply succeeded, so a Client restarted mid-apply reports nothing as applied
     /// and is re-offered — a status of `APPLIED` on restart must mean the file was actually
     /// rewritten.
@@ -112,7 +116,7 @@ pub struct AgentState {
 }
 
 /// How many ignored remote configuration hashes a Supervisor with remote configuration switched
-/// off remembers before it starts over (CLT-server-manages-the-supervisor-set §23).
+/// off remembers before it starts over (CLT-server-manages-set-and-logging §23).
 const IGNORED_CONFIGS_CAP: usize = 1024;
 
 /// A Server-sent hash as a log field: hex, cut after its first 32 bytes, since its length is the
@@ -127,7 +131,7 @@ fn logged_hash(hash: &[u8]) -> String {
 }
 
 /// What this Client reports about one Agent, and the package bookkeeping behind its status — the
-/// content the protocol asks for (DEV-six-crates-tokio-axum).
+/// content the protocol asks for (DEV-six-crates-tokio-axum-zeroize).
 struct Local {
     /// What the host says about itself (CLT-agent-reports-and-measures).
     host: Box<dyn HostFacts>,
@@ -162,7 +166,7 @@ struct Local {
     /// Whether this Agent's Managed Process is updated from Server-offered packages (PKG-signed-packages-and-delivery).
     /// Which package that is, is the Server's choice — this side only consents.
     accepts_packages: bool,
-    /// The only package name this Agent will install (CLT-self-update-signed-package); `None` takes whichever top-level
+    /// The only package name this Agent will install (CLT-self-update-commits-with-supervisors); `None` takes whichever top-level
     /// package the Server offers, which is what a Supervisor does.
     expected_package: Option<String>,
     /// The name of the top-level package the Server last offered. Learned from the offer, not
@@ -183,12 +187,15 @@ struct Local {
     /// What the Agent reports as `server_provided_all_packages_hash`: the offered aggregate once
     /// terminal, empty (or the previous value) while an install is in flight.
     echoed_all_packages_hash: Vec<u8>,
+    /// The aggregate of the failure a Supervisor recorded in its state, while the record stands
+    /// (CLT-supervisor-echo-outlasts-restarts).
+    recorded_echo: Option<Vec<u8>>,
     /// The version and hash the Server last offered for this Agent's package — reported as
     /// `server_offered_version`/`server_offered_hash` (the Baseline requires them while
     /// installing or after a failure).
     server_offered: Option<(String, Vec<u8>)>,
     /// The last install failure for this Agent's package, reported alongside the status — or,
-    /// while it is `Installing`, why it waits for the second service (CLT-accounts-service-runs-under §17).
+    /// while it is `Installing`, why it waits for the second service (CLT-accounts-network-and-sysusers §17).
     package_error: String,
     /// A failure in processing the *offer itself* rather than one package — the Baseline's
     /// `PackageStatuses.error_message`, "set if the Agent encountered an error when processing the
@@ -211,9 +218,15 @@ struct Local {
     /// an offer below its type's floor, and its health says when what it runs lies below it.
     /// The Client's own Agent is held to its floor by the self-update (PKG-versions-high-water-mark-floor §21).
     floors: Option<std::sync::Arc<dyn PackageFloors>>,
+    /// The record this Agent's refusals go on (SEC-client-audit-record-chained §1); `None` until
+    /// the Engine hands it over.
+    audit: Option<std::sync::Arc<dyn AuditRecord>>,
     /// What the health last said about the floor (PKG-versions-high-water-mark-floor §19): empty while the installed
     /// version is at or above it.
     below_floor: String,
+    /// What the health says about a panic of an earlier run of this version
+    /// (CLT-panic-reported-after-restart §3): empty for every Agent but the Client's own.
+    panicked: String,
 }
 
 impl AgentState {
@@ -228,10 +241,23 @@ impl AgentState {
         storage: impl AgentStorage + 'static,
         host: impl HostFacts + 'static,
     ) -> std::io::Result<Self> {
-        Self::restore(instance_name, storage, host, true)
+        Self::new_reconciled(instance_name, storage, host, |_| true)
     }
 
-    /// The Client's own Agent on a host that keeps its Supervisor set from the Server (CLT-server-manages-the-supervisor-set):
+    /// [`new`](Self::new), with `holds` deciding whether the stored configuration is restored as
+    /// applied. A stored Supervisor set the host's blocks differ from is not
+    /// (CLT-supervisor-set-reconciled-at-start §3): no status is reported for it, and the Server's
+    /// next offer of its hash is applied. The stored files stay where they are.
+    pub fn new_reconciled(
+        instance_name: String,
+        storage: impl AgentStorage + 'static,
+        host: impl HostFacts + 'static,
+        holds: impl FnOnce(&AgentRemoteConfig) -> bool,
+    ) -> std::io::Result<Self> {
+        Self::restore(instance_name, storage, host, true, holds)
+    }
+
+    /// The Client's own Agent on a host that keeps its Supervisor set from the Server (CLT-server-manages-set-and-logging):
     /// it declares neither `AcceptsRemoteConfig` nor `ReportsRemoteConfig`, restores no stored
     /// set, and ignores a set that arrives anyway. Every other capability is the one
     /// [`new`](Self::new) declares.
@@ -240,21 +266,24 @@ impl AgentState {
         storage: impl AgentStorage + 'static,
         host: impl HostFacts + 'static,
     ) -> std::io::Result<Self> {
-        Self::restore(instance_name, storage, host, false)
+        Self::restore(instance_name, storage, host, false, |_| true)
     }
 
     /// [`new`](Self::new), with `remote_config` saying whether this Agent takes remote
     /// configuration at all (CLT-plugins-act-through-the-core): without it the Agent declares neither remote-configuration
-    /// capability, restores no stored configuration, and ignores every offer.
+    /// capability, restores no stored configuration, and ignores every offer. With it, a stored
+    /// configuration is restored as applied only where `holds` says so.
     fn restore(
         instance_name: String,
         storage: impl AgentStorage + 'static,
         host: impl HostFacts + 'static,
         remote_config: bool,
+        holds: impl FnOnce(&AgentRemoteConfig) -> bool,
     ) -> std::io::Result<Self> {
         let uid = storage.load_or_create_uid()?;
         let (capabilities, applied) = if remote_config {
-            (AGENT_CAPABILITIES, storage.load_remote_config())
+            let stored = storage.load_remote_config().filter(|stored| holds(stored));
+            (AGENT_CAPABILITIES, stored)
         } else {
             (AGENT_CAPABILITIES_WITHOUT_REMOTE_CONFIG, None)
         };
@@ -289,6 +318,7 @@ impl AgentState {
                 installing: None,
                 offered_all_packages_hash: Vec::new(),
                 echoed_all_packages_hash: Vec::new(),
+                recorded_echo: None,
                 server_offered: None,
                 package_error: String::new(),
                 offer_error: String::new(),
@@ -297,7 +327,9 @@ impl AgentState {
                 package_status_owed: false,
                 high_water: None,
                 floors: None,
+                audit: None,
                 below_floor: String::new(),
+                panicked: String::new(),
             },
             storage: Box::new(storage),
             pending_apply: None,
@@ -324,7 +356,7 @@ impl AgentState {
     }
 
     /// A Supervisor-backed Agent whose remote configuration the operator switched off
-    /// (CLT-server-manages-the-supervisor-set): it declares neither `AcceptsRemoteConfig` nor `ReportsRemoteConfig`, restores
+    /// (CLT-server-manages-set-and-logging): it declares neither `AcceptsRemoteConfig` nor `ReportsRemoteConfig`, restores
     /// no stored configuration, and ignores an offer that arrives anyway. Built without the bits
     /// rather than stripped of them afterwards, because a declared capability only ever grows.
     pub fn supervised_without_remote_config(
@@ -343,7 +375,7 @@ impl AgentState {
         host: impl HostFacts + 'static,
         remote_config: bool,
     ) -> std::io::Result<Self> {
-        let mut state = Self::restore(instance_name, storage, host, remote_config)?;
+        let mut state = Self::restore(instance_name, storage, host, remote_config, |_| true)?;
         state.local.service_name = service_name;
         state.local.managed = true;
         state.declare_capability(AgentCapabilities::AcceptsRestartCommand);
@@ -389,7 +421,13 @@ impl AgentState {
         self.name_the_wait();
     }
 
-    /// What waits for the second service says so (CLT-accounts-service-runs-under §17): while the Supervisor's
+    /// Whether the Managed Process reports healthy now. A Supervisor that has heard nothing yet is
+    /// starting, not healthy (CLT-self-update-commits-with-supervisors §9).
+    pub fn process_healthy(&self) -> bool {
+        self.local.process_health().healthy
+    }
+
+    /// What waits for the second service says so (CLT-accounts-network-and-sysusers §17): while the Supervisor's
     /// health says that the service is not reached, a configuration that is `APPLYING` and a
     /// package that is `Installing` name that as the reason, and nothing once it is reached.
     fn name_the_wait(&mut self) {
@@ -434,10 +472,20 @@ impl AgentState {
     }
 
     /// The next `AgentToServer`: which fields it carries is the protocol's to decide, what they
-    /// hold is this Agent's (DEV-six-crates-tokio-axum).
+    /// hold is this Agent's (DEV-six-crates-tokio-axum-zeroize).
     pub fn next_report(&mut self) -> AgentToServer {
         self.note_floor();
         self.protocol.next_report(&self.local)
+    }
+
+    /// Says in the health that an earlier run of this version panicked, with `note` naming the
+    /// place, the time and the message (CLT-panic-reported-after-restart §3). The health's status
+    /// stays as it is.
+    pub fn note_panic(&mut self, note: String) {
+        if note != self.local.panicked {
+            self.local.panicked = note;
+            self.protocol.health_changed();
+        }
     }
 
     /// Says in the health whether what this Supervisor runs lies below its type's floor
@@ -496,7 +544,7 @@ impl AgentState {
 
         if let Some(remote_config) = received.remote_config {
             if let Some(ignored) = &mut self.ignored_configs {
-                // Not declared, so not acted on and not reported (CLT-plugins-act-through-the-core §15 and CLT-server-manages-the-supervisor-set §23); said once per hash, so a Server resending its offer on every exchange
+                // Not declared, so not acted on and not reported (CLT-plugins-act-through-the-core §15 and CLT-server-manages-set-and-logging §23); said once per hash, so a Server resending its offer on every exchange
                 // does not flood the log.
                 use sha2::Digest as _;
                 let seen: [u8; 32] = sha2::Sha256::digest(&remote_config.config_hash).into();
@@ -514,7 +562,7 @@ impl AgentState {
                              off for this supervisor in [supervisors] remote_config_disabled"
                         );
                     } else {
-                        // The Client's own Agent, offered a Supervisor set (CLT-server-manages-the-supervisor-set §15).
+                        // The Client's own Agent, offered a Supervisor set (CLT-server-manages-set-and-logging §15).
                         warn!(
                             hash = %logged_hash(&remote_config.config_hash),
                             "ignoring a supervisor set: this Client keeps its supervisor set \
@@ -523,7 +571,7 @@ impl AgentState {
                     }
                 }
             } else {
-                // A repeat of the hash applying or applied is only reported (CLT-server-manages-the-supervisor-set §28).
+                // A repeat of the hash applying or applied is only reported (CLT-server-manages-set-and-logging §28).
                 if !self.report_a_repeated_offer(&remote_config.config_hash) {
                     self.apply(remote_config);
                 }
@@ -559,7 +607,7 @@ impl AgentState {
         // are the transport's; the state machine acknowledges Installing and hands over the
         // coordinates.
         if let Some(available) = received.packages_available {
-            self.local.handle_package_offer(available, &mut handled);
+            self.take_package_offer(available, &mut handled);
             if std::mem::take(&mut self.local.package_status_owed) {
                 self.protocol.package_status_changed();
             }
@@ -642,15 +690,19 @@ impl ReportContent for Local {
 }
 
 impl Local {
-    /// The process's health, with what the floor says about it (PKG-versions-high-water-mark-floor §19) in its
-    /// `last_error`, which the fleet view shows.
+    /// The process's health, with what the floor says about it (PKG-versions-high-water-mark-floor §19)
+    /// and an earlier run's panic (CLT-panic-reported-after-restart §3) in its `last_error`, which
+    /// the fleet view shows. The texts are joined with `; `.
     fn health(&self) -> ComponentHealth {
         let mut health = self.process_health();
-        if !self.below_floor.is_empty() {
+        for note in [&self.below_floor, &self.panicked] {
+            if note.is_empty() {
+                continue;
+            }
             health.last_error = if health.last_error.is_empty() {
-                self.below_floor.clone()
+                note.clone()
             } else {
-                format!("{}; {}", health.last_error, self.below_floor)
+                format!("{}; {}", health.last_error, note)
             };
         }
         health
@@ -939,9 +991,9 @@ mod tests {
     }
 
     /// The Client's own Agent is one *kind* of thing across the whole fleet, so its type is the
-    /// constant `supervisor` (CLT-installed-service-and-state) and not whatever the operator called this instance — which
+    /// constant `supervisor` (CLT-installed-service-capped-log) and not whatever the operator called this instance — which
     /// is what lets one Selector on the type aim at every Client in the fleet at once (CLT-agent-reports-and-measures).
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn the_clients_own_agent_reports_its_type_and_its_configured_name_separately() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -959,18 +1011,18 @@ mod tests {
         );
     }
 
-    /// CLT-installed-service-and-state pins the value, not just the separation: the type is `supervisor`. CLT-installed-service-and-state also
+    /// CLT-installed-service-capped-log pins the value, not just the separation: the type is `supervisor`. CLT-installed-service-capped-log also
     /// gives the program, its service and its configuration file the same word, so the Agent's
     /// *role* is the one name this thing has anywhere — which is the point, and
     /// which is why the two constants are asserted to agree rather than to differ.
-    /// Verifies: CLT-installed-service-and-state
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn the_clients_own_agent_type_is_the_one_name_this_program_has() {
         assert_eq!(CLIENT_AGENT_TYPE, "supervisor");
         assert_eq!(
             CLIENT_AGENT_TYPE,
             crate::service::layout::COMPONENT,
-            "the type, the program and the service are one word (CLT-installed-service-and-state)"
+            "the type, the program and the service are one word (CLT-installed-service-capped-log)"
         );
     }
 
@@ -1548,11 +1600,11 @@ mod tests {
         assert!(!this.take_pending_restart());
     }
 
-    /// CLT-self-update-signed-package: the Client's own Agent takes one named package and refuses everything else. A
+    /// CLT-self-update-commits-with-supervisors: the Client's own Agent takes one named package and refuses everything else. A
     /// package with an empty Selector reaches every consenting Agent (PKG-signed-packages-and-delivery), so without this
     /// the first fleet-wide Collector artifact an operator uploads would be written over the
     /// Client and take the host out of reach.
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[test]
     fn the_self_agent_refuses_a_package_not_named_after_its_agent_type() {
         use opamp::proto::{DownloadableFile, PackageAvailable, PackagesAvailable};
@@ -2523,7 +2575,7 @@ mod tests {
     /// A configuration that waits for the second service stays `APPLYING` and names why, as the
     /// Supervisor's health says it — down or refused; once a start reaches the service the reason
     /// goes, and the acknowledgement closes it. A health that comes after it changes nothing.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn a_configuration_that_waits_for_the_second_service_stays_applying_and_says_why() {
         use crate::supervisor::ports::{REFUSED, UNREACHABLE};
@@ -2573,7 +2625,7 @@ mod tests {
     /// A package that waits for the second service stays `Installing` and names why, as the
     /// Supervisor's health says it; a package still downloading does not, and the outcome
     /// replaces the reason.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn a_package_that_waits_for_the_second_service_stays_installing_and_says_why() {
         use crate::supervisor::ports::UNREACHABLE;
@@ -2664,7 +2716,7 @@ mod tests {
     /// A self-update ends in the process after the one that was offered it: the outcome that
     /// process reports echoes the aggregate of the earlier offer, which it never received, so the
     /// Server does not offer a version that was rolled back again.
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[test]
     fn an_outcome_of_an_earlier_process_echoes_the_offer_it_was_made_on() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2863,7 +2915,7 @@ mod tests {
     }
 
     /// The self-Agent's offer is acknowledged `APPLYING` and left pending for the Engine's
-    /// Supervisor-set apply (CLT-server-manages-the-supervisor-set); the verdict closes the lifecycle, and only then does the
+    /// Supervisor-set apply (CLT-server-manages-set-and-logging); the verdict closes the lifecycle, and only then does the
     /// configuration echo as effective.
     /// Verifies: SEC-connection-settings-never-plaintext
     #[test]
@@ -2893,7 +2945,7 @@ mod tests {
     }
 
     /// A restart reports `APPLIED` only for a configuration whose apply actually finished
-    /// (CLT-server-manages-the-supervisor-set): the offer is persisted on the verdict, never on receipt, so a Client
+    /// (CLT-server-manages-set-and-logging): the offer is persisted on the verdict, never on receipt, so a Client
     /// restarted mid-apply reports nothing and the Server offers again.
     #[test]
     fn the_applied_config_survives_a_restart() {
@@ -2948,7 +3000,7 @@ mod tests {
     /// A Server answers a heartbeat that crossed its push with the offer again: the repeat of the
     /// hash a Supervisor's Agent is applying hands nothing to the process adapter, so the Managed
     /// Process is started once, and the next report carries `APPLYING` again.
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_repeated_offer_of_the_hash_applying_is_reported_not_applied() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2973,7 +3025,7 @@ mod tests {
 
     /// Once applied and reported, a repeat of the hash restarts nothing and reports `APPLIED`
     /// again.
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_repeated_offer_of_the_hash_applied_restarts_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2999,7 +3051,7 @@ mod tests {
 
     /// The Client's own Agent takes a repeat of its Supervisor set the same way: applying or
     /// applied, the set is handed to the Supervisor-set apply once.
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn the_client_agent_applies_a_repeated_offer_of_its_set_once() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3029,7 +3081,7 @@ mod tests {
 
     /// An offer of another hash while one is applying is taken as before: handed over behind the
     /// first, which the process adapter's queue applies in order.
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn an_offer_of_another_hash_is_applied_after_the_one_applying() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3106,7 +3158,7 @@ mod tests {
 
     /// A hash whose apply failed is applied again when offered again, so a host repaired after
     /// the failure takes it once more; for a Supervisor's Agent and for the Client's own.
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_repeated_offer_of_a_hash_that_failed_is_applied_again() {
         let supervised_dir = tempfile::tempdir().expect("tempdir");
@@ -3210,8 +3262,8 @@ mod tests {
     }
 
     /// A listed Supervisor's Agent is built without either remote-configuration bit, and keeps
-    /// every other capability a Supervisor declares (CLT-server-manages-the-supervisor-set §22).
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// every other capability a Supervisor declares (CLT-server-manages-set-and-logging §22).
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_supervisor_with_remote_config_disabled_declares_neither_remote_config_capability() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3235,8 +3287,8 @@ mod tests {
     }
 
     /// An offer that arrives anyway is ignored: nothing stored, no entry file, nothing pending for
-    /// the process adapter, and no status reported (CLT-server-manages-the-supervisor-set §23).
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// the process adapter, and no status reported (CLT-server-manages-set-and-logging §23).
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_remote_config_offered_anyway_is_neither_stored_nor_applied_nor_reported() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3265,8 +3317,8 @@ mod tests {
         assert!(agent.next_report().remote_config_status.is_none());
     }
 
-    /// The warning about an ignored offer is said once per hash seen since start (CLT-server-manages-the-supervisor-set §5), so a Server resending the same offer does not flood the log.
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// The warning about an ignored offer is said once per hash seen since start (CLT-server-manages-set-and-logging §5), so a Server resending the same offer does not flood the log.
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn an_ignored_remote_config_is_logged_once_per_hash() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3291,8 +3343,8 @@ mod tests {
 
     /// What an ignored offer leaves behind is bounded whatever the Server sends: at most
     /// `IGNORED_CONFIGS_CAP` remembered digests however many distinct hashes arrive, and a long
-    /// hash cut short in the log (CLT-server-manages-the-supervisor-set §23).
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// hash cut short in the log (CLT-server-manages-set-and-logging §23).
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn what_ignored_remote_configs_leave_behind_is_bounded() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3329,8 +3381,8 @@ mod tests {
 
     /// The Client's own Agent on a host that keeps its set is built without either
     /// remote-configuration bit and keeps everything else it declares, self-update included
-    /// (CLT-server-manages-the-supervisor-set §14).
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// (CLT-server-manages-set-and-logging §14).
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn the_own_agent_of_a_host_that_keeps_its_set_declares_neither_remote_config_capability() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3358,8 +3410,8 @@ mod tests {
     }
 
     /// A set offered anyway is not stored, not handed to the Supervisor-set apply, and not
-    /// answered (CLT-server-manages-the-supervisor-set §15).
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// answered (CLT-server-manages-set-and-logging §15).
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_set_offered_anyway_to_a_host_that_keeps_it_is_neither_stored_nor_applied_nor_reported() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3391,8 +3443,8 @@ mod tests {
     }
 
     /// The warning about an ignored set is said once per hash and names the key that keeps the
-    /// set on the host (CLT-server-manages-the-supervisor-set §15).
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// set on the host (CLT-server-manages-set-and-logging §15).
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_set_ignored_by_a_host_that_keeps_it_is_logged_once_per_hash() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3661,6 +3713,300 @@ mod tests {
             health.last_error.contains("1.0.0") && health.last_error.contains("2.0.0"),
             "{}",
             health.last_error
+        );
+    }
+
+    /// The package echo a Supervisor over `dir` recorded, as a restarted Client reads it.
+    fn recorded_echo(dir: &std::path::Path) -> Option<crate::supervisor::ports::PackageEcho> {
+        Storage::new(dir.to_path_buf())
+            .expect("storage")
+            .load_package_echo()
+    }
+
+    /// A Supervisor of type `otelcol` started over `dir` again, before its first report.
+    fn restarted_supervisor(dir: &std::path::Path) -> AgentState {
+        let mut agent = AgentState::supervised(
+            "otelcol".to_string(),
+            "otelcol".to_string(),
+            Storage::new(dir.to_path_buf()).expect("storage"),
+            crate::host::SystemHost,
+        )
+        .expect("agent");
+        agent.accept_packages();
+        agent
+    }
+
+    /// `package_offer` under the aggregate `aggregate`.
+    fn offer_under(
+        version: &str,
+        hash: &[u8],
+        aggregate: &[u8],
+    ) -> opamp::proto::PackagesAvailable {
+        opamp::proto::PackagesAvailable {
+            all_packages_hash: aggregate.to_vec(),
+            ..package_offer("otelcol", version, hash)
+        }
+    }
+
+    /// A Supervisor running `0.110.0`, offered `0.111.0` under `agg-1`, whose install failed.
+    fn supervisor_with_a_failed_install(dir: &std::path::Path) -> AgentState {
+        let (mut agent, _) = supervisor_with_floor(dir, Some("0.110.0"), Ok(None));
+        let handled = agent.handle(&ServerToAgent {
+            packages_available: Some(package_offer("otelcol", "0.111.0", b"v111")),
+            ..Default::default()
+        });
+        assert!(handled.package_download.is_some(), "0.111.0 is taken");
+        let _ = agent.next_report();
+        agent.package_applied(b"v111".to_vec(), Err("would not stay up".to_string()));
+        agent
+    }
+
+    /// A failed install writes `package-echo.json` with the aggregate and the reported status
+    /// before the report that names the failure is built.
+    /// Verifies: CLT-supervisor-echo-outlasts-restarts
+    #[test]
+    fn a_failed_package_writes_its_record_before_it_reports() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervisor_with_a_failed_install(dir.path());
+
+        let echo = recorded_echo(dir.path()).expect("recorded before the report");
+        assert_eq!(echo.all_packages_hash_hex, hex::encode(b"agg-1"));
+        assert_eq!(echo.name, "otelcol");
+        assert_eq!(echo.offered_version, "0.111.0");
+        assert_eq!(echo.offered_hash_hex, hex::encode(b"v111"));
+        assert_eq!(echo.error, "would not stay up");
+
+        let statuses = agent.next_report().package_statuses.expect("statuses");
+        assert_eq!(statuses.server_provided_all_packages_hash, b"agg-1");
+        assert_eq!(
+            statuses.packages["otelcol"].status,
+            PackageStatusEnum::InstallFailed as i32
+        );
+    }
+
+    /// An offer refused at offer time, by the order of versions or by the floor, writes the
+    /// record too, naming the offered version and the reason.
+    /// Verifies: CLT-supervisor-echo-outlasts-restarts
+    #[test]
+    fn a_refused_offer_writes_its_record() {
+        for (floor, version, reason) in [
+            (None, "0.109.0", "older"),
+            (Some("0.200.0".to_string()), "0.111.0", "floor"),
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let (mut agent, _) = supervisor_with_floor(dir.path(), Some("0.110.0"), Ok(floor));
+            let handled = agent.handle(&ServerToAgent {
+                packages_available: Some(package_offer("otelcol", version, b"refused")),
+                ..Default::default()
+            });
+            assert!(handled.refused_offer, "{reason}");
+
+            let echo = recorded_echo(dir.path()).expect("recorded before the report");
+            assert_eq!(
+                echo.all_packages_hash_hex,
+                hex::encode(b"agg-1"),
+                "{reason}"
+            );
+            assert_eq!(echo.name, "otelcol", "{reason}");
+            assert_eq!(echo.offered_version, version, "{reason}");
+            assert_eq!(echo.offered_hash_hex, hex::encode(b"refused"), "{reason}");
+            assert!(echo.error.contains(reason), "{reason}: {}", echo.error);
+        }
+    }
+
+    /// A restarted Client echoes the recorded aggregate from the Supervisor's first report, and
+    /// names the package `InstallFailed` with the recorded error beside the version it runs. So
+    /// the Server does not offer the failed set again.
+    /// Verifies: CLT-supervisor-echo-outlasts-restarts
+    #[test]
+    fn a_start_with_a_recorded_failure_echoes_it_and_reports_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        drop(supervisor_with_a_failed_install(dir.path()));
+
+        let mut restarted = restarted_supervisor(dir.path());
+        let statuses = restarted
+            .next_report()
+            .package_statuses
+            .expect("the first report carries the statuses");
+        assert_eq!(statuses.server_provided_all_packages_hash, b"agg-1");
+        let status = &statuses.packages["otelcol"];
+        assert_eq!(status.status, PackageStatusEnum::InstallFailed as i32);
+        assert_eq!(status.error_message, "would not stay up");
+        assert_eq!(status.agent_has_version, "0.110.0", "what it still runs");
+        assert_eq!(status.server_offered_version, "0.111.0");
+        assert_eq!(status.server_offered_hash, b"v111");
+    }
+
+    /// An offer of another aggregate removes the record; a repeat of the recorded one does not.
+    /// Verifies: CLT-supervisor-echo-outlasts-restarts
+    #[test]
+    fn an_offer_of_another_aggregate_removes_the_recorded_failure() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        drop(supervisor_with_a_failed_install(dir.path()));
+        let mut restarted = restarted_supervisor(dir.path());
+        let _ = restarted.next_report();
+
+        restarted.handle(&ServerToAgent {
+            packages_available: Some(offer_under("0.111.0", b"v111", b"agg-1")),
+            ..Default::default()
+        });
+        assert!(
+            recorded_echo(dir.path()).is_some(),
+            "a repeat of the recorded aggregate keeps it"
+        );
+
+        restarted.handle(&ServerToAgent {
+            packages_available: Some(offer_under("0.112.0", b"v112", b"agg-2")),
+            ..Default::default()
+        });
+        assert!(
+            recorded_echo(dir.path()).is_none(),
+            "another aggregate ends it"
+        );
+    }
+
+    /// An installed package removes the record, even one of the recorded aggregate.
+    /// Verifies: CLT-supervisor-echo-outlasts-restarts
+    #[test]
+    fn an_installed_package_removes_the_recorded_failure() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        drop(supervisor_with_a_failed_install(dir.path()));
+        let mut restarted = restarted_supervisor(dir.path());
+        let _ = restarted.next_report();
+        let handled = restarted.handle(&ServerToAgent {
+            packages_available: Some(offer_under("0.111.0", b"v111", b"agg-1")),
+            ..Default::default()
+        });
+        assert!(handled.package_download.is_some(), "the offer is taken");
+        assert!(recorded_echo(dir.path()).is_some());
+
+        restarted.package_applied(b"v111".to_vec(), Ok("0.111.0".to_string()));
+        assert!(recorded_echo(dir.path()).is_none());
+        let statuses = restarted.next_report().package_statuses.expect("statuses");
+        assert_eq!(
+            statuses.packages["otelcol"].status,
+            PackageStatusEnum::Installed as i32
+        );
+    }
+
+    /// The decisions an Agent put on the audit record, one line each, held in memory.
+    #[derive(Default)]
+    struct RecordedDecisions(std::sync::Mutex<Vec<String>>);
+
+    impl AuditRecord for RecordedDecisions {
+        fn package_refused(
+            &self,
+            agent: Option<&str>,
+            check: &str,
+            package: &str,
+            version: &str,
+            reason: &str,
+        ) {
+            self.0.lock().expect("lock").push(format!(
+                "package.refused {} {check} {package} {version}: {reason}",
+                agent.unwrap_or("client")
+            ));
+        }
+
+        fn remote_config_refused(&self, agent: Option<&str>, hash: &[u8], reason: &str) {
+            self.0.lock().expect("lock").push(format!(
+                "remote_config.refused {} {}: {reason}",
+                agent.unwrap_or("client"),
+                hex::encode(hash)
+            ));
+        }
+    }
+
+    impl RecordedDecisions {
+        fn taken(&self) -> Vec<String> {
+            std::mem::take(&mut *self.0.lock().expect("lock"))
+        }
+    }
+
+    /// A package offer a Supervisor refuses at offer time goes on the audit record, with the
+    /// check that refused it, by the order of versions or by the floor. So does one the Client's
+    /// own Agent refuses by its name. An offer taken records nothing.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn a_refused_package_offer_is_on_the_audit_record() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut agent, _) =
+            supervisor_with_floor(dir.path(), Some("0.110.0"), Ok(Some("0.120.0".to_string())));
+        let audit = std::sync::Arc::new(RecordedDecisions::default());
+        agent.set_audit(audit.clone());
+        for (version, check) in [("0.109.0", "downgrade"), ("0.111.0", "floor")] {
+            agent.handle(&ServerToAgent {
+                packages_available: Some(package_offer("otelcol", version, b"refused")),
+                ..Default::default()
+            });
+            let recorded = audit.taken();
+            assert_eq!(recorded.len(), 1, "{recorded:?}");
+            assert!(
+                recorded[0].starts_with(&format!(
+                    "package.refused otelcol {check} otelcol {version}: "
+                )),
+                "{recorded:?}"
+            );
+        }
+        let handled = agent.handle(&ServerToAgent {
+            packages_available: Some(package_offer("otelcol", "0.120.0", b"taken")),
+            ..Default::default()
+        });
+        assert!(handled.package_download.is_some());
+        assert_eq!(audit.taken(), Vec::<String>::new(), "a taken offer");
+
+        let own = tempfile::tempdir().expect("tempdir");
+        let mut client = make_agent(own.path());
+        client.accept_packages_named("supervisor".to_string());
+        client.set_audit(audit.clone());
+        client.handle(&ServerToAgent {
+            packages_available: Some(package_offer("otelcol", "2.0.0", b"other")),
+            ..Default::default()
+        });
+        let recorded = audit.taken();
+        assert_eq!(recorded.len(), 1, "{recorded:?}");
+        assert!(
+            recorded[0].starts_with("package.refused client name otelcol 2.0.0: "),
+            "{recorded:?}"
+        );
+    }
+
+    /// A remote configuration a Supervisor refuses, for an entry name no host can hold, goes on
+    /// the audit record by its hash. One it stores records nothing.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn a_refused_remote_configuration_is_on_the_audit_record() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervised_agent(dir.path());
+        let audit = std::sync::Arc::new(RecordedDecisions::default());
+        agent.set_audit(audit.clone());
+        let mut refused = remote_config(b"x\n", b"refused");
+        if let Some(map) = refused.config.as_mut() {
+            let body = map.config_map.remove("").expect("the entry");
+            map.config_map.insert("CON".to_string(), body);
+        }
+        agent.handle(&ServerToAgent {
+            remote_config: Some(refused),
+            ..Default::default()
+        });
+        let recorded = audit.taken();
+        assert_eq!(recorded.len(), 1, "{recorded:?}");
+        assert!(
+            recorded[0].starts_with(&format!(
+                "remote_config.refused edge-01 {}: ",
+                hex::encode(b"refused")
+            )) && recorded[0].contains("CON"),
+            "{recorded:?}"
+        );
+
+        agent.handle(&ServerToAgent {
+            remote_config: Some(remote_config(b"x\n", b"stored")),
+            ..Default::default()
+        });
+        assert_eq!(
+            audit.taken(),
+            Vec::<String>::new(),
+            "a stored configuration"
         );
     }
 }

@@ -1,5 +1,6 @@
 //! The endpoint's contract, against a handler that does the least it can: it echoes each report's
-//! `instance_uid`, refuses what it is told to, and pushes whatever its outbound channel carries.
+//! `instance_uid`, refuses what it is told to, pushes whatever its outbound channel carries, and
+//! cuts a connection when told to.
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -13,19 +14,37 @@ use opamp::server::{
     Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transport, Transports, Unreadable,
 };
 use prost::Message as _;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::Message;
 
 const LIMIT: usize = 4096;
 
-struct Pushes(mpsc::Receiver<ServerToAgent>);
+struct Pushes {
+    items: mpsc::Receiver<ServerToAgent>,
+    cut: watch::Receiver<bool>,
+}
+
+/// Resolves once the test cuts the connection; never, while it holds the sender and has not.
+async fn cut_off(cut: &mut watch::Receiver<bool>) {
+    if cut.wait_for(|cut| *cut).await.is_err() {
+        std::future::pending::<()>().await;
+    }
+}
 
 impl Outbound for Pushes {
     type Item = ServerToAgent;
 
+    /// Ends the connection once it is cut, as the Gateway's outbound side does.
     async fn next(&mut self) -> Option<ServerToAgent> {
-        self.0.recv().await
+        tokio::select! {
+            item = self.items.recv() => item,
+            () = cut_off(&mut self.cut) => None,
+        }
+    }
+
+    async fn cut(&mut self) {
+        cut_off(&mut self.cut).await;
     }
 }
 
@@ -33,6 +52,8 @@ impl Outbound for Pushes {
 struct Echo {
     /// Hands each WebSocket connection's push sender to the test.
     pushers: Mutex<Vec<mpsc::Sender<ServerToAgent>>>,
+    /// Hands each WebSocket connection's cut to the test.
+    cutters: Mutex<Vec<watch::Sender<bool>>>,
     closed: Mutex<Vec<Transport>>,
     /// What the endpoint reported as not put on the wire.
     unsent: Mutex<Vec<ServerToAgent>>,
@@ -61,9 +82,11 @@ impl Handler for Echo {
             });
         }
         let outbound = (request.transport == Transport::WebSocket).then(|| {
-            let (tx, rx) = mpsc::channel(4);
+            let (tx, items) = mpsc::channel(4);
             self.pushers.lock().unwrap().push(tx);
-            Pushes(rx)
+            let (cutter, cut) = watch::channel(false);
+            self.cutters.lock().unwrap().push(cutter);
+            Pushes { items, cut }
         });
         Ok((
             Conn {
@@ -136,7 +159,7 @@ fn report(uid: &[u8], sequence_num: u64) -> AgentToServer {
     }
 }
 
-/// The workspace builds reqwest without a TLS provider of its own (SEC-tls13-bounded-input-chosen-planes); install the one every
+/// The workspace builds reqwest without a TLS provider of its own (SEC-tls13-bounded-input-capped-waits); install the one every
 /// binary installs, once, even though these exchanges are plaintext.
 fn client() -> reqwest::Client {
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -171,7 +194,7 @@ fn decoded(message: Message) -> ServerToAgent {
     frame::decode(&data, LIMIT).expect("a framed ServerToAgent")
 }
 
-// Verifies: DEV-six-crates-tokio-axum
+// Verifies: DEV-six-crates-tokio-axum-zeroize
 #[tokio::test]
 async fn a_plain_http_exchange_is_answered_by_the_handler() {
     let (addr, handler) = serve(Settings::new(LIMIT)).await;
@@ -203,7 +226,7 @@ async fn a_plain_http_reply_past_the_limit_is_reported_unsent() {
     assert_eq!(unsent[0].instance_uid, b"agent-a");
 }
 
-// Verifies: DEV-six-crates-tokio-axum
+// Verifies: DEV-six-crates-tokio-axum-zeroize
 #[tokio::test]
 async fn plain_http_refusals_and_empty_replies_keep_their_shape() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -221,7 +244,7 @@ async fn plain_http_refusals_and_empty_replies_keep_their_shape() {
     assert_eq!(reply.instance_uid, b"unreadable");
 }
 
-// Verifies: DEV-six-crates-tokio-axum
+// Verifies: DEV-six-crates-tokio-axum-zeroize
 #[tokio::test]
 async fn the_body_rules_are_the_specifications() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -252,7 +275,7 @@ async fn the_body_rules_are_the_specifications() {
     assert_eq!(reply.instance_uid, b"zipped");
 }
 
-// Verifies: DEV-six-crates-tokio-axum
+// Verifies: DEV-six-crates-tokio-axum-zeroize
 #[tokio::test]
 async fn a_refused_connection_gets_the_handlers_status_and_headers() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -268,7 +291,7 @@ async fn a_refused_connection_gets_the_handlers_status_and_headers() {
     assert_eq!(refused.headers()["www-authenticate"], "Bearer");
 }
 
-// Verifies: DEV-six-crates-tokio-axum
+// Verifies: DEV-six-crates-tokio-axum-zeroize
 #[tokio::test]
 async fn a_websocket_carries_replies_and_pushes() {
     let (addr, handler) = serve(Settings::new(LIMIT)).await;
@@ -333,7 +356,67 @@ async fn a_websocket_carries_replies_and_pushes() {
     assert_eq!(*handler.closed.lock().unwrap(), [Transport::WebSocket]);
 }
 
-// Verifies: DEV-six-crates-tokio-axum
+/// A session blocked in a send to a peer that reads nothing ends once its outbound side cuts it:
+/// the message in flight is reported unsent, and the connection closes.
+/// Verifies: CLT-gateway-bounds-answered-downstreams
+#[tokio::test]
+async fn a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut() {
+    const LARGE: usize = 1 << 20;
+    let (addr, handler) = serve(Settings::new(LARGE)).await;
+    // The peer connects and then reads nothing at all.
+    let (_socket, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/v1/opamp"))
+        .await
+        .expect("connect");
+    let pusher = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let Some(pusher) = handler.pushers.lock().unwrap().first() {
+                break pusher.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the connection is accepted");
+    let push = ServerToAgent {
+        instance_uid: b"pushed".to_vec(),
+        error_response: Some(opamp::proto::ServerErrorResponse {
+            error_message: "x".repeat(LARGE / 4),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    // The session takes each push off its queue of four as soon as its send goes through. Once
+    // the socket's buffers are full, a send waits for the peer, and the queue stays full.
+    let mut blocked = false;
+    for _ in 0..1024 {
+        if tokio::time::timeout(Duration::from_secs(2), pusher.send(push.clone()))
+            .await
+            .is_err()
+        {
+            blocked = true;
+            break;
+        }
+    }
+    assert!(blocked, "the session's send waits for the peer");
+    assert!(handler.closed.lock().unwrap().is_empty(), "not closed yet");
+
+    handler.cutters.lock().unwrap()[0]
+        .send(true)
+        .expect("the session holds its cut");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while handler.closed.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the cut session closes while its peer still reads nothing");
+    assert_eq!(*handler.closed.lock().unwrap(), [Transport::WebSocket]);
+    let unsent = handler.unsent.lock().unwrap();
+    assert_eq!(unsent.len(), 1, "the message in flight is reported unsent");
+    assert_eq!(unsent[0].instance_uid, b"pushed");
+}
+
+// Verifies: DEV-six-crates-tokio-axum-zeroize
 #[tokio::test]
 async fn an_oversized_websocket_message_is_closed_with_1009() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -350,7 +433,7 @@ async fn an_oversized_websocket_message_is_closed_with_1009() {
     assert_eq!(close.code, CloseCode::Size);
 }
 
-// Verifies: DEV-six-crates-tokio-axum
+// Verifies: DEV-six-crates-tokio-axum-zeroize
 #[tokio::test]
 async fn a_websocket_only_endpoint_on_any_path_serves_no_plain_http() {
     let (addr, _) = serve(Settings {

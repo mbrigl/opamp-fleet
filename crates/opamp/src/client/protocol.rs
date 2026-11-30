@@ -1,4 +1,4 @@
-//! One Agent's OpAMP state machine, as the specification defines it (DEV-six-crates-tokio-axum).
+//! One Agent's OpAMP state machine, as the specification defines it (DEV-six-crates-tokio-axum-zeroize).
 //!
 //! It decides **which** fields a report carries — a full snapshot or only what changed, and only
 //! what the Server's Capability Set licenses — and settles what a reply means for the protocol:
@@ -516,6 +516,31 @@ mod tests {
         assert_eq!(
             agent.receive(&unavailable(None)).retry_after,
             Some(Duration::from_secs(30))
+        );
+    }
+
+    /// An `Unavailable` whose `retry_info` names a day makes the Client wait the cap of 300
+    /// seconds, not the day: the wait it yields is floored at the backoff step and capped.
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    #[test]
+    fn an_unavailable_of_a_day_waits_the_cap() {
+        let mut agent = protocol();
+        let day = ServerToAgent {
+            error_response: Some(ServerErrorResponse {
+                r#type: ServerErrorResponseType::Unavailable as i32,
+                details: Some(crate::proto::server_error_response::Details::RetryInfo(
+                    RetryInfo {
+                        retry_after_nanoseconds: 86_400_000_000_000,
+                    },
+                )),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let named = agent.receive(&day).retry_after.expect("a named wait");
+        assert_eq!(
+            crate::client::backoff::Backoff::new().at_least_a_step(named),
+            Duration::from_secs(300)
         );
     }
 

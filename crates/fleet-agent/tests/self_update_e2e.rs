@@ -1,18 +1,18 @@
-//! The Client updating itself, end to end (CLT-self-update-signed-package, CLT-installed-service-and-state, CLT-accounts-service-runs-under) — the one path in this
+//! The Client updating itself, end to end (CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers) — the one path in this
 //! project whose failure takes a host out of the fleet's reach for good, and the only major
 //! feature that had no test across the process boundary.
 //!
 //! Everything real except the service manager: the real Server armed with a package store, the
-//! real Client binary running from a real CLT-accounts-service-runs-under install layout, installing a real artifact over
+//! real Client binary running from a real CLT-accounts-network-and-sysusers install layout, installing a real artifact over
 //! itself. The restart the Client asks for by exiting is performed *here* — that is precisely the
 //! step no CI can delegate to systemd, launchd, or the SCM, and standing in for it is what makes
 //! the rest observable.
 //!
 //! The contract under test is the fleet's, not the mechanism's: whatever number of restarts it
 //! takes, the Server must end up being told the new version is `Installed`. Asserting the step
-//! count instead would freeze an implementation detail that CLT-self-update-signed-package deliberately leaves open.
+//! count instead would freeze an implementation detail that CLT-self-update-commits-with-supervisors deliberately leaves open.
 //!
-//! Runs on all three platforms, because the pointer is the part of CLT-accounts-service-runs-under that differs between
+//! Runs on all three platforms, because the pointer is the part of CLT-accounts-network-and-sysusers that differs between
 //! them — a symlink on Unix, a junction on Windows — and it is precisely what a self-update moves
 //! while the Client is running through it. A test that only ever moved the symlink would leave the
 //! platform whose mechanism is the unusual one entirely unasserted.
@@ -28,12 +28,12 @@ use std::time::Duration;
 use fleet_server::fleet::{AgentView, AppState, PackageOffering};
 use fleet_server::packages::PackageStore;
 use self_updating::{
-    failing_client, file_url, newer_client, ring_holding, ring_holding_signed, signing_key,
-    this_host, version_of, NEWER_VERSION,
+    failing_client, file_url, newer_client, next_client, ring_holding, ring_holding_signed,
+    signing_key, this_host, version_of, NEWER_VERSION,
 };
 
 // What the Client exits with to ask its service manager for a restart, and its file name inside a
-// version directory. Imported rather than restated (DEV-six-crates-tokio-axum §21): a copied constant is a
+// version directory. Imported rather than restated (DEV-six-crates-tokio-axum-zeroize §21): a copied constant is a
 // correctness risk that no comment can remove.
 use fleet_agent::service::layout::BINARY_FILENAME as CLIENT_BINARY;
 use fleet_agent::update::EXIT_RESTART_FOR_UPDATE;
@@ -175,6 +175,12 @@ impl Supervised {
     /// Restarts the process if it has exited. Call it from the polling loop — this is the service
     /// manager's whole job in this test.
     fn tend(&mut self) {
+        self.tend_then(|_| {});
+    }
+
+    /// [`tend`](Self::tend), with `before_restart` given the exits so far before the process is
+    /// started again: a test changes the host between two runs there, as an outage would.
+    fn tend_then(&mut self, before_restart: impl FnOnce(&[i32])) {
         if let Some(status) = self.child.try_wait().expect("wait on the client") {
             self.exits.push(status.code().unwrap_or(-1));
             assert!(
@@ -182,6 +188,7 @@ impl Supervised {
                 "the Client keeps restarting without settling: exits {:?}",
                 self.exits
             );
+            before_restart(&self.exits);
             self.child = Self::spawn(&self.program, &self.config);
         }
     }
@@ -195,7 +202,7 @@ impl Drop for Supervised {
 
 /// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-agent-reports-and-measures). The Client's
 /// configured `name` is its *instance* name; its `service.name` is the constant type `supervisor`
-/// (CLT-installed-service-and-state), the same on every host in the fleet, which is what a Selector aiming the Client's own
+/// (CLT-installed-service-capped-log), the same on every host in the fleet, which is what a Selector aiming the Client's own
 /// package matches on.
 fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
     agents.iter().find(|a| a.service_instance_name == name)
@@ -220,7 +227,7 @@ fn config_toml(addr: std::net::SocketAddr, state_dir: &Path) -> String {
 /// The whole loop: the Server offers the Client a version of itself, the Client stages it beside
 /// the running one, proves it with `self-check`, moves `current`, and asks to be restarted — and
 /// whatever comes up afterwards owes the Server a terminal status, which must be `Installed`.
-/// Verifies: CLT-self-update-signed-package, OPS-cargo-decides-product-version, G-10, G-11
+/// Verifies: CLT-self-update-commits-with-supervisors, OPS-cargo-decides-product-version, G-10, G-11
 #[tokio::test]
 async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
     let _serial = one_at_a_time().await;
@@ -237,7 +244,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
     let artifact = std::fs::read(newer).expect("read the newer client binary");
     let store_dir = tempfile::tempdir().expect("store dir");
     let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
-    // The Client's own Agent reports the constant type `supervisor` (CLT-agent-reports-and-measures, CLT-installed-service-and-state), and a Set
+    // The Client's own Agent reports the constant type `supervisor` (CLT-agent-reports-and-measures, CLT-installed-service-capped-log), and a Set
     // reaches only Agents of its type — the type is part of its identity (PKG-signed-packages-and-delivery). Its name is
     // the same string, which is what the consent below is narrowed to.
     let set = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
@@ -287,7 +294,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
 
     // The configured `name` names this instance; the type is the constant `supervisor`, the same
     // for every Client in the fleet, so one Selector aims the Client's package at all of them
-    // without naming a host (CLT-agent-reports-and-measures, CLT-installed-service-and-state).
+    // without naming a host (CLT-agent-reports-and-measures, CLT-installed-service-capped-log).
     assert_eq!(
         view(&state.snapshot(), "self-updating-client")
             .expect("the client's own agent")
@@ -332,7 +339,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
 /// restart, the new version leaves on every start on probation, and once it has used up its
 /// attempts it points `current` back and exits for the restart again. The version that comes up
 /// is the one that ran before, and it tells the Server the update failed.
-/// Verifies: CLT-self-update-signed-package
+/// Verifies: CLT-self-update-commits-with-supervisors
 #[tokio::test]
 async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed() {
     let _serial = one_at_a_time().await;
@@ -432,12 +439,138 @@ async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed(
     assert_eq!(package.status, "InstallFailed", "{}", package.error);
 }
 
-/// CLT-self-update-signed-package: exiting for the self-update restart is a *graceful* shutdown — the Managed Processes
+/// The probation deadline of the test below: short, so the test does not wait half an hour, and
+/// long enough that the new version starts well within it on a slow runner. A start past it would
+/// roll back too, but by the start's path, not the run's.
+const PROBATION_DEADLINE_SECS: u64 = 20;
+
+/// A new version that never reaches the Server rolls back at its probation deadline. The Client
+/// installs it and exits for the restart. The host then loses the Server: the stand-in service
+/// manager points the configuration at an endpoint that drops every connection before it starts
+/// the new version. No reply commits that version, so its run shuts down at the deadline, points
+/// `current` back and exits for the restart. The Server is back for the version that comes up,
+/// which reports the update failed and names the deadline.
+/// Verifies: CLT-self-update-deadline-names-cause
+#[tokio::test]
+async fn a_new_version_that_never_reaches_the_server_rolls_back_at_its_deadline() {
+    let _serial = one_at_a_time().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
+    let (newer, version) = newer_client();
+    let artifact = std::fs::read(newer).expect("read the newer client binary");
+    let store_dir = tempfile::tempdir().expect("store dir");
+    let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
+    let set = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+    store.create(&set).expect("create package");
+    store
+        .put_entry(&set, &this_host(), artifact)
+        .expect("put entry");
+
+    let (addr, state) = spawn_server(store).await;
+    // The endpoint the new version meets: it accepts each connection and drops it at once, so no
+    // reply ever comes. Held for the whole test, so no other process can take its port.
+    let refusing = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let unreachable = refusing.local_addr().expect("addr");
+    tokio::spawn(async move {
+        while let Ok((connection, _)) = refusing.accept().await {
+            drop(connection);
+        }
+    });
+
+    let root = dir.path().join("install");
+    let program = install_layout(&root, &client);
+    let previous = std::fs::canonicalize(root.join("current")).expect("current resolves");
+    let state_dir = dir.path().join("client-state");
+    let config = dir.path().join("supervisor.toml");
+    let identity = common::client_identity(dir.path());
+    let config_at = |endpoint: std::net::SocketAddr| {
+        let text = config_toml(endpoint, &state_dir)
+            + &format!("probation_deadline_secs = {PROBATION_DEADLINE_SECS}\n")
+            + &identity;
+        std::fs::write(&config, text).expect("write config");
+    };
+    config_at(addr);
+
+    let mut service = Supervised::start(&program, &config);
+    // The first exit for the restart is the install's: the new version starts without the
+    // Server. The second is the rollback's: the version that ran before finds the Server again.
+    let tend = |service: &mut Supervised| {
+        service.tend_then(|exits| {
+            let restarts = exits
+                .iter()
+                .filter(|&&code| code == EXIT_RESTART_FOR_UPDATE)
+                .count();
+            match restarts {
+                1 => config_at(unreachable),
+                2 => config_at(addr),
+                _ => {}
+            }
+        });
+    };
+    common::wait_until_within(SLOW_DEADLINE, "the rollout act to reach the agent", || {
+        tend(&mut service);
+        state
+            .rollout_deployment(&ring_holding(&state, &set))
+            .ok()
+            .filter(|assigned| *assigned >= 1)
+            .map(|_| ())
+    })
+    .await;
+
+    let (error, has) = common::wait_until_within(
+        SLOW_DEADLINE + Duration::from_secs(PROBATION_DEADLINE_SECS),
+        "the update rolled back at its deadline to be reported InstallFailed",
+        || {
+            tend(&mut service);
+            let snapshot = state.snapshot();
+            let agent = view(&snapshot, "self-updating-client")?;
+            let package = agent.packages.iter().find(|p| p.name == "supervisor")?;
+            (package.status == "InstallFailed")
+                .then(|| (package.error.clone(), package.version.clone()))
+        },
+    )
+    .await;
+    assert!(
+        error.contains(&format!(
+            "did not reach the Server within {PROBATION_DEADLINE_SECS} s"
+        )) && error.contains(version.as_str()),
+        "the failure says the offered version did not reach the Server in time: {error:?}"
+    );
+    assert!(
+        fleet_core::version::same_release(&has, &version_of(&client)),
+        "the host has the version that ran before the update: {has:?}"
+    );
+    assert_eq!(
+        service.exits,
+        [EXIT_RESTART_FOR_UPDATE, EXIT_RESTART_FOR_UPDATE],
+        "the install and the rollback each asked for a restart, and nothing else ended a run"
+    );
+    // The run on probation ended at its deadline. A start past the deadline would roll back
+    // without this line.
+    let log = std::fs::read_to_string(config.with_extension("log")).expect("read the client log");
+    assert!(
+        log.contains("no reply committed this Client version within its probation deadline"),
+        "the new version's run ended at its deadline, not a start past it:\n{log}"
+    );
+    assert_eq!(
+        std::fs::canonicalize(root.join("current")).expect("current resolves"),
+        previous,
+        "current points back at the version that ran before the update"
+    );
+    assert!(
+        !state_dir.join("update-marker.json").exists(),
+        "no longer on probation"
+    );
+}
+
+/// CLT-self-update-commits-with-supervisors: exiting for the self-update restart is a *graceful* shutdown — the Managed Processes
 /// are stopped, not abandoned. Before the fix the restart path returned before that shutdown, so on
 /// a service manager that does not reap the process group the Collector was orphaned and the next
 /// Client spawned a duplicate. Here every managed process that ran before a restart is dead
 /// afterwards. Linux-only: it reads `/proc/<pid>` to tell a process apart from its successor.
-/// Verifies: CLT-self-update-signed-package, OPS-cargo-decides-product-version
+/// Verifies: CLT-self-update-commits-with-supervisors, OPS-cargo-decides-product-version
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn managed_processes_stop_cleanly_on_the_self_update_restart() {
@@ -739,6 +872,201 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
     );
 }
 
+/// A version offered while the running one is on probation installs only after that one commits.
+/// The Server offers a first version, and the Client restarts into it. The stand-in service
+/// manager takes the Supervisor's program away before that restart, so the Supervisor the marker
+/// names stays down, and the first version stays on probation after the Server's reply. The Server
+/// then offers a second version, which waits. The program comes back with a restart the Server
+/// commands. The first version commits, and only then does the second install
+/// (CLT-self-update-waits-for-probation §2, §3).
+///
+/// The order is read from the Client's log, which one process writes at a time, in the order things
+/// happen.
+/// Verifies: CLT-self-update-waits-for-probation
+#[tokio::test]
+async fn a_version_offered_on_probation_installs_after_the_commit() {
+    let _serial = one_at_a_time().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
+
+    let (first_binary, first) = newer_client();
+    let (second_binary, second) = next_client();
+    let store_dir = tempfile::tempdir().expect("store dir");
+    let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
+    let package = |binary: &Path, version: &str| {
+        let id = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+        store.create(&id).expect("create package");
+        store
+            .put_entry(
+                &id,
+                &this_host(),
+                std::fs::read(binary).expect("the built client"),
+            )
+            .expect("put entry");
+        id
+    };
+    let first_id = package(first_binary, first);
+    let second_id = package(second_binary, second);
+
+    let (addr, state) = spawn_server(store).await;
+    let root = dir.path().join("install");
+    let program = install_layout(&root, &client);
+    let state_dir = dir.path().join("client-state");
+    let program_dir = state_dir.join("supervisors/myagent/program");
+    std::fs::create_dir_all(&program_dir).expect("the supervisor's program directory");
+    let stub = program_dir.join("managed-agent");
+    let away = dir.path().join("managed-agent.away");
+    std::fs::copy(env!("CARGO_BIN_EXE_stub_agent"), &stub).expect("place the stub");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+    let config = dir.path().join("supervisor.toml");
+    std::fs::write(
+        &config,
+        format!(
+            concat!(
+                "endpoint = \"ws://{addr}/v1/opamp\"\n",
+                "name = \"self-updating-client\"\n",
+                "state_dir = {state:?}\n",
+                "heartbeat_interval_secs = 1\n\n",
+                "[packages]\n",
+                "verification_key = \"{key}\"\n\n",
+                "[[supervisor]]\n",
+                "type = \"command\"\n",
+                "name = \"myagent\"\n",
+                "command = \"managed-agent\"\n",
+            ),
+            addr = addr,
+            state = state_dir.to_string_lossy(),
+            key = signing_key().1,
+        ) + &common::client_identity(dir.path()),
+    )
+    .expect("write config");
+    let snapshot_of = |name: &str| {
+        let snapshot = state.snapshot();
+        view(&snapshot, name).map(|agent| {
+            (
+                agent.instance_uid.clone(),
+                agent.healthy,
+                agent
+                    .packages
+                    .iter()
+                    .find(|p| p.name == "supervisor")
+                    .map(|p| (p.status.clone(), p.version.clone())),
+            )
+        })
+    };
+
+    let mut service = Supervised::start(&program, &config);
+    // The marker names the Supervisors healthy at the switch, so the first offer waits for it.
+    common::wait_until_within(SLOW_DEADLINE, "the supervisor to run", || {
+        service.tend();
+        snapshot_of("myagent")
+            .filter(|(_, healthy, _)| *healthy)
+            .map(|_| ())
+    })
+    .await;
+    common::wait_until_within(SLOW_DEADLINE, "the first version's rollout", || {
+        service.tend();
+        state
+            .rollout_deployment(&ring_holding(&state, &first_id))
+            .ok()
+            .filter(|assigned| *assigned >= 1)
+            .map(|_| ())
+    })
+    .await;
+
+    // The program goes before the first version starts, so its Supervisor cannot start it.
+    let log_path = config.with_extension("log");
+    let log_has =
+        |needle: &str| std::fs::read_to_string(&log_path).is_ok_and(|log| log.contains(needle));
+    common::wait_until_within(SLOW_DEADLINE, "the restart into the first version", || {
+        let mut restarted = false;
+        service.tend_then(|exits| {
+            if exits.last() == Some(&EXIT_RESTART_FOR_UPDATE) {
+                std::fs::rename(&stub, &away).expect("take the program away");
+                restarted = true;
+            }
+        });
+        restarted.then_some(())
+    })
+    .await;
+    common::wait_until_within(SLOW_DEADLINE, "the first version on probation", || {
+        service.tend();
+        log_has("running a freshly installed Client version on probation").then_some(())
+    })
+    .await;
+
+    // The second version, while the first is on probation.
+    common::wait_until_within(SLOW_DEADLINE, "the second version's rollout", || {
+        service.tend();
+        state
+            .rollout_deployment(&ring_holding(&state, &second_id))
+            .ok()
+            .filter(|assigned| *assigned >= 1)
+            .map(|_| ())
+    })
+    .await;
+    common::wait_until_within(SLOW_DEADLINE, "the second version to wait", || {
+        service.tend();
+        log_has("a self-update waits for the probation of this version").then_some(())
+    })
+    .await;
+    assert!(
+        !log_has("the new Client version committed itself"),
+        "the first version must not commit while its Supervisor is down"
+    );
+
+    // The program comes back, and a restart the Server commands starts it.
+    std::fs::rename(&away, &stub).expect("bring the program back");
+    let (uid, _, _) = snapshot_of("myagent").expect("the supervisor's agent");
+    let uid = opamp::uid::InstanceUid::parse(&uid).expect("a uid");
+    assert!(
+        state.request_restart(&uid).is_ok(),
+        "the Server queues a restart of the supervisor"
+    );
+
+    common::wait_until_within(
+        SLOW_DEADLINE,
+        "the second version to be reported Installed",
+        || {
+            service.tend();
+            snapshot_of("self-updating-client")
+                .and_then(|(_, _, package)| package)
+                .filter(|package| *package == ("Installed".to_string(), second.clone()))
+                .map(|_| ())
+        },
+    )
+    .await;
+
+    let log = std::fs::read_to_string(&log_path).expect("the client log");
+    let line = |needle: &dyn Fn(&str) -> bool| log.lines().position(needle);
+    let waited = line(&|l| l.contains("a self-update waits for the probation of this version"))
+        .expect("the second version waited for the probation");
+    let committed = line(&|l| l.contains("the new Client version committed itself"))
+        .expect("the first version committed");
+    let staged =
+        line(&|l| l.contains("staged a new Client version") && l.contains(second.as_str()))
+            .expect("the second version was staged");
+    assert!(
+        waited < committed && committed < staged,
+        "waited at line {waited}, the first version committed at {committed}, the second \
+         staged at {staged}"
+    );
+    assert!(
+        service
+            .exits
+            .iter()
+            .filter(|code| **code == EXIT_RESTART_FOR_UPDATE)
+            .count()
+            >= 2,
+        "the Client restarted into each version: exits {:?}",
+        service.exits
+    );
+}
+
 /// The hazard this guards against: a Server holding the 0.4.0 package offering it to Clients
 /// already running 0.4.0, and to one running 0.4.1-dev — a downgrade of the host that manages the
 /// host.
@@ -747,7 +1075,7 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
 /// `.deb`, `.rpm`, MSI or by hand has installed no *package*, so it reports the version it runs —
 /// which is what this asserts across the process boundary, together with what the Server then does
 /// with it: an equal Set and an older one reach nobody, a greater one reaches this Client.
-/// Verifies: CLT-self-update-signed-package
+/// Verifies: CLT-self-update-commits-with-supervisors
 #[tokio::test]
 async fn a_set_at_the_running_version_reaches_nobody() {
     let _serial = one_at_a_time().await;
@@ -844,7 +1172,7 @@ async fn a_set_at_the_running_version_reaches_nobody() {
 /// `InstallFailed` naming the signature, nothing is staged, and the Client keeps running the
 /// version it runs. The Server never offers an unsigned Package (PKG-signed-packages-and-delivery), so a signature over
 /// other bytes is the case that reaches the Client.
-/// Verifies: CLT-self-update-signed-package
+/// Verifies: CLT-self-update-commits-with-supervisors
 #[tokio::test]
 async fn a_self_update_whose_signature_does_not_verify_is_refused_and_the_client_keeps_running() {
     let _serial = one_at_a_time().await;

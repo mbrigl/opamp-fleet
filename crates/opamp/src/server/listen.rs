@@ -1,5 +1,5 @@
-//! The listener an OpAMP endpoint is served on (DEV-six-crates-tokio-axum): TLS from the material the application
-//! hands it, the bounds on connection setup of SEC-tls13-bounded-input-chosen-planes, and what the handshake learned carried
+//! The listener an OpAMP endpoint is served on (DEV-six-crates-tokio-axum-zeroize): TLS from the material the application
+//! hands it, the bounds on connection setup of SEC-tls13-bounded-input-capped-waits, and what the handshake learned carried
 //! into every request.
 //!
 //! Every other limit an endpoint enforces starts at a request. A peer that completes the TCP
@@ -30,7 +30,7 @@ use axum::{Extension, Router};
 use axum_server::accept::Accept;
 use axum_server::tls_rustls::{RustlsAcceptor, RustlsConfig};
 use axum_server::Server;
-use hyper_util::rt::TokioTimer;
+use hyper_util::rt::{TokioIo, TokioTimer};
 use rustls::pki_types::CertificateDer;
 use rustls::server::WebPkiClientVerifier;
 use rustls::ServerConfig;
@@ -50,25 +50,30 @@ pub const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(30);
 /// ([`Listener::with_max_connections`]).
 pub const DEFAULT_MAX_CONNECTIONS: usize = 10_000;
 
-/// The HTTP/2 streams one connection may have open at once (SEC-tls13-bounded-input-chosen-planes).
+/// The HTTP/2 streams one connection may have open at once (SEC-tls13-bounded-input-capped-waits).
 pub const H2_MAX_CONCURRENT_STREAMS: u32 = 100;
 
-/// How often an HTTP/2 connection is pinged (SEC-tls13-bounded-input-chosen-planes).
+/// How often an HTTP/2 connection is pinged (SEC-tls13-bounded-input-capped-waits).
 pub const H2_KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(30);
 
-/// How long a ping may go unanswered before the HTTP/2 connection is dropped (SEC-tls13-bounded-input-chosen-planes).
+/// How long a ping may go unanswered before the HTTP/2 connection is dropped (SEC-tls13-bounded-input-capped-waits).
 pub const H2_KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// How long the TLS handshake may take before the connection is dropped — `axum_server`'s default,
 /// stated so that every listener visibly has one.
 pub const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// The connections past its cap a listener answers at once, when it answers them
+/// ([`Listener::answering_past_the_cap`]). One past this budget is closed on accept, before any
+/// TLS handshake (CLT-gateway-bounds-answered-downstreams §5).
+pub const MAX_ANSWERED_PAST_THE_CAP: usize = 64;
+
 /// Shuts listeners down. One handle may drain several; how long a drain may take is the caller's
-/// to state (DEV-six-crates-tokio-axum §6).
+/// to state (DEV-six-crates-tokio-axum-zeroize §6).
 ///
 /// It is `axum_server`'s handle plus what that one cannot reach: the WebSocket sessions, which
 /// outlive the HTTP connection they were upgraded from and so are not counted by its drain. A
-/// shutdown tells them at once, and the same deadline bounds them (SEC-tls13-bounded-input-chosen-planes §17).
+/// shutdown tells them at once, and the same deadline bounds them (SEC-tls13-bounded-input-capped-waits §17).
 #[derive(Clone, Debug)]
 pub struct Handle {
     server: axum_server::Handle<SocketAddr>,
@@ -254,6 +259,12 @@ impl PeerCertificate {
     }
 }
 
+/// What a listener that answers a connection past its cap tells the application of each one it
+/// refuses: the peer's address, and the certificate it presented when it was answered. One closed
+/// past [`MAX_ANSWERED_PAST_THE_CAP`] has presented none ([`Listener::answering_past_the_cap`]).
+pub type PastTheCap =
+    Arc<dyn Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>) + Send + Sync>;
+
 /// A bound TCP listener, ready to serve a router.
 pub struct Listener {
     listener: std::net::TcpListener,
@@ -263,6 +274,7 @@ pub struct Listener {
     max_connections: usize,
     pace: (Duration, u64),
     max_new_per_sec: Option<u32>,
+    past_the_cap: Option<PastTheCap>,
 }
 
 impl Listener {
@@ -277,6 +289,7 @@ impl Listener {
             pace: (PACE_WINDOW, MIN_PACE_BYTES),
             max_connections: DEFAULT_MAX_CONNECTIONS,
             max_new_per_sec: None,
+            past_the_cap: None,
         }
     }
 
@@ -297,7 +310,7 @@ impl Listener {
     }
 
     /// Sets the floor on the pace of bodies and messages, [`PACE_WINDOW`] and [`MIN_PACE_BYTES`]
-    /// unless stated. For a test to drive it short: the floor is no setting (SEC-tls13-bounded-input-chosen-planes §18).
+    /// unless stated. For a test to drive it short: the floor is no setting (SEC-tls13-bounded-input-capped-waits §18).
     #[doc(hidden)]
     #[must_use]
     pub fn with_pace(mut self, window: Duration, min_bytes: u64) -> Self {
@@ -306,18 +319,38 @@ impl Listener {
     }
 
     /// Caps the connections held at once. A connection past the cap is closed on accept, before
-    /// any TLS handshake, and the ones already held keep working (SEC-tls13-bounded-input-chosen-planes).
+    /// any TLS handshake, and the ones already held keep working (SEC-tls13-bounded-input-capped-waits).
     #[must_use]
     pub fn with_max_connections(mut self, max: usize) -> Self {
         self.max_connections = max;
         self
     }
 
+    /// Answers a connection past the cap instead of closing it on accept, up to
+    /// [`MAX_ANSWERED_PAST_THE_CAP`] at once. Such a connection holds a place of that budget from
+    /// its accept until it closes, takes no place of the cap and none of the rate of new
+    /// connections. It completes its TLS handshake and is served HTTP/1.1 alone, whatever ALPN
+    /// chose or the peer sends: its one request is answered `503` with a `Retry-After` of whole
+    /// seconds drawn from 1 to 30, and the connection is closed after it. A peer that sends the
+    /// HTTP/2 preface instead is closed on without an answer. Past the budget a connection is
+    /// closed on accept, before any TLS handshake. `refused` is told of each connection answered,
+    /// once its handshake is done, and of each one closed past the budget, on its accept
+    /// (CLT-gateway-bounds-answered-downstreams §2, §5, §6).
+    #[must_use]
+    pub fn answering_past_the_cap(
+        mut self,
+        refused: impl Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>) + Send + Sync + 'static,
+    ) -> Self {
+        self.past_the_cap = Some(Arc::new(refused));
+        self
+    }
+
     /// Takes at most `rate` new connections a second
-    /// (SEC-tls13-bounded-input-chosen-planes §4). A connection past it is served
-    /// nothing but `503` with a `Retry-After` of whole seconds drawn from 1 to 30, so a fleet that
-    /// comes back at once is spread rather than turned away together; the connections already
-    /// held keep working. Without it, a listener takes new connections as fast as they come; a rate
+    /// (SEC-tls13-bounded-input-capped-waits §4). A connection past it is served HTTP/1.1 alone,
+    /// whatever ALPN chose: its one request is answered `503` with a `Retry-After` of whole seconds
+    /// drawn from 1 to 30, so a fleet that comes back at once is spread rather than turned away
+    /// together, and the connection is closed after it. A peer that sends the HTTP/2 preface
+    /// instead is closed on without an answer. The connections already held keep working. Without it, a listener takes new connections as fast as they come; a rate
     /// of `0` throttles every one, which an application refuses before it gets here.
     #[must_use]
     pub fn with_max_new_connections_per_sec(mut self, rate: u32) -> Self {
@@ -346,7 +379,13 @@ impl Listener {
         // The runtime polls the listener; a blocking one would stall the worker it accepts on.
         self.listener.set_nonblocking(true)?;
         let server = axum_server::from_tcp(self.listener)?.handle(self.handle.server.clone());
-        let slots = Slots::new(self.max_connections, self.pace, self.max_new_per_sec);
+        let slots = Slots::new(
+            self.max_connections,
+            self.pace,
+            self.max_new_per_sec,
+            self.past_the_cap,
+            self.header_read_timeout,
+        );
         let sessions = Sessions {
             shutdown: self.handle.shutdown.subscribe(),
             spread: self.handle.spread.clone(),
@@ -405,7 +444,7 @@ impl Listener {
 
 /// The header-read bound, with the timer it needs first: without the timer hyper discards the
 /// default, and with the timeout set but no timer it panics. HTTP/2 has no header phase to time,
-/// so it is bounded by its streams and its pings instead (SEC-tls13-bounded-input-chosen-planes). Before either, hyper reads the
+/// so it is bounded by its streams and its pings instead (SEC-tls13-bounded-input-capped-waits). Before either, hyper reads the
 /// first bytes to tell the two apart with no timer of its own, so a peer that falls silent before
 /// its first request, after the TCP connection or the TLS handshake, would hold its slot of the
 /// cap for good; the same bound covers the time to the first request.
@@ -435,6 +474,23 @@ struct Slots {
     max: usize,
     pace: (Duration, u64),
     new: Option<Arc<std::sync::Mutex<Bucket>>>,
+    /// Told of a connection past the cap, which is answered rather than closed; `None` closes it.
+    past_the_cap: Option<PastTheCap>,
+    /// The connections answered past the cap, against [`MAX_ANSWERED_PAST_THE_CAP`].
+    answered: Arc<AtomicUsize>,
+    /// How long an answered connection may take to its one answer.
+    answer_within: Duration,
+}
+
+/// What a listener does with a connection it accepted.
+enum Taken {
+    /// Within the cap: it holds a slot until it is dropped.
+    Held(Counted),
+    /// Past the cap, on a listener that answers it: `503`, then closed. It holds a place of the
+    /// answered budget instead of a slot.
+    Answered(Counted),
+    /// Past the cap, or past the answered budget: closed on accept.
+    Full,
 }
 
 /// The new connections a listener may still take: `rate` a second, at most `rate` at once.
@@ -468,12 +524,21 @@ impl Bucket {
 }
 
 impl Slots {
-    fn new(max: usize, pace: (Duration, u64), max_new_per_sec: Option<u32>) -> Self {
+    fn new(
+        max: usize,
+        pace: (Duration, u64),
+        max_new_per_sec: Option<u32>,
+        past_the_cap: Option<PastTheCap>,
+        answer_within: Duration,
+    ) -> Self {
         Slots {
             held: Arc::new(AtomicUsize::new(0)),
             max,
             pace,
             new: max_new_per_sec.map(|rate| Arc::new(std::sync::Mutex::new(Bucket::new(rate)))),
+            past_the_cap,
+            answered: Arc::new(AtomicUsize::new(0)),
+            answer_within,
         }
     }
 
@@ -487,17 +552,33 @@ impl Slots {
         })
     }
 
-    /// One slot for `stream`, or `None` when the listener is full and the stream is to be closed.
-    fn take(&self, stream: TcpStream) -> Option<Counted> {
-        let held = self.held.fetch_add(1, Ordering::AcqRel);
-        if held >= self.max {
-            self.held.fetch_sub(1, Ordering::AcqRel);
-            return None;
+    /// One slot for `stream`; past the cap, a place of the answered budget, or [`Taken::Full`]
+    /// when it is to be closed. One closed past the budget is refused here, on its accept.
+    fn take(&self, stream: TcpStream, peer: Option<SocketAddr>) -> Taken {
+        if take_one(&self.held, self.max) {
+            return Taken::Held(Counted {
+                stream,
+                held: self.held.clone(),
+            });
         }
-        Some(Counted {
-            stream,
-            held: self.held.clone(),
-        })
+        if self.past_the_cap.is_none() {
+            return Taken::Full;
+        }
+        if take_one(&self.answered, MAX_ANSWERED_PAST_THE_CAP) {
+            return Taken::Answered(Counted {
+                stream,
+                held: self.answered.clone(),
+            });
+        }
+        self.refused(peer, None);
+        Taken::Full
+    }
+
+    /// Tells the application of a connection past the cap that is being answered.
+    fn refused(&self, peer: Option<SocketAddr>, certificate: Option<&CertificateDer<'static>>) {
+        if let Some(refused) = &self.past_the_cap {
+            refused(peer, certificate);
+        }
     }
 
     /// The floor every connection of this listener is held to.
@@ -509,6 +590,15 @@ impl Slots {
     }
 }
 
+/// Takes one place of `count` when it holds fewer than `max`.
+fn take_one(count: &AtomicUsize, max: usize) -> bool {
+    if count.fetch_add(1, Ordering::AcqRel) < max {
+        return true;
+    }
+    count.fetch_sub(1, Ordering::AcqRel);
+    false
+}
+
 fn full() -> io::Error {
     io::Error::new(
         io::ErrorKind::ConnectionRefused,
@@ -516,7 +606,8 @@ fn full() -> io::Error {
     )
 }
 
-/// A stream that holds one slot of its listener until it is dropped.
+/// A stream that holds one place of its listener until it is dropped: a slot of the cap, or a
+/// place of the answered budget past it.
 struct Counted {
     stream: TcpStream,
     held: Arc<AtomicUsize>,
@@ -568,19 +659,42 @@ impl AsyncWrite for Counted {
     }
 }
 
-/// What a connection past the rate of new ones is served: `503` to every request, with a
-/// `Retry-After` drawn from 1 to 30 seconds, and the connection closed after it.
-fn throttled() -> Router {
-    Router::new().fallback(|| async {
-        let seconds = 1 + crate::random::below(30);
-        (
-            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-            [
-                (axum::http::header::RETRY_AFTER, seconds.to_string()),
-                (axum::http::header::CONNECTION, "close".to_string()),
-            ],
-        )
-    })
+/// `503` with a `Retry-After` of whole seconds drawn from 1 to 30, and the connection closed after
+/// it.
+fn unavailable() -> axum::response::Response {
+    use axum::response::IntoResponse as _;
+    let seconds = 1 + crate::random::below(30);
+    (
+        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+        [
+            (axum::http::header::RETRY_AFTER, seconds.to_string()),
+            (axum::http::header::CONNECTION, "close".to_string()),
+        ],
+    )
+        .into_response()
+}
+
+/// Serves a connection answered past the cap or past the rate of new connections, within
+/// `within`, and returns why it is not served on (CLT-gateway-bounds-answered-downstreams §6,
+/// SEC-tls13-bounded-input-capped-waits §4). It is served HTTP/1.1 alone, whatever ALPN chose:
+/// hyper's HTTP/1 connection reads the HTTP/2 preface as an error and closes without an answer.
+/// Its one request is answered [`unavailable`], and keep-alive is off, so the connection closes
+/// after it whatever the request asked for.
+async fn answer<S>(stream: S, within: Duration) -> io::Error
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let mut http1 = hyper::server::conn::http1::Builder::new();
+    http1.keep_alive(false);
+    let service = hyper::service::service_fn(|_request| async {
+        Ok::<_, std::convert::Infallible>(unavailable())
+    });
+    let served = http1.serve_connection(TokioIo::new(stream), service);
+    let _ = tokio::time::timeout(within, served).await;
+    io::Error::new(
+        io::ErrorKind::ConnectionRefused,
+        "answered `503` past the connection cap or the rate of new connections",
+    )
 }
 
 /// The per-connection extensions, attached to the router that serves the connection. The router is
@@ -607,22 +721,30 @@ struct Plain(Slots);
 impl Accept<TcpStream, Router> for Plain {
     type Stream = Counted;
     type Service = Router;
-    type Future = std::future::Ready<io::Result<(Counted, Router)>>;
+    type Future = Pin<Box<dyn Future<Output = io::Result<(Counted, Router)>> + Send>>;
 
     fn accept(&self, stream: TcpStream, service: Router) -> Self::Future {
         let peer = stream.peer_addr().ok();
-        // A connection the cap closes takes no place in the rate.
-        std::future::ready(match self.0.take(stream) {
-            Some(stream) => {
-                let service = if self.0.within_rate() {
-                    service
-                } else {
-                    throttled()
-                };
-                Ok((stream, with_connection(service, peer, None, self.0.pace())))
+        // A connection past the cap takes no place in the rate.
+        match self.0.take(stream, peer) {
+            Taken::Held(stream) if !self.0.within_rate() => {
+                let within = self.0.answer_within;
+                Box::pin(async move { Err(answer(stream, within).await) })
             }
-            None => Err(full()),
-        })
+            Taken::Held(stream) => {
+                let pace = self.0.pace();
+                Box::pin(std::future::ready(Ok((
+                    stream,
+                    with_connection(service, peer, None, pace),
+                ))))
+            }
+            Taken::Answered(stream) => {
+                self.0.refused(peer, None);
+                let within = self.0.answer_within;
+                Box::pin(async move { Err(answer(stream, within).await) })
+            }
+            Taken::Full => Box::pin(std::future::ready(Err(full()))),
+        }
     }
 }
 
@@ -642,19 +764,33 @@ impl Accept<TcpStream, Router> for Tls {
 
     fn accept(&self, stream: TcpStream, service: Router) -> Self::Future {
         let peer = stream.peer_addr().ok();
-        // The slot is taken before the handshake: a peer that never completes one still counts.
-        let counted = self.slots.take(stream);
-        // So is its place in the rate of new connections, unless the cap closes it; one past the
-        // rate completes the handshake and is answered `503`, so the peer learns when to come back.
-        let within = counted.is_some() && self.slots.within_rate();
-        let (inner, service) = if within {
-            (self.served.clone(), service)
+        // The slot is taken before the handshake: a peer that never completes one still counts,
+        // and so does one answered past the cap, against the answered budget.
+        let taken = self.slots.take(stream, peer);
+        // So is its place in the rate of new connections, unless it is past the cap; one past the
+        // rate completes the handshake and is answered `503`, so the peer learns when to come back,
+        // and so does one past the cap on a listener that answers it.
+        let within = matches!(taken, Taken::Held(_)) && self.slots.within_rate();
+        let inner = if within {
+            self.served.clone()
         } else {
-            (self.throttled.clone(), throttled())
+            self.throttled.clone()
         };
         let pace = self.slots.pace();
+        let slots = self.slots.clone();
         Box::pin(async move {
-            let stream = counted.ok_or_else(full)?;
+            let (stream, past_the_cap) = match taken {
+                Taken::Held(stream) if within => (stream, false),
+                Taken::Held(stream) => {
+                    let (stream, _) = inner.accept(stream, ()).await?;
+                    // Answered here, as past the cap: the server would serve HTTP/2 to a peer
+                    // that sends the preface, on a connection that never closes
+                    // (SEC-tls13-bounded-input-capped-waits §4).
+                    return Err(answer(stream, slots.answer_within).await);
+                }
+                Taken::Answered(stream) => (stream, true),
+                Taken::Full => return Err(full()),
+            };
             // The acceptor completes the handshake alone: what it would wrap the service in
             // (`TlsService`, axum-server 0.9) hands the router no extensions of this connection, so
             // it wraps nothing, and the router is the one chosen above.
@@ -666,6 +802,12 @@ impl Accept<TcpStream, Router> for Tls {
                 .1
                 .peer_certificates()
                 .and_then(|chain| chain.first().cloned());
+            if past_the_cap {
+                slots.refused(peer, certificate.as_ref());
+                // Answered here, not by the server: it would serve HTTP/2 to a peer that sends the
+                // preface, whatever ALPN chose (CLT-gateway-bounds-answered-downstreams §6).
+                return Err(answer(stream, slots.answer_within).await);
+            }
             Ok((stream, with_connection(service, peer, certificate, pace)))
         })
     }
@@ -677,7 +819,7 @@ mod tests {
 
     /// A bucket of 200 a second takes exactly 200 new connections at one instant and refuses the
     /// rest, then takes 10 more after 50 ms: the rate, without the timing of a real listener.
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn the_bucket_takes_its_rate_and_refills_at_it() {
         let mut bucket = Bucket::new(200);

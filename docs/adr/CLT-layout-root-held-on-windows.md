@@ -1,0 +1,93 @@
+# CLT-layout-root-held-on-windows: On Windows the layout root is held from the first write to the last, as the data root is
+
+- **Status:** 🟢 accepted
+- **Date:** 2026-11-29
+- **Deciders:** Markus Brigl
+- **Applies to:** every write beneath the layout root on Windows in `crates/fleet-agent/src/service/layout.rs`, `crates/fleet-agent/src/service/manager.rs`, `crates/fleet-agent/src/service/windows_rights.rs` and `crates/fleet-agent/src/update/installer.rs`, and the held directory of `fleet_util::nofollow`
+
+## Context
+
+The layout root holds `versions/` and the `current` junction
+([CLT-installed-service-and-state](CLT-installed-service-and-state.md)). The service's account owns
+it, because the self-update stages versions there
+([CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md)). On Windows the account
+therefore holds delete on the root itself.
+
+[CLT-accounts-service-runs-under §13](CLT-accounts-service-runs-under.md) refuses a data root or a
+layout root that is a reparse point. It holds the data root without `FILE_SHARE_DELETE` from the
+first write of `service install` and `service config` to the last. It holds no such guarantee for
+the layout root, and lists it as a follow-up. The code opens the layout root anew for each step:
+once to stage the program, once to move `current`, once for the hand-over. Between two steps, a
+process of the account can rename the root away and put a junction in its place. The next step
+then checks a different directory from the one the previous step wrote.
+
+The same ADR also lists whether `icacls /T` crosses a junction inside a tree. That follow-up is
+stale: no walk calls `icacls` any more. Every walk goes one handle at a time and enters no junction
+(CLT-accounts-service-runs-under, the clause on walks). `icacls` is left only in the smoke test,
+which reads what a walk wrote.
+
+## Decision
+
+We will hold the layout root on Windows without `FILE_SHARE_DELETE` from the first write beneath it
+to the last, in every command and in the self-update.
+
+1. **One handle for the whole command.**
+   - `service install`, `service config` and `service uninstall` must open the layout root once,
+     before their first write beneath it.
+   - They must keep that handle open until their last write beneath it.
+   - Each step beneath the root must work through that handle, never through the root's path.
+2. **The self-update holds it too.**
+   - Staging a version and moving `current` must work through one handle of the layout root.
+   - The handle stays open from the staging to the move.
+3. **A root that cannot be held is refused.**
+   - The command or the self-update fails with a message that names the root.
+   - It writes nothing beneath the root first.
+4. **Linux and macOS are unchanged.** The root's name lies in a directory only root writes there,
+   and is followed (CLT-accounts-service-runs-under §13).
+
+**Out of scope:**
+
+- the data root, which clause 13 there already holds;
+- the walks beneath the root, which already enter no junction;
+- what an administrator does to the root between two commands.
+
+## Latitude
+
+None.
+
+## Alternatives considered
+
+- **Checking the root again before each step.** A check and the step after it are two operations.
+  A rename between them goes unseen.
+- **Taking delete on the root away from the account.** The self-update stages new versions and
+  moves `current` as the account. It needs delete on what it replaces beneath the root, and the
+  root's own rights carry over to new entries.
+- **Doing nothing.** A Managed Process or another program of the account can redirect a step of
+  `service install` or of a self-update to a tree it controls.
+
+## Sources / Prior art
+
+- [CLT-accounts-service-runs-under §13](CLT-accounts-service-runs-under.md) and its
+  follow-ups.
+- Microsoft, `CreateFileW` and the sharing mode `FILE_SHARE_DELETE`:
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew>.
+- James Forshaw, Windows symbolic link and junction attacks on privileged file operations,
+  Project Zero (2015 to 2019).
+
+## Consequences
+
+- Positive: a step of an install or a self-update writes into the root the previous step checked.
+- Negative / trade-offs: while a command holds the root, nobody can rename or delete it. An
+  administrator who removes the layout root waits for the command to end.
+- Follow-ups: none.
+
+## Enforcement
+
+These tests will carry `Verifies: CLT-layout-root-held-on-windows`, on Windows:
+
+- [`crates/fleet-agent/src/service/layout.rs`](../../crates/fleet-agent/src/service/layout.rs):
+  - `the_layout_root_cannot_be_renamed_while_an_install_holds_it` (clause 1);
+  - `staging_and_the_pointer_move_share_one_handle_of_the_root` (clause 2);
+  - `a_layout_root_that_cannot_be_held_writes_nothing` (clause 3).
+
+The Windows jobs of CI run them; a Linux run compiles them out.

@@ -1,4 +1,4 @@
-//! The Server's own configuration — TOML, from `server.toml` and its environment (DEV-six-crates-tokio-axum,
+//! The Server's own configuration — TOML, from `server.toml` and its environment (DEV-six-crates-tokio-axum-zeroize,
 //! SRV-configuration-toml-and-environment).
 
 use std::collections::BTreeMap;
@@ -12,11 +12,11 @@ use serde::Deserialize;
 
 use crate::fleet::{ConnectionOffer, TelemetryOffer};
 
-/// The default Agent-plane address: the Baseline's port, on the loopback (SEC-tls13-bounded-input-chosen-planes). Serving the
+/// The default Agent-plane address: the Baseline's port, on the loopback (SEC-tls13-bounded-input-capped-waits). Serving the
 /// estate is a line an operator writes deliberately, together with the TLS it needs.
 pub const DEFAULT_LISTEN: &str = "127.0.0.1:4320";
 
-/// The default Operator-plane address (SEC-tls13-bounded-input-chosen-planes): the port above the protocol's, on loopback.
+/// The default Operator-plane address (SEC-tls13-bounded-input-capped-waits): the port above the protocol's, on loopback.
 /// Loopback because that plane is open until `[rest.auth]` guards it (SEC-admission-by-client-certificate) — until then its
 /// reachability *is* its protection, so publishing it is a line an operator writes deliberately.
 pub const DEFAULT_REST_LISTEN: &str = "127.0.0.1:4321";
@@ -27,11 +27,11 @@ pub const DEFAULT_REST_LISTEN: &str = "127.0.0.1:4321";
 #[serde(deny_unknown_fields)]
 pub struct ServerConfig {
     /// Address and port the **Agent plane** binds: the OpAMP endpoint and the package download
-    /// route the offers point at (SEC-tls13-bounded-input-chosen-planes).
+    /// route the offers point at (SEC-tls13-bounded-input-capped-waits).
     #[serde(default = "default_listen")]
     pub listen: SocketAddr,
     /// The **Operator plane** — REST API, API docs, and the bundled UI — on its own listener
-    /// (SEC-tls13-bounded-input-chosen-planes). Absent means the default, which is loopback.
+    /// (SEC-tls13-bounded-input-capped-waits). Absent means the default, which is loopback.
     #[serde(default)]
     pub rest: RestConfig,
     /// Where the Server keeps what it keeps on its own disk, one subdirectory per domain
@@ -44,7 +44,7 @@ pub struct ServerConfig {
     /// an older installation there. Read only so that a leftover key can be named.
     pub config_dir: Option<IgnoredAny>,
     /// TLS for the Agent plane, and for the Operator plane unless `[rest.tls]` names its own
-    /// (SEC-tls13-bounded-input-chosen-planes). Required: a Server without it is refused at startup. It is an
+    /// (SEC-tls13-bounded-input-capped-waits). Required: a Server without it is refused at startup. It is an
     /// `Option` only so that its absence can be named.
     pub tls: Option<TlsConfig>,
     /// Refused at startup: the Agent plane admits by client certificate alone and has no credential
@@ -105,13 +105,13 @@ pub struct ServerConfig {
     /// limit.
     #[serde(default = "default_max_agents")]
     pub max_agents: usize,
-    /// The connections the Agent plane holds at once (SEC-tls13-bounded-input-chosen-planes). Past it a connection is closed on
+    /// The connections the Agent plane holds at once (SEC-tls13-bounded-input-capped-waits). Past it a connection is closed on
     /// accept; the ones held keep working. A fleet larger than the default raises this together
     /// with the process's file-descriptor limit. `0` is refused at load.
     #[serde(default = "default_agent_max_connections")]
     pub max_connections: usize,
     /// The new Agent-plane connections taken a second; one past it is answered `503` with a
-    /// spread `Retry-After` (SEC-tls13-bounded-input-chosen-planes §4). `0` is
+    /// spread `Retry-After` (SEC-tls13-bounded-input-capped-waits §4). `0` is
     /// refused at load.
     #[serde(default = "default_max_new_connections_per_sec")]
     pub max_new_connections_per_sec: u32,
@@ -139,12 +139,12 @@ pub struct ServerConfig {
     /// (SEC-admission-by-client-certificate);
     /// absent, every CA key is a file and there is no audit key.
     pub pkcs11: Option<Pkcs11Config>,
-    /// How often an admitted peer may be heard on the Agent plane (SEC-tls13-bounded-input-chosen-planes).
+    /// How often an admitted peer may be heard on the Agent plane (SEC-tls13-bounded-input-capped-waits).
     #[serde(default)]
     pub agent_rate_limit: AgentRateLimitConfig,
 }
 
-/// The `[agent_rate_limit]` section (SEC-tls13-bounded-input-chosen-planes §22). Every key has a default, and none is `0`:
+/// The `[agent_rate_limit]` section (SEC-tls13-bounded-input-capped-waits §22). Every key has a default, and none is `0`:
 /// no value switches the limit off.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -202,7 +202,7 @@ impl AgentRateLimitConfig {
 }
 
 /// The Agents a host may speak for at most (SEC-bootstrap-certificates-and-enrolment §11), which the limit has to carry at
-/// the fleet's heartbeat (SEC-tls13-bounded-input-chosen-planes §23).
+/// the fleet's heartbeat (SEC-tls13-bounded-input-capped-waits §23).
 const AGENTS_PER_HOST: u64 = 256;
 
 /// The heartbeat the Baseline uses when none is offered.
@@ -837,8 +837,9 @@ impl PostgresConfig {
 /// 24). Group read is allowed — `0640`, or `0440` with a group of the orchestrator's choice,
 /// as Kubernetes mounts a secret with `fsGroup` — and nothing for others, nor group write.
 /// Surrounding whitespace is dropped, and an empty secret is refused. The file's bytes and the
-/// secret are held in buffers wiped when they are dropped, on every path (SEC-secrets-wiped-on-drop); a caller
-/// whose library takes an owned copy makes it at that call.
+/// secret are held in buffers wiped when they are dropped, on every path
+/// (SEC-secrets-wiped-client-copies-locked); a caller whose library takes an owned copy makes it at
+/// that call.
 ///
 /// # Errors
 /// Returns an error naming the key and the file when it cannot be read, is not UTF-8 text, may be
@@ -959,7 +960,7 @@ impl AdmissionThrottleConfig {
     }
 }
 
-/// The `[rest]` section (SEC-tls13-bounded-input-chosen-planes): the Operator plane's own listener. It is a section rather than
+/// The `[rest]` section (SEC-tls13-bounded-input-capped-waits): the Operator plane's own listener. It is a section rather than
 /// a bare key because the plane is what grows next — an authentication decision belongs inside it,
 /// not beside it.
 #[derive(Debug, Deserialize)]
@@ -970,14 +971,14 @@ pub struct RestConfig {
     pub listen: SocketAddr,
     /// Optional Basic authentication over the whole plane (SEC-admission-by-client-certificate); required off the loopback.
     pub auth: Option<RestAuthConfig>,
-    /// The connections the Operator plane holds at once (SEC-tls13-bounded-input-chosen-planes). `0` is refused at load.
+    /// The connections the Operator plane holds at once (SEC-tls13-bounded-input-capped-waits). `0` is refused at load.
     #[serde(default = "default_rest_max_connections")]
     pub max_connections: usize,
-    /// The Operator plane's own certificate and key (SEC-tls13-bounded-input-chosen-planes); without it, `[tls]`'s.
+    /// The Operator plane's own certificate and key (SEC-tls13-bounded-input-capped-waits); without it, `[tls]`'s.
     pub tls: Option<RestTlsConfig>,
 }
 
-/// The `[rest.tls]` section (SEC-tls13-bounded-input-chosen-planes): the certificate the Operator plane serves in place of
+/// The `[rest.tls]` section (SEC-tls13-bounded-input-capped-waits): the certificate the Operator plane serves in place of
 /// `[tls]`'s, typically from the operator's own PKI so that browsers trust it as they are. Nothing
 /// else: the Operator plane asks for no client certificate, so a `client_ca_file` here is refused.
 #[derive(Debug, Deserialize)]
@@ -1040,7 +1041,7 @@ impl RestAuthConfig {
     }
 
     /// A section that authenticates nobody would lock the operator out of their own Server, and an
-    /// empty user or password is a half-written credential rather than an intent (DEV-six-crates-tokio-axum).
+    /// empty user or password is a half-written credential rather than an intent (DEV-six-crates-tokio-axum-zeroize).
     fn check(&self) -> Result<(), String> {
         if self.basic_users.is_empty() {
             return Err(
@@ -1081,7 +1082,7 @@ pub struct ConnectionOfferConfig {
 }
 
 impl ConnectionOfferConfig {
-    /// Loud validation (DEV-six-crates-tokio-axum): no credential key, at least one offered field, and an endpoint
+    /// Loud validation (DEV-six-crates-tokio-axum-zeroize): no credential key, at least one offered field, and an endpoint
     /// that keeps the fleet on TLS off the loopback.
     fn check(&self) -> Result<(), String> {
         for (key, value) in [
@@ -1147,7 +1148,7 @@ pub struct TelemetryOfferConfig {
 }
 
 impl TelemetryOfferConfig {
-    /// Loud validation (DEV-six-crates-tokio-axum): an empty section offers nothing and is never what an operator
+    /// Loud validation (DEV-six-crates-tokio-axum-zeroize): an empty section offers nothing and is never what an operator
     /// meant, and an endpoint that is not an OTLP/HTTP URL would be refused by every Agent.
     ///
     /// An endpoint set to the empty string passes both tests deliberately — it is a withdrawal
@@ -1216,7 +1217,7 @@ pub struct ClientCaConfig {
 }
 
 impl ClientCaConfig {
-    /// Loud validation (DEV-six-crates-tokio-axum): a CA that cannot sign, or one whose certificates expire before
+    /// Loud validation (DEV-six-crates-tokio-axum-zeroize): a CA that cannot sign, or one whose certificates expire before
     /// the Client would renew them, is a configuration error rather than a runtime surprise.
     fn check(&self) -> Result<(), String> {
         if self.validity_days == 0 {
@@ -1674,7 +1675,7 @@ impl ServerConfig {
                     .to_string(),
             );
         }
-        // The two planes are two listeners (SEC-tls13-bounded-input-chosen-planes). Addresses that collide would surface as the
+        // The two planes are two listeners (SEC-tls13-bounded-input-capped-waits). Addresses that collide would surface as the
         // second bind failing with "address already in use" — a message about sockets for what is
         // really a configuration mistake, so it is refused here, by name.
         if listeners_collide(self.listen, self.rest.listen) {
@@ -1821,7 +1822,7 @@ impl ServerConfig {
     }
 
     /// A warning when one host cannot report for all the Agents it may speak for at the fleet's
-    /// heartbeat (SEC-tls13-bounded-input-chosen-planes §23): `messages_per_sec` times the offered heartbeat interval, or
+    /// heartbeat (SEC-tls13-bounded-input-capped-waits §23): `messages_per_sec` times the offered heartbeat interval, or
     /// the Baseline's 30 s, below 256. A limit set too low costs availability, not security, so
     /// the Server starts.
     #[must_use]
@@ -1844,7 +1845,7 @@ impl ServerConfig {
         })
     }
 
-    /// The transport rules of the specification's Q-1 (SEC-tls13-bounded-input-chosen-planes): the Agent plane always serves
+    /// The transport rules of the specification's Q-1 (SEC-tls13-bounded-input-capped-waits): the Agent plane always serves
     /// TLS, and the Operator plane off the loopback requires authentication.
     fn check_secure(&self) -> Result<(), String> {
         let Some(tls) = &self.tls else {
@@ -2228,9 +2229,9 @@ mod tests {
         assert!(cfg.tls.is_none());
     }
 
-    /// SEC-tls13-bounded-input-chosen-planes: the Operator plane is a second listener, and by default it is on loopback — the
+    /// SEC-tls13-bounded-input-capped-waits: the Operator plane is a second listener, and by default it is on loopback — the
     /// only protection it has while nothing authenticates it.
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn the_operator_plane_defaults_to_loopback_and_is_configurable() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
@@ -2246,7 +2247,7 @@ mod tests {
 
     /// `[rest.tls]` takes a certificate and its key and nothing else: the Operator plane asks for
     /// no client certificate, so a `client_ca_file` there is refused, and so is a missing key.
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn rest_tls_takes_a_certificate_and_its_key_and_nothing_else() {
         let cfg: ServerConfig =
@@ -2268,8 +2269,8 @@ mod tests {
     }
 
     /// Two planes, two sockets: an address that cannot be bound twice is a configuration mistake,
-    /// and it is named as one rather than surfacing as "address already in use" (SEC-tls13-bounded-input-chosen-planes).
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// and it is named as one rather than surfacing as "address already in use" (SEC-tls13-bounded-input-capped-waits).
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn two_planes_on_one_address_are_refused() {
         assert!(listeners_collide(
@@ -2314,7 +2315,7 @@ mod tests {
     /// it is dropped, its surrounding whitespace trimmed inside it: were `read_secret_file` to
     /// return a plain `String` again, this would not compile. A file that is not UTF-8 text is
     /// refused naming the key, without its bytes.
-    /// Verifies: SEC-secrets-wiped-on-drop
+    /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn a_secret_file_is_read_into_a_zeroizing_buffer() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2457,7 +2458,7 @@ mod tests {
         assert!(err.contains("at least one"), "{err}");
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum
+    /// Verifies: DEV-six-crates-tokio-axum-zeroize
     #[test]
     fn rejects_unknown_keys() {
         assert!(toml::from_str::<ServerConfig>("listne = \"0.0.0.0:1\"").is_err());
@@ -2574,7 +2575,7 @@ mod tests {
         let err = ServerConfig::load(&path).expect_err("an empty section must fail startup");
         assert!(err.contains("[rest.auth.basic_users]"), "{err}");
 
-        // Bearer is not a scheme this plane has, and a typo fails loudly (DEV-six-crates-tokio-axum, SEC-admission-by-client-certificate).
+        // Bearer is not a scheme this plane has, and a typo fails loudly (DEV-six-crates-tokio-axum-zeroize, SEC-admission-by-client-certificate).
         assert!(toml::from_str::<ServerConfig>("[rest.auth]\nbearer_tokens = [\"tok\"]").is_err());
     }
 
@@ -2733,7 +2734,7 @@ mod tests {
         }
     }
 
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn max_connections_defaults_per_plane_and_zero_is_refused() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
@@ -2748,7 +2749,7 @@ mod tests {
         }
     }
 
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn the_agent_rate_limit_defaults_and_refuses_zero() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
@@ -2790,7 +2791,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn a_limit_below_the_heartbeat_for_256_agents_warns_naming_both_keys() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2816,14 +2817,14 @@ mod tests {
         assert_eq!(config.rate_limit_warning(), None, "10 times 30 carries 300");
     }
 
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn the_agent_plane_defaults_to_the_loopback() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
         assert_eq!(cfg.listen, "127.0.0.1:4320".parse().expect("address"));
     }
 
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes, SEC-admission-by-client-certificate, Q-1
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate, Q-1
     #[test]
     fn a_server_without_tls_is_refused_at_startup() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2836,7 +2837,7 @@ mod tests {
         assert!(err.contains("[tls] is required"), "{err}");
     }
 
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes, SEC-admission-by-client-certificate
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate
     #[test]
     fn the_operator_plane_requires_authentication_off_the_loopback() {
         let tls = TLS;
@@ -3438,7 +3439,7 @@ mod tests {
 
     /// The rate of new Agent-plane connections defaults to 200 a second and the drain to 20
     /// seconds; a rate of zero and a drain past 300 seconds fail startup naming the key.
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes, SRV-instance-opens-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, SRV-instance-opens-chosen-planes
     #[test]
     fn the_new_connection_rate_and_the_drain_are_bounded() {
         let load = |keys: &str| {
@@ -3745,7 +3746,7 @@ mod tests {
     /// whose `[rest.tls]` key file cannot be read, and an Operator plane off the loopback without
     /// `[rest.auth]`; and it starts with the same valid configuration, its startup log naming the
     /// plane it opens and the plane it leaves closed.
-    /// Verifies: SRV-instance-opens-chosen-planes, SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SRV-instance-opens-chosen-planes, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn an_instance_of_one_plane_refuses_what_one_of_both_refuses_with_the_same_message() {
         opamp::tls::install_ring_provider();
@@ -4032,7 +4033,7 @@ mod tests {
     /// `[audit.export]` is off unless named; it names an `https://` endpoint, or an `http://` one
     /// on a loopback IP literal, and a `ca_file`. Plaintext elsewhere, another scheme and any other
     /// key fail startup naming the section.
-    /// Verifies: SEC-append-only-audit-record, SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-append-only-audit-record, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn the_audit_export_is_off_unless_named_and_never_plaintext_off_the_loopback() {
         let load = |text: &str| {

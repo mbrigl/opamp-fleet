@@ -1,6 +1,6 @@
-//! The REST API v1 — the Server's integration contract (DEV-six-crates-tokio-axum, SRV-configurations-compose-one-map) — and the bundled
+//! The REST API v1 — the Server's integration contract (DEV-six-crates-tokio-axum-zeroize, SRV-configurations-compose-one-map) — and the bundled
 //! rudimentary UI. Both belong to the Operator plane and are served on its own listener
-//! (SEC-tls13-bounded-input-chosen-planes); the Agent-facing artifact download is the Agent plane's, in
+//! (SEC-tls13-bounded-input-capped-waits); the Agent-facing artifact download is the Agent plane's, in
 //! `transport`.
 //!
 //! The OpenAPI document is generated code-first with `utoipa`: the same annotations that register
@@ -156,7 +156,7 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
         ))
         // The one route that legitimately carries a program: the framework's 2 MiB default would
         // refuse every real agent binary, so the upload streams past it and the handler bounds it
-        // by `max_package_size_bytes` instead (DEV-six-crates-tokio-axum). No other route is unbounded.
+        // by `max_package_size_bytes` instead (DEV-six-crates-tokio-axum-zeroize). No other route is unbounded.
         .routes(routes!(put_package_entry, delete_package_entry).layer(DefaultBodyLimit::disable()))
         .routes(routes!(put_entry_signature, delete_entry_signature))
         .routes(routes!(list_package_floors))
@@ -204,7 +204,7 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
                 std::future::ready(body.into_response())
             }),
         )
-        // The interactive API docs (SEC-tls13-bounded-input-chosen-planes): a Redoc page rendering /api/v1/openapi.json, with
+        // The interactive API docs (SEC-tls13-bounded-input-capped-waits): a Redoc page rendering /api/v1/openapi.json, with
         // Redoc vendored and served from this same origin so the docs work offline.
         .route("/api/v1/docs", get(docs))
         .route("/api/v1/docs/redoc.js", get(redoc_js))
@@ -266,7 +266,7 @@ static CONTENT_SECURITY_POLICY: std::sync::LazyLock<header::HeaderValue> =
 
 /// The response headers of the Operator plane: its policy, no framing, no content sniffing, no
 /// referrer, no cached `/api/v1` answer, and HSTS. The plane serves TLS on every address
-/// (SEC-tls13-bounded-input-chosen-planes), so a browser that once reached it by name never tries `http://` for it again,
+/// (SEC-tls13-bounded-input-capped-waits), so a browser that once reached it by name never tries `http://` for it again,
 /// where an active attacker could answer and ask for the Basic credentials; browsers ignore the
 /// header for an IP address. It names no subdomains: what else runs on the plane's domain is not
 /// the plane's to bind.
@@ -303,7 +303,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
     response
 }
 
-/// The bundled UI: one embedded page, no frontend toolchain (DEV-six-crates-tokio-axum).
+/// The bundled UI: one embedded page, no frontend toolchain (DEV-six-crates-tokio-axum-zeroize).
 async fn index() -> Html<&'static str> {
     Html(include_str!("../static/index.html"))
 }
@@ -338,7 +338,7 @@ fn stylesheet(css: &'static str) -> Response {
     ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], css).into_response()
 }
 
-/// The API docs page: renders the OpenAPI document with the vendored Redoc bundle (SEC-tls13-bounded-input-chosen-planes).
+/// The API docs page: renders the OpenAPI document with the vendored Redoc bundle (SEC-tls13-bounded-input-capped-waits).
 async fn docs() -> Html<&'static str> {
     Html(include_str!("../static/docs.html"))
 }
@@ -551,7 +551,7 @@ struct AgentResponse {
     package_conflict: Option<String>,
     /// What the Agent said about the *offer* rather than about a package it holds — an offer it
     /// refuses outright has no package status to carry the reason, and the Client's own Agent
-    /// refusing a package it was not configured to take (CLT-self-update-signed-package) is exactly that case. Empty
+    /// refusing a package it was not configured to take (CLT-self-update-commits-with-supervisors) is exactly that case. Empty
     /// when the Agent has nothing to complain about.
     package_error: String,
     transport: String,
@@ -1266,7 +1266,7 @@ async fn get_configuration(
     put,
     path = "/api/v1/configurations/{name}",
     tag = "configurations",
-    params(("name" = String, Path, description = "The Configuration's name (CLT-installed-service-and-state grammar)")),
+    params(("name" = String, Path, description = "The Configuration's name (CLT-installed-service-capped-log grammar)")),
     request_body = ConfigurationSpec,
     responses(
         (status = 200, description = "The stored Configuration — distributed to nobody until a Deployment holding it is rolled out", body = ConfigurationView),
@@ -2720,7 +2720,8 @@ struct IssueBootstrapRequest {
     /// file of the certificate and its key under this password, to be downloaded until the
     /// certificate ends or is revoked; the key is never answered in PEM. The password is kept
     /// nowhere. Read as absent when it is missing, so the refusal names it.
-    // Wiped when it is dropped, from the moment it is read (SEC-secrets-wiped-on-drop).
+    // Wiped when it is dropped, from the moment it is read
+    // (SEC-secrets-wiped-client-copies-locked).
     #[serde(default)]
     #[schema(value_type = Option<String>, format = Password, required = true)]
     password: Option<crate::bootstrap::Password>,

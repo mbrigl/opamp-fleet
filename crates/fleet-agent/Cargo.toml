@@ -2,7 +2,7 @@
 name = "fleet-agent"
 description = "OpAMP Fleet Client: the process an operator installs to place a machine under management (CLT-modes-and-gateway)"
 # The test stubs (src/bin/stub_*.rs) are further binaries; `cargo run -p fleet-agent` means this one.
-# The operator tools are not here at all: they are `crates/fleet-tools` (DEV-six-crates-tokio-axum).
+# The operator tools are not here at all: they are `crates/fleet-tools` (DEV-six-crates-tokio-axum-zeroize).
 default-run = "supervisor"
 version.workspace = true
 edition.workspace = true
@@ -10,7 +10,7 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# CLT-installed-service-and-state: the package keeps its build-time name, the shipped binary does
+# CLT-installed-service-capped-log: the package keeps its build-time name, the shipped binary does
 # not. A Cargo package name never leaves the repository; this is the name on the host, in `ps`, and
 # in the unit file.
 [[bin]]
@@ -28,11 +28,11 @@ clap.workspace = true
 opamp = { workspace = true, features = ["client", "server"] }
 fleet-core.workspace = true
 # What the Client shares with the operator tool: the unpackers, the reads that follow no link, the
-# password-file reader and the bootstrap identity (DEV-six-crates-tokio-axum).
+# password-file reader and the bootstrap identity (DEV-six-crates-tokio-axum-zeroize).
 fleet-util.workspace = true
-# CLT-installed-service-and-state, CLT-accounts-service-runs-under: service lifecycle and the content hash in the install layout's manifest.
+# CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers: service lifecycle and the content hash in the install layout's manifest.
 service-manager.workspace = true
-# CLT-installed-service-and-state: the questionnaire `service install --interactive` and `service config` run.
+# CLT-installed-service-capped-log: the questionnaire `service install --interactive` and `service config` run.
 dialoguer.workspace = true
 sha2.workspace = true
 tokio.workspace = true
@@ -40,10 +40,10 @@ prost.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
-# CLT-server-manages-the-supervisor-set §5: the surgical `[[supervisor]]` rewrite of
+# CLT-server-manages-set-and-logging §5: the surgical `[[supervisor]]` rewrite of
 # `supervisor.toml` keeps the operator's half of the file — comments, ordering, formatting —
 # exactly as written; the questionnaire's edit of an existing file does the same
-# (CLT-installed-service-and-state §24).
+# (CLT-installed-service-capped-log §24).
 toml_edit.workspace = true
 futures-util.workspace = true
 tracing.workspace = true
@@ -71,12 +71,12 @@ async-trait.workspace = true
 # `host.mac` (CLT-agent-reports-and-measures).
 sysinfo = { workspace = true, features = ["network"] }
 # The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway) is `opamp::server`'s, an axum router;
-# its WebSocket upgrade is `opamp`'s own (DEV-six-crates-tokio-axum). The HTTP engine under it — hyper, tower,
+# its WebSocket upgrade is `opamp`'s own (DEV-six-crates-tokio-axum-zeroize). The HTTP engine under it — hyper, tower,
 # http-body — is already linked through reqwest; this adds the routing layer.
 axum.workspace = true
-# SEC-secrets-wiped-on-drop: the Client's keys, the password and bytes of a `bootstrap.p12` and the Supervisor
-# Endpoint token are held in buffers wiped on drop. No TLS or crypto backend comes with it
-# (SEC-tls13-bounded-input-chosen-planes).
+# SEC-secrets-wiped-client-copies-locked: the Client's keys, the password and bytes of a
+# `bootstrap.p12` and the Supervisor Endpoint token are held in buffers wiped on drop. No TLS or
+# crypto backend comes with it (SEC-tls13-bounded-input-capped-waits).
 zeroize.workspace = true
 
 # CLT-plugins-act-through-the-core: the graceful SIGTERM → wait → kill stop of Managed Processes. Not compiled on Windows,
@@ -84,19 +84,19 @@ zeroize.workspace = true
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
-# CLT-installed-service-and-state: the SCM runtime shim, so the daemon runs under the Windows Service Control Manager.
+# CLT-installed-service-capped-log: the SCM runtime shim, so the daemon runs under the Windows Service Control Manager.
 # Not compiled on Linux/macOS.
 [target.'cfg(windows)'.dependencies]
 windows-service.workspace = true
 
-# CLT-installed-service-and-state: the native installers. Both tools read the fields above rather than restating them, and
+# CLT-installed-service-capped-log: the native installers. Both tools read the fields above rather than restating them, and
 # both package the binary the release job already built (`--no-build` / a plain `--target`), so the
 # bytes in a `.deb` are the bytes in its sibling `.7z`.
 #
 # Neither ships a systemd unit — deliberately. `cargo-deb`'s `systemd-units` integration would write
-# a second registration knowing nothing of CLT-accounts-service-runs-under's service name or CLT-installed-service-and-state's restart policy; the
-# maintainer scripts call `service install` instead, which is the one install path (CLT-accounts-service-runs-under).
-# The package carries the **product's** name (CLT-installed-service-and-state §9), not the program's: a second
+# a second registration knowing nothing of CLT-accounts-network-and-sysusers's service name or CLT-installed-service-capped-log's restart policy; the
+# maintainer scripts call `service install` instead, which is the one install path (CLT-accounts-network-and-sysusers).
+# The package carries the **product's** name (CLT-installed-service-capped-log §9), not the program's: a second
 # instance is a second build, and two variants that shared a package name could not be installed
 # side by side. `cargo-deb`'s `[package.metadata.deb.variants.<name>]` is the seam a variant build
 # would use to override it without templating this manifest.
@@ -112,21 +112,28 @@ The process an operator installs to place a machine under OpAMP management: it c
 Server, supervises the Agents configured for this host, and can update itself and them from \
 packages the Server offers.
 
-The package delivers the binary only. `supervisor service install`, which the post-install \
+The package delivers the binary and the declaration of its system account for \
+systemd-sysusers. `supervisor service install`, which the post-install \
 runs, lays out the versioned install root and registers the systemd service."""
 # Derived from what the binary actually links, rather than a floor somebody typed — and `passwd`,
-# which ships the `useradd` the post-install creates the account with (CLT-accounts-service-runs-under §3).
+# which ships the `useradd` the post-install creates the account with (CLT-accounts-network-and-sysusers §3).
 depends = "$auto, passwd"
 # Always spelled `target/release/`, whatever the real target directory is: cargo-deb rewrites the
 # prefix itself for a cross build, and a hand-adjusted path defeats that.
 #
-# `usr/libexec`, not `usr/bin` (CLT-accounts-service-runs-under): what an operator invokes on PATH is the symlink the
+# `usr/libexec`, not `usr/bin` (CLT-accounts-network-and-sysusers): what an operator invokes on PATH is the symlink the
 # maintainer scripts lay through the layout's `current` pointer, so the CLI always answers for the
 # binary the service runs. The payload itself stays off PATH.
 #
-# A directory named after the product, holding a file named after the program (CLT-installed-service-and-state §3 and §13): two variant builds ship the same program under different products, so a bare
+# A directory named after the product, holding a file named after the program (CLT-installed-service-capped-log §3 and §13): two variant builds ship the same program under different products, so a bare
 # `usr/libexec/supervisor` would be one file two packages both claim to own.
-assets = [["target/release/supervisor", "usr/libexec/opamp-fleet/", "755"]]
+#
+# Beside it, the account's declaration for `systemd-sysusers`, which the post-install applies
+# (CLT-accounts-network-and-sysusers §3 and §4).
+assets = [
+    ["target/release/supervisor", "usr/libexec/opamp-fleet/", "755"],
+    ["../../packaging/linux/sysusers.conf", "usr/lib/sysusers.d/opamp-fleet.conf", "644"],
+]
 maintainer-scripts = "../../packaging/linux"
 
 [package.metadata.generate-rpm]
@@ -135,12 +142,13 @@ name = "opamp-fleet"
 release = "1"
 assets = [
     { source = "target/release/supervisor", dest = "/usr/libexec/opamp-fleet/supervisor", mode = "755" },
+    { source = "../../packaging/linux/sysusers.conf", dest = "/usr/lib/sysusers.d/opamp-fleet.conf", mode = "644" },
 ]
 # These resolve against this manifest's directory. A path that does *not* resolve is silently
 # taken as the scriptlet body itself — so the release job asserts with `rpm -qp --scripts` that what
 # landed in the package is the script and not its file name.
 #
-# `%posttrans` re-lays the `/usr/bin` symlink (CLT-accounts-service-runs-under): on an upgrade, rpm erases the *old*
+# `%posttrans` re-lays the `/usr/bin` symlink (CLT-accounts-network-and-sysusers): on an upgrade, rpm erases the *old*
 # package's files after the new `%post` has run, which deletes the link `%post` just created — the
 # transaction scriptlet runs after that erasure, so its link is the one that survives.
 post_install_script = "../../packaging/linux/postinst"
@@ -148,7 +156,7 @@ pre_uninstall_script = "../../packaging/linux/prerm"
 post_uninstall_script = "../../packaging/linux/postrm"
 post_trans_script = "../../packaging/linux/posttrans"
 
-# The post-install creates the account `opamp-fleet` with `useradd` (CLT-accounts-service-runs-under §3). A file
+# The post-install creates the account `opamp-fleet` with `useradd` (CLT-accounts-network-and-sysusers §3). A file
 # dependency, because the package that ships it is `shadow-utils` on Fedora and RHEL and `shadow`
 # on SUSE. cargo-generate-rpm writes a plain `Requires:`; it has no `Requires(post):` form.
 [package.metadata.generate-rpm.requires]
@@ -158,14 +166,14 @@ post_trans_script = "../../packaging/linux/posttrans"
 # Virtual time, so a bound measured in minutes is tested in milliseconds.
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"
-# CLT-accounts-service-runs-under: a test reads the process account back from a plist as `service-manager` writes it,
+# CLT-accounts-network-and-sysusers: a test reads the process account back from a plist as `service-manager` writes it,
 # through the crate it writes with.
 plist = "1"
 # A test holds a TLS connection open mid-headers on the Gateway (H18), below what a client library
 # would let it do.
 rustls.workspace = true
 # Tests build the `.tar.gz` fixtures the Client then installs; the unpackers themselves are
-# `fleet-util`'s (DEV-six-crates-tokio-axum).
+# `fleet-util`'s (DEV-six-crates-tokio-axum-zeroize).
 flate2.workspace = true
 tar.workspace = true
 # CLT-plugins-act-through-the-core: the end-to-end test runs the real Server in-process against the real Client binary.

@@ -19,11 +19,11 @@ use tokio::sync::mpsc;
 use crate::shutdown::Shutdown;
 pub use crate::supervisor::port::{parse_settings, KindDefaults, KindTiming, Plugin};
 
-/// The health status a Supervisor reports while the second service cannot be reached (CLT-accounts-service-runs-under §17).
+/// The health status a Supervisor reports while the second service cannot be reached (CLT-accounts-network-and-sysusers §17).
 pub const UNREACHABLE: &str = "the second service cannot be reached";
 
 /// What a Supervisor reports while the second service is reached and refused: another account
-/// serves its socket, it is another build, or it refuses the Client (CLT-accounts-service-runs-under §19 and §20).
+/// serves its socket, it is another build, or it refuses the Client (CLT-accounts-network-and-sysusers §19 and §20).
 /// Not an outage that ends by itself, so it is told apart from [`UNREACHABLE`].
 pub const REFUSED: &str =
     "the second service is refused: another account, another build, or it refuses this Client";
@@ -31,7 +31,7 @@ pub const REFUSED: &str =
 /// Why `health` says that the second service is not reached — [`UNREACHABLE`] or [`REFUSED`] —
 /// or `None` where it says nothing of the kind. While it says so, a configuration that is
 /// `APPLYING` and a package that is `Installing` wait for the service, and the Agent names it as the
-/// reason (CLT-accounts-service-runs-under §17).
+/// reason (CLT-accounts-network-and-sysusers §17).
 #[must_use]
 pub fn waiting_reason(health: &ComponentHealth) -> Option<&str> {
     let waits = !health.healthy && (health.status == UNREACHABLE || health.status == REFUSED);
@@ -45,7 +45,7 @@ pub enum ProcessCommand {
     /// to the adapter's [`config_dir`](SupervisorContext::config_dir). Apply it, which for a
     /// process means restarting on the new files, and answer with
     /// [`ProcessEvent::ConfigApplied`] — where the start does not reach the second service, once
-    /// a start does (CLT-accounts-service-runs-under §17).
+    /// a start does (CLT-accounts-network-and-sysusers §17).
     ApplyConfig {
         config: AgentRemoteConfig,
         /// The span of the apply this command is one half of (CLT-agent-reports-and-measures). The core opens it when the
@@ -61,7 +61,7 @@ pub enum ProcessCommand {
     /// hash the status refers to; `version` is what the Agent then reports it has. While the
     /// second service cannot be reached, the package is staged and kept, never swapped in, and
     /// the answer follows its swap once a start reaches the service; a newer package replaces it
-    /// unanswered (CLT-accounts-service-runs-under §17).
+    /// unanswered (CLT-accounts-network-and-sysusers §17).
     ApplyPackage {
         staged: PathBuf,
         version: String,
@@ -252,19 +252,19 @@ impl InstallTarget {
     }
 }
 
-/// The process account's primary group, where a process account is registered (CLT-accounts-service-runs-under §21).
+/// The process account's primary group, where a process account is registered (CLT-accounts-network-and-sysusers §21).
 /// What the Client shares with the Managed Processes belongs to this group, and nothing else does.
 ///
 /// Resolved from the `--process-uid` of the Client's command line when it starts, never from the
 /// configuration file: the registration that names the process account is the only place it is
-/// stated (CLT-accounts-service-runs-under §6).
+/// stated (CLT-accounts-network-and-sysusers §6).
 #[cfg(unix)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProcessAccountGroup(pub u32);
 
 /// On Windows the process account itself, by its SID, from the `--process-sid` of the Client's
 /// command line: what the Client shares with the Managed Processes is granted to it by ACL, where
-/// Unix gives it to the account's group (CLT-accounts-service-runs-under §21). Made once per run.
+/// Unix gives it to the account's group (CLT-accounts-network-and-sysusers §21). Made once per run.
 #[cfg(windows)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProcessAccountGroup(pub &'static str);
@@ -276,6 +276,23 @@ pub struct InstalledPackage {
     pub name: String,
     pub version: String,
     pub hash_hex: String,
+}
+
+/// The echo of a Supervisor Agent's failed or refused offer, persisted so a restarted Client still
+/// echoes the offer and reports the failure (CLT-supervisor-echo-outlasts-restarts §1). The
+/// Client's own Agent keeps its echo apart, with its self-update.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PackageEcho {
+    /// The offer's `all_packages_hash`, hex-encoded.
+    pub all_packages_hash_hex: String,
+    /// The package the reported status names.
+    pub name: String,
+    /// The version the Server offered.
+    pub offered_version: String,
+    /// The package hash the Server offered, hex-encoded.
+    pub offered_hash_hex: String,
+    /// Why the install failed or the offer was refused.
+    pub error: String,
 }
 
 /// The highest package version this Client has installed for each Agent type — its **high-water
@@ -294,6 +311,25 @@ pub trait HighWaterMarks: Send + Sync {
     /// Raises the mark of `agent_type` to `version` when that is SemVer and greater; never lowers
     /// it. A write that fails is logged, and the raised mark is kept in memory.
     fn raise(&self, agent_type: &str, version: &str);
+}
+
+/// The Client's record of its security decisions (SEC-client-audit-record-chained §1), as an
+/// Agent's decisions reach it. The filesystem adapter is [`AuditFile`](crate::audit::AuditFile).
+/// `agent` names a Supervisor; `None` is the Client's own Agent.
+pub trait AuditRecord: Send + Sync {
+    /// A package offer refused before anything is downloaded: `check` names the check that
+    /// refused it, and `package` and `version` what was offered, empty where the offer named none.
+    fn package_refused(
+        &self,
+        agent: Option<&str>,
+        check: &str,
+        package: &str,
+        version: &str,
+        reason: &str,
+    );
+
+    /// A remote configuration refused, by its hash.
+    fn remote_config_refused(&self, agent: Option<&str>, hash: &[u8], reason: &str);
 }
 
 /// The floor of each Agent type this Client keeps (PKG-versions-high-water-mark-floor §17): the highest version below
@@ -332,7 +368,9 @@ pub trait AgentStorage: Send + Sync {
     /// Persists an applied remote configuration, with one entry file per config-map entry.
     ///
     /// # Errors
-    /// Returns an error when the configuration cannot be written.
+    /// Returns an error when the configuration cannot be written. The error is of the kind
+    /// `InvalidInput` when the configuration is refused, as for an entry name that would leave
+    /// the config directory.
     fn store_remote_config(&self, config: &AgentRemoteConfig) -> std::io::Result<()>;
 
     /// The package the Managed Process runs, if one was installed.
@@ -349,6 +387,22 @@ pub trait AgentStorage: Send + Sync {
     /// # Errors
     /// Returns an error when the record cannot be removed.
     fn forget_package(&self) -> std::io::Result<()>;
+
+    /// The echo of a failed or refused offer, if one was recorded
+    /// (CLT-supervisor-echo-outlasts-restarts). An unreadable record is none, with a warning.
+    fn load_package_echo(&self) -> Option<PackageEcho>;
+
+    /// Persists the echo of a failed or refused offer.
+    ///
+    /// # Errors
+    /// Returns an error when the record cannot be written.
+    fn store_package_echo(&self, echo: &PackageEcho) -> std::io::Result<()>;
+
+    /// Forgets the echo of a failed or refused offer.
+    ///
+    /// # Errors
+    /// Returns an error when the record cannot be removed.
+    fn forget_package_echo(&self) -> std::io::Result<()>;
 }
 
 /// What the operating system says about itself — the Baseline's `os.*`. Read **once** per process
@@ -396,9 +450,9 @@ pub struct SupervisorContext {
     /// The Supervisor's name (the TOML `name`; the Agent's `service.name`).
     pub name: String,
     /// What the Supervisor Endpoint asks the Managed Process to present (CLT-modes-and-gateway); handed to the
-    /// process as [`ENDPOINT_TOKEN_ENV`](crate::supervisor::process::ENDPOINT_TOKEN_ENV). Wiped
-    /// when it is dropped (SEC-secrets-wiped-on-drop).
-    pub endpoint_token: zeroize::Zeroizing<String>,
+    /// process as [`ENDPOINT_TOKEN_ENV`](crate::supervisor::process::ENDPOINT_TOKEN_ENV). Locked
+    /// against swap and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
+    pub endpoint_token: crate::locked::Locked<String>,
     /// Everything this Supervisor owns: its state, its `program/`, its package staging
     /// (CLT-plugins-act-through-the-core). Placed by `supervisor_dir`, so nothing may assume where it is.
     pub supervisor_dir: PathBuf,
@@ -424,9 +478,9 @@ pub struct SupervisorContext {
     pub retain_previous: Duration,
     /// The key that opens an encrypted `.7z` package artifact (PKG-signed-packages-and-delivery); `None` when none is
     /// configured. Client-wide, like the package verification key.
-    pub archive_key: Option<zeroize::Zeroizing<String>>,
+    pub archive_key: Option<crate::locked::Locked<String>>,
     /// The process account's primary group, where a process account is registered: what the
-    /// Supervisor shares with its Managed Process belongs to it (CLT-accounts-service-runs-under §21).
+    /// Supervisor shares with its Managed Process belongs to it (CLT-accounts-network-and-sysusers §21).
     pub process_account_group: Option<ProcessAccountGroup>,
     /// The plugin-specific keys of the block, for the strict second-stage parse.
     pub settings: toml::Table,
@@ -441,7 +495,7 @@ pub type Purged<'a> =
     std::pin::Pin<Box<dyn std::future::Future<Output = Vec<Result<(), String>>> + Send + 'a>>;
 
 /// The plugins a run starts its Supervisors with (CLT-plugins-act-through-the-core §14), as the composition root
-/// made them: every one starts its Managed Process the way the run does (CLT-accounts-service-runs-under §18). The
+/// made them: every one starts its Managed Process the way the run does (CLT-accounts-network-and-sysusers §18). The
 /// Engine keeps it, so a Supervisor that a Supervisor-set apply starts later is started the same
 /// way as those started with the Client.
 pub trait PluginRegistry: Send + Sync {
@@ -462,12 +516,12 @@ pub trait PluginRegistry: Send + Sync {
 
     /// Removes what the Managed Processes wrote in each of `removed` — a Supervisor's name and its
     /// directory — that the Client cannot remove itself, before the purge deletes the rest
-    /// (PKG-versions-high-water-mark-floor §13, CLT-accounts-service-runs-under §20), all of them within one wait (CLT-accounts-service-runs-under §17).
+    /// (PKG-versions-high-water-mark-floor §13, CLT-accounts-network-and-sysusers §20), all of them within one wait (CLT-accounts-network-and-sysusers §17).
     /// Nothing where the Client starts its programs itself.
     ///
     /// # Errors
     /// Each answer, in the order of `removed`, is why something is left: the purge then leaves an
-    /// orphan, with a warning (CLT-server-manages-the-supervisor-set §9).
+    /// orphan, with a warning (CLT-server-manages-set-and-logging §9).
     fn purge<'a>(&'a self, removed: &'a [(String, std::path::PathBuf)]) -> Purged<'a> {
         Box::pin(std::future::ready(removed.iter().map(|_| Ok(())).collect()))
     }

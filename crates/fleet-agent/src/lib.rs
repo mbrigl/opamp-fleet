@@ -1,4 +1,4 @@
-//! The OpAMP Fleet Client, as a library (DEV-six-crates-tokio-axum).
+//! The OpAMP Fleet Client, as a library (DEV-six-crates-tokio-axum-zeroize).
 //!
 //! Every module of the Client lives here and `src/main.rs` is reduced to starting a process. The
 //! reason is testability rather than reuse: Cargo will only hand a test the path of a helper binary
@@ -13,6 +13,7 @@
 //! Client". The seam that *is* designed is CLT-plugins-act-through-the-core's: the Ports and the plugin registry in
 //! [`supervisor`].
 
+pub mod audit;
 pub mod cli;
 pub mod config;
 pub mod config_file;
@@ -24,8 +25,10 @@ pub mod floors;
 pub mod gateway;
 pub mod host;
 pub mod install;
+pub mod locked;
 pub mod logging;
 pub mod packages;
+pub mod process_marks;
 pub mod product;
 pub mod reconfigure;
 pub mod service;

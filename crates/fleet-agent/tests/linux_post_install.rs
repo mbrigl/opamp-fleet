@@ -34,7 +34,7 @@ fn printed(script: &str) -> Vec<&str> {
 /// startup rule (`ClientConfig::transport`, which `ClientConfig::load` applies) refuses plaintext
 /// off the loopback literals, so a `ws://` or `http://localhost` example would teach a value the
 /// service then refuses. A placeholder host stands in for the operator's Server.
-/// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+/// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
 #[test]
 fn the_post_install_prints_no_endpoint_the_client_refuses_at_startup() {
     let script = post_install();
@@ -62,8 +62,8 @@ fn the_post_install_prints_no_endpoint_the_client_refuses_at_startup() {
 /// to start. The `--endpoint` it does print is the scripted form, with `--fleet-files`, where the
 /// install finds the bootstrap identity it enrols with. The manual alternative names the identity,
 /// `[tls] cert_file` and `key_file`, and nothing the Client does not read; a password it names is
-/// a `bootstrap.p12`'s, never a credential (CLT-accounts-service-runs-under §9).
-/// Verifies: SEC-bootstrap-certificates-and-enrolment, CLT-accounts-service-runs-under
+/// a `bootstrap.p12`'s, never a credential (CLT-accounts-network-and-sysusers §9).
+/// Verifies: SEC-bootstrap-certificates-and-enrolment, CLT-accounts-network-and-sysusers
 #[test]
 fn the_post_install_steps_ask_for_the_client_identity() {
     let script = post_install();
@@ -148,7 +148,7 @@ fn commands(script: &str) -> Vec<String> {
 
 /// The account exists before the first `service install` runs, created as a system account with
 /// no password and no login shell, its home the data root.
-/// Verifies: CLT-accounts-service-runs-under
+/// Verifies: CLT-accounts-network-and-sysusers
 #[test]
 fn the_post_install_creates_the_account_before_it_registers() {
     let commands = commands(&post_install());
@@ -185,7 +185,7 @@ fn the_post_install_creates_the_account_before_it_registers() {
 
 /// `--run-as opamp-fleet` is passed only where no unit is registered; a re-registration runs
 /// `service install` without it, which keeps the account the unit names.
-/// Verifies: CLT-accounts-service-runs-under
+/// Verifies: CLT-accounts-network-and-sysusers
 #[test]
 fn the_post_install_names_the_account_only_where_no_unit_is_registered() {
     let commands = commands(&post_install());
@@ -210,7 +210,7 @@ fn the_post_install_names_the_account_only_where_no_unit_is_registered() {
 }
 
 /// The account outlives the package: no hook removes it or its group, on removal or on purge.
-/// Verifies: CLT-accounts-service-runs-under
+/// Verifies: CLT-accounts-network-and-sysusers
 #[test]
 fn no_maintainer_script_removes_the_account() {
     for name in ["postinst", "prerm", "postrm", "posttrans"] {
@@ -226,7 +226,7 @@ fn no_maintainer_script_removes_the_account() {
 /// An upgrade — dpkg's `upgrade`, `failed-upgrade` and `deconfigure`, and any rpm count above 0,
 /// which says how many instances stay — falls straight through, or an `apt upgrade` or an
 /// `rpm -U` beside a second instance would leave the Client stopped.
-/// Verifies: CLT-accounts-service-runs-under
+/// Verifies: CLT-accounts-network-and-sysusers
 #[cfg(unix)]
 #[test]
 fn the_pre_removal_acts_only_on_a_real_removal() {
@@ -281,10 +281,10 @@ fn the_pre_removal_acts_only_on_a_real_removal() {
     }
 }
 
-/// A removal runs `service stop`, then `service uninstall` (CLT-accounts-service-runs-under §4), and stops nothing
+/// A removal runs `service stop`, then `service uninstall` (CLT-accounts-network-and-sysusers §4), and stops nothing
 /// by its unit name: the stop takes down the second service too, where a process account is
-/// registered (CLT-accounts-service-runs-under).
-/// Verifies: CLT-accounts-service-runs-under
+/// registered (CLT-accounts-network-and-sysusers).
+/// Verifies: CLT-accounts-network-and-sysusers
 #[test]
 fn the_pre_removal_stops_both_services_before_it_deregisters() {
     let commands = commands(&maintainer_script("prerm"));
@@ -301,4 +301,207 @@ fn the_pre_removal_stops_both_services_before_it_deregisters() {
         !commands.iter().any(|c| c.contains("systemctl stop")),
         "{commands:#?}"
     );
+}
+
+/// What a copy of the post-install ran, in order, each line a command and its arguments, on a
+/// `PATH` that holds only stubs. `getent` answers `account_exists`, `systemctl` reports nothing
+/// running, and `systemd-sysusers` is there only where `sysusers` names its exit status. The copy
+/// registers through a stub payload, and lays its link and looks for the unit under a temporary
+/// directory. Returns the commands and what the copy wrote to stderr.
+#[cfg(unix)]
+fn run_post_install(sysusers: Option<u8>, account_exists: bool) -> (Vec<String>, String) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin).expect("bin");
+    let calls = dir.path().join("calls");
+    let stub = |name: &str, status: u8| {
+        let path = bin.join(name);
+        std::fs::write(
+            &path,
+            format!(
+                "#!/bin/sh\necho \"{name} $*\" >> '{}'\nexit {status}\n",
+                calls.display()
+            ),
+        )
+        .expect("write a stub");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    };
+    stub("getent", if account_exists { 0 } else { 2 });
+    stub("useradd", 0);
+    stub("systemctl", 3);
+    stub("supervisor", 0);
+    if let Some(status) = sysusers {
+        stub("systemd-sysusers", status);
+    }
+    for tool in ["cat", "ln"] {
+        let real = ["/bin", "/usr/bin"]
+            .iter()
+            .map(|d| Path::new(d).join(tool))
+            .find(|p| p.exists())
+            .unwrap_or_else(|| panic!("no {tool} on this host"));
+        std::os::unix::fs::symlink(real, bin.join(tool)).expect("link a tool");
+    }
+    let script = dir.path().join("postinst");
+    std::fs::write(
+        &script,
+        post_install()
+            .replace(
+                "/usr/libexec/opamp-fleet/supervisor",
+                &bin.join("supervisor").display().to_string(),
+            )
+            .replace(
+                "/etc/systemd/system/opamp-fleet.service",
+                &dir.path().join("unit").display().to_string(),
+            )
+            .replace(
+                "/usr/bin/opamp-fleet",
+                &dir.path().join("link").display().to_string(),
+            ),
+    )
+    .expect("write the copy");
+    let out = std::process::Command::new("/bin/sh")
+        .arg(&script)
+        .arg("configure")
+        .env_clear()
+        .env("PATH", &bin)
+        .output()
+        .expect("run the post-install");
+    let record = std::fs::read_to_string(&calls).unwrap_or_default();
+    assert!(
+        out.status.success(),
+        "{}\n{}\n{record}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (
+        record.lines().map(str::to_string).collect(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+/// Where `systemd-sysusers` is present, the post-install applies the packaged entry before it
+/// checks for the account, so the check finds the account and `useradd` never runs.
+/// Verifies: CLT-accounts-network-and-sysusers
+#[cfg(unix)]
+#[test]
+fn the_post_install_runs_sysusers_on_the_packaged_entry_where_present() {
+    let (calls, _) = run_post_install(Some(0), true);
+    let position = |prefix: &str| {
+        calls
+            .iter()
+            .position(|c| c.starts_with(prefix))
+            .unwrap_or_else(|| panic!("no {prefix} in {calls:#?}"))
+    };
+    let sysusers = position("systemd-sysusers ");
+    assert_eq!(
+        calls[sysusers],
+        "systemd-sysusers /usr/lib/sysusers.d/opamp-fleet.conf"
+    );
+    assert!(
+        sysusers < position("getent passwd opamp-fleet"),
+        "{calls:#?}"
+    );
+    assert!(
+        sysusers < position("supervisor service install"),
+        "{calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|c| c.starts_with("useradd")),
+        "{calls:#?}"
+    );
+}
+
+/// Without `systemd-sysusers`, the post-install creates the account with `useradd` as before, and
+/// a first registration names it.
+/// Verifies: CLT-accounts-network-and-sysusers
+#[cfg(unix)]
+#[test]
+fn the_post_install_falls_back_to_useradd_without_sysusers() {
+    let (calls, _) = run_post_install(None, false);
+    assert!(!calls.iter().any(|c| c.contains("sysusers")), "{calls:#?}");
+    let useradd = calls
+        .iter()
+        .position(|c| {
+            c == "useradd --system --user-group --no-create-home --home-dir /var/lib/opamp-fleet \
+                  --shell /usr/sbin/nologin opamp-fleet"
+        })
+        .unwrap_or_else(|| panic!("no useradd in {calls:#?}"));
+    let install = calls
+        .iter()
+        .position(|c| c == "supervisor service install --run-as opamp-fleet")
+        .unwrap_or_else(|| panic!("no first registration in {calls:#?}"));
+    assert!(useradd < install, "{calls:#?}");
+}
+
+/// A `systemd-sysusers` that fails does not abort the post-install: it warns on stderr, and the
+/// account is created with `useradd` before the first registration, as without it.
+/// Verifies: CLT-accounts-network-and-sysusers
+#[cfg(unix)]
+#[test]
+fn a_failing_sysusers_warns_and_falls_back_to_useradd() {
+    let (calls, stderr) = run_post_install(Some(1), false);
+    let position = |wanted: &str| {
+        calls
+            .iter()
+            .position(|c| c.starts_with(wanted))
+            .unwrap_or_else(|| panic!("no {wanted} in {calls:#?}"))
+    };
+    let sysusers = position("systemd-sysusers ");
+    let useradd = position("useradd --system --user-group");
+    let install = position("supervisor service install --run-as opamp-fleet");
+    assert!(sysusers < useradd && useradd < install, "{calls:#?}");
+    assert!(
+        stderr.contains("warning: systemd-sysusers failed; falling back to useradd"),
+        "{stderr}"
+    );
+}
+
+/// The `.deb` and the `.rpm` both carry the account's declaration at
+/// `/usr/lib/sysusers.d/opamp-fleet.conf`, from the file the post-install applies, and that file
+/// declares the account `useradd` would create.
+/// Verifies: CLT-accounts-network-and-sysusers
+#[test]
+fn the_packages_ship_the_sysusers_entry() {
+    const SOURCE: &str = "../../packaging/linux/sysusers.conf";
+    const DEST: &str = "usr/lib/sysusers.d/opamp-fleet.conf";
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let manifest: toml::Table = std::fs::read_to_string(&manifest)
+        .expect("read the manifest")
+        .parse()
+        .expect("parse the manifest");
+    let metadata = &manifest["package"]["metadata"];
+    let deb = metadata["deb"]["assets"].as_array().expect("deb assets");
+    assert!(
+        deb.iter().any(|asset| {
+            asset.as_array().is_some_and(|a| {
+                a.iter().map(toml::Value::as_str).collect::<Vec<_>>()
+                    == [Some(SOURCE), Some(DEST), Some("644")]
+            })
+        }),
+        "{deb:#?}"
+    );
+    let rpm = metadata["generate-rpm"]["assets"]
+        .as_array()
+        .expect("rpm assets");
+    assert!(
+        rpm.iter().any(|asset| {
+            asset.get("source").and_then(toml::Value::as_str) == Some(SOURCE)
+                && asset.get("dest").and_then(toml::Value::as_str) == Some(&format!("/{DEST}"))
+                && asset.get("mode").and_then(toml::Value::as_str) == Some("644")
+        }),
+        "{rpm:#?}"
+    );
+    let entry = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(SOURCE))
+        .expect("read the entry");
+    let lines: Vec<&str> = entry
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+        .collect();
+    assert_eq!(
+        lines,
+        ["u opamp-fleet - - /var/lib/opamp-fleet /usr/sbin/nologin"]
+    );
+    assert!(post_install().contains(&format!("systemd-sysusers /{DEST}")));
 }

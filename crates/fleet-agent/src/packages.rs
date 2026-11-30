@@ -115,9 +115,11 @@ pub async fn download_and_verify_patiently(
 ) -> Result<PathBuf, String> {
     // First, before any URL is resolved or a byte is written: the staged path is built from this
     // name, and a name that could escape the staging directory is refused outright.
-    ensure_safe_package_name(&package.name)?;
+    let refusals = Refusals::new(&config.state_dir, &agent_of(config, staging_dir));
+    ensure_safe_package_name(&package.name).map_err(|e| refusals.refuse(package, "name", e))?;
     // Refused before a byte is fetched: no key, or no signature to check with it (PKG-signed-packages-and-delivery).
-    let key = signature_policy(&package.signature, config.package_key())?;
+    let key = signature_policy(&package.signature, config.package_key())
+        .map_err(|e| refusals.refuse(package, "signature", e))?;
     let url = resolve_url(&package.download_url, &config.endpoint)?;
     let origin = ServerOrigin::new(config)?;
     // Every request goes to this Client's own Server origin (PKG-signed-packages-and-delivery), which is where its
@@ -130,42 +132,28 @@ pub async fn download_and_verify_patiently(
     let source = source_of(&url);
     info!(package = %package.name, url = %source, headers = package.headers.len(), "downloading package");
     let download = tracing::info_span!("download", source = %source);
-    let mut response = send_patiently(&origin, &identified, &url, &package.headers, patience)
-        .instrument(download.clone())
-        .await?;
-    if !response.status().is_success() {
-        return Err(format!("{url} answered {}", response.status()));
-    }
-
-    std::fs::create_dir_all(staging_dir)
-        .map_err(|e| format!("cannot create {}: {e}", staging_dir.display()))?;
-    // Keep the staging directory owner-only. The artifact is verified here and then re-opened by the
-    // installer (`install::write_program`, the Supervisor's swap); if another local user could write
-    // into this directory they could swap the file in that window and defeat the hash and signature
-    // check it already passed (TOCTOU). Owner-only closes it — the predictable `<name>.staged`
-    // filename is then harmless, since no other user can reach the directory to race it.
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(staging_dir, std::fs::Permissions::from_mode(0o700))
-            .map_err(|e| format!("cannot restrict {}: {e}", staging_dir.display()))?;
-    }
     let path = staging_dir.join(format!("{}.staged", package.name));
-
-    // Stream to disk, hashing on the way past: peak memory is one chunk, whatever the artifact
-    // weighs. A failure anywhere leaves no half-written file behind for the next attempt to trip
-    // over. The size ceiling stops a Server from filling the staging filesystem with an endless
-    // body before the content hash — which comes only after the whole stream lands — can reject it.
-    let staged = match write_stream(
-        &path,
-        &mut response,
-        progress,
-        config.max_artifact_size_bytes,
-    )
+    // Stream to disk: peak memory is one chunk, whatever the artifact weighs. A broken body resumes
+    // by range within this attempt (PKG-download-resumes-within-its-attempt §1). A failure leaves
+    // no half-written file behind for the next attempt to trip over.
+    let fetched = Resuming {
+        origin: &origin,
+        client: &identified,
+        url: &url,
+        headers: &package.headers,
+        waits: Waits::new(patience),
+    }
+    .fetch(staging_dir, &path, progress, config.max_artifact_size_bytes)
     .instrument(download.clone())
-    .await
-    {
-        Ok(hash) => hash,
+    .await;
+    // The hash is of the whole staging file, resumed bytes included
+    // (PKG-download-resumes-within-its-attempt §3).
+    let staged = match fetched {
+        Ok(()) => hash_file(&path).await,
+        Err(e) => Err(e),
+    };
+    let staged = match staged {
+        Ok(staged) => staged,
         Err(e) => {
             let _ = std::fs::remove_file(&path);
             return Err(e);
@@ -176,7 +164,7 @@ pub async fn download_and_verify_patiently(
     // on and "it failed to install" must be able to say which of the two.
     drop(download);
     let verify = tracing::info_span!("verify", bytes = staged.len).entered();
-    if let Err(e) = verify_staged(&path, &staged, package, key) {
+    if let Err(e) = verify_staged(&refusals, &staged, package, key) {
         let _ = std::fs::remove_file(&path);
         return Err(e);
     }
@@ -242,7 +230,8 @@ fn origin_label(url: &reqwest::Url) -> String {
     url.origin().ascii_serialization()
 }
 
-/// Sends the download request, walking every redirect by hand.
+/// Sends the download request, walking every redirect by hand. A `range` asks for the bytes from
+/// that offset on, as `Range: bytes=<offset>-` (PKG-download-resumes-within-its-attempt §1).
 ///
 /// Each hop is checked against [`ServerOrigin`] before it is requested, so nothing — not the offer,
 /// not a redirect — takes the download to another host or onto plaintext, and nothing is fetched
@@ -253,36 +242,64 @@ pub(crate) async fn send_download(
     client: &reqwest::Client,
     url: &str,
     headers: &[(String, String)],
-) -> Result<reqwest::Response, String> {
-    let mut current =
-        reqwest::Url::parse(url).map_err(|e| format!("cannot parse {}: {e}", source_of(url)))?;
+    range: Option<u64>,
+) -> Result<reqwest::Response, Unsent> {
+    let mut current = reqwest::Url::parse(url)
+        .map_err(|e| Unsent::Refused(format!("cannot parse {}: {e}", source_of(url))))?;
     for _ in 0..=MAX_REDIRECTS {
-        origin.permit(&current)?;
-        let request = with_headers(client.get(current.clone()), headers)?;
-        let response = request
-            .send()
-            .await
-            .map_err(|e| format!("cannot download {}: {e}", source_of(current.as_str())))?;
+        origin.permit(&current).map_err(Unsent::Refused)?;
+        let mut request =
+            with_headers(client.get(current.clone()), headers).map_err(Unsent::Refused)?;
+        if let Some(offset) = range {
+            request = request.header(reqwest::header::RANGE, format!("bytes={offset}-"));
+        }
+        let response = request.send().await.map_err(|e| {
+            Unsent::Unreached(format!(
+                "cannot download {}: {e}",
+                source_of(current.as_str())
+            ))
+        })?;
         let Some(location) = redirect_target(&response) else {
             return Ok(response);
         };
         current = current.join(&location).map_err(|e| {
-            format!(
+            Unsent::Refused(format!(
                 "{} redirected to an unusable location: {e}",
                 source_of(current.as_str())
-            )
+            ))
         })?;
     }
-    Err(format!(
+    Err(Unsent::Refused(format!(
         "{} redirected more than {MAX_REDIRECTS} times",
         source_of(url)
-    ))
+    )))
+}
+
+/// Why a download request brought no answer to read. Only an [`Unsent::Unreached`] request is the
+/// broken link a resume retries; a refusal ends the attempt with its own reason
+/// (PKG-download-resumes-within-its-attempt §2).
+#[derive(Debug)]
+pub(crate) enum Unsent {
+    /// The request did not reach the origin, or its connection failed.
+    Unreached(String),
+    /// The request was refused before it was sent, or its answer ends the download: a redirect
+    /// off the Server's origin or past [`MAX_REDIRECTS`], or a wait past the deadline.
+    Refused(String),
+}
+
+impl From<Unsent> for String {
+    fn from(unsent: Unsent) -> Self {
+        match unsent {
+            Unsent::Unreached(e) | Unsent::Refused(e) => e,
+        }
+    }
 }
 
 /// [`send_download`], waiting out a `429` or `503` with `Retry-After` in seconds from the Server's
 /// own origin — a Gateway behind one, whose cache is still fetching, or the Server's rate limit —
 /// within `patience` (PKG-signed-packages-and-delivery §47). Anything else is returned as it came, for the caller to
-/// fail on.
+/// fail on. What the tests of the waits drive; a download sends through [`send_waiting`].
+#[cfg(test)]
 pub(crate) async fn send_patiently(
     origin: &ServerOrigin,
     client: &reqwest::Client,
@@ -290,10 +307,24 @@ pub(crate) async fn send_patiently(
     headers: &[(String, String)],
     patience: Patience,
 ) -> Result<reqwest::Response, String> {
-    let waits = Waits::new(patience);
+    send_waiting(origin, client, url, headers, &Waits::new(patience), None)
+        .await
+        .map_err(String::from)
+}
+
+/// [`send_patiently`] within the bound `waits` keeps for the whole download, its resumes included,
+/// asking for the bytes from `range` on where one is given.
+async fn send_waiting(
+    origin: &ServerOrigin,
+    client: &reqwest::Client,
+    url: &str,
+    headers: &[(String, String)],
+    waits: &Waits,
+    range: Option<u64>,
+) -> Result<reqwest::Response, Unsent> {
     loop {
-        let response = send_download(origin, client, url, headers).await?;
-        match waits.asked(url, &response)? {
+        let response = send_download(origin, client, url, headers, range).await?;
+        match waits.asked(url, &response).map_err(Unsent::Refused)? {
             Some(wait) => tokio::time::sleep(wait).await,
             None => return Ok(response),
         }
@@ -350,6 +381,28 @@ impl Waits {
         }
         info!(url = %source_of(url), %status, wait_secs = wait.as_secs_f64(), "the download is asked to wait");
         Ok(Some(wait))
+    }
+
+    /// The wait before a broken download resumes: the next step of a reconnect's backoff, at most
+    /// [`Patience::per_wait`], and none begun that would end past the deadline
+    /// (PKG-download-resumes-within-its-attempt §1).
+    ///
+    /// # Errors
+    /// Returns the failure once the wait would end past the deadline.
+    pub(crate) fn resume_wait(
+        &self,
+        url: &str,
+        backoff: &mut opamp::client::Backoff,
+    ) -> Result<std::time::Duration, String> {
+        let wait = backoff.advance().min(self.per_wait);
+        if tokio::time::Instant::now() + wait > self.deadline {
+            return Err(format!(
+                "{} broke off for longer than this Client waits ({} s)",
+                source_of(url),
+                self.total.as_secs()
+            ));
+        }
+        Ok(wait)
     }
 }
 
@@ -433,9 +486,9 @@ fn redirect_target(response: &reqwest::Response) -> Option<String> {
 }
 
 /// What streaming the download to disk produced: its size and its content hash.
-struct Staged {
-    len: u64,
-    content_hash: Vec<u8>,
+pub(crate) struct Staged {
+    pub(crate) len: u64,
+    pub(crate) content_hash: Vec<u8>,
 }
 
 /// How far an artifact download has got, shared with whoever reports it.
@@ -467,7 +520,7 @@ impl Progress {
         let seconds = started.elapsed().as_secs_f64();
         PackageDownloadDetails {
             download_percent: if total > 0 {
-                (downloaded as f64 / total as f64) * 100.0
+                ((downloaded as f64 / total as f64) * 100.0).min(100.0)
             } else {
                 0.0
             },
@@ -488,70 +541,320 @@ fn over_cap(len: u64, max_bytes: u64) -> Option<String> {
     })
 }
 
-async fn write_stream(
-    path: &Path,
-    response: &mut reqwest::Response,
-    progress: &Progress,
-    max_bytes: u64,
-) -> Result<Staged, String> {
-    use tokio::io::AsyncWriteExt;
+/// How many times one download attempt resumes a broken body
+/// (PKG-download-resumes-within-its-attempt §1).
+pub(crate) const MAX_RESUMES: u32 = 5;
 
-    // What the Server advertises, so a percentage is possible at all.
-    let advertised = response.content_length().unwrap_or(0);
-    progress.total.store(advertised, Ordering::Relaxed);
-    // Refuse a body that says up front it is too large, before a single byte is written. A lying or
-    // absent Content-Length is caught by the running check below instead.
-    if let Some(e) = over_cap(advertised, max_bytes) {
-        return Err(e);
+/// What the answer to a resume request lets the download do with the bytes it holds
+/// (PKG-download-resumes-within-its-attempt §2).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Resumed {
+    /// A `206` that continues the file: append its body. Carries the artifact's size.
+    Append(u64),
+    /// A `200`: truncate the file and take the whole body.
+    Restart,
+}
+
+/// Reads the answer to `Range: bytes=<held>-`. Only a `206` whose `Content-Range` starts at `held`
+/// and ends at the artifact's size continues the file; a `200` restarts it; anything else fails
+/// the attempt (PKG-download-resumes-within-its-attempt §2). `size` is the artifact's size where
+/// an earlier answer named it.
+///
+/// # Errors
+/// Returns the failure for any other answer.
+pub(crate) fn resumed(
+    status: reqwest::StatusCode,
+    content_range: Option<&reqwest::header::HeaderValue>,
+    held: u64,
+    size: Option<u64>,
+) -> Result<Resumed, String> {
+    if status == reqwest::StatusCode::OK {
+        return Ok(Resumed::Restart);
     }
-    let mut file = tokio::fs::File::create(path)
-        .await
-        .map_err(|e| format!("cannot create {}: {e}", path.display()))?;
-    let mut hasher = Sha256::new();
-    let mut len = 0u64;
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| format!("cannot read the download: {e}"))?
-    {
-        len += chunk.len() as u64;
-        // Received, whether or not it is kept: what a download measures (CLT-gateway-and-download-measures §5).
-        progress.downloaded.store(len, Ordering::Relaxed);
-        // Stop the moment the body crosses the ceiling — a chunked response carries no
-        // Content-Length, so this running check is what bounds it at all.
-        if let Some(e) = over_cap(len, max_bytes) {
-            return Err(e);
+    if status != reqwest::StatusCode::PARTIAL_CONTENT {
+        return Err(format!("a resumed download was answered {status}"));
+    }
+    let range = content_range.and_then(|value| value.to_str().ok());
+    match range.and_then(content_range_of) {
+        Some((start, end, total))
+            if start == held && end + 1 == total && size.is_none_or(|size| size == total) =>
+        {
+            Ok(Resumed::Append(total))
         }
-        hasher.update(&chunk);
-        file.write_all(&chunk)
-            .await
-            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        _ => Err(format!(
+            "a resumed download was answered 206 with a Content-Range that does not continue \
+             the {held} bytes held: {}",
+            range.unwrap_or("none")
+        )),
     }
-    file.flush()
-        .await
-        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-    Ok(Staged {
-        len,
-        content_hash: hasher.finalize().to_vec(),
+}
+
+/// `bytes <start>-<end>/<total>`, digits only, `start <= end < total`; `None` for anything else.
+fn content_range_of(value: &str) -> Option<(u64, u64, u64)> {
+    let (range, total) = value.strip_prefix("bytes ")?.split_once('/')?;
+    let (start, end) = range.split_once('-')?;
+    let number = |text: &str| {
+        (!text.is_empty() && text.len() <= 20 && text.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| text.parse::<u64>().ok())
+            .flatten()
+    };
+    let (start, end, total) = (number(start)?, number(end)?, number(total)?);
+    (start <= end && end < total).then_some((start, end, total))
+}
+
+/// One download attempt from the Client's own Server origin, resumed by range while its body
+/// breaks (PKG-download-resumes-within-its-attempt §1 and §2).
+struct Resuming<'a> {
+    origin: &'a ServerOrigin,
+    client: &'a reqwest::Client,
+    url: &'a str,
+    headers: &'a [(String, String)],
+    /// The bound of PKG-signed-packages-and-delivery §47, which the resumes count against.
+    waits: Waits,
+}
+
+impl Resuming<'_> {
+    /// Fetches the artifact into `path`, under `staging_dir`, and returns once the whole body is
+    /// in. The caller deletes `path` on a failure.
+    async fn fetch(
+        &self,
+        staging_dir: &Path,
+        path: &Path,
+        progress: &Progress,
+        max_bytes: u64,
+    ) -> Result<(), String> {
+        use tokio::io::AsyncWriteExt as _;
+
+        let mut backoff = opamp::client::Backoff::new();
+        let mut resumes = 0u32;
+        // The bytes in the staging file, the artifact's size once an answer named it, and what
+        // this attempt received in all (CLT-gateway-and-download-measures §5).
+        let (mut held, mut size, mut received) = (0u64, None::<u64>, 0u64);
+        let mut file: Option<tokio::fs::File> = None;
+        loop {
+            let range = (held > 0).then_some(held);
+            let broken = match send_waiting(
+                self.origin,
+                self.client,
+                self.url,
+                self.headers,
+                &self.waits,
+                range,
+            )
+            .await
+            {
+                // A resume request that cannot reach the origin is the same broken link; a
+                // refusal ends the attempt (PKG-download-resumes-within-its-attempt §2).
+                Err(Unsent::Unreached(e)) if resumes > 0 => e,
+                Err(e) => return Err(e.into()),
+                Ok(mut response) => {
+                    let append = match range {
+                        None if response.status().is_success() => false,
+                        None => return Err(format!("{} answered {}", self.url, response.status())),
+                        Some(held) => match resumed(
+                            response.status(),
+                            response.headers().get(reqwest::header::CONTENT_RANGE),
+                            held,
+                            size,
+                        )? {
+                            Resumed::Append(total) => {
+                                size = Some(total);
+                                true
+                            }
+                            Resumed::Restart => false,
+                        },
+                    };
+                    if !append {
+                        held = 0;
+                        size = response.content_length();
+                    }
+                    // What the Server advertises, so a percentage is possible at all, and a body
+                    // that says up front it is too large is refused before a byte is written.
+                    progress.total.store(size.unwrap_or(0), Ordering::Relaxed);
+                    if let Some(e) = over_cap(size.unwrap_or(0), max_bytes) {
+                        return Err(e);
+                    }
+                    if file.is_none() {
+                        prepare_staging(staging_dir)?;
+                    }
+                    let target = match file.take() {
+                        Some(open) if append => open,
+                        _ => tokio::fs::File::create(path)
+                            .await
+                            .map_err(|e| format!("cannot create {}: {e}", path.display()))?,
+                    };
+                    let target = file.insert(target);
+                    loop {
+                        let chunk = match response.chunk().await {
+                            Ok(Some(chunk)) => chunk,
+                            Ok(None) if size.is_some_and(|size| held < size) => {
+                                break format!(
+                                    "the download ended after {held} of {} bytes",
+                                    size.unwrap_or(0)
+                                );
+                            }
+                            Ok(None) => {
+                                target
+                                    .flush()
+                                    .await
+                                    .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+                                return Ok(());
+                            }
+                            Err(e) => break format!("cannot read the download: {e}"),
+                        };
+                        received += chunk.len() as u64;
+                        // Received, whether or not it is kept (CLT-gateway-and-download-measures §5).
+                        progress.downloaded.store(received, Ordering::Relaxed);
+                        held += chunk.len() as u64;
+                        // Stop the moment the body crosses the ceiling — a chunked response
+                        // carries no Content-Length, so this running check is what bounds it.
+                        if let Some(e) = over_cap(held, max_bytes) {
+                            return Err(e);
+                        }
+                        target
+                            .write_all(&chunk)
+                            .await
+                            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+                    }
+                }
+            };
+            if resumes == MAX_RESUMES {
+                return Err(format!("{broken}, after {MAX_RESUMES} resumes"));
+            }
+            resumes += 1;
+            if let Some(open) = file.as_mut() {
+                open.flush()
+                    .await
+                    .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+            }
+            let wait = self.waits.resume_wait(self.url, &mut backoff)?;
+            info!(
+                url = %source_of(self.url), error = %broken, held, resume = resumes,
+                wait_secs = wait.as_secs_f64(), "the download broke and resumes"
+            );
+            tokio::time::sleep(wait).await;
+        }
+    }
+}
+
+/// Creates the staging directory, owner-only.
+///
+/// The artifact is verified here and then re-opened by the installer (`install::write_program`,
+/// the Supervisor's swap). If another local user could write into this directory they could swap
+/// the file in that window and defeat the hash and signature check it already passed (TOCTOU).
+/// Owner-only closes it — the predictable `<name>.staged` filename is then harmless, since no other
+/// user can reach the directory to race it.
+fn prepare_staging(staging_dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(staging_dir)
+        .map_err(|e| format!("cannot create {}: {e}", staging_dir.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(staging_dir, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("cannot restrict {}: {e}", staging_dir.display()))?;
+    }
+    Ok(())
+}
+
+/// The size and the SHA-256 of the whole file at `path`, read off the async workers
+/// (PKG-download-resumes-within-its-attempt §3).
+///
+/// # Errors
+/// Returns an error when the file cannot be read.
+pub(crate) async fn hash_file(path: &Path) -> Result<Staged, String> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read as _;
+        let mut file = std::fs::File::open(&path)
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        let mut hasher = Sha256::new();
+        let mut buffer = vec![0u8; 64 * 1024];
+        let mut len = 0u64;
+        loop {
+            let read = match file.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(read) => read,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+            };
+            hasher.update(&buffer[..read]);
+            len += read as u64;
+        }
+        Ok(Staged {
+            len,
+            content_hash: hasher.finalize().to_vec(),
+        })
     })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Verifies the streamed artifact: the content hash from the stream, then the signature over what
 /// the offer says the artifact is — its Agent type (the package's name), its version and that
 /// hash (PKG-signed-packages-and-delivery). A signed artifact offered as another type's program, or under another version,
 /// does not verify.
+/// A refusal is on the audit record of `refusals`, with the check that refused
+/// (SEC-client-audit-record-chained §1).
 fn verify_staged(
-    _path: &Path,
+    refusals: &Refusals<'_>,
     staged: &Staged,
     package: &PackageDownload,
     key: &[u8],
 ) -> Result<(), String> {
     if staged.content_hash != package.content_hash {
-        return Err("the downloaded artifact does not match its content hash".to_string());
+        return Err(refusals.refuse(
+            package,
+            "content_hash",
+            "the downloaded artifact does not match its content hash".to_string(),
+        ));
     }
     let statement =
         fleet_core::package::statement(&package.name, &package.version, &package.content_hash);
     check_signature(&statement, &package.signature, key)
+        .map_err(|e| refusals.refuse(package, "signature", e))
+}
+
+/// Where the refusals of a download are recorded: the state directory's audit record, under the
+/// Agent the package is for (SEC-client-audit-record-chained §1).
+struct Refusals<'a> {
+    state_dir: &'a Path,
+    agent: String,
+}
+
+impl<'a> Refusals<'a> {
+    fn new(state_dir: &'a Path, agent: &str) -> Self {
+        Refusals {
+            state_dir,
+            agent: agent.to_string(),
+        }
+    }
+
+    /// Records the refusal of `package` by `check`, and hands `reason` back.
+    fn refuse(&self, package: &PackageDownload, check: &str, reason: String) -> String {
+        crate::audit::record(
+            self.state_dir,
+            crate::audit::Entry::new("package.refused", "refused")
+                .agent(&self.agent)
+                .text("check", check)
+                .text("package", &package.name)
+                .text("version", &package.version)
+                .text("reason", &reason),
+        );
+        reason
+    }
+}
+
+/// The Agent a download into `staging_dir` is for: the Supervisor whose directory holds it, or
+/// the Client, whose own packages stage in its state directory
+/// ([`ClientConfig::staging_dir_for`]).
+fn agent_of(config: &ClientConfig, staging_dir: &Path) -> String {
+    if staging_dir == config.staging_dir_for(None) {
+        return crate::audit::CLIENT.to_string();
+    }
+    staging_dir.parent().and_then(Path::file_name).map_or_else(
+        || crate::audit::CLIENT.to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 /// The signature policy (PKG-signed-packages-and-delivery): there is no unsigned posture. An offer is refused before
@@ -723,7 +1026,7 @@ mod tests {
         let (server, _) = answering(vec![(503, Some("0"))]).await;
         let (origin, client) = origin_for(&format!("ws://{server}/v1/opamp"));
         let url = format!("http://{server}/file");
-        let response = send_download(&origin, &client, &url, &[])
+        let response = send_download(&origin, &client, &url, &[], None)
             .await
             .expect("a response");
         let wait = Waits::new(Patience::default())
@@ -1060,7 +1363,8 @@ mod tests {
     fn content_hash_mismatch_is_refused() {
         let (keypair, public) = keypair();
         let dir = tempfile::tempdir().expect("tempdir");
-        let (path, staged) = stage(&dir, b"artifact");
+        let (_, staged) = stage(&dir, b"artifact");
+        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
         let signature = keypair
             .sign(&fleet_core::package::statement(
                 "otelcol",
@@ -1071,22 +1375,23 @@ mod tests {
             .to_vec();
 
         let wrong = offer(Sha256::digest(b"other").to_vec(), signature.clone());
-        assert!(verify_staged(&path, &staged, &wrong, &public).is_err());
+        assert!(verify_staged(&record, &staged, &wrong, &public).is_err());
 
         let right = offer(staged.content_hash.clone(), signature);
-        assert!(verify_staged(&path, &staged, &right, &public).is_ok());
+        assert!(verify_staged(&record, &staged, &right, &public).is_ok());
     }
 
     /// There is no unsigned posture: no key, or no signature, is refused before anything is
     /// downloaded, and a signature that does not verify refuses the artifact. The Client's own
     /// update takes the same path.
-    /// Verifies: PKG-signed-packages-and-delivery, CLT-self-update-signed-package
+    /// Verifies: PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors
     #[test]
     fn signature_policy_is_enforced() {
         let (keypair, public) = keypair();
         let dir = tempfile::tempdir().expect("tempdir");
         let bytes = b"the-binary";
-        let (path, staged) = stage(&dir, bytes);
+        let (_, staged) = stage(&dir, bytes);
+        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
         let hash = staged.content_hash.clone();
         let signature = keypair
             .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
@@ -1107,12 +1412,41 @@ mod tests {
 
         // After it: the signature must verify against the key.
         let check = |signature: Vec<u8>| {
-            verify_staged(&path, &staged, &offer(hash.clone(), signature), &public)
+            verify_staged(&record, &staged, &offer(hash.clone(), signature), &public)
         };
         assert!(check(signature.clone()).is_ok());
         let mut bad = signature;
         bad[0] ^= 0xff;
         assert!(check(bad).is_err());
+    }
+
+    /// A signature that does not verify is on the audit record, naming the check, the Agent, the
+    /// package and its version.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn a_refused_signature_is_on_the_audit_record() {
+        let (keypair, public) = keypair();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (_, staged) = stage(&dir, b"the-binary");
+        let hash = staged.content_hash.clone();
+        let mut signature = keypair
+            .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
+            .as_ref()
+            .to_vec();
+        signature[0] ^= 0xff;
+        let record = Refusals::new(dir.path(), "collector");
+
+        let refused = verify_staged(&record, &staged, &offer(hash, signature), &public);
+
+        assert!(refused.is_err(), "{refused:?}");
+        let entries = crate::audit::entries(dir.path());
+        assert_eq!(entries.len(), 1, "{entries:#?}");
+        let entry = &entries[0];
+        assert_eq!(entry["event"], "package.refused");
+        assert_eq!(entry["check"], "signature");
+        assert_eq!(entry["agent"], "collector");
+        assert_eq!(entry["package"], "otelcol");
+        assert_eq!(entry["version"], "1.0.0");
     }
 
     /// The signature covers which Agent type the artifact is for and at which version: the same
@@ -1122,7 +1456,8 @@ mod tests {
     fn a_signature_does_not_carry_over_to_another_type_or_version() {
         let (keypair, public) = keypair();
         let dir = tempfile::tempdir().expect("tempdir");
-        let (path, staged) = stage(&dir, b"the-binary");
+        let (_, staged) = stage(&dir, b"the-binary");
+        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
         let hash = staged.content_hash.clone();
         let signature = keypair
             .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
@@ -1130,15 +1465,284 @@ mod tests {
             .to_vec();
         let mut other_type = offer(hash.clone(), signature.clone());
         other_type.name = "otelcol-contrib".to_string();
-        assert!(verify_staged(&path, &staged, &other_type, &public).is_err());
+        assert!(verify_staged(&record, &staged, &other_type, &public).is_err());
         let mut other_version = offer(hash.clone(), signature.clone());
         other_version.version = "0.9.0".to_string();
-        assert!(verify_staged(&path, &staged, &other_version, &public).is_err());
+        assert!(verify_staged(&record, &staged, &other_version, &public).is_err());
         let bare = keypair.sign(b"the-binary").as_ref().to_vec();
         assert!(
-            verify_staged(&path, &staged, &offer(hash, bare), &public).is_err(),
+            verify_staged(&record, &staged, &offer(hash, bare), &public).is_err(),
             "a signature over the bytes alone no longer verifies"
         );
+    }
+
+    /// How the loopback origin of [`flaky`] answers one request.
+    #[derive(Clone, Copy)]
+    enum Answer {
+        /// As [`Answer::Honest`], but the connection closes after this many bytes of the body.
+        Cut(usize),
+        /// `206` with the rest for a range, `200` with the whole artifact without one.
+        Honest,
+        /// `200` with the whole artifact, whatever the range.
+        Whole,
+        /// `206` whose `Content-Range` starts one byte past the range asked for.
+        Misplaced,
+        /// `302` to this location.
+        Redirect(&'static str),
+        /// `503` without a `Retry-After`.
+        Unavailable,
+    }
+
+    /// A loopback origin serving `artifact` at `/file`, answering the requests in turn by
+    /// `answers` and honestly once they run out. Returns its address and the `Range` of each
+    /// request. Written on the socket, so a cut body is the bytes written and then a closed
+    /// connection, as a broken link leaves it.
+    async fn flaky(
+        artifact: Vec<u8>,
+        answers: Vec<Answer>,
+    ) -> (
+        std::net::SocketAddr,
+        std::sync::Arc<std::sync::Mutex<Vec<Option<String>>>>,
+    ) {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let ranges = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = ranges.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let mut head = Vec::new();
+                let mut buffer = [0u8; 1024];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match socket.read(&mut buffer).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(read) => head.extend_from_slice(&buffer[..read]),
+                    }
+                }
+                let head = String::from_utf8_lossy(&head).to_string();
+                let range = head.lines().find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("range")
+                        .then(|| value.trim().to_string())
+                });
+                let answer = {
+                    let mut seen = seen.lock().expect("ranges");
+                    seen.push(range.clone());
+                    answers
+                        .get(seen.len() - 1)
+                        .copied()
+                        .unwrap_or(Answer::Honest)
+                };
+                let start: Option<usize> = range.as_deref().and_then(|range| {
+                    range
+                        .strip_prefix("bytes=")?
+                        .strip_suffix('-')?
+                        .parse()
+                        .ok()
+                });
+                let refusal = match answer {
+                    Answer::Redirect(location) => {
+                        Some(format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\n"))
+                    }
+                    Answer::Unavailable => Some("HTTP/1.1 503 Service Unavailable\r\n".to_string()),
+                    _ => None,
+                };
+                if let Some(head) = refusal {
+                    let head = format!("{head}Content-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = socket.write_all(head.as_bytes()).await;
+                    let _ = socket.shutdown().await;
+                    continue;
+                }
+                let size = artifact.len();
+                let (status, from, cut) = match (answer, start) {
+                    (Answer::Whole, _) | (_, None) => ("200 OK", 0, None),
+                    (Answer::Misplaced, Some(start)) => ("206 Partial Content", start + 1, None),
+                    (_, Some(start)) => ("206 Partial Content", start, None),
+                };
+                let cut = match answer {
+                    Answer::Cut(bytes) => Some(bytes),
+                    _ => cut,
+                };
+                let mut response = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n",
+                    size - from
+                );
+                if status.starts_with("206") {
+                    response.push_str(&format!(
+                        "Content-Range: bytes {from}-{}/{size}\r\n",
+                        size - 1
+                    ));
+                }
+                response.push_str("\r\n");
+                let body = &artifact[from..];
+                let body = &body[..cut.unwrap_or(body.len()).min(body.len())];
+                let _ = socket.write_all(response.as_bytes()).await;
+                let _ = socket.write_all(body).await;
+                let _ = socket.flush().await;
+                let _ = socket.shutdown().await;
+            }
+        });
+        (addr, ranges)
+    }
+
+    /// The artifact the resume tests download: several chunks long.
+    fn resumed_artifact() -> Vec<u8> {
+        (0..300_000u32).map(|i| (i % 251) as u8).collect()
+    }
+
+    /// A Client whose Server origin is `server`, holding the key that signed `artifact`, and the
+    /// signed offer of it as `otelcol@1.0.0` at `/file`.
+    fn resuming_client(
+        server: std::net::SocketAddr,
+        state: &Path,
+        artifact: &[u8],
+    ) -> (ClientConfig, PackageDownload) {
+        opamp::tls::install_ring_provider();
+        let (keypair, public) = keypair();
+        let mut config: ClientConfig = toml::from_str(&format!(
+            "endpoint = \"ws://{server}/v1/opamp\"\nstate_dir = '{}'\n",
+            state.display()
+        ))
+        .expect("config");
+        config.package_key = Some(public);
+        let content_hash = Sha256::digest(artifact).to_vec();
+        let statement = fleet_core::package::statement("otelcol", "1.0.0", &content_hash);
+        let mut package = offer(content_hash, keypair.sign(&statement).as_ref().to_vec());
+        package.download_url = "/file".to_string();
+        (config, package)
+    }
+
+    /// Whatever the staging directory holds.
+    fn staged_files(staging: &Path) -> Vec<PathBuf> {
+        std::fs::read_dir(staging)
+            .map(|entries| entries.map(|entry| entry.expect("entry").path()).collect())
+            .unwrap_or_default()
+    }
+
+    /// A body that breaks part-way keeps the bytes held and asks for the rest with a range; the
+    /// rest is appended, and the whole file verifies.
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[tokio::test]
+    async fn a_broken_body_resumes_with_a_range_and_verifies() {
+        let artifact = resumed_artifact();
+        let (server, ranges) = flaky(artifact.clone(), vec![Answer::Cut(100_000)]).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let staging = dir.path().join("packages");
+        let (config, package) = resuming_client(server, dir.path(), &artifact);
+        let progress = Progress::default();
+        let path = download_and_verify_patiently(&package, &config, &staging, &progress, SHORT)
+            .await
+            .expect("resumed and verified");
+        assert!(std::fs::read(&path).expect("staged") == artifact);
+        assert_eq!(
+            *ranges.lock().expect("ranges"),
+            vec![None, Some("bytes=100000-".to_string())]
+        );
+        assert_eq!(progress.downloaded(), artifact.len() as u64);
+    }
+
+    /// A `200` to a range is the whole artifact again: the file restarts rather than taking it as
+    /// the rest.
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[tokio::test]
+    async fn a_200_to_a_range_restarts_the_file() {
+        let artifact = resumed_artifact();
+        let (server, ranges) =
+            flaky(artifact.clone(), vec![Answer::Cut(100_000), Answer::Whole]).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let staging = dir.path().join("packages");
+        let (config, package) = resuming_client(server, dir.path(), &artifact);
+        let path =
+            download_and_verify_patiently(&package, &config, &staging, &Progress::default(), SHORT)
+                .await
+                .expect("restarted and verified");
+        assert!(std::fs::read(&path).expect("staged") == artifact);
+        assert_eq!(
+            *ranges.lock().expect("ranges"),
+            vec![None, Some("bytes=100000-".to_string())]
+        );
+    }
+
+    /// An attempt whose body breaks again after its five resumes fails and leaves no staging file;
+    /// so does one answered by a `206` that does not continue the bytes held.
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[tokio::test]
+    async fn an_attempt_that_fails_after_its_resumes_leaves_no_file() {
+        let artifact = resumed_artifact();
+        let (server, ranges) = flaky(artifact.clone(), vec![Answer::Cut(10_000); 10]).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let staging = dir.path().join("packages");
+        let (config, package) = resuming_client(server, dir.path(), &artifact);
+        let err =
+            download_and_verify_patiently(&package, &config, &staging, &Progress::default(), SHORT)
+                .await
+                .expect_err("broken past its resumes");
+        assert!(err.contains("after 5 resumes"), "{err}");
+        let asked: Vec<Option<String>> = (0..6u32)
+            .map(|n| (n > 0).then(|| format!("bytes={}-", n * 10_000)))
+            .collect();
+        assert_eq!(*ranges.lock().expect("ranges"), asked);
+        assert_eq!(staged_files(&staging), Vec::<PathBuf>::new());
+
+        let (server, _) = flaky(
+            artifact.clone(),
+            vec![Answer::Cut(10_000), Answer::Misplaced],
+        )
+        .await;
+        let (config, package) = resuming_client(server, dir.path(), &artifact);
+        let err =
+            download_and_verify_patiently(&package, &config, &staging, &Progress::default(), SHORT)
+                .await
+                .expect_err("a 206 that does not continue the file");
+        assert!(err.contains("does not continue"), "{err}");
+        assert_eq!(staged_files(&staging), Vec::<PathBuf>::new());
+    }
+
+    /// A resume answered by a refusal ends the attempt at once with the refusal's own reason, not
+    /// as one more broken link: a redirect off the Server's origin, a redirect past the limit, a
+    /// `503` without a `Retry-After`. No staging file is left.
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[tokio::test]
+    async fn a_refused_resume_ends_the_attempt_with_its_reason() {
+        let artifact = resumed_artifact();
+        for (answer, requests, reason) in [
+            (
+                Answer::Redirect("http://127.0.0.1:1/file"),
+                2,
+                "refusing a download from",
+            ),
+            (Answer::Redirect("/file"), 7, "redirected more than 5 times"),
+            (Answer::Unavailable, 2, "answered 503"),
+        ] {
+            let (server, ranges) = flaky(
+                artifact.clone(),
+                std::iter::once(Answer::Cut(100_000))
+                    .chain(std::iter::repeat_n(answer, 20))
+                    .collect(),
+            )
+            .await;
+            let dir = tempfile::tempdir().expect("tempdir");
+            let staging = dir.path().join("packages");
+            let (config, package) = resuming_client(server, dir.path(), &artifact);
+            let err = download_and_verify_patiently(
+                &package,
+                &config,
+                &staging,
+                &Progress::default(),
+                SHORT,
+            )
+            .await
+            .expect_err("a refused resume");
+            assert!(err.contains(reason), "{reason}: {err}");
+            assert!(!err.contains("resumes"), "{reason}: {err}");
+            assert_eq!(ranges.lock().expect("ranges").len(), requests, "{reason}");
+            assert_eq!(staged_files(&staging), Vec::<PathBuf>::new());
+        }
     }
 
     /// A download goes to the Server's own origin and nowhere else — not another port, not

@@ -1,5 +1,5 @@
 /*
- * Redoc — standalone bundle, vendored for the self-contained API docs page (DEV-six-crates-tokio-axum).
+ * Redoc — standalone bundle, vendored for the self-contained API docs page (DEV-six-crates-tokio-axum-zeroize).
  * Source: https://cdn.jsdelivr.net/npm/redoc@2.5.3/bundles/redoc.standalone.js
  * Version: redoc@2.5.3
  * Retrieved: 2026-07-24

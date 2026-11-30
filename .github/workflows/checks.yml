@@ -25,7 +25,7 @@ name: Checks
 # scripts/check-fuzz-targets.sh: the fuzz matrix, fuzz/Cargo.toml and fuzz/seeds/ name one set.
 #
 # The rust job builds, tests, and lints the Cargo workspace with scripts/check-rust.sh, the commands
-# of README.md → "Build, Test & Run" on the stack of DEV-six-crates-tokio-axum, the same script scripts/check-all.sh
+# of README.md → "Build, Test & Run" on the stack of DEV-six-crates-tokio-axum-zeroize, the same script scripts/check-all.sh
 # runs, so the build and the tests gate a push as they gate a merge. rustup reads
 # rust-toolchain.toml on first use, and the cache keeps the build within its timeout. The four
 # jobs after it check the Client on Windows and macOS and the stores against a real S3 and
@@ -272,7 +272,7 @@ jobs:
       - name: Build, test and lint the workspace
         run: bash scripts/check-rust.sh
 
-  # CLT-installed-service-and-state: the client carries platform-specific service paths (the Windows SCM shim, launchd
+  # CLT-installed-service-capped-log: the client carries platform-specific service paths (the Windows SCM shim, launchd
   # semantics) that a Linux-only lint never compiles. Keep them honest: clippy and tests on the
   # real platforms. Actual service registration still needs the manual smoke checklist
   # (README.md → "The service smoke test") — CI runners cannot exercise systemd/launchd/SCM.
@@ -295,6 +295,129 @@ jobs:
       - name: Clippy and test
         shell: bash
         run: bash scripts/check-client-platform.sh
+      # CLT-install-script-for-windows: install.ps1, rendered as a release renders it, against a
+      # dummy .msi. One copy names the dummy's checksum and one a checksum that does not match.
+      - name: Render install.ps1 against a dummy .msi
+        shell: bash
+        run: |
+          set -euo pipefail
+          render="$PWD/packaging/install/render-ps1.sh"
+          dir="$(cygpath -u "$RUNNER_TEMP")/install-ps1"
+          mkdir -p "$dir"
+          cd "$dir"
+          printf 'not an msi\n' > supervisor_0.0.0_windows_amd64.msi
+          sha256sum supervisor_0.0.0_windows_amd64.msi > match
+          printf '%064d  supervisor_0.0.0_windows_amd64.msi\n' 0 > mismatch
+          for sums in match mismatch; do
+            "$render" 0.0.0 https://example.invalid/release "$sums" > "$sums.ps1"
+          done
+      # Windows PowerShell 5.1 runs it, the oldest PowerShell it supports. The download is replaced
+      # by a function that copies the dummy; a function wins over a cmdlet of the same name. The
+      # runner is elevated, and the dummy is no real package: the installing half is msiexec's
+      # refusal of the dummy, and the arguments it would get.
+      # Verifies: CLT-install-script-for-windows
+      - name: install.ps1 refuses a mismatching .msi and hands a matching one to msiexec
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # PowerShell scopes dynamically: a function called from the script sees the script's
+          # variables first, so the functions below name the test's with $global:.
+          $global:testDir = Join-Path $env:RUNNER_TEMP 'install-ps1'
+          $global:testDummy = Join-Path $testDir 'supervisor_0.0.0_windows_amd64.msi'
+          $global:testUrl = 'https://example.invalid/release/supervisor_0.0.0_windows_amd64.msi'
+          $global:testTemp = Join-Path $testDir 'temp'
+          $endpoint = 'wss://fleet.example.com:4320/v1/opamp'
+          New-Item -ItemType Directory -Path $testTemp | Out-Null
+          $env:TMP = $testTemp
+          $env:TEMP = $testTemp
+          function Invoke-WebRequest {
+            param([string]$Uri, [string]$OutFile, [switch]$UseBasicParsing)
+            if ($Uri -ne $global:testUrl) { throw "asked for $Uri" }
+            $global:fetched = $true
+            Copy-Item -LiteralPath $global:testDummy -Destination $OutFile
+          }
+          # msiexec, replaced until the last case: it records what it is given, and whether the
+          # package can be written while it runs. The script holds it open, sharing reads only.
+          function Start-Process {
+            param([string]$FilePath, [string[]]$ArgumentList, [switch]$Wait, [switch]$PassThru)
+            $global:started = @($FilePath) + $ArgumentList
+            $package = $ArgumentList[1].Trim('"')
+            if (-not (Test-Path -LiteralPath $package)) { throw "no package at $package" }
+            $global:writable = $true
+            try {
+              [IO.File]::Open($package, 'Open', 'ReadWrite', 'ReadWrite').Dispose()
+            } catch {
+              $global:writable = $false
+            }
+            [pscustomobject]@{ ExitCode = 0 }
+          }
+          function Assert-NothingLeft {
+            if (Get-ChildItem -LiteralPath $global:testTemp -Recurse -Filter '*.msi') {
+              throw "an .msi is left in $global:testTemp"
+            }
+          }
+
+          # Another architecture: refused before any download.
+          $global:fetched = $false
+          $global:started = $null
+          $arch = $env:PROCESSOR_ARCHITECTURE
+          $env:PROCESSOR_ARCHITECTURE = 'ARM64'
+          & (Join-Path $testDir 'match.ps1')
+          $code = $LASTEXITCODE
+          $env:PROCESSOR_ARCHITECTURE = $arch
+          if ($code -eq 0 -or $global:fetched) { throw "ARM64: exit $code" }
+
+          # A mismatch: downloaded, removed, never handed to msiexec, and a non-zero exit.
+          $global:fetched = $false
+          & (Join-Path $testDir 'mismatch.ps1') -Endpoint $endpoint
+          if ($LASTEXITCODE -eq 0 -or -not $global:fetched -or $null -ne $global:started) {
+            throw "mismatch: exit $LASTEXITCODE, msiexec given $global:started"
+          }
+          Assert-NothingLeft
+
+          # An -Endpoint with a character no URL holds: refused before any download. A quote would
+          # pass further properties; a space and a line break have no place in a URL, a final one
+          # included, before which .NET's `$` would match.
+          $bads = @("$endpoint`" INSTALLFOLDER=`"C:\x", "$endpoint x", "$endpoint`nx", "$endpoint`n")
+          foreach ($bad in $bads) {
+            $global:fetched = $false
+            $global:started = $null
+            & (Join-Path $testDir 'match.ps1') -Endpoint $bad
+            if ($LASTEXITCODE -eq 0 -or $global:fetched -or $null -ne $global:started) {
+              throw "endpoint ${bad}: exit $LASTEXITCODE, msiexec given $global:started"
+            }
+          }
+
+          # A match: msiexec gets the file, /qn, /norestart and the two properties asked for, and
+          # nothing else, and the file cannot be written while msiexec runs.
+          & (Join-Path $testDir 'match.ps1') -Endpoint $endpoint -NoSelfUpdate
+          if ($LASTEXITCODE -ne 0) { throw "match: exit $LASTEXITCODE" }
+          $started = $global:started
+          if ($started.Count -ne 7 -or $started[0] -ne 'msiexec.exe' -or $started[1] -ne '/i' `
+              -or $started[2] -notlike "`"$testTemp\*\supervisor_0.0.0_windows_amd64.msi`"" `
+              -or $started[3] -ne '/qn' -or $started[4] -ne '/norestart' `
+              -or $started[5] -ne "ENDPOINT=`"$endpoint`"" -or $started[6] -ne 'SELFUPDATE=0') {
+            throw "msiexec was given: $($started -join ' ')"
+          }
+          if ($global:writable) { throw 'the .msi could be written while msiexec ran' }
+          Assert-NothingLeft
+
+          # The real msiexec refuses the dummy, and the script exits with msiexec's code. That is
+          # 1620, an invalid package: msiexec read the file the script holds. A file it could not
+          # open would be 1619. 1618 says another installation is in progress on the runner: the
+          # run is tried again, up to five times, 30 seconds apart.
+          Remove-Item -LiteralPath function:Start-Process
+          foreach ($try in 1..5) {
+            & (Join-Path $testDir 'match.ps1')
+            $code = $LASTEXITCODE
+            if ($code -ne 1618) { break }
+            Write-Output "msiexec is busy with another installation (try $try); waiting"
+            Start-Sleep -Seconds 30
+          }
+          if ($code -ne 1620) { throw "msiexec on the dummy: exit $code" }
+          Write-Output "msiexec refused the dummy with $code, and install.ps1 exited with it"
+          Assert-NothingLeft
+          exit 0
 
   client-macos:
     runs-on: macos-latest

@@ -5,8 +5,8 @@
 # Each case builds a throwaway git repository with one shell script that ShellCheck flags, runs
 # the lint against it, and asserts the exit code: a tracked script and a new one git does not
 # ignore fail, a script under an ignored directory, a git hook in .githooks/, and a maintainer
-# script under packaging/linux/ are read as git lists them, and a directory that is no repository
-# fails rather than passing empty. GNU sed's in-place flag fails and names the line, while a
+# script under packaging/linux/ are read as git lists them, a `.conf` file there is not, and a
+# directory that is no repository fails rather than passing empty. GNU sed's in-place flag fails and names the line, while a
 # temporary file and a comment pass. A pipe into grep with -q fails and names the line, while a
 # here-string, a comment, grep -c, grep -q after '||', and a POSIX sh script without pipefail
 # pass; the forms that read the input whole report the match of a producer that writes on after
@@ -94,6 +94,12 @@ if ((have_shellcheck)); then
   printf '#!/bin/sh\necho $1\n' > "$d/packaging/linux/postinst"
   git -C "${d:?}" add packaging/linux/postinst
   expect 1 "a Linux package's maintainer script without an extension is linted" "$d"
+
+  d="$(repo package-data)"
+  mkdir -p "$d/packaging/linux"
+  printf 'u name - - /var/lib/name /usr/sbin/nologin\n' > "$d/packaging/linux/sysusers.conf"
+  git -C "${d:?}" add packaging/linux/sysusers.conf
+  expect 0 "a .conf file under packaging/linux/ is data the packages ship, not linted" "$d"
 fi
 
 # GNU sed's in-place flag, spelled without the literal text so this file passes its own lint.

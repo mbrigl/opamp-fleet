@@ -15,7 +15,267 @@ carries a date once its tag exists.
 > rest — is not backfilled here; it is in the git log and in the ADRs. The first four releases were
 > all cut on 2026-08-09, so the dates below say less than the order does.
 
-## [0.8.8]
+## [0.8.9]
+
+### Added
+
+- **A new Client version that never reaches the Server rolls back**
+  ([CLT-self-update-deadline-names-cause](docs/adr/CLT-self-update-deadline-names-cause.md)). A
+  self-updated Client that stayed up without a reply used to stay on probation for as long as it
+  ran, off the fleet until someone logged in. Now it has 30 minutes from the switch. Without a
+  reply by then it points `current` back and exits, and the previous version reports the package
+  failed with `did not reach the Server within <n> s`, counted as `rolled_back`. A version that
+  reached the Server, but whose Supervisors did not recover, reports
+  `its Supervisors <names> were not healthy again within <n> s` instead. A restart does not
+  reset the deadline. The new key `[packages] probation_deadline_secs` changes it; `0` fails
+  startup. A Server outage longer than the deadline during a rollout rolls the updated hosts back.
+  Each tries the version once more after the retry delay below; offer it again to retry sooner.
+- **A rolled-back Client version is tried once more after six hours**
+  ([CLT-self-update-retries-once](docs/adr/CLT-self-update-retries-once.md)). A rollback used to
+  hold the host on the previous version until the operator offered the new one again, even when
+  the cause had passed, such as a Server outage longer than the probation deadline. Now the
+  previous version records the retry in `update-retry.json` in `state_dir`. After the delay it asks
+  the Server for its offer once more, and the Server offers what the rollout assigns. A second
+  rollback of the same offer is final. A refused signature, check or self-check earns no retry.
+  The new key `[packages] rollback_retry_secs` sets the delay, 21 600 seconds by default; `0` turns
+  the retry off. The previous version keeps the retry, so a rollback to 0.8.8 or older earns none.
+  Such a version also loses the cause where a crash cuts the rollback short. It then reports an
+  update that did not take over.
+- **A Client that panicked says so in the fleet view**
+  ([CLT-panic-reported-after-restart](docs/adr/CLT-panic-reported-after-restart.md)). A panic
+  used to show only in the host's log; in the fleet view the Client merely reconnected. Now the
+  panic hook writes `last-panic.json` into `state_dir`. The next run counts the panic in the new
+  metric `opamp_fleet.client.panics`. While the same version runs, the Client Agent's last error
+  reads `panicked at <place>, <time>: <message>`, with the message cut at 256 bytes. An update to
+  another version clears it. The first 256 bytes of a panic message thus reach the Server.
+- **A Client warns before its certificate ends, and measures the time left**
+  ([CLT-certificate-expiry-measured](docs/adr/CLT-certificate-expiry-measured.md)). A Client whose
+  renewal stalled kept presenting its certificate until it ended, with no sign before the host
+  fell out of the fleet. Now the new gauge `opamp_fleet.certificate.remaining` reports the seconds
+  left, with `certificate.role` `client` or, on a Gateway, `gateway`. With less than a sixth of
+  the validity left, the Client logs a warning at start and once an hour. Nothing is configured;
+  add an alert rule on the gauge.
+- **The Server raises a Client's log level for an hour**
+  ([CLT-log-level-raised-remotely](docs/adr/CLT-log-level-raised-remotely.md),
+  [CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)). Seeing
+  `debug` lines used to take a login to the host, a changed `RUST_LOG` and a restart. Now a
+  Configuration for the Client itself may carry `[logging] level`, one of `error`, `warn`,
+  `info`, `debug` and `trace`. The log file and stderr take it until the new key
+  `[logging] remote_level_secs` runs out, 3 600 seconds by default; `0` fails startup. Then the
+  start level returns. A later Configuration without a level and a restart end it too, and the
+  file never holds it. An unknown level, or one in two entries, fails the Configuration before
+  anything stops. A host with `server_manages_set = false` takes no level.
+- **A Gateway reports how full its package cache is**
+  ([CLT-gateway-cache-size-measured](docs/adr/CLT-gateway-cache-size-measured.md)). A full cache
+  used to show only as warnings once artifacts stopped fitting, in the middle of a rollout. Now
+  the new gauge `opamp_fleet.gateway.cache.size` reports the bytes the cache holds. The new gauge
+  `opamp_fleet.gateway.cache.limit` reports `[gateway] package_cache_bytes`. Both are in bytes.
+  A Client without `[gateway]` reports neither. Nothing is configured; add an alert rule on the
+  two.
+- **`service uninstall --purge` removes an install for good**
+  ([CLT-uninstall-purges-guarded-roots](docs/adr/CLT-uninstall-purges-guarded-roots.md)). An install
+  from the archive, the install script or by hand has no package to purge. Removing it used to
+  mean finding the layout, the configuration, the state and the log by hand. Now `--purge`
+  deregisters the services, then removes the layout root and the data root. It asks nothing. It
+  removes nothing outside the two roots and names what it left there. It follows no link. It names
+  each path it failed to remove and then fails. Pass the `--root` and `--data-root` the install
+  took. The identity goes too, so a later install enrols as a new Agent. Without `--purge`
+  nothing changes.
+- **`service uninstall --purge` stops the services first, and refuses a root that is no install**
+  ([CLT-uninstall-purges-guarded-roots](docs/adr/CLT-uninstall-purges-guarded-roots.md)). On Linux
+  the purge used to empty the roots under a Client that kept running. A mistyped `--root` emptied
+  whatever tree it named. Now the purge refuses a filesystem, drive or share root, and the home
+  directory. It refuses a layout root without `current` or `versions/`, and a data root without
+  `supervisor.toml` or `state/`. It refuses a layout root the registered service does not run from.
+  Links are resolved first. A refusal names the root and the reason, and changes nothing. The purge
+  then stops both services; a failed stop deregisters and removes nothing. On Windows it holds the
+  install lock throughout. It moves its own running program out of the root and has it deleted at
+  the next restart.
+- **On Windows the machine `Path` names the Client through `current`**
+  ([CLT-windows-path-through-current](docs/adr/CLT-windows-path-through-current.md)). Nothing
+  added a directory to `Path` on Windows. An operator typed a full path and often ran the MSI's
+  copy, which is the old version after a self-update. Now a system-scope `service install` adds
+  `<layout-root>\current` to the machine `Path` once. `service uninstall` removes that entry and
+  leaves the others. A failed change is a warning that names the entry. A shell opened before the
+  install sees the entry once it is opened anew.
+- **Each release ships `install.ps1`, which checks and installs its `.msi`**
+  ([CLT-install-script-for-windows](docs/adr/CLT-install-script-for-windows.md)). A Windows host
+  without winget had no one-step install. An operator downloaded the `.msi`, checked it by hand or
+  not at all, and typed the `msiexec` line. Now the release writes its version and the `.msi`'s
+  SHA-256 into `install.ps1`. Run elevated, the script downloads the `.msi` and checks it. A file
+  that does not match is removed, and the script fails. A match installs with
+  `msiexec /qn /norestart`, and the script exits with its code. The script holds the file open,
+  for reads only, from the check until `msiexec` returns. `-Endpoint` passes `ENDPOINT` and
+  `-NoSelfUpdate` passes `SELFUPDATE=0`; no other property passes. An `-Endpoint` with a quote, a
+  space or another character no URL holds is refused. `OPAMP_FLEET_DOWNLOAD_BASE` names a mirror.
+  The script is unsigned; run it with `-ExecutionPolicy Bypass`.
+- **The Client keeps a hash-chained record of its security decisions**
+  ([SEC-client-audit-record-chained](docs/adr/SEC-client-audit-record-chained.md)). Only the log
+  told of a refused package, a rollback, a refused Supervisor set or a renewal, and nothing showed
+  a line changed or removed. Now each decision is a JSON line in `state_dir/audit/audit.<n>.jsonl`.
+  Each line names the SHA-256 of the line before it. A file past 10 MiB starts the next one, and
+  the last 10 files are kept, up to 100 MiB. A Supervisor that refuses a package offer before any
+  download writes a `package.refused` entry with its `check`. One that refuses an offered
+  configuration writes a `remote_config.refused` entry with the configuration's hash. Both name the
+  Supervisor. A refusal by the Client's own Agent at offer time is recorded too.
+  `supervisor audit verify` walks the chain. It exits 1 naming the first file and line that break
+  it. A failed write is a warning, and the decision stands. Nothing to change before the upgrade.
+
+### Changed
+
+- **A new Client version commits only once its Supervisors run again**
+  ([CLT-self-update-commits-with-supervisors](docs/adr/CLT-self-update-commits-with-supervisors.md)).
+  A self-updated Client used to commit on the Server's first reply. A version that reached the
+  Server but broke the start of the supervised programs stayed. Now the update marker names the
+  Supervisors that were healthy at the switch. The new version commits once the Server has
+  replied and each of them still in the set is healthy again. Until then its package stays
+  `Installing`. A version that does not commit within `[packages] probation_deadline_secs` rolls
+  back. A Supervisor already down at the switch holds nothing. Nothing is configured.
+- **The Client's log file is capped by size as well as by days**
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). The log
+  used to be bounded by days alone. A Client in an error loop logs on every attempt and could fill
+  the disk of its log directory within the seven days it keeps. Now a day's file that reaches
+  `[logging] max_file_bytes`, 100 MiB by default, goes on in `supervisor.<date>.<n>.log`. When all
+  the files exceed `[logging] max_total_bytes`, 1 GiB by default, the Client deletes the oldest,
+  never the one it writes. A zero in either key fails startup, and so does a total below a file.
+  When a new file cannot be opened, or a write fails as on a full disk, the Client writes one line
+  to stderr naming the directory and the error. It writes it once until a write succeeds again.
+  The lines in between are lost.
+- **A self-update waits while a Supervisor applies a configuration**
+  ([CLT-self-update-waits-for-applies](docs/adr/CLT-self-update-waits-for-applies.md)). A
+  rollout that released a Configuration and a Client version in one round could restart the
+  Client in the middle of an apply. The apply then never reported `APPLIED` or `FAILED`. Now a
+  verified self-update waits while any Supervisor reports its configuration `APPLYING`. The
+  Client's own package stays `Installing` with `waiting for the apply of <supervisor>`, and goes
+  ahead after the Server's next reply once the last apply has reported. Nothing is configured.
+- **A Client waits at most five minutes for a wait the Server names**
+  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)). A
+  `Retry-After` on a refused connection or poll, and the retry hint of an `Unavailable`, used to
+  be waited as long as they named. A Server or a Gateway that named a day kept its Clients away
+  for a day. Now the Client waits at most 300 seconds, on both transports, and never less than
+  its next backoff step. Nothing is configured.
+- **A panic ends the Client with exit code 101, logged first**
+  ([CLT-panic-ends-the-client](docs/adr/CLT-panic-ends-the-client.md)). A panic on any thread of
+  the Client used to end only the task it happened in, and the Client ran on without it. Now the
+  panic's message, place and thread are written to stderr and to the Client's log file, and the
+  process exits with code 101. The service manager restarts the Client, as after any failure exit.
+  During probation after a self-update, such a run counts as a failed attempt. A Client that
+  restarts with exit code 101 has hit a bug; the log line names the place to report.
+- **A broken package download resumes by range**
+  ([PKG-download-resumes-within-its-attempt](docs/adr/PKG-download-resumes-within-its-attempt.md)).
+  A download whose connection broke off used to fail and start from the first byte next time. On
+  a link that drops every few minutes, a large artifact never arrived. Now the Client keeps the
+  bytes it holds and asks for the rest with `Range: bytes=<n>-`, up to 5 times in one download.
+  Only a broken link resumes. A refused resume request, such as a redirect to another host, fails
+  the download at once with its own reason.
+  A Gateway's fetch into its cache resumes the same way. The Server's download route and the
+  Gateway's answer such a range with `206` and the rest, and a start past the end with `416`. The
+  hash still covers the whole file, and a failed download still leaves no file. Each resume is
+  one more request against the host's rate. Nothing is configured.
+- **The Client's service waits for the network, and the packages declare its account**
+  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)). At boot
+  the Client could start before the network was up. Its first connections failed, and its backoff
+  grew before the network came. Now its systemd unit holds `Wants=` and
+  `After=network-online.target`; the second service's unit does not. The next `service install`
+  or package upgrade writes it. The `.deb` and the `.rpm` now ship
+  `/usr/lib/sysusers.d/opamp-fleet.conf` for the account `opamp-fleet`. Where `systemd-sysusers`
+  is present, the post-install applies that file; elsewhere it runs `useradd` as before. A failing
+  `systemd-sysusers` warns on stderr and falls back to `useradd`.
+- **A locally edited Supervisor set is reported at start, and the Server's set wins**
+  ([CLT-supervisor-set-reconciled-at-start](docs/adr/CLT-supervisor-set-reconciled-at-start.md)).
+  A Client whose `[[supervisor]]` blocks were edited on the host ran them and still reported the
+  Server's set as applied. The Server never sent its set again. Now the Client compares the
+  blocks with the stored set at start; comments and formatting do not count. On a difference it
+  logs a warning naming each Supervisor that `changed`, was `added` or is `gone`, and runs the
+  file. It reports no applied set, so the Server's next offer rewrites the blocks. To keep a local
+  edit, set `[supervisors] server_manages_set = false`.
+
+### Fixed
+
+- **A failed Client update is not installed again after a restart**
+  ([CLT-self-update-echo-outlasts-restarts](docs/adr/CLT-self-update-echo-outlasts-restarts.md)).
+  The Client acknowledged the offer of a failed self-update only until its next restart. After
+  any restart the Server offered it again, and the host installed and rolled back once more. Now
+  the Client records the offer in `update-echo.json` in `state_dir` before it reports the failure.
+  Every start acknowledges it, until the Server offers another version or an update commits. The
+  retry after a rollback removes the file first, and a second rollback writes it again. **What to
+  do:** nothing. The fix lies in the version that reports the failure.
+- **A failed Supervisor package is not installed again after a restart**
+  ([CLT-supervisor-echo-outlasts-restarts](docs/adr/CLT-supervisor-echo-outlasts-restarts.md)).
+  A Supervisor acknowledged a failed or refused package offer only until the Client restarted.
+  After a restart the Server offered it again, and the host downloaded and installed it once more.
+  The report after the restart also showed no failure. Now the Supervisor records the offer in
+  `package-echo.json` in its directory before it reports the failure. Every start reports the
+  package `InstallFailed` with the recorded error and acknowledges the offer. An offer of another
+  package set, or a successful install, removes the file. **What to do:** nothing.
+- **A Client version offered during a probation waits for it**
+  ([CLT-self-update-waits-for-probation](docs/adr/CLT-self-update-waits-for-probation.md)). A
+  version on probation waits for its Supervisors after the Server's reply. A second version
+  offered in that window was installed at once. Its marker replaced the probation's, so a rollback
+  went to the version that never committed. Now the Client holds the second version. Its package
+  stays `Installing` with `waiting for the probation of <version>`. Once the running version
+  commits, the held one installs after the Server's next reply. A rollback installs nothing that
+  was held. **What to do:** nothing.
+
+### Security
+
+- **A Gateway caps its downstream connections**
+  ([CLT-gateway-bounds-answered-downstreams](docs/adr/CLT-gateway-bounds-answered-downstreams.md)).
+  The new key `[gateway] max_connections` caps the connections a Gateway holds at once, 10 000 by
+  default; `0` fails startup. A connection past the cap completes its handshake and is answered
+  `503` with a `Retry-After` drawn from 1 to 30 seconds, then closed. The connections already open
+  keep working. Each refusal is logged with the peer's host and counted in
+  `opamp_fleet.gateway.refusals` with `refusal.reason` `connection_cap`. A Gateway used to hold as
+  many connections as its process could open, so one runaway host behind it could exhaust its
+  descriptors. A site larger than 10 000 connections raises the key with the process's limit on open
+  files.
+- **A Gateway bounds the connections it answers past its cap**
+  ([CLT-gateway-bounds-answered-downstreams](docs/adr/CLT-gateway-bounds-answered-downstreams.md)).
+  It answers at most 64 of them at once, each from its accept until it closes. One past those 64
+  is closed right after its accept, before the handshake, with no answer; it is logged with the
+  peer's address and counted under `connection_cap`. An answered connection is served HTTP/1.1
+  alone and closed after its one `503`, and a peer that sends the HTTP/2 preface on it is closed
+  without an answer. Answered connections used to count nowhere, and one that spoke HTTP/2 could
+  stay open.
+- **A Gateway disconnects a downstream peer that cannot keep up**
+  ([CLT-gateway-bounds-answered-downstreams](docs/adr/CLT-gateway-bounds-answered-downstreams.md)).
+  A Gateway used to wait for room when a peer's queue of 64 Server messages was full. Meanwhile it
+  read nothing else from that upstream connection, so one slow host stalled every Agent carried on
+  it. Now the Gateway ends that peer's connection and drops the message, and the other Agents keep
+  receiving. The peer reconnects with its backoff and sends a full status report. Each such end is
+  logged with the peer's host and the Agent, and counted in `opamp_fleet.gateway.refusals` with
+  `refusal.reason` `slow_reader`. Nothing is configured.
+- **Every process of the Client keeps itself out of core dumps**
+  ([SEC-client-out-of-core-dumps](docs/adr/SEC-client-out-of-core-dumps.md)). On Linux the
+  service, the second service and every CLI command mark themselves not dumpable at their start,
+  so no process of the same account attaches to them or reads their memory. On Linux and macOS the
+  soft core limit is zero. A crash of the Client leaves no core file; debug a running Client as
+  root. The Managed Processes start with the core limit the Client found, and stay dumpable.
+  Nothing is configured on the host.
+- **The Client locks its long-lived secrets against swap**
+  ([SEC-secrets-wiped-client-copies-locked](docs/adr/SEC-secrets-wiped-client-copies-locked.md)).
+  The bootstrap identity's private key, `[packages] archive_key` and each Supervisor Endpoint token
+  used to lie in pages the kernel was free to write to swap. A swapped page lies beyond the reach of
+  the wipe at drop. Now the Client locks their pages with `mlock` on Linux and macOS and
+  `VirtualLock` on Windows. At drop it wipes each secret, then unlocks it. A lock over the
+  memory-lock limit keeps the secret unlocked, and the Client runs on. It logs one warning per
+  process, naming the kind and, on Linux and macOS, `RLIMIT_MEMLOCK`. The key the TLS layer holds
+  stays unlocked. Nothing is configured.
+- **On Windows the layout root is held for a whole install or self-update**
+  ([CLT-layout-root-held-on-windows](docs/adr/CLT-layout-root-held-on-windows.md)).
+  `service install`, `service config`, `service uninstall` and the self-update opened the layout
+  root anew for each step. Between two steps, a process of the service's account could rename the
+  root and put a junction in its place. Now each of them holds the root from its first write
+  beneath it to its last. Nobody can rename or delete the root meanwhile. A root that cannot be
+  held fails the run with `cannot hold the layout root <root>`, before anything is written beneath
+  it. Nothing is to be done before the upgrade.
+- **The private key a connection presents is wiped from memory when it is dropped**
+  ([DEV-six-crates-tokio-axum-zeroize](docs/adr/DEV-six-crates-tokio-axum-zeroize.md)). The key
+  the Client, the Gateway and the Server hand to the OpAMP layer used to sit in a plain buffer. The
+  Client keeps that key for as long as it runs. Now the buffer is overwritten when it is freed, as
+  the other secrets already were. Nothing is configured.
+
+## [0.8.8] - 2026-11-29
 
 ### Added
 

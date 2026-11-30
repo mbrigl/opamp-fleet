@@ -43,7 +43,7 @@ than anywhere else, and none beats one that has stopped being true.
   ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md)).
 - **Clients** reach the Agent plane over OpAMP — WebSocket or plain HTTP — admitted by the client
   certificate in the TLS 1.3 handshake alone
-  ([SEC-tls13-bounded-input-chosen-planes](adr/SEC-tls13-bounded-input-chosen-planes.md),
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md),
   SEC-admission-by-client-certificate). A Client in Gateway Mode carries other Clients' Agents over
   its own upstream connections and refuses what the Server revoked
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)).
@@ -55,9 +55,9 @@ than anywhere else, and none beats one that has stopped being true.
   against its hash and the operator's signature
   ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)).
 - **The service manager** starts the Client and restarts it after a self-update
-  ([CLT-self-update-signed-package](adr/CLT-self-update-signed-package.md)). Where a process
-  account is registered, it also runs the second service, which starts the Managed Processes
-  under that account (CLT-accounts-service-runs-under).
+  ([CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md)).
+  Where a process account is registered, it also runs the second service, which starts the Managed
+  Processes under that account (CLT-accounts-network-and-sysusers).
 - **Upstream**, the opamp-spec release named as the Protocol Baseline in
   [`CONFORMANCE.md`](CONFORMANCE.md) fixes the wire format.
 
@@ -68,10 +68,10 @@ The parts the system is made of, each with one responsibility, named in the voca
 golden path and the test pattern an agent copies from are named here.
 
 Six crates in one workspace
-([DEV-six-crates-tokio-axum](adr/DEV-six-crates-tokio-axum.md)):
+([DEV-six-crates-tokio-axum-zeroize](adr/DEV-six-crates-tokio-axum-zeroize.md)):
 
 - **`opamp`** — the OpAMP communication layer, publishable on its own
-  ([DEV-six-crates-tokio-axum](adr/DEV-six-crates-tokio-axum.md)).
+  ([DEV-six-crates-tokio-axum-zeroize](adr/DEV-six-crates-tokio-axum-zeroize.md)).
   Always the
   generated types (`proto`), the framing of a WebSocket message behind its varint header (`frame`),
   and the endpoint's body rules. Behind `client`, an Agent's protocol state machine
@@ -106,7 +106,8 @@ Six crates in one workspace
   certificate counts as ending, with its end read and put in the line `pki status` prints by the
   adapter `ending::read`, for both programs and the running Server, what a certificate is called
   (`naming`),
-  the token buckets the Server and a Gateway count a sender in (`rate`), where the Server serves
+  the token buckets the Server and a Gateway count a sender in (`rate`), the hash and the genesis
+  of the Server's and the Client's audit chains (`audit_chain`), where the Server serves
   the Gateways' revocation list and the shape of its body, which the Server writes and a Gateway
   reads (`revocation_list`),
   what a client certificate is known by on the Server and on a Gateway alike — its host, its issuer
@@ -123,7 +124,7 @@ Six crates in one workspace
   token's signature
   ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md)).
 - **`fleet-util`** — what the Client and the operator tool share and the Server does not use
-  ([DEV-six-crates-tokio-axum](adr/DEV-six-crates-tokio-axum.md)):
+  ([DEV-six-crates-tokio-axum-zeroize](adr/DEV-six-crates-tokio-axum-zeroize.md)):
   the unpackers of a package's artifact and the 7z Unix-mode convention (`archive`), the links a
   kind's tree package keeps, which `opamp-fleetctl` packs and the Client creates (`tree`), though
   no kind on `main` states one yet, the file operations that follow no link (`nofollow`), the
@@ -321,12 +322,12 @@ nowhere and the test does not exempt it.
   material each plane serves with — the Agent plane requiring a client certificate in the
   handshake, the Operator plane asking for none and serving `[rest.tls]`'s certificate when the
   section is present
-  ([SEC-tls13-bounded-input-chosen-planes](adr/SEC-tls13-bounded-input-chosen-planes.md)) — and
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)) — and
   tells a member's certificate from a bootstrap one by its
   issuer. `tls` reads the files of both planes on every instance, whichever it opens. An instance
   binds and serves the planes it opens and no other, and `listen` serves them on one handle with
   one drain and a connection cap each
-  ([SEC-tls13-bounded-input-chosen-planes](adr/SEC-tls13-bounded-input-chosen-planes.md)). `pki` is
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)). `pki` is
   `server pki status` and the running Server's warnings before a certificate it depends on ends
   (OPS-operator-program-fleetctl).
 - **Server admission** — `agent_cases::Admission` requires the client certificate on every request
@@ -348,7 +349,7 @@ nowhere and the test does not exempt it.
   marked Gateway, and the Gateway as a whole are heard, in the bounded tables of
   `fleet_core::rate`; `agent_cases` takes a token for each
   message before anything else is done with it and for each download in its guard
-  ([SEC-tls13-bounded-input-chosen-planes](adr/SEC-tls13-bounded-input-chosen-planes.md)).
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)).
 - **Audit record** — `audit` is the port every security decision is recorded through;
   `audit_log` chains the entries by hash and `fs::FsAuditStore` keeps them under `data_dir/audit/`
   ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)).
@@ -428,7 +429,7 @@ nowhere and the test does not exempt it.
   Supervisors' root as an absolute path too. When a failed process is started again or held is
   `supervisor::restart`'s decision; the runner reads the clock and starts it. Who starts the
   program is the runner's `Spawner`: the Client itself, or the second service of
-  [CLT-accounts-service-runs-under](adr/CLT-accounts-service-runs-under.md),
+  [CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md),
   `supervisor run --agents`, through `supervisor::channel`, which holds the private protocol, the
   service and the Client's end of its socket — on Windows of its named pipe, in
   `supervisor::channel::windows`, which runs each program in a job object. The Windows system
@@ -447,13 +448,16 @@ nowhere and the test does not exempt it.
   beneath which no link is followed. On Windows that is `win32::files`, which sets a DACL on one
   handle at a time and walks a tree itself, never into a link, with the ACE inheritance rules in
   `win32::acl`; the install's hand-over and its take-over of the data root walk the same way.
-  `supervisor::agent`, an Agent's decisions, names four more ports there: `AgentStorage`, which
+  `supervisor::agent`, an Agent's decisions, names five more ports there: `AgentStorage`, which
   `storage::Storage` implements on the state directory, `HighWaterMarks`, which
   `storage::HighWaterFile` implements on `state_dir` and every Supervisor of the Client shares
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)),
   `PackageFloors`, which `floors::FloorFile` implements on `<state_dir>/package-floors.json` and
   fetches from the endpoint, every Agent of the Client holding to it, the self-update included
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)),
+  `AuditRecord`, which `audit::AuditFile` implements on `<state_dir>/audit/` and the Engine hands
+  every Agent, for the refusals the Agent decides
+  ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)),
   and `HostFacts`, which `host::SystemHost` implements from the platform. It answers each Server
   message in `handle` and leaves three
   channels and its description each to a submodule: `packages`, `remote_config`,
@@ -464,15 +468,15 @@ nowhere and the test does not exempt it.
   root through the adapter `nofollow`: a directory held open without following a link at its name,
   read from and written to by name, each file written whole and renamed into place, because a
   privileged install works in directories the service's account owns
-  ([CLT-accounts-service-runs-under](adr/CLT-accounts-service-runs-under.md)). `nofollow` reads
+  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). `nofollow` reads
   every file one way: a regular file within a bound the caller names, into a buffer sized before it
-  reads and wiped when dropped ([SEC-secrets-wiped-on-drop](adr/SEC-secrets-wiped-on-drop.md)). A
-  path a privileged step did not choose itself is resolved by `nofollow::read_privileged`, described
-  below. The test
-  `privileged_steps_follow_no_link` holds `main.rs`, `config_init`, `config_file`, `service/`,
-  `csr`, `connection` and `tls` to that, with the path-based calls that change or read a file left
-  to them listed and justified, and each call of such a function listed by where it is made and
-  why; a by-path `metadata` or `exists` check is not among them.
+  reads and wiped when dropped
+  ([SEC-secrets-wiped-client-copies-locked](adr/SEC-secrets-wiped-client-copies-locked.md)). A path
+  a privileged step did not choose itself is resolved by `nofollow::read_privileged`, described
+  below. The test `privileged_steps_follow_no_link` holds `main.rs`, `config_init`, `config_file`,
+  `service/`, `csr`, `connection` and `tls` to that, with the path-based calls that change or read a
+  file left to them listed and justified, and each call of such a function listed by where it is
+  made and why; a by-path `metadata` or `exists` check is not among them.
   `supervisor.toml` is read by a privileged step through `ClientConfig::load_held` and rewritten,
   by an install and by a Server-driven apply alike, through `config_file::replace`, in the held
   directory, which on Windows refuses a configuration directory that is a reparse point for the
@@ -495,7 +499,7 @@ nowhere and the test does not exempt it.
   `install`, the Gateway's package cache, and the second service's purge on Windows, which goes
   by path — works by path in directories that account owns and no other account may write.
 - **Client configuration** — `config` is what `supervisor.toml` may say and the rules it must meet
-  ([DEV-six-crates-tokio-axum](adr/DEV-six-crates-tokio-axum.md));
+  ([DEV-six-crates-tokio-axum-zeroize](adr/DEV-six-crates-tokio-axum-zeroize.md));
   `config_file` reads it from disk, makes
   its
   directories absolute, finds the identity the state directory holds, and redacts the text the
@@ -505,7 +509,7 @@ nowhere and the test does not exempt it.
   settings verification in `connection`, the Gateway's upstream pool (`gateway::pool`) and its
   downstream listener, and the Supervisor Endpoint (`supervisor::endpoint`) use the same `opamp`
   building blocks
-  ([DEV-six-crates-tokio-axum](adr/DEV-six-crates-tokio-axum.md)).
+  ([DEV-six-crates-tokio-axum-zeroize](adr/DEV-six-crates-tokio-axum-zeroize.md)).
   The Gateway's
   `revocations` keeps the list it fetches from its Server and refuses what that list names
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)),
@@ -533,14 +537,14 @@ nowhere and the test does not exempt it.
   (`telemetry`) and the service runtime are adapters around it. `span` records an operation's
   outcome on the span that measures it, which `telemetry` turns into the span status. `product`
   holds the product's name and title, fixed at build time
-  ([CLT-installed-service-and-state](adr/CLT-installed-service-and-state.md)).
+  ([CLT-installed-service-capped-log](adr/CLT-installed-service-capped-log.md)).
 - **Client service** — `service` is what makes the Client an OS service, but for its log on disk,
   which `logging` writes while it runs as a service. On Windows `service::windows` is the SCM
   runtime shim: it reports the service running and runs the same daemon body as the foreground.
   `service::manager` registers, starts, stops and deregisters the Client's
   service and, where a process account is named, the second service `<PRODUCT_NAME>-agents` beside
   it, and writes both systemd units, or both launchd plists, itself
-  ([CLT-accounts-service-runs-under](adr/CLT-accounts-service-runs-under.md)). `service::run_as`
+  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). `service::run_as`
   decides and checks the Client's account and the process account, and hands the roots over,
   leaving what the process account owns. On Windows `service::windows_config` sets the SCM's
   accounts, recovery actions and required privileges, `service::windows_rights` restricts the data
@@ -548,15 +552,36 @@ nowhere and the test does not exempt it.
   former account's grants, and `service::withdrawal` keeps the record
   of what an install left to finish — the former accounts to withdraw and the services to start
   again — under `HKLM\SOFTWARE\<PRODUCT_NAME>\WithdrawalPending`; the install lock that serialises
-  `service install`, `uninstall`, `start` and `stop` is in `win32`.
+  `service install`, `uninstall`, `start` and `stop` is in `win32`. `process_marks` keeps every
+  process of the program out of core dumps from its first line, and gives a Managed Process back
+  the soft core limit it found
+  ([SEC-client-out-of-core-dumps](adr/SEC-client-out-of-core-dumps.md)). `locked` keeps the
+  Client's long-lived secrets in buffers locked against swap
+  ([SEC-secrets-wiped-client-copies-locked](adr/SEC-secrets-wiped-client-copies-locked.md)). It
+  counts the locked buffers on each page and unlocks a page with its last one. The core names it as
+  it names `zeroize`. `audit` keeps the Client's hash-chained record of its own security decisions
+  under `<state dir>/audit/`, and `supervisor audit verify` walks it
+  ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)). The adapters that
+  take a decision write its entry; a core module hands its decision to the adapter that calls it.
 - **Client self-update** — `update` is the Client updating itself
-  ([CLT-self-update-signed-package](adr/CLT-self-update-signed-package.md)). It owns the port
+  ([CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md)).
+  It owns the port
   `SelfUpdater` and
   `SelfUpdate`, the state the Engine keeps about it: armed or not, probation committed, restart
   due. `update::installer` implements the port on the version directories and holds the start-up
-  check of the process that follows an install. The Engine holds a verified self-update while a
-  Supervisor installs, and the transport installs it after the reply that follows the last
-  outcome ([CLT-self-update-waits-for-installs](adr/CLT-self-update-waits-for-installs.md)).
+  check of the process that follows an install. The run watches the probation deadline beside
+  the transport. A deadline that passes before the commit rolls the version back
+  ([CLT-self-update-deadline-names-cause](adr/CLT-self-update-deadline-names-cause.md)). The commit
+  needs the Server's reply and the Supervisors the marker names healthy again; the Engine tells
+  `SelfUpdate` when they are. Until then the marker records the reply and the Supervisors still
+  down, and a deadline rollback names that cause.
+  The Engine holds a verified self-update while a Supervisor installs, and the transport
+  installs it after the reply that follows the last outcome
+  ([CLT-self-update-waits-for-installs](adr/CLT-self-update-waits-for-installs.md)). A
+  Supervisor whose remote configuration is `APPLYING` holds it the same way
+  ([CLT-self-update-waits-for-applies](adr/CLT-self-update-waits-for-applies.md)). So does a
+  version on probation until it commits; `SelfUpdate` tells the Engine whether it is
+  ([CLT-self-update-waits-for-probation](adr/CLT-self-update-waits-for-probation.md)).
 
 ## How it runs
 
@@ -659,12 +684,12 @@ alone by the peer's credentials or the pipe client's token, and stops every prog
 process group on Unix, by job object on Windows — when that connection closes. Before it writes
 anything, the Client accepts the connection only from the process the service manager runs as the
 second service, which `service::manager::agents_process` asks of systemd, launchd or the SCM
-([CLT-accounts-service-runs-under §19](adr/CLT-accounts-service-runs-under.md)).
+([CLT-accounts-network-and-sysusers §19](adr/CLT-accounts-network-and-sysusers.md)).
 Both ends refuse a peer of another build, and the one that `current` no longer names exits so its
 service manager starts it from the new version. While the second service is away, a delivered
 package is staged and
 waits, and the Supervisor retries with backoff
-([CLT-accounts-service-runs-under](adr/CLT-accounts-service-runs-under.md)).
+([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
 
 **Where state lives.** The Server keeps all of its state under one `data_dir`, one directory per
 domain and owner-only: `configurations/`, `deployments/`, `packages/` (metadata) and `blobs/` (the
@@ -691,4 +716,4 @@ and the Client's alone
 ([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). An installed
 Client runs from
 `versions/<version>/` through the `current` pointer
-([CLT-accounts-service-runs-under](adr/CLT-accounts-service-runs-under.md)).
+([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).

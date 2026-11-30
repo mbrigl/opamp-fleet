@@ -61,17 +61,17 @@ pub fn load(state_dir: &Path) -> Option<ConnectionSettingsOffers> {
 /// The file outranks `supervisor.toml` (SEC-connection-settings-never-plaintext §9) — it decides where this Client connects
 /// and which certificate it presents — so it is written no wider than its owner, and the state
 /// directory holding it no wider than `0700`. On Windows the directory ACL under `%ProgramData%`
-/// protects it (CLT-installed-service-and-state); there is no mode to set.
+/// protects it (CLT-installed-service-capped-log); there is no mode to set.
 ///
 /// `group` is the process account's group where a process account is registered: the state
-/// directory stays passed through by it (CLT-accounts-service-runs-under §21).
+/// directory stays passed through by it (CLT-accounts-network-and-sysusers §21).
 pub fn store(
     state_dir: &Path,
     group: Option<crate::supervisor::ports::ProcessAccountGroup>,
     settings: &ConnectionSettingsOffers,
 ) -> std::io::Result<()> {
     // Never through a link at the directory's name or the file's: an install enrols as root in a
-    // directory that belongs to the service's account (CLT-accounts-service-runs-under).
+    // directory that belongs to the service's account (CLT-accounts-network-and-sysusers).
     crate::storage::create_shared_dir(
         state_dir,
         state_dir,
@@ -168,7 +168,7 @@ pub fn merge(
 ///
 /// None of the three is honoured, on purpose. `TLSConnectionSettings` is mostly a way to weaken
 /// verification — `insecure_skip_verify` would let a Server switch off the check that proves it is
-/// the Server — and trust here is an operator's file (SEC-tls13-bounded-input-chosen-planes). `ProxyConnectionSettings` has
+/// the Server — and trust here is an operator's file (SEC-tls13-bounded-input-capped-waits). `ProxyConnectionSettings` has
 /// nothing on this Client to configure. Offered `headers` have no reader on the Agent plane, which
 /// admits by client certificate alone (SEC-admission-by-client-certificate): an applied one would be a value the Server plants
 /// on every connection of the fleet. They are named by their keys, never their values — the
@@ -868,7 +868,7 @@ mod tests {
         let tls = ServerTls {
             identity: Identity {
                 cert_pem: server_cert.into_bytes(),
-                key_pem: server_key.into_bytes(),
+                key_pem: server_key.into_bytes().into(),
             },
             client_auth: ClientAuth::Required {
                 ca_pem: ca.pem().into_bytes(),

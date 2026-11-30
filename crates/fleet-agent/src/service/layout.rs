@@ -1,4 +1,4 @@
-//! The versioned install layout (CLT-accounts-service-runs-under): what makes a future self-update a pointer switch.
+//! The versioned install layout (CLT-accounts-network-and-sysusers): what makes a future self-update a pointer switch.
 //!
 //! ```text
 //! <root>/versions/supervisor-<MAJOR.MINOR.PATCH>-<hash>/supervisor
@@ -7,7 +7,7 @@
 //!
 //! The default state directory is [`STATE_DIR_NAME`] under the *data* root — the same directory
 //! as this layout's root everywhere except Linux system installs, where the layout executes from
-//! `/opt` while data stays in `/var/lib` (CLT-installed-service-and-state §12).
+//! `/opt` while data stays in `/var/lib` (CLT-installed-service-capped-log §12).
 //!
 //! The directory name is Elastic Agent's `<component>-<version>-<hash>` scheme: always the bare
 //! version base and the commit short-hash, never the pre-release — whether a directory holds a
@@ -22,11 +22,11 @@ use sha2::{Digest, Sha256};
 
 use fleet_util::nofollow::HeldDir;
 
-/// The platform's binary filename inside a version directory (CLT-installed-service-and-state, CLT-accounts-service-runs-under).
+/// The platform's binary filename inside a version directory (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers).
 ///
 /// It is two contracts at once: the program a service unit is registered against, and the archive
 /// member a self-update extracts from an offered package. Changing it after a release is therefore
-/// not a rename but a migration — see CLT-installed-service-and-state.
+/// not a rename but a migration — see CLT-installed-service-capped-log.
 pub const BINARY_FILENAME: &str = if cfg!(windows) {
     "supervisor.exe"
 } else {
@@ -37,8 +37,8 @@ pub const BINARY_FILENAME: &str = if cfg!(windows) {
 /// [`BINARY_FILENAME`] carries without its Windows extension. One definition, so the directory and
 /// the file it holds cannot drift.
 ///
-/// Not the product's, and not the service's. CLT-accounts-service-runs-under §17 registers the service under
-/// [`PRODUCT_NAME`](crate::product::PRODUCT_NAME), and CLT-accounts-service-runs-under §6 keeps this constant off it
+/// Not the product's, and not the service's. CLT-accounts-network-and-sysusers §17 registers the service under
+/// [`PRODUCT_NAME`](crate::product::PRODUCT_NAME), and CLT-accounts-network-and-sysusers §6 keeps this constant off it
 /// on purpose: the version directory and the archive member a self-update extracts are identical in
 /// every variant build, which is what lets one published package Set serve them all.
 pub const COMPONENT: &str = "supervisor";
@@ -46,7 +46,7 @@ pub const COMPONENT: &str = "supervisor";
 /// The manifest inside each version directory: the full version string and the content hash.
 const MANIFEST_FILENAME: &str = "manifest.toml";
 
-/// The state directory's name under its root (CLT-installed-service-and-state) — the *data* root, which CLT-accounts-service-runs-under §17
+/// The state directory's name under its root (CLT-installed-service-capped-log) — the *data* root, which CLT-accounts-network-and-sysusers §17
 /// places beside the configuration rather than inside the executable layout on Linux
 /// system installs.
 pub const STATE_DIR_NAME: &str = "state";
@@ -87,58 +87,32 @@ impl Layout {
         self.current().join(BINARY_FILENAME)
     }
 
-    /// Point `current` at `version_dir`.
+    /// Holds the layout root (CLT-layout-root-held-on-windows): every step of a command or of a
+    /// self-update beneath it then goes through the one [`HeldLayout`] this returns.
     ///
-    /// On Unix this is atomic: a temporary symlink is `rename`d over `current` (never
-    /// unlink-then-relink, which leaves a window with no pointer). On Windows the junction is
-    /// recreated; callers only switch while the service is stopped (CLT-accounts-service-runs-under).
+    /// On Windows the service's account holds delete on the root, so a root that is a reparse
+    /// point is refused (CLT-accounts-network-and-sysusers §13). The handle, held without
+    /// `FILE_SHARE_DELETE`, keeps the root from being renamed away and replaced by a junction until
+    /// it is dropped. On Unix the root's name is followed, and holding it costs nothing.
     ///
-    /// The root is held while the pointer changes ([`HeldDir::open_root`]): on Windows the
-    /// service's account holds delete on it, so a root that is a reparse point is refused and the
-    /// root cannot be renamed away and replaced by a junction under the switch (CLT-accounts-service-runs-under §11 and §13).
-    /// The names in it are then removed, created and renamed as themselves: a link at
-    /// `current` or at the temporary name is replaced, never followed.
+    /// # Errors
+    /// Returns an error naming the root when it is missing, no directory, or on Windows a reparse
+    /// point. Nothing is written beneath it then.
+    pub fn hold(&self) -> Result<HeldLayout, String> {
+        HeldDir::open_root(&self.root)
+            .map(|root| HeldLayout {
+                layout: self.clone(),
+                root,
+            })
+            .map_err(|e| format!("cannot hold the layout root {}: {e}", self.root.display()))
+    }
+
+    /// Point `current` at `version_dir`, holding the root for this one step ([`Layout::hold`]).
     ///
     /// # Errors
     /// Returns an error if the root cannot be held or the pointer cannot be created.
     pub fn set_current(&self, version_dir: &Path) -> Result<(), String> {
-        let _root = HeldDir::open_root(&self.root)
-            .map_err(|e| format!("cannot open {}: {e}", self.root.display()))?;
-        #[cfg(unix)]
-        {
-            let staging = self.root.join(".current.tmp");
-            let _ = std::fs::remove_file(&staging);
-            std::os::unix::fs::symlink(version_dir, &staging)
-                .map_err(|e| format!("cannot create the current pointer: {e}"))?;
-            std::fs::rename(&staging, self.current())
-                .map_err(|e| format!("cannot switch the current pointer: {e}"))
-        }
-        #[cfg(windows)]
-        {
-            let current = self.current();
-            if current.exists() {
-                std::fs::remove_dir(&current)
-                    .map_err(|e| format!("cannot remove the current junction: {e}"))?;
-            }
-            // A directory junction needs no symlink privilege (unlike a real symlink), which is
-            // why CLT-accounts-service-runs-under uses one. `mklink /J` is the canonical way to create it.
-            //
-            // Both paths go through `backslashed` first: `mklink` is a `cmd` builtin, and `cmd`
-            // reads `/` as the start of a switch. A root an operator wrote as `C:/fleet` — which
-            // every other Windows API here accepts — would otherwise fail as `Invalid switch`,
-            // during a self-update, with a message about switches rather than about paths.
-            let status = std::process::Command::new("cmd")
-                .args(["/C", "mklink", "/J"])
-                .arg(backslashed(&current))
-                .arg(backslashed(version_dir))
-                .status()
-                .map_err(|e| format!("cannot run mklink: {e}"))?;
-            if status.success() {
-                Ok(())
-            } else {
-                Err(format!("mklink /J failed with {status}"))
-            }
-        }
+        self.hold()?.set_current(version_dir)
     }
 
     /// Detect the layout an executable runs from (`<root>/versions/<version-dir>/supervisor`),
@@ -155,7 +129,7 @@ impl Layout {
         Some((Layout::new(root), version_dir.to_path_buf()))
     }
 
-    /// Self-heal a torn pointer switch (CLT-accounts-service-runs-under): if `current` does not resolve to
+    /// Self-heal a torn pointer switch (CLT-accounts-network-and-sysusers): if `current` does not resolve to
     /// `running_dir` — the version directory this binary actually runs from — repoint it.
     /// Returns whether a repair happened.
     ///
@@ -191,8 +165,91 @@ impl Layout {
     }
 }
 
+/// The layout root, held from the first step beneath it to the last ([`Layout::hold`]).
+pub struct HeldLayout {
+    layout: Layout,
+    root: HeldDir,
+}
+
+impl HeldLayout {
+    /// The layout this holds the root of.
+    #[must_use]
+    pub fn layout(&self) -> &Layout {
+        &self.layout
+    }
+
+    /// The version directory `name`, created where it is missing beneath the held root: `versions/`
+    /// and the directory are each opened as themselves, never through a link.
+    ///
+    /// # Errors
+    /// Returns an error naming the directory when it cannot be created or is a link.
+    pub fn version_dir(&self, name: &str) -> Result<HeldDir, String> {
+        self.root
+            .dir("versions", 0o755)
+            .and_then(|versions| versions.dir(name, 0o755))
+            .map_err(|e| {
+                format!(
+                    "cannot create {}: {e}",
+                    self.layout.version_dir(name).display()
+                )
+            })
+    }
+
+    /// Point `current` at `version_dir`, beneath the held root.
+    ///
+    /// On Unix this is atomic: a temporary symlink is `rename`d over `current` (never
+    /// unlink-then-relink, which leaves a window with no pointer). On Windows the junction is
+    /// recreated; callers only switch while the service is stopped (CLT-accounts-network-and-sysusers).
+    ///
+    /// The root stays held while the pointer changes, so it cannot be renamed away and replaced by
+    /// a junction under the switch (CLT-accounts-network-and-sysusers §11 and §13). The names in it
+    /// are then removed, created and renamed as themselves: a link at `current` or at the
+    /// temporary name is replaced, never followed.
+    ///
+    /// # Errors
+    /// Returns an error if the pointer cannot be created.
+    pub fn set_current(&self, version_dir: &Path) -> Result<(), String> {
+        let current = self.root.path().join("current");
+        #[cfg(unix)]
+        {
+            let staging = self.root.path().join(".current.tmp");
+            let _ = std::fs::remove_file(&staging);
+            std::os::unix::fs::symlink(version_dir, &staging)
+                .map_err(|e| format!("cannot create the current pointer: {e}"))?;
+            std::fs::rename(&staging, current)
+                .map_err(|e| format!("cannot switch the current pointer: {e}"))
+        }
+        #[cfg(windows)]
+        {
+            if current.exists() {
+                self.root
+                    .remove_dir("current")
+                    .map_err(|e| format!("cannot remove the current junction: {e}"))?;
+            }
+            // A directory junction needs no symlink privilege (unlike a real symlink), which is
+            // why CLT-accounts-network-and-sysusers uses one. `mklink /J` is the canonical way to create it.
+            //
+            // Both paths go through `backslashed` first: `mklink` is a `cmd` builtin, and `cmd`
+            // reads `/` as the start of a switch. A root an operator wrote as `C:/fleet` — which
+            // every other Windows API here accepts — would otherwise fail as `Invalid switch`,
+            // during a self-update, with a message about switches rather than about paths.
+            let status = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(backslashed(&current))
+                .arg(backslashed(version_dir))
+                .status()
+                .map_err(|e| format!("cannot run mklink: {e}"))?;
+            if status.success() {
+                Ok(())
+            } else {
+                Err(format!("mklink /J failed with {status}"))
+            }
+        }
+    }
+}
+
 /// The version-directory name for a full OPS-cargo-decides-product-version version string:
-/// `supervisor-<MAJOR.MINOR.PATCH>-<hash>` — never the pre-release (CLT-accounts-service-runs-under).
+/// `supervisor-<MAJOR.MINOR.PATCH>-<hash>` — never the pre-release (CLT-accounts-network-and-sysusers).
 #[must_use]
 pub fn version_dir_name(full_version: &str) -> String {
     let (base, metadata) = full_version.split_once('+').unwrap_or((full_version, ""));
@@ -213,7 +270,7 @@ pub fn version_dir_name(full_version: &str) -> String {
 /// returns the link. The service is registered against `<root>/current/supervisor` — the whole
 /// point of the pointer — so on the platforms that return the link, the path is
 /// `<root>/current/supervisor`, whose grandparent is not `versions`, and [`Layout::enclosing`] finds
-/// no layout at all. What depends on that: the self-update (CLT-self-update-signed-package) and the torn-pointer repair,
+/// no layout at all. What depends on that: the self-update (CLT-self-update-commits-with-supervisors) and the torn-pointer repair,
 /// neither of which would ever run.
 ///
 /// The resolution is what makes the two platforms agree. On Windows the pointer is a junction and
@@ -274,7 +331,7 @@ fn plain(path: PathBuf) -> PathBuf {
 
 /// What a `service` verb knows of where an installed Client lives before it reads the
 /// configuration: its two roots, and the state directory an administrator named — by
-/// `--state-dir`, or by the registration an earlier install wrote (CLT-installed-service-and-state §14).
+/// `--state-dir`, or by the registration an earlier install wrote (CLT-installed-service-capped-log §14).
 #[derive(Debug, Clone)]
 pub struct Roots {
     /// The absolute `--state-dir` this command was given.
@@ -290,10 +347,10 @@ pub struct Roots {
 /// Whether `dir` lies beneath one of `roots`, through real directories only: the test a directory
 /// taken from `supervisor.toml` passes before `service install` or `service config` acts on it.
 ///
-/// The file belongs to the service's account (CLT-accounts-service-runs-under §1), and the install runs as root or
+/// The file belongs to the service's account (CLT-accounts-network-and-sysusers §1), and the install runs as root or
 /// an Administrator, creates what it names, restricts it on Windows and hands it over to that
 /// account. A directory the file names is therefore that account's word, and it is taken only where
-/// the install's own roots already are (CLT-installed-service-and-state §15): lexically beneath one of them, with no
+/// the install's own roots already are (CLT-installed-service-capped-log §15): lexically beneath one of them, with no
 /// `.` or `..` after the root, and with every component below the root that exists a directory and
 /// not a symbolic link or junction — a link the account planted there would carry what the install
 /// does out of the root. The roots are the operator's, named by flag or by platform default, and
@@ -325,7 +382,7 @@ pub fn beneath(dir: &Path, roots: &[&Path]) -> Result<(), String> {
 }
 
 /// Creates the state directory `dir` where it is missing, as `service install` does before it
-/// hands the directory over (CLT-accounts-service-runs-under §12). Beneath one of `roots`, which belong to the
+/// hands the directory over (CLT-accounts-network-and-sysusers §12). Beneath one of `roots`, which belong to the
 /// service's account, the root is created where it is missing, and every component below it is
 /// created and opened as itself, one held directory at a time, so a link the account put on the
 /// way is refused, and nothing is created where it points. A directory outside every root is the
@@ -343,7 +400,7 @@ pub fn create_state_dir(dir: &Path, roots: &[&Path]) -> Result<(), String> {
     else {
         return std::fs::create_dir_all(dir).map_err(refused);
     };
-    // The root's own name is the administrator's (CLT-accounts-service-runs-under §13).
+    // The root's own name is the administrator's (CLT-accounts-network-and-sysusers §13).
     std::fs::create_dir_all(root).map_err(refused)?;
     let mut held = HeldDir::open_root(root).map_err(refused)?;
     for component in rest.components() {
@@ -384,15 +441,226 @@ fn through_directories(root: &Path, rest: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// `path` with its links resolved, as far as it exists: the part that exists is canonicalized,
+/// in its plain form on Windows, and the rest is joined on as it is spelled.
+#[must_use]
+pub fn resolved(path: &Path) -> PathBuf {
+    if let Ok(canonical) = std::fs::canonicalize(path) {
+        return plain(canonical);
+    }
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => resolved(parent).join(name),
+        _ => path.to_path_buf(),
+    }
+}
+
+/// Whether `path` is the root of a filesystem: `/`, a drive's root such as `C:\`, or a network
+/// share's root such as `\\server\share\`. Nothing but a prefix and a root follow in it.
+#[must_use]
+pub fn is_filesystem_root(path: &Path) -> bool {
+    use std::path::Component;
+    path.has_root()
+        && path
+            .components()
+            .all(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
+}
+
+/// Whether two resolved paths name the same directory: spelled alike, and on Windows alike but for
+/// case.
+#[must_use]
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    #[cfg(windows)]
+    return a
+        .to_string_lossy()
+        .trim_end_matches('\\')
+        .eq_ignore_ascii_case(b.to_string_lossy().trim_end_matches('\\'));
+    #[cfg(not(windows))]
+    return a == b;
+}
+
+/// Removes the root `root` with everything beneath it, for `service uninstall --purge`
+/// (CLT-uninstall-purges-guarded-roots). The root is opened once, as every command opens it
+/// (CLT-layout-root-held-on-windows), and every entry beneath it is reached through that handle,
+/// one held directory at a time. A link beneath it — a symbolic link or a junction — is removed as
+/// a link, and what it points to stays. The root's own name is the operator's and is followed on
+/// Unix, as [`HeldDir::open_root`] says; a root that is itself a link loses the link last.
+///
+/// Removes what it can and returns each path it failed to remove, with why. A directory that keeps
+/// an entry it could not remove is not named again. A root that does not exist is nothing to
+/// remove.
+#[must_use]
+pub fn remove_root(root: &Path) -> Vec<String> {
+    #[cfg(windows)]
+    let running = running_exe().ok();
+    #[cfg(not(windows))]
+    let running: Option<PathBuf> = None;
+    remove_root_running(root, running.as_deref())
+}
+
+/// [`remove_root`], where `running` is the program this command runs from. Windows deletes no
+/// program that runs, and the machine `Path` names `<root>\current`
+/// (CLT-windows-path-through-current), so the purge may run from the root it removes. There the
+/// program is moved out of the root first and deleted at the next restart. Elsewhere `running` is
+/// not looked at: a running program's name may go.
+fn remove_root_running(root: &Path, running: Option<&Path>) -> Vec<String> {
+    let held = match HeldDir::open_root(root) {
+        Ok(held) => held,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(e) => return vec![format!("{}: {e}", root.display())],
+    };
+    let mut failed = Vec::new();
+    #[cfg(windows)]
+    if let Some(running) = running {
+        if let Err(e) = move_running_out(&held, running) {
+            failed.push(e);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = running;
+    let emptied = empty(&held, &mut failed);
+    // Windows holds a directory against its removal: the handle goes before the name.
+    drop(held);
+    if emptied {
+        if let Err(e) = remove_root_name(root) {
+            failed.push(format!("{}: {e}", root.display()));
+        }
+    }
+    failed
+}
+
+/// Moves the program `running` out of the held root `root` where it lies beneath it, and marks it
+/// for deletion at the next restart. It goes into `%TEMP%`, or beside the root where `%TEMP%` lies
+/// on another volume: a running program may be renamed on its own volume only. Each directory down
+/// to it is held, so no link is entered on the way.
+///
+/// # Errors
+/// Returns the program, and why it could not be moved out or marked.
+#[cfg(windows)]
+fn move_running_out(root: &HeldDir, running: &Path) -> Result<(), String> {
+    use std::path::Component;
+    let exe = resolved(running);
+    let Ok(rest) = exe.strip_prefix(resolved(root.path())) else {
+        return Ok(());
+    };
+    let names: Option<Vec<&str>> = rest
+        .components()
+        .map(|component| match component {
+            Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect();
+    let Some((file, dirs)) = names.as_deref().and_then(<[&str]>::split_last) else {
+        return Ok(());
+    };
+    let not_moved = |e: String| {
+        format!(
+            "{}: this command runs it, and it cannot be moved out of the root: {e}",
+            exe.display()
+        )
+    };
+    let mut held: Vec<HeldDir> = Vec::new();
+    for name in dirs {
+        let next = held.last().unwrap_or(root).open_dir(name);
+        held.push(next.map_err(|e| not_moved(e.to_string()))?);
+    }
+    let source = held.last().unwrap_or(root).path().join(file);
+    let name = format!(
+        "{}-purged-{}-{file}",
+        crate::product::PRODUCT_NAME,
+        std::process::id()
+    );
+    let mut places = vec![std::env::temp_dir()];
+    if let Some(beside) = root.path().parent() {
+        places.push(beside.to_path_buf());
+    }
+    let mut why = String::from("no place to move it to");
+    for place in places {
+        let target = place.join(&name);
+        match std::fs::rename(&source, &target) {
+            Ok(()) => {
+                return crate::win32::delete_at_restart(&target).map_err(|e| {
+                    format!(
+                        "{}: this command ran it from the root, so it was moved here, and it \
+                         cannot be marked for deletion at the next restart: {e}",
+                        target.display()
+                    )
+                });
+            }
+            Err(e) => why = format!("{}: {e}", target.display()),
+        }
+    }
+    Err(not_moved(why))
+}
+
+/// Removes every entry of `dir`, a directory after what it holds, a link as a link. Pushes each
+/// entry it failed to remove onto `failed`, and returns whether `dir` is empty now.
+fn empty(dir: &HeldDir, failed: &mut Vec<String>) -> bool {
+    use fleet_util::nofollow::Kind;
+    let entries = match dir.list() {
+        Ok(entries) => entries,
+        Err(e) => {
+            failed.push(format!("{}: {e}", dir.path().display()));
+            return false;
+        }
+    };
+    let mut emptied = true;
+    for (name, kind) in entries {
+        let removed = match kind {
+            Kind::Dir => match dir.open_dir(&name) {
+                Ok(inner) => {
+                    let inner_emptied = empty(&inner, failed);
+                    drop(inner);
+                    if !inner_emptied {
+                        emptied = false;
+                        continue;
+                    }
+                    dir.remove_dir(&name)
+                }
+                Err(e) => Err(e),
+            },
+            Kind::Link => remove_link(dir, &name),
+            Kind::File | Kind::Other => dir.remove(&name),
+        };
+        match removed {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                emptied = false;
+                failed.push(format!("{}: {e}", dir.path().join(&name).display()));
+            }
+            _ => {}
+        }
+    }
+    emptied
+}
+
+/// Removes the link `name` in `dir` as a link. On Windows a junction or a symbolic link to a
+/// directory is a directory entry, which only a directory's removal takes, and never its target.
+fn remove_link(dir: &HeldDir, name: &str) -> std::io::Result<()> {
+    let removed = dir.remove(name);
+    #[cfg(windows)]
+    if removed.is_err() {
+        return dir.remove_dir(name);
+    }
+    removed
+}
+
+/// Removes the emptied root's own name: a link as a link, a directory as an empty directory.
+fn remove_root_name(root: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    if std::fs::symlink_metadata(root)?.file_type().is_symlink() {
+        return std::fs::remove_file(root);
+    }
+    std::fs::remove_dir(root)
+}
+
 /// Writes a version directory's manifest: the full version string and the content hash of the
 /// binary beside it, headed by a comment naming what wrote it.
 pub(crate) fn write_manifest(
-    dir: &Path,
+    dir: &HeldDir,
     written_by: &str,
     version: &str,
     sha256: &str,
 ) -> std::io::Result<()> {
-    HeldDir::open(dir)?.write(
+    dir.write(
         MANIFEST_FILENAME,
         manifest(written_by, version, sha256).as_bytes(),
         0o644,
@@ -408,30 +676,25 @@ fn manifest(written_by: &str, version: &str, sha256: &str) -> String {
 /// (`<root>/current/supervisor`). Staging an already-present version replaces its contents — an
 /// idempotent re-install, never a silent mix of two builds — except when the staged binary
 /// already holds these exact bytes, which is skipped rather than rewritten: `service install`
-/// can arrive through the `PATH` symlink (CLT-accounts-service-runs-under) and then *runs from* the staged file, and
+/// can arrive through the `PATH` symlink (CLT-accounts-network-and-sysusers) and then *runs from* the staged file, and
 /// Linux refuses to write over a running executable (`ETXTBSY`).
 ///
-/// The layout root belongs to the service's account (CLT-accounts-service-runs-under), and this runs as root. So
+/// The layout root belongs to the service's account (CLT-accounts-network-and-sysusers), and this runs as root. So
+/// every step goes through the root the command holds (CLT-layout-root-held-on-windows),
 /// `versions/` and the version directory are each opened without following a link at their name,
 /// and the program and the manifest are written whole to new temporary names and renamed into
-/// place, the program executable from its creation: a link the account put anywhere below the root
-/// is refused or replaced, never written through.
+/// place, the program executable from its creation: a link the account put anywhere below the
+/// root is refused or replaced, never written through.
 ///
 /// # Errors
 /// Returns an error if the executable cannot be read or the layout cannot be written.
-pub fn stage_current_exe(layout: &Layout) -> Result<PathBuf, String> {
+pub fn stage_current_exe(held: &HeldLayout) -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("cannot locate this executable: {e}"))?;
     let bytes = std::fs::read(&exe).map_err(|e| format!("cannot read {}: {e}", exe.display()))?;
     let sha256 = hex::encode(Sha256::digest(&bytes));
 
     let version = fleet_core::version::current();
-    let name = version_dir_name(version);
-    std::fs::create_dir_all(&layout.root)
-        .map_err(|e| format!("cannot create {}: {e}", layout.root.display()))?;
-    let dir = HeldDir::open_root(&layout.root)
-        .and_then(|root| root.dir("versions", 0o755))
-        .and_then(|versions| versions.dir(&name, 0o755))
-        .map_err(|e| format!("cannot create {}: {e}", layout.version_dir(&name).display()))?;
+    let dir = held.version_dir(&version_dir_name(version))?;
 
     let binary = dir.path().join(BINARY_FILENAME);
     // Compared with the staged file itself, never trusted from the manifest beside it: the manifest
@@ -456,15 +719,15 @@ pub fn stage_current_exe(layout: &Layout) -> Result<PathBuf, String> {
         )
     })?;
 
-    layout.set_current(dir.path())?;
-    Ok(layout.current_binary())
+    held.set_current(dir.path())?;
+    Ok(held.layout().current_binary())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[test]
     fn the_directory_name_is_base_plus_hash_never_the_prerelease() {
         assert_eq!(
@@ -492,9 +755,9 @@ mod tests {
     }
 
     /// Runs on every platform, because the pointer is *not* the same thing on every platform: a
-    /// symlink on Unix, a junction created through `cmd` on Windows (CLT-accounts-service-runs-under). Gating this to Unix
+    /// symlink on Unix, a junction created through `cmd` on Windows (CLT-accounts-network-and-sysusers). Gating this to Unix
     /// left the mechanism with the more moving parts as the untested one.
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[test]
     fn set_current_points_and_repoints() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -541,7 +804,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn stage_writes_binary_manifest_and_pointer() {
@@ -549,7 +812,7 @@ mod tests {
 
         let dir = tempfile::tempdir().expect("tempdir");
         let layout = Layout::new(dir.path());
-        let program = stage_current_exe(&layout).expect("stage");
+        let program = stage_current_exe(&layout.hold().expect("hold")).expect("stage");
         assert_eq!(program, layout.current_binary());
 
         let version_dir = layout.version_dir(&version_dir_name(fleet_core::version::current()));
@@ -575,16 +838,16 @@ mod tests {
     }
 
     /// `service install` reached through the `PATH` symlink runs *from* the staged file
-    /// (CLT-accounts-service-runs-under); rewriting it would be refused (`ETXTBSY`), so identical bytes must be left
+    /// (CLT-accounts-network-and-sysusers); rewriting it would be refused (`ETXTBSY`), so identical bytes must be left
     /// alone. Observed via the modification time: pinned to the epoch, it only stays there when
     /// no write happened.
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn restaging_identical_bytes_leaves_the_staged_binary_untouched() {
         let dir = tempfile::tempdir().expect("tempdir");
         let layout = Layout::new(dir.path());
-        stage_current_exe(&layout).expect("stage");
+        stage_current_exe(&layout.hold().expect("hold")).expect("stage");
 
         let staged = layout
             .version_dir(&version_dir_name(fleet_core::version::current()))
@@ -597,7 +860,7 @@ mod tests {
             .expect("pin the modification time");
         drop(file);
 
-        stage_current_exe(&layout).expect("restage");
+        stage_current_exe(&layout.hold().expect("hold")).expect("restage");
         assert_eq!(
             std::fs::metadata(&staged)
                 .expect("metadata")
@@ -610,20 +873,20 @@ mod tests {
 
     /// The skip is by content, never by presence: a staged binary holding the wrong bytes — a
     /// torn write, a tamper — is replaced, which is the idempotent re-install staging promises.
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn restaging_replaces_a_staged_binary_with_different_bytes() {
         let dir = tempfile::tempdir().expect("tempdir");
         let layout = Layout::new(dir.path());
-        stage_current_exe(&layout).expect("stage");
+        stage_current_exe(&layout.hold().expect("hold")).expect("stage");
 
         let staged = layout
             .version_dir(&version_dir_name(fleet_core::version::current()))
             .join(BINARY_FILENAME);
         std::fs::write(&staged, b"not-the-client").expect("tamper");
 
-        stage_current_exe(&layout).expect("restage");
+        stage_current_exe(&layout.hold().expect("hold")).expect("restage");
         let running =
             std::fs::read(std::env::current_exe().expect("current exe")).expect("read own bytes");
         assert_eq!(
@@ -633,7 +896,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn a_torn_pointer_is_healed_a_correct_one_left_alone() {
@@ -653,9 +916,9 @@ mod tests {
         assert!(!layout.heal_current(&b).expect("heal again"));
     }
 
-    /// What tells the second service that a self-update left it behind (CLT-accounts-service-runs-under §17):
+    /// What tells the second service that a self-update left it behind (CLT-accounts-network-and-sysusers §17):
     /// `current` names one version directory, and no other.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn current_names_the_version_it_points_at_and_no_other() {
@@ -673,8 +936,8 @@ mod tests {
 
     /// Only a `current` that resolves to another version is evidence of a switch: one that does
     /// not resolve — missing, or dangling — is none, so the second service does not end on it
-    /// (CLT-accounts-service-runs-under §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// (CLT-accounts-network-and-sysusers §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn a_pointer_that_does_not_resolve_names_no_other_version() {
@@ -690,6 +953,103 @@ mod tests {
         assert!(!layout.names_another(&b), "its own");
         std::fs::remove_dir(&b).expect("remove b");
         assert!(!layout.names_another(&a), "a dangling pointer");
+    }
+
+    /// `ERROR_SHARING_VIOLATION`: what a rename of a directory held without `FILE_SHARE_DELETE`
+    /// fails with.
+    #[cfg(windows)]
+    const SHARING_VIOLATION: i32 = 32;
+
+    /// An install holds the layout root from staging to the pointer: while it does, nobody renames
+    /// the root away, and once it lets go, the root can be renamed again.
+    /// Verifies: CLT-layout-root-held-on-windows
+    #[cfg(windows)]
+    #[test]
+    fn the_layout_root_cannot_be_renamed_while_an_install_holds_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir
+            .path()
+            .canonicalize()
+            .expect("canonical tempdir")
+            .join("layout");
+        let moved = root.with_file_name("moved");
+        std::fs::create_dir(&root).expect("create the root");
+        let held = Layout::new(&root).hold().expect("hold");
+
+        stage_current_exe(&held).expect("stage");
+        let refused = std::fs::rename(&root, &moved).expect_err("held");
+        assert_eq!(refused.raw_os_error(), Some(SHARING_VIOLATION), "{refused}");
+
+        drop(held);
+        std::fs::rename(&root, &moved).expect("renamed once let go");
+    }
+
+    /// A self-update stages its version and moves `current` through one held root: between the
+    /// two the root cannot be renamed, and the pointer lands in the root the staging wrote.
+    /// Verifies: CLT-layout-root-held-on-windows
+    #[cfg(windows)]
+    #[test]
+    fn staging_and_the_pointer_move_share_one_handle_of_the_root() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir
+            .path()
+            .canonicalize()
+            .expect("canonical tempdir")
+            .join("layout");
+        std::fs::create_dir(&root).expect("create the root");
+        let held = Layout::new(&root).hold().expect("hold");
+
+        // Only the root's handle stays open: a held directory beneath it would keep the root from
+        // a rename on its own.
+        let staged = held
+            .version_dir("supervisor-2.0.0-bbbbbbb")
+            .expect("stage")
+            .path()
+            .to_path_buf();
+        let refused = std::fs::rename(&root, root.with_file_name("moved")).expect_err("held");
+        assert_eq!(refused.raw_os_error(), Some(SHARING_VIOLATION), "{refused}");
+        held.set_current(&staged).expect("move current");
+
+        assert_eq!(
+            std::fs::canonicalize(root.join("current")).expect("resolve"),
+            std::fs::canonicalize(root.join("versions/supervisor-2.0.0-bbbbbbb")).expect("resolve"),
+        );
+    }
+
+    /// A layout root that is a junction cannot be held: the hold, and a pointer move that holds the
+    /// root itself, fail naming the root, and nothing lands where the junction points.
+    /// Verifies: CLT-layout-root-held-on-windows
+    #[cfg(windows)]
+    #[test]
+    fn a_layout_root_that_cannot_be_held_writes_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let base = dir.path().canonicalize().expect("canonical tempdir");
+        let elsewhere = base.join("elsewhere");
+        let root = base.join("layout");
+        std::fs::create_dir(&elsewhere).expect("create the target");
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(backslashed(&root))
+            .arg(backslashed(&elsewhere))
+            .status()
+            .expect("run mklink");
+        assert!(status.success(), "mklink /J failed with {status}");
+        let layout = Layout::new(&root);
+
+        let refused = layout.hold().err().expect("a junction is no root to hold");
+        assert!(refused.contains(&root.display().to_string()), "{refused}");
+        let refused = layout
+            .set_current(&layout.version_dir("supervisor-1.0.0-aaaaaaa"))
+            .expect_err("a junction is no root to hold");
+        assert!(refused.contains(&root.display().to_string()), "{refused}");
+
+        assert_eq!(
+            std::fs::read_dir(&elsewhere)
+                .expect("list the target")
+                .count(),
+            0,
+            "nothing is written where the junction points"
+        );
     }
 
     #[test]
@@ -711,7 +1071,7 @@ mod tests {
     /// path `current_exe` hands back — the pointer, not the version directory behind it. The
     /// layout is invisible from there, so the resolution has to happen before anything looks for
     /// it. Provoked here with a symbolic link, which is what the pointer is on this platform anyway.
-    /// Verifies: CLT-installed-service-and-state, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn the_layout_is_found_from_the_pointer_the_service_was_registered_against() {
@@ -733,5 +1093,59 @@ mod tests {
             Layout::enclosing(&resolve(through_pointer)).expect("resolved, the layout is there");
         assert_eq!(running_dir, version_dir);
         assert_eq!(found.current(), layout.current());
+    }
+
+    /// What tells a copy of the test binary to wait instead of testing.
+    #[cfg(windows)]
+    const WAIT_AS_THE_RUNNING_PROGRAM: &str = "OPAMP_FLEET_TEST_WAIT_AS_THE_RUNNING_PROGRAM";
+
+    /// On Windows a purge run from inside the layout root moves its running program out of the
+    /// root, marks it for deletion at the next restart, and removes the root
+    /// (CLT-uninstall-purges-guarded-roots §2 and §4). A copy of this test binary waits in the
+    /// root, standing in for the program the purge runs from.
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[cfg(windows)]
+    #[test]
+    fn a_purge_moves_the_running_program_out_of_the_layout_root() {
+        if std::env::var_os(WAIT_AS_THE_RUNNING_PROGRAM).is_some() {
+            std::thread::sleep(std::time::Duration::from_secs(120));
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("root");
+        let version = root.join("versions").join("supervisor-1.0.0-aaaaaaa");
+        std::fs::create_dir_all(&version).expect("version");
+        let program = version.join(BINARY_FILENAME);
+        std::fs::copy(std::env::current_exe().expect("test binary"), &program).expect("copy");
+        // The image is mapped once the process is created, before `spawn` returns.
+        let mut running = std::process::Command::new(&program)
+            .args([
+                "--exact",
+                "service::layout::tests::a_purge_moves_the_running_program_out_of_the_layout_root",
+            ])
+            .env(WAIT_AS_THE_RUNNING_PROGRAM, "1")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("run the copy");
+        let failed = remove_root_running(&root, Some(&program));
+        let _ = running.kill();
+        let _ = running.wait();
+        let moved = std::env::temp_dir().join(format!(
+            "{}-purged-{}-{BINARY_FILENAME}",
+            crate::product::PRODUCT_NAME,
+            std::process::id()
+        ));
+        let was_moved = moved.exists();
+        let _ = std::fs::remove_file(&moved);
+        // Only an Administrator may mark a file for deletion at the next restart.
+        assert!(
+            failed
+                .iter()
+                .all(|failure| failure.contains("cannot be marked for deletion")),
+            "{failed:?}"
+        );
+        assert!(was_moved, "the program was moved into %TEMP%");
+        assert!(!root.exists(), "the root is gone");
     }
 }

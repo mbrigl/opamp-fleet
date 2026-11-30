@@ -236,13 +236,20 @@ const APPLY_DURATION: &str = "opamp_fleet.apply.duration";
 const SELF_UPDATE_RESULTS: &str = "opamp_fleet.self_update.results";
 const CONNECTION_UP: &str = "opamp_fleet.connection.up";
 const CONNECTION_RECONNECTS: &str = "opamp_fleet.connection.reconnects";
+/// A panic of the Client, counted by the run after it (CLT-panic-reported-after-restart §2).
+const PANICS: &str = "opamp_fleet.client.panics";
 /// What a Gateway and a package download count (CLT-gateway-and-download-measures §1), under the
 /// same namespace.
 const GATEWAY_CONNECTIONS: &str = "opamp_fleet.gateway.connections";
 const GATEWAY_REFUSALS: &str = "opamp_fleet.gateway.refusals";
 const GATEWAY_DOWNLOADS: &str = "opamp_fleet.gateway.downloads";
+/// The bytes a Gateway's package cache holds, and its bound (CLT-gateway-cache-size-measured).
+const GATEWAY_CACHE_SIZE: &str = "opamp_fleet.gateway.cache.size";
+const GATEWAY_CACHE_LIMIT: &str = "opamp_fleet.gateway.cache.limit";
 const DOWNLOAD_DURATION: &str = "opamp_fleet.package.download.duration";
 const DOWNLOAD_SIZE: &str = "opamp_fleet.package.download.size";
+/// The seconds left on each certificate the Client presents (CLT-certificate-expiry-measured §1).
+const CERTIFICATE_REMAINING: &str = "opamp_fleet.certificate.remaining";
 
 /// Who a per-Agent event is about: the three names a sample carries too, for the same reason
 /// (see [`SamplingTarget`]).
@@ -301,14 +308,22 @@ pub enum Refusal {
     ForeignAgent,
     /// An enrolling peer's message that is not one plain enrolment request.
     Enrolment,
+    /// A downstream connection past `[gateway] max_connections`
+    /// (CLT-gateway-bounds-answered-downstreams §4).
+    ConnectionCap,
+    /// A downstream peer whose queue was full, and whose connection was ended
+    /// (CLT-gateway-bounds-answered-downstreams §4).
+    SlowReader,
 }
 
 impl Refusal {
-    const ALL: [Refusal; 4] = [
+    const ALL: [Refusal; 6] = [
         Refusal::RateLimit,
         Refusal::Revoked,
         Refusal::ForeignAgent,
         Refusal::Enrolment,
+        Refusal::ConnectionCap,
+        Refusal::SlowReader,
     ];
 
     /// The value of the `refusal.reason` attribute.
@@ -319,6 +334,8 @@ impl Refusal {
             Refusal::Revoked => "revoked",
             Refusal::ForeignAgent => "foreign_agent",
             Refusal::Enrolment => "enrolment",
+            Refusal::ConnectionCap => "connection_cap",
+            Refusal::SlowReader => "slow_reader",
         }
     }
 }
@@ -352,6 +369,15 @@ impl DownloadAnswer {
     }
 }
 
+/// How full a Gateway's package cache is, read when the reader collects
+/// (CLT-gateway-cache-size-measured).
+pub trait CacheFill: Send + Sync {
+    /// The bytes of the artifacts the cache holds, summed now.
+    fn held_bytes(&self) -> u64;
+    /// The cache's bound, `[gateway] package_cache_bytes`.
+    fn limit_bytes(&self) -> u64;
+}
+
 /// What a Gateway counts (CLT-gateway-and-download-measures), as running totals.
 ///
 /// Plain atomics, not instruments: the Gateway counts on every connection and message whether a
@@ -363,8 +389,10 @@ impl DownloadAnswer {
 pub struct GatewayCounts {
     armed: std::sync::atomic::AtomicBool,
     connections: std::sync::atomic::AtomicI64,
-    refusals: [std::sync::atomic::AtomicU64; 4],
+    refusals: [std::sync::atomic::AtomicU64; Refusal::ALL.len()],
     answers: [std::sync::atomic::AtomicU64; 3],
+    /// The Gateway's package cache, once one is open; weak, so the measure keeps no cache alive.
+    cache: std::sync::RwLock<Option<std::sync::Weak<dyn CacheFill>>>,
 }
 
 impl GatewayCounts {
@@ -376,8 +404,9 @@ impl GatewayCounts {
         GatewayCounts {
             armed: std::sync::atomic::AtomicBool::new(false),
             connections: std::sync::atomic::AtomicI64::new(0),
-            refusals: [ZERO; 4],
+            refusals: [ZERO; Refusal::ALL.len()],
             answers: [ZERO; 3],
+            cache: std::sync::RwLock::new(None),
         }
     }
 
@@ -388,6 +417,25 @@ impl GatewayCounts {
 
     fn armed(&self) -> bool {
         self.armed.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The Gateway's package cache is open: its size and bound are reported from now on
+    /// (CLT-gateway-cache-size-measured).
+    pub fn watch_cache<C: CacheFill + 'static>(&self, cache: &std::sync::Arc<C>) {
+        let weak: std::sync::Weak<C> = std::sync::Arc::downgrade(cache);
+        *self
+            .cache
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(weak);
+    }
+
+    /// The cache watched, while it lives.
+    fn cache(&self) -> Option<std::sync::Arc<dyn CacheFill>> {
+        self.cache
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade)
     }
 
     /// A downstream connection was accepted; it counts until the returned guard drops
@@ -450,6 +498,120 @@ impl Drop for OpenConnection {
 /// The Gateway's totals of this process (CLT-gateway-and-download-measures).
 pub static GATEWAY: GatewayCounts = GatewayCounts::new();
 
+/// Which certificate a kept validity belongs to (CLT-certificate-expiry-measured §2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CertificateRole {
+    /// The certificate the Client presents upstream, issued or provisioned.
+    Client,
+    /// The certificate a Gateway serves downstream.
+    Gateway,
+}
+
+impl CertificateRole {
+    const ALL: [CertificateRole; 2] = [CertificateRole::Client, CertificateRole::Gateway];
+
+    /// The value of the `certificate.role` attribute.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            CertificateRole::Client => "client",
+            CertificateRole::Gateway => "gateway",
+        }
+    }
+}
+
+/// A certificate's validity, in seconds since the Unix epoch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Validity {
+    pub not_before: i64,
+    pub not_after: i64,
+}
+
+/// The validity of each certificate the Client presents, read when the certificate is loaded or
+/// accepted and kept here, so a reading reads no file (CLT-certificate-expiry-measured §3).
+///
+/// One per process in production, [`CERTIFICATES`]; a test keeps its own. A role nothing has kept
+/// reports no point.
+#[derive(Debug)]
+pub struct CertificateEnds {
+    kept: [std::sync::Mutex<Option<Validity>>; CertificateRole::ALL.len()],
+}
+
+impl CertificateEnds {
+    /// Nothing kept yet.
+    #[must_use]
+    pub const fn new() -> Self {
+        CertificateEnds {
+            kept: [std::sync::Mutex::new(None), std::sync::Mutex::new(None)],
+        }
+    }
+
+    fn slot(&self, role: CertificateRole) -> std::sync::MutexGuard<'_, Option<Validity>> {
+        self.kept[role as usize]
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Keeps `validity` for `role`, replacing what was kept, and returns what it replaced.
+    pub fn keep(&self, role: CertificateRole, validity: Validity) -> Option<Validity> {
+        self.slot(role).replace(validity)
+    }
+
+    /// Drops what is kept for `role`: a Client that no longer runs a Gateway reports no point for it.
+    pub fn forget(&self, role: CertificateRole) {
+        self.slot(role).take();
+    }
+
+    /// What is kept for `role`.
+    #[must_use]
+    pub fn kept(&self, role: CertificateRole) -> Option<Validity> {
+        *self.slot(role)
+    }
+}
+
+impl Default for CertificateEnds {
+    fn default() -> Self {
+        CertificateEnds::new()
+    }
+}
+
+/// The certificates' validities of this process (CLT-certificate-expiry-measured).
+pub static CERTIFICATES: CertificateEnds = CertificateEnds::new();
+
+/// The current time in seconds since the Unix epoch, as a certificate's validity counts it.
+#[must_use]
+pub fn unix_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        })
+}
+
+/// The gauge of the seconds left on each certificate kept in `ends`: its end minus the time of the
+/// reading, negative once it has ended (CLT-certificate-expiry-measured §1, §2).
+fn certificate_instrument(
+    meter: &opentelemetry::metrics::Meter,
+    ends: &'static CertificateEnds,
+) -> opentelemetry::metrics::ObservableGauge<i64> {
+    meter
+        .i64_observable_gauge(CERTIFICATE_REMAINING)
+        .with_unit("s")
+        .with_description("The seconds until the end of a certificate the Client presents")
+        .with_callback(move |observer| {
+            let now = unix_seconds();
+            for role in CertificateRole::ALL {
+                if let Some(validity) = ends.kept(role) {
+                    observer.observe(
+                        validity.not_after.saturating_sub(now),
+                        &[KeyValue::new("certificate.role", role.name())],
+                    );
+                }
+            }
+        })
+        .build()
+}
+
 /// The instruments of the counted events, built from the meter provider in force and dropped with
 /// it.
 struct Instruments {
@@ -458,6 +620,7 @@ struct Instruments {
     self_update: opentelemetry::metrics::Counter<u64>,
     up: opentelemetry::metrics::Gauge<u64>,
     reconnects: opentelemetry::metrics::Counter<u64>,
+    panics: opentelemetry::metrics::Counter<u64>,
     download_duration: opentelemetry::metrics::Histogram<f64>,
     download_size: opentelemetry::metrics::Counter<u64>,
     /// Observed from [`GATEWAY`] when the reader collects; held so they live as long as the rest.
@@ -466,6 +629,13 @@ struct Instruments {
         opentelemetry::metrics::ObservableCounter<u64>,
         opentelemetry::metrics::ObservableCounter<u64>,
     ),
+    /// Observed from [`GATEWAY`]'s cache when the reader collects (CLT-gateway-cache-size-measured).
+    _cache: (
+        opentelemetry::metrics::ObservableGauge<u64>,
+        opentelemetry::metrics::ObservableGauge<u64>,
+    ),
+    /// Observed from [`CERTIFICATES`] when the reader collects (CLT-certificate-expiry-measured).
+    _certificates: opentelemetry::metrics::ObservableGauge<i64>,
 }
 
 impl Instruments {
@@ -500,6 +670,11 @@ impl Instruments {
                 .with_unit("{connection}")
                 .with_description("The connection to the Server coming up again after it was down")
                 .build(),
+            panics: meter
+                .u64_counter(PANICS)
+                .with_unit("{panic}")
+                .with_description("Panics of the Client, counted by the run after each")
+                .build(),
             download_duration: meter
                 .f64_histogram(DOWNLOAD_DURATION)
                 .with_unit("s")
@@ -513,6 +688,8 @@ impl Instruments {
                 .with_description("The bytes a package download received")
                 .build(),
             _gateway: gateway_instruments(&meter, &GATEWAY),
+            _cache: cache_instruments(&meter, &GATEWAY),
+            _certificates: certificate_instrument(&meter, &CERTIFICATES),
         }
     }
 }
@@ -571,6 +748,39 @@ fn gateway_instruments(
     )
 }
 
+/// The two gauges of a Gateway's package cache, observing the cache `counts` watches: none while
+/// no cache is open (CLT-gateway-cache-size-measured).
+fn cache_instruments(
+    meter: &opentelemetry::metrics::Meter,
+    counts: &'static GatewayCounts,
+) -> (
+    opentelemetry::metrics::ObservableGauge<u64>,
+    opentelemetry::metrics::ObservableGauge<u64>,
+) {
+    (
+        meter
+            .u64_observable_gauge(GATEWAY_CACHE_SIZE)
+            .with_unit("By")
+            .with_description("The bytes a Gateway's package cache holds")
+            .with_callback(move |observer| {
+                if let Some(cache) = counts.cache() {
+                    observer.observe(cache.held_bytes(), &[]);
+                }
+            })
+            .build(),
+        meter
+            .u64_observable_gauge(GATEWAY_CACHE_LIMIT)
+            .with_unit("By")
+            .with_description("The bound of a Gateway's package cache")
+            .with_callback(move |observer| {
+                if let Some(cache) = counts.cache() {
+                    observer.observe(cache.limit_bytes(), &[]);
+                }
+            })
+            .build(),
+    )
+}
+
 /// The counted events' state: the instruments in force, a self-update result that waits for them,
 /// and the connection's state, which outlives any one destination.
 ///
@@ -582,6 +792,9 @@ struct Counted {
     /// A self-update's result is learnt as the process starts, before any destination is in force,
     /// so it waits here for one (CLT-agent-reports-and-measures §15).
     held: std::sync::Mutex<Vec<UpdateResult>>,
+    /// A panic is learnt as the next run starts, so it waits for a destination too
+    /// (CLT-panic-reported-after-restart §2).
+    held_panics: std::sync::atomic::AtomicU64,
     up: std::sync::atomic::AtomicBool,
     /// Whether the connection has been up yet: coming up again after that is a reconnect.
     ever_up: std::sync::atomic::AtomicBool,
@@ -592,6 +805,7 @@ impl Counted {
         Counted {
             instruments: std::sync::RwLock::new(None),
             held: std::sync::Mutex::new(Vec::new()),
+            held_panics: std::sync::atomic::AtomicU64::new(0),
             up: std::sync::atomic::AtomicBool::new(false),
             ever_up: std::sync::atomic::AtomicBool::new(false),
         }
@@ -624,6 +838,12 @@ impl Counted {
                 instruments
                     .self_update
                     .add(1, &[KeyValue::new("update.outcome", result.name())]);
+            }
+            let panics = self
+                .held_panics
+                .swap(0, std::sync::atomic::Ordering::Relaxed);
+            if panics > 0 {
+                instruments.panics.add(panics, &[]);
             }
         }
         *slot = instruments;
@@ -687,6 +907,21 @@ impl Counted {
         }
     }
 
+    /// Counts a panic of an earlier run, held until a destination is in force.
+    fn panic(&self) {
+        let instruments = self
+            .instruments
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match instruments.as_ref() {
+            Some(i) => i.panics.add(1, &[]),
+            None => {
+                self.held_panics
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    }
+
     /// The connection's state, and a reconnect where it comes up again after it was down: the same
     /// on a WebSocket, whose connection ends, and on plain HTTP, whose exchange fails.
     fn set_up(&self, up: bool) {
@@ -735,6 +970,12 @@ pub fn record(measured: &crate::engine::Measured) {
 /// (CLT-agent-reports-and-measures §15).
 pub fn count_self_update(result: UpdateResult) {
     COUNTED.self_update(result);
+}
+
+/// Counts a panic of an earlier run, holding the count until a metrics destination is in force
+/// (CLT-panic-reported-after-restart §2).
+pub fn count_panic() {
+    COUNTED.panic();
 }
 
 /// Whether the Client hears from the Server: up on a reply, down when an exchange fails, a
@@ -790,7 +1031,7 @@ struct Retired {
 /// repeats them rebuilds nothing. One that changes any part, a header or a certificate as well as
 /// the endpoint, rebuilds the providers, since the offer is the whole truth about own telemetry
 /// (CLT-agent-reports-and-measures §28). A digest rather than a copy, because a header may carry a
-/// token and a certificate a key (SEC-secrets-wiped-on-drop).
+/// token and a certificate a key (SEC-secrets-wiped-client-copies-locked).
 ///
 /// A rebuild starts the cumulative counters again from zero, with a new start time. That holds for
 /// a rotated header as it does for a moved endpoint. Rotations are rare, and a receiver reads the
@@ -2091,6 +2332,11 @@ mod tests {
     /// A metrics provider exporting to a stub receiver, and what the receiver got once the
     /// provider is shut down with `record` done in between.
     async fn exported(record: impl FnOnce(&SdkMeterProvider)) -> String {
+        String::from_utf8_lossy(&exported_bytes(record).await).into_owned()
+    }
+
+    /// The same, as the bytes the receiver got.
+    async fn exported_bytes(record: impl FnOnce(&SdkMeterProvider)) -> Vec<u8> {
         opamp::tls::install_ring_provider();
         let (endpoint, rx) = receiving_one("/v1/metrics").await;
         let provider = metric_provider(
@@ -2105,11 +2351,10 @@ mod tests {
             .await
             .expect("the flush thread")
             .expect("the exporter flushes");
-        let request = tokio::time::timeout(Duration::from_secs(5), rx)
+        tokio::time::timeout(Duration::from_secs(5), rx)
             .await
             .expect("the exporter posts within the export timeout")
-            .expect("the stub answers");
-        String::from_utf8_lossy(&request).into_owned()
+            .expect("the stub answers")
     }
 
     fn agent() -> AgentIds<'static> {
@@ -2122,7 +2367,8 @@ mod tests {
 
     /// Each event the Client counts reaches the offered destination under its own name, with its
     /// attributes: a restart and its cause, an apply and its outcome, a self-update's result, the
-    /// connection's state and a reconnect (CLT-agent-reports-and-measures §15).
+    /// connection's state and a reconnect (CLT-agent-reports-and-measures §15), and a panic of an
+    /// earlier run (CLT-panic-reported-after-restart §2).
     /// Verifies: CLT-agent-reports-and-measures
     #[tokio::test]
     async fn the_events_the_client_counts_reach_the_offered_destination() {
@@ -2137,6 +2383,7 @@ mod tests {
                 Duration::from_millis(1500),
             );
             counted.self_update(UpdateResult::Committed);
+            counted.panic();
             counted.set_up(true);
             counted.set_up(false);
             counted.set_up(true);
@@ -2148,6 +2395,7 @@ mod tests {
             SELF_UPDATE_RESULTS,
             CONNECTION_UP,
             CONNECTION_RECONNECTS,
+            PANICS,
         ] {
             assert!(body.contains(name), "{name} is exported");
         }
@@ -2197,6 +2445,8 @@ mod tests {
             "refusal.reason",
             "enrolment",
             "rate_limit",
+            "connection_cap",
+            "slow_reader",
             "download.result",
             "fetching",
             "download.outcome",
@@ -2227,13 +2477,157 @@ mod tests {
         );
     }
 
+    /// A cache of the test's own: what it holds and its bound.
+    struct Fill(u64, u64);
+
+    impl CacheFill for Fill {
+        fn held_bytes(&self) -> u64 {
+            self.0
+        }
+        fn limit_bytes(&self) -> u64 {
+            self.1
+        }
+    }
+
+    /// Whether `bytes` carry an integer point of `value`: field 6 of the OTLP `NumberDataPoint`, an
+    /// `sfixed64`, tag 0x31 and eight bytes, little-endian.
+    fn carries_point(bytes: &[u8], value: i64) -> bool {
+        let mut field = vec![0x31];
+        field.extend_from_slice(&value.to_le_bytes());
+        bytes.windows(field.len()).any(|window| window == field)
+    }
+
+    /// A Gateway's cache size and bound reach the offered destination, each in bytes, read from
+    /// the cache when the reader collects (CLT-gateway-cache-size-measured §1, §2).
+    /// Verifies: CLT-gateway-cache-size-measured
+    #[tokio::test]
+    async fn a_gateway_exports_its_cache_size_and_limit() {
+        // Totals of the test's own: watching a cache with the process's would change what every
+        // later test in this binary exports.
+        let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
+        let cache = std::sync::Arc::new(Fill(7_340_033, 10_485_763));
+        counts.watch_cache(&cache);
+        let bytes = exported_bytes(|provider| {
+            let _cache = cache_instruments(&provider.meter(SCOPE), counts);
+        })
+        .await;
+        let body = String::from_utf8_lossy(&bytes);
+        for name in [GATEWAY_CACHE_SIZE, GATEWAY_CACHE_LIMIT] {
+            assert!(body.contains(name), "{name} is exported");
+        }
+        assert!(body.contains("By"), "in bytes");
+        assert!(
+            carries_point(&bytes, 7_340_033),
+            "the size is the bytes held"
+        );
+        assert!(carries_point(&bytes, 10_485_763), "the limit is the bound");
+    }
+
+    /// A Client without a Gateway opens no package cache and reports neither gauge, nor does one
+    /// whose cache is gone (CLT-gateway-cache-size-measured §3).
+    /// Verifies: CLT-gateway-cache-size-measured
+    #[tokio::test]
+    async fn a_client_without_a_gateway_exports_no_cache() {
+        let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
+        let gone: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
+        let dropped = std::sync::Arc::new(Fill(1, 2));
+        gone.watch_cache(&dropped);
+        drop(dropped);
+        let body = exported(|provider| {
+            let meter = provider.meter(SCOPE);
+            let _cache = cache_instruments(&meter, counts);
+            let _gone = cache_instruments(&meter, gone);
+            // Something to export, so the request is made at all.
+            meter.u64_counter("probe").build().add(1, &[]);
+        })
+        .await;
+        for name in [GATEWAY_CACHE_SIZE, GATEWAY_CACHE_LIMIT] {
+            assert!(!body.contains(name), "no cache, no {name}");
+        }
+    }
+
+    /// The client certificate's seconds left reach the offered destination with its role, and a
+    /// Client without a Gateway reports no `gateway` point (CLT-certificate-expiry-measured §1, §2).
+    /// Verifies: CLT-certificate-expiry-measured
+    #[tokio::test]
+    async fn the_client_certificates_remaining_seconds_are_exported() {
+        // Ends of the test's own: keeping one in the process's would change what every later test
+        // in this binary exports.
+        let ends: &'static CertificateEnds = Box::leak(Box::new(CertificateEnds::new()));
+        let now = unix_seconds();
+        ends.keep(
+            CertificateRole::Client,
+            Validity {
+                not_before: now - 1000,
+                not_after: now + 1000,
+            },
+        );
+        let bytes = exported_bytes(|provider| {
+            let _certificates = certificate_instrument(&provider.meter(SCOPE), ends);
+        })
+        .await;
+        let body = String::from_utf8_lossy(&bytes);
+        assert!(
+            body.contains(CERTIFICATE_REMAINING),
+            "the gauge is exported"
+        );
+        // An integer point's value is field 6 of the OTLP `NumberDataPoint`, an `sfixed64`: tag
+        // 0x31 and eight bytes, little-endian. The reading came at most a minute after `now`.
+        let carries = |seconds: i64| {
+            let mut field = vec![0x31];
+            field.extend_from_slice(&seconds.to_le_bytes());
+            bytes.windows(field.len()).any(|window| window == field)
+        };
+        assert!(
+            (940..=1000).any(carries),
+            "the value is the seconds until the certificate's end"
+        );
+        assert!(
+            body.contains("certificate.role") && body.contains("client"),
+            "the role travels as an attribute"
+        );
+        assert!(!body.contains("gateway"), "no Gateway, no gateway point");
+    }
+
+    /// A certificate that has ended is exported with a negative value: its end minus the time of
+    /// the reading (CLT-certificate-expiry-measured §2).
+    /// Verifies: CLT-certificate-expiry-measured
+    #[tokio::test]
+    async fn an_ended_certificates_remaining_seconds_are_negative() {
+        let ends: &'static CertificateEnds = Box::leak(Box::new(CertificateEnds::new()));
+        let now = unix_seconds();
+        ends.keep(
+            CertificateRole::Client,
+            Validity {
+                not_before: now - 2000,
+                not_after: now - 1000,
+            },
+        );
+        let bytes = exported_bytes(|provider| {
+            let _certificates = certificate_instrument(&provider.meter(SCOPE), ends);
+        })
+        .await;
+        // As in the test above: field 6 of the `NumberDataPoint`, an `sfixed64`.
+        let carries = |seconds: i64| {
+            let mut field = vec![0x31];
+            field.extend_from_slice(&seconds.to_le_bytes());
+            bytes.windows(field.len()).any(|window| window == field)
+        };
+        assert!(
+            (-1060..=-1000).any(carries),
+            "the value is negative once the certificate has ended"
+        );
+    }
+
     /// A self-update's result is learnt before any destination is in force, so it waits for one
-    /// instead of being lost (CLT-agent-reports-and-measures §15).
+    /// instead of being lost (CLT-agent-reports-and-measures §15). So does a panic of an earlier
+    /// run (CLT-panic-reported-after-restart §2).
     /// Verifies: CLT-agent-reports-and-measures
     #[tokio::test]
     async fn a_self_update_result_waits_for_a_metrics_destination() {
         let counted = Counted::new();
         counted.self_update(UpdateResult::RolledBack);
+        counted.panic();
         counted.restart(agent(), "exit");
         assert_eq!(counted.held.lock().unwrap().len(), 1, "held, not lost");
         let body = exported(|provider| {
@@ -2245,6 +2639,7 @@ mod tests {
             "counted once in force"
         );
         assert!(body.contains(SELF_UPDATE_RESULTS) && body.contains("rolled_back"));
+        assert!(body.contains(PANICS), "a panic waits as well");
         assert!(
             !body.contains(RESTARTS),
             "nothing else waits: a restart with no destination is not counted"

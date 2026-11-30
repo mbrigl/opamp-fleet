@@ -10,7 +10,7 @@ name: Release
 # version as any build does; this workflow decides the number and types the tag.
 #
 # The artifacts are packed by this project's own `opamp-fleetctl package pack`, so each Client archive
-# is also a valid package artifact for a fleet self-update (PKG-signed-packages-and-delivery, CLT-self-update-signed-package) — the file an operator
+# is also a valid package artifact for a fleet self-update (PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors) — the file an operator
 # downloads is the file they hand the Server. The operator tool's archives are not packages of the
 # fleet: they are downloaded, never uploaded (OPS-operator-program-fleetctl §4).
 #
@@ -41,13 +41,13 @@ permissions:
 
 env:
   # What every published artifact is named after, and the name of the Set an operator uploads them
-  # to (CLT-installed-service-and-state). The same string the Client's own Agent reports as its type, and the name of the
+  # to (CLT-installed-service-capped-log). The same string the Client's own Agent reports as its type, and the name of the
   # program inside the archive and of its configuration file.
   # A Set built from these files is `supervisor@<version>@supervisor`.
   #
   # The names that are *not* this are the ones that identify an installation rather than a program:
   # the dpkg/rpm/MSI package, the service, and the `PATH` symlink all carry the **product's** name,
-  # `opamp-fleet` (CLT-installed-service-and-state, CLT-accounts-service-runs-under). Keeping the program's name off the product's is what lets
+  # `opamp-fleet` (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers). Keeping the program's name off the product's is what lets
   # one published Set serve every variant build. They live in crates/fleet-agent/Cargo.toml and
   # packaging/windows/supervisor.wxs, not here.
   ARTIFACT: supervisor
@@ -182,7 +182,7 @@ jobs:
         run: |
           set -euo pipefail
           # `-p fleet-agent` is the package (its name is a build-time identifier); the binary it
-          # produces is the shipped name (CLT-installed-service-and-state).
+          # produces is the shipped name (CLT-installed-service-capped-log).
           cargo build -p fleet-agent --bin supervisor --locked
           full=$(./target/debug/supervisor --version | awk '{print $NF}')
           echo "the binary reports $full"
@@ -381,7 +381,7 @@ jobs:
         id: pack
         run: |
           # `_` between the four fields, because two of them contain `-`: the name grammar is
-          # `[a-z0-9-]` (CLT-installed-service-and-state) and a prerelease version spells itself with a hyphen, so a
+          # `[a-z0-9-]` (CLT-installed-service-capped-log) and a prerelease version spells itself with a hyphen, so a
           # hyphen-separated name does not parse back (OPS-releases-glibc-floor-installers).
           name="${ARTIFACT}_${{ needs.version.outputs.version }}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz"
           # The packer names the single member after the program — `supervisor`, which is
@@ -421,7 +421,7 @@ jobs:
             ${{ steps.pack_tool.outputs.name }}.sha256
           if-no-files-found: error
 
-      # ---- CLT-installed-service-and-state: the native installers, beside the archive and never instead of it. ----
+      # ---- CLT-installed-service-capped-log: the native installers, beside the archive and never instead of it. ----
       #
       # All of them package the binary built above rather than building their own, so the bytes an
       # operator installs from a `.deb` are the bytes the `.tar.gz` carries and the checksum published
@@ -461,25 +461,30 @@ jobs:
           echo "$scripts"
           grep -q 'service install' <<<"$scripts"
           grep -q 'service uninstall' <<<"$scripts"
-          # CLT-accounts-service-runs-under: the PATH symlink (%post and %posttrans) and the removal cleanup (%postun)
+          # CLT-accounts-network-and-sysusers: the PATH symlink (%post and %posttrans) and the removal cleanup (%postun)
           # ride the same silently-degrading path mechanism, so they are asserted the same way.
           grep -q 'ln -sfn' <<<"$scripts"
-          # The two halves of CLT-accounts-service-runs-under's remove/purge distinction, drawn across the two roots by
-          # CLT-installed-service-and-state §12: a removal takes the executable layout under /opt, and only a purge
+          # The two halves of CLT-accounts-network-and-sysusers's remove/purge distinction, drawn across the two roots by
+          # CLT-installed-service-capped-log §12: a removal takes the executable layout under /opt, and only a purge
           # takes the data root with the identity and the credential in it. Asserting both is what
           # makes a scriptlet that silently became its own file name fail here.
           #
-          # Nothing sweeps `$data_root/versions`: an upgrade is never a migration (CLT-installed-service-and-state §13), and no host was ever installed under that path.
+          # Nothing sweeps `$data_root/versions`: an upgrade is never a migration (CLT-installed-service-capped-log §13), and no host was ever installed under that path.
           #
           # `-F`: these are literals, and a mid-pattern `$` is what regex dialects disagree on.
           grep -qF 'rm -rf "$layout_root"' <<<"$scripts"
           grep -qF 'rm -rf "$data_root"' <<<"$scripts"
-          # CLT-accounts-service-runs-under §3: the account is created, a first registration names it, and the
+          # CLT-accounts-network-and-sysusers §3: the account is created, a first registration names it, and the
           # package requires what creates it.
           grep -q 'useradd --system' <<<"$scripts"
           grep -q -- '--run-as opamp-fleet' <<<"$scripts"
           rpm -qp --requires "$STEM.rpm" | grep -q '^/usr/sbin/useradd'
-          # And the arch inside the package is the ecosystem's, not the file name's (CLT-installed-service-and-state).
+          # CLT-accounts-network-and-sysusers §4: both packages carry the account's declaration, and
+          # the post-install applies it.
+          grep -q 'systemd-sysusers /usr/lib/sysusers.d/opamp-fleet.conf' <<<"$scripts"
+          rpm -qpl "$STEM.rpm" | grep -qx '/usr/lib/sysusers.d/opamp-fleet.conf'
+          dpkg-deb -c "$STEM.deb" | grep -q ' \./usr/lib/sysusers\.d/opamp-fleet\.conf$'
+          # And the arch inside the package is the ecosystem's, not the file name's (CLT-installed-service-capped-log).
           test "$(rpm -qp --qf '%{ARCH}' "$STEM.rpm")" = "$([ '${{ matrix.arch }}' = amd64 ] && echo x86_64 || echo aarch64)"
 
       - name: Install the WiX Toolset
@@ -537,9 +542,10 @@ jobs:
           # `error` is guarding here.
           if-no-files-found: error
 
-  # CLT-install-script-and-winget, OPS-releases-glibc-floor-installers §9: the install script and
-  # the winget manifest name the checksums of the packages the `build` rows made, so they are
-  # rendered after them, here, from the templates in the checkout. A job of its own, so `publish`
+  # CLT-install-script-and-winget, CLT-install-script-for-windows,
+  # OPS-releases-glibc-floor-installers §9: the two install scripts and the winget manifest name
+  # the checksums of the packages the `build` rows made, so they are rendered after them, here,
+  # from the templates in the checkout. A job of its own, so `publish`
   # runs no repository code; its token may read and do nothing else. Each rendered file is uploaded
   # with a `.sha256`, as the `build` rows upload theirs, and `publish` attests it with the rest.
   installers:
@@ -562,11 +568,12 @@ jobs:
           cat built/*.sha256 > checksums
           mkdir -p rendered
           packaging/install/render.sh "$v" "$base" checksums > rendered/install.sh
+          packaging/install/render-ps1.sh "$v" "$base" checksums > rendered/install.ps1
           msi="${ARTIFACT}_${v}_windows_amd64.msi"
           sha=$(awk -v name="$msi" '$2 == name { print $1 }' checksums)
           packaging/winget/render.sh "$v" "$base/$msi" "$sha" rendered
           cd rendered
-          for f in install.sh *.yaml; do
+          for f in install.sh install.ps1 *.yaml; do
             sha256sum "$f" > "$f.sha256"
           done
           ls -l
@@ -576,6 +583,8 @@ jobs:
           path: |
             rendered/install.sh
             rendered/install.sh.sha256
+            rendered/install.ps1
+            rendered/install.ps1.sha256
             rendered/*.yaml
             rendered/*.yaml.sha256
           if-no-files-found: error
@@ -755,6 +764,7 @@ jobs:
             artifacts/*.msi
             artifacts/*.cdx.json
             artifacts/install.sh
+            artifacts/install.ps1
             artifacts/*.yaml
             artifacts/SHA256SUMS
       # The registry login the image's attestation is pushed with, and the image read back with.
@@ -779,7 +789,7 @@ jobs:
         run: |
           set -euo pipefail
           cd artifacts
-          for f in *.tar.gz *.deb *.rpm *.msi *.cdx.json install.sh *.yaml SHA256SUMS; do
+          for f in *.tar.gz *.deb *.rpm *.msi *.cdx.json install.sh install.ps1 *.yaml SHA256SUMS; do
             gh attestation verify "$f" --repo "${{ github.repository }}" \
               --signer-workflow "${{ github.repository }}/.github/workflows/release.yml" \
               --deny-self-hosted-runners > /dev/null
@@ -822,11 +832,11 @@ jobs:
           \`${{ needs.version.outputs.version }}\`, for \`linux/amd64\` and \`linux/arm64\`.
 
           The assets come in five kinds, and picking the wrong one is the only way to get this wrong
-          (CLT-installed-service-and-state, OPS-operator-program-fleetctl, OPS-releases-glibc-floor-installers):
+          (CLT-installed-service-capped-log, OPS-operator-program-fleetctl, OPS-releases-glibc-floor-installers):
 
           | you want to | take |
           |---|---|
-          | install this on a host | the \`.deb\`, \`.rpm\` or \`.msi\`, or \`install.sh\` and winget, below |
+          | install this on a host | the \`.deb\`, \`.rpm\` or \`.msi\`, or \`install.sh\`, \`install.ps1\` and winget, below |
           | update a fleet from its Server | the \`${{ env.ARTIFACT }}_*.tar.gz\` |
           | make the fleet's certificates, a signing key and signed packages | the \`${{ env.OPERATOR_TOOL }}_*.tar.gz\` for your machine |
           | check what a binary is built from | the \`<stem>.cdx.json\` |
@@ -911,8 +921,8 @@ jobs:
           themselves — the same install every platform gets, not a second one. \`supervisor\` is the
           **program**; what lands on your \`PATH\` is \`opamp-fleet\`, the **product**, as a symlink
           through the layout's \`current\` pointer, so the command always answers for the version the
-          service runs (CLT-accounts-service-runs-under). **They register the service and leave it stopped**: a Client with no configuration would dial the development
-          default and manage nothing (CLT-accounts-service-runs-under), so starting it is the last step and it is yours.
+          service runs (CLT-accounts-network-and-sysusers). **They register the service and leave it stopped**: a Client with no configuration would dial the development
+          default and manage nothing (CLT-accounts-network-and-sysusers), so starting it is the last step and it is yours.
 
           On Linux, \`install.sh\` does the download, the check and the install in one line: it
           picks this release's \`.deb\` or \`.rpm\` for the host, checks it against the SHA-256
@@ -947,13 +957,23 @@ jobs:
 
           On Windows the \`.msi\` asks for the installation folder and the endpoint. That folder
           holds the program; the configuration and the state go to \`%ProgramData%\opamp-fleet\`,
-          which is what an uninstall leaves behind (CLT-installed-service-and-state). The same file installs unattended,
+          which is what an uninstall leaves behind (CLT-installed-service-capped-log). The same file installs unattended,
           which is how Intune, Group Policy and SCCM deploy it:
 
           \`\`\`console
           msiexec /i ${{ env.ARTIFACT }}_${{ needs.version.outputs.version }}_windows_amd64.msi /qn ^
             INSTALLFOLDER="C:\Program Files\opamp-fleet" ^
             ENDPOINT="wss://<server>:4320/v1/opamp"
+          \`\`\`
+
+          \`install.ps1\` does the download, the check and that install in one step, from an
+          elevated PowerShell. It checks the \`.msi\` against the SHA-256 written into the script
+          and passes \`-Endpoint\` as \`ENDPOINT\` and \`-NoSelfUpdate\` as \`SELFUPDATE=0\`
+          (CLT-install-script-for-windows):
+
+          \`\`\`console
+          Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 https://github.com/${{ github.repository }}/releases/download/version/${{ needs.version.outputs.version }}/install.ps1
+          powershell -ExecutionPolicy Bypass -File .\\install.ps1 -Endpoint wss://<server>:4320/v1/opamp
           \`\`\`
 
           As with \`--endpoint\`, the service refuses to start until \`[tls] cert_file\` and \`key_file\`
@@ -973,7 +993,7 @@ jobs:
           ## Updating a fleet
 
           Hand the \`${{ env.ARTIFACT }}_*.tar.gz\` artifacts to a Server under its release number for a
-          Client self-update (CLT-self-update-signed-package, OPS-cargo-decides-product-version) — the commit this build carries,
+          Client self-update (CLT-self-update-commits-with-supervisors, OPS-cargo-decides-product-version) — the commit this build carries,
           \`${{ needs.version.outputs.full }}\`, is provenance and is not compared.
 
           Upload **all** of them into **one** Package, identified by the Agent type \`supervisor\` and
@@ -1024,4 +1044,4 @@ jobs:
             --repo "${{ github.repository }}" \
             --title "${{ needs.version.outputs.version }}" \
             --notes-file notes.md \
-            *.tar.gz *.deb *.rpm *.msi *.cdx.json install.sh *.yaml SHA256SUMS
+            *.tar.gz *.deb *.rpm *.msi *.cdx.json install.sh install.ps1 *.yaml SHA256SUMS

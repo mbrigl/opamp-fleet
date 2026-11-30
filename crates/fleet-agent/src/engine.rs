@@ -16,11 +16,12 @@ use tracing::{info, warn};
 use crate::supervisor::agent::PackageDownload;
 use crate::supervisor::agent::{AgentState, Handled};
 use crate::supervisor::ports::{
-    HighWaterMarks, Measure, PackageFloors, PluginRegistry, ProcessCommand, ProcessEvent,
+    AuditRecord, HighWaterMarks, Measure, PackageFloors, PluginRegistry, ProcessCommand,
+    ProcessEvent,
 };
 use crate::update::{SelfInstall, SelfUpdate, SelfUpdater};
 
-/// The Engine index of the Client's own Agent (CLT-self-update-signed-package). It is built first, so a Supervisor's
+/// The Engine index of the Client's own Agent (CLT-self-update-commits-with-supervisors). It is built first, so a Supervisor's
 /// index is its block's position plus this.
 pub const SELF_AGENT_INDEX: usize = 0;
 
@@ -70,7 +71,7 @@ pub struct EngineAgent {
     pub stop: Option<watch::Sender<bool>>,
     /// The `[[supervisor]]` block name behind this Agent — what package staging and the
     /// Supervisor-set diff are keyed by, since an Engine index stops naming a block position the
-    /// moment the set changes at runtime (CLT-server-manages-the-supervisor-set).
+    /// moment the set changes at runtime (CLT-server-manages-set-and-logging).
     pub block_name: Option<String>,
 }
 
@@ -84,7 +85,7 @@ struct SupervisedAgent {
     block_name: Option<String>,
     /// A handled reply asked for an immediate report (config outcome, demanded full state).
     owes_report: bool,
-    /// Retired by a Supervisor-set change (CLT-server-manages-the-supervisor-set): its goodbye is sent, its adapter is gone,
+    /// Retired by a Supervisor-set change (CLT-server-manages-set-and-logging): its goodbye is sent, its adapter is gone,
     /// and it is skipped everywhere. The slot stays — the event channel and package routing are
     /// keyed by index, and a shifted index would misdeliver to a live neighbour.
     retired: bool,
@@ -113,6 +114,19 @@ impl SupervisedAgent {
     }
 }
 
+/// A queued download refused below its floor ([`Engine::hold_downloads_to_floors`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusedDownload {
+    /// The Supervisor the package was for; `None` for the Client's own Agent.
+    pub supervisor: Option<String>,
+    /// The package's name.
+    pub package: String,
+    /// The version refused.
+    pub version: String,
+    /// Why, naming the version and the floor.
+    pub reason: String,
+}
+
 pub struct Engine {
     agents: Vec<SupervisedAgent>,
     /// The shared event channel every adapter reports into, tagged with the Agent's index.
@@ -120,7 +134,7 @@ pub struct Engine {
     /// The sending side of that channel, kept to start Supervisors at runtime (CLT-plugins-act-through-the-core) — a
     /// fresh adapter needs a tagged sender into the same channel.
     event_tx: mpsc::Sender<(usize, ProcessEvent)>,
-    /// The self-Agent's received configuration awaiting the Supervisor-set apply (CLT-server-manages-the-supervisor-set),
+    /// The self-Agent's received configuration awaiting the Supervisor-set apply (CLT-server-manages-set-and-logging),
     /// taken by the transport exactly once.
     pending_self_config: Option<AgentRemoteConfig>,
     /// A connection-settings offer awaiting the transport's verification (SEC-connection-settings-never-plaintext). The offer
@@ -130,7 +144,7 @@ pub struct Engine {
     /// Packages awaiting the transport's download and verification (PKG-signed-packages-and-delivery), each tagged with
     /// the owning Agent's index so the verified artifact routes back to the right Supervisor.
     pending_package_downloads: Vec<(usize, PackageDownload)>,
-    /// How the Client updates *itself* (CLT-self-update-signed-package). Unarmed when `[packages] self_update = false`, in
+    /// How the Client updates *itself* (CLT-self-update-commits-with-supervisors). Unarmed when `[packages] self_update = false`, in
     /// which case the self-Agent accepts no packages anyway.
     self_update: SelfUpdate,
     /// The sampling targets, shared with the own-telemetry sampler (CLT-agent-reports-and-measures), which runs beside
@@ -149,17 +163,23 @@ pub struct Engine {
     /// The floors every Agent of this Client is held to (PKG-versions-high-water-mark-floor §17), kept so a Supervisor
     /// a set apply adds at runtime is held to them too.
     floors: Option<Arc<dyn PackageFloors>>,
+    /// The record every Agent of this Client writes its refusals to
+    /// (SEC-client-audit-record-chained §1), kept so a Supervisor a set apply adds at runtime
+    /// writes to it too.
+    audit: Option<Arc<dyn AuditRecord>>,
     /// The plugins this Client's Supervisors were started with, kept so a Supervisor a set apply
-    /// adds at runtime starts its Managed Process the same way (CLT-accounts-service-runs-under §18).
+    /// adds at runtime starts its Managed Process the same way (CLT-accounts-network-and-sysusers §18).
     plugins: Option<Arc<dyn PluginRegistry>>,
-    /// A verified self-update waiting for the Supervisors' installs to end
-    /// (CLT-self-update-waits-for-installs §2). The Engine discards its artifact if the run ends
-    /// first (§5).
+    /// A verified self-update waiting for the probation of this version, and for the Supervisors'
+    /// installs and applies, to end (CLT-self-update-waits-for-probation §2,
+    /// CLT-self-update-waits-for-installs §2, CLT-self-update-waits-for-applies §2). The Engine
+    /// discards its artifact if the run ends first (CLT-self-update-waits-for-installs §5).
     held_self_update: Option<HeldSelfUpdate>,
 }
 
-/// A verified self-update the Engine holds while a Supervisor installs
-/// (CLT-self-update-waits-for-installs §2).
+/// A verified self-update the Engine holds while this version is on probation, or a Supervisor
+/// installs or applies (CLT-self-update-waits-for-probation §2,
+/// CLT-self-update-waits-for-installs §2, CLT-self-update-waits-for-applies §2).
 struct HeldSelfUpdate {
     staged: std::path::PathBuf,
     version: String,
@@ -181,7 +201,7 @@ impl Drop for Engine {
 
 impl Engine {
     /// An Engine over Agents without Managed Processes. The Client always builds its self-Agent
-    /// *and* its Supervisors through [`with_processes`](Self::with_processes) (CLT-self-update-signed-package), so this
+    /// *and* its Supervisors through [`with_processes`](Self::with_processes) (CLT-self-update-commits-with-supervisors), so this
     /// is the tests' constructor — the shape it stands for does not occur in production.
     #[cfg(test)]
     #[must_use]
@@ -224,6 +244,7 @@ impl Engine {
             last_csr: None,
             high_water: None,
             floors: None,
+            audit: None,
             plugins: None,
             held_self_update: None,
         };
@@ -233,7 +254,7 @@ impl Engine {
         engine
     }
 
-    /// Arms self-update (CLT-self-update-signed-package) with what installs a new version and commits this one if it is
+    /// Arms self-update (CLT-self-update-commits-with-supervisors) with what installs a new version and commits this one if it is
     /// itself freshly installed.
     /// Gives the Engine the high-water marks its Supervisors share (PKG-versions-high-water-mark-floor §8).
     pub fn set_high_water(&mut self, marks: Arc<dyn HighWaterMarks>) {
@@ -254,10 +275,21 @@ impl Engine {
         self.floors = Some(floors);
     }
 
+    /// Has every Agent of this Engine, and every one added later, record its refusals in `audit`
+    /// (SEC-client-audit-record-chained §1).
+    pub fn set_audit(&mut self, audit: Arc<dyn AuditRecord>) {
+        for agent in &mut self.agents {
+            agent.state.set_audit(audit.clone());
+        }
+        self.audit = Some(audit);
+    }
+
     /// Refuses each queued download whose version now lies below its Supervisor's floor — what a
     /// fetch made right before the downloads may have raised (PKG-versions-high-water-mark-floor §17 and §18). Each is
-    /// reported `InstallFailed` with the reason, and nothing of it is downloaded.
-    pub fn hold_downloads_to_floors(&mut self) {
+    /// reported `InstallFailed` with the reason, and nothing of it is downloaded. Returns the
+    /// refusals, for the audit record (SEC-client-audit-record-chained §1).
+    pub fn hold_downloads_to_floors(&mut self) -> Vec<RefusedDownload> {
+        let mut refused = Vec::new();
         for (index, download) in std::mem::take(&mut self.pending_package_downloads) {
             let refusal = self
                 .agents
@@ -269,14 +301,21 @@ impl Engine {
                         package = %download.name, reason = %reason,
                         "refusing a package below its floor"
                     );
+                    refused.push(RefusedDownload {
+                        supervisor: self.block_name(index).map(str::to_string),
+                        package: download.name.clone(),
+                        version: download.version.clone(),
+                        reason: reason.clone(),
+                    });
                     self.package_download_failed(index, download.hash, reason);
                 }
                 None => self.pending_package_downloads.push((index, download)),
             }
         }
+        refused
     }
 
-    /// Gives the Engine the plugins its Supervisors were started with (CLT-accounts-service-runs-under §18).
+    /// Gives the Engine the plugins its Supervisors were started with (CLT-accounts-network-and-sysusers §18).
     pub fn set_plugins(&mut self, plugins: Arc<dyn PluginRegistry>) {
         self.plugins = Some(plugins);
     }
@@ -291,7 +330,7 @@ impl Engine {
         self.self_update.arm(updater);
     }
 
-    /// Reports a self-update that finished in a previous process (CLT-self-update-signed-package): the install
+    /// Reports a self-update that finished in a previous process (CLT-self-update-commits-with-supervisors): the install
     /// necessarily completes across a restart, so the terminal status is owed by whichever
     /// version came up — the new one saying `Installed`, or the old one saying why it is back.
     /// `result` is the version now running, or why the install failed.
@@ -304,8 +343,74 @@ impl Engine {
         let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) else {
             return;
         };
+        if result.is_err() {
+            self.self_update.failed(&all_packages_hash);
+        }
         agent.state.offered_earlier(all_packages_hash);
         agent.package_applied(hash, result);
+    }
+
+    /// Holds the echo recorded for a failed self-update whose aggregate is `aggregate`
+    /// (CLT-self-update-echo-outlasts-restarts §2). The Client Agent echoes it from this start
+    /// on, until an offer of another aggregate arrives. Nothing while self-update is unarmed.
+    pub fn hold_echo(&mut self, aggregate: Vec<u8>) {
+        if !self.self_update.hold_echo(aggregate.clone()) {
+            return;
+        }
+        if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
+            agent.state.echo_earlier(aggregate);
+        }
+    }
+
+    /// The Client Agent reports its own package failed or refused: the echo of the offer is
+    /// recorded before the report (CLT-self-update-echo-outlasts-restarts §1).
+    fn self_update_failed(&mut self) {
+        if let Some(agent) = self.agents.get(SELF_AGENT_INDEX) {
+            let aggregate = agent.state.offered_all_packages_hash().to_vec();
+            self.self_update.failed(&aggregate);
+        }
+    }
+
+    /// Says in the Client Agent's health that an earlier run of this version panicked
+    /// (CLT-panic-reported-after-restart §3).
+    pub fn report_last_panic(&mut self, note: String) {
+        if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
+            agent.state.note_panic(note);
+        }
+    }
+
+    /// Holds the retry recorded for the rolled-back offer whose aggregate is `aggregate`
+    /// (CLT-self-update-retries-once §3). An unspent retry keeps the Client Agent echoing that
+    /// aggregate from this start on, so the delay holds across restarts, and returns the watch on
+    /// its delay. A spent one only waits for an offer of another aggregate. Nothing while
+    /// self-update is unarmed.
+    pub fn hold_retry(
+        &mut self,
+        aggregate: Vec<u8>,
+        spent: bool,
+    ) -> Option<crate::update::RetryWatch> {
+        let watch = self.self_update.hold_retry(aggregate.clone(), spent)?;
+        if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
+            agent.state.echo_earlier(aggregate);
+        }
+        Some(watch)
+    }
+
+    /// The delay of a retry has passed: the retry is spent, then the Client Agent stops echoing the
+    /// rolled-back aggregate and owes the report that says so (CLT-self-update-retries-once §4).
+    fn withdraw_echo(&mut self) {
+        let Some(aggregate) = self.self_update.spend_retry() else {
+            return;
+        };
+        let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) else {
+            return;
+        };
+        if agent.state.withdraw_echo(&aggregate) {
+            info!(
+                "the delay after a rollback has passed; asking the Server for the offer once more"
+            );
+            agent.owes_report = true;
+        }
     }
 
     /// Restores previously applied connection settings on every Agent (SEC-connection-settings-never-plaintext), so a restarted
@@ -448,7 +553,7 @@ impl Engine {
     }
 
     /// Hands a downloaded, verified artifact to the owning Agent's Supervisor to apply (PKG-signed-packages-and-delivery),
-    /// or — for the Client's own Agent — installs it as a new version of the Client (CLT-self-update-signed-package).
+    /// or — for the Client's own Agent — installs it as a new version of the Client (CLT-self-update-commits-with-supervisors).
     /// The Supervisor's `PackageApplied` event closes the lifecycle. A missing adapter, or one not
     /// accepting commands, fails the install (reported, not silent).
     ///
@@ -515,20 +620,37 @@ impl Engine {
         agent.package_applied(hash, Err(error.to_string()));
     }
 
+    /// Starts the watch on the deadline of this version on probation
+    /// (CLT-self-update-deadline-names-cause §4). The run times it beside the transport.
+    pub fn watch_probation(&mut self) -> crate::update::ProbationWatch {
+        self.self_update.watch_probation()
+    }
+
+    /// Rolls this version on probation back once its watch has passed the deadline
+    /// (CLT-self-update-deadline-names-cause §4). Returns whether it did.
+    pub fn roll_back_past_deadline(&mut self) -> bool {
+        self.self_update.roll_back_past_deadline()
+    }
+
     /// Whether a self-update has moved the `current` pointer and the run must therefore end, so
-    /// the service manager restarts into the new version (CLT-self-update-signed-package).
+    /// the service manager restarts into the new version (CLT-self-update-commits-with-supervisors).
     #[must_use]
     pub fn restart_for_update(&self) -> bool {
         self.self_update.restart_requested()
     }
 
-    /// Installs the held self-update once no Supervisor is installing, or names in the Client's own
-    /// Agent's status the one it waits for (CLT-self-update-waits-for-installs §2, §3).
+    /// Installs the held self-update once this version is off probation and no Supervisor is
+    /// installing or applying, or names in the Client's own Agent's status what it waits for
+    /// (CLT-self-update-waits-for-probation §2, §3, CLT-self-update-waits-for-installs §2, §3,
+    /// CLT-self-update-waits-for-applies §2, §3). Nothing installs while a version is on
+    /// probation, so its marker stays the one it commits or rolls back
+    /// (CLT-self-update-waits-for-probation §5).
     ///
     /// The transport calls it after each reply, before it asks whether the run ends for an update:
-    /// only there can a staged self-update end the run. A Supervisor's outcome arrives between
-    /// replies, so it only updates the wait ([`name_held_wait`](Self::name_held_wait)); the report
-    /// it owes draws the reply after which the self-update installs.
+    /// only there can a staged self-update end the run. A Supervisor's outcome, of an install or of
+    /// an apply, arrives between replies, so it only updates the wait
+    /// ([`name_held_wait`](Self::name_held_wait)); the report it owes draws the reply after which
+    /// the self-update installs.
     pub fn install_held_self_update(&mut self) {
         if self.name_held_wait() {
             return;
@@ -550,44 +672,64 @@ impl Engine {
     }
 
     /// Whether a held self-update still waits, naming in the Client's own Agent's status the
-    /// Supervisor it waits for, or no longer naming one (CLT-self-update-waits-for-installs §2).
-    /// `false` without a held self-update.
+    /// probation or the Supervisor it waits for, or no longer naming one
+    /// (CLT-self-update-waits-for-probation §2, CLT-self-update-waits-for-installs §2,
+    /// CLT-self-update-waits-for-applies §2). `false` without a held self-update.
     fn name_held_wait(&mut self) -> bool {
         if self.held_self_update.is_none() {
             return false;
         }
-        // A retired Supervisor, and one whose adapter has ended, installs nothing more: neither
-        // will report an outcome (CLT-self-update-waits-for-installs §1).
-        let waiting_for = self
-            .agents
-            .iter()
-            .find(|agent| {
-                agent.installing
-                    && !agent.retired
+        // A retired Supervisor, and one whose adapter has ended, installs and applies nothing
+        // more: neither will report an outcome (CLT-self-update-waits-for-installs §1,
+        // CLT-self-update-waits-for-applies §1). The Client's own Agent has no adapter.
+        let live = || {
+            self.agents.iter().filter(|agent| {
+                !agent.retired
                     && agent
                         .commands
                         .as_ref()
                         .is_some_and(|commands| !commands.is_closed())
             })
-            .map(|agent| agent.block_name.clone().unwrap_or_default());
+        };
+        let name = |agent: &SupervisedAgent| agent.block_name.clone().unwrap_or_default();
+        // The probation of the running version is named before an install, and an install before
+        // an apply (CLT-self-update-waits-for-probation §2, CLT-self-update-waits-for-applies §2).
+        let waiting_for = if self.self_update.on_probation() {
+            Some(("probation", fleet_core::version::current().to_string()))
+        } else {
+            live()
+                .find(|agent| agent.installing)
+                .map(|agent| ("install", name(agent)))
+                .or_else(|| {
+                    live()
+                        .find(|agent| agent.state.config_applying())
+                        .map(|agent| ("apply", name(agent)))
+                })
+        };
         let reason = waiting_for
             .as_ref()
-            .map(|name| format!("waiting for the install of {name}"))
+            .map(|(what, name)| format!("waiting for the {what} of {name}"))
             .unwrap_or_default();
         // A report only for a change: the transport calls this after every reply, and on plain HTTP
         // an owed report is an exchange at once, which would draw the next reply.
         if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
             if agent.state.package_waits(&reason) {
                 agent.owes_report = true;
-                if let Some(name) = &waiting_for {
-                    info!(supervisor = %name, "a self-update waits for a Supervisor's install");
+                match &waiting_for {
+                    Some(("probation", version)) => {
+                        info!(%version, "a self-update waits for the probation of this version");
+                    }
+                    Some((what, name)) => {
+                        info!(supervisor = %name, "a self-update waits for a Supervisor's {what}");
+                    }
+                    None => {}
                 }
             }
         }
         waiting_for.is_some()
     }
 
-    /// Installs a verified artifact as a new version of *this Client* (CLT-self-update-signed-package).
+    /// Installs a verified artifact as a new version of *this Client* (CLT-self-update-commits-with-supervisors).
     ///
     /// Unlike a Supervisor's install, the outcome cannot be reported from here on success: this
     /// process is about to stop being the one that runs. Only the failure is terminal now — and it
@@ -597,9 +739,16 @@ impl Engine {
             return;
         };
         let all_packages_hash = agent.state.offered_all_packages_hash().to_vec();
+        // The marker names the Supervisors that run now; the new version commits once they run
+        // again (CLT-self-update-commits-with-supervisors §7).
+        let healthy: Vec<String> = self
+            .live_supervisors()
+            .filter(|agent| agent.state.process_healthy())
+            .filter_map(|agent| agent.block_name.clone())
+            .collect();
         match self
             .self_update
-            .install(staged, &version, &hash, &all_packages_hash)
+            .install(staged, &version, &hash, &all_packages_hash, &healthy)
         {
             // `Installing` is already the reported status and the caller flushes it before the run
             // ends. What comes after the restart reports the outcome.
@@ -612,14 +761,53 @@ impl Engine {
             }
             Err(e) => {
                 warn!(error = %e, "the Client's self-update failed; staying on this version");
+                self.self_update_failed();
                 self.agents[SELF_AGENT_INDEX].package_applied(hash, Err(e));
             }
         }
     }
 
+    /// The Supervisors of the set: neither retired nor the Client's own Agent, which has no
+    /// adapter.
+    fn live_supervisors(&self) -> impl Iterator<Item = &SupervisedAgent> {
+        self.agents
+            .iter()
+            .filter(|agent| !agent.retired && agent.commands.is_some())
+    }
+
+    /// The Supervisors the marker of this version on probation names that do not report healthy.
+    /// A named Supervisor that has left the set no longer counts, and one the marker does not name
+    /// never counts (CLT-self-update-commits-with-supervisors §9). None means all are back.
+    fn named_supervisors_down(&self) -> Vec<String> {
+        self.self_update
+            .named_supervisors()
+            .iter()
+            .filter(|name| {
+                self.live_supervisors()
+                    .filter(|agent| agent.block_name.as_ref() == Some(*name))
+                    .any(|agent| !agent.state.process_healthy())
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Commits this version on probation once the Server has answered and the Supervisors it
+    /// names are back (CLT-self-update-commits-with-supervisors §9). Until then the marker records
+    /// those still down (CLT-self-update-deadline-names-cause §5).
+    fn commit_when_supervisors_back(&mut self) {
+        let down = self.named_supervisors_down();
+        self.self_update.supervisors_changed(&down);
+        // The commit releases a self-update held for the probation; it installs after the next
+        // reply (CLT-self-update-waits-for-probation §3).
+        self.name_held_wait();
+    }
+
     /// A package download or verification failed (PKG-signed-packages-and-delivery): the owning Agent reports
     /// `InstallFailed` — a rejected package is a report, not a silence.
     pub fn package_download_failed(&mut self, index: usize, hash: Vec<u8>, error: String) {
+        if index == SELF_AGENT_INDEX {
+            self.self_update_failed();
+        }
         if let Some(agent) = self.agents.get_mut(index) {
             agent.package_applied(hash, Err(error));
         }
@@ -710,14 +898,29 @@ impl Engine {
             warn!(agent = %uid, "dropping a reply for an unknown agent");
             return Handled::default();
         };
-        // The Server answered, so this version connected and is being spoken to — which is what a
-        // freshly installed one has to manage to stop being on probation (CLT-self-update-signed-package).
-        self.self_update.server_answered();
+        // The Server answered, so this version connected and is being spoken to: the first fact a
+        // freshly installed one needs to commit (CLT-self-update-commits-with-supervisors §9).
+        let down = self.named_supervisors_down();
+        self.self_update.server_answered(&down);
+        // An offer of another aggregate ends a retry (CLT-self-update-retries-once §6).
+        if let Some(offer) = reply
+            .packages_available
+            .as_ref()
+            .filter(|_| index == SELF_AGENT_INDEX)
+        {
+            self.self_update.offered(&offer.all_packages_hash);
+        }
         let agent = &mut self.agents[index];
         let mut handled = agent.state.handle(reply);
         if handled.send_report {
             agent.owes_report = true;
         }
+        // A refused offer of the Client's own package echoes as a failure does
+        // (CLT-self-update-echo-outlasts-restarts §1). The report is built after this.
+        if handled.refused_offer && index == SELF_AGENT_INDEX {
+            self.self_update_failed();
+        }
+        let agent = &mut self.agents[index];
         // The connection-scoped part of the reply moves to the Engine's single pending slot;
         // whichever Agent's reply carried it last wins — they are all the same offer.
         if let Some(offer) = handled.connection_offer.take() {
@@ -732,7 +935,7 @@ impl Engine {
         // ConfigApplied event closes the APPLYING → APPLIED/FAILED lifecycle. The self-Agent's
         // goes to the Engine's pending slot instead (assigned after `agent`'s borrow ends): its
         // configuration is the Supervisor set, which the transport applies through
-        // [`crate::reconfigure`] (CLT-server-manages-the-supervisor-set).
+        // [`crate::reconfigure`] (CLT-server-manages-set-and-logging).
         let mut self_config = None;
         if let Some(config) = agent.state.take_pending_apply() {
             if index == SELF_AGENT_INDEX && !agent.state.is_managed() {
@@ -789,12 +992,12 @@ impl Engine {
     }
 
     /// The self-Agent's received configuration, taken exactly once for the Supervisor-set apply
-    /// (CLT-server-manages-the-supervisor-set).
+    /// (CLT-server-manages-set-and-logging).
     pub fn take_self_config(&mut self) -> Option<AgentRemoteConfig> {
         self.pending_self_config.take()
     }
 
-    /// Closes the self-Agent's `APPLYING` → `APPLIED`/`FAILED` lifecycle (CLT-server-manages-the-supervisor-set): the verdict
+    /// Closes the self-Agent's `APPLYING` → `APPLIED`/`FAILED` lifecycle (CLT-server-manages-set-and-logging): the verdict
     /// of the Supervisor-set apply, where a Managed Process's `ConfigApplied` event would stand.
     pub fn self_config_applied(&mut self, hash: Vec<u8>, result: Result<(), String>) {
         let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) else {
@@ -805,7 +1008,7 @@ impl Engine {
     }
 
     /// Refreshes what the self-Agent reports as its effective configuration — the (redacted)
-    /// text of `supervisor.toml`, which an applied Supervisor set just rewrote (CLT-server-manages-the-supervisor-set).
+    /// text of `supervisor.toml`, which an applied Supervisor set just rewrote (CLT-server-manages-set-and-logging).
     pub fn set_self_effective_config(&mut self, source: String) {
         let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) else {
             return;
@@ -855,19 +1058,22 @@ impl Engine {
         if let Some(floors) = &self.floors {
             agent.state.set_floors(floors.clone());
         }
+        if let Some(audit) = &self.audit {
+            agent.state.set_audit(audit.clone());
+        }
         agent.owes_report = true;
         self.agents.push(agent);
         self.refresh_sampling();
     }
 
-    /// Retires the Agents whose `[[supervisor]]` blocks left the set (CLT-server-manages-the-supervisor-set): each one's
+    /// Retires the Agents whose `[[supervisor]]` blocks left the set (CLT-server-manages-set-and-logging): each one's
     /// adapter stops the Managed Process within the stop budget, its Endpoint releases the port,
     /// the adapter's exit is awaited, and the goodbyes to send are returned. The slots stay (see
     /// [`SupervisedAgent::retired`]); unnamed Agents run on untouched.
     ///
-    /// A name in `uninstalling` is leaving the set *for good* (CLT-server-manages-the-supervisor-set): its adapter is told to
+    /// A name in `uninstalling` is leaving the set *for good* (CLT-server-manages-set-and-logging): its adapter is told to
     /// uninstall — stop, undo what installing it did, answer — before the caller purges its
-    /// directory (CLT-server-manages-the-supervisor-set). A name only in `names` merely changed: it is stopped, restarts
+    /// directory (CLT-server-manages-set-and-logging). A name only in `names` merely changed: it is stopped, restarts
     /// under its name, and keeps what it installed. The adapter's own stop budget bounds either
     /// path; an uninstall that cannot be delivered falls back to the plain stop.
     pub async fn retire_supervisors(
@@ -916,8 +1122,10 @@ impl Engine {
             goodbyes.push(agent.state.disconnect_message());
         }
         // A retired Supervisor installs nothing more, so a held self-update may proceed
-        // (CLT-self-update-waits-for-installs §3).
+        // (CLT-self-update-waits-for-installs §3). Nor does it hold a commit any longer
+        // (CLT-self-update-commits-with-supervisors §9).
         self.name_held_wait();
+        self.commit_when_supervisors_back();
         self.refresh_sampling();
         goodbyes
     }
@@ -934,8 +1142,17 @@ impl Engine {
 
     /// Resolves when a Managed Process changed some Agent's state, so the transport can push a
     /// report without waiting for a poll. With no adapters (the self-Agent) it never resolves.
+    /// The delay of a retry passing changes the Client Agent's report too
+    /// (CLT-self-update-retries-once §4).
     pub async fn changed(&mut self) {
-        match self.events.recv().await {
+        let event = tokio::select! {
+            event = self.events.recv() => event,
+            () = self.self_update.retry_due() => {
+                self.withdraw_echo();
+                return;
+            }
+        };
+        match event {
             Some((index, event)) => self.absorb(index, event),
             // Every sender is gone — nothing will ever change again; don't spin.
             None => std::future::pending().await,
@@ -969,6 +1186,8 @@ impl Engine {
         // Set when the event moved a pid: the shared sampling view is refreshed after the
         // borrow of `agent` ends, since refreshing reads every Agent.
         let mut refresh = false;
+        // Set when the event moved a health, for the same reason.
+        let mut commit = false;
         let Some(agent) = self.agents.get_mut(index) else {
             warn!(index, "dropping an event for an unknown agent");
             return;
@@ -993,7 +1212,12 @@ impl Engine {
                 agent.state.set_process_pid(pid);
                 refresh = true;
             }
-            ProcessEvent::Health(health) => agent.state.set_process_health(health),
+            ProcessEvent::Health(health) => {
+                agent.state.set_process_health(health);
+                // A named Supervisor healthy again may be the last fact a commit waits for
+                // (CLT-self-update-commits-with-supervisors §9).
+                commit = true;
+            }
             ProcessEvent::EffectiveConfig(config) => {
                 agent.state.set_process_effective_config(config);
             }
@@ -1023,17 +1247,25 @@ impl Engine {
             }
         }
         agent.owes_report = true;
-        // The outcome of an install may be the last one a held self-update waits for
-        // (CLT-self-update-waits-for-installs §3); it installs after the next reply.
+        // The outcome of an install or an apply may be the last one a held self-update waits for
+        // (CLT-self-update-waits-for-installs §3, CLT-self-update-waits-for-applies §3); it
+        // installs after the next reply.
         self.name_held_wait();
         if refresh {
             self.refresh_sampling();
+        }
+        if commit {
+            self.commit_when_supervisors_back();
         }
     }
 
     /// Stops all Managed Processes — each adapter honours `Shutdown` within its stop budget —
     /// before the goodbyes go out.
     pub async fn shutdown_processes(&mut self) {
+        // What the stop drains is no fact about this version on probation: a Supervisor whose
+        // command handle the stop took would count as gone from the set, and so would every one
+        // the marker names (CLT-self-update-commits-with-supervisors §9).
+        self.self_update.stop();
         let mut stopping = Vec::new();
         for agent in &mut self.agents {
             // The Supervisor's own shutdown fires alongside the command, so its Endpoint task
@@ -1100,15 +1332,27 @@ pub(crate) mod updating {
             _: &str,
             _: &[u8],
             _: &[u8],
+            _: &[String],
         ) -> Result<SelfInstall, String> {
             let _ = std::fs::remove_file(staged);
             self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Ok(SelfInstall::Staged)
         }
+        fn named_supervisors(&self) -> &[String] {
+            &[]
+        }
         fn commit_probation(&mut self) {}
+        fn record_probation(&mut self, _: bool, _: &[String]) {}
+        fn roll_back_probation(&mut self) {}
         fn discard(&self, staged: &std::path::Path) {
             let _ = std::fs::remove_file(staged);
         }
+        fn spend_retry(&mut self) -> bool {
+            true
+        }
+        fn end_retry(&mut self) {}
+        fn record_echo(&mut self, _: &[u8]) {}
+        fn end_echo(&mut self) {}
     }
 
     /// The Client's own Agent, taking self-updates, beside `supervisors` Supervisors that take
@@ -1122,6 +1366,19 @@ pub(crate) mod updating {
     }
 
     pub(crate) fn updating(supervisors: usize) -> Updating {
+        let installs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counting = CountingUpdater(installs.clone());
+        let mut updating = updating_armed(supervisors, |engine| {
+            engine.arm_self_update(counting);
+        });
+        updating.installs = installs;
+        updating
+    }
+
+    /// [`updating`], with the self-update armed by `arm` before the Server first replies, as a
+    /// run arms it and watches a probation (CLT-self-update-waits-for-probation). `installs` counts
+    /// nothing here.
+    pub(crate) fn updating_armed(supervisors: usize, arm: impl FnOnce(&mut Engine)) -> Updating {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut own = AgentState::new(
             "client".to_string(),
@@ -1158,8 +1415,7 @@ pub(crate) mod updating {
         }
         let (event_tx, events) = mpsc::channel(8);
         let mut engine = Engine::with_processes(agents, events, event_tx);
-        let installs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        engine.arm_self_update(CountingUpdater(installs.clone()));
+        arm(&mut engine);
         let uids: Vec<_> = engine
             .poll_reports()
             .into_iter()
@@ -1198,7 +1454,7 @@ pub(crate) mod updating {
         Updating {
             engine,
             commands,
-            installs,
+            installs: Arc::default(),
             dir,
         }
     }
@@ -1225,6 +1481,40 @@ pub(crate) mod updating {
                 ProcessEvent::PackageApplied {
                     hash: format!("pkg-{index}").into_bytes(),
                     result: Ok("2.0.0".to_string()),
+                },
+            );
+        }
+
+        /// The Server offers the Supervisor at `index` a configuration, which it starts to apply
+        /// (CLT-self-update-waits-for-applies).
+        pub(crate) fn applying(&mut self, index: usize) {
+            let uid = self.engine.agents[index].state.uid().as_bytes().to_vec();
+            self.engine.handle(&ServerToAgent {
+                instance_uid: uid,
+                remote_config: Some(opamp::proto::AgentRemoteConfig {
+                    config: Some(opamp::proto::AgentConfigMap {
+                        config_map: [(
+                            String::new(),
+                            opamp::proto::AgentConfigObject {
+                                body: b"receivers: {}".to_vec(),
+                                ..Default::default()
+                            },
+                        )]
+                        .into(),
+                    }),
+                    config_hash: format!("cfg-{index}").into_bytes(),
+                }),
+                ..Default::default()
+            });
+        }
+
+        /// The Supervisor at `index` reports its apply's outcome.
+        pub(crate) fn applied(&mut self, index: usize, result: Result<(), String>) {
+            self.engine.absorb(
+                index,
+                ProcessEvent::ConfigApplied {
+                    hash: format!("cfg-{index}").into_bytes(),
+                    result,
                 },
             );
         }
@@ -1385,6 +1675,747 @@ mod tests {
             "the held artifact is deleted with the run"
         );
         assert_eq!(installs.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// A self-update verified while a Supervisor applies a configuration is not installed, and the
+    /// Client's own Agent stays `Installing`, naming the apply it waits for
+    /// (CLT-self-update-waits-for-applies §1, §2).
+    /// Verifies: CLT-self-update-waits-for-applies
+    #[test]
+    fn a_self_update_waits_for_an_applying_supervisor_and_names_it() {
+        let mut updating = updating(1);
+        updating.applying(1);
+        assert!(
+            matches!(
+                updating.commands[0].try_recv(),
+                Ok(ProcessCommand::ApplyConfig { .. })
+            ),
+            "the configuration was handed over"
+        );
+        let staged = updating.verified(SELF_AGENT_INDEX);
+        assert_eq!(updating.installs(), 0, "held");
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 0, "still held after a reply");
+        assert!(staged.exists(), "the held artifact is kept");
+        assert!(!updating.engine.restart_for_update());
+        let status = updating.own_status();
+        assert_eq!(
+            status.status,
+            opamp::proto::PackageStatusEnum::Installing as i32
+        );
+        assert_eq!(status.error_message, "waiting for the apply of otelcol-0");
+    }
+
+    /// A Supervisor whose adapter ended while its configuration is applying holds no self-update,
+    /// and neither does a retired one: the next reply installs it
+    /// (CLT-self-update-waits-for-applies §1).
+    /// Verifies: CLT-self-update-waits-for-applies
+    #[tokio::test]
+    async fn a_supervisor_whose_adapter_ended_holds_no_self_update_while_applying() {
+        let mut updating = updating(2);
+        updating.applying(1);
+        updating.applying(2);
+        updating.verified(SELF_AGENT_INDEX);
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 0, "held while the adapters run");
+
+        // One adapter is gone: its command channel closes, and no outcome will come.
+        drop(updating.commands.remove(0));
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 0, "the other still applies");
+        assert_eq!(
+            updating.own_status().error_message,
+            "waiting for the apply of otelcol-1"
+        );
+
+        // The other is retired by a Supervisor-set change, its adapter exiting with it; its apply
+        // never reports either.
+        drop(updating.commands.remove(0));
+        updating
+            .engine
+            .retire_supervisors(&["otelcol-1".to_string()], &[])
+            .await;
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 1);
+        assert!(updating.engine.restart_for_update());
+    }
+
+    /// The held self-update waits for every applying Supervisor; the last outcome, applied or
+    /// failed, stops the wait, and the next reply installs it (CLT-self-update-waits-for-applies §3).
+    /// Verifies: CLT-self-update-waits-for-applies
+    #[test]
+    fn the_last_apply_outcome_releases_a_held_self_update() {
+        let mut updating = updating(2);
+        updating.applying(1);
+        updating.verified(SELF_AGENT_INDEX);
+        // A configuration that arrives while the self-update is held is applied, and waited for.
+        updating.applying(2);
+        assert!(
+            matches!(
+                updating.commands[1].try_recv(),
+                Ok(ProcessCommand::ApplyConfig { .. })
+            ),
+            "the later configuration was handed over"
+        );
+
+        updating.applied(1, Ok(()));
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 0, "one Supervisor still applies");
+        assert_eq!(
+            updating.own_status().error_message,
+            "waiting for the apply of otelcol-1"
+        );
+
+        updating.applied(2, Err("the process did not come up".to_string()));
+        assert_eq!(
+            updating.installs(),
+            0,
+            "an outcome installs nothing between replies"
+        );
+        assert_eq!(
+            updating.own_status().error_message,
+            "",
+            "nothing named any more"
+        );
+        updating.engine.install_held_self_update();
+        assert_eq!(updating.installs(), 1);
+        assert!(updating.engine.restart_for_update());
+    }
+
+    /// A Supervisor that both installs and applies is named for its install
+    /// (CLT-self-update-waits-for-applies §2).
+    /// Verifies: CLT-self-update-waits-for-applies
+    #[test]
+    fn an_install_is_named_before_an_apply() {
+        let mut updating = updating(1);
+        updating.applying(1);
+        updating.verified(1);
+        updating.verified(SELF_AGENT_INDEX);
+        assert_eq!(
+            updating.own_status().error_message,
+            "waiting for the install of otelcol-0"
+        );
+
+        updating.installed(1);
+        assert_eq!(
+            updating.own_status().error_message,
+            "waiting for the apply of otelcol-0",
+            "the apply is named once the install is done"
+        );
+        assert_eq!(updating.installs(), 0);
+    }
+
+    /// A `SelfUpdater` of a version on probation whose marker names `named`: it counts the
+    /// commits and the rollbacks, and records the Supervisors an install named healthy
+    /// (CLT-self-update-commits-with-supervisors).
+    struct OnProbation {
+        named: Vec<String>,
+        healthy: Arc<Mutex<Vec<String>>>,
+        installs: Arc<std::sync::atomic::AtomicUsize>,
+        commits: Arc<std::sync::atomic::AtomicUsize>,
+        rollbacks: Arc<std::sync::atomic::AtomicUsize>,
+        recorded: Recorded,
+    }
+
+    /// What an [`OnProbation`] updater last recorded: whether the Server replied, and the
+    /// Supervisors down.
+    type Recorded = Arc<Mutex<Option<(bool, Vec<String>)>>>;
+
+    impl crate::update::SelfUpdater for OnProbation {
+        fn install(
+            &self,
+            staged: &std::path::Path,
+            _: &str,
+            _: &[u8],
+            _: &[u8],
+            healthy: &[String],
+        ) -> Result<SelfInstall, String> {
+            let _ = std::fs::remove_file(staged);
+            *self.healthy.lock().expect("healthy") = healthy.to_vec();
+            self.installs
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(SelfInstall::Staged)
+        }
+        fn named_supervisors(&self) -> &[String] {
+            &self.named
+        }
+        fn commit_probation(&mut self) {
+            self.commits
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        fn record_probation(&mut self, replied: bool, unhealthy: &[String]) {
+            *self.recorded.lock().expect("recorded") = Some((replied, unhealthy.to_vec()));
+        }
+        fn roll_back_probation(&mut self) {
+            self.rollbacks
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        fn discard(&self, staged: &std::path::Path) {
+            let _ = std::fs::remove_file(staged);
+        }
+        fn spend_retry(&mut self) -> bool {
+            true
+        }
+        fn end_retry(&mut self) {}
+        fn record_echo(&mut self, _: &[u8]) {}
+        fn end_echo(&mut self) {}
+    }
+
+    /// The Engine and the counters of an [`OnProbation`] updater.
+    struct Probation {
+        engine: Engine,
+        healthy: Arc<Mutex<Vec<String>>>,
+        commits: Arc<std::sync::atomic::AtomicUsize>,
+        rollbacks: Arc<std::sync::atomic::AtomicUsize>,
+        recorded: Recorded,
+        commands: Vec<mpsc::Receiver<ProcessCommand>>,
+        dir: tempfile::TempDir,
+    }
+
+    impl Probation {
+        fn commits(&self) -> usize {
+            self.commits.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        /// The Supervisor `otelcol-<n>` reports `healthy`.
+        fn health(&mut self, n: usize, healthy: bool) {
+            self.engine.absorb(
+                n + 1,
+                ProcessEvent::Health(opamp::proto::ComponentHealth {
+                    healthy,
+                    ..Default::default()
+                }),
+            );
+        }
+
+        /// The Server replies to the Client's own Agent.
+        fn reply(&mut self) {
+            let uid = self.engine.agents[SELF_AGENT_INDEX]
+                .state
+                .uid()
+                .as_bytes()
+                .to_vec();
+            self.engine.handle(&ServerToAgent {
+                instance_uid: uid,
+                ..Default::default()
+            });
+        }
+    }
+
+    /// The Client's own Agent beside the Supervisors `otelcol-0` to `otelcol-<supervisors - 1>`,
+    /// none healthy yet, armed with an updater whose marker names `named`.
+    fn on_probation(supervisors: usize, named: &[&str]) -> Probation {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let own = AgentState::new(
+            "client".to_string(),
+            Storage::new(dir.path().join("client")).expect("storage"),
+            crate::host::SystemHost,
+        )
+        .expect("agent");
+        let mut agents = vec![EngineAgent {
+            state: own,
+            commands: None,
+            stop: None,
+            block_name: None,
+        }];
+        let mut commands = Vec::new();
+        for n in 0..supervisors {
+            let name = format!("otelcol-{n}");
+            let state = AgentState::supervised(
+                name.clone(),
+                "otelcol".to_string(),
+                Storage::new(dir.path().join(&name)).expect("storage"),
+                crate::host::SystemHost,
+            )
+            .expect("agent");
+            let (tx, rx) = mpsc::channel(8);
+            commands.push(rx);
+            agents.push(EngineAgent {
+                state,
+                commands: Some(tx),
+                stop: None,
+                block_name: Some(name),
+            });
+        }
+        let (event_tx, events) = mpsc::channel(8);
+        let mut engine = Engine::with_processes(agents, events, event_tx);
+        let healthy = Arc::new(Mutex::new(Vec::new()));
+        let commits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let rollbacks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let recorded = Recorded::default();
+        engine.arm_self_update(OnProbation {
+            named: named.iter().map(ToString::to_string).collect(),
+            healthy: healthy.clone(),
+            installs: Arc::default(),
+            commits: commits.clone(),
+            rollbacks: rollbacks.clone(),
+            recorded: recorded.clone(),
+        });
+        Probation {
+            engine,
+            healthy,
+            commits,
+            rollbacks,
+            recorded,
+            commands,
+            dir,
+        }
+    }
+
+    /// After a reply, the marker records the named Supervisors still down, as the Engine sees
+    /// them, and stops recording once the deadline has passed
+    /// (CLT-self-update-deadline-names-cause §5).
+    /// Verifies: CLT-self-update-deadline-names-cause
+    #[test]
+    fn the_marker_records_the_named_supervisors_still_down_after_a_reply() {
+        let mut probation = on_probation(3, &["otelcol-0", "otelcol-1", "otelcol-2"]);
+        let watch = probation.engine.watch_probation();
+        probation.health(0, true);
+        probation.health(2, false);
+        probation.reply();
+        assert_eq!(
+            *probation.recorded.lock().expect("recorded"),
+            Some((true, vec!["otelcol-1".to_string(), "otelcol-2".to_string()]))
+        );
+
+        probation.health(2, true);
+        assert_eq!(
+            *probation.recorded.lock().expect("recorded"),
+            Some((true, vec!["otelcol-1".to_string()]))
+        );
+
+        assert!(watch.pass(), "the deadline passed before a commit");
+        probation.health(0, false);
+        assert_eq!(
+            *probation.recorded.lock().expect("recorded"),
+            Some((true, vec!["otelcol-1".to_string()])),
+            "what changes after the deadline is not recorded"
+        );
+        assert!(probation.engine.roll_back_past_deadline());
+    }
+
+    /// A reply alone commits nothing while a Supervisor the marker names is down; when it never
+    /// recovers, the deadline rolls the version back (CLT-self-update-commits-with-supervisors §9,
+    /// CLT-self-update-deadline-names-cause §4).
+    /// Verifies: CLT-self-update-commits-with-supervisors
+    #[test]
+    fn a_reply_alone_does_not_commit_while_a_named_supervisor_is_down() {
+        let mut probation = on_probation(2, &["otelcol-0", "otelcol-1"]);
+        let watch = probation.engine.watch_probation();
+        probation.health(0, true);
+        probation.reply();
+        probation.reply();
+        assert_eq!(probation.commits(), 0, "otelcol-1 is not healthy yet");
+
+        probation.health(1, false);
+        assert_eq!(probation.commits(), 0, "still down");
+        assert!(watch.pass(), "the deadline passed before a commit");
+        assert!(probation.engine.roll_back_past_deadline());
+        assert_eq!(
+            probation
+                .rollbacks
+                .load(std::sync::atomic::Ordering::SeqCst),
+            1
+        );
+        assert!(probation.engine.restart_for_update());
+        probation.health(1, true);
+        assert_eq!(probation.commits(), 0, "too late to commit");
+    }
+
+    /// The commit follows the reply once every named Supervisor reports healthy again, whichever
+    /// comes last. A named Supervisor that left the set no longer counts
+    /// (CLT-self-update-commits-with-supervisors §9).
+    /// Verifies: CLT-self-update-commits-with-supervisors
+    #[tokio::test]
+    async fn the_commit_follows_once_every_named_supervisor_is_healthy() {
+        let mut probation = on_probation(2, &["otelcol-0", "otelcol-1"]);
+        probation.reply();
+        probation.health(0, true);
+        assert_eq!(probation.commits(), 0, "otelcol-1 is not back yet");
+        probation.health(1, true);
+        assert_eq!(probation.commits(), 1, "both are back");
+        probation.reply();
+        probation.health(1, true);
+        assert_eq!(probation.commits(), 1, "and only once");
+
+        // Healthy before the reply: the reply commits.
+        let mut probation = on_probation(1, &["otelcol-0"]);
+        probation.health(0, true);
+        assert_eq!(probation.commits(), 0, "no reply yet");
+        probation.reply();
+        assert_eq!(probation.commits(), 1);
+
+        // A named Supervisor that leaves the set holds nothing.
+        let mut probation = on_probation(2, &["otelcol-0", "otelcol-1"]);
+        probation.health(0, true);
+        probation.reply();
+        assert_eq!(probation.commits(), 0);
+        probation.commands.clear();
+        let _ = probation
+            .engine
+            .retire_supervisors(&["otelcol-1".to_string()], &[])
+            .await;
+        assert_eq!(probation.commits(), 1, "otelcol-1 left the set");
+    }
+
+    /// A graceful stop is no fact about a version on probation: a Health event the stop drains
+    /// after a reply neither commits nor records the named Supervisors as back, and a reply to a
+    /// goodbye commits nothing either (CLT-self-update-commits-with-supervisors §9,
+    /// CLT-self-update-deadline-names-cause §5).
+    /// Verifies: CLT-self-update-commits-with-supervisors, CLT-self-update-deadline-names-cause
+    #[tokio::test]
+    async fn a_graceful_stop_on_probation_neither_commits_nor_records() {
+        let mut probation = on_probation(1, &["otelcol-0"]);
+        probation.reply();
+        let down = Some((true, vec!["otelcol-0".to_string()]));
+        assert_eq!(*probation.recorded.lock().expect("recorded"), down);
+
+        // The adapter flushes one more Health event while it stops.
+        probation
+            .engine
+            .event_tx
+            .send((
+                1,
+                ProcessEvent::Health(opamp::proto::ComponentHealth {
+                    healthy: false,
+                    ..Default::default()
+                }),
+            ))
+            .await
+            .expect("event");
+        probation.commands.clear();
+        probation.engine.shutdown_processes().await;
+        assert_eq!(probation.commits(), 0, "otelcol-0 never came back");
+        assert_eq!(
+            *probation.recorded.lock().expect("recorded"),
+            down,
+            "the marker still names otelcol-0"
+        );
+        probation.reply();
+        assert_eq!(
+            probation.commits(),
+            0,
+            "a reply after the stop commits nothing"
+        );
+
+        // Without a reply, the stop records no empty list over the names.
+        let mut probation = on_probation(1, &["otelcol-0"]);
+        probation.commands.clear();
+        probation
+            .engine
+            .event_tx
+            .send((
+                1,
+                ProcessEvent::Health(opamp::proto::ComponentHealth {
+                    healthy: false,
+                    ..Default::default()
+                }),
+            ))
+            .await
+            .expect("event");
+        probation.engine.shutdown_processes().await;
+        assert_eq!(*probation.recorded.lock().expect("recorded"), None);
+    }
+
+    /// A switch names only the Supervisors healthy at it, so one already down is not named, and a
+    /// Supervisor the marker does not name never holds the commit
+    /// (CLT-self-update-commits-with-supervisors §7, §9).
+    /// Verifies: CLT-self-update-commits-with-supervisors
+    #[test]
+    fn a_supervisor_not_named_in_the_marker_never_holds_the_commit() {
+        let mut switching = on_probation(2, &[]);
+        switching.health(0, true);
+        switching.health(1, false);
+        let staged = switching.dir.path().join("self.staged");
+        std::fs::write(&staged, b"bytes").expect("staged");
+        switching.engine.apply_package(
+            SELF_AGENT_INDEX,
+            staged,
+            "2.0.0".to_string(),
+            b"pkg".to_vec(),
+            &tracing::Span::none(),
+        );
+        assert!(switching.engine.restart_for_update(), "the switch happened");
+        assert_eq!(
+            *switching.healthy.lock().expect("healthy"),
+            vec!["otelcol-0".to_string()],
+            "the marker names the healthy one alone"
+        );
+
+        let mut probation = on_probation(2, &["otelcol-0"]);
+        probation.health(0, true);
+        probation.health(1, false);
+        probation.reply();
+        assert_eq!(probation.commits(), 1, "otelcol-1 is not named");
+    }
+
+    /// An [`updating`] Engine whose Client Agent was offered a self-update, armed with an
+    /// [`OnProbation`] updater whose marker names `named`; and that updater's counters
+    /// (CLT-self-update-waits-for-probation).
+    struct HeldOnProbation {
+        updating: super::updating::Updating,
+        healthy: Arc<Mutex<Vec<String>>>,
+        installs: Arc<std::sync::atomic::AtomicUsize>,
+        commits: Arc<std::sync::atomic::AtomicUsize>,
+        rollbacks: Arc<std::sync::atomic::AtomicUsize>,
+        recorded: Recorded,
+    }
+
+    impl HeldOnProbation {
+        fn installs(&self) -> usize {
+            self.installs.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        fn commits(&self) -> usize {
+            self.commits.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        /// The Supervisor `otelcol-<n>` reports `healthy`.
+        fn health(&mut self, n: usize, healthy: bool) {
+            self.updating.engine.absorb(
+                n + 1,
+                ProcessEvent::Health(opamp::proto::ComponentHealth {
+                    healthy,
+                    ..Default::default()
+                }),
+            );
+        }
+
+        /// The Server replies to the Client's own Agent, and the transport's step after the reply
+        /// runs.
+        fn reply(&mut self) {
+            let uid = self.updating.engine.agents[SELF_AGENT_INDEX]
+                .state
+                .uid()
+                .as_bytes()
+                .to_vec();
+            self.updating.engine.handle(&ServerToAgent {
+                instance_uid: uid,
+                ..Default::default()
+            });
+            self.updating.engine.install_held_self_update();
+        }
+
+        /// What the Client's own Agent's status names as the wait.
+        fn waiting_for(&mut self) -> String {
+            self.updating.own_status().error_message
+        }
+    }
+
+    /// The status a self-update held for the probation of this version names.
+    fn probation_named() -> String {
+        format!(
+            "waiting for the probation of {}",
+            fleet_core::version::current()
+        )
+    }
+
+    /// `supervisors` Supervisors that take packages beside the Client's own Agent, which was
+    /// offered a self-update. The updater's marker names `named`, and with `watched` the run
+    /// watches its deadline, as a run on probation does. None is healthy yet.
+    fn held_on_probation(
+        supervisors: usize,
+        named: &[&str],
+        watched: bool,
+    ) -> (HeldOnProbation, Option<crate::update::ProbationWatch>) {
+        let healthy = Arc::new(Mutex::new(Vec::new()));
+        let installs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let commits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let rollbacks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let recorded = Recorded::default();
+        let mut watch = None;
+        let updater = OnProbation {
+            named: named.iter().map(ToString::to_string).collect(),
+            healthy: healthy.clone(),
+            installs: installs.clone(),
+            commits: commits.clone(),
+            rollbacks: rollbacks.clone(),
+            recorded: recorded.clone(),
+        };
+        let updating = super::updating::updating_armed(supervisors, |engine| {
+            engine.arm_self_update(updater);
+            watch = watched.then(|| engine.watch_probation());
+        });
+        (
+            HeldOnProbation {
+                updating,
+                healthy,
+                installs,
+                commits,
+                rollbacks,
+                recorded,
+            },
+            watch,
+        )
+    }
+
+    /// A self-update verified while this version is on probation, after a reply, is not
+    /// installed. The Client's own Agent stays `Installing` and names the probation of the version
+    /// it runs (CLT-self-update-waits-for-probation §1, §2).
+    /// Verifies: CLT-self-update-waits-for-probation
+    #[test]
+    fn a_self_update_offered_on_probation_waits_and_names_it() {
+        let (mut held, _watch) = held_on_probation(1, &["otelcol-0"], true);
+        held.reply();
+        assert_eq!(held.commits(), 0, "otelcol-0 is not back yet");
+
+        let staged = held.updating.verified(SELF_AGENT_INDEX);
+        assert_eq!(held.installs(), 0, "held");
+        held.reply();
+        assert_eq!(held.installs(), 0, "still held after a reply");
+        assert!(staged.exists(), "the held artifact is kept");
+        assert!(!held.updating.engine.restart_for_update());
+        let status = held.updating.own_status();
+        assert_eq!(
+            status.status,
+            opamp::proto::PackageStatusEnum::Installing as i32
+        );
+        assert_eq!(status.error_message, probation_named());
+    }
+
+    /// A run that watches no probation deadline, one that found no marker, installs a verified
+    /// self-update at once (CLT-self-update-waits-for-probation §1).
+    /// Verifies: CLT-self-update-waits-for-probation
+    #[test]
+    fn an_ordinary_run_holds_no_self_update_for_a_probation() {
+        let (mut held, _) = held_on_probation(1, &[], false);
+        held.reply();
+        held.updating.verified(SELF_AGENT_INDEX);
+        assert_eq!(held.installs(), 1, "installed at once");
+        assert!(held.updating.engine.restart_for_update());
+    }
+
+    /// The probation is named before a Supervisor's install and apply. Once the version commits,
+    /// the install is named, then the apply (CLT-self-update-waits-for-probation §2, §3).
+    /// Verifies: CLT-self-update-waits-for-probation
+    #[test]
+    fn a_probation_is_named_before_an_install_or_an_apply() {
+        let (mut held, _watch) = held_on_probation(1, &["otelcol-0"], true);
+        held.updating.applying(1);
+        held.updating.verified(1);
+        held.updating.verified(SELF_AGENT_INDEX);
+        assert_eq!(held.waiting_for(), probation_named());
+
+        held.reply();
+        held.health(0, true);
+        assert_eq!(held.commits(), 1, "the reply and otelcol-0 are back");
+        assert_eq!(held.waiting_for(), "waiting for the install of otelcol-0");
+        held.updating.installed(1);
+        assert_eq!(held.waiting_for(), "waiting for the apply of otelcol-0");
+        assert_eq!(held.installs(), 0);
+    }
+
+    /// The commit of the version on probation stops naming it, and the self-update installs after
+    /// the next reply. An install that still runs keeps it held
+    /// (CLT-self-update-waits-for-probation §3).
+    /// Verifies: CLT-self-update-waits-for-probation
+    #[test]
+    fn the_commit_of_a_probation_releases_a_held_self_update() {
+        let (mut held, _watch) = held_on_probation(1, &["otelcol-0"], true);
+        held.reply();
+        held.updating.verified(SELF_AGENT_INDEX);
+        held.health(0, true);
+        assert_eq!(held.commits(), 1);
+        assert_eq!(
+            held.installs(),
+            0,
+            "a commit installs nothing between replies"
+        );
+        assert_eq!(held.waiting_for(), "", "nothing named any more");
+        held.reply();
+        assert_eq!(held.installs(), 1);
+        assert!(held.updating.engine.restart_for_update());
+
+        // A Supervisor that installs past the commit keeps the self-update held.
+        let (mut held, _watch) = held_on_probation(1, &["otelcol-0"], true);
+        held.updating.verified(1);
+        held.updating.verified(SELF_AGENT_INDEX);
+        held.health(0, true);
+        held.reply();
+        assert_eq!(held.commits(), 1);
+        assert_eq!(held.installs(), 0, "otelcol-0 still installs");
+        assert_eq!(held.waiting_for(), "waiting for the install of otelcol-0");
+        held.updating.installed(1);
+        held.reply();
+        assert_eq!(held.installs(), 1);
+    }
+
+    /// A probation that rolls back at its deadline ends the run with the held self-update
+    /// uninstalled. The run deletes its artifact (CLT-self-update-waits-for-probation §4).
+    /// Verifies: CLT-self-update-waits-for-probation
+    #[test]
+    fn a_probation_that_rolls_back_installs_no_held_self_update() {
+        let (mut held, watch) = held_on_probation(1, &["otelcol-0"], true);
+        let watch = watch.expect("watched");
+        held.reply();
+        let staged = held.updating.verified(SELF_AGENT_INDEX);
+        assert!(watch.pass(), "no commit came first");
+        assert!(held.updating.engine.roll_back_past_deadline());
+        assert_eq!(held.rollbacks.load(std::sync::atomic::Ordering::SeqCst), 1);
+        held.reply();
+        assert_eq!(
+            held.installs(),
+            0,
+            "a reply after the rollback installs nothing"
+        );
+        assert!(staged.exists(), "held until the run ends");
+
+        let installs = held.installs.clone();
+        drop(held.updating.engine);
+        assert!(
+            !staged.exists(),
+            "the held artifact is deleted with the run"
+        );
+        assert_eq!(installs.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// While a version is on probation, a held self-update writes no marker and moves no
+    /// `current`, though a second offer replaces the first. The probation's marker records and
+    /// commits as before, and the new marker is written only after it
+    /// (CLT-self-update-waits-for-probation §5).
+    /// Verifies: CLT-self-update-waits-for-probation
+    #[test]
+    fn a_self_update_held_on_probation_leaves_the_marker_alone() {
+        let (mut held, _watch) = held_on_probation(2, &["otelcol-0"], true);
+        held.health(1, true);
+        held.reply();
+        let first = held.updating.verified(SELF_AGENT_INDEX);
+        let second = held.updating.dir.path().join("second.staged");
+        std::fs::write(&second, b"bytes").expect("staged");
+        held.updating.engine.apply_package(
+            SELF_AGENT_INDEX,
+            second.clone(),
+            "2.0.1".to_string(),
+            b"pkg-0".to_vec(),
+            &tracing::Span::none(),
+        );
+        held.reply();
+        assert!(
+            !first.exists(),
+            "the first offer's artifact made way for the second"
+        );
+        assert!(second.exists());
+        assert_eq!(held.installs(), 0, "no marker is written");
+        assert!(held.healthy.lock().expect("healthy").is_empty());
+        assert!(
+            !held.updating.engine.restart_for_update(),
+            "current did not move"
+        );
+        assert_eq!(
+            *held.recorded.lock().expect("recorded"),
+            Some((true, vec!["otelcol-0".to_string()])),
+            "the probation's marker still records otelcol-0 down"
+        );
+
+        held.health(0, true);
+        assert_eq!(held.commits(), 1, "the probation commits its own marker");
+        held.reply();
+        assert_eq!(held.installs(), 1);
+        assert_eq!(
+            *held.healthy.lock().expect("healthy"),
+            vec!["otelcol-0".to_string(), "otelcol-1".to_string()],
+            "the new marker is written after the commit"
+        );
     }
 
     fn engine_of_two(dir: &std::path::Path) -> Engine {
@@ -1688,9 +2719,63 @@ mod tests {
         }
     }
 
+    /// The audit record the Engine is handed reaches every Supervisor, one it starts later
+    /// included: each refusal of an offer is an entry naming that Supervisor.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn every_supervisor_records_its_refusals_on_the_audit_record() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let supervisor = |name: &str| {
+            let mut state = AgentState::supervised(
+                name.to_string(),
+                "otelcol".to_string(),
+                Storage::new(dir.path().join(name)).expect("storage"),
+                crate::host::SystemHost,
+            )
+            .expect("agent");
+            state.accept_packages();
+            state
+        };
+        let own = AgentState::new(
+            "self".to_string(),
+            Storage::new(dir.path().join("self")).expect("storage"),
+            crate::host::SystemHost,
+        )
+        .expect("agent");
+        let mut engine = Engine::new(vec![own, supervisor("first")]);
+        engine.set_audit(Arc::new(crate::audit::AuditFile::new(dir.path())));
+        engine.add_supervisor(EngineAgent {
+            state: supervisor("later"),
+            commands: None,
+            stop: None,
+            block_name: Some("later".to_string()),
+        });
+        let reports = engine.poll_reports();
+        for report in &reports[1..] {
+            let mut offer = offer_of(&report.instance_uid, b"agg");
+            if let Some(available) = offer.packages_available.as_mut() {
+                let package = available.packages.drain().next().expect("one").1;
+                available.packages.insert("fluent-bit".to_string(), package);
+            }
+            engine.handle(&offer);
+        }
+
+        let entries = crate::audit::entries(dir.path());
+        let refused: Vec<_> = entries
+            .iter()
+            .filter(|entry| entry["event"] == "package.refused")
+            .map(|entry| (entry["agent"].as_str(), entry["check"].as_str()))
+            .collect();
+        assert_eq!(
+            refused,
+            [(Some("first"), Some("type")), (Some("later"), Some("type"))],
+            "{entries:#?}"
+        );
+    }
+
     /// A download queued before a fetch raised its Supervisor's floor is refused before anything
     /// is downloaded, and reported `InstallFailed` naming the version and the floor.
-    /// Verifies: PKG-versions-high-water-mark-floor, Q-6
+    /// Verifies: PKG-versions-high-water-mark-floor, Q-6, SEC-client-audit-record-chained
     #[test]
     fn a_queued_download_below_a_floor_raised_since_is_refused() {
         use opamp::proto::{
@@ -1738,8 +2823,16 @@ mod tests {
         assert!(engine.has_package_downloads(), "taken under no floor");
 
         *floor.0.lock().expect("floor lock") = Some("2.0.0".to_string());
-        engine.hold_downloads_to_floors();
+        let refused = engine.hold_downloads_to_floors();
         assert!(!engine.has_package_downloads(), "nothing is downloaded");
+        assert_eq!(
+            refused
+                .iter()
+                .map(|r| (r.package.as_str(), r.version.as_str()))
+                .collect::<Vec<_>>(),
+            [("otelcol", "1.5.0")],
+            "the refusal is handed back for the audit record"
+        );
         let report = engine
             .owed_reports()
             .into_iter()
@@ -1752,5 +2845,391 @@ mod tests {
             "{}",
             status.error_message
         );
+    }
+
+    /// A Client Agent taking self-updates over a real installer in `state`, with `probation` the
+    /// marker of a version on probation, if any; and its `instance_uid` on the wire.
+    fn self_updating(
+        state: &std::path::Path,
+        probation: Option<crate::update::installer::UpdateMarker>,
+    ) -> (Engine, Vec<u8>) {
+        let mut own = AgentState::new(
+            "client".to_string(),
+            Storage::new(state.join("client")).expect("storage"),
+            crate::host::SystemHost,
+        )
+        .expect("agent");
+        own.accept_packages_named(crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string());
+        let mut engine = Engine::new(vec![own]);
+        engine.arm_self_update(crate::update::installer::Installer::new(
+            state.to_path_buf(),
+            None,
+            probation,
+            std::time::Duration::from_secs(1_800),
+        ));
+        let uid = engine.poll_reports()[0].instance_uid.clone();
+        (engine, uid)
+    }
+
+    /// The rollback of the offer `aggregate` as the previous version reports it, with its retry
+    /// recorded in `state` at Unix second `now`.
+    fn rolled_back(
+        engine: &mut Engine,
+        state: &std::path::Path,
+        aggregate: &[u8],
+        now: u64,
+    ) -> crate::update::installer::UpdateRetry {
+        let outcome = crate::update::installer::UpdateOutcome {
+            version: "2.0.0".to_string(),
+            package_hash_hex: "abcd".to_string(),
+            all_packages_hash_hex: hex::encode(aggregate),
+            error: Some("the new version 2.0.0 did not stay up after 3 attempts".to_string()),
+            rolled_back: true,
+        };
+        engine.report_self_update_outcome(
+            b"abcd".to_vec(),
+            aggregate.to_vec(),
+            Err(outcome.error.clone().expect("an error")),
+        );
+        crate::update::installer::retry_at_start(
+            state,
+            Some(&outcome),
+            Some(std::time::Duration::from_secs(21_600)),
+            now,
+        )
+        .expect("a rollback records a retry")
+    }
+
+    /// The `server_provided_all_packages_hash` of the Client Agent's next report.
+    fn echoed(report: &AgentToServer) -> Vec<u8> {
+        report
+            .package_statuses
+            .as_ref()
+            .expect("the report carries the package statuses")
+            .server_provided_all_packages_hash
+            .clone()
+    }
+
+    /// A reply to the Client Agent offering its package under the aggregate `aggregate`.
+    fn offer_of(uid: &[u8], aggregate: &[u8]) -> ServerToAgent {
+        ServerToAgent {
+            instance_uid: uid.to_vec(),
+            packages_available: Some(opamp::proto::PackagesAvailable {
+                packages: [(
+                    crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string(),
+                    opamp::proto::PackageAvailable {
+                        version: "2.0.0".to_string(),
+                        file: Some(opamp::proto::DownloadableFile {
+                            download_url: "https://example.invalid/a".to_string(),
+                            content_hash: vec![1; 32],
+                            signature: vec![2; 64],
+                            ..Default::default()
+                        }),
+                        hash: b"abcd".to_vec(),
+                        ..Default::default()
+                    },
+                )]
+                .into(),
+                all_packages_hash: aggregate.to_vec(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// The Client Agent echoes a rolled-back aggregate until the delay has passed. Then the retry
+    /// is recorded spent, and the next report withdraws the echo. Only once: nothing withdraws it
+    /// again, and a restart after it echoes nothing. Under a paused clock.
+    /// Verifies: CLT-self-update-retries-once
+    #[tokio::test(start_paused = true)]
+    async fn the_echo_is_withdrawn_once_after_the_delay() {
+        const DELAY: std::time::Duration = std::time::Duration::from_secs(21_600);
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(dir.path(), None);
+        let retry = rolled_back(&mut engine, dir.path(), b"agg", 1_000);
+        let watch = engine
+            .hold_retry(b"agg".to_vec(), retry.spent)
+            .expect("an unspent retry is watched");
+        tokio::spawn(crate::update::installer::watch_retry(
+            watch,
+            retry.left(DELAY, 1_000),
+        ));
+        assert_eq!(echoed(&engine.owed_reports()[0]), b"agg");
+
+        assert!(
+            tokio::time::timeout(DELAY - std::time::Duration::from_secs(1), engine.changed())
+                .await
+                .is_err(),
+            "the delay has not passed yet"
+        );
+        tokio::time::timeout(std::time::Duration::from_secs(2), engine.changed())
+            .await
+            .expect("the delay passes");
+        assert!(
+            crate::update::installer::load_retry(dir.path()).is_some_and(|retry| retry.spent),
+            "the retry is spent"
+        );
+        let reports = engine.owed_reports();
+        assert_eq!(reports.len(), 1, "the withdrawal is owed at once");
+        assert!(echoed(&reports[0]).is_empty(), "the echo is withdrawn");
+
+        assert!(
+            tokio::time::timeout(DELAY * 4, engine.changed())
+                .await
+                .is_err(),
+            "only once"
+        );
+
+        // A restart reads the spent retry, and echoes nothing for it.
+        let (mut restarted, _) = self_updating(dir.path(), None);
+        let spent = crate::update::installer::load_retry(dir.path()).expect("the retry");
+        assert!(restarted.hold_retry(b"agg".to_vec(), spent.spent).is_none());
+        restarted.force_full_all();
+        assert!(echoed(&restarted.poll_reports()[0]).is_empty());
+    }
+
+    /// A start that finds an unspent retry echoes its aggregate from the first report, so the
+    /// delay holds across a restart.
+    /// Verifies: CLT-self-update-retries-once
+    #[test]
+    fn a_start_with_an_unspent_retry_echoes_its_aggregate() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(dir.path(), None);
+        let retry = rolled_back(&mut engine, dir.path(), b"agg", 1_000);
+
+        let (mut restarted, _) = self_updating(dir.path(), None);
+        assert!(restarted.hold_retry(b"agg".to_vec(), retry.spent).is_some());
+        restarted.force_full_all();
+        assert_eq!(echoed(&restarted.poll_reports()[0]), b"agg");
+    }
+
+    /// An offer of the retried aggregate leaves the retry standing; an offer of another aggregate
+    /// removes it, and so does a committed self-update.
+    /// Verifies: CLT-self-update-retries-once
+    #[test]
+    fn an_offer_of_another_aggregate_removes_the_retry() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut engine, uid) = self_updating(dir.path(), None);
+        let retry = rolled_back(&mut engine, dir.path(), b"agg", 1_000);
+        let _watch = engine.hold_retry(b"agg".to_vec(), retry.spent);
+
+        engine.handle(&offer_of(&uid, b"agg"));
+        assert!(
+            crate::update::installer::load_retry(dir.path()).is_some(),
+            "the retried offer leaves it"
+        );
+        engine.handle(&offer_of(&uid, b"other"));
+        assert!(
+            crate::update::installer::load_retry(dir.path()).is_none(),
+            "another offer removes it"
+        );
+
+        // The retried version on probation commits, and the spent retry goes with the marker.
+        let committing = tempfile::tempdir().expect("tempdir");
+        let marker = crate::update::installer::UpdateMarker {
+            previous_dir: committing.path().join("previous"),
+            new_dir: committing.path().join("new"),
+            version: "2.0.0".to_string(),
+            package_hash_hex: "abcd".to_string(),
+            all_packages_hash_hex: hex::encode(b"agg"),
+            attempts: 1,
+            switched_at: Some(1_000),
+            supervisors: Vec::new(),
+            replied: false,
+            unhealthy: Vec::new(),
+            rolling_back: None,
+            trace: None,
+        };
+        let spent = crate::update::installer::UpdateRetry {
+            all_packages_hash_hex: hex::encode(b"agg"),
+            rolled_back_at: 1_000,
+            spent: true,
+        };
+        let json = serde_json::to_vec(&spent).expect("serializes");
+        std::fs::write(committing.path().join("update-retry.json"), json).expect("spent");
+        let (mut engine, uid) = self_updating(committing.path(), Some(marker));
+        assert!(engine.hold_retry(b"agg".to_vec(), true).is_none());
+        engine.handle(&ServerToAgent {
+            instance_uid: uid,
+            ..Default::default()
+        });
+        assert!(
+            crate::update::installer::load_retry(committing.path()).is_none(),
+            "a commit removes it"
+        );
+    }
+
+    /// A start that finds a recorded echo, with no retry standing, holds it as the next process
+    /// would: its first report echoes the aggregate, so the Server does not offer that set again.
+    fn restarted_echoing(state: &std::path::Path) -> Vec<u8> {
+        let (mut restarted, _) = self_updating(state, None);
+        if let Some(aggregate) = crate::update::installer::load_echo(state) {
+            restarted.hold_echo(aggregate);
+        }
+        restarted.force_full_all();
+        echoed(&restarted.poll_reports()[0])
+    }
+
+    /// A start that finds the echo of a failed self-update echoes its aggregate from the first
+    /// report. A refused signature, a failed check, a refused offer and a reported failure each
+    /// record it; none earns a retry here. An installed outcome records nothing.
+    /// Verifies: CLT-self-update-echo-outlasts-restarts
+    #[test]
+    fn a_start_with_a_recorded_echo_echoes_it_in_the_first_report() {
+        let refused = tempfile::tempdir().expect("tempdir");
+        let (mut engine, uid) = self_updating(refused.path(), None);
+        engine.handle(&offer_of(&uid, b"agg"));
+        engine.package_download_failed(
+            SELF_AGENT_INDEX,
+            b"abcd".to_vec(),
+            "the signature does not verify".to_string(),
+        );
+        assert_eq!(echoed(&engine.owed_reports()[0]), b"agg");
+        assert_eq!(
+            restarted_echoing(refused.path()),
+            b"agg",
+            "a refused signature"
+        );
+
+        let failed = tempfile::tempdir().expect("tempdir");
+        let (mut engine, uid) = self_updating(failed.path(), None);
+        engine.handle(&offer_of(&uid, b"agg"));
+        let staged = failed.path().join("staged");
+        std::fs::write(&staged, b"client").expect("staged");
+        engine.apply_package(
+            SELF_AGENT_INDEX,
+            staged,
+            "0.0.1".to_string(),
+            b"abcd".to_vec(),
+            &tracing::Span::none(),
+        );
+        assert_eq!(restarted_echoing(failed.path()), b"agg", "a failed check");
+
+        let other = tempfile::tempdir().expect("tempdir");
+        let (mut engine, uid) = self_updating(other.path(), None);
+        let mut offer = offer_of(&uid, b"agg");
+        let packages = &mut offer.packages_available.as_mut().expect("offer").packages;
+        let package = packages
+            .remove(crate::supervisor::agent::CLIENT_AGENT_TYPE)
+            .expect("the package");
+        packages.insert("collector".to_string(), package);
+        engine.handle(&offer);
+        assert_eq!(restarted_echoing(other.path()), b"agg", "a refused offer");
+
+        let reported = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(reported.path(), None);
+        engine.report_self_update_outcome(
+            b"abcd".to_vec(),
+            b"agg".to_vec(),
+            Err("the new version 2.0.0 did not take over".to_string()),
+        );
+        assert_eq!(
+            restarted_echoing(reported.path()),
+            b"agg",
+            "a reported failure"
+        );
+
+        let installed = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(installed.path(), None);
+        engine.report_self_update_outcome(b"abcd".to_vec(), b"agg".to_vec(), Ok("2.0.0".into()));
+        assert!(
+            restarted_echoing(installed.path()).is_empty(),
+            "an installed outcome records nothing"
+        );
+    }
+
+    /// An offer of the echoed aggregate leaves the recorded echo; an offer of another aggregate
+    /// removes it, and a restart then echoes nothing.
+    /// Verifies: CLT-self-update-echo-outlasts-restarts
+    #[test]
+    fn an_offer_of_another_aggregate_removes_the_recorded_echo() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(dir.path(), None);
+        engine.report_self_update_outcome(
+            b"abcd".to_vec(),
+            b"agg".to_vec(),
+            Err("the new version 2.0.0 did not take over".to_string()),
+        );
+        let (mut restarted, uid) = self_updating(dir.path(), None);
+        restarted.hold_echo(crate::update::installer::load_echo(dir.path()).expect("the echo"));
+
+        restarted.handle(&offer_of(&uid, b"agg"));
+        assert_eq!(
+            crate::update::installer::load_echo(dir.path()),
+            Some(b"agg".to_vec()),
+            "the echoed offer leaves it"
+        );
+        restarted.handle(&offer_of(&uid, b"other"));
+        assert_eq!(
+            crate::update::installer::load_echo(dir.path()),
+            None,
+            "another offer removes it"
+        );
+        assert!(restarted_echoing(dir.path()).is_empty());
+    }
+
+    /// When the delay of a retry has passed, the recorded echo is removed before the retry is
+    /// spent: a spend that cannot be recorded still finds it gone, and keeps the echo in the run.
+    /// A second rollback of the retried offer records it again.
+    /// Verifies: CLT-self-update-echo-outlasts-restarts
+    #[tokio::test(start_paused = true)]
+    async fn the_retry_removes_the_recorded_echo_before_it_withdraws_it() {
+        const DELAY: std::time::Duration = std::time::Duration::from_secs(21_600);
+        let watched = |engine: &mut Engine, state: &std::path::Path| {
+            let retry = crate::update::installer::load_retry(state).expect("the retry");
+            let watch = engine
+                .hold_retry(b"agg".to_vec(), retry.spent)
+                .expect("an unspent retry is watched");
+            tokio::spawn(crate::update::installer::watch_retry(
+                watch,
+                retry.left(DELAY, 1_000),
+            ));
+        };
+
+        // The retry cannot be recorded spent: the echo stays in the run, the record is gone.
+        let unspendable = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(unspendable.path(), None);
+        rolled_back(&mut engine, unspendable.path(), b"agg", 1_000);
+        watched(&mut engine, unspendable.path());
+        std::fs::remove_file(unspendable.path().join("update-retry.json")).expect("unspendable");
+        tokio::time::timeout(DELAY * 2, engine.changed())
+            .await
+            .expect("the delay passes");
+        assert_eq!(
+            echoed(&engine.owed_reports()[0]),
+            b"agg",
+            "nothing withdrawn"
+        );
+        assert_eq!(
+            crate::update::installer::load_echo(unspendable.path()),
+            None
+        );
+
+        // The retry is spent: the record is gone, and the echo is withdrawn.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(dir.path(), None);
+        rolled_back(&mut engine, dir.path(), b"agg", 1_000);
+        assert_eq!(
+            crate::update::installer::load_echo(dir.path()),
+            Some(b"agg".to_vec()),
+            "the rollback records it"
+        );
+        watched(&mut engine, dir.path());
+        tokio::time::timeout(DELAY * 2, engine.changed())
+            .await
+            .expect("the delay passes");
+        assert!(echoed(&engine.owed_reports()[0]).is_empty(), "withdrawn");
+        assert_eq!(crate::update::installer::load_echo(dir.path()), None);
+        assert!(restarted_echoing(dir.path()).is_empty());
+
+        // The retried offer rolls back again: the record is written again, for good.
+        let (mut again, _) = self_updating(dir.path(), None);
+        let final_retry = rolled_back(&mut again, dir.path(), b"agg", 30_000);
+        assert!(final_retry.spent, "no second retry");
+        assert_eq!(
+            crate::update::installer::load_echo(dir.path()),
+            Some(b"agg".to_vec()),
+            "the second rollback records it again"
+        );
+        assert_eq!(restarted_echoing(dir.path()), b"agg");
     }
 }

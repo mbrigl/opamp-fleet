@@ -216,7 +216,7 @@ impl Pool {
                     // Routing is by `instance_uid` alone (CLT-modes-and-gateway §13): a message for an Agent
                     // this Gateway has never carried is dropped, never broadcast.
                     Ok(reply) => match InstanceUid::from_wire(&reply.instance_uid) {
-                        Some(uid) => registry.deliver(uid, reply).await,
+                        Some(uid) => registry.deliver(uid, reply),
                         None => warn!("dropping a Server message with a malformed instance_uid"),
                     },
                     Err(e) => warn!(error = %e, "dropping an unreadable Server message"),

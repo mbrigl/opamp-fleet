@@ -264,10 +264,10 @@ fn a_collector_supervisor_leaves_supplementary_entries_out_of_its_config_flags()
     common::stop_client(&mut client);
 }
 
-/// CLT-server-manages-the-supervisor-set §25 end to end: a listed Collector runs on the files the operator placed in its
+/// CLT-server-manages-set-and-logging §25 end to end: a listed Collector runs on the files the operator placed in its
 /// `config/` directory, and the Server's last configuration stored there before the switch is not
 /// among what it is started with.
-/// Verifies: CLT-server-manages-the-supervisor-set
+/// Verifies: CLT-server-manages-set-and-logging
 #[test]
 fn a_listed_collector_runs_on_the_entries_the_operator_placed() {
     use fleet_agent::supervisor::ports::AgentStorage as _;
@@ -369,11 +369,11 @@ fn sigterm_stops_the_managed_process_and_the_client_cleanly() {
 
 /// Where the Client's command line names the second service — as the unit `service install
 /// --process-account` writes does — the shipped Client starts its Managed Process through it, not
-/// itself (CLT-accounts-service-runs-under §18): the stub's parent is the second service. Run without a second
+/// itself (CLT-accounts-network-and-sysusers §18): the stub's parent is the second service. Run without a second
 /// account: the service runs in this test, under this test's uid, which the Client is told is the
 /// process account's, and as this test's process, which a `systemctl` on the Client's `PATH`
-/// names as the one systemd runs as the second service (CLT-accounts-service-runs-under §19).
-/// Verifies: CLT-accounts-service-runs-under
+/// names as the one systemd runs as the second service (CLT-accounts-network-and-sysusers §19).
+/// Verifies: CLT-accounts-network-and-sysusers
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_client_told_of_the_second_service_starts_its_program_through_it() {

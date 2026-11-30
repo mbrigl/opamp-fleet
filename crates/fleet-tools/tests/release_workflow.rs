@@ -231,7 +231,9 @@ fn each_archive_is_named_like_the_clients_packed_by_the_tool_and_checksummed() {
         "{upload}"
     );
     assert!(workflow.contains("cat *.sha256 | sort -k2 > SHA256SUMS"));
-    assert!(workflow.contains("*.tar.gz *.deb *.rpm *.msi *.cdx.json install.sh *.yaml SHA256SUMS"));
+    assert!(workflow.contains(
+        "*.tar.gz *.deb *.rpm *.msi *.cdx.json install.sh install.ps1 *.yaml SHA256SUMS"
+    ));
 
     // No installer carries it.
     for installer in [
@@ -334,13 +336,14 @@ fn words_after<'w>(text: &'w str, prefix: &str) -> Vec<&'w str> {
 }
 
 /// What every release publishes, as the `publish` job's globs name it (OPS-releases-glibc-floor-installers §5).
-const PUBLISHED: [&str; 8] = [
+const PUBLISHED: [&str; 9] = [
     "*.tar.gz",
     "*.deb",
     "*.rpm",
     "*.msi",
     "*.cdx.json",
     "install.sh",
+    "install.ps1",
     "*.yaml",
     "SHA256SUMS",
 ];
@@ -1134,9 +1137,10 @@ fn the_notes_name_the_image_by_its_digest_and_say_how_to_verify_it() {
     }
 }
 
-/// The install script and the winget manifest are rendered after the packages they name, by a job
-/// whose token may only read, from the templates in the checkout, and uploaded with a checksum
-/// each, which `publish` folds into `SHA256SUMS` (OPS-releases-glibc-floor-installers §9).
+/// The two install scripts and the winget manifest are rendered after the packages they name, by
+/// a job whose token may only read, from the templates in the checkout, and uploaded with a
+/// checksum each, which `publish` folds into `SHA256SUMS`
+/// (OPS-releases-glibc-floor-installers §9).
 // Verifies: OPS-releases-glibc-floor-installers
 #[test]
 fn the_installers_job_renders_from_the_checksums_and_holds_no_write_permission() {
@@ -1173,6 +1177,8 @@ fn the_installers_job_renders_from_the_checksums_and_holds_no_write_permission()
         "set -euo pipefail",
         "cat built/*.sha256 > checksums",
         "packaging/install/render.sh \"$v\" \"$base\" checksums > rendered/install.sh",
+        "packaging/install/render-ps1.sh \"$v\" \"$base\" checksums > rendered/install.ps1",
+        "for f in install.sh install.ps1 *.yaml; do",
         "packaging/winget/render.sh \"$v\" \"$base/$msi\" \"$sha\" rendered",
         "sha256sum \"$f\" > \"$f.sha256\"",
     ] {
@@ -1181,6 +1187,8 @@ fn the_installers_job_renders_from_the_checksums_and_holds_no_write_permission()
     for path in [
         "rendered/install.sh\n",
         "rendered/install.sh.sha256\n",
+        "rendered/install.ps1\n",
+        "rendered/install.ps1.sha256\n",
         "rendered/*.yaml\n",
         "rendered/*.yaml.sha256\n",
         "if-no-files-found: error",

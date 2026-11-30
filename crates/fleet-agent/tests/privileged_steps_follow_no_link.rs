@@ -1,4 +1,4 @@
-//! No privileged step goes through a link the account could have placed (CLT-accounts-service-runs-under §11).
+//! No privileged step goes through a link the account could have placed (CLT-accounts-network-and-sysusers §11).
 //!
 //! `service install`, `service config` and `service uninstall` run as root or as an
 //! Administrator, and they write into the data root, the state directory and the layout root,
@@ -23,6 +23,10 @@ use std::path::{Path, PathBuf};
 /// The modules a privileged step runs in, relative to the crate, and why. A directory covers every
 /// file in it.
 const PRIVILEGED: &[(&str, &str)] = &[
+    (
+        "src/audit.rs",
+        "the audit record, which the enrolment of `service config` writes its entry into",
+    ),
     (
         "src/main.rs",
         "`service install`, `service config` and `service uninstall` themselves",
@@ -79,7 +83,7 @@ const BANNED: &[&str] = &[
     "\"mklink\"",
     "set_readonly(",
     // A read by path follows a link at the name too, and a privileged step that reads what the
-    // account put there acts on the account's word (CLT-accounts-service-runs-under §11).
+    // account put there acts on the account's word (CLT-accounts-network-and-sysusers §11).
     "fs::read(",
     "fs::read_to_string(",
     "File::open(",
@@ -93,7 +97,7 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
         "load",
         "fs::read_to_string(",
         "the run-time Client's read of its own file, in a directory its own account owns, which \
-         CLT-accounts-service-runs-under §11 does not cover; every privileged step reads through `load_held`",
+         CLT-accounts-network-and-sysusers §11 does not cover; every privileged step reads through `load_held`",
     ),
     (
         "src/config_init.rs",
@@ -118,7 +122,7 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "src/service/manager.rs",
-        "read_state_dir",
+        "read_arguments",
         "fs::read_to_string(",
         "the service's registration, which only root writes",
     ),
@@ -132,7 +136,7 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
         "src/service/runtime.rs",
         "recovery_state_dir",
         "fs::read_to_string(",
-        "the run-time Client, in its own account's directories, which CLT-accounts-service-runs-under §11 does \
+        "the run-time Client, in its own account's directories, which CLT-accounts-network-and-sysusers §11 does \
          not cover",
     ),
     (
@@ -148,9 +152,9 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
         "src/main.rs",
         "install",
         "fs::create_dir_all(",
-        "the data root itself: its name is the administrator's, in a directory only root writes \
-         on Unix, and on Windows the hold right after it refuses a reparse point (CLT-accounts-service-runs-under \
-         §13)",
+        "the data root and the layout root themselves: their names are the administrator's, in a \
+         directory only root writes on Unix, and on Windows the hold right after each refuses a \
+         reparse point (CLT-accounts-network-and-sysusers §13, CLT-layout-root-held-on-windows)",
     ),
     (
         "src/config_file.rs",
@@ -168,16 +172,32 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "src/service/layout.rs",
-        "stage_current_exe",
-        "fs::create_dir_all(",
-        "the layout root itself, held right after it",
-    ),
-    (
-        "src/service/layout.rs",
         "set_current",
         "fs::remove_file(",
         "the temporary name in the layout root, whose own name lies in a directory only root writes \
          on Unix and is held on Windows: an unlink removes a link as itself",
+    ),
+    (
+        "src/service/layout.rs",
+        "move_running_out",
+        "fs::rename(",
+        "the program this command runs, moved out of the layout root on Windows: every directory \
+         down to it is held and refused as a junction, as `HeldDir` reaches a name there, and its \
+         new name lies in `%TEMP%` or beside the root",
+    ),
+    (
+        "src/service/layout.rs",
+        "remove_root_name",
+        "fs::remove_file(",
+        "the emptied root's own name, which lies in a directory only root writes on Unix: an \
+         unlink removes a link as itself",
+    ),
+    (
+        "src/service/layout.rs",
+        "remove_root_name",
+        "fs::remove_dir(",
+        "the emptied root's own name: a directory is removed only while empty, and on Windows a \
+         junction at the name is removed as itself, never its target",
     ),
     (
         "src/service/layout.rs",
@@ -190,12 +210,6 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
         "set_current",
         "fs::rename(",
         "renames within the layout root: a link at `current` is replaced, never followed",
-    ),
-    (
-        "src/service/layout.rs",
-        "set_current",
-        "fs::remove_dir(",
-        "`current` in the held layout root on Windows: a junction is removed as itself",
     ),
     (
         "src/service/layout.rs",
@@ -284,10 +298,33 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
     ),
     (
         "src/service/layout.rs",
+        "remove_root_running",
+        "move_running_out",
+        1,
+        "the root `service uninstall --purge` holds, and the program the administrator started, \
+         resolved: only a program beneath the held root is moved",
+    ),
+    (
+        "src/service/layout.rs",
+        "remove_root_running",
+        "remove_root_name",
+        1,
+        "the root `service uninstall --purge` has just emptied through its held handle",
+    ),
+    (
+        "src/service/layout.rs",
         "heal_current",
         "set_current",
         1,
         "a version directory `current` is pointed at, in the layout root `set_current` holds",
+    ),
+    (
+        "src/service/layout.rs",
+        "set_current",
+        "set_current",
+        1,
+        "`Layout::set_current` hands its version directory on to `HeldLayout::set_current`, in \
+         the layout root it has just held",
     ),
     (
         "src/service/layout.rs",
@@ -320,10 +357,18 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
     ),
     (
         "src/service/manager.rs",
-        "registered_state_dir",
-        "read_state_dir",
+        "registered_arguments",
+        "read_arguments",
         2,
         "the service's unit or plist, where only root writes",
+    ),
+    (
+        "src/service/manager.rs",
+        "user_registered_arguments",
+        "read_arguments",
+        2,
+        "the user's own unit or plist, read by the user's own `service uninstall --user --purge`; \
+         its program is only compared with the layout root, so a link can only refuse the purge",
     ),
     (
         "src/service/manager.rs",
@@ -344,14 +389,15 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
         "unreadable_config",
         "recovery_state_dir",
         1,
-        "the run-time Client's own start, which CLT-accounts-service-runs-under §11 does not cover",
+        "the run-time Client's own start, which CLT-accounts-network-and-sysusers §11 does not \
+         cover",
     ),
     (
         "src/service/runtime.rs",
         "load_effective_config",
         "load",
         1,
-        "the run-time Client's own configuration, which CLT-accounts-service-runs-under §11 does not cover",
+        "the run-time Client's own configuration, which CLT-accounts-network-and-sysusers §11 does not cover",
     ),
     (
         "src/tls.rs",
@@ -501,7 +547,7 @@ fn privileged_sources() -> Vec<(String, String)> {
     found
 }
 
-/// Verifies: CLT-accounts-service-runs-under
+/// Verifies: CLT-accounts-network-and-sysusers
 #[test]
 fn privileged_modules_change_the_account_s_directories_through_held_directories_only() {
     let mut violations = Vec::new();
@@ -574,7 +620,7 @@ fn the_scanner_finds_path_based_calls_by_function() {
 /// call of it in a privileged module is named here too, by the file and the function it is made
 /// in, with why the path it hands on is one no link the account placed can carry. A new caller
 /// is a finding until it is listed, and an entry that no longer matches fails, as in `ALLOWED`.
-/// Verifies: CLT-accounts-service-runs-under
+/// Verifies: CLT-accounts-network-and-sysusers
 #[test]
 fn each_call_of_an_allowed_function_is_named_with_its_reason() {
     let allowed: BTreeSet<&str> = ALLOWED

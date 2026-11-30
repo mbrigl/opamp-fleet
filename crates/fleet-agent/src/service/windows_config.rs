@@ -1,13 +1,13 @@
-//! What `service-manager` leaves undone on Windows: the recovery actions that make CLT-installed-service-and-state's
-//! "restart on failure" true there as well, the display name of CLT-installed-service-and-state, and the logon account
-//! of CLT-accounts-service-runs-under.
+//! What `service-manager` leaves undone on Windows: the recovery actions that make CLT-installed-service-capped-log's
+//! "restart on failure" true there as well, the display name of CLT-installed-service-capped-log, and the logon account
+//! of CLT-accounts-network-and-sysusers.
 //!
 //! On systemd and launchd the restart policy handed to `service-manager` is written straight into
 //! the unit (`Restart=on-failure`) or the plist (`KeepAlive{SuccessfulExit:false}`). Its Windows
 //! backend is the `sc.exe` wrapper, whose `install` matches on the policy **only to log a
 //! warning** — *"sc.exe does not support automatic restart policies through 'sc create'; service
 //! '…' will not restart automatically"* — and registers no recovery actions at all. A Windows
-//! Client therefore never came back from any failure, which contradicts CLT-installed-service-and-state on one of its
+//! Client therefore never came back from any failure, which contradicts CLT-installed-service-capped-log on one of its
 //! three platforms.
 //!
 //! Two calls close that, both on the `windows-service` crate already used for the SCM runtime
@@ -23,7 +23,7 @@
 //!    restarted. The flag is false by default.
 //!
 //! The display name is the third gap. The backend's `sc create` sets `displayname=` to the service
-//! name, so the Windows services list would read `supervisor` where CLT-installed-service-and-state promised
+//! name, so the Windows services list would read `supervisor` where CLT-installed-service-capped-log promised
 //! the product's display name — a promise never actually kept. It is set afterwards with
 //! `sc.exe config`, deliberately **not** with the crate's `Service::change_config`: that call maps
 //! onto `ChangeServiceConfigW` with every field supplied from a `ServiceInfo`, so setting one field
@@ -37,10 +37,15 @@
 //! service with a display name still shows an empty one. It is set the same way, with the one
 //! `sc.exe` verb that carries it.
 //!
+//! The machine `Path` is read and written here too, as [`MachineEnvironment`]: the entry through
+//! `current` that `service install` adds and `service uninstall` removes
+//! (CLT-windows-path-through-current). What the value becomes is decided in
+//! [`manager`](super::manager), on a string, so that its tests run on every platform.
+//!
 //! Everything here is a no-op on Unix.
 
 /// Configure what the Windows backend does not: failure recovery, the display name, the
-/// description — and the logon account a system registration runs as (CLT-installed-service-and-state, CLT-accounts-service-runs-under).
+/// description — and the logon account a system registration runs as (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers).
 ///
 /// # Errors
 /// Returns an error if the service cannot be opened or reconfigured. On Unix this never fails —
@@ -80,8 +85,8 @@ pub fn configure(
         )
         .map_err(|e| format!("cannot open the service {service_name}: {e}"))?;
 
-    // The logon account (CLT-accounts-service-runs-under), on every registration, the default virtual account and a
-    // named `LocalSystem` included (CLT-accounts-service-runs-under), and first: until it is set the SCM runs a new entry
+    // The logon account (CLT-accounts-network-and-sysusers), on every registration, the default virtual account and a
+    // named `LocalSystem` included (CLT-accounts-network-and-sysusers), and first: until it is set the SCM runs a new entry
     // as `LocalSystem`. `service-manager`'s `sc.exe` backend ignores the ctx's `username`, so the
     // account is set here — and set *without* a `password=`, which every form `run_as` admits
     // (the service's virtual account, a gMSA, the built-ins, `LocalSystem`) is defined not to
@@ -119,7 +124,7 @@ pub fn configure(
             format!("cannot enable recovery on reported failures for {service_name}: {e}")
         })?;
 
-    // The name the services list shows (CLT-installed-service-and-state). `sc.exe` wants `displayname=` with the space
+    // The name the services list shows (CLT-installed-service-capped-log). `sc.exe` wants `displayname=` with the space
     // **after** the equals sign: the token is the option and the *next* argument is its value, so
     // `displayname=x` as one word is parsed as an option nobody knows and silently changes nothing.
     sc(
@@ -140,7 +145,7 @@ pub fn configure(
     Ok(())
 }
 
-/// The privileges the second service keeps (CLT-accounts-service-runs-under §17): `SeChangeNotifyPrivilege` alone,
+/// The privileges the second service keeps (CLT-accounts-network-and-sysusers §17): `SeChangeNotifyPrivilege` alone,
 /// which the SCM never removes anyway and which lets the Managed Processes pass through the
 /// Client's directories to what is shared with them. Every other privilege of its account —
 /// `SeImpersonatePrivilege` first, which a `LocalService`-like account holds — is removed from the
@@ -151,7 +156,7 @@ pub const AGENTS_PRIVILEGES: &[&str] = &["SeChangeNotifyPrivilege"];
 
 /// Configure the second service as [`configure`] configures the Client — recovery actions, display
 /// name, description, the logon account `account` — and cut its privileges to
-/// [`AGENTS_PRIVILEGES`] (CLT-accounts-service-runs-under §17).
+/// [`AGENTS_PRIVILEGES`] (CLT-accounts-network-and-sysusers §17).
 ///
 /// # Errors
 /// Returns an error if the service cannot be opened or reconfigured. Never on Unix.
@@ -276,7 +281,7 @@ pub fn activity(service_name: &str) -> Result<super::manager::Activity, String> 
 
 /// The process the SCM runs as the service `service_name` (`QueryServiceStatusEx`,
 /// `SERVICE_STATUS_PROCESS.dwProcessId`): `None` where it runs none, or knows no such service
-/// (CLT-accounts-service-runs-under §19).
+/// (CLT-accounts-network-and-sysusers §19).
 ///
 /// # Errors
 /// Returns every other refusal of the SCM.
@@ -345,7 +350,7 @@ fn confirmed_process<H>(
 /// terminated at any time" after it (SetServiceStatus) — still running then, under the service's
 /// account. So the process is opened before the stop is sent, and its end is what the wait ends
 /// on. For the second service that end is also the end of every program it started: the last
-/// handle to each job closes with it, and the job kills what it holds (CLT-accounts-service-runs-under §19).
+/// handle to each job closes with it, and the job kills what it holds (CLT-accounts-network-and-sysusers §19).
 ///
 /// # Errors
 /// Returns why the SCM cannot be asked or the service stopped, and that it, or its process, had
@@ -433,7 +438,7 @@ pub fn stop_and_wait(service_name: &str, within: std::time::Duration) -> Result<
 }
 
 /// The registration of the service `service_name` as the SCM holds it: its registry key, and the
-/// logon account it names (CLT-accounts-service-runs-under §16). `None` where no such service is registered.
+/// logon account it names (CLT-accounts-network-and-sysusers §16). `None` where no such service is registered.
 ///
 /// # Errors
 /// Returns an error if the SCM cannot be asked.
@@ -461,6 +466,44 @@ pub fn logon_account(service_name: &str) -> Result<Option<super::manager::Regist
             .map(|name| name.to_string_lossy().into_owned())
             .filter(|name| !name.is_empty()),
     }))
+}
+
+/// The key of the machine environment, beneath `HKEY_LOCAL_MACHINE`.
+#[cfg(windows)]
+const ENVIRONMENT: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
+
+/// The machine `Path`: the value `Path` of [`ENVIRONMENT`], kept as `REG_EXPAND_SZ`
+/// (CLT-windows-path-through-current).
+#[cfg(windows)]
+pub struct MachineEnvironment;
+
+#[cfg(windows)]
+impl super::manager::MachinePath for MachineEnvironment {
+    /// The value as stored, its variables not expanded; empty where there is none.
+    fn read(&self) -> Result<String, String> {
+        use crate::win32::{Key, KEY_QUERY_VALUE};
+        let cannot = |e: std::io::Error| format!(r"cannot read HKLM\{ENVIRONMENT}\Path: {e}");
+        let Some(key) = Key::open(ENVIRONMENT, KEY_QUERY_VALUE).map_err(cannot)? else {
+            return Ok(String::new());
+        };
+        Ok(key
+            .expandable_string("Path")
+            .map_err(cannot)?
+            .unwrap_or_default())
+    }
+
+    /// Writes `value` as `REG_EXPAND_SZ`, then tells running programs that the environment
+    /// changed.
+    fn write(&self, value: &str) -> Result<(), String> {
+        use crate::win32::{broadcast_environment_change, Key, KEY_SET_VALUE};
+        let cannot = |e: std::io::Error| format!(r"cannot write HKLM\{ENVIRONMENT}\Path: {e}");
+        let key = Key::open(ENVIRONMENT, KEY_SET_VALUE)
+            .map_err(cannot)?
+            .ok_or_else(|| format!(r"HKLM\{ENVIRONMENT} does not exist"))?;
+        key.set_expandable_string("Path", value).map_err(cannot)?;
+        broadcast_environment_change();
+        Ok(())
+    }
 }
 
 /// Runs `sc.exe` with a trailing value argument — the shape both fields above are set with, so
@@ -498,7 +541,7 @@ mod tests {
 
     /// A refusal of the SCM is read as a stopped service only where the SCM knows no such service
     /// (1060); access denied, and every other refusal, says nothing of what it is doing.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn only_a_service_the_scm_does_not_know_is_stopped() {
         assert_eq!(
@@ -513,8 +556,8 @@ mod tests {
     /// A stop waits for the process it confirmed: the one opened, named again by the SCM and the
     /// service not stopped. One that changed is looked at again, and one that changed at every one
     /// of three looks fails the stop, so that a stop for a change starts again what it stopped
-    /// (CLT-accounts-service-runs-under §16 and §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// (CLT-accounts-network-and-sysusers §16 and §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn a_stop_waits_for_the_process_it_confirmed_and_fails_on_one_that_keeps_changing() {
         let running = |pid| Look {

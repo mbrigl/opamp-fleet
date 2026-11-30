@@ -1,17 +1,19 @@
 //! What the Server and the Client implement identically that is this project's own rather than
-//! OpAMP's (DEV-six-crates-tokio-axum): the version this build reports and its grammar, the platform vocabulary,
+//! OpAMP's (DEV-six-crates-tokio-axum-zeroize): the version this build reports and its grammar, the platform vocabulary,
 //! when a certificate counts as ending and what a certificate is called (OPS-operator-program-fleetctl), and the
 //! bootstrap certificate's PKCS#12 file (SEC-bootstrap-certificates-and-enrolment), and the host a certificate that names none is
 //! taken for (CLT-modes-and-gateway), and the proofs a renewal and an enrolment request carry in their CSR
 //! (CLT-modes-and-gateway §18, §20 and §21), what a package signature and a floor signature cover
-//! (PKG-signed-packages-and-delivery, PKG-versions-high-water-mark-floor), the token buckets a sender is counted in (SEC-tls13-bounded-input-chosen-planes, CLT-gateway-rate-limits-hosts), where the
+//! (PKG-signed-packages-and-delivery, PKG-versions-high-water-mark-floor), the token buckets a sender is counted in (SEC-tls13-bounded-input-capped-waits, CLT-gateway-rate-limits-hosts), where the
 //! Server serves the Gateways' revocation list and the shape of its body (SEC-admission-by-client-certificate §34), and what a
-//! client certificate is known by and every issued certificate gets (`x509`). What only the Client
-//! and the operator tool share is in `fleet-util` (DEV-six-crates-tokio-axum).
-//! The protocol and its transport, TLS included, are in the `opamp` crate (DEV-six-crates-tokio-axum).
+//! client certificate is known by and every issued certificate gets (`x509`), and the link of an
+//! audit record's hash chain (`audit_chain`). What only the Client
+//! and the operator tool share is in `fleet-util` (DEV-six-crates-tokio-axum-zeroize).
+//! The protocol and its transport, TLS included, are in the `opamp` crate (DEV-six-crates-tokio-axum-zeroize).
 
 #![forbid(unsafe_code)]
 
+pub mod audit_chain;
 pub mod bootstrap_proof;
 pub mod csr;
 pub mod ending;

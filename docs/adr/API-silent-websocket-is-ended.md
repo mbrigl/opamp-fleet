@@ -214,7 +214,6 @@ silent once nothing has arrived on it for one heartbeat interval:
     (clauses 1, 4);
   - `an_upstream_that_answers_pings_keeps_its_connection` (clause 1);
   - `an_upstream_that_never_answers_the_upgrade_fails_the_forward_within_the_bound` (clause 3);
-  - `an_upstream_reader_held_up_by_a_slow_downstream_keeps_a_live_connection` (clause 1);
   - `an_ended_upstream_connection_is_closed_towards_the_server` (clause 4).
 - [`crates/fleet-server/tests/ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
   `the_server_answers_a_ping_with_a_pong` (the Server's side of clause 1).

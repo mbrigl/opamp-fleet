@@ -38,7 +38,7 @@
     // (NUC-main-only-via-pr §2).
     "ghcr.io/devcontainers/features/github-cli:1": {},
     // Rust stable toolchain (rustup + cargo, with rustfmt & clippy) — the project's language
-    // toolchain (DEV-six-crates-tokio-axum). The build chain needs no system protoc (API-protocol-pinned-interop-checked uses the
+    // toolchain (DEV-six-crates-tokio-axum-zeroize). The build chain needs no system protoc (API-protocol-pinned-interop-checked uses the
     // pure-Rust protox), so no extra system packages are required here.
     "ghcr.io/devcontainers/features/rust:1": {}
   },
@@ -104,7 +104,7 @@
     }
   },
 
-  // The Server's two planes (SEC-tls13-bounded-input-chosen-planes), published the way each one is meant to be reached.
+  // The Server's two planes (SEC-tls13-bounded-input-capped-waits), published the way each one is meant to be reached.
   //
   // The Agent plane (4320, OpAMP + package downloads) is where the fleet connects, so `appPort`
   // publishes it through Docker itself (`-p 0.0.0.0:4320:4320`) and the Server is reachable from

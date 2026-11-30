@@ -1086,7 +1086,7 @@ const RELOAD_RETRY_FIRST: Duration = Duration::from_millis(250);
 /// The longest wait before a failed read is tried again.
 const RELOAD_RETRY_MAX: Duration = Duration::from_secs(10);
 
-/// One plane as the binary builds it (SEC-tls13-bounded-input-chosen-planes §14 and §15): what it
+/// One plane as the binary builds it (SEC-tls13-bounded-input-capped-waits §14 and §15): what it
 /// serves, the listener it was bound to, its TLS and how many connections it holds at most.
 pub struct Plane {
     /// What it serves: on the Agent plane the OpAMP endpoint, the package downloads and the
@@ -1103,7 +1103,7 @@ pub struct Plane {
 }
 
 /// The planes an instance opens, as the binary builds them: each one it opens, and none other
-/// (SEC-tls13-bounded-input-chosen-planes §14,
+/// (SEC-tls13-bounded-input-capped-waits §14,
 /// SRV-instance-opens-chosen-planes §22).
 pub struct Planes {
     /// The Agent plane, where the instance opens it.
@@ -1147,7 +1147,7 @@ impl Opened {
 /// Serves the planes the instance opens until `stop` resolves, then drains them over
 /// [`Planes::drain`]. Every listener it opens is bound before any serves, and they share one
 /// handle, so one stop closes them all
-/// (SEC-tls13-bounded-input-chosen-planes §14 and §17).
+/// (SEC-tls13-bounded-input-capped-waits §14 and §17).
 ///
 /// With a lease, the planes are open only while it is held: once it is lost, every connection is
 /// cut and the listeners of the planes it opens are closed; once a new one is held, the same

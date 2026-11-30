@@ -208,7 +208,7 @@ fn set_url(server: &TestServer, agent_type: &str, version: &str) -> String {
     )
 }
 
-/// The artifact download of one Set — on the **Agent plane** (SEC-tls13-bounded-input-chosen-planes), which is where the
+/// The artifact download of one Set — on the **Agent plane** (SEC-tls13-bounded-input-capped-waits), which is where the
 /// `download_url` in an offer points and the one `/api/v1` route the Operator plane does not serve.
 fn download_url(server: &TestServer, agent_type: &str, version: &str) -> String {
     format!(
@@ -422,10 +422,10 @@ async fn the_act_names_the_version_it_releases() {
     assert_eq!(served.as_ref(), b"old-binary");
 }
 
-/// SEC-tls13-bounded-input-chosen-planes: the offered `download_url` is a path the Client resolves against **its own OpAMP
+/// SEC-tls13-bounded-input-capped-waits: the offered `download_url` is a path the Client resolves against **its own OpAMP
 /// endpoint**, so the artifact has to be served by the listener the Agents already talk to — not by
 /// the Operator plane, which is where authentication is going and where no Agent will ever look.
-/// Verifies: PKG-signed-packages-and-delivery, SEC-tls13-bounded-input-chosen-planes
+/// Verifies: PKG-signed-packages-and-delivery, SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn the_artifact_is_served_where_the_agents_are_and_not_on_the_operator_plane() {
     let (server, _scratch) = spawn_with_packages().await;
@@ -800,6 +800,65 @@ async fn the_aggregate_hash_an_agent_echoes_is_the_one_it_was_offered() {
             .is_none(),
         "the Agent is in sync with what it was offered"
     );
+}
+
+/// A Client whose self-update rolled back echoes the offer's aggregate with `InstallFailed`, and
+/// the Server offers it nothing more. Once the Client withdraws the echo, the Server offers the
+/// same set again: its gate compares the reported aggregate with the one it assigns, and a failed
+/// install moves no assignment.
+/// Verifies: CLT-self-update-retries-once
+#[tokio::test]
+async fn a_withdrawn_echo_is_offered_the_set_again() {
+    let (server, _scratch) = spawn_with_packages().await;
+    let uid = InstanceUid::default();
+    exchange(&server, &failed(&uid, 1, Vec::new())).await;
+    upload(&server, support::AGENT_TYPE, "2.0.0", b"the-new-binary").await;
+    assert_eq!(
+        rollout_ring(&server, &everyone(&server, "2.0.0").await).await["assigned_agents"],
+        1
+    );
+    let offer = exchange(&server, &failed(&uid, 2, Vec::new()))
+        .await
+        .packages_available
+        .expect("an offer");
+
+    /// A report of the package rolled back, echoing `echo`.
+    fn failed(uid: &InstanceUid, sequence: u64, echo: Vec<u8>) -> AgentToServer {
+        let mut report = full_report(uid, "collector", sequence);
+        report.capabilities |= AgentCapabilities::AcceptsPackages as u64
+            | AgentCapabilities::ReportsPackageStatuses as u64;
+        report.package_statuses = Some(PackageStatuses {
+            packages: [(
+                support::AGENT_TYPE.to_string(),
+                PackageStatus {
+                    name: support::AGENT_TYPE.to_string(),
+                    agent_has_version: "1.0.0".to_string(),
+                    server_offered_version: "2.0.0".to_string(),
+                    status: PackageStatusEnum::InstallFailed as i32,
+                    error_message: "the new version 2.0.0 did not stay up after 3 attempts"
+                        .to_string(),
+                    ..Default::default()
+                },
+            )]
+            .into(),
+            server_provided_all_packages_hash: echo,
+            error_message: String::new(),
+        });
+        report
+    }
+
+    assert!(
+        exchange(&server, &failed(&uid, 3, offer.all_packages_hash.clone()))
+            .await
+            .packages_available
+            .is_none(),
+        "the echo of a failed install stops the offer"
+    );
+    let again = exchange(&server, &failed(&uid, 4, Vec::new()))
+        .await
+        .packages_available
+        .expect("the withdrawn echo is offered the set again");
+    assert_eq!(again.all_packages_hash, offer.all_packages_hash);
 }
 
 /// The canary shape an operator actually wants, under PKG-signed-packages-and-delivery: **two channels, disjoint by a label**
@@ -2595,8 +2654,8 @@ fn staged_uploads(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 }
 
 /// An upload that stops arriving is answered `408` and leaves nothing staged behind: the floor
-/// on every body holds on the Operator plane's longest route too (SEC-tls13-bounded-input-chosen-planes §18).
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// on every body holds on the Operator plane's longest route too (SEC-tls13-bounded-input-capped-waits §18).
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn an_upload_that_stops_is_answered_408_and_leaves_nothing_staged() {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -2842,7 +2901,7 @@ async fn an_upload_in_progress_counts_against_the_ceiling_and_a_cancelled_one_le
 /// A member over its rate is answered `429` with `Retry-After: 30` and not served the artifact;
 /// once its bucket refills the download is served again, and the refusals counted no failure
 /// toward the failed-admission throttle, which here backs off after a single one.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_download_past_the_limit_is_answered_429_after_thirty_seconds() {
     opamp::tls::install_ring_provider();

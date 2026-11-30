@@ -1,4 +1,4 @@
-//! One upstream connection, described once and built here (DEV-six-crates-tokio-axum).
+//! One upstream connection, described once and built here (DEV-six-crates-tokio-axum-zeroize).
 //!
 //! The application says *what* to connect with: the endpoint, the credential, the trust anchors and
 //! the identity, the limit and the intervals. Everything else is built in this module: the rustls
@@ -65,7 +65,7 @@ pub struct ClientTls {
 impl ClientTls {
     /// The rustls configuration for `wss://`, always built here — never the transport's default,
     /// which would take whatever provider the process happens to have, TLS 1.2 included
-    /// (DEV-six-crates-tokio-axum). Nothing configured means the web roots and no client certificate. Always
+    /// (DEV-six-crates-tokio-axum-zeroize). Nothing configured means the web roots and no client certificate. Always
     /// `Some`; the `Option` keeps the callers' shape.
     ///
     /// # Errors
@@ -123,8 +123,13 @@ impl ClientTls {
         let Some(identity) = &self.identity else {
             return Ok(builder);
         };
-        // reqwest's rustls backend takes key and certificate as one PEM buffer, key first.
-        let mut pem = identity.key_pem.clone();
+        // reqwest's rustls backend takes key and certificate as one PEM buffer, key first. The
+        // buffer holds the key, so it is wiped on drop and sized up front: a reallocation would
+        // free a copy of the key unwiped (DEV-six-crates-tokio-axum-zeroize §4).
+        let key = &identity.key_pem;
+        let mut pem =
+            zeroize::Zeroizing::new(Vec::with_capacity(key.len() + 1 + identity.cert_pem.len()));
+        pem.extend_from_slice(key);
         if !pem.ends_with(b"\n") {
             pem.push(b'\n');
         }
@@ -365,7 +370,7 @@ mod tests {
         }
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum
+    /// Verifies: DEV-six-crates-tokio-axum-zeroize
     #[test]
     fn the_scheme_picks_the_transport_and_anything_else_is_refused() {
         assert_eq!(Scheme::of("wss://h/v1/opamp"), Ok(Scheme::WebSocket));
@@ -376,7 +381,7 @@ mod tests {
         assert!(Scheme::of("h/v1/opamp").is_err());
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum, SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: DEV-six-crates-tokio-axum-zeroize, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn plaintext_is_refused_off_the_loopback_literals() {
         let allowed = |endpoint| connection(endpoint, Some("Bearer t")).scheme();
@@ -405,7 +410,7 @@ mod tests {
             .is_err());
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum, SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: DEV-six-crates-tokio-axum-zeroize, SEC-tls13-bounded-input-capped-waits
     /// The probe of an offered endpoint that accepts the TCP connection and never answers fails
     /// once the bound has passed, rather than holding the session that asked for it
     /// (API-silent-websocket-is-ended §3).
@@ -441,7 +446,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[tokio::test]
     async fn plaintext_off_the_loopback_is_refused_before_connecting() {
         let refused = connection("ws://192.0.2.1:9/v1/opamp", None);
@@ -469,7 +474,7 @@ mod tests {
         assert!(!shown.contains("secret"), "{shown}");
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum
+    /// Verifies: DEV-six-crates-tokio-axum-zeroize
     #[test]
     fn no_tls_material_still_offers_tls_1_3_alone() {
         let config = ClientTls::default()

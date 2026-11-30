@@ -29,7 +29,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use sha2::{Digest, Sha256};
 use tracing::{error, info};
 
 use crate::audit::{Audit, Entry, Field, Permit, Unavailable};
@@ -59,7 +58,7 @@ pub const WRITE_BATCH: usize = 1024;
 pub const TAKEN_UNDER_NO_LEASE: &str = "none";
 
 /// The hash a chain starts from.
-pub const GENESIS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+pub use fleet_core::audit_chain::GENESIS;
 
 /// Where the record left off.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -728,7 +727,7 @@ impl Audit for AuditLog {
 /// The SHA-256 of a line as written, hex.
 #[must_use]
 pub fn line_hash(line: &str) -> String {
-    hex::encode(Sha256::digest(line.as_bytes()))
+    fleet_core::audit_chain::line_hash(line.as_bytes())
 }
 
 /// An entry as the line it is written as: `seq`, `time` (RFC 3339, UTC, from `time_ms`), `event`,
@@ -2476,7 +2475,7 @@ mod tests {
 
     /// A refusal of the rate limit never waits for its entry: one that finds the channel full is
     /// counted, and the next entry written says so in `unrecorded_before`.
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes, SEC-append-only-audit-record
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-append-only-audit-record
     #[test]
     fn a_throttle_refusal_that_finds_the_channel_full_is_counted_unrecorded() {
         let memory = Memory::default();

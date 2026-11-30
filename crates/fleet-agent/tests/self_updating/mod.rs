@@ -1,5 +1,5 @@
 //! What a test of the Client's self-update needs besides the Client under test
-//! (CLT-self-update-signed-package): the operator's signing key, a Package of the Client's own type
+//! (CLT-self-update-commits-with-supervisors): the operator's signing key, a Package of the Client's own type
 //! in a ring, and a Client built as a newer version to offer it. The end-to-end self-update test
 //! and the service smoke test share it.
 
@@ -17,7 +17,7 @@ pub fn this_host() -> Platform {
 }
 
 /// The operator's signing key for these tests, and its public half in hex as `[packages]
-/// verification_key` takes it. A Client updates itself only from a signed package (CLT-self-update-signed-package).
+/// verification_key` takes it. A Client updates itself only from a signed package (CLT-self-update-commits-with-supervisors).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn signing_key() -> &'static (ring::signature::Ed25519KeyPair, String) {
     static KEY: std::sync::OnceLock<(ring::signature::Ed25519KeyPair, String)> =
@@ -145,14 +145,29 @@ pub fn newer_client() -> &'static (PathBuf, String) {
     NEWER.get_or_init(|| build_client(NEWER_VERSION, None))
 }
 
+/// A version above [`FAILING_VERSION`], for [`next_client`]: an upgrade for a host that runs
+/// [`NEWER_VERSION`].
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub const NEXT_VERSION: &str = "9.9.11";
+
+/// A Client built as [`NEXT_VERSION`], as [`newer_client`] is built: a second version to offer a
+/// host that runs the newer one, while that one is still on probation
+/// (CLT-self-update-waits-for-probation).
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub fn next_client() -> &'static (PathBuf, String) {
+    static NEXT: std::sync::OnceLock<(PathBuf, String)> = std::sync::OnceLock::new();
+    NEXT.get_or_init(|| build_client(NEXT_VERSION, None))
+}
+
 /// The line of the Client's run that resolves the update in flight, which [`failing_client`] puts
 /// its exit behind.
-const ON_START: &str = "let startup = crate::update::installer::on_start(&config.state_dir)?;";
+const ON_START: &str =
+    "let startup = crate::update::installer::on_start(&config.state_dir, deadline)?;";
 
 /// A Client built as [`FAILING_VERSION`] that does not stay up: it answers the self-check as any
 /// Client does, so the running one installs it, and on every start on probation it exits with
 /// code 1 before it reaches the Server. Its service manager starts it again until it has used up
-/// its attempts and points `current` back (CLT-self-update-signed-package §9).
+/// its attempts and points `current` back (CLT-self-update-commits-with-supervisors §9).
 ///
 /// The fault is put into the built sources of the clone, behind the line that resolves the
 /// marker, so the Client itself counts each attempt and rolls back. Nothing of it is in the Client

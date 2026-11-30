@@ -1,4 +1,4 @@
-//! The listener an OpAMP endpoint is served on (DEV-six-crates-tokio-axum): the bound on connection setup, the
+//! The listener an OpAMP endpoint is served on (DEV-six-crates-tokio-axum-zeroize): the bound on connection setup, the
 //! client-certificate rules, and what the handshake carries into a request.
 
 use std::net::SocketAddr;
@@ -39,7 +39,7 @@ impl Pki {
         let cert = params.signed_by(&key, &issuer).expect("signed");
         Identity {
             cert_pem: cert.pem().into_bytes(),
-            key_pem: key.serialize_pem().into_bytes(),
+            key_pem: key.serialize_pem().into_bytes().into(),
         }
     }
 }
@@ -117,7 +117,7 @@ async fn get_text(client: &reqwest::Client, port: u16) -> reqwest::Result<String
 
 /// A peer that sends a request line and then falls silent is hung up on, rather than holding the
 /// connection for as long as it likes.
-/// Verifies: DEV-six-crates-tokio-axum, SEC-tls13-bounded-input-chosen-planes
+/// Verifies: DEV-six-crates-tokio-axum-zeroize, SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_connection_that_never_finishes_its_headers_is_hung_up_on() {
     let bound = Duration::from_secs(1);
@@ -140,7 +140,7 @@ async fn a_connection_that_never_finishes_its_headers_is_hung_up_on() {
 /// freed: with a cap of one, a request after it is served. hyper's reading of the first bytes,
 /// which tells HTTP/1 from HTTP/2, has no timer of its own, and the header-read bound starts only
 /// after it.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_peer_silent_before_its_first_request_is_hung_up_on() {
     opamp::tls::install_ring_provider();
@@ -174,7 +174,7 @@ async fn a_peer_silent_before_its_first_request_is_hung_up_on() {
 
 /// The same holds after a completed TLS handshake: a peer that then sends nothing is hung up on,
 /// and the listener holds no connection after it.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_peer_silent_after_the_tls_handshake_is_hung_up_on() {
     use rustls::pki_types::pem::PemObject as _;
@@ -251,7 +251,7 @@ async fn a_plain_listener_carries_the_peer_and_no_certificate() {
 
 /// With an optional client certificate the handshake succeeds either way, and the request says
 /// whether a verified certificate came with it — so the application can require one per route.
-/// Verifies: DEV-six-crates-tokio-axum
+/// Verifies: DEV-six-crates-tokio-axum-zeroize
 #[tokio::test]
 async fn an_optional_client_certificate_is_carried_into_the_request() {
     let pki = Pki::new();
@@ -273,7 +273,7 @@ async fn an_optional_client_certificate_is_carried_into_the_request() {
 
 /// With a required client certificate, a peer without one never gets past the handshake, and one
 /// from another CA neither.
-/// Verifies: DEV-six-crates-tokio-axum
+/// Verifies: DEV-six-crates-tokio-axum-zeroize
 #[tokio::test]
 async fn a_required_client_certificate_refuses_the_handshake_without_one() {
     let pki = Pki::new();
@@ -299,7 +299,7 @@ async fn a_required_client_certificate_refuses_the_handshake_without_one() {
 fn unusable_material_names_the_part() {
     let pki = Pki::new();
     let mut identity = pki.issue("localhost");
-    identity.key_pem = b"no key here".to_vec();
+    identity.key_pem = b"no key here".to_vec().into();
     let error = ServerTls {
         identity,
         client_auth: ClientAuth::None,
@@ -312,7 +312,7 @@ fn unusable_material_names_the_part() {
 /// A client that offers TLS 1.2 alone never completes the handshake: the listener speaks TLS 1.3
 /// and nothing older. The client is built from the full ring provider, which still has its TLS 1.2
 /// suites, so the refusal is the listener's.
-/// Verifies: DEV-six-crates-tokio-axum, SEC-tls13-bounded-input-chosen-planes, CLT-modes-and-gateway, Q-3
+/// Verifies: DEV-six-crates-tokio-axum-zeroize, SEC-tls13-bounded-input-capped-waits, CLT-modes-and-gateway, Q-3
 #[tokio::test]
 async fn a_client_offering_only_tls_1_2_is_refused() {
     let pki = Pki::new();
@@ -348,7 +348,7 @@ async fn a_client_offering_only_tls_1_2_is_refused() {
 
 /// A listener at its cap closes the next connection on accept, keeps the ones it holds, and takes
 /// a new one once a held one has gone.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn connections_past_the_cap_are_refused_while_established_ones_keep_working() {
     opamp::tls::install_ring_provider();
@@ -401,7 +401,7 @@ async fn connections_past_the_cap_are_refused_while_established_ones_keep_workin
 /// seconds and closes the connection: of 30 new connections at a rate of 2, the burst is served
 /// and the rest are told when to come back. The exact count is the bucket's own unit test; this
 /// one is small enough to fit any listen queue.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn new_connections_past_the_rate_are_answered_503_with_a_spread_retry_after() {
     let (listener, port) = bind();
@@ -452,7 +452,7 @@ async fn new_connections_past_the_rate_are_answered_503_with_a_spread_retry_afte
 /// Over TLS, a connection past the rate completes its handshake and is answered `503` with a
 /// `Retry-After`, over HTTP/1.1 alone, so its connection closes after the answer; one within the
 /// rate is offered HTTP/2 as before.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_tls_connection_past_the_rate_is_answered_503_over_http_1_1() {
     use std::io::{Read as _, Write as _};
@@ -517,9 +517,101 @@ async fn a_tls_connection_past_the_rate_is_answered_503_over_http_1_1() {
     );
 }
 
+/// Over TLS, a connection past the rate that sends the HTTP/2 preface anyway, though ALPN chose
+/// HTTP/1.1, gets no answer and is closed: it is not served HTTP/2 on a connection that never
+/// closes (SEC-tls13-bounded-input-capped-waits §4).
+/// Verifies: SEC-tls13-bounded-input-capped-waits
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed() {
+    use std::io::{Read as _, Write as _};
+    let pki = Pki::new();
+    opamp::tls::install_ring_provider();
+    let tls = ServerTls {
+        identity: pki.issue("localhost"),
+        client_auth: ClientAuth::None,
+    }
+    .rustls_config()
+    .expect("server config");
+    let (listener, port) = bind();
+    spawn(
+        Listener::new(listener, Handle::new())
+            .with_tls(tls)
+            .with_max_new_connections_per_sec(1),
+    );
+    let ca = pki.ca_pem.clone();
+    let connect = move |preface: bool| {
+        let mut config = opamp::tls::client_builder()
+            .with_root_certificates(opamp::tls::root_store(ca.as_bytes()).expect("roots"))
+            .with_no_client_auth();
+        config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        let mut tls = rustls::ClientConnection::new(
+            std::sync::Arc::new(config),
+            "localhost".try_into().expect("name"),
+        )
+        .expect("client");
+        let mut tcp = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        while tls.is_handshaking() {
+            tls.complete_io(&mut tcp).expect("handshake");
+        }
+        let alpn = tls.alpn_protocol().map(<[u8]>::to_vec);
+        if !preface {
+            return (alpn, None);
+        }
+        tcp.set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("read timeout");
+        let mut stream = rustls::Stream::new(&mut tls, &mut tcp);
+        // The preface, then an empty SETTINGS frame, as an HTTP/2 client opens.
+        stream
+            .write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0")
+            .expect("the preface");
+        let mut answer = Vec::new();
+        let read = stream.read_to_end(&mut answer);
+        (alpn, Some((read.map_err(|e| e.kind()), answer)))
+    };
+    let (first, second) = tokio::task::spawn_blocking(move || (connect(false), connect(true)))
+        .await
+        .expect("the client's thread");
+    assert_eq!(
+        first.0.as_deref(),
+        Some(b"h2".as_slice()),
+        "within the rate"
+    );
+    assert_eq!(
+        second.0.as_deref(),
+        Some(b"http/1.1".as_slice()),
+        "past the rate"
+    );
+    let (read, answer) = second.1.expect("the preface was sent");
+    assert!(
+        answer.is_empty(),
+        "the listener answered the HTTP/2 preface: {answer:?}"
+    );
+    // A close without TLS's close_notify reads as an unexpected end; a timeout means it stayed
+    // open.
+    assert!(
+        matches!(read, Ok(_) | Err(std::io::ErrorKind::UnexpectedEof)),
+        "the connection stayed open: {read:?}"
+    );
+}
+
+/// A plain connection past the rate that sends the HTTP/2 preface of prior knowledge gets no
+/// answer and is closed, as one over TLS (SEC-tls13-bounded-input-capped-waits §4).
+/// Verifies: SEC-tls13-bounded-input-capped-waits
+#[tokio::test]
+async fn a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed() {
+    let (listener, port) = bind();
+    spawn(Listener::new(listener, Handle::new()).with_max_new_connections_per_sec(1));
+    // The one new connection of this second.
+    let _within = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("within the rate");
+    let preface = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0";
+    assert_eq!(answer_to(port, preface).await, None, "HTTP/2 past the rate");
+}
+
 /// A listener without TLS on an address other than the loopback literals is refused before it
 /// accepts anything: plaintext is for the loopback alone.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes, Q-1
+/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-1
 #[tokio::test]
 async fn a_plaintext_listener_off_the_loopback_is_refused() {
     let listener = std::net::TcpListener::bind("0.0.0.0:0").expect("bind");
@@ -631,7 +723,7 @@ async fn status_of(socket: &mut TcpStream) -> String {
 }
 
 /// A body announced in the headers and never sent is answered `408`, not waited for.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_body_that_never_arrives_is_answered_408() {
     let port = spawn_paced();
@@ -640,7 +732,7 @@ async fn a_body_that_never_arrives_is_answered_408() {
 }
 
 /// A body that keeps arriving, but below the floor, is answered `408` the same way.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_body_that_trickles_is_answered_408() {
     let port = spawn_paced();
@@ -661,7 +753,7 @@ async fn a_body_that_trickles_is_answered_408() {
 }
 
 /// A slow body that keeps above the floor is taken whole, however many windows it spans.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_slow_body_above_the_floor_is_taken_whole() {
     // Over three one-second windows, chunks of sixteen times the floor four to a window: each
@@ -723,7 +815,7 @@ async fn close_code(socket: &mut TcpStream, within: Duration) -> Option<u16> {
 
 /// A WebSocket message that has begun and trickles below the floor closes its connection with
 /// `1008`.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_websocket_message_that_trickles_closes_with_1008() {
     let port = spawn_paced();
@@ -755,7 +847,7 @@ async fn a_websocket_message_that_trickles_closes_with_1008() {
 }
 
 /// A WebSocket with nothing in flight is left open, however many windows pass.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn an_idle_websocket_stays_open() {
     let port = spawn_paced();
@@ -772,7 +864,7 @@ fn full_ping() -> Vec<u8> {
 
 /// A message whose fragments are interleaved with Pings, which RFC 6455 allows, is judged by its
 /// data alone: the Pings are no progress on it, and it closes its connection with `1008`.
-/// Verifies: SEC-tls13-bounded-input-chosen-planes, DEV-six-crates-tokio-axum
+/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-six-crates-tokio-axum-zeroize
 #[tokio::test]
 async fn a_message_kept_open_by_pings_between_its_fragments_closes_with_1008() {
     let port = spawn_paced();
@@ -820,7 +912,7 @@ async fn a_message_kept_open_by_pings_between_its_fragments_closes_with_1008() {
 }
 
 /// A peer that only pings has no message in flight, and is left open.
-/// Verifies: DEV-six-crates-tokio-axum
+/// Verifies: DEV-six-crates-tokio-axum-zeroize
 #[tokio::test]
 async fn a_websocket_that_only_pings_stays_open() {
     let port = spawn_paced();
@@ -892,7 +984,7 @@ impl opamp::server::Handler for Stuck {
 /// it separately: one stuck in its handler is cut at the drain's deadline, and `serve` returns only
 /// once it is — whatever follows a listener's shutdown sees no session still at work.
 ///
-/// Verifies: SEC-tls13-bounded-input-chosen-planes, DEV-six-crates-tokio-axum
+/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-six-crates-tokio-axum-zeroize
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_drain_cuts_a_stuck_websocket_session_at_its_deadline() {
     use futures_util::SinkExt;
@@ -954,7 +1046,7 @@ async fn a_drain_cuts_a_stuck_websocket_session_at_its_deadline() {
 /// window, so the peers do not all come back at once; a session that keeps sending closes at its
 /// instant all the same, and `serve` returns within the window and its grace.
 ///
-/// Verifies: SEC-tls13-bounded-input-chosen-planes
+/// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_spread_drain_closes_the_sessions_over_its_window() {
     use futures_util::{SinkExt, StreamExt};
@@ -1033,4 +1125,68 @@ async fn a_spread_drain_closes_the_sessions_over_its_window() {
     .expect("serve returns after the window and its grace")
     .expect("the serve task")
     .expect("serve");
+}
+
+/// What a plain connection to `port` reads after it sent `request`: `None` when the listener
+/// closed it without an answer.
+async fn answer_to(port: u16, request: &[u8]) -> Option<Vec<u8>> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("connect");
+    // A listener that closed on accept may refuse the write; the read below sees that close.
+    let _ = stream.write_all(request).await;
+    let mut answer = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut answer))
+        .await
+        .expect("the listener left the connection open");
+    (read.is_ok() && !answer.is_empty()).then_some(answer)
+}
+
+/// A plain listener that answers past its cap does so as the Gateway's does: over HTTP/1.1 alone,
+/// so the HTTP/2 preface of prior knowledge is closed on without an answer, and at most
+/// `MAX_ANSWERED_PAST_THE_CAP` at once, past which a connection is closed on accept.
+/// Verifies: CLT-gateway-bounds-answered-downstreams
+#[tokio::test]
+async fn a_plain_listener_answers_past_its_cap_over_http1_within_its_budget() {
+    let (listener, port) = bind();
+    let handle = Handle::new();
+    spawn(
+        Listener::new(listener, handle.clone())
+            .with_max_connections(1)
+            .answering_past_the_cap(|_, _| {}),
+    );
+    let _held = TcpStream::connect(("127.0.0.1", port)).await.expect("held");
+    open_connections(&handle, 1).await;
+
+    let answer = answer_to(port, b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .await
+        .expect("an answer past the cap");
+    assert!(
+        answer.starts_with(b"HTTP/1.1 503"),
+        "{}",
+        String::from_utf8_lossy(&answer)
+    );
+    let preface = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0";
+    assert_eq!(answer_to(port, preface).await, None, "HTTP/2 past the cap");
+
+    let mut stalled = Vec::new();
+    for _ in 0..opamp::server::listen::MAX_ANSWERED_PAST_THE_CAP {
+        stalled.push(
+            TcpStream::connect(("127.0.0.1", port))
+                .await
+                .expect("stalled"),
+        );
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while answer_to(port, b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .await
+        .is_some()
+    {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the budget past the cap never fills"
+        );
+        // timed: the poll's own pace while the listener takes the stalled connections.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }

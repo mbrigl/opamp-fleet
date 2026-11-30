@@ -42,7 +42,7 @@ Stated first so the list below is not read as a list of absences. On this link t
 has:
 
 - TLS on both transports, on both ends, with a private CA supported on the Client
-  (SEC-tls13-bounded-input-chosen-planes).
+  (SEC-tls13-bounded-input-capped-waits).
 - **One proof on the Agent plane, required in the handshake** (SEC-admission-by-client-certificate,
   `agent_cases::Admission`): a client certificate the client CA issued, valid and not revoked. No
   configuration admits a peer without one. The plane has no credential: `server.toml` refuses an
@@ -51,7 +51,7 @@ has:
   `supervisor.toml` admits a host; its only secret on the Agent plane is its private key.
 - Basic authentication over the **whole** Operator plane, the UI included (`[rest.auth]`,
   SEC-admission-by-client-certificate), required beyond the loopback, on a listener that is loopback
-  until an operator publishes it (SEC-tls13-bounded-input-chosen-planes). A verification that
+  until an operator publishes it (SEC-tls13-bounded-input-capped-waits). A verification that
   succeeded is remembered by the SHA-256 of the header and compared in constant time
   (`credentials.rs`).
 - Client certificates the Server issues itself through the Baseline's CSR flow, with the Agent
@@ -64,8 +64,8 @@ has:
 - Message size limits enforced in both directions on both transports, and at the Supervisor
   Endpoint.
 - **TLS 1.3 alone, on every connection of both ends**
-  (DEV-six-crates-tokio-axum,
-  SEC-tls13-bounded-input-chosen-planes): the process-wide
+  (DEV-six-crates-tokio-axum-zeroize,
+  SEC-tls13-bounded-input-capped-waits): the process-wide
   provider carries the three TLS 1.3 suites and no other, every configuration pins TLS 1.3, and a
   peer offering only TLS 1.2 fails the handshake. Plaintext is accepted on `127.0.0.1` and `::1`
   alone and refused at startup anywhere else.
@@ -85,12 +85,12 @@ has:
   that carries no signature, and every download hop is held to `https://` and the Client's own
   Server origin before a request is sent. Every artifact is uploaded: the Server sends no request
   for a package anywhere and holds no source credential.
-- **A connection cap per plane and bounded HTTP/2** (SEC-tls13-bounded-input-chosen-planes):
+- **A connection cap per plane and bounded HTTP/2** (SEC-tls13-bounded-input-capped-waits):
   `max_connections` closes a connection past the cap on accept, before any handshake, while the held
   ones keep working; HTTP/2 allows 100 concurrent streams per connection and drops a peer that
   leaves a ping unanswered.
 - **Connection setup bounded on both of the Server's planes**
-  (SEC-tls13-bounded-input-chosen-planes): a peer has 30 seconds to send its request line and
+  (SEC-tls13-bounded-input-capped-waits): a peer has 30 seconds to send its request line and
   headers, and 10 seconds to complete the TLS handshake, before it is hung up on — enforced below
   every other limit in this list, because it applies before a request exists and therefore before
   Admission ever runs.
@@ -123,10 +123,10 @@ has:
   certificate it renews with that certificate's key, so it keeps its host and chain through a
   Gateway too. An operator marks a Gateway, whose certificate then speaks for any Agent.
 - **Key material and configuration readable by their owner alone**
-  (SEC-admission-by-client-certificate §7, CLT-installed-service-and-state §25): on Unix the private
-  key, the stored connection settings and `supervisor.toml` are written `0600` in `0700`
+  (SEC-admission-by-client-certificate §7, CLT-installed-service-capped-log §25): on Unix the
+  private key, the stored connection settings and `supervisor.toml` are written `0600` in `0700`
   directories, a state directory `0710` that the process account's group only passes through where
-  one is registered (CLT-accounts-service-runs-under). On Windows a system-scope install gives the
+  one is registered (CLT-accounts-network-and-sysusers). On Windows a system-scope install gives the
   default data root under `%ProgramData%` to the Administrators, whoever created it, drops every
   right in it that the install does not grant, cuts it off from the read right every local user
   inherits there, and leaves it to LocalSystem, the Administrators and the service account. A data
@@ -137,7 +137,7 @@ has:
   warning, and protecting it is the operator's. A local user acting while the install runs is not
   covered.
 - **On Windows the Client runs under its own virtual account unless an operator names
-  `LocalSystem`** (CLT-accounts-service-runs-under): a first registration, the MSI's included,
+  `LocalSystem`** (CLT-accounts-network-and-sysusers): a first registration, the MSI's included,
   registers `NT SERVICE\<PRODUCT_NAME>`, to which the install grants its roots and no group or
   privilege. Without a process account that account is the bound of what a Server-delivered
   configuration reaches on the host. A re-registration keeps the account the SCM holds;
@@ -146,9 +146,9 @@ has:
   `LocalSystem` stays so until an operator moves it, and macOS runs the Client as root unless
   `--run-as` names an account.
 - **A Managed Process can be kept from the Client's key and program**
-  (CLT-accounts-service-runs-under): where the operator registers a process account, every program a
-  Supervisor starts — the Managed Process, its version probe, a package's preflight — runs under it,
-  started by a second service over a Unix socket or named pipe that admits the Client's account
+  (CLT-accounts-network-and-sysusers): where the operator registers a process account, every program
+  a Supervisor starts — the Managed Process, its version probe, a package's preflight — runs under
+  it, started by a second service over a Unix socket or named pipe that admits the Client's account
   alone. It reads its own `program/` and `config/` and writes its data directories, and nothing else
   of the Client's: not the private key, the certificates, `supervisor.toml`, the logs or the
   environment, and no program it runs. On Windows it holds `SeChangeNotifyPrivilege` alone, so no
@@ -158,7 +158,7 @@ has:
   Client; all Managed Processes share the one account, so they read one another's `config/`.
 - **A Managed Process cannot take the second service's place by its socket or pipe, nor, on
   Linux and Windows, reach into it once it has closed itself**
-  (CLT-accounts-service-runs-under §19): before the Client writes anything
+  (CLT-accounts-network-and-sysusers §19): before the Client writes anything
   on a new connection it reads the process at the other end — `SO_PEERPIDFD` on Linux,
   `LOCAL_PEERPID` on macOS, `GetNamedPipeServerProcessId` on Windows — and accepts it only where
   systemd, launchd or the SCM runs that process as the second service. A Managed Process that
@@ -189,8 +189,8 @@ has:
   away; where the service manager cannot be asked — no system bus, a `launchctl print` that fails —
   no Managed Process starts until it answers again.
 - **An install acts only on directories an administrator named or its roots hold**
-  (CLT-installed-service-and-state, CLT-accounts-service-runs-under §1): `supervisor.toml` belongs
-  to the service's account, and `service install` and `service config` run as root or an
+  (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers §1): `supervisor.toml`
+  belongs to the service's account, and `service install` and `service config` run as root or an
   Administrator. The state directory comes from `--state-dir`, else from the registration an earlier
   install wrote, and only then from the file, and from that only beneath the data root or the layout
   root. Beneath a root it is reached with no `..` and through no link or junction; anything else is
@@ -198,16 +198,16 @@ has:
   created, restricted or handed over. The hand-over and the cut act on a link or junction itself on
   every platform.
 - **A delivered Supervisor block reaches no further than the package signature**
-  (CLT-server-manages-the-supervisor-set): no environment or arguments beyond what the running block
+  (CLT-server-manages-set-and-logging): no environment or arguments beyond what the running block
   has or the operator allowed, and no file outside its own `config/` directory. Under
-  CLT-server-manages-the-supervisor-set §10's rule — no variable that steers which code a program
+  CLT-server-manages-set-and-logging §10's rule — no variable that steers which code a program
   loads, no
   value pointing where the Server delivers unsigned files — the Client refuses the names and
   placeholders the clause lists, and further loader variables (`PATHEXT`, `COMSPEC`, `NODE_PATH`,
   `PYTHONHOME`, `PERLLIB`, `PERL5DB`, `RUBYLIB`) and new values that start with a path under the
   Supervisors' root.
 - **A privileged install follows no link the service's account placed**
-  (CLT-accounts-service-runs-under): `service install` and `service config` run as root or an
+  (CLT-accounts-network-and-sysusers): `service install` and `service config` run as root or an
   Administrator and write into the state directory and the layout root, which belong to the account.
   Each file there is read without following a link and written whole to a new name, then renamed
   over its own, so a link at the name is replaced and never written through. A state directory,
@@ -232,7 +232,7 @@ has:
   A test holds the modules these steps run in to no path-based read, write, removal, rename or mode
   change outside a justified list (`privileged_steps_follow_no_link.rs`).
 - **A privileged enrolment connects where its own run answered**
-  ([CLT-accounts-service-runs-under §28](adr/CLT-accounts-service-runs-under.md)):
+  ([CLT-accounts-network-and-sysusers §28](adr/CLT-accounts-network-and-sysusers.md)):
   a run that answered the questionnaire or `--endpoint` enrols with the endpoint and the CA
   certificates it answered, held in memory, and does not read them back from `supervisor.toml`,
   which the service's account can rewrite meanwhile. An answer without a CA leaves the built-in
@@ -295,19 +295,19 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
 ⚠️ partial, ❌ absent.
 
 - **Every listener below that serves OpAMP or the REST API** (`opamp::server::listen`,
-  SEC-tls13-bounded-input-chosen-planes §18): ✅ a body or WebSocket message that has begun delivers
+  SEC-tls13-bounded-input-capped-waits §18): ✅ a body or WebSocket message that has begun delivers
   64 KiB in every 60 s or is cut off — `408`, or a `1008` close — while nothing has a deadline and
   an idle connection is left alone.
 - **Agent plane** — `127.0.0.1:4320` until an operator publishes it
-  (SEC-tls13-bounded-input-chosen-planes).
+  (SEC-tls13-bounded-input-capped-waits).
   - ✅ TLS handshake ≤ 10 s · ✅ headers ≤ 30 s (HTTP/1) · ✅ message size, in both directions ·
     ✅ gzip bounded *after* decompression · ✅ Admission by client certificate
   - ✅ connections capped (`max_connections`) · ✅ HTTP/2 streams and pings bounded
   - ✅ failed admissions throttled per address · ✅ admitted members rate-limited per host, and
-    per Agent within a Gateway's aggregate (SEC-tls13-bounded-input-chosen-planes), an enrolment
+    per Agent within a Gateway's aggregate (SEC-tls13-bounded-input-capped-waits), an enrolment
     through a Gateway per bootstrap certificate (CLT-modes-and-gateway)
 - **Operator plane** — `127.0.0.1:4321` until an operator publishes it
-  (SEC-tls13-bounded-input-chosen-planes).
+  (SEC-tls13-bounded-input-capped-waits).
   - ✅ TLS handshake ≤ 10 s · ✅ headers ≤ 30 s · ✅ Basic over the whole plane, required beyond the
     loopback (SEC-admission-by-client-certificate) ·
     ✅ Fetch-Metadata CSRF guard on the body-less `POST` routes, by `Origin` where a browser sends
@@ -319,18 +319,26 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
     `max_package_size_bytes` and the whole store, uploads still arriving included, to
     `max_total_package_bytes` · ✅ capped, HTTP/2-bounded and throttled as above
 - **Client → Server**, outbound (`opamp::client::connection`,
-  DEV-six-crates-tokio-axum).
+  DEV-six-crates-tokio-axum-zeroize).
   - ✅ request timeout 30 s on the polling transport · ✅ redirects refused outright ·
-    ✅ reconnect backoff · ✅ message size in both directions
+    ✅ reconnect backoff · ✅ message size in both directions · ✅ a wait the Server or a Gateway
+    names capped at 300 s (SEC-tls13-bounded-input-capped-waits)
 - **Gateway endpoint** — the Client serving OpAMP downstream (CLT-modes-and-gateway).
   - ✅ TLS handshake ≤ 10 s · ✅ headers ≤ 30 s (HTTP/1), from the listener every OpAMP endpoint
     is served on
-    (DEV-six-crates-tokio-axum)
+    (DEV-six-crates-tokio-axum-zeroize)
     · ✅ message size, gzip after decompression, per-hop exchange timeout,
     `max_carried_agents` · ✅ no downstream `Authorization` forwarded; every upstream connection
     carries the Gateway's own certificate alone (CLT-modes-and-gateway)
   - ✅ a downstream peer that never finishes its headers after the handshake is hung up on
     ([`gateway_tls.rs`](../crates/fleet-agent/tests/gateway_tls.rs))
+  - ✅ downstream connections capped (`[gateway] max_connections`, 10 000); one past the cap is
+    answered `503` with a `Retry-After` of 1 to 30 s over HTTP/1.1 alone, then closed, logged and
+    counted; at most 64 are answered at once, and one past those is closed on accept, before its
+    handshake (CLT-gateway-bounds-answered-downstreams)
+  - ✅ a Server message is handed to a downstream peer's queue without waiting; a peer whose queue
+    is full is disconnected, logged and counted, and the upstream reader reads on
+    (CLT-gateway-bounds-answered-downstreams)
   - ✅ every downstream report, enrolment request and package download rate-limited per host
     before anything else is done with it, an enrolling peer per address and an IPv6 one per /64,
     `[gateway.rate_limit]`, in at most 1 000 000 buckets, so one host cannot drain the aggregate
@@ -364,7 +372,7 @@ which a revoked certificate still works**, **shrink the surface that sits beside
 
 **Status of each measure below:** 🔴 not taken · 🟡 partly in force · 🟢 in force. Nothing is 🟢 here by
 construction: a measure that reaches it moves up into [What already holds](#what-already-holds), the
-way the connection-setup bound did when SEC-tls13-bounded-input-chosen-planes took it. The ✅/⚠️/❌
+way the connection-setup bound did when SEC-tls13-bounded-input-capped-waits took it. The ✅/⚠️/❌
 marks in that section are the same three states seen per *surface* rather than per measure.
 
 ## Post-quantum cryptography
@@ -388,19 +396,20 @@ several kilobytes where an Ed25519 one is 64 bytes, in every package entry and e
 formats and bounds are sized for Ed25519 today.
 **To work out:** the TLS provider — ring offers no ML-KEM and no ML-DSA, rustls offers the hybrid
 key exchange with aws-lc-rs, which
-[SEC-tls13-bounded-input-chosen-planes](adr/SEC-tls13-bounded-input-chosen-planes.md) rejects and
+[SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md) rejects and
 `deny.toml` bans, and a pure-Rust ML-KEM in a key-exchange group built here would be unaudited; how
 a Client that knows only Ed25519 keeps verifying a package and a floor while the signature grows;
 where the Client's second verification key lives; and what has to be true before the certificates
 move — ML-DSA in TLS 1.3 as a standard, issuance through rcgen, verification in the other OpAMP
 implementations, and a browser on the Operator plane. It would supersede
-SEC-tls13-bounded-input-chosen-planes (the TLS provider),
+SEC-tls13-bounded-input-capped-waits (the TLS provider),
 [PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md) (the package
 signature), [PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md) (the
 floor's signature) and
 [SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)
 (its stores' TLS without
-aws-lc-rs), and touch [CLT-self-update-signed-package](adr/CLT-self-update-signed-package.md),
+aws-lc-rs), and touch
+[CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md),
 whose self-update rests on the package signature.
 
 ## The channels that put code on the host
@@ -412,30 +421,30 @@ Agent's host. They deserve at least as much attention as the transport, and argu
 through seven channels. It **can** write any files into a Supervisor's own `config/` directory and
 restart its process, except for a Supervisor the host lists in `[supervisors]
 remote_config_disabled`, whose Agent takes no remote configuration and whose delivered block must
-repeat the one it runs (CLT-server-manages-the-supervisor-set); add, change, purge and restart
+repeat the one it runs (CLT-server-manages-set-and-logging); add, change, purge and restart
 Supervisors
 of the compiled-in kinds, each running a program from its own `program/` directory, except on a host
 that sets `[supervisors] server_manages_set = false`, whose own Agent takes no Supervisor set
-(CLT-server-manages-the-supervisor-set); install any package signed with the operator's key into a
+(CLT-server-manages-set-and-logging); install any package signed with the operator's key into a
 Supervisor, and a newer signed Client build into the Client itself; move the
 fleet to another TLS endpoint its trust accepts, install a certificate for
 the key the Client generated, and set its telemetry destinations; restart a Managed Process; and
 re-key an Agent's `instance_uid`. What an Agent's own configuration language allows — a command it
 names, a receiver bound to any port — it allows as the process's account; that is the product.
-The switch of CLT-server-manages-the-supervisor-set binds a name: while the Server manages the set,
+The switch of CLT-server-manages-set-and-logging binds a name: while the Server manages the set,
 it can remove a listed Supervisor and deliver the same agent under a name that is not listed, whose
 configuration is then the Server's again. A host that also sets `server_manages_set = false` closes
 that: the Server can neither remove the listed Supervisor nor add another
-(CLT-server-manages-the-supervisor-set). Both keys hold against the Server only while every
+(CLT-server-manages-set-and-logging). Both keys hold against the Server only while every
 Supervisor whose
 configuration language can run commands as the Client's account — a command an agent's configuration
 names, the configuration a `command` kind's program reads — is in `remote_config_disabled`;
 otherwise the Server can configure such a Supervisor to rewrite `supervisor.toml`, and the keys
 change at the next start. Where a process account
-is registered (CLT-accounts-service-runs-under), such a command runs under it, and it cannot write
+is registered (CLT-accounts-network-and-sysusers), such a command runs under it, and it cannot write
 `supervisor.toml`. A signed Client
 build can still replace the program that reads them where `[packages] self_update` consents
-(CLT-self-update-signed-package).
+(CLT-self-update-commits-with-supervisors).
 
 It **cannot**: write outside a Supervisor's `config/` (entry names are sanitized), or store there an
 entry Windows cannot hold or two entries in one file (such an offer is refused); name a program

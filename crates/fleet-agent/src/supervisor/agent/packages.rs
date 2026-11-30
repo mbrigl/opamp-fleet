@@ -1,4 +1,4 @@
-//! The package channel (PKG-signed-packages-and-delivery, CLT-self-update-signed-package): an offer checked and taken or refused, the
+//! The package channel (PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors): an offer checked and taken or refused, the
 //! download and install in flight, and the `PackageStatuses` this Agent reports about them.
 
 use opamp::proto::{
@@ -8,7 +8,9 @@ use opamp::proto::{
 use tracing::{error, info, warn};
 
 use super::{AgentState, Handled, Local};
-use crate::supervisor::ports::{HighWaterMarks, InstalledPackage, PackageFloors};
+use crate::supervisor::ports::{
+    AuditRecord, HighWaterMarks, InstalledPackage, PackageEcho, PackageFloors,
+};
 
 impl AgentState {
     /// Opts this Agent into package delivery (PKG-signed-packages-and-delivery): declares `AcceptsPackages` and
@@ -27,6 +29,7 @@ impl AgentState {
         self.local.installed_package = self.storage.load_package();
         if self.local.managed {
             self.restore_supervisor_record();
+            self.restore_package_echo();
         }
         self.declare_capability(AgentCapabilities::AcceptsPackages);
         self.declare_capability(AgentCapabilities::ReportsPackageStatuses);
@@ -44,6 +47,11 @@ impl AgentState {
     /// Hands this Agent the floors every Agent of the Client shares (PKG-versions-high-water-mark-floor §17).
     pub fn set_floors(&mut self, floors: std::sync::Arc<dyn PackageFloors>) {
         self.local.floors = Some(floors);
+    }
+
+    /// Hands this Agent the record its refusals go on (SEC-client-audit-record-chained §1).
+    pub fn set_audit(&mut self, audit: std::sync::Arc<dyn AuditRecord>) {
+        self.local.audit = Some(audit);
     }
 
     /// Why an offer of `version` is refused by this Supervisor's floor (PKG-versions-high-water-mark-floor §18): it
@@ -76,7 +84,118 @@ impl AgentState {
         }
     }
 
-    /// Opts this Agent into package delivery for **one named package only** (CLT-self-update-signed-package) — what the
+    /// A Supervisor's recorded failure, echoed and reported from the first report on
+    /// (CLT-supervisor-echo-outlasts-restarts §2): the package is `InstallFailed` with the
+    /// recorded error, beside the installed package it still runs.
+    fn restore_package_echo(&mut self) {
+        let Some(echo) = self.storage.load_package_echo() else {
+            return;
+        };
+        // The store holds the hashes to hex; one that is not is no echo.
+        let (Ok(aggregate), Ok(offered_hash)) = (
+            hex::decode(&echo.all_packages_hash_hex),
+            hex::decode(&echo.offered_hash_hex),
+        ) else {
+            return;
+        };
+        let local = &mut self.local;
+        local.offered_all_packages_hash = aggregate.clone();
+        local.echoed_all_packages_hash = aggregate.clone();
+        local.recorded_echo = Some(aggregate);
+        local.offered_name = Some(echo.name);
+        local.server_offered = Some((echo.offered_version, offered_hash));
+        local.package_error = echo.error;
+    }
+
+    /// Whether this Agent keeps the echo of a failed offer in its own state: a Supervisor's.
+    /// The Client's own Agent keeps it with its self-update (CLT-self-update-echo-outlasts-restarts).
+    fn keeps_package_echo(&self) -> bool {
+        self.local.managed && self.local.expected_package.is_none()
+    }
+
+    /// Records the failure this Agent is about to report, before the report
+    /// (CLT-supervisor-echo-outlasts-restarts §1). `offered` is the package of the offer, where the
+    /// offer named one; else the status names what the Agent reports now.
+    fn record_failure(&mut self, offered: Option<(&str, &PackageAvailable)>) {
+        if !self.keeps_package_echo() {
+            return;
+        }
+        let local = &self.local;
+        let (name, offered_version, offered_hash) = match offered {
+            Some((name, available)) => (
+                name.to_string(),
+                available.version.clone(),
+                available.hash.clone(),
+            ),
+            None => {
+                let (version, hash) = local.server_offered.clone().unwrap_or_default();
+                let name = local
+                    .package_name()
+                    .unwrap_or_else(|| local.service_name.clone());
+                (name, version, hash)
+            }
+        };
+        let error = if local.package_error.is_empty() {
+            local.offer_error.clone()
+        } else {
+            local.package_error.clone()
+        };
+        let aggregate = local.echoed_all_packages_hash.clone();
+        let echo = PackageEcho {
+            all_packages_hash_hex: hex::encode(&aggregate),
+            name,
+            offered_version,
+            offered_hash_hex: hex::encode(offered_hash),
+            error,
+        };
+        match self.storage.store_package_echo(&echo) {
+            Ok(()) => self.local.recorded_echo = Some(aggregate),
+            Err(e) => warn!(
+                supervisor = %self.local.instance_name, error = %e,
+                "cannot record the echo of the failed package; a restart offers it again"
+            ),
+        }
+    }
+
+    /// Removes the recorded failure (CLT-supervisor-echo-outlasts-restarts §3).
+    fn forget_failure(&mut self) {
+        if !self.keeps_package_echo() {
+            return;
+        }
+        self.local.recorded_echo = None;
+        if let Err(e) = self.storage.forget_package_echo() {
+            warn!(
+                supervisor = %self.local.instance_name, error = %e,
+                "cannot remove the recorded echo of a failed package"
+            );
+        }
+    }
+
+    /// Takes a package offer: an offer of another aggregate than the recorded failure's ends that
+    /// record, and a refusal records its own (CLT-supervisor-echo-outlasts-restarts §1 and §3).
+    pub(super) fn take_package_offer(
+        &mut self,
+        offer: &opamp::proto::PackagesAvailable,
+        handled: &mut Handled,
+    ) {
+        if !self.local.accepts_packages {
+            return;
+        }
+        if self.local.recorded_echo.as_ref() != Some(&offer.all_packages_hash) {
+            self.forget_failure();
+        }
+        self.local.handle_package_offer(offer, handled);
+        if handled.refused_offer {
+            let top_level = offer
+                .packages
+                .iter()
+                .find(|(_, available)| available.r#type != PackageType::Addon as i32)
+                .map(|(name, available)| (name.as_str(), available));
+            self.record_failure(top_level);
+        }
+    }
+
+    /// Opts this Agent into package delivery for **one named package only** (CLT-self-update-commits-with-supervisors) — what the
     /// Client's own Agent does. A Supervisor takes whichever top-level package the Server offers
     /// it, because the worst case there is a Managed Process that will not start and is rolled
     /// back. The Client has no such safety net: a package written over this binary takes the host
@@ -84,7 +203,7 @@ impl AgentState {
     ///
     /// The restored record is held against the version this binary *is*, and dropped when the two
     /// are not the same release. `service uninstall` deliberately keeps the install layout and the
-    /// state (CLT-installed-service-and-state), so an operator who reinstalls an older Client comes up on top of the
+    /// state (CLT-installed-service-capped-log), so an operator who reinstalls an older Client comes up on top of the
     /// record its successor wrote — and reporting that record would tell the Server this host runs
     /// a version it does not have. Worse than the wrong line in the fleet view: the offer is gated
     /// on the hash inside it, so the Server would never offer this host the package again. A
@@ -112,7 +231,7 @@ impl AgentState {
     }
 
     /// Whether this Agent takes Server-offered packages (PKG-signed-packages-and-delivery) — the self-Agent unless
-    /// `[packages] self_update = false` withdraws the consent (CLT-self-update-signed-package), and every Supervisor, since every Managed
+    /// `[packages] self_update = false` withdraws the consent (CLT-self-update-commits-with-supervisors), and every Supervisor, since every Managed
     /// Process is one this Client installs (CLT-plugins-act-through-the-core). Read without side effects, so a startup
     /// check can ask it before anything is polled.
     pub fn accepts_packages(&self) -> bool {
@@ -136,7 +255,7 @@ impl AgentState {
     }
 
     /// A package `Installing` names `reason` as what it waits for, the second service, or nothing
-    /// once `reason` is empty (CLT-accounts-service-runs-under §17); the outcome replaces it. A package still
+    /// once `reason` is empty (CLT-accounts-network-and-sysusers §17); the outcome replaces it. A package still
     /// downloading, and a status other than `Installing`, stay as they are.
     ///
     /// Returns whether the status changed, so a caller owes a report only for a change.
@@ -159,12 +278,37 @@ impl AgentState {
     }
 
     /// Takes the aggregate of an offer an earlier process of this Client took, as the one the next
-    /// [`package_applied`](Self::package_applied) echoes (CLT-self-update-signed-package §10). A
+    /// [`package_applied`](Self::package_applied) echoes (CLT-self-update-commits-with-supervisors §10). A
     /// self-update ends in the process after the one that was offered it; echoing nothing there
     /// leaves the Server offering the same bytes again, and a version rolled back installs the
     /// failed one once more.
     pub fn offered_earlier(&mut self, all_packages_hash: Vec<u8>) {
         self.local.offered_all_packages_hash = all_packages_hash;
+    }
+
+    /// Echoes the aggregate of an offer an earlier process of this Client took and rolled back,
+    /// from this start on: a retry recorded for it holds its delay across restarts
+    /// (CLT-self-update-retries-once §3).
+    pub fn echo_earlier(&mut self, all_packages_hash: Vec<u8>) {
+        if self.local.echoed_all_packages_hash == all_packages_hash {
+            return;
+        }
+        self.local.offered_all_packages_hash = all_packages_hash.clone();
+        self.local.echoed_all_packages_hash = all_packages_hash;
+        self.protocol.package_status_changed();
+    }
+
+    /// Stops echoing `all_packages_hash`, so the Server offers its set again
+    /// (CLT-self-update-retries-once §4). The echo becomes none: an offer installed in this
+    /// process since the rollback would have been of another aggregate, and would have ended the
+    /// retry. Returns whether the echo was that aggregate and is withdrawn.
+    pub fn withdraw_echo(&mut self, all_packages_hash: &[u8]) -> bool {
+        if self.local.echoed_all_packages_hash != all_packages_hash {
+            return false;
+        }
+        self.local.echoed_all_packages_hash.clear();
+        self.protocol.package_status_changed();
+        true
     }
 
     /// Closes a package's lifecycle the Supervisor applied (PKG-signed-packages-and-delivery): `Ok(version)` records it
@@ -200,17 +344,20 @@ impl AgentState {
                 info!(version = %version, "package installed");
                 local.installed_package = Some(installed);
                 local.package_error.clear();
+                local.echoed_all_packages_hash = local.offered_all_packages_hash.clone();
                 // The description states the installed Package's version
                 // (SRV-deployments-and-pinned-rollouts §25), and only a full report carries
                 // the description.
                 self.protocol.force_full();
+                self.forget_failure();
             }
             Err(error) => {
                 error!(error = %error, "package installation failed");
                 local.package_error = error;
+                local.echoed_all_packages_hash = local.offered_all_packages_hash.clone();
+                self.record_failure(None);
             }
         }
-        local.echoed_all_packages_hash = local.offered_all_packages_hash.clone();
         self.protocol.package_status_changed();
     }
 }
@@ -218,7 +365,7 @@ impl AgentState {
 impl Local {
     /// The package this Agent is processing or has: the one being installed, else the installed
     /// one, else the one last offered — and for the Client's own Agent, else the one it consents
-    /// to, which it knows from its own configuration before any offer arrives (CLT-self-update-signed-package).
+    /// to, which it knows from its own configuration before any offer arrives (CLT-self-update-commits-with-supervisors).
     ///
     /// That last fallback is what lets this Client state a version for its own package from the
     /// first report on. A Supervisor has no such name: which package it gets is the Server's
@@ -318,7 +465,7 @@ impl Local {
     /// Reacts to a `PackagesAvailable` offer: the Server selected what this Agent may have
     /// (PKG-signed-packages-and-delivery), so this side takes the one **top-level** package out of the offer — the binary
     /// of its Managed Process — and ignores addons, which a Supervisor has no way to apply.
-    pub(super) fn handle_package_offer(
+    fn handle_package_offer(
         &mut self,
         offer: &opamp::proto::PackagesAvailable,
         handled: &mut Handled,
@@ -348,6 +495,7 @@ impl Local {
                 );
                 self.refuse_offer(
                     offer,
+                    "top_level",
                     "this Client installs top-level packages only; the offer carries addons only"
                         .to_string(),
                     handled,
@@ -362,6 +510,7 @@ impl Local {
             );
             self.refuse_offer(
                 offer,
+                "top_level",
                 format!(
                     "the Server offered two top-level packages ({name:?} and {second:?}); \
                      an Agent has one binary to replace"
@@ -371,7 +520,7 @@ impl Local {
             return;
         }
         let name = name.clone();
-        // The Client's own Agent takes one named package and nothing else (CLT-self-update-signed-package). A
+        // The Client's own Agent takes one named package and nothing else (CLT-self-update-commits-with-supervisors). A
         // fleet-wide package with an empty Selector reaches every consenting Agent, so without
         // this an artifact meant for a Collector would be written over this binary and the host
         // would be gone. Refused and reported, never silently ignored.
@@ -383,7 +532,7 @@ impl Local {
             let error = format!(
                 "this Agent installs only the package {expected:?}; the Server offered {name:?}"
             );
-            self.refuse_offer(offer, error, handled);
+            self.refuse_offer(offer, "name", error, handled);
             return;
         }
         // A Supervisor takes a package for its own Agent type and nothing else, only under a
@@ -400,7 +549,7 @@ impl Local {
             {
                 Some(Err(reason)) => {
                     error!(reason = %reason, "refusing a package: the high-water file cannot be read");
-                    self.refuse_offer(offer, reason, handled);
+                    self.refuse_offer(offer, "high_water", reason, handled);
                     return;
                 }
                 Some(Ok(mark)) => mark,
@@ -415,7 +564,7 @@ impl Local {
                     "this Agent is a {:?}; the Server offered a package for {name:?}",
                     self.service_name
                 );
-                self.refuse_offer(offer, error, handled);
+                self.refuse_offer(offer, "type", error, handled);
                 return;
             }
             if !fleet_core::version::is_semver(&available.version) {
@@ -425,7 +574,7 @@ impl Local {
                      SemVer 2.0.0 version, and no other is taken",
                     available.version
                 );
-                self.refuse_offer(offer, error, handled);
+                self.refuse_offer(offer, "version", error, handled);
                 return;
             }
             if let Some(installed) = &self.installed_package {
@@ -441,7 +590,7 @@ impl Local {
                          not taken",
                         name, available.version, installed.version
                     );
-                    self.refuse_offer(offer, error, handled);
+                    self.refuse_offer(offer, "downgrade", error, handled);
                     return;
                 }
             }
@@ -458,7 +607,7 @@ impl Local {
                      has installed for {name:?} — a downgrade is not taken",
                     available.version
                 );
-                self.refuse_offer(offer, error, handled);
+                self.refuse_offer(offer, "high_water", error, handled);
                 return;
             }
             // The operator's floor stands beside the mark; the stricter one decides (PKG-versions-high-water-mark-floor §18).
@@ -533,14 +682,24 @@ impl Local {
     fn refuse_offer(
         &mut self,
         offer: &opamp::proto::PackagesAvailable,
+        check: &str,
         error: String,
         handled: &mut Handled,
     ) {
+        let (name, version) = offer
+            .packages
+            .iter()
+            .find(|(_, available)| available.r#type != PackageType::Addon as i32)
+            .map_or(("", ""), |(name, available)| {
+                (name.as_str(), available.version.as_str())
+            });
+        self.record_refusal(check, name, version, &error);
         self.installing = None;
         self.offer_error = error;
         self.echoed_all_packages_hash = offer.all_packages_hash.clone();
         self.package_status_owed = true;
         handled.send_report = true;
+        handled.refused_offer = true;
     }
 
     /// Refuses an offer below the floor (PKG-versions-high-water-mark-floor §18) as a failure of the package it names:
@@ -554,6 +713,7 @@ impl Local {
         reason: String,
         handled: &mut Handled,
     ) {
+        self.record_refusal("floor", name, &available.version, &reason);
         self.installing = None;
         self.downloading = None;
         self.offer_error.clear();
@@ -563,6 +723,20 @@ impl Local {
         self.echoed_all_packages_hash = offer.all_packages_hash.clone();
         self.package_status_owed = true;
         handled.send_report = true;
+        handled.refused_offer = true;
+    }
+
+    /// Puts a refused offer on the audit record (SEC-client-audit-record-chained §1).
+    fn record_refusal(&self, check: &str, package: &str, version: &str, reason: &str) {
+        if let Some(audit) = &self.audit {
+            audit.package_refused(self.audited_agent(), check, package, version, reason);
+        }
+    }
+
+    /// The Agent an entry of the audit record names: a Supervisor by its name, `None` for the
+    /// Client's own Agent.
+    pub(super) fn audited_agent(&self) -> Option<&str> {
+        self.managed.then_some(self.instance_name.as_str())
     }
 
     /// See [`AgentState::floor_refusal`].
@@ -613,7 +787,7 @@ impl Local {
     /// Whether this offer is what the Agent already has, so the offer ends with an echo rather
     /// than a download.
     ///
-    /// For the package that carries the Client itself (CLT-self-update-signed-package, CLT-installed-service-and-state) that question is
+    /// For the package that carries the Client itself (CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log) that question is
     /// answered by the version *this process runs*: what a program reports about itself outranks
     /// what a record says was once installed here (SRV-deployments-and-pinned-rollouts). The record's hash would otherwise end
     /// an offer of the very bytes this host is not running: a state directory that outlived its
@@ -664,7 +838,7 @@ pub struct PackageDownload {
 /// Written by hand rather than derived, because a header value is a credential.
 ///
 /// This struct travels inside `Handled`, which derives `Debug`; a single `debug!(?handled)` added
-/// later would otherwise put a download credential in the log file that CLT-installed-service-and-state writes to disk in
+/// later would otherwise put a download credential in the log file that CLT-installed-service-capped-log writes to disk in
 /// service mode. Keys are printed — they are what a diagnosis needs — and values never are.
 impl std::fmt::Debug for PackageDownload {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

@@ -7,12 +7,13 @@
 //! Supervisor's. It is not a Server in the specification's sense — it manages no fleet, holds
 //! no configuration, and serves exactly one local process; for a Foreign Agent nothing ever
 //! connects, and that is the whole of the handling. The communication itself is
-//! `opamp::server`'s, the same endpoint the Server and the Gateway sit on (DEV-six-crates-tokio-axum).
+//! `opamp::server`'s, the same endpoint the Server and the Gateway sit on (DEV-six-crates-tokio-axum-zeroize).
 
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::locked::{Locked, SecretKind};
 use opamp::proto::{AgentToServer, ServerCapabilities, ServerToAgent, ServerToAgentFlags};
 use opamp::server::listen::{Handle, Listener, HEADER_READ_TIMEOUT};
 use opamp::server::{Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transports};
@@ -37,8 +38,8 @@ pub struct Endpoint {
     /// How long a connection may take to its first request, and an HTTP/1 request to its headers.
     header_read_timeout: Duration,
     /// What a connection must present as `Authorization: Bearer …` (CLT-modes-and-gateway); empty asks nothing.
-    /// Wiped when it is dropped (SEC-secrets-wiped-on-drop).
-    token: Zeroizing<String>,
+    /// Locked against swap and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
+    token: Locked<String>,
 }
 
 impl Endpoint {
@@ -63,19 +64,19 @@ impl Endpoint {
             events,
             max_message_size,
             header_read_timeout: HEADER_READ_TIMEOUT,
-            token: Zeroizing::default(),
+            token: no_token(),
         })
     }
 
     /// Asks every connection for `token` (CLT-modes-and-gateway).
     #[must_use]
-    pub fn with_token(mut self, token: Zeroizing<String>) -> Self {
+    pub fn with_token(mut self, token: Locked<String>) -> Self {
         self.token = token;
         self
     }
 
     /// Tightens the header bound, which also bounds the time to a connection's first request —
-    /// what a test waits out instead of the 30 seconds every OpAMP listener applies (DEV-six-crates-tokio-axum).
+    /// what a test waits out instead of the 30 seconds every OpAMP listener applies (DEV-six-crates-tokio-axum-zeroize).
     #[must_use]
     pub fn with_header_read_timeout(mut self, timeout: Duration) -> Self {
         self.header_read_timeout = timeout;
@@ -98,7 +99,8 @@ impl Endpoint {
             name: self.name.clone(),
             events: self.events,
             shutdown: shutdown.clone(),
-            expected: (!self.token.is_empty()).then(|| bearer(&self.token)),
+            expected: (!self.token.is_empty())
+                .then(|| Locked::from_zeroizing(SecretKind::EndpointToken, bearer(&self.token))),
         });
         // WebSocket-only, and on any path: this listener serves exactly one local process, so
         // there is nothing to route by.
@@ -110,7 +112,7 @@ impl Endpoint {
                 any_path: true,
             },
         );
-        // On the listener every OpAMP endpoint is served on (DEV-six-crates-tokio-axum), so a local process that
+        // On the listener every OpAMP endpoint is served on (DEV-six-crates-tokio-axum-zeroize), so a local process that
         // falls silent mid-request is bounded as a remote one is.
         let handle = Handle::new();
         let trigger = handle.clone();
@@ -138,18 +140,18 @@ struct Folding {
     name: String,
     events: EventSender,
     shutdown: Shutdown,
-    /// The `Authorization` value a connection must carry; `None` asks nothing. Wiped when it is
-    /// dropped (SEC-secrets-wiped-on-drop).
-    expected: Option<Zeroizing<String>>,
+    /// The `Authorization` value a connection must carry; `None` asks nothing. Locked against swap
+    /// and wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
+    expected: Option<Locked<String>>,
 }
 
 /// A fresh token for one Supervisor start (CLT-modes-and-gateway): 32 bytes from the system's secure random
-/// source, hex. The bytes and the token are held in buffers wiped when they are dropped, the token
-/// sized up front so it is never grown (SEC-secrets-wiped-on-drop).
+/// source, hex. The bytes are held in a buffer wiped when it is dropped, and the token, sized up
+/// front so it is never grown, moves into a locked one (SEC-secrets-wiped-client-copies-locked).
 ///
 /// # Errors
 /// Returns an error when no secure random source is available.
-pub fn new_token() -> Result<Zeroizing<String>, String> {
+pub fn new_token() -> Result<Locked<String>, String> {
     use ring::rand::SecureRandom as _;
     use std::fmt::Write as _;
     let mut bytes = Zeroizing::new(vec![0u8; 32]);
@@ -160,10 +162,17 @@ pub fn new_token() -> Result<Zeroizing<String>, String> {
     for byte in bytes.iter() {
         write!(token, "{byte:02x}").expect("writing to a String");
     }
-    Ok(token)
+    Ok(Locked::from_zeroizing(SecretKind::EndpointToken, token))
 }
 
-/// `Bearer <token>`, sized up front so the buffer is never grown and left behind (SEC-secrets-wiped-on-drop).
+/// The empty token of an Endpoint that asks nothing, and of a program handed none.
+#[must_use]
+pub fn no_token() -> Locked<String> {
+    Locked::new(SecretKind::EndpointToken, String::new())
+}
+
+/// `Bearer <token>`, sized up front so the buffer is never grown and left behind
+/// (SEC-secrets-wiped-client-copies-locked).
 fn bearer(token: &str) -> Zeroizing<String> {
     const SCHEME: &str = "Bearer ";
     let mut value = Zeroizing::new(String::with_capacity(SCHEME.len() + token.len()));
@@ -284,7 +293,7 @@ pub fn start(
     events: EventSender,
     shutdown: Shutdown,
     max_message_size: usize,
-    token: Zeroizing<String>,
+    token: Locked<String>,
 ) -> Result<SocketAddr, String> {
     let endpoint = Endpoint::bind(name.clone(), port, events, max_message_size)?.with_token(token);
     let addr = endpoint.local_addr()?;
@@ -316,7 +325,7 @@ mod tests {
             EventSender::new(0, event_tx),
             shutdown,
             opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
-            Zeroizing::default(),
+            no_token(),
         )
         .expect("endpoint starts");
 
@@ -429,7 +438,7 @@ mod tests {
             EventSender::new(0, event_tx),
             shutdown,
             frame::DEFAULT_MAX_MESSAGE_SIZE,
-            Zeroizing::default(),
+            no_token(),
         )
         .expect("endpoint starts");
         let (mut socket, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/v1/opamp"))
@@ -472,7 +481,7 @@ mod tests {
             EventSender::new(0, event_tx),
             shutdown,
             opamp::frame::DEFAULT_MAX_MESSAGE_SIZE,
-            Zeroizing::default(),
+            no_token(),
         )
         .expect("endpoint starts");
         shutdown_tx.send(true).expect("signal shutdown");
@@ -513,7 +522,7 @@ mod tests {
     /// the WebSocket upgrade is dropped, other connections are served while it hangs, and the
     /// endpoint serves the next one afterwards — the measure, since a listener that died would
     /// drop the first connection too.
-    /// Verifies: DEV-six-crates-tokio-axum
+    /// Verifies: DEV-six-crates-tokio-axum-zeroize
     #[tokio::test]
     async fn a_half_finished_upgrade_is_dropped_and_the_endpoint_keeps_serving() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};

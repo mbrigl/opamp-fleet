@@ -11,14 +11,14 @@
 #
 # A Configuration's name is the file name its entry gets in the Supervisor's config directory,
 # so a block that reads one must read exactly that path. Names carry no extension: they follow the
-# CLT-installed-service-and-state grammar (lowercase letters, digits and '-'), which admits no dot.
+# CLT-installed-service-capped-log grammar (lowercase letters, digits and '-'), which admits no dot.
 #
 # Two modes:
 #   scripts/seed_test_configs.sh [server-url]
 #       PUTs each Configuration to a running Server's REST API, puts it into its Deployment and
 #       rolls the Deployment out — the act that assigns it to the Agents the Deployment claims
 #       (SRV-deployments-and-pinned-rollouts); a PUT alone reaches nobody.
-#       (default server-url: https://127.0.0.1:4321). The Operator plane serves TLS (SEC-tls13-bounded-input-chosen-planes); the
+#       (default server-url: https://127.0.0.1:4321). The Operator plane serves TLS (SEC-tls13-bounded-input-capped-waits); the
 #       CA curl trusts is $SEED_CACERT, or .dev-pki/offline/server-ca.pem when scripts/dev-pki.sh
 #       made one.
 #   scripts/seed_test_configs.sh --offline [data-dir]

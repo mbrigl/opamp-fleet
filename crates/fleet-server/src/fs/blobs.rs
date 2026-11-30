@@ -90,9 +90,12 @@ impl BlobStore for FsBlobStore {
         result
     }
 
-    fn get(&self, sha256: &str) -> Result<Box<dyn Read + Send>, String> {
+    fn get(&self, sha256: &str, from: u64) -> Result<Box<dyn Read + Send>, String> {
+        use std::io::Seek as _;
         let path = self.path(sha256)?;
-        let file = std::fs::File::open(&path)
+        let mut file = std::fs::File::open(&path)
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        file.seek(std::io::SeekFrom::Start(from))
             .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
         Ok(Box::new(file))
     }
@@ -174,7 +177,7 @@ mod tests {
         assert_eq!(store.list().expect("list"), vec![(first.clone(), 8)]);
         let mut read = Vec::new();
         store
-            .get(&first)
+            .get(&first, 0)
             .expect("get")
             .read_to_end(&mut read)
             .expect("read");
@@ -191,7 +194,7 @@ mod tests {
         store.delete(&first).expect("delete");
         assert!(!store.exists(&first).expect("exists"));
         store.delete(&first).expect("deleting the absent is fine");
-        assert!(store.get("../x").is_err(), "only a hash names a blob");
+        assert!(store.get("../x", 0).is_err(), "only a hash names a blob");
     }
 
     /// A stream that fails stores nothing and leaves no staging file behind.

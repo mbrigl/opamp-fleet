@@ -1,5 +1,5 @@
-//! Which TLS material the Client uses (SEC-tls13-bounded-input-chosen-planes, SEC-admission-by-client-certificate), read from disk and handed to `opamp` as
-//! [`ClientTls`] (DEV-six-crates-tokio-axum).
+//! Which TLS material the Client uses (SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate), read from disk and handed to `opamp` as
+//! [`ClientTls`] (DEV-six-crates-tokio-axum-zeroize).
 //!
 //! The decisions are the Client's: an optional CA file that *replaces* the built-in roots, and the
 //! identity in force — the one the Server issued, else the one the operator configured. Building a
@@ -66,19 +66,19 @@ pub fn client_tls_for(
                     key.display()
                 ));
             }
-            // `opamp` takes the key as its own buffer; the copy is made here and the one read
-            // is wiped (SEC-secrets-wiped-on-drop §3).
             Some(Identity {
                 cert_pem: cert.to_vec(),
-                key_pem: key_in(&key, state_file(&key)?)?.to_vec(),
+                key_pem: key_in(&key, state_file(&key)?)?,
             })
         }
         // An identity opened from a `bootstrap.p12` stands in for the configured one until the
         // Server's certificate is stored (SEC-bootstrap-certificates-and-enrolment §15); the issued one outranks both.
         None => match (&config.bootstrap_identity, config.is_enrolled()) {
+            // `opamp` takes the key as its own buffer: the copy is made here, and it is not
+            // locked (SEC-secrets-wiped-client-copies-locked).
             (Some(bootstrap), false) => Some(Identity {
                 cert_pem: bootstrap.cert_pem.clone(),
-                key_pem: bootstrap.key_pem.to_vec(),
+                key_pem: Zeroizing::new(bootstrap.key_pem.to_vec()),
             }),
             _ => match config.client_identity() {
                 // The pair the Server issued lies in the state directory, read without following a
@@ -86,17 +86,26 @@ pub fn client_tls_for(
                 Some((cert, key)) if cert.parent() == Some(config.state_dir.as_path()) => {
                     Some(Identity {
                         cert_pem: certificates_in(&cert, state_file(&cert)?)?,
-                        key_pem: key_in(&key, state_file(&key)?)?.to_vec(),
+                        key_pem: key_in(&key, state_file(&key)?)?,
                     })
                 }
                 Some((cert, key)) => Some(Identity {
                     cert_pem: certificates_file(&cert)?,
-                    key_pem: key_file(&key)?.to_vec(),
+                    key_pem: key_file(&key)?,
                 }),
                 None => None,
             },
         },
     };
+    // The end of the certificate in force, kept as it is loaded; a candidate is not in force yet
+    // (CLT-certificate-expiry-measured §3).
+    if let (None, Some(identity)) = (candidate_cert, &identity) {
+        crate::csr::keep_end(
+            &crate::telemetry::CERTIFICATES,
+            crate::telemetry::CertificateRole::Client,
+            &identity.cert_pem,
+        );
+    }
     Ok(ClientTls { ca_pem, identity })
 }
 
@@ -131,7 +140,8 @@ pub(crate) fn certificates_in(path: &Path, pem: Vec<u8>) -> Result<Vec<u8>, Stri
 }
 
 /// A PEM file holding a private key, parsed here so that a bad one is named by its path. The key
-/// is held, and parsed, in buffers wiped when they are dropped (SEC-secrets-wiped-on-drop).
+/// is held, and parsed, in buffers wiped when they are dropped
+/// (SEC-secrets-wiped-client-copies-locked).
 pub(crate) fn key_file(path: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
     key_in(path, read(path)?)
 }
@@ -146,7 +156,7 @@ pub(crate) fn key_in(path: &Path, pem: Vec<u8>) -> Result<Zeroizing<Vec<u8>>, St
 
 /// A file `[tls]` names, read by its path: the run-time Client's own files, which its operator
 /// may reach through a link. A privileged enrolment reads them through
-/// [`fleet_util::nofollow::read_privileged`] instead, and never by this path (CLT-accounts-service-runs-under §11).
+/// [`fleet_util::nofollow::read_privileged`] instead, and never by this path (CLT-accounts-network-and-sysusers §11).
 fn read(path: &Path) -> Result<Vec<u8>, String> {
     read_bounded(path)
         .map(|mut bytes| std::mem::take(&mut *bytes))
@@ -158,7 +168,8 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
 pub(crate) const MAX_PEM_BYTES: u64 = 1 << 20;
 
 /// The bytes of the regular file at `path`, of at most [`MAX_PEM_BYTES`], in a buffer wiped when
-/// it is dropped (SEC-secrets-wiped-on-drop). The error says why, and leaves naming the file to the caller.
+/// it is dropped (SEC-secrets-wiped-client-copies-locked). The error says why, and leaves naming
+/// the file to the caller.
 ///
 /// Anything but a regular file is refused before it is opened, and again by what was opened, so
 /// a FIFO or a device at the name — `/dev/zero` — is never read. On Unix the open does not block,
@@ -190,7 +201,7 @@ fn not_regular() -> String {
 }
 
 /// A file of the state directory, never read through a link: an install reads it as root, and the
-/// directory belongs to the service's account (CLT-accounts-service-runs-under).
+/// directory belongs to the service's account (CLT-accounts-network-and-sysusers).
 fn state_file(path: &Path) -> Result<Vec<u8>, String> {
     fleet_util::nofollow::read(path, MAX_PEM_BYTES)
         .map(|mut bytes| std::mem::take(&mut *bytes))
@@ -265,7 +276,7 @@ mod tests {
 
         let config = ClientConfig {
             state_dir: dir.path().join("state"),
-            bootstrap_identity: Some(identity.clone()),
+            bootstrap_identity: Some(identity.clone().into()),
             ..ClientConfig::default()
         };
         std::fs::create_dir_all(&config.state_dir).expect("state");
@@ -273,7 +284,7 @@ mod tests {
             client_tls(&config).expect("tls").identity,
             Some(Identity {
                 cert_pem: identity.cert_pem.clone(),
-                key_pem: identity.key_pem.to_vec(),
+                key_pem: identity.key_pem.clone(),
             })
         );
 
@@ -296,26 +307,20 @@ mod tests {
         );
     }
 
-    /// The Client's secrets are held in buffers wiped when they are dropped: the key of a
-    /// bootstrap identity, a key file, a bootstrap password, the Supervisor Endpoint token and
-    /// `[packages] archive_key`.
+    /// The Client's secrets are held in buffers wiped when they are dropped: the key a
+    /// `bootstrap.p12` opens to, a key file and a bootstrap password.
     /// Were any of them a plain buffer again, this would not compile.
-    /// Verifies: SEC-secrets-wiped-on-drop
+    /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn the_clients_secrets_are_held_in_zeroizing_buffers() {
         use fleet_util::identity::BootstrapIdentity;
         fn bootstrap_key(identity: BootstrapIdentity) -> Zeroizing<Vec<u8>> {
             identity.key_pem
         }
-        fn archive_key(packages: crate::config::PackagesConfig) -> Option<Zeroizing<String>> {
-            packages.archive_key
-        }
         let reads_key: fn(&Path) -> Result<Zeroizing<Vec<u8>>, String> = key_file;
         let reads_password = |path: &Path| -> Result<Zeroizing<String>, String> {
             fleet_util::password::read_password_file(path, "--flag", &[])
         };
-        let makes_token: fn() -> Result<Zeroizing<String>, String> =
-            crate::supervisor::endpoint::new_token;
 
         let dir = tempfile::tempdir().expect("tempdir");
         let key = rcgen::KeyPair::generate().expect("key");
@@ -331,17 +336,61 @@ mod tests {
             reads_password(&password_path).expect("a password").as_str(),
             "twelve chars"
         );
-        assert_eq!(makes_token().expect("a token").len(), 64);
         let identity = BootstrapIdentity {
             cert_pem: Vec::new(),
             key_pem: Zeroizing::new(b"key".to_vec()),
         };
         assert_eq!(*bootstrap_key(identity), b"key");
+    }
+
+    /// The Client's long-lived secrets are held in the locked buffer: the key of the bootstrap
+    /// identity it holds until it is enrolled, `[packages] archive_key` wherever it is passed on,
+    /// and the Supervisor Endpoint token from the Endpoint to the Runner.
+    /// Were any of them a plain `Zeroizing` buffer again, this would not compile.
+    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    #[test]
+    fn the_clients_long_lived_secrets_are_held_locked() {
+        use crate::config::HeldBootstrapIdentity;
+        use crate::locked::Locked;
+        use crate::supervisor::endpoint::Endpoint;
+        use crate::supervisor::ports::SupervisorContext;
+        use crate::supervisor::process::Runner;
+        use fleet_util::identity::BootstrapIdentity;
+        fn bootstrap_key(config: crate::config::ClientConfig) -> Option<Locked<Vec<u8>>> {
+            config.bootstrap_identity.map(|identity| identity.key_pem)
+        }
+        fn archive_key(packages: crate::config::PackagesConfig) -> Option<Locked<String>> {
+            packages.archive_key
+        }
+        fn handed_on(ctx: SupervisorContext) -> (Locked<String>, Option<Locked<String>>) {
+            (ctx.endpoint_token, ctx.archive_key)
+        }
+        fn kept(runner: Runner) -> (Locked<String>, Option<Locked<String>>) {
+            (runner.endpoint_token, runner.archive_key)
+        }
+        let _: fn(Endpoint, Locked<String>) -> Endpoint = Endpoint::with_token;
+        let _: fn(
+            std::path::PathBuf,
+            Option<Locked<String>>,
+            Option<crate::update::installer::UpdateMarker>,
+            std::time::Duration,
+        ) -> crate::update::installer::Installer = crate::update::installer::Installer::new;
+        let _ = (handed_on, kept, bootstrap_key);
+        let makes_token: fn() -> Result<Locked<String>, String> =
+            crate::supervisor::endpoint::new_token;
+
+        let token = makes_token().expect("a token");
+        assert_eq!(token.len(), 64);
+        let held = HeldBootstrapIdentity::from(BootstrapIdentity {
+            cert_pem: Vec::new(),
+            key_pem: Zeroizing::new(b"key".to_vec()),
+        });
+        assert_eq!(*held.key_pem, b"key");
         let packages: crate::config::PackagesConfig =
             toml::from_str("archive_key = \"a-long-secret\"\n").expect("parses");
-        assert_eq!(
-            archive_key(packages).expect("a key").as_str(),
-            "a-long-secret"
-        );
+        let archive = archive_key(packages).expect("a key");
+        assert_eq!(archive.as_str(), "a-long-secret");
+        #[cfg(target_os = "linux")]
+        assert!(token.is_locked() && held.key_pem.is_locked() && archive.is_locked());
     }
 }

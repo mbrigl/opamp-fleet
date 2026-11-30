@@ -1,5 +1,5 @@
-//! The listeners' TLS material (SEC-tls13-bounded-input-chosen-planes, SEC-admission-by-client-certificate), read from the files `[tls]`,
-//! `[rest.tls]` and `[enrolment]` name and handed to `opamp`'s listener (DEV-six-crates-tokio-axum).
+//! The listeners' TLS material (SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate), read from the files `[tls]`,
+//! `[rest.tls]` and `[enrolment]` name and handed to `opamp`'s listener (DEV-six-crates-tokio-axum-zeroize).
 //!
 //! What is the Server's here is which material and why. The Agent plane requires a client
 //! certificate in the handshake, verified against the client CA and, while `[enrolment]` is set,
@@ -140,7 +140,7 @@ pub fn enrolling(certificate: &[u8]) -> Peer {
 }
 
 /// The material both planes serve with: `[tls]`'s on the Agent plane, and on the Operator plane
-/// `operator`'s — `[rest.tls]` — or, without it, `[tls]`'s as well (SEC-tls13-bounded-input-chosen-planes).
+/// `operator`'s — `[rest.tls]` — or, without it, `[tls]`'s as well (SEC-tls13-bounded-input-capped-waits).
 ///
 /// # Errors
 /// Returns an error naming the file that cannot be read or holds nothing usable, or a `[rest.tls]`
@@ -200,7 +200,7 @@ pub fn server_tls(
     })
 }
 
-/// The `[rest.tls]` pair, read and checked as `[tls]`'s is (SEC-tls13-bounded-input-chosen-planes §11). The key is
+/// The `[rest.tls]` pair, read and checked as `[tls]`'s is (SEC-tls13-bounded-input-capped-waits §11). The key is
 /// matched against the certificate here rather than when the plane is built, so the refusal
 /// names both files.
 fn operator_identity(operator: &RestTlsConfig) -> Result<Identity, String> {
@@ -224,16 +224,13 @@ fn operator_identity(operator: &RestTlsConfig) -> Result<Identity, String> {
 fn identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
     let cert_pem = read(cert_file)?;
     opamp::tls::certificates(&cert_pem).map_err(|e| in_file(cert_file, &e))?;
-    // Read, and parsed, in buffers wiped when they are dropped; `opamp` takes the key as its own
-    // buffer, so the copy is made here (SEC-secrets-wiped-on-drop §3).
+    // Read, and parsed, in buffers wiped when they are dropped
+    // (SEC-secrets-wiped-client-copies-locked §2).
     let key_pem = zeroize::Zeroizing::new(read(key_file)?);
     opamp::tls::private_key(&key_pem)
         .map(zeroize::Zeroizing::new)
         .map_err(|_| format!("{} contains no private key", key_file.display()))?;
-    Ok(Identity {
-        cert_pem,
-        key_pem: key_pem.to_vec(),
-    })
+    Ok(Identity { cert_pem, key_pem })
 }
 
 fn authorities_of(role: &str, cas: &[Ca]) -> Vec<Authority> {
@@ -342,9 +339,9 @@ mod tests {
 
     /// A `[rest.tls]` pair is checked at startup as `[tls]`'s is: a key that does not match its
     /// certificate, or a key file that cannot be read, refuses the start, and the message names
-    /// the files (SEC-tls13-bounded-input-chosen-planes §11). A matching pair is what the Operator plane serves, while the
+    /// the files (SEC-tls13-bounded-input-capped-waits §11). A matching pair is what the Operator plane serves, while the
     /// Agent plane keeps `[tls]`'s.
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn a_rest_tls_pair_is_checked_at_startup_and_served_on_the_operator_plane_alone() {
         let dir = tempfile::tempdir().expect("tempdir");

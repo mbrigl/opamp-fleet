@@ -1,4 +1,4 @@
-//! Regression test for CLT-installed-service-and-state's graceful shutdown: a service manager stops the Client with
+//! Regression test for CLT-installed-service-capped-log's graceful shutdown: a service manager stops the Client with
 //! `SIGTERM` (systemd, launchd) — the process must exit cleanly (code 0, goodbye path) instead of
 //! dying on the default signal disposition.
 
@@ -9,7 +9,7 @@ mod common;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-/// Verifies: CLT-installed-service-and-state
+/// Verifies: CLT-installed-service-capped-log
 #[test]
 fn sigterm_shuts_the_client_down_cleanly() {
     let dir = tempfile::tempdir().expect("create a tempdir");
@@ -84,10 +84,10 @@ fn sigterm_shuts_the_client_down_cleanly() {
     }
 }
 
-/// The second service is a daemon too: `SIGHUP` leaves it serving (CLT-installed-service-and-state §18), where the
+/// The second service is a daemon too: `SIGHUP` leaves it serving (CLT-installed-service-capped-log §18), where the
 /// default disposition would end it and leave every program it started running without it.
 /// `SIGTERM` still stops it, and it removes its socket on the way out.
-/// Verifies: CLT-accounts-service-runs-under
+/// Verifies: CLT-accounts-network-and-sysusers
 #[test]
 fn sighup_leaves_the_agents_service_running() {
     let dir = tempfile::tempdir().expect("create a tempdir");

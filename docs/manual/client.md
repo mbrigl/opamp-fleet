@@ -131,7 +131,8 @@ knows never moves.
 
 The same indirection carries the command on your `PATH`, which is a symlink through `current` — so
 the installed command reports the running version rather than whichever one a package happened to
-deliver.
+deliver. On Windows the machine `Path` names `<layout-root>\current` instead, so `supervisor`
+answers for the running version there too.
 
 That command is named after the **product**, while the file it resolves to is named after the
 **program**: `opamp-fleet` on your `PATH`, `supervisor` on disk. The split is the same one the
@@ -285,7 +286,8 @@ $ opamp-fleet --version
 
 There are no environment-variable fallbacks for configuration — the flags say only where
 the file is and which instance is meant. Logging goes to stderr and is controlled by `RUST_LOG`
-(default `info`).
+(default `info`). The Server may raise the level for a while
+([Raising the log level from the Server](#raising-the-log-level-from-the-server)).
 
 The Client stops on `SIGTERM`/`Ctrl-C` (an SCM stop control on Windows) and sends the OpAMP
 `agent_disconnect` goodbye before it goes, so the fleet view shows it as deliberately gone rather
@@ -301,14 +303,15 @@ $ opamp-fleet service install --config /etc/opamp/supervisor.toml   # root / Adm
 $ opamp-fleet service start
 $ opamp-fleet service status
 $ opamp-fleet service stop
-$ opamp-fleet service uninstall      # deregisters; never deletes the install layout or state
+$ opamp-fleet service uninstall      # deregisters; keeps the install layout and state
+$ opamp-fleet service uninstall --purge   # deregisters, then removes both roots
 ```
 
 | Flag | Applies to | Meaning |
 |---|---|---|
 | `--user` | every `service` action | Target the current user's service manager instead of the system one. Useful in development; the default is a system service that starts at boot. |
-| `--root <dir>` | `service install`, `service config` | The layout root: `versions/` and the `current` pointer. Given alone it also takes the data — `supervisor.toml` and `state/` — so everything lands under the one directory you named, whose file labeling is then yours to manage. Without it the defaults apply per platform and scope, and on Linux system installs they are two directories: `/opt/opamp-fleet` for the layout, `/var/lib/opamp-fleet` for the data, because SELinux never lets systemd start a binary labeled for `/var/lib`. macOS uses `/Library/Application Support/opamp-fleet`, Windows `%ProgramData%\opamp-fleet`, and user scope the user's own data directory — one directory each. No path is ever fixed. See [On-disk layout](#on-disk-layout). |
-| `--data-root <dir>` | `service install`, `service config` | The data root — `supervisor.toml` and `state/` — when it is to differ from the layout root. A packaged install, the MSI included, passes neither flag and takes the platform defaults. |
+| `--root <dir>` | `service install`, `service config`, `service uninstall --purge` | The layout root: `versions/` and the `current` pointer. Given alone it also takes the data — `supervisor.toml` and `state/` — so everything lands under the one directory you named, whose file labeling is then yours to manage. Without it the defaults apply per platform and scope, and on Linux system installs they are two directories: `/opt/opamp-fleet` for the layout, `/var/lib/opamp-fleet` for the data, because SELinux never lets systemd start a binary labeled for `/var/lib`. macOS uses `/Library/Application Support/opamp-fleet`, Windows `%ProgramData%\opamp-fleet`, and user scope the user's own data directory — one directory each. No path is ever fixed. See [On-disk layout](#on-disk-layout). |
+| `--data-root <dir>` | `service install`, `service config`, `service uninstall --purge` | The data root — `supervisor.toml` and `state/` — when it is to differ from the layout root. A packaged install, the MSI included, passes neither flag and takes the platform defaults. |
 | `--interactive` | `service install` | Ask for the settings a fresh host cannot guess, write or edit the configuration file, and enrol a host that holds no certificate yet, before registering the service. See below. |
 | `--endpoint <url>` | `service install` | Write the configuration file with this endpoint instead of asking for it — the same file, from an answer given rather than typed at a prompt. Mutually exclusive with `--interactive`, and it keeps an existing file untouched. `ws://` and `http://` are refused unless the host is `127.0.0.1` or `::1`. It has no siblings for the CA file or the client identity: it takes them from [beside the program](#files-beside-the-program), or they are files the operator names in the file. |
 | `--run-as <account>` | `service install` | Run the service as this account, and hand its files over to it. Without it, a re-registration keeps the account the existing registration names. `--run-as root` chooses root, `--run-as LocalSystem` `LocalSystem`. See [Running it under its own account](#running-it-under-its-own-account). System scope only — a `--user` service already runs as its user. |
@@ -423,6 +426,11 @@ holding a space, a `%` or a `$` works, and it carries only the sandboxing that l
 setuid helpers and every supported agent working. Most of systemd's sandboxing directives set
 `no_new_privs` for a unit that does not run as root, and with it set `sudo` and every setuid
 helper stop working for the service and every Managed Process.
+
+The unit holds `Wants=network-online.target` and `After=network-online.target`, so a boot starts
+the Client once the network is up. Its first connections then reach the Server, instead of failing
+into a growing backoff. The unit of the [second service](#managed-processes-under-a-process-account)
+holds neither, because that service opens no connection.
 
 | unit runs as | carries |
 |---|---|
@@ -742,7 +750,50 @@ A file with a second hard link is never re-owned or withdrawn; the install names
 macOS the socket's directory goes with the second service. On Windows `service uninstall` stops both
 itself and starts neither again; where it holds the install lock and both are stopped it completes
 a recorded withdrawal and removes the record, otherwise it says that the next `service install` or
-`service uninstall` completes it. It deregisters both services in every case.
+`service uninstall` completes it. It deregisters both services in every case. Once the service is
+deregistered, it removes `<layout-root>\current` from the machine `Path` and leaves every other
+entry. Where that change fails, it warns and names the entry; remove it by hand.
+
+`service uninstall --purge` removes an install for good. It suits an install from the archive, the
+install script or by hand, which has no package to purge. It asks nothing, so a script can use it.
+
+- It first checks that both roots hold an install, and refuses otherwise. It refuses:
+  - a filesystem, drive or share root, such as `/`, `C:\` or `\\server\share`;
+  - your own home directory;
+  - a layout root that holds neither `current` nor `versions/`;
+  - a data root that holds neither `supervisor.toml` nor `state/`;
+  - a layout root other than the one whose `current/supervisor` the registered service runs.
+
+  It resolves links first, so a link to `/` counts as `/`. A root that does not exist passes. A
+  refusal names the root and the reason, exits with a failure, and changes nothing.
+- It then stops both services and waits for them. Where a stop fails, it deregisters and removes
+  nothing, names the service, and exits with a failure.
+- It then deregisters both services. Where that fails, it removes nothing.
+- It then removes the layout root, with every staged version and `current`.
+- It then removes the data root, with the configuration, the identity, the state and the log.
+- A state directory or Supervisors' root beneath either root goes with it.
+- It removes nothing outside the two roots. It names each configuration, state directory or
+  Supervisors' root it left there.
+- It follows no link. A symbolic link or a junction inside a root goes as a link, and its target
+  stays. Where the configuration, the state directory or the Supervisors' root was such a link, it
+  names the target as left in place.
+- It removes what it can and names each path it failed to remove. It then exits with a failure.
+- It never removes the service's account or its group.
+- On Windows `supervisor` may run from `<layout-root>\current` through the machine `Path`. Windows
+  deletes no program that runs. So the purge moves its own program into `%TEMP%`, or beside the
+  root, and marks it for deletion at the next restart. Where that fails, it names the program.
+- On Windows it holds the install lock from the check to the last removal. Where it cannot take
+  the lock, it changes nothing.
+
+Name the roots as the install named them: pass the same `--root` and `--data-root`. Without them the
+platform defaults apply. A purge that failed half-way can leave a root without `current` or
+`supervisor.toml`. A second run then refuses that root; remove the rest by hand. The
+configuration is the one `--config` names, else the one the registration names, else
+`supervisor.toml` in the data root.
+
+The purge takes the host's identity with it. A later install enrols anew, and the Server sees a new
+Agent. The audit record and the log go too. A package removal never purges this way: it calls
+`service uninstall` without `--purge`.
 
 #### Before going back to an older release
 
@@ -774,6 +825,7 @@ Every refusal comes before anything is written and names the way out. The ones y
 | `what the former account … was granted cannot be withdrawn` | Windows: the former account, a gMSA among them, cannot be resolved. Run the install again once its domain is reachable. |
 | `… records what an install left to finish and cannot be read` | Windows: the record's key is not the install's own. Look at it, remove it, and install again. |
 | `another install, uninstall, start or stop still holds the install lock` | Windows: wait for the other run, or end it. |
+| `cannot hold the layout root …` | Windows: the layout root is a junction or a symbolic link. Remove the link, or name a plain directory with `--root`. |
 
 At run time, the Client logs `the second service is refused; no program starts until the process
 account serves this build on its socket` when the second service does not admit it: it serves
@@ -977,7 +1029,10 @@ binary.
 
 **The `.deb` and the `.rpm` run the service under the system account `opamp-fleet`.** The
 post-install creates it where it is missing — no password, `/usr/sbin/nologin`, the data root as its
-home — and passes `--run-as opamp-fleet` only when no unit is registered yet. Every upgrade runs
+home. Both packages declare the account in `/usr/lib/sysusers.d/opamp-fleet.conf`. Where
+`systemd-sysusers` is present, the post-install applies that file; elsewhere it runs `useradd`.
+When `systemd-sysusers` fails, the post-install warns on stderr and runs `useradd` instead. It
+passes `--run-as opamp-fleet` only when no unit is registered yet. Every upgrade runs
 `service install` without the flag, which keeps the account the unit names, so a host moved to
 another account or to root with `--run-as` stays there. A host that already ran as root before the
 packages created the account stays root; move it with
@@ -1031,6 +1086,28 @@ $ curl -fsSL https://github.com/mbrigl/opamp-fleet/releases/latest/download/inst
 into a root shell, or check it first: it is a file of the release like the others, in `SHA256SUMS`
 and attested. `OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror of the release's files; the
 checksums in the script still decide.
+
+**On Windows, with `install.ps1`.** Each release also carries `install.ps1`. It downloads that
+release's `.msi` and checks it against the SHA-256 the release wrote into the script. A file that
+does not match is removed, and nothing is installed. A matching file goes to
+`msiexec /qn /norestart`, and the script exits with `msiexec`'s exit code. The script holds the
+file open from the check until `msiexec` returns, so nothing can change it in between.
+`-Endpoint <URL>` passes `ENDPOINT`, and `-NoSelfUpdate` passes `SELFUPDATE=0`. It passes no
+other property and asks nothing. An `-Endpoint` with a character no URL holds, such as a quote or
+a space, is refused before the download. Run it from an elevated PowerShell, on 64-bit Windows on
+x64:
+
+```console
+PS C:\> Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 `
+          https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.ps1
+PS C:\> powershell -ExecutionPolicy Bypass -File .\install.ps1 `
+          -Endpoint wss://fleet.example.com:4320/v1/opamp
+```
+
+The script is not signed, so an execution policy may refuse it; `-ExecutionPolicy Bypass` runs it
+once. It needs no more than the Windows PowerShell 5.1 every supported Windows carries.
+`OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror, as for `install.sh`. This is the one-step install
+for a host without winget, such as Windows Server before 2025.
 
 **With winget**, once a release's manifest is in the winget community repository, the `.msi`
 installs as `OpAMPFleet.Agent`, and its properties pass with `--custom`. `SELFUPDATE=0` withdraws
@@ -1089,11 +1166,18 @@ besides its label.
 ### Where the service's logs are
 
 A Client started by the service manager writes its own log to **`<state_dir>/logs/`** on every
-platform, one file per day, seven days kept:
+platform, one file per day, seven days kept. A day's file that reaches 100 MiB goes on in a part of
+its own, numbered from 1:
 
 ```
 <state_dir>/logs/supervisor.2026-08-09.log
+<state_dir>/logs/supervisor.2026-08-09.1.log
 ```
+
+All the files together stay within 1 GiB: when the Client opens a part beyond that, it deletes the
+oldest files until they fit, never the one it writes. That check runs as each part opens, so the
+files hold at most the total plus one part. A Client in an error loop thus cannot fill the disk
+within the days it keeps. Other files in the directory are neither counted nor deleted.
 
 **On Windows this is the only copy there is** — the SCM discards a service's stderr, so `sc query`
 telling you the service will not start is all the platform itself offers. On Linux and macOS the
@@ -1103,20 +1187,26 @@ container where neither exists.
 
 Running the Client **in the foreground writes no file** — stderr is right there in front of you.
 
-The `[logging]` section moves it, changes how many days are kept, or turns it off:
+The `[logging]` section moves it, changes how much is kept, or turns it off:
 
 ```toml
 [logging]
-dir = "/var/log/opamp"   # default: <state_dir>/logs
-keep = 7                 # daily files kept, then deleted
-enabled = false          # write nothing; for a host whose platform already collects stderr
+dir = "/var/log/opamp"          # default: <state_dir>/logs
+keep = 7                        # days kept, then deleted; a day's parts count as one
+max_file_bytes = 104857600      # a day's file goes on in its next part at this size
+max_total_bytes = 1073741824    # the oldest files are deleted beyond this size
+enabled = false                 # write nothing; for a host whose platform already collects stderr
 ```
 
-`keep = 0` is **refused at startup**. It is a retention bound, not a switch — on a fleet host the
+`keep = 0`, `max_file_bytes = 0` and `max_total_bytes = 0` are **refused at startup**, and so is a
+`max_total_bytes` below `max_file_bytes`. Each is a bound, not a switch — on a fleet host the
 unbounded setting is the one that eventually fills a disk, so turning the log off is spelled
 `enabled = false` and cannot be reached by typing a zero. If the directory cannot be written, the
 Client says so and runs anyway: a monitoring agent that refuses to start because of its own log
-file has turned a diagnostic into an outage.
+file has turned a diagnostic into an outage. When a later part cannot be opened, or a write fails
+as on a full disk, the Client writes one line to stderr that names the directory and the error.
+It writes the line once until a write succeeds again. The lines in between are lost. On Windows
+the SCM discards stderr, so the line reaches nobody there.
 
 Where a process account is registered, a `dir` the process account's group passes through or
 writes is refused the same way, and the Client runs without a log file: the state directory itself,
@@ -1124,6 +1214,37 @@ the Supervisors' root or anything above it, a Supervisor's directory or anything
 path named with `..`. A directory beneath the state directory is kept the Client's alone, `0700`.
 The default `<state_dir>/logs` stays usable where `supervisor_dir` is the state directory itself,
 where no Supervisor can be named `logs`.
+
+#### Raising the log level from the Server
+
+To see `debug` lines from a host nobody logs in to, add a `[logging]` table to a Configuration
+typed for the Client itself, `service_name = "supervisor"`, beside its `[[supervisor]]` blocks:
+
+```toml
+[logging]
+level = "debug"   # one of error, warn, info, debug, trace
+```
+
+Once the Client applies it, its log file and stderr both log at that level. After
+`remote_level_secs` the level the process started with returns by itself. That is `RUST_LOG`, or
+`info`. The key is in the host's file:
+
+```toml
+[logging]
+remote_level_secs = 3600   # default; 0 is refused at startup
+```
+
+- **It falls back by itself.** The start level returns when the time runs out, when a later
+  Configuration carries no level, or when the Client restarts. A restart never raises the level
+  again, and the file never holds it.
+- **The Client logs each change** at `info`, with the level and the seconds left.
+- **A wrong level fails the Configuration.** A value outside the five, or a level in two entries,
+  is reported `FAILED` with the reason before anything stops. Every other key of an offered
+  `[logging]` is ignored.
+- **The status stays `APPLIED`** after the time runs out. To raise the level again, change the
+  Configuration, so that the Server offers it anew.
+- **A host that keeps its Supervisor set takes no level either.** With
+  `server_manages_set = false` the Client takes no Configuration of its own.
 
 This is a different thing from the Client's own telemetry (`ReportsOwnLogs`), which ships
 log records to a destination the **Server** offers. That needs a Server it can already reach — which
@@ -1144,6 +1265,144 @@ what an uninstall leaves behind, is [On-disk layout](#on-disk-layout).
 
 After a crash the service manager restarts the service; after an explicit stop it stays down. A
 known platform gap: on macOS `service status` is advisory and `install` does not auto-start.
+
+### When the Client panics
+
+A panic is a bug in the Client. On any thread, it ends the whole process with **exit code 101**.
+The Client does not run on without the part that failed, such as a Supervisor's watchdog or the
+connection's reconnect.
+
+- **The log says where.** The panic's message, its place in the source and the thread go to stderr
+  and to the Client's log file, as an `ERROR` line that starts with
+  `the Client panicked and ends with exit code 101`. On Windows the log file is the only copy.
+- **The service manager restarts it,** as after any failure exit. The restart rebuilds every task
+  from `supervisor.toml` and the state directory. The Managed Processes restart with it.
+- **A new version that panics rolls back.** During probation after a self-update, a run that
+  panics counts as a failed attempt, so a version that keeps panicking is replaced by the previous
+  one.
+- **The fleet view shows it after the restart.** Once the Client has read its configuration, a
+  panic also leaves `last-panic.json` in `state_dir`. It holds the time in UTC, the version, the
+  place, the thread and the first 256 bytes of the message. The next run counts the panic once in
+  `opamp_fleet.client.panics`. While the same version runs, the Client Agent's health carries
+  `panicked at <place>, <time>: <message>` in its last error, after any other text there, separated
+  by `; `. The health status itself does not change. A run of another version removes the file,
+  and a new panic replaces it. The file is readable by the Client's account alone, and a link at
+  its name is never followed. A file that cannot be read is removed with a warning.
+
+A Client that keeps restarting with exit code 101 (`status=101` in `systemctl status`) is in a
+crash loop. The panic line in the log names the place to report.
+
+### No core dumps, and debugging as root
+
+Every process of the program keeps itself out of core dumps from its first line: the service, the
+second service and every CLI command alike. The Client holds its
+private key and its tokens in memory, and a core dump or a process of its own account could carry
+them off the host.
+
+- **On Linux the process is not dumpable** (`prctl(PR_SET_DUMPABLE, 0)`). It writes no core dump,
+  and no process of its account without `CAP_SYS_PTRACE` attaches to it or reads its memory. Its
+  files under `/proc/<pid>` belong to root, so a monitoring agent of the same account reads less
+  about the Client there.
+- **On Linux and macOS the soft core limit is zero.** The hard limit stays as the service manager
+  set it.
+- **The Managed Processes keep their own settings.** Each starts with the soft core limit the Client
+  found, and is dumpable as usual. A `LimitCORE=` in a systemd drop-in still reaches them.
+- **On Windows** nothing changes: Windows writes no dump of a service unless an administrator turns
+  on Windows Error Reporting's local dumps.
+
+A crash of the Client therefore leaves no core file. To debug a running Client, attach as root,
+for example `sudo gdb -p <pid>`; root is not kept out. Where a mark cannot be set, the Client logs a
+warning that names the call and runs on.
+
+### Secrets locked against swap
+
+The Client locks the memory of its long-lived secrets, so the kernel never writes them to swap:
+
+- the private key of the bootstrap identity, until the Client is enrolled;
+- `[packages] archive_key`;
+- the token of each Supervisor Endpoint.
+
+It locks with `mlock` on Linux and macOS and with `VirtualLock` on Windows. At the end of a
+secret's use the Client overwrites it, then unlocks it. The key of the Client's certificate is
+held by the TLS layer, and that copy is not locked.
+
+A locked page counts against the memory-lock limit of the process. On Linux and macOS this is
+`RLIMIT_MEMLOCK`, often 64 KiB for a service account; on Windows it is the working set. The
+secrets fit in a few pages. When a lock fails, the Client keeps the secret unlocked and runs on.
+It logs one warning per process, the first time a lock fails:
+
+```text
+WARN cannot lock [packages] archive_key in memory against swap (Cannot allocate memory
+(os error 12)); the Client keeps it unlocked and runs on, and reports no further failed lock
+— RLIMIT_MEMLOCK is 65536 bytes
+```
+
+The log writes it on one line. The warning names the kind of the secret, never its value. On
+Windows it names no limit. Nothing needs to change on the host.
+
+### The audit record
+
+The Client keeps a record of its own security decisions in `state_dir/audit/`. The log is for
+reading and rotates. The record is for showing afterwards what the Client decided, and in which
+order. Each decision is one JSON line:
+
+| `event` | When |
+| --- | --- |
+| `package.refused` | A package fails its name, signature, content hash, version or floor check. |
+| `package.refused` | An Agent refuses a package offer before any download. `check` names the reason: `type`, `version`, `downgrade`, `high_water`, `floor`, `name` or `top_level`. |
+| `self_update.staged` | A new Client version is staged and `current` points at it. |
+| `self_update.committed` | The new version commits itself. |
+| `self_update.rolled_back` | The new version is rolled back, with the reason. |
+| `self_update.retried` | The Client asks the Server once more for a rolled-back offer. |
+| `self_update.failed` | A self-update fails before or after the switch. |
+| `remote_config.refused` | The Client refuses an offered Supervisor set. |
+| `remote_config.refused` | A Supervisor refuses an offered configuration, such as for an entry name no host can hold. |
+| `supervisor_set.edited` | At start, the blocks in `supervisor.toml` differ from the stored set. |
+| `enrolment.completed` | The first certificate the Server issued is in force. |
+| `certificate.renewed` | A renewed certificate is in force. |
+| `certificate.refused` | An issued certificate did not connect or could not be stored. |
+| `log_level.raised` | The Server raised the log level, with the level and the time. |
+| `log_level.fell_back` | The log level is back at the start level. |
+| `panic.found` | A start finds the record of an earlier run's panic. |
+| `audit.chain_broken` | A start found the record's last line cut short. |
+| `audit.file_dropped` | The oldest file of the record was removed. |
+
+Every line holds `seq`, `time` in UTC, `event`, `outcome` and `agent`. The `agent` field names the
+Supervisor, or `client` for the Client itself. Fields of the event follow. The last field, `prev`,
+is the SHA-256 of the line before it, as written. The first line ever names 64 zeros. No line holds
+a secret, and a text field holds at most 256 bytes. Each line also goes to the log at `info`, with
+the target `audit`.
+
+The record is written in files `audit.<n>.jsonl`, owner-only like the state directory's other
+private files:
+
+- **A file past 10 MiB is closed.** The next line starts `audit.<n+1>.jsonl`, and it names the
+  hash of the last line before it.
+- **The Client keeps the last 10 files,** up to 100 MiB. It removes the oldest after an
+  `audit.file_dropped` line that names the file and its last hash.
+- **A crash can cut the last line short.** The next start keeps the cut line and ends it with a
+  newline. An `audit.chain_broken` line follows it. Its `last_whole` is the hash of the last whole
+  line before the cut one.
+- **A failed write costs nothing.** The Client logs a warning that starts
+  `cannot write to the audit record` and takes the decision anyway.
+
+To check the record, run `opamp-fleet audit verify` with the configuration or the state directory
+of the Client:
+
+```console
+# opamp-fleet audit verify --state-dir /var/lib/opamp-fleet/state
+the audit record in /var/lib/opamp-fleet/state/audit holds: 42 entries in 1 files
+```
+
+It reads the files in order, from the first one kept. It exits 0 when every `prev` and every `seq`
+holds. A removed file and a repaired cut line hold as described above. Otherwise it exits 1 and
+names the first file and line that break the chain. An edited second line, for example, reads
+`audit.1.jsonl:3: prev … does not match the line before it, audit.1.jsonl:2`.
+
+The record shows a changed, removed or cut-off line. It does not stop the host's administrator.
+Whoever removes the newest lines or files, rewrites the whole chain from its first kept file, or
+deletes the directory, leaves no trace. Keep a copy off the host to compare against. The Client
+does not send the record to the Server.
 
 ### Windows needs an elevated shell, and says so before it writes
 
@@ -1255,6 +1514,10 @@ The version part of a directory name is the plain `MAJOR.MINOR.PATCH`; a pre-rel
 in the name. The trailing part is the commit the build came from. `current` is a symlink on Linux
 and macOS, and a directory junction on Windows, where junctions need no special privilege.
 
+On Windows, `service install`, `service config`, `service uninstall` and a self-update hold the
+layout root open from their first write beneath it to their last. Meanwhile nobody can rename or
+delete it: an administrator who removes the layout root waits until the run ends.
+
 ### Inside the data root
 
 ```
@@ -1296,6 +1559,7 @@ state/supervisors/<name>/
   instance-uid              this Agent's own identity
   remote-config.pb          the last configuration it received
   installed-package.json    the package its program currently is
+  package-echo.json         the last failed or refused package offer, if any
   config/                   one file per Configuration it matched
   program/                  its program
   program/tree/             …or the whole unpacked package, for a multi-file one
@@ -1348,14 +1612,23 @@ the package's.
 The MSI delivers its program into its installation folder and then runs the same install the
 command line would, so a Windows host ends up with the same structure by a different route.
 
+On Windows a system-scope `service install` adds `<layout-root>\current` to the machine `Path`,
+once. `supervisor --version` so answers for the version the service runs, not for the MSI's copy.
+The entry is compared without regard to case, quotes or a trailing backslash. The install then
+tells running programs that the environment changed. A shell opened before the install may still
+need to be opened anew. Where the change fails, the service is registered all the same, and a
+warning names the entry. Add it by hand then. Two products built from this source on one host each
+add their own entry; `supervisor` runs the one listed first.
+
 ### What an uninstall leaves behind
 
 | What you do | What goes | What stays |
 |---|---|---|
-| `service uninstall` | the service registration, and the second service's where a process account is registered; on macOS the directory of its socket | everything on disk |
+| `service uninstall` | the service registration, and the second service's where a process account is registered; on macOS the directory of its socket; on Windows the machine `Path` entry | everything on disk |
+| `service uninstall --purge` | all of the above, then the layout root and the data root | whatever lies outside the two roots, which it names |
 | `apt remove` / `dnf remove` | the registration, the layout root, the `PATH` symlink | the data root: configuration, state, every Agent's identity |
 | `apt purge` | all of the above | nothing the package made |
-| MSI uninstall | the registration and the installation folder | everything under `%ProgramData%\<product>`: layout, configuration, state |
+| MSI uninstall | the registration, the machine `Path` entry and the installation folder | everything under `%ProgramData%\<product>`: layout, configuration, state |
 
 The process account stays in every case, after `apt purge` too: you created it, and you delete it
 once nothing else uses it. On Windows an uninstall that did not hold the install lock leaves
@@ -1523,11 +1796,15 @@ rejected request stays rejected for its key, beyond the window; a fresh request 
 starts once `client-key.pending.pem` and `client-csr.pending.pem` are deleted from the state
 directory. A closed window is answered `503`, which the Client retries with its usual backoff and
 which does not count toward the Server's admission throttle. The issued certificate is renewed the
-same way once it is two thirds through its validity, with no operator involved. The private key is
-written `0600`; on Windows the state directory's ACL is what protects it. Over an `https://`
-endpoint the enrolling Client sends its request alone, before the Server's first answer, and
-re-sends it at every poll. A host behind a Gateway enrols through it over `https://` (see [Enrolment
-through a Gateway](#enrolment-through-a-gateway)).
+same way once it is two thirds through its validity, with no operator involved. A Client whose
+certificate has less than a sixth of its validity left logs a warning at start and once an hour.
+The warning names the certificate's role, its end and the time left. For an issued certificate it
+means renewal has not succeeded since it fell due; check the Server's signer and the request in the
+Server's queue. The same warning covers a certificate from `[tls]` and a Gateway's, which nothing
+renews. The private key is written `0600`; on Windows the state directory's ACL is what protects
+it. Over an `https://` endpoint the enrolling Client sends its request alone, before the Server's
+first answer, and re-sends it at every poll. A host behind a Gateway enrols through it over
+`https://` (see [Enrolment through a Gateway](#enrolment-through-a-gateway)).
 
 ### A leftover `[auth]`
 
@@ -1555,6 +1832,8 @@ The Server is upgraded before its Clients: a Server that demands a credential an
 self_update = true
 verification_key = "<hex-encoded Ed25519 public key>"
 archive_key = "the key an encrypted .7z was packed with"
+probation_deadline_secs = 1800
+rollback_retry_secs = 21600
 ```
 
 | Key | Meaning |
@@ -1562,6 +1841,8 @@ archive_key = "the key an encrypted .7z was packed with"
 | `self_update` | Consent for the Server to replace this Client's own binary. `true` by default, and an absent key or `[packages]` section is the consent; `false` withdraws it, and the Supervisors keep taking their packages. It takes effect only while `verification_key` is set. See [Updating the Client itself](#updating-the-client-itself). |
 | `verification_key` | **Required to take any package.** Every Server-offered package must carry a valid Ed25519 signature over its artifact, and the signature must verify against this key. Without it, no Agent of this Client declares `AcceptsPackages` — neither a Supervisor nor the Client's own Agent — and the Client says so once at startup. A package offered regardless is refused before anything is downloaded and reported `InstallFailed`, naming the key. A malformed key fails startup. Generate the key with `opamp-fleetctl package keygen` (see [the Server](server.md#packages-and-deployments-distributing-software)). |
 | `archive_key` | Opens an encrypted `.7z` artifact. One secret for the fleet — a single archive serves every Agent. The Server never learns this key; the artifact stays encrypted wherever it is stored and is opened only on the host that runs it. |
+| `probation_deadline_secs` | How long a new version of this Client has, from the switch, to commit: to reach the Server and see its Supervisors healthy again. `1800` (30 minutes) by default. A version that has not committed by then rolls back to the previous one. The new version reads the key from its own file. `0` fails startup. See [Updating the Client itself](#updating-the-client-itself). |
+| `rollback_retry_secs` | How long after a rollback this Client asks the Server once more for the version that rolled back. `21600` (six hours) by default. It asks once; a second rollback of the same offer is final. `0` turns the retry off. See [Updating the Client itself](#updating-the-client-itself). |
 
 Note what is *not* here: which artifact a Supervisor receives is the Server's decision, expressed as
 the Deployment that holds the package, never a key in this file — and where it comes from is not
@@ -1590,6 +1871,13 @@ source to allow.
   download's first request; the status stays `Downloading` meanwhile, and a shutdown ends it. Past
   that, or for such an answer from any
   other host, the download fails and is reported `InstallFailed`.
+- **A download that breaks off resumes where it stopped.** When the body ends early or a read
+  fails, the Client keeps the bytes it holds and asks for the rest with `Range: bytes=<held>-`.
+  It resumes at most 5 times in one download. Each resume waits a backoff step of 1 second and
+  more, at most 60 seconds, within the same 30 minutes. A `206` that continues the bytes held is
+  appended. A `200` starts the file again. Any other answer fails the download. So does a
+  refused resume request, such as a redirect to another host, at once and with its own reason.
+  The hash covers the whole file at the end, and a failed download leaves no file behind.
 
 Every download is TLS 1.3, on this Client's trust: `[tls] ca_file` when it is set, the system's
 trust store otherwise.
@@ -1614,6 +1902,7 @@ them over mutual TLS 1.3 only, and `[gateway.tls]` with its `client_ca_file` is 
 [gateway]
 listen = "0.0.0.0:4320"
 upstream_connections = 10          # a cap, not a count
+max_connections = 10000            # downstream connections held at once; 0 fails startup
 package_cache_bytes = 10737418240  # the package cache's bound, 10 GiB
 [gateway.tls]
 cert_file = "gateway.pem"          # what this Gateway presents to its Agents
@@ -1703,6 +1992,25 @@ front of three Agents holds three, and each Agent stays on its connection while 
 connection carries any Agent: every one presents this Gateway's own certificate upstream, so
 nothing the Gateway sends depends on which downstream peer an Agent came through.
 
+`max_connections` caps the **downstream** connections the Gateway holds at once, 10 000 by
+default; `0` fails startup. A connection counts from its accept until it closes. One past the cap
+completes its TLS handshake and is answered `503` with a `Retry-After` of 1 to 30 seconds, drawn
+at random, so that the hosts behind a restarted Gateway come back spread out. That answer is
+HTTP/1.1 alone, and the connection closes after it; a peer that sends HTTP/2 there is closed on
+without an answer. The Gateway answers at most 64 connections past the cap at once, each from its
+accept until it closes. One past those 64 is closed right after its accept, before the handshake,
+with no answer. The connections already open keep working. Each refusal is logged with the peer's
+host, or with its address alone when it was closed before the handshake, and counted under
+`connection_cap`. A site larger than 10 000 connections behind one Gateway raises the key
+together with the process's limit on open files.
+
+The Gateway never waits for a downstream peer that reads slowly. Each WebSocket peer has a queue
+of 64 Server messages. When it is full, the Gateway ends that peer's connection and drops the
+message, and the other Agents on the upstream connection keep receiving theirs. The peer
+reconnects with its backoff and sends a full status report, so the Server sends it what it missed.
+Each such end is logged with the peer's host and the Agent, and counted under `slow_reader`. A
+reply to a plain-HTTP exchange is not affected.
+
 This mode composes with `[[supervisor]]` blocks: one host may supervise its own processes *and*
 gateway for others.
 
@@ -1721,7 +2029,8 @@ crosses the Gateway's upstream link once instead of once per Agent:
   Server serves a Gateway's certificate only once the operator has marked its host as a Gateway;
   until then the fetch is refused and the log says so. Each fetch costs one request of the
   Gateway's rate at the Server; a `429` from it is waited out, and the fetch gives its slot back
-  while it waits. A fetch that fails — refused,
+  while it waits. A fetch whose body breaks off resumes by range, as a Client's download does,
+  and the pace floor counts from each resumed request. A fetch that fails — refused,
   interrupted, or bytes that do not match — is not repeated by the Agents' requests, which are
   answered `404`, nor by the same offer relayed again; the Gateway fetches it again when the
   artifact newly appears in an Agent's offer.
@@ -1734,7 +2043,9 @@ crosses the Gateway's upstream link once instead of once per Agent:
 - **Who receives it.** The Gateway serves the download route on its own `listen` address, behind
   the same handshake and revocation list as its OpAMP endpoint. A downstream Client is served an
   artifact only when the Gateway relayed an offer of it to an Agent carried over a connection whose
-  certificate names the same host (`urn:opamp-fleet:host:<id>`) as the requesting certificate. An
+  certificate names the same host (`urn:opamp-fleet:host:<id>`) as the requesting certificate. It
+  serves one range as the Server does: `bytes=<n>-` is answered `206` with the rest, a start at or
+  past the end `416`, and any other range form `200` with the whole artifact. An
   Agent's `instance_uid` belongs to the host of the first report for it, as above; an offer
   relayed for it over another host's connection is not recorded, and the log says so. An offer
   relayed over a certificate that names no host serves nobody and is not fetched. Everything else is
@@ -1873,7 +2184,9 @@ as its new set:
 - **Only the blocks are read.** Every other top-level key in the offered document is ignored —
   the endpoint, the client identity, the state directory stay the host's, and can never arrive over
   the wire. You may roll out a full `supervisor.toml`-shaped document; exactly its supervisor half
-  takes effect. A duplicate `name` fails the offer, as it would fail the file.
+  takes effect. A duplicate `name` fails the offer, as it would fail the file. The one exception
+  is `[logging] level`, which raises the log level for a while and is never written
+  ([Raising the log level from the Server](#raising-the-log-level-from-the-server)).
 - **The apply is a diff, keyed by `name`.** Removed and changed Supervisors are stopped, the
   merged file is written, changed and added ones are started from it. An unchanged Supervisor's
   process is not touched — a fleet-wide change to one collector does not cycle its neighbours.
@@ -1896,8 +2209,22 @@ as its new set:
 A Client whose Server never rolls such a Configuration out runs its locally written blocks
 exactly as before. Note that once one applied, the Server's set is authoritative, unless
 `server_manages_set = false`
-([Keeping the Supervisor set on the host](#keeping-the-supervisor-set-on-the-host)): a later
-local edit to the blocks stands only until the next rollout act overwrites it.
+([Keeping the Supervisor set on the host](#keeping-the-supervisor-set-on-the-host)).
+
+**A local edit lasts until the Server answers.** At each start, the Client compares the
+`[[supervisor]]` blocks with the set the Server delivered last:
+
+- It compares the blocks as it reads them. A comment, other formatting or another order of the
+  same blocks is no difference.
+- On a difference, the Client logs a warning that lists each Supervisor whose block changed
+  (`changed`), was added (`added`) or is gone (`gone`). It runs the blocks of the file.
+- The Client then reports no applied set. The Server's next offer, even of the same set, is
+  applied, and the blocks that differ are written back.
+
+An edit made while the Server is down holds until the Client reconnects. An edit made while the
+Client runs is found at the next start. To keep an edit, set `server_manages_set = false`. A
+Supervisor listed in `remote_config_disabled` keeps its block too: a set that carries it with
+another block fails. A set without it still removes it.
 
 ### Keeping the Supervisor set on the host
 
@@ -2236,7 +2563,8 @@ binary, whatever anyone forgot to aim. What then happens on the host:
 
 1. The artifact is **streamed to disk** in that Supervisor's `packages/` directory — never held in
    memory — over TLS 1.3, from this Client's own Server origin and nowhere else (see
-   [Where a download may come from](#where-a-download-may-come-from)).
+   [Where a download may come from](#where-a-download-may-come-from)). A connection that breaks
+   off resumes by range up to 5 times.
 2. It is **verified** before anything is unpacked: the content hash, and the Ed25519 signature
    against `[packages] verification_key`, always. An offer without a signature is refused before
    anything is downloaded, and an invalid signature refuses the artifact.
@@ -2349,6 +2677,13 @@ What happens when step 4's health gate is *not* passed:
   **first** install with nothing behind it is not rolled back to nothing: the verified program is
   **kept in place** and reported `InstallFailed`, so `program/` never goes empty and the Server does
   not re-offer the same artifact in a loop.
+- **A failed package is not installed again after a restart.** When an install fails or an offer
+  is refused, the Supervisor records the offer in `package-echo.json` in its own directory. It
+  writes the file before it reports the failure. Every start then reports the package
+  `InstallFailed` with the recorded error, beside the version it still runs. It also tells the
+  Server that the offer is answered, so the Server does not offer it again. An offer of another
+  package set, or a successful install, removes the file. An unreadable file is ignored with a
+  warning.
 - **A program that keeps failing to start is held, not restarted forever.** After a few attempts in
   a row the Supervisor stops trying and waits for a change — a new configuration, a new package, or
   a restart — rather than spinning (which would hammer the Server with re-downloads). A rolled-back
@@ -2445,9 +2780,56 @@ and is it actually an OpAMP Fleet Agent at the version offered. The process then
 as an ordinary stop does — Managed Processes stopped gracefully, the goodbyes sent — and
 exits, asking the service manager to restart it; it does not restart itself. A marker in `state_dir`
 carries the
-outcome across that restart: the new version commits itself once it reaches the Server, and one that
-will not stay up is rolled back to its predecessor after three attempts. Either outcome is reported
-to the Server by whichever version came up.
+outcome across that restart. The new version commits itself once it reaches the Server and every
+Supervisor that was healthy at the switch reports healthy again. One that will not stay up is
+rolled back to its predecessor after three attempts. Either outcome is reported to the Server by
+whichever version came up.
+
+**A new version commits only once the Supervisors run again.** The marker names each Supervisor
+whose program was healthy when `current` moved. A new version that reaches the Server while one
+of them is still down waits, and its package stays `Installing`. A Supervisor that was already
+down at the switch is not named and holds nothing. A named Supervisor that the Server removes from
+the set no longer counts. A marker that an older Client wrote names none, so the reply alone
+commits it.
+
+**A new version that never commits rolls back too.** It has
+`[packages] probation_deadline_secs` from the switch, 30 minutes by default, to get a reply and its
+Supervisors back. The marker records the time of the switch, so a restart does not reset the
+deadline. A version that has not committed by then points `current` back and exits as for an
+update. The previous version starts and reports the package failed, with the cause:
+
+- `did not reach the Server within <n> s` when no reply came;
+- `its Supervisors <names> were not healthy again within <n> s` when a reply came, but the named
+  Supervisors were still down.
+
+The marker records the reply and the Supervisors still down, so the cause survives a restart.
+It also records the rollback before `current` moves back, so a crash in between keeps the cause.
+A previous version older than 0.8.9 does not read that record. After such a crash it reports an
+update that did not take over, without the cause.
+Either way it counts as a rollback, with `update.outcome` `rolled_back` in
+`opamp_fleet.self_update.results`. The `reason` of the `self_update.rolled_back` entry in the
+audit record carries the same text. A Server outage longer than the deadline during a rollout
+rolls the updated hosts back as well.
+
+**A failed update is not installed again after a restart.** When a self-update fails or is
+refused, the Client records the offer in `update-echo.json` in `state_dir`. It writes the file
+before it reports the failure. Every start then tells the Server that the offer is answered, so the
+Server does not offer it again. This holds for a rollback, a refused signature or check, and an
+update that did not take over. An offer of another version, or a committed update, removes the
+file. The retry below removes it too, before it asks for the offer once more. A second rollback
+writes it again.
+
+**A rolled-back version is tried once more.** After a rollback, the previous version reports the
+package failed and stops the Server from offering it again. It also records the retry in
+`update-retry.json` in `state_dir`. Once `[packages] rollback_retry_secs` has passed, six hours by
+default, the Client asks the Server for its offer once more. The Server then offers what the
+rollout assigns this host, and the Client installs it as any other offer. The delay counts from
+the rollback across restarts. A second rollback of the same offer is final: the host stays on the
+previous version until the Server offers another. Only a rollback earns the retry. A refused
+signature or check, or a failed self-check, earns none, since it fails the same way again. An
+offer of another version, or a committed update, removes the file. `rollback_retry_secs = 0`
+turns the retry off. The previous version keeps the retry, so a rollback to a version older than
+0.8.9 earns none.
 
 **A self-update waits while a supervised program installs.** A rollout may offer this Client and
 one of its Supervisors a package in the same round. When the Client's own artifact is verified
@@ -2457,6 +2839,25 @@ has reported its outcome, the self-update goes ahead after the Server's next rep
 round, a Supervisor's package verified after the self-update has moved `current` is not installed:
 the Server keeps offering it, and the new version installs it. A run that ends while a self-update
 waits installs nothing, and the Server offers it again.
+
+**A self-update waits while a supervised program applies a configuration too.** A rollout may
+release a Configuration and a Client version in the same round. While a Supervisor reports its
+configuration `APPLYING`, the Client holds its verified artifact the same way. Its message is then
+`waiting for the apply of <supervisor>`. A Supervisor that installs and applies at once is named for
+its install. Once the last apply has reported `APPLIED` or `FAILED`, the self-update goes ahead
+after the Server's next reply. A Configuration that arrives meanwhile is applied as usual, and the
+self-update waits for it too. A Supervisor removed from the set, or one whose supervision has ended,
+holds nothing.
+
+**A self-update waits while this Client's version is on probation.** A new version is on probation
+from its start until it commits or rolls back. A rollout may offer another version in that window,
+such as a hotfix. The Client then holds the verified artifact, and its status stays `Installing`.
+Its message is `waiting for the probation of <version>`, the version this Client runs. The
+probation is named before a Supervisor's install or apply. Once the running version commits, the
+self-update goes ahead after the Server's next reply, unless a Supervisor still installs or
+applies. A version that rolls back installs nothing it held. The previous version reports the
+rollback, and the Server offers the held version again as its rollout decides. The wait can thus
+last up to `[packages] probation_deadline_secs`, 30 minutes by default.
 
 Self-update therefore requires an installed service — it is the service manager that performs the
 restart.
@@ -2472,12 +2873,12 @@ moment one is published at the version it already is — it comes under package 
 next release that is actually newer.
 
 **Replacing the binary by hand does not fool it.** What the Client installed is recorded in
-`<state_dir>/installed-package.json`, and `service uninstall` deletes neither the install layout nor
-the state — so installing an older Client afterwards comes up on top of that record. A record that
-does not name the version the running binary *is* is discarded at startup, with a warning naming
-both versions. The Client then reports the version it actually runs, the Server sees its published
-package as the upgrade it now is, and the host is updated back to it. To hold a host on an older
-Client, withdraw its consent with `self_update = false` under `[packages]`.
+`<state_dir>/installed-package.json`, and `service uninstall` without `--purge` deletes neither the
+install layout nor the state — so installing an older Client afterwards comes up on top of that
+record. A record that does not name the version the running binary *is* is discarded at startup,
+with a warning naming both versions. The Client then reports the version it actually runs, the
+Server sees its published package as the upgrade it now is, and the host is updated back to it. To
+hold a host on an older Client, withdraw its consent with `self_update = false` under `[packages]`.
 
 **Where the artifact comes from.** Every release publishes one archive per platform, named
 `supervisor_<version>_<os>_<arch>.tar.gz` — and
@@ -2553,7 +2954,9 @@ restart. A `429` means the Server is throttling this host's address after repeat
 admissions; fix the certificate, and the back-off ends by itself.
 
 **Reconnecting.** A dropped connection is retried with capped exponential backoff, and the Client
-honours the Server's `UNAVAILABLE` retry hints.
+honours the Server's `UNAVAILABLE` retry hints and a `Retry-After`. It waits at most five minutes
+for either, however long the Server or a Gateway names, and never less than the next backoff
+step.
 
 **Server-offered connection settings**. When
 the Server offers a new heartbeat interval, endpoint, or certificate, the Client
@@ -2593,12 +2996,16 @@ Client builds no exporter and sends nothing.
   | `opamp_fleet.apply.duration` | Seconds from handing a configuration or a package to the Supervisor to its result, per Agent; `apply.kind` is `config` or `package`, `apply.outcome` is `ok` or `failed`. A package's download is not part of it. |
   | `opamp_fleet.self_update.results` | A self-update ended; `update.outcome` is `committed`, `rolled_back` or `failed`. It is counted by the version that runs afterwards, once a metrics destination is in force. |
   | `opamp_fleet.connection.up` | `1` while the Client hears from the Server, `0` otherwise, recorded every 10 seconds. |
+  | `opamp_fleet.client.panics` | The Client [panicked](#when-the-client-panics). The run after the panic counts it once, when a metrics destination is in force. |
   | `opamp_fleet.connection.reconnects` | The connection came up again after it was down: a new WebSocket connection that is answered, or on plain HTTP the first answer after a failed poll. |
   | `opamp_fleet.package.download.duration` | Seconds from a package download's first request to its verified artifact or its failure, per Agent, waits on `Retry-After` included; `download.outcome` is `ok` or `failed`. |
   | `opamp_fleet.package.download.size` | Bytes a package download received, per Agent, on success and on failure. |
   | `opamp_fleet.gateway.connections` | Downstream connections a [Gateway](#gateway-mode-carrying-other-clients) holds open now; a plain-HTTP exchange counts while it runs. Only a Client that runs a Gateway reports it, and the next two. |
-  | `opamp_fleet.gateway.refusals` | What the Gateway refused a host behind it; `refusal.reason` is `rate_limit` (past the host's rate limit), `revoked` (a revoked certificate), `foreign_agent` (a report for another host's Agent, or past the host's bindings) or `enrolment` (an enrolling peer's message that is not one enrolment request). The log names the host. |
+  | `opamp_fleet.gateway.refusals` | What the Gateway refused a host behind it; `refusal.reason` is `rate_limit` (past the host's rate limit), `revoked` (a revoked certificate), `foreign_agent` (a report for another host's Agent, or past the host's bindings), `enrolment` (an enrolling peer's message that is not one enrolment request) `connection_cap` (a connection past `[gateway] max_connections`) or `slow_reader` (a WebSocket peer whose queue was full, whose connection was ended). The log names the host. |
   | `opamp_fleet.gateway.downloads` | Answers of the Gateway's download route; `download.result` is `served`, `fetching` (`503` while it fetches the artifact) or `refused` (`404`, not offered to that host through this Gateway). |
+  | `opamp_fleet.gateway.cache.size` | Bytes the Gateway's package cache holds now, summed at each export. Only a Client that runs a Gateway reports it, and the next one. |
+  | `opamp_fleet.gateway.cache.limit` | Bytes the package cache may hold, the value of `[gateway] package_cache_bytes`. Alert as the size nears it, before artifacts stop fitting. |
+  | `opamp_fleet.certificate.remaining` | Seconds until the end of a certificate the Client presents, negative once it has ended; `certificate.role` is `client` (the certificate it presents to the Server, issued or from `[tls]`) or `gateway` (the one a Gateway serves from `[gateway.tls]`, only with `[gateway]`). Alert well before it reaches `0`. |
 
 - **A supervised process's output:** what it writes on its standard output and standard error is
   logged by the Client, one event per line, under its Supervisor's name with `stream=stdout` or

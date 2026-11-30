@@ -437,7 +437,7 @@ async fn an_absolute_url_on_another_origin_is_refused_without_a_request() {
 
 /// There is no unsigned posture: an offer carrying no signature, and any offer to a Client holding
 /// no verification key, is refused before a request reaches the source, naming what is missing.
-/// Verifies: PKG-signed-packages-and-delivery, CLT-self-update-signed-package
+/// Verifies: PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors
 #[tokio::test]
 async fn an_unsigned_offer_or_an_unkeyed_client_fetches_nothing() {
     let (source, hits) = counted_source().await;
@@ -497,7 +497,7 @@ async fn tls_origin(
     let config = ServerTls {
         identity: opamp::tls::Identity {
             cert_pem: cert.pem().into_bytes(),
-            key_pem: key.serialize_pem().into_bytes(),
+            key_pem: key.serialize_pem().into_bytes().into(),
         },
         client_auth: ClientAuth::Optional {
             ca_pem: pki.1.clone().into_bytes(),

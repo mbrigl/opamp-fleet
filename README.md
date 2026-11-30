@@ -99,7 +99,7 @@ The checks beyond these, each for what the plain build cannot show:
 
 | Check | Command | When, and what it needs |
 |---|---|---|
-| `opamp` per feature | `for f in "" client server; do cargo clippy -p opamp --all-targets --no-default-features --features "$f" -- -D warnings; done` | each feature stands alone (DEV-six-crates-tokio-axum); run by `check-rust.sh` |
+| `opamp` per feature | `for f in "" client server; do cargo clippy -p opamp --all-targets --no-default-features --features "$f" -- -D warnings; done` | each feature stands alone (DEV-six-crates-tokio-axum-zeroize); run by `check-rust.sh` |
 | fewer Supervisor kinds | `cargo clippy -p fleet-agent --all-targets --no-default-features -- -D warnings`, the same with `--features <kind>` for each feature of its `[features]` table but `default`, and `cargo test -p fleet-agent --no-default-features` | each wrapped kind is a feature, all on by default, so only these show that a build leaving one out compiles and refuses its `type` (CLT-plugins-act-through-the-core); run by `check-rust.sh` |
 | Windows build | `cargo xwin clippy -p fleet-agent --all-targets --target x86_64-pc-windows-msvc -- -D warnings` | on a change to platform-gated code; needs `cargo install cargo-xwin`, `rustup target add x86_64-pc-windows-msvc`, and `llvm`, `clang` and `lld`, all of which the Dev Container installs; its first run downloads the Microsoft CRT and Windows SDK under Microsoft's licence terms; `scripts/check-client-platform.sh`, and so `scripts/check-all.sh`, runs it on Linux where cargo-xwin and the target are installed; CI builds the Client on Windows |
 | supply chain | `cargo deny check` | as [`deny.toml`](deny.toml) sets it; needs `cargo install cargo-deny`; the `Security audit` workflow runs it weekly and on lockfile changes |
@@ -116,7 +116,7 @@ examples are in [`config/`](config/).
 
 The version is `[workspace.package] version` in [`Cargo.toml`](Cargo.toml), so bumping it is a
 reviewed commit. The `Release` workflow makes the `version/*` tag from it, then builds and publishes
-the Client's archive and native packages per platform, the install script and the winget
+the Client's archive and native packages per platform, the two install scripts and the winget
 manifest, the operator tool, an SBOM beside each, `SHA256SUMS`, and the Server's image
 `ghcr.io/mbrigl/opamp-fleet-server:<version>`, every one attested
 (OPS-cargo-decides-product-version, OPS-releases-glibc-floor-installers). Started with `dry_run`,
@@ -136,9 +136,9 @@ What still needs a human, per platform:
 - starting at **boot**, the service's [log](docs/manual/client.md#where-the-services-logs-are), and
   the Agent in the fleet UI;
 - an **SELinux-enforcing host**: the `.rpm` install must start, and a service dying with
-  `status=203/EXEC` and an AVC denial is the failure CLT-installed-service-and-state §12 prevents;
+  `status=203/EXEC` and an AVC denial is the failure CLT-installed-service-capped-log §12 prevents;
 - each wrapped kind under the packaged account `opamp-fleet` and under `--run-as root`: it starts,
-  reports, and its `sudo` or setuid helpers still work (CLT-accounts-service-runs-under).
+  reports, and its `sudo` or setuid helpers still work (CLT-accounts-network-and-sysusers).
 
 ## Usage
 

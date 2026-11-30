@@ -76,7 +76,7 @@ async fn an_enrolment_needs_no_heartbeat() {
 /// The questionnaire's enrolment (SEC-bootstrap-certificates-and-enrolment §16) carries a host to its first certificate with
 /// the bootstrap pair where it lies: it returns once an operator approved the request, the issued
 /// certificate is in the state directory, and nothing was copied beside the configuration.
-/// Verifies: CLT-installed-service-and-state, SEC-bootstrap-certificates-and-enrolment
+/// Verifies: CLT-installed-service-capped-log, SEC-bootstrap-certificates-and-enrolment
 #[tokio::test]
 async fn the_questionnaires_enrolment_stores_the_issued_certificate_and_copies_nothing() {
     let served = Served::start(600).await;

@@ -67,6 +67,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         "fleet-core",
         &[
             ("", Root),
+            // The link of an audit record's hash chain, which the Server and the Client share.
+            ("audit_chain", Core),
             ("bootstrap_proof", Core),
             // Reading what a CSR asks for, with `x509-parser`.
             ("csr", Adapter),
@@ -232,6 +234,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("supervisor::ports", Core),
             ("supervisor::restart", Core),
             ("update", Core),
+            // The Client's hash-chained record of its security decisions, in files of the state
+            // directory (SEC-client-audit-record-chained).
+            ("audit", Adapter),
             ("cli", Adapter),
             ("config_file", Adapter),
             ("config_init", Adapter),
@@ -250,8 +255,13 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("gateway::store", Adapter),
             ("host", Adapter),
             ("install", Adapter),
+            // The locked buffer of the Client's long-lived secrets, with `mlock` through `libc` on
+            // Unix and `VirtualLock` on Windows (SEC-secrets-wiped-client-copies-locked).
+            ("locked", Adapter),
             ("logging", Adapter),
             ("packages", Adapter),
+            // The marks a process of the Client sets on itself at its start (SEC-client-out-of-core-dumps).
+            ("process_marks", Adapter),
             ("reconfigure", Adapter),
             ("service", Adapter),
             ("service::layout", Adapter),
@@ -303,8 +313,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
 ];
 
 /// The external crates the core may name: data formats, codecs, the logging facade, and the buffer
-/// a secret is wiped from on drop (SEC-secrets-wiped-on-drop) — none of them reaches a file, a socket, a process, or
-/// a clock.
+/// a secret is wiped from on drop (SEC-secrets-wiped-client-copies-locked) — none of them reaches a
+/// file, a socket, a process, or a clock.
 const CORE_CRATES: &[&str] = &[
     "prost", "serde", "sha2", "hex", "base64", "uuid", "flate2", "tracing", "zeroize",
 ];
@@ -354,12 +364,19 @@ fn roles_of(krate: &str) -> &'static [(&'static str, Role)] {
         .unwrap_or_else(|| panic!("no roles for crate {krate}"))
 }
 
+/// The adapters the core may name, as it names `zeroize`. The locked buffer of the Client's
+/// long-lived secrets is a buffer whose pages it locks (SEC-secrets-wiped-client-copies-locked):
+/// the lock reaches no file, socket, process or clock, but it calls `libc` and Windows, so its
+/// module is an adapter.
+const CORE_NAMEABLE_ADAPTERS: &[(&str, &str)] = &[("fleet-agent", "locked")];
+
 /// Whether a path into `krate` leaves the core: the longest module prefix decides, and a module
-/// that is not core — an adapter, or a composition root — is outside it. A path
-/// that matches no module names an item of the crate root, which is the crate's own vocabulary.
+/// that is not core — an adapter, or a composition root — is outside it, unless
+/// [`CORE_NAMEABLE_ADAPTERS`] names it. A path that matches no module names an item of the crate
+/// root, which is the crate's own vocabulary.
 fn leaves_the_core(krate: &str, segments: &[String]) -> bool {
     let (module, role) = module_of(krate, segments);
-    !module.is_empty() && role != Core
+    !module.is_empty() && role != Core && !CORE_NAMEABLE_ADAPTERS.contains(&(krate, module))
 }
 
 fn module_path(src: &Path, file: &Path) -> String {

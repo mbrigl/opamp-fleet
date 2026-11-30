@@ -41,7 +41,7 @@ pub struct ClientCa {
 
 impl ClientCa {
     /// Loads the CA from `[client_ca]`, its key from a file. Either file being unreadable, or a key
-    /// that is not PKCS#8, fails startup rather than the first enrolment (DEV-six-crates-tokio-axum), and so does a
+    /// that is not PKCS#8, fails startup rather than the first enrolment (DEV-six-crates-tokio-axum-zeroize), and so does a
     /// CA whose name gives its certificates a common name longer than 64 characters (OPS-operator-program-fleetctl §19).
     /// Whether the key belongs to the certificate is not checked here.
     ///
@@ -850,7 +850,7 @@ impl crate::bootstrap::BootstrapSigner for BootstrapCa {
         let (_, parsed) = X509Certificate::from_der(certificate.der())
             .map_err(|e| format!("the bootstrap certificate does not parse: {e}"))?;
         // The key leaves only sealed with its certificate (SEC-bootstrap-certificates-and-enrolment §3); its DER is wiped
-        // once it is sealed (SEC-secrets-wiped-on-drop).
+        // once it is sealed (SEC-secrets-wiped-client-copies-locked).
         let key_der = Zeroizing::new(key.serialize_der());
         let pkcs12 = fleet_core::pkcs12::file::seal(certificate.der(), &key_der, password)?;
         Ok(Pair {

@@ -444,7 +444,7 @@ pub trait Plugin: Send + Sync {
     fn check(&self, name: &str, settings: toml::Table) -> Result<(), String>;
 
     /// What a Server-delivered block of this kind may not say beyond the generic rule on `env`
-    /// and `args` (CLT-server-manages-the-supervisor-set §11). By default a kind names no file.
+    /// and `args` (CLT-server-manages-set-and-logging §11). By default a kind names no file.
     ///
     /// # Errors
     /// Returns the reason the delivered block is refused.

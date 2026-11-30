@@ -347,7 +347,8 @@ pub const BOOTSTRAP_CA_LABEL: &str = "bootstrap-ca";
 pub const AUDIT_LABEL: &str = "audit";
 
 /// One file a command writes: its name in the target directory, its contents, and whether it is a
-/// private key. The contents are wiped when they are dropped, a key's as every file's (SEC-secrets-wiped-on-drop).
+/// private key. The contents are wiped when they are dropped, a key's as every file's
+/// (SEC-secrets-wiped-client-copies-locked).
 struct File {
     name: &'static str,
     contents: Zeroizing<Vec<u8>>,
@@ -802,7 +803,7 @@ fn p12_password(
         );
     }
     // `dialoguer` hands back a plain copy of what it held wiped; it moves into a buffer wiped on
-    // drop here (SEC-secrets-wiped-on-drop).
+    // drop here (SEC-secrets-wiped-client-copies-locked).
     dialoguer::Password::new()
         .with_prompt(format!("Password of {}", file.display()))
         .interact()
@@ -910,7 +911,8 @@ pub fn exit_code(endings: &[Ending], now: OffsetDateTime) -> u8 {
 
 /// A self-signed CA (OPS-operator-program-fleetctl §9 and §18): `CA:TRUE` with a path length of 0,
 /// `keyCertSign` and `cRLSign`, named O, OU and CN. Returns its certificate and key as PEM, the
-/// key wiped when it is dropped (SEC-secrets-wiped-on-drop), and the authority that signs with it.
+/// key wiped when it is dropped (SEC-secrets-wiped-client-copies-locked), and the authority that
+/// signs with it.
 fn authority(
     common_name: &str,
     organization: &Organization,
@@ -1131,7 +1133,7 @@ fn cert(name: &'static str, contents: &str) -> File {
     }
 }
 
-/// A key file, copied from a buffer that is itself wiped (SEC-secrets-wiped-on-drop).
+/// A key file, copied from a buffer that is itself wiped (SEC-secrets-wiped-client-copies-locked).
 fn key(name: &'static str, contents: &str) -> File {
     File {
         name,
@@ -1902,7 +1904,7 @@ mod tests {
 
     /// The passwords and keys these tools read and write are held in buffers wiped when they are
     /// dropped: were any of them a plain buffer again, this would not compile.
-    /// Verifies: SEC-secrets-wiped-on-drop
+    /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn the_tools_hold_passwords_and_keys_in_zeroizing_buffers() {
         fn contents(file: File) -> Zeroizing<Vec<u8>> {

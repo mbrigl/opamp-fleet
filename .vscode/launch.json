@@ -15,7 +15,7 @@
       "cwd": "${workspaceFolder}"
     },
     {
-      // The package is `fleet-agent`, the binary it produces is `supervisor` (CLT-installed-service-and-state):
+      // The package is `fleet-agent`, the binary it produces is `supervisor` (CLT-installed-service-capped-log):
       // `--package` takes the first, `--bin` and the filter take the second.
       "type": "lldb",
       "request": "launch",

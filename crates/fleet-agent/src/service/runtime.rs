@@ -1,4 +1,4 @@
-//! The daemon body (CLT-installed-service-and-state): the same loop whether started standalone in the foreground or
+//! The daemon body (CLT-installed-service-capped-log): the same loop whether started standalone in the foreground or
 //! under a service manager, stopping cleanly on a shutdown request instead of running forever.
 //!
 //! systemd and launchd stop a service with `SIGTERM`; the Windows SCM delivers a Stop control.
@@ -27,19 +27,19 @@ pub struct RunSpec {
     pub config_path: PathBuf,
     /// Overrides the configuration file's `state_dir` when present.
     pub state_dir: Option<PathBuf>,
-    /// Started by the machine's service manager rather than by a person (CLT-installed-service-and-state). Set from the
+    /// Started by the machine's service manager rather than by a person (CLT-installed-service-capped-log). Set from the
     /// hidden `--service` marker `service install` writes into the command line on every platform,
     /// and the whole of the condition for writing the log file: it says no terminal is watching.
     pub service: bool,
     /// The second service every Managed Process is started through, where a process account is
-    /// registered (CLT-accounts-service-runs-under §18): from the hidden `--agents-socket` and `--process-uid` — on
+    /// registered (CLT-accounts-network-and-sysusers §18): from the hidden `--agents-socket` and `--process-uid` — on
     /// Windows `--process-sid` — that `service install --process-account` writes into the command
     /// line.
     pub agents: Option<AgentsChannel>,
 }
 
 /// Where the second service listens — its socket, or its named pipe on Windows — and the account
-/// it must answer as: its uid, or its SID (CLT-accounts-service-runs-under §19).
+/// it must answer as: its uid, or its SID (CLT-accounts-network-and-sysusers §19).
 #[derive(Debug, Clone)]
 pub struct AgentsChannel {
     pub socket: PathBuf,
@@ -51,7 +51,7 @@ pub struct AgentsChannel {
 pub enum Exit {
     /// The operator stopped it. A clean exit, and the service manager leaves it stopped.
     Normal,
-    /// A self-update switched to a new version (CLT-self-update-signed-package). The process must exit *non-zero* so
+    /// A self-update switched to a new version (CLT-self-update-commits-with-supervisors). The process must exit *non-zero* so
     /// the manager's restart-on-failure brings the new version up: none of the three managers
     /// offers "restart on success", and issuing the restart from inside the unit deadlocks.
     RestartForUpdate,
@@ -66,7 +66,11 @@ fn spawn_gateway(
     config: &ClientConfig,
     shutdown: &Shutdown,
 ) -> Option<tokio::task::JoinHandle<()>> {
-    config.gateway.as_ref()?;
+    if config.gateway.is_none() {
+        // No Gateway, no `gateway` point (CLT-certificate-expiry-measured §2).
+        crate::telemetry::CERTIFICATES.forget(crate::telemetry::CertificateRole::Gateway);
+        return None;
+    }
     let config = std::sync::Arc::new(config.clone());
     let shutdown = shutdown.clone();
     Some(tokio::spawn(async move {
@@ -108,7 +112,8 @@ fn daemon_builder() -> tokio::runtime::Builder {
 }
 
 /// The runtime the second service runs on under the SCM: [`daemon_runtime`]'s, each of whose
-/// threads closes itself to the process account as its first act (CLT-accounts-service-runs-under).
+/// threads closes itself to the process account as its first act
+/// (CLT-accounts-network-and-sysusers).
 ///
 /// # Errors
 /// Returns an error if the runtime cannot be built.
@@ -157,14 +162,14 @@ pub fn run_foreground(spec: RunSpec) -> Result<(), String> {
     if exit == Exit::RestartForUpdate {
         // Not an error, but it has to look like one: systemd's `Restart=on-failure` and launchd's
         // `KeepAlive{SuccessfulExit:false}` are the only "bring it back" either offers, and a
-        // clean exit is precisely what tells them not to (CLT-installed-service-and-state, CLT-self-update-signed-package).
+        // clean exit is precisely what tells them not to (CLT-installed-service-capped-log, CLT-self-update-commits-with-supervisors).
         tracing::info!("exiting so the service manager starts the newly installed version");
         std::process::exit(crate::update::EXIT_RESTART_FOR_UPDATE);
     }
     Ok(())
 }
 
-/// Opens the Client's own log file for a service run (CLT-installed-service-and-state).
+/// Opens the Client's own log file for a service run (CLT-installed-service-capped-log).
 ///
 /// **A log that cannot be written never stops the Client.** A directory the installer did not make
 /// writable, or a full disk, is reported on stderr — which the SCM discards, which is the whole
@@ -198,10 +203,19 @@ fn start_log_file(config: &crate::config::ClientConfig) {
             return;
         }
     };
-    match crate::logging::open(&dir, config.logging.keep, private) {
-        Ok(dir) => {
-            tracing::info!(dir = %dir.display(), keep = config.logging.keep, "logging to file")
-        }
+    let bounds = crate::logging::Bounds {
+        keep_days: config.logging.keep,
+        max_file_bytes: config.logging.max_file_bytes,
+        max_total_bytes: config.logging.max_total_bytes,
+    };
+    match crate::logging::open(&dir, bounds, private) {
+        Ok(dir) => tracing::info!(
+            dir = %dir.display(),
+            keep = bounds.keep_days,
+            max_file_bytes = bounds.max_file_bytes,
+            max_total_bytes = bounds.max_total_bytes,
+            "logging to file"
+        ),
         Err(e) => tracing::warn!(error = %e, "running without a log file"),
     }
 }
@@ -209,13 +223,13 @@ fn start_log_file(config: &crate::config::ClientConfig) {
 /// What this process is and what it will use, in one line each, before it uses any of it.
 ///
 /// **The version is the point of the first line.** It rides in every report to the Server and names
-/// the directory this binary runs from (CLT-accounts-service-runs-under), and logged here it lets the file a self-update
-/// leaves behind (CLT-self-update-signed-package, CLT-installed-service-and-state) be attributed to the version that wrote it, which is the
+/// the directory this binary runs from (CLT-accounts-network-and-sysusers), and logged here it lets the file a self-update
+/// leaves behind (CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log) be attributed to the version that wrote it, which is the
 /// situation that file exists for. The rest of the line is what an operator otherwise has to
 /// reconstruct from the command line of a service they did not start.
 ///
 /// **The second line is the trust and the identity in force**, resolved through the same two
-/// accessors the transports build their TLS from (SEC-tls13-bounded-input-chosen-planes, SEC-admission-by-client-certificate) rather than read off the
+/// accessors the transports build their TLS from (SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate) rather than read off the
 /// configuration — so it states what *will* be presented, including a Server-issued certificate
 /// that no `supervisor.toml` mentions. Without it, a handshake that fails because the identity is
 /// not the one anybody assumed is diagnosed from the peer's error message, which is written by the
@@ -264,7 +278,7 @@ fn tls_posture(config: &ClientConfig) -> (String, String) {
 }
 
 /// What a run does when its configuration cannot be read: resolve the update in flight anyway, so
-/// the failure counts (CLT-self-update-signed-package).
+/// the failure counts (CLT-self-update-commits-with-supervisors).
 ///
 /// Returns `RestartForUpdate` when that resolution rolled the Client back — the pointer now names
 /// the version that *could* read this file, and the manager must start it — and otherwise hands the
@@ -277,16 +291,22 @@ fn tls_posture(config: &ClientConfig) -> (String, String) {
 fn unreadable_config(spec: &RunSpec, error: String) -> Result<Exit, String> {
     let state_dir = recovery_state_dir(spec);
     tracing::error!(error = %error, state_dir = %state_dir.display(), "cannot read the configuration");
-    ended_before_probation(&state_dir, error)
+    // The file that names this version's deadline did not load; the default stands in for it.
+    let deadline = ClientConfig::default().probation_deadline();
+    ended_before_probation(&state_dir, deadline, error)
 }
 
 /// Ends a run that failed before its update marker was resolved, resolving the marker first.
 ///
 /// A start that fails before `on_start` would otherwise leave without counting the attempt: the
 /// manager restarts the version that fails, for ever, and the rollback of
-/// CLT-self-update-signed-package §9 never fires. So the failure is a failed attempt like any other.
-fn ended_before_probation(state_dir: &Path, error: String) -> Result<Exit, String> {
-    match crate::update::installer::on_start(state_dir) {
+/// CLT-self-update-commits-with-supervisors §9 never fires. So the failure is a failed attempt like any other.
+fn ended_before_probation(
+    state_dir: &Path,
+    deadline: std::time::Duration,
+    error: String,
+) -> Result<Exit, String> {
+    match crate::update::installer::on_start(state_dir, deadline) {
         Ok(crate::update::installer::Startup::RolledBack(_)) => Ok(Exit::RestartForUpdate),
         // Counted, or nothing was in flight. Either way this run cannot continue.
         _ => Err(error),
@@ -298,7 +318,7 @@ fn ended_before_probation(state_dir: &Path, error: String) -> Result<Exit, Strin
 /// a failure here as a failed update attempt ([`ended_before_probation`]).
 fn before_probation(spec: &RunSpec, config: &mut ClientConfig) -> Result<(), String> {
     // What the Client shares with the Managed Processes belongs to the process account's group
-    // (CLT-accounts-service-runs-under §21), from before anything is written.
+    // (CLT-accounts-network-and-sysusers §21), from before anything is written.
     if let Some(agents) = &spec.agents {
         config.process_account_group = Some(process_account_group(&agents.process)?);
     }
@@ -337,7 +357,7 @@ fn recovery_state_dir(spec: &RunSpec) -> PathBuf {
 }
 
 /// Load the configuration, build the Engine (the configured Supervisors, or the self-Agent when
-/// none are), and run the transport the endpoint selects (SEC-tls13-bounded-input-chosen-planes) until `shutdown` fires.
+/// none are), and run the transport the endpoint selects (SEC-tls13-bounded-input-capped-waits) until `shutdown` fires.
 ///
 /// # Errors
 /// Returns an error if the configuration cannot be loaded or the Agent state cannot be restored.
@@ -346,13 +366,15 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     let mut config = match load_effective_config(&spec) {
         Ok(config) => config,
         // A version that cannot read this host's file is a failed update like any other, and one
-        // the probation of CLT-self-update-signed-package would not see on its own: the load happens before `on_start`,
+        // the probation of CLT-self-update-commits-with-supervisors would not see on its own: the load happens before `on_start`,
         // so the process would leave before the attempt was counted, the manager would restart it,
         // and the host would stay on a version that never reaches the Server to say so.
         Err(error) => return unreadable_config(&spec, error),
     };
+    // From here on a panic leaves its record for the next run (CLT-panic-reported-after-restart §1).
+    crate::logging::record_panics_in(&config.state_dir);
     if let Err(error) = before_probation(&spec, &mut config) {
-        return ended_before_probation(&config.state_dir, error);
+        return ended_before_probation(&config.state_dir, config.probation_deadline(), error);
     }
     if spec.service {
         start_log_file(&config);
@@ -366,9 +388,12 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         tracing::warn!(config = %spec.config_path.display(), "{notice}");
     }
 
-    // Resolve any self-update in flight before anything else runs (CLT-self-update-signed-package): this process may be
+    // Resolve any self-update in flight before anything else runs (CLT-self-update-commits-with-supervisors): this process may be
     // a freshly installed version on probation, or the previous one brought back after a rollback.
-    let startup = crate::update::installer::on_start(&config.state_dir)?;
+    // The new version reads its deadline from its own file
+    // (CLT-self-update-deadline-names-cause §1).
+    let deadline = config.probation_deadline();
+    let startup = crate::update::installer::on_start(&config.state_dir, deadline)?;
     let (probation, owed_outcome) = match startup {
         crate::update::installer::Startup::Ordinary => (None, None),
         crate::update::installer::Startup::OnProbation(marker) => (Some(*marker), None),
@@ -377,9 +402,30 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         // from here; the manager restarts and the version it starts reports the failure.
         crate::update::installer::Startup::RolledBack(_) => return Ok(Exit::RestartForUpdate),
     };
+    // A version on probation is watched against its deadline from the switch, only while
+    // self-update is armed: nothing else commits it (CLT-self-update-deadline-names-cause §4).
+    let probation_left = probation
+        .as_ref()
+        .filter(|_| config.self_update_package().is_some())
+        .map(|marker| marker.deadline_left(deadline, crate::update::installer::unix_now()));
+    // The deadline ends the run as an ordinary stop does, so the Supervisors stop and say goodbye.
+    // It is wired in before the Engine is built, so every part of the run sees the one shutdown.
+    let past_deadline = Arc::new(AtomicBool::new(false));
+    let (deadline_passed, passed) = tokio::sync::oneshot::channel::<()>();
+    if probation_left.is_some() {
+        shutdown = or_past_deadline(
+            shutdown,
+            async move {
+                if passed.await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+            },
+            Arc::clone(&past_deadline),
+        );
+    }
 
     // A Client the self-update left behind ends as for its own update, through the shutdown that
-    // stops its Supervisors and says goodbye (CLT-accounts-service-runs-under §17).
+    // stops its Supervisors and says goodbye (CLT-accounts-network-and-sysusers §17).
     let left_behind = Arc::new(AtomicBool::new(false));
     let spawner = match &spec.agents {
         Some(agents) => {
@@ -390,6 +436,9 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         None => supervisor::process::Spawner::Local,
     };
     let mut engine = supervisor::build_engine(&config, &shutdown, spawner)?;
+    // The state directory stands now: a torn end of the audit record is repaired before the
+    // run records anything (SEC-client-audit-record-chained §4).
+    crate::audit::open(&config.state_dir);
     // The floor of each Agent type (PKG-versions-high-water-mark-floor §17): read from `state_dir` once, fetched from
     // the endpoint as it falls due, and held to by every Agent of this Client.
     let floors = Arc::new(crate::floors::FloorFile::open(
@@ -397,17 +446,37 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         config.package_key().map(<[u8]>::to_vec),
     ));
     engine.set_floors(floors.clone());
+    // The refusals the Agents decide go on the audit record (SEC-client-audit-record-chained §1).
+    engine.set_audit(Arc::new(crate::audit::AuditFile::new(&config.state_dir)));
+    // A panic of an earlier run is counted once and shown until the version changes
+    // (CLT-panic-reported-after-restart §2 to §4). After `on_start`, since a run that rolls back
+    // ends before it reports anything.
+    if let Some(note) = take_up_last_panic(
+        &config.state_dir,
+        fleet_core::version::current(),
+        crate::telemetry::count_panic,
+    ) {
+        engine.report_last_panic(note);
+    }
     if let Some(agent_type) = config.self_update_package() {
         engine.arm_self_update(
             crate::update::installer::Installer::new(
                 config.state_dir.clone(),
                 config.packages.as_ref().and_then(|p| p.archive_key.clone()),
                 probation,
+                deadline,
             )
             .with_floors(agent_type, floors.clone()),
         );
     }
-    // There is no unsigned posture (PKG-signed-packages-and-delivery, CLT-self-update-signed-package): without `[packages] verification_key` no
+    if let Some(left) = probation_left {
+        let watch = engine.watch_probation();
+        tokio::spawn(async move {
+            crate::update::installer::watch_deadline(watch, left).await;
+            let _ = deadline_passed.send(());
+        });
+    }
+    // There is no unsigned posture (PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors): without `[packages] verification_key` no
     // Agent of this Client takes packages, its own self-update included. Said once at startup, since
     // the Server only sees an Agent that declares no package capability.
     if config.package_key().is_none() {
@@ -416,6 +485,12 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
              nothing is installed without a signature. Set it to the hex Ed25519 key \
              your packages are signed with."
         );
+    }
+    // A failed self-update's echo outlasts a restart: every start echoes the recorded one from
+    // the first report (CLT-self-update-echo-outlasts-restarts §2). Held before an owed outcome
+    // is reported, which records the same echo only when none stands.
+    if let Some(aggregate) = crate::update::installer::load_echo(&config.state_dir) {
+        engine.hold_echo(aggregate);
     }
     if let Some(outcome) = &owed_outcome {
         // The install finished in another process; this one owes the Server its terminal status.
@@ -434,6 +509,25 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         );
         crate::update::installer::clear_outcome(&config.state_dir);
     }
+    // A reported rollback earns one retry, and a start reads the one recorded, so its delay holds
+    // across restarts (CLT-self-update-retries-once §2, §3). Only while self-update is armed.
+    if config.self_update_package().is_some() {
+        let delay = config.rollback_retry();
+        let now = crate::update::installer::unix_now();
+        let retry = crate::update::installer::retry_at_start(
+            &config.state_dir,
+            owed_outcome.as_ref(),
+            delay,
+            now,
+        );
+        if let (Some(retry), Some(delay)) = (retry, delay) {
+            let aggregate = hex::decode(&retry.all_packages_hash_hex).unwrap_or_default();
+            if let Some(watch) = engine.hold_retry(aggregate, retry.spent) {
+                let left = retry.left(delay, now);
+                tokio::spawn(crate::update::installer::watch_retry(watch, left));
+            }
+        }
+    }
     // Own telemetry (CLT-agent-reports-and-measures) is owned here rather than by a transport loop, because the
     // destinations outlive a connection: a reconnect must not tear the exporters down, and a
     // verified new offer is what replaces them.
@@ -448,6 +542,9 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // beside everything else. It is restarted when a verified offer moves this Client's endpoint,
     // since the pool dials that endpoint and would otherwise keep reaching for the old one.
     let mut gateway = spawn_gateway(&config, &shutdown);
+    // The ends kept as each certificate loads are checked once an hour; the first check of each
+    // runs as it is kept (CLT-certificate-expiry-measured §4).
+    tokio::spawn(check_certificate_ends(shutdown.clone()));
     if let Some(stored) = connection::load(&config.state_dir) {
         // A restarted Client reports the persisted settings APPLIED, so the Server does not
         // re-offer what it already runs (SEC-connection-settings-never-plaintext).
@@ -510,8 +607,12 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             // left yet, and a process that simply returns drops them. The stop path is exactly when
             // the last records are worth having — a crash-and-restart is what they explain.
             RunOutcome::Shutdown => {
+                // Past the deadline, `current` points back before the exit asks for the restart
+                // that starts the previous version (CLT-self-update-deadline-names-cause §4).
+                let rolled_back =
+                    past_deadline.load(Ordering::SeqCst) && engine.roll_back_past_deadline();
                 telemetry.shutdown();
-                if left_behind.load(Ordering::SeqCst) {
+                if rolled_back || left_behind.load(Ordering::SeqCst) {
                     return Ok(Exit::RestartForUpdate);
                 }
                 return Ok(Exit::Normal);
@@ -545,6 +646,80 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
                 }
             }
         }
+    }
+}
+
+/// Takes up the record of an earlier run's panic in `state_dir` (CLT-panic-reported-after-restart).
+///
+/// - A record not yet counted is counted through `count` and marked counted.
+/// - A record of another version than `version` is removed, and nothing is reported.
+/// - A record of `version` returns what the Client Agent's `last_error` says about it.
+///
+/// A record that cannot be marked or removed is left; the run goes on.
+fn take_up_last_panic(state_dir: &Path, version: &str, count: impl FnOnce()) -> Option<String> {
+    use crate::logging::LastPanic;
+    let mut record = LastPanic::read(state_dir)?;
+    let counted_now = !record.counted;
+    if counted_now {
+        count();
+        record.counted = true;
+    }
+    if record.version != version {
+        if counted_now {
+            panic_found(state_dir, &record);
+        }
+        if let Err(e) = LastPanic::remove(state_dir) {
+            tracing::warn!(error = %e, "cannot remove the record of an earlier version's panic");
+        }
+        return None;
+    }
+    if counted_now {
+        tracing::warn!(
+            place = %record.place, time = %record.time, message = %record.message,
+            "an earlier run of this version panicked"
+        );
+        panic_found(state_dir, &record);
+        if let Err(e) = record.write(state_dir) {
+            tracing::warn!(error = %e, "cannot mark the record of a panic counted");
+        }
+    }
+    Some(format!(
+        "panicked at {}, {}: {}",
+        record.place, record.time, record.message
+    ))
+}
+
+/// Puts a panic an earlier run left on the audit record (SEC-client-audit-record-chained §1).
+fn panic_found(state_dir: &Path, record: &crate::logging::LastPanic) {
+    crate::audit::record(
+        state_dir,
+        crate::audit::Entry::new("panic.found", "found")
+            .text("version", &record.version)
+            .text("panicked_at", &record.time)
+            .text("place", &record.place)
+            .text("message", &record.message),
+    );
+}
+
+/// How often the kept certificate ends are checked against their validity
+/// (CLT-certificate-expiry-measured §4).
+const CERTIFICATE_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// Warns once an hour about each kept certificate with less than a sixth of its validity left,
+/// until `shutdown` fires (CLT-certificate-expiry-measured §4).
+async fn check_certificate_ends(mut shutdown: Shutdown) {
+    let start = tokio::time::Instant::now() + CERTIFICATE_CHECK_INTERVAL;
+    let mut tick = tokio::time::interval_at(start, CERTIFICATE_CHECK_INTERVAL);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {}
+            () = shutdown.requested() => return,
+        }
+        crate::csr::warn_near_end(
+            &crate::telemetry::CERTIFICATES,
+            crate::telemetry::unix_seconds(),
+        );
     }
 }
 
@@ -591,7 +766,7 @@ fn load_effective_config(spec: &RunSpec) -> Result<ClientConfig, String> {
     Ok(config)
 }
 
-/// CLT-accounts-service-runs-under self-heal: when running from a versioned install layout, make sure `current`
+/// CLT-accounts-network-and-sysusers self-heal: when running from a versioned install layout, make sure `current`
 /// resolves to the directory this binary actually runs from — a crash mid-switch otherwise
 /// leaves the pointer torn. Best-effort: a plain foreground run outside a layout is untouched.
 fn heal_torn_pointer() {
@@ -612,7 +787,7 @@ fn heal_torn_pointer() {
 }
 
 /// The primary group of the process account `uid` names, from the password database: the group
-/// the Client shares what the Managed Processes read with (CLT-accounts-service-runs-under §21). The registration
+/// the Client shares what the Managed Processes read with (CLT-accounts-network-and-sysusers §21). The registration
 /// names the account by its uid alone.
 ///
 /// # Errors
@@ -636,7 +811,7 @@ fn process_account_group(
 }
 
 /// On Windows the process account itself, by the SID the registration names: what the Client
-/// shares with the Managed Processes is granted to it (CLT-accounts-service-runs-under §21).
+/// shares with the Managed Processes is granted to it (CLT-accounts-network-and-sysusers §21).
 ///
 /// # Errors
 /// Never; the SID was read when the command line was.
@@ -652,7 +827,7 @@ fn process_account_group(
 /// What resolves once the second service tells this Client that a self-update left it behind.
 type LeftBehind = Pin<Box<dyn Future<Output = ()> + Send>>;
 
-/// Every Managed Process of this run is started by the second service (CLT-accounts-service-runs-under §18). The
+/// Every Managed Process of this run is started by the second service (CLT-accounts-network-and-sysusers §18). The
 /// channel connects at the first start; a Client that cannot reach the service reports it per
 /// Supervisor and never starts a program itself. Beside the spawner: what resolves once the
 /// service turns out to be the build `current` names while this Client is not.
@@ -669,7 +844,7 @@ fn through_the_second_service(
     #[allow(clippy::clone_on_copy)]
     let process = agents.process.clone();
     // Each connection is also checked against the process the service manager runs as the second
-    // service (CLT-accounts-service-runs-under §19).
+    // service (CLT-accounts-network-and-sysusers §19).
     watched(Channel::new(
         &agents.socket,
         process,
@@ -691,7 +866,7 @@ fn watched(
 
 /// The run's shutdown where the second service starts its programs: `shutdown`, or `told`
 /// resolving — the self-update left this Client behind, and `left_behind` then says so, which
-/// ends the run for the restart that starts the version `current` names (CLT-accounts-service-runs-under §17).
+/// ends the run for the restart that starts the version `current` names (CLT-accounts-network-and-sysusers §17).
 fn or_left_behind(
     mut shutdown: Shutdown,
     told: LeftBehind,
@@ -707,6 +882,31 @@ fn or_left_behind(
                      not; ending for the restart"
                 );
                 left_behind.store(true, Ordering::SeqCst);
+            }
+        }
+        let _ = stop.send(true);
+    });
+    run
+}
+
+/// The run's shutdown for a version on probation: `shutdown`, or `passed` resolving — the deadline
+/// passed before a reply committed this version, and `past_deadline` then says so, which ends the
+/// run for the rollback (CLT-self-update-deadline-names-cause §4).
+fn or_past_deadline(
+    mut shutdown: Shutdown,
+    passed: impl Future<Output = ()> + Send + 'static,
+    past_deadline: Arc<AtomicBool>,
+) -> Shutdown {
+    let (stop, run) = shutdown_channel();
+    tokio::spawn(async move {
+        tokio::select! {
+            () = shutdown.requested() => {}
+            () = passed => {
+                tracing::warn!(
+                    "no reply committed this Client version within its probation deadline; \
+                     ending for the rollback"
+                );
+                past_deadline.store(true, Ordering::SeqCst);
             }
         }
         let _ = stop.send(true);
@@ -763,8 +963,8 @@ mod tests {
 
     /// The shutdown signal's handlers are in place once `shutdown_signal` returns: a `SIGTERM`
     /// raised before its future is first polled is caught, and resolves it, instead of ending
-    /// the process by its default disposition (CLT-installed-service-and-state §18).
-    /// Verifies: CLT-installed-service-and-state
+    /// the process by its default disposition (CLT-installed-service-capped-log §18).
+    /// Verifies: CLT-installed-service-capped-log
     #[cfg(unix)]
     #[tokio::test]
     async fn a_sigterm_before_the_first_poll_is_caught() {
@@ -778,10 +978,10 @@ mod tests {
 
     /// A Client whose start meets a second service of another build, while `current` no longer
     /// names its own version, ends its run as for its own update; one the operator stops ends as
-    /// stopped (CLT-accounts-service-runs-under §17). From the start through the Spawner the run hands its
+    /// stopped (CLT-accounts-network-and-sysusers §17). From the start through the Spawner the run hands its
     /// Supervisors to the end of the run's shutdown; what the run returns on it is the one line
     /// after, reached only by a whole run against a Server.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn a_client_left_behind_ends_its_run_for_the_restart() {
@@ -932,12 +1132,12 @@ mod tests {
 
     /// A configuration this version cannot read is a failed update attempt, and the marker has to
     /// be resolved rather than stepped over — otherwise the service manager restarts the version
-    /// that refuses the file, for ever, and CLT-self-update-signed-package's rollback never fires.
+    /// that refuses the file, for ever, and CLT-self-update-commits-with-supervisors's rollback never fires.
     ///
     /// The test binary does not run from an install layout, so the resolution takes the "the new
     /// version did not take over" path: the marker is cleared and an outcome recorded. What is
     /// asserted is that the marker was *seen at all*.
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[test]
     fn an_unreadable_configuration_resolves_the_update_in_flight() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -964,11 +1164,11 @@ mod tests {
     /// A start that loads its configuration and then fails before the marker is resolved is a
     /// failed update attempt too: here the missing client certificate of `check_admission`. Without
     /// the resolution the manager would restart the failing version for ever, and the rollback of
-    /// CLT-self-update-signed-package §9 would never fire.
+    /// CLT-self-update-commits-with-supervisors §9 would never fire.
     ///
     /// As above, the test binary runs from no install layout, so what is asserted is that the
     /// marker was seen at all.
-    /// Verifies: CLT-self-update-signed-package
+    /// Verifies: CLT-self-update-commits-with-supervisors
     #[tokio::test]
     async fn a_start_that_fails_before_probation_resolves_the_update_in_flight() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1001,6 +1201,114 @@ mod tests {
         );
     }
 
+    /// A record of a panic, as the hook writes it, of `version`.
+    fn recorded_panic(version: &str) -> crate::logging::LastPanic {
+        crate::logging::LastPanic {
+            time: "2026-11-30T08:15:00Z".to_string(),
+            version: version.to_string(),
+            place: format!("src{}engine.rs:42:7", std::path::MAIN_SEPARATOR),
+            thread: "tokio-runtime-worker".to_string(),
+            message: "index out of bounds".to_string(),
+            counted: false,
+        }
+    }
+
+    /// A panic an earlier run left is on the audit record once, when a start first finds it.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn a_found_panic_is_on_the_audit_record() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let version = fleet_core::version::current();
+        recorded_panic(version).write(dir.path()).expect("record");
+
+        take_up_last_panic(dir.path(), version, || {});
+        take_up_last_panic(dir.path(), version, || {});
+
+        let entries = crate::audit::entries(dir.path());
+        assert_eq!(entries.len(), 1, "{entries:#?}");
+        assert_eq!(entries[0]["event"], "panic.found");
+        assert_eq!(entries[0]["message"], "index out of bounds");
+        assert_eq!(entries[0]["panicked_at"], "2026-11-30T08:15:00Z");
+    }
+
+    /// A start that finds a record counts one panic and marks the record counted; a later start
+    /// counts none. A record of another version is counted all the same before it goes
+    /// (CLT-panic-reported-after-restart §2).
+    /// Verifies: CLT-panic-reported-after-restart
+    #[test]
+    fn a_recorded_panic_is_counted_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let version = fleet_core::version::current();
+        recorded_panic(version).write(dir.path()).expect("record");
+        let mut counted = 0;
+        take_up_last_panic(dir.path(), version, || counted += 1);
+        assert_eq!(counted, 1, "the first start counts the panic");
+        let record = crate::logging::LastPanic::read(dir.path()).expect("the record stays");
+        assert!(record.counted, "marked counted: {record:?}");
+        take_up_last_panic(dir.path(), version, || counted += 1);
+        assert_eq!(counted, 1, "a later start counts none");
+
+        recorded_panic("0.0.1").write(dir.path()).expect("record");
+        take_up_last_panic(dir.path(), version, || counted += 1);
+        assert_eq!(counted, 2, "another version's panic is counted too");
+        take_up_last_panic(dir.path(), version, || counted += 1);
+        assert_eq!(counted, 2, "and only once");
+    }
+
+    /// While the record's version is the running one, the Client Agent's health says where, when
+    /// and with what message a run panicked, beside any other text and with its status as it was.
+    /// A run of another version removes the record, and the health says nothing more of it
+    /// (CLT-panic-reported-after-restart §3, §4).
+    /// Verifies: CLT-panic-reported-after-restart
+    #[test]
+    fn a_recorded_panic_shows_in_last_error_until_the_version_changes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        std::fs::create_dir_all(&state).expect("state");
+        let version = fleet_core::version::current();
+        recorded_panic(version).write(&state).expect("record");
+        let client_agent = || {
+            supervisor::agent::AgentState::new(
+                "client".to_string(),
+                crate::storage::Storage::new(dir.path().join("agent")).expect("storage"),
+                crate::host::SystemHost,
+            )
+            .expect("the Client Agent")
+        };
+        let expected = format!(
+            "panicked at src{}engine.rs:42:7, 2026-11-30T08:15:00Z: index out of bounds",
+            std::path::MAIN_SEPARATOR
+        );
+
+        for start in 1..=2 {
+            let mut client = client_agent();
+            let note = take_up_last_panic(&state, version, || {}).expect("reported");
+            client.note_panic(note);
+            let health = client.next_report().health.expect("health");
+            assert_eq!(health.last_error, expected, "start {start}");
+            assert!(health.healthy, "the health stays as the run decides it");
+            assert_eq!(health.status, "running");
+        }
+
+        let mut client = client_agent();
+        client.note_panic(take_up_last_panic(&state, version, || {}).expect("reported"));
+        client.set_process_health(opamp::proto::ComponentHealth {
+            healthy: true,
+            status: "running".to_string(),
+            last_error: "another text".to_string(),
+            ..Default::default()
+        });
+        let health = client.next_report().health.expect("health");
+        assert_eq!(health.last_error, format!("another text; {expected}"));
+
+        assert_eq!(take_up_last_panic(&state, "0.0.1", || {}), None);
+        assert!(
+            !state.join(crate::logging::LAST_PANIC_FILE).exists(),
+            "another version removes the record"
+        );
+        assert_eq!(take_up_last_panic(&state, version, || {}), None);
+    }
+
     /// Writes an update marker for a self-update in flight into `state_dir`, and returns its path.
     fn marker_in_flight(root: &Path, state_dir: &Path) -> PathBuf {
         std::fs::create_dir_all(state_dir).expect("state dir");
@@ -1011,6 +1319,11 @@ mod tests {
             package_hash_hex: "abcd".to_string(),
             all_packages_hash_hex: String::new(),
             attempts: 1,
+            switched_at: None,
+            supervisors: Vec::new(),
+            replied: false,
+            unhealthy: Vec::new(),
+            rolling_back: None,
             trace: None,
         };
         // `update::installer` owns this file name; the test names it to prove the file was consumed.

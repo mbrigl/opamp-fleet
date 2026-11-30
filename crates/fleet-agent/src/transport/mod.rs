@@ -1,4 +1,4 @@
-//! The Client's upstream connection (SEC-tls13-bounded-input-chosen-planes, DEV-six-crates-tokio-axum). The connection itself — the transport,
+//! The Client's upstream connection (SEC-tls13-bounded-input-capped-waits, DEV-six-crates-tokio-axum-zeroize). The connection itself — the transport,
 //! its TLS, backoff, heartbeat, framing, limits, throttling, the goodbye — is `opamp::client`'s.
 //! What is the Client's is which material it is built from, in [`connection`], and [`Upstream`]:
 //! the session over the [`Engine`], with the flows that follow a reply.
@@ -155,7 +155,7 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
     }
 }
 
-/// The Client's own flows after a reply, the same for both transports (DEV-six-crates-tokio-axum): what the reply
+/// The Client's own flows after a reply, the same for both transports (DEV-six-crates-tokio-axum-zeroize): what the reply
 /// left to do, in one order.
 ///
 /// 1. A connection-settings offer (SEC-connection-settings-never-plaintext) — verified OpAMP settings end the
@@ -166,9 +166,9 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
 ///    minute before an offer is decided — and a queued download below its floor is refused
 ///    (PKG-versions-high-water-mark-floor §17). Offered packages are downloaded and verified (PKG-signed-packages-and-delivery).
 /// 4. **The self-update restart, before anything is applied after it.** The `Installing` the
-///    package step just owed is the last thing this version says (CLT-self-update-signed-package). It ends the run, so
+///    package step just owed is the last thing this version says (CLT-self-update-commits-with-supervisors). It ends the run, so
 ///    `AfterReply::End` means exactly this.
-/// 5. The self-Agent's Supervisor set (CLT-server-manages-the-supervisor-set), whose retired Agents' goodbyes go out with it.
+/// 5. The self-Agent's Supervisor set (CLT-server-manages-set-and-logging), whose retired Agents' goodbyes go out with it.
 ///
 /// While `enrolling` over plain HTTP the request rides the enrolment report instead (CLT-modes-and-gateway).
 pub async fn after_reply<S: ReportSink>(
@@ -206,7 +206,22 @@ pub async fn after_reply<S: ReportSink>(
             crate::floors::REFRESH
         };
         floors.update_older_than(config, due).await;
-        engine.hold_downloads_to_floors();
+        for refused in engine.hold_downloads_to_floors() {
+            crate::audit::record(
+                &config.state_dir,
+                crate::audit::Entry::new("package.refused", "refused")
+                    .agent(
+                        refused
+                            .supervisor
+                            .as_deref()
+                            .unwrap_or(crate::audit::CLIENT),
+                    )
+                    .text("check", "floor")
+                    .text("package", &refused.package)
+                    .text("version", &refused.version)
+                    .text("reason", &refused.reason),
+            );
+        }
     }
     if process_package_downloads(engine, config, shutdown, sink).await
         && flush_owed(engine, sink).await.is_err()
@@ -306,7 +321,7 @@ pub async fn process_package_downloads<S: ReportSink>(
             Ok(staged) => {
                 engine.apply_package(index, staged, version, hash, &span);
                 if engine.restart_for_update() {
-                    // A self-update moved the `current` pointer (CLT-self-update-signed-package). Whatever else was
+                    // A self-update moved the `current` pointer (CLT-self-update-commits-with-supervisors). Whatever else was
                     // queued is moot: this process is about to be replaced, and the caller ends
                     // the run once the owed `Installing` has gone out.
                     break;
@@ -322,7 +337,7 @@ pub async fn process_package_downloads<S: ReportSink>(
     true
 }
 
-/// Applies the self-Agent's received configuration — its Supervisor set (CLT-server-manages-the-supervisor-set) — if one is
+/// Applies the self-Agent's received configuration — its Supervisor set (CLT-server-manages-set-and-logging) — if one is
 /// pending, and sends the retired Agents' goodbyes through `sink`. Returns whether an apply ran,
 /// so the caller flushes the owed status reports.
 pub async fn process_self_configuration<S: ReportSink>(
@@ -335,7 +350,7 @@ pub async fn process_self_configuration<S: ReportSink>(
         return false;
     };
     // A second gate behind the capability the Agent does not declare: on a host that keeps its
-    // set no path reaches the apply (CLT-server-manages-the-supervisor-set §15).
+    // set no path reaches the apply (CLT-server-manages-set-and-logging §15).
     if !config.server_manages_set() {
         tracing::warn!(
             hash = %hex::encode(&offer.config_hash),
@@ -344,7 +359,8 @@ pub async fn process_self_configuration<S: ReportSink>(
         );
         return false;
     }
-    let goodbyes = crate::reconfigure::apply(engine, config, offer, shutdown).await;
+    let level = crate::logging::remote_level();
+    let goodbyes = crate::reconfigure::apply(engine, config, offer, shutdown, &level).await;
     if !goodbyes.is_empty() {
         let _ = sink.send(goodbyes).await;
     }
@@ -421,6 +437,13 @@ pub async fn process_connection_offer(
             .instrument(tracing::info_span!(parent: &span, "verify"))
             .await
         {
+            if settings.certificate.is_some() {
+                // The issued certificate did not connect: it is not taken into force.
+                crate::audit::record(
+                    &config.state_dir,
+                    crate::audit::Entry::new("certificate.refused", "refused").text("reason", &e),
+                );
+            }
             tracing::warn!(error = %e, "offered connection settings failed verification");
             crate::telemetry::failed(&span, &e);
             engine.connection_settings_outcome(&offer.hash, Err(&e));
@@ -429,9 +452,23 @@ pub async fn process_connection_offer(
         // The issued certificate is stored only now, after connecting with it proved it works — the
         // old one stays in force until here (SEC-admission-by-client-certificate).
         if let Some(certificate) = &settings.certificate {
+            // An enrolment where no issued pair was in force yet, a renewal where one was.
+            let renewal = config.is_enrolled();
             if let Err(e) = crate::csr::accept(&config.state_dir, &certificate.cert) {
+                crate::audit::record(
+                    &config.state_dir,
+                    crate::audit::Entry::new("certificate.refused", "refused").text("reason", &e),
+                );
                 tracing::warn!(error = %e, "cannot store the issued certificate");
             } else {
+                crate::audit::record(
+                    &config.state_dir,
+                    if renewal {
+                        crate::audit::Entry::new("certificate.renewed", "renewed")
+                    } else {
+                        crate::audit::Entry::new("enrolment.completed", "completed")
+                    },
+                );
                 tracing::info!("a client certificate was issued and is now in force");
             }
         }
@@ -525,7 +562,7 @@ pub async fn run(
         match opamp::client::connection::run(&connection, &mut session, shutdown).await? {
             Ended::Stopped => RunOutcome::Shutdown,
             Ended::Reconnect => RunOutcome::Reconfigured,
-            // The only end the Client asks for is the self-update restart (CLT-self-update-signed-package).
+            // The only end the Client asks for is the self-update restart (CLT-self-update-commits-with-supervisors).
             Ended::End => RunOutcome::RestartForUpdate,
         },
     )
@@ -540,7 +577,7 @@ pub enum RunOutcome {
     /// effective configuration and reconnects — possibly on the other transport.
     Reconfigured,
     /// A self-update installed a new version of the Client and moved the `current` pointer
-    /// (CLT-self-update-signed-package). The run ends here and the process exits asking for a restart; what comes back
+    /// (CLT-self-update-commits-with-supervisors). The run ends here and the process exits asking for a restart; what comes back
     /// up is the new version, which reports the outcome.
     RestartForUpdate,
 }
@@ -681,8 +718,8 @@ mod tests {
     }
 
     /// The Supervisor-set apply refuses to run on a host that keeps its set, whatever put a set in
-    /// front of it: nothing is written and nothing is sent (CLT-server-manages-the-supervisor-set §15).
-    /// Verifies: CLT-server-manages-the-supervisor-set
+    /// front of it: nothing is written and nothing is sent (CLT-server-manages-set-and-logging §15).
+    /// Verifies: CLT-server-manages-set-and-logging
     #[tokio::test]
     async fn the_supervisor_set_apply_refuses_to_run_on_a_host_that_keeps_its_set() {
         let dir = tempfile::tempdir().expect("tempdir");

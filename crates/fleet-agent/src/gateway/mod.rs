@@ -18,7 +18,7 @@
 //! download route to the hosts they were offered to (PKG-signed-packages-and-delivery), [`floors`] hands those hosts the
 //! floors it fetched (PKG-versions-high-water-mark-floor), and [`rate`] counts what each downstream host sends against a
 //! bucket of its own (CLT-gateway-rate-limits-hosts).
-//! The endpoint's communication is `opamp::server`'s, the one the Server sits on too (DEV-six-crates-tokio-axum);
+//! The endpoint's communication is `opamp::server`'s, the one the Server sits on too (DEV-six-crates-tokio-axum-zeroize);
 //! what is the Gateway's is the [`Forwarding`] handler behind it.
 
 pub mod cache;
@@ -33,7 +33,7 @@ pub mod store;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-use crate::telemetry::{GatewayCounts, OpenConnection, Refusal};
+use crate::telemetry::{CertificateEnds, CertificateRole, GatewayCounts, OpenConnection, Refusal};
 use axum::http::{header, StatusCode};
 use fleet_core::x509::read::Ca;
 use opamp::proto::{AgentToServer, ServerToAgent};
@@ -261,9 +261,9 @@ pub async fn run_on_timed(
         .tls
         .as_ref()
         .ok_or("[gateway.tls] is required — a Gateway admits Agents over mutual TLS only")?;
-    let (server_tls, members) = server_tls(tls)?;
+    let (server_tls, members) = server_tls(tls, &crate::telemetry::CERTIFICATES)?;
     let cache = cache::PackageCache::open(config.clone(), shutdown.clone()).await?;
-    let registry = Arc::new(Registry::new(cache.clone()));
+    let registry = Arc::new(Registry::new(cache.clone(), &crate::telemetry::GATEWAY));
     let revocations = RevocationList::new(timings.revocation_max_age);
     // Its first peers are not refused for want of a list, nor kept waiting for a Server that does
     // not answer (CLT-modes-and-gateway §14).
@@ -298,6 +298,8 @@ pub async fn run_on_timed(
     // Its totals are reported from now on (CLT-gateway-and-download-measures).
     let counts = &crate::telemetry::GATEWAY;
     counts.arm();
+    // So are its cache's size and bound (CLT-gateway-cache-size-measured).
+    counts.watch_cache(&cache);
     let downloads = Arc::new(cache::Downloads {
         cache,
         revocations: revocations.clone(),
@@ -328,14 +330,33 @@ pub async fn run_on_timed(
         .merge(floors::router(floors));
 
     let upstream_cap = gateway.upstream_connections;
+    let max_connections = gateway.max_connections;
     let config = server_tls
         .rustls_config()
         .map_err(|e| format!("the gateway endpoint: {e}"))?;
     let handle = Handle::new();
+    // Past the cap a peer is answered `503` with a spread `Retry-After` rather than closed on, so
+    // that a site comes back spread out; the refusal is logged and counted. Past the budget of
+    // answered connections a peer is closed on accept, before its handshake, and named by its
+    // address alone (CLT-gateway-bounds-answered-downstreams §2, §4, §5).
     let downstream = Listener::new(listener, handle.clone())
         .with_tls(config)
-        .with_header_read_timeout(header_read_timeout);
-    info!(%listen, upstream_cap, "gateway listening over mutual TLS");
+        .with_header_read_timeout(header_read_timeout)
+        .with_max_connections(max_connections)
+        .answering_past_the_cap(move |peer, certificate| {
+            let host = certificate
+                .and_then(|certificate| cache::speaker_of(certificate.as_ref()))
+                .unwrap_or_else(|| "unknown".to_string());
+            let peer = peer.map_or_else(|| "unknown".to_string(), |peer| peer.to_string());
+            counts.refused(Refusal::ConnectionCap);
+            warn!(
+                %host,
+                %peer,
+                max_connections,
+                "refusing a downstream connection past [gateway] max_connections"
+            );
+        });
+    info!(%listen, upstream_cap, max_connections, "gateway listening over mutual TLS");
     // The listener drains rather than drops: on shutdown in-flight exchanges finish, up to the
     // grace, instead of every downstream connection being torn down mid-message.
     let mut shutdown = shutdown;
@@ -398,8 +419,12 @@ async fn write_reports(cache: Arc<cache::PackageCache>, mut shutdown: Shutdown) 
 /// The material the downstream endpoint serves with (CLT-modes-and-gateway §11), and what tells its members
 /// from its enrolling peers: a client certificate that chains to `client_ca_file` — or, where
 /// `bootstrap_ca_file` names one, to that bootstrap CA — is **mandatory** in the handshake. A CA in
-/// both files could not be told apart, so it fails startup naming both keys.
-fn server_tls(tls: &GatewayTlsConfig) -> Result<(ServerTls, Members), String> {
+/// both files could not be told apart, so it fails startup naming both keys. The end of the
+/// certificate it serves is kept in `ends` (CLT-certificate-expiry-measured §2, §3).
+fn server_tls(
+    tls: &GatewayTlsConfig,
+    ends: &CertificateEnds,
+) -> Result<(ServerTls, Members), String> {
     let ca_file = tls
         .client_ca_file
         .as_ref()
@@ -427,13 +452,13 @@ fn server_tls(tls: &GatewayTlsConfig) -> Result<(ServerTls, Members), String> {
         ca_pem.extend_from_slice(&bootstrap_pem);
         members.client_cas = Some(Arc::new(client_cas));
     }
+    let cert_pem = crate::tls::certificates_file(&tls.cert_file)?;
+    crate::csr::keep_end(ends, CertificateRole::Gateway, &cert_pem);
     Ok((
         ServerTls {
-            // `opamp` takes the key as its own buffer; the copy is made here and the one read is
-            // wiped (SEC-secrets-wiped-on-drop §3).
             identity: Identity {
-                cert_pem: crate::tls::certificates_file(&tls.cert_file)?,
-                key_pem: crate::tls::key_file(&tls.key_file)?.to_vec(),
+                cert_pem,
+                key_pem: crate::tls::key_file(&tls.key_file)?,
             },
             client_auth: ClientAuth::Required { ca_pem },
         },
@@ -458,7 +483,7 @@ struct Downstream {
     peer: String,
     /// Where the registry routes this socket's replies; `None` on plain HTTP, whose one reply
     /// comes back through a `oneshot` instead.
-    replies: Option<mpsc::Sender<ServerToAgent>>,
+    replies: Option<registry::Socket>,
     /// Every Agent this peer turned out to carry, so all of them are released when it goes. A set,
     /// not a list: membership is checked per report, and the cap bounds how large it grows.
     carried: HashSet<InstanceUid>,
@@ -510,6 +535,9 @@ impl Drop for Release<'_> {
     }
 }
 
+/// The close reason of a socket whose queue was full (CLT-gateway-bounds-answered-downstreams §3).
+const SLOW_READER: &str = "the peer reads too slowly";
+
 /// What the Server says about the Agents a socket carries, routed back to it by the registry —
 /// until the revocation list no longer admits the certificate the socket was opened with.
 struct Replies {
@@ -518,18 +546,29 @@ struct Replies {
     changes: tokio::sync::watch::Receiver<u64>,
     certificate: Vec<u8>,
     ended: Arc<Mutex<Option<&'static str>>>,
+    /// Cut by the registry once the queue is full (CLT-gateway-bounds-answered-downstreams §3).
+    cut: registry::Cut,
 }
 
 impl Outbound for Replies {
     type Item = ServerToAgent;
 
     async fn next(&mut self) -> Option<ServerToAgent> {
+        // A list that is no longer kept ends nothing more, and replies go on.
+        let mut listening = true;
         loop {
+            // Before anything queued: a full queue is what cut it.
+            if self.cut.is_cut() {
+                *self.ended.lock().expect("ended lock") = Some(SLOW_READER);
+                return None;
+            }
             tokio::select! {
+                () = self.cut.cut_off() => {}
                 reply = self.replies.recv() => return reply,
-                changed = self.changes.changed() => {
+                changed = self.changes.changed(), if listening => {
                     if changed.is_err() {
-                        return self.replies.recv().await;
+                        listening = false;
+                        continue;
                     }
                     if let Some(reason) = self.revocations.verdict(&self.certificate).reason() {
                         info!(reason, "ending a downstream session");
@@ -539,6 +578,10 @@ impl Outbound for Replies {
                 }
             }
         }
+    }
+
+    async fn cut(&mut self) {
+        self.cut.cut_off().await;
     }
 }
 
@@ -623,14 +666,19 @@ impl Handler for Forwarding {
                 let (tx, rx) = mpsc::channel::<ServerToAgent>(64);
                 let mut changes = self.revocations.subscribe();
                 changes.mark_unchanged();
+                let cut = registry::Cut::default();
                 (
-                    Some(tx),
+                    Some(registry::Socket {
+                        sink: tx,
+                        cut: cut.clone(),
+                    }),
                     Some(Replies {
                         replies: rx,
                         revocations: self.revocations.clone(),
                         changes,
                         certificate: certificate.clone(),
                         ended: ended.clone(),
+                        cut,
                     }),
                 )
             }
@@ -687,7 +735,7 @@ impl Handler for Forwarding {
 
     /// An unreadable report is dropped, never answered: the Gateway invents nothing (CLT-modes-and-gateway). A
     /// plain-HTTP exchange still needs a response, and it says why. It takes the host's token as
-    /// the Server counts one (SEC-tls13-bounded-input-chosen-planes §24); past the limit it is answered as the Server
+    /// the Server counts one (SEC-tls13-bounded-input-capped-waits §24); past the limit it is answered as the Server
     /// answers it, naming no Agent, and not logged one by one (CLT-gateway-rate-limits-hosts §4).
     fn on_unreadable(&self, downstream: &mut Downstream, error: &Unreadable) -> Reply {
         if !self.rate.admit(&downstream.bucket) {
@@ -707,7 +755,7 @@ impl Handler for Forwarding {
         if let Some(replies) = &downstream.replies {
             let count = downstream.carried.len();
             self.registry
-                .detach_all(downstream.carried.iter().copied(), replies);
+                .detach_all(downstream.carried.iter().copied(), &replies.sink);
             self.pool.release(downstream.carried);
             debug!(peer = %downstream.peer, agents = count, "a downstream client disconnected");
         }
@@ -977,11 +1025,21 @@ mod tests {
         server: std::net::SocketAddr,
         top: &str,
     ) -> Forwarding {
+        forwarding_keyed(state, server, top, "").await
+    }
+
+    /// [`forwarding_with`], with `gateway_keys` added to the `[gateway]` section.
+    async fn forwarding_keyed(
+        state: &std::path::Path,
+        server: std::net::SocketAddr,
+        top: &str,
+        gateway_keys: &str,
+    ) -> Forwarding {
         opamp::tls::install_ring_provider();
         let config: Arc<ClientConfig> = Arc::new(
             toml::from_str(&format!(
                 "endpoint = \"ws://{server}/v1/opamp\"\nstate_dir = {:?}\n{top}\
-                 [gateway]\nlisten = \"127.0.0.1:9\"\nmax_carried_agents = 3\n",
+                 [gateway]\nlisten = \"127.0.0.1:9\"\nmax_carried_agents = 3\n{gateway_keys}",
                 state.display().to_string()
             ))
             .expect("config"),
@@ -991,7 +1049,8 @@ mod tests {
         let cache = cache::PackageCache::open(config.clone(), shutdown)
             .await
             .expect("cache");
-        let registry = Arc::new(Registry::new(cache));
+        let counts = own_counts();
+        let registry = Arc::new(Registry::new(cache, counts));
         let revocations = RevocationList::new(REVOCATION_MAX_AGE);
         revocations.replace(HashSet::new(), None);
         Forwarding {
@@ -1002,7 +1061,7 @@ mod tests {
             members: Members::default(),
             list_checked: std::sync::atomic::AtomicU64::new(u64::MAX),
             rate: Arc::new(rate::HostRate::new(Default::default())),
-            counts: own_counts(),
+            counts,
         }
     }
 
@@ -1020,7 +1079,10 @@ mod tests {
         Downstream {
             transport,
             peer: "test".to_string(),
-            replies,
+            replies: replies.map(|sink| registry::Socket {
+                sink,
+                cut: registry::Cut::default(),
+            }),
             carried: HashSet::new(),
             ended: Arc::default(),
             host: cache::host_of(&certificate),
@@ -1164,92 +1226,6 @@ mod tests {
             failed < std::time::Duration::from_secs(1) + POOL_WITHIN,
             "once the bound passes, within {POOL_WITHIN:?} of it: {failed:?}"
         );
-    }
-
-    /// An upstream reader held up by a downstream Agent that reads its replies slowly, for longer
-    /// than an interval, keeps a connection to an upstream that answers: the Gateway's own delay
-    /// is not the Server's silence
-    /// (API-silent-websocket-is-ended §1).
-    /// Verifies: API-silent-websocket-is-ended
-    #[tokio::test]
-    async fn an_upstream_reader_held_up_by_a_slow_downstream_keeps_a_live_connection() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("bind");
-        let server = listener.local_addr().expect("addr");
-        let (accepts, pings) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
-        let (accepted, pinged) = (accepts.clone(), pings.clone());
-        // Answers the first report with two replies for its Agent, then sends nothing more but
-        // reads on, so the library answers every ping.
-        tokio::spawn(async move {
-            use futures_util::{SinkExt, StreamExt};
-            use tokio_tungstenite::tungstenite::Message;
-            while let Ok((stream, _)) = listener.accept().await {
-                let Ok(mut socket) = tokio_tungstenite::accept_async(stream).await else {
-                    continue;
-                };
-                accepted.fetch_add(1, Ordering::SeqCst);
-                let pinged = pinged.clone();
-                tokio::spawn(async move {
-                    let mut answered = false;
-                    while let Some(Ok(message)) = socket.next().await {
-                        match message {
-                            Message::Binary(data) if !answered => {
-                                answered = true;
-                                let report: AgentToServer =
-                                    opamp::frame::decode(&data, 1 << 20).expect("a report");
-                                for _ in 0..2 {
-                                    let reply = ServerToAgent {
-                                        instance_uid: report.instance_uid.clone(),
-                                        ..Default::default()
-                                    };
-                                    let framed = opamp::frame::encode_within(&reply, 1 << 20)
-                                        .expect("within the limit");
-                                    let _ = socket.send(Message::Binary(framed.into())).await;
-                                }
-                            }
-                            Message::Ping(_) => {
-                                pinged.fetch_add(1, Ordering::SeqCst);
-                            }
-                            _ => {}
-                        }
-                    }
-                });
-            }
-        });
-        let dir = tempfile::tempdir().expect("tempdir");
-        let forwarding = forwarding_with(dir.path(), server, "heartbeat_interval_secs = 1\n").await;
-        // The downstream peer takes one reply and then reads nothing for three intervals: the
-        // second reply holds the upstream reader in `deliver`.
-        let (tx, mut rx) = mpsc::channel(1);
-        let mut peer = downstream(Transport::WebSocket, Some(tx), certificate());
-        let uid = InstanceUid::default();
-        forwarding.forward_from_socket(&mut peer, report(uid)).await;
-        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-        let drained = tokio::spawn(async move { while rx.recv().await.is_some() {} });
-        let after = pings.load(Ordering::SeqCst);
-        let pinged_on = tokio::time::timeout(std::time::Duration::from_secs(10), async {
-            while pings.load(Ordering::SeqCst) < after + 3 {
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-            }
-        })
-        .await;
-        assert!(
-            pinged_on.is_ok(),
-            "the connection is pinged on once the reader is free again"
-        );
-        forwarding
-            .pool
-            .forward(uid, &report(uid))
-            .await
-            .expect("forwarded again");
-        assert_eq!(
-            accepts.load(Ordering::SeqCst),
-            1,
-            "the connection stood through the held-up reader"
-        );
-        drained.abort();
     }
 
     /// An upstream connection ended for its silence is closed towards the Server too: its writer,
@@ -1408,7 +1384,7 @@ mod tests {
             while !forwarding.registry.routes(&uid) {
                 tokio::task::yield_now().await;
             }
-            forwarding.registry.deliver(uid, reply_for(uid)).await;
+            forwarding.registry.deliver(uid, reply_for(uid));
         };
         let (reply, ()) = tokio::join!(forwarding.forward_exchange(peer, report(uid)), answer);
         assert!(matches!(reply, Reply::Send(_)), "the exchange was answered");
@@ -1509,7 +1485,7 @@ mod tests {
             _ => panic!("a plain-HTTP report for another host's Agent was not refused"),
         }
 
-        forwarding.registry.deliver(uid, reply_for(uid)).await;
+        forwarding.registry.deliver(uid, reply_for(uid));
         assert!(
             owner_rx.try_recv().is_ok(),
             "the reply reached the bound host"
@@ -1569,7 +1545,7 @@ mod tests {
             after.carried.contains(&uid),
             "the renewed certificate was refused"
         );
-        forwarding.registry.deliver(uid, reply_for(uid)).await;
+        forwarding.registry.deliver(uid, reply_for(uid));
         assert!(after_rx.try_recv().is_ok());
     }
 
@@ -1870,22 +1846,68 @@ mod tests {
         };
         let (member, enrolling) = (leaf(&client_ca), leaf(&bootstrap_ca));
 
-        let (_, members) =
-            server_tls(&gateway_tls(dir.path(), &client, Some(&bootstrap))).expect("serves");
+        let (_, members) = server_tls(
+            &gateway_tls(dir.path(), &client, Some(&bootstrap)),
+            &CertificateEnds::new(),
+        )
+        .expect("serves");
         assert!(!members.enrolling(&member));
         assert!(members.enrolling(&enrolling));
-        let (_, without) = server_tls(&gateway_tls(dir.path(), &client, None)).expect("serves");
+        let (_, without) = server_tls(
+            &gateway_tls(dir.path(), &client, None),
+            &CertificateEnds::new(),
+        )
+        .expect("serves");
         assert!(
             !without.enrolling(&enrolling),
             "no bootstrap CA, no enrolling peer"
         );
 
-        let Err(error) = server_tls(&gateway_tls(dir.path(), &client, Some(&client))) else {
+        let Err(error) = server_tls(
+            &gateway_tls(dir.path(), &client, Some(&client)),
+            &CertificateEnds::new(),
+        ) else {
             panic!("a CA in both files was taken");
         };
         assert!(
             error.contains("client_ca_file") && error.contains("bootstrap_ca_file"),
             "{error}"
+        );
+    }
+
+    /// The certificate a Gateway serves downstream is measured: loading it keeps its end under the
+    /// `gateway` role, and a new one replaces it (CLT-certificate-expiry-measured §2, §3).
+    /// Verifies: CLT-certificate-expiry-measured
+    #[test]
+    fn a_gateway_reports_its_downstream_certificate_end() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (client, _) = ca_file(dir.path(), "client-ca", "fleet client CA");
+        let tls = gateway_tls(dir.path(), &client, None);
+        let ends = CertificateEnds::new();
+        for days in [30, 90] {
+            let key = rcgen::KeyPair::generate().expect("key");
+            let mut params =
+                rcgen::CertificateParams::new(vec!["gateway".to_string()]).expect("params");
+            let now = time::OffsetDateTime::now_utc()
+                .replace_nanosecond(0)
+                .expect("whole");
+            params.not_before = now - time::Duration::days(1);
+            params.not_after = now + time::Duration::days(days);
+            let cert = params.self_signed(&key).expect("cert");
+            std::fs::write(&tls.cert_file, cert.pem()).expect("write");
+            std::fs::write(&tls.key_file, key.serialize_pem()).expect("write");
+
+            server_tls(&tls, &ends).expect("serves");
+            assert_eq!(
+                ends.kept(CertificateRole::Gateway).map(|v| v.not_after),
+                Some(params.not_after.unix_timestamp()),
+                "the end of the certificate valid for {days} days"
+            );
+        }
+        assert_eq!(
+            ends.kept(CertificateRole::Client),
+            None,
+            "the Gateway keeps no client end"
         );
     }
 
@@ -2411,8 +2433,7 @@ mod tests {
         let path = "/api/v1/packages/otelcol/1.0.0/file";
         forwarding
             .registry
-            .deliver(socketed, offer_for(socketed, path))
-            .await;
+            .deliver(socketed, offer_for(socketed, path));
         let cache = forwarding.registry.cache();
         assert!(cache.offered_to("revoked-host", path).is_some());
         assert!(forwarding.pool.assignments().0.contains(&polled));
@@ -2583,7 +2604,7 @@ mod tests {
             .registry
             .cache()
             .finish_bind(uid, "next-host", false));
-        forwarding.registry.deliver(uid, reply_for(uid)).await;
+        forwarding.registry.deliver(uid, reply_for(uid));
         assert!(owner_rx.try_recv().is_err(), "the ended host hears nothing");
     }
 
@@ -2703,7 +2724,7 @@ mod tests {
                 while !forwarding.registry.routes(&polled) {
                     tokio::task::yield_now().await;
                 }
-                forwarding.registry.deliver(polled, reply_for(polled)).await;
+                forwarding.registry.deliver(polled, reply_for(polled));
             };
             let mut peer = exchange();
             let (reply, ()) =
@@ -2801,5 +2822,225 @@ mod tests {
             matches!(reply, Reply::Refuse(StatusCode::FORBIDDEN, _)),
             "another address has its own bucket"
         );
+    }
+
+    /// An upstream on one WebSocket that answers every report once and, to the first report of
+    /// `flooded`, also sends `flood` messages of `size` bytes each, without waiting for the rest.
+    /// Beside its address, what is notified once the last of them is queued to be sent.
+    async fn flooding_upstream(
+        flooded: InstanceUid,
+        flood: usize,
+        size: usize,
+    ) -> (std::net::SocketAddr, Arc<tokio::sync::Notify>) {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::Message;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let done = Arc::new(tokio::sync::Notify::new());
+        let flood_done = done.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let flood_done = flood_done.clone();
+                let Ok(socket) = tokio_tungstenite::accept_async(stream).await else {
+                    continue;
+                };
+                let (mut sink, mut stream) = socket.split();
+                let (tx, mut rx) = mpsc::channel::<ServerToAgent>(8);
+                tokio::spawn(async move {
+                    while let Some(message) = rx.recv().await {
+                        let framed =
+                            opamp::frame::encode_within(&message, 64 << 20).expect("within");
+                        if sink.send(Message::Binary(framed.into())).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+                tokio::spawn(async move {
+                    let mut started = false;
+                    while let Some(Ok(message)) = stream.next().await {
+                        let Message::Binary(data) = message else {
+                            continue;
+                        };
+                        let report: AgentToServer =
+                            opamp::frame::decode(&data, 64 << 20).expect("a report");
+                        if InstanceUid::from_wire(&report.instance_uid) == Some(flooded) && !started
+                        {
+                            started = true;
+                            let (tx, uid) = (tx.clone(), report.instance_uid.clone());
+                            let flood_done = flood_done.clone();
+                            tokio::spawn(async move {
+                                for _ in 0..flood {
+                                    let message = ServerToAgent {
+                                        instance_uid: uid.clone(),
+                                        custom_message: Some(opamp::proto::CustomMessage {
+                                            capability: "test.flood".to_string(),
+                                            r#type: "flood".to_string(),
+                                            data: vec![0; size],
+                                        }),
+                                        ..Default::default()
+                                    };
+                                    if tx.send(message).await.is_err() {
+                                        return;
+                                    }
+                                }
+                                flood_done.notify_one();
+                            });
+                        }
+                        if tx.send(reply_for_wire(report.instance_uid)).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (addr, done)
+    }
+
+    /// A reply naming the `instance_uid` a report carried.
+    fn reply_for_wire(instance_uid: Vec<u8>) -> ServerToAgent {
+        ServerToAgent {
+            instance_uid,
+            ..Default::default()
+        }
+    }
+
+    /// The Gateway's endpoint for `forwarding` on plain TCP. Each peer names the host its
+    /// certificate would in the `x-test-host` header, which stands for the certificate.
+    async fn serving(forwarding: Forwarding) -> std::net::SocketAddr {
+        let certificates: Arc<Mutex<std::collections::HashMap<String, Vec<u8>>>> = Arc::default();
+        let app = opamp::server::router(Arc::new(forwarding), Settings::new(64 << 20)).layer(
+            axum::middleware::from_fn(
+                move |mut request: axum::extract::Request, next: axum::middleware::Next| {
+                    let certificates = certificates.clone();
+                    async move {
+                        let host = request
+                            .headers()
+                            .get("x-test-host")
+                            .and_then(|value| value.to_str().ok())
+                            .unwrap_or("none")
+                            .to_string();
+                        let certificate = certificates
+                            .lock()
+                            .expect("certificates")
+                            .entry(host.clone())
+                            .or_insert_with(|| certificate_naming(&host))
+                            .clone();
+                        request.extensions_mut().insert(PeerCertificate(Some(
+                            rustls::pki_types::CertificateDer::from(certificate),
+                        )));
+                        next.run(request).await
+                    }
+                },
+            ),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        addr
+    }
+
+    type Peer = tokio_tungstenite::WebSocketStream<
+        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+    >;
+
+    /// A downstream WebSocket peer of `host`, connected to the Gateway's endpoint at `gateway`.
+    async fn websocket_peer(gateway: std::net::SocketAddr, host: &str) -> Peer {
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        let mut request = format!("ws://{gateway}/v1/opamp")
+            .into_client_request()
+            .expect("request");
+        request
+            .headers_mut()
+            .insert("x-test-host", host.parse().expect("header value"));
+        tokio_tungstenite::connect_async(request)
+            .await
+            .expect("the Gateway admits the peer")
+            .0
+    }
+
+    /// Sends `uid`'s report over `peer` and waits up to five seconds for a reply to it, passing
+    /// over the flood.
+    async fn round_trip(peer: &mut Peer, uid: InstanceUid) -> bool {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::Message;
+        let framed = opamp::frame::encode_within(&report(uid), 64 << 20).expect("within");
+        peer.send(Message::Binary(framed.into()))
+            .await
+            .expect("send");
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while let Some(Ok(message)) = peer.next().await {
+                let Message::Binary(data) = message else {
+                    continue;
+                };
+                let reply: ServerToAgent = opamp::frame::decode(&data, 64 << 20).expect("a reply");
+                if InstanceUid::from_wire(&reply.instance_uid) == Some(uid)
+                    && reply.custom_message.is_none()
+                {
+                    return true;
+                }
+            }
+            false
+        })
+        .await
+        .unwrap_or(false)
+    }
+
+    /// Two Agents share the Gateway's one upstream connection. One downstream peer reads nothing
+    /// while the Server floods it; the other keeps receiving its replies. The slow peer's queue
+    /// fills: its connection ends, though it still reads nothing, and the refusal is counted
+    /// under `slow_reader`. Reconnected, it is carried again.
+    /// Verifies: CLT-gateway-bounds-answered-downstreams
+    #[tokio::test]
+    async fn a_slow_downstream_is_disconnected_and_the_others_keep_receiving() {
+        let (slow_uid, quick_uid) = (InstanceUid::default(), InstanceUid::default());
+        // More than the slow peer's socket buffers and its queue of 64 hold together.
+        let (upstream, flooded) = flooding_upstream(slow_uid, 1000, 64 << 10).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let forwarding =
+            forwarding_keyed(dir.path(), upstream, "", "upstream_connections = 1\n").await;
+        let counts = forwarding.counts;
+        let gateway = serving(forwarding).await;
+        let mut quick = websocket_peer(gateway, "edge-quick").await;
+        assert!(round_trip(&mut quick, quick_uid).await);
+
+        // Its one report starts the flood; from then on the slow peer reads nothing.
+        let mut slow = websocket_peer(gateway, "edge-slow").await;
+        assert!(round_trip(&mut slow, slow_uid).await);
+        for _ in 0..5 {
+            assert!(
+                round_trip(&mut quick, quick_uid).await,
+                "the other Agent hears back while the slow peer's queue fills"
+            );
+        }
+        let ended = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            while counts.connections() > 1 {
+                // timed: the poll's own pace while the slow peer's connection ends.
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        })
+        .await;
+        assert!(ended.is_ok(), "the slow peer's connection ends unread");
+        assert_eq!(counts.refusals(Refusal::SlowReader), 1, "counted once");
+        // The rest of the flood goes nowhere: the reply queued behind it comes after it.
+        tokio::time::timeout(std::time::Duration::from_secs(30), flooded.notified())
+            .await
+            .expect("the flood is sent");
+        assert!(
+            round_trip(&mut quick, quick_uid).await,
+            "the other Agent is still carried"
+        );
+
+        let mut again = websocket_peer(gateway, "edge-slow").await;
+        assert!(
+            round_trip(&mut again, slow_uid).await,
+            "the reconnected peer is carried again"
+        );
+        drop(slow);
     }
 }

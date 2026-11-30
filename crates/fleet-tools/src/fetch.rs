@@ -5,7 +5,7 @@
 //! publishes the binaries, what the assets are called this month, which checksum file goes with
 //! them, and whether the container is one a Client can open at all. This tool holds that knowledge
 //! for the agent types the manual documents — `otelcol`, `otelcol-contrib`,
-//! and `supervisor`, this fleet's own Client (CLT-installed-service-and-state) — and asks the
+//! and `supervisor`, this fleet's own Client (CLT-installed-service-capped-log) — and asks the
 //! operator only what it cannot know: which one, which version, which platforms, and where to send
 //! the result.
 //!
@@ -83,7 +83,7 @@ pub struct Args {
     #[arg(long, default_value = ".")]
     out_dir: PathBuf,
     /// Upload to this Server when the artifacts are ready, e.g. `https://127.0.0.1:4321`. The
-    /// Operator plane serves TLS 1.3 only (SEC-tls13-bounded-input-chosen-planes).
+    /// Operator plane serves TLS 1.3 only (SEC-tls13-bounded-input-capped-waits).
     #[arg(long, value_name = "URL")]
     server: Option<String>,
     /// The CA certificate (PEM) the Server's certificate chains to, such as the `server-ca.pem`
@@ -112,7 +112,7 @@ enum AgentKind {
     /// The OpenTelemetry Collector, Contrib distribution — the one carrying `opampextension`.
     #[value(name = "otelcol-contrib")]
     OtelcolContrib,
-    /// This fleet's own Client — the package a Client updates *itself* from (CLT-self-update-signed-package, CLT-installed-service-and-state).
+    /// This fleet's own Client — the package a Client updates *itself* from (CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log).
     #[value(name = "supervisor")]
     Supervisor,
 }
@@ -137,7 +137,7 @@ impl AgentKind {
                 service_name: "otelcol-contrib",
                 repo: "open-telemetry/opentelemetry-collector-releases",
             },
-            // This repository's own releases. The Client is an Agent like any other (CLT-self-update-signed-package), so
+            // This repository's own releases. The Client is an Agent like any other (CLT-self-update-commits-with-supervisors), so
             // the artifact that updates it is fetched the way every other agent's is — and by
             // OPS-releases-glibc-floor-installers it is named and packed like one too, which is what makes that possible.
             AgentKind::Supervisor => Source {
@@ -227,7 +227,7 @@ impl AgentKind {
     ///
     /// Every other agent is installed by a Supervisor, which needs a block; this fleet's own Client
     /// is installed *by itself* over itself, and what admits that is a consent rather than a block
-    /// (CLT-self-update-signed-package). One sentence, so the hints below it read as the answer to it.
+    /// (CLT-self-update-commits-with-supervisors). One sentence, so the hints below it read as the answer to it.
     fn install_hint(self) -> &'static str {
         match self {
             AgentKind::Supervisor => "What a Client needs to take these:",
@@ -329,7 +329,7 @@ fn numbered_repack(version: &str, repack: u32) -> Result<String, String> {
 /// that name yet.
 ///
 /// The body is compiled in rather than read from the repository: this tool is released as a
-/// binary an operator runs anywhere (DEV-six-crates-tokio-axum), so a file path beside it would be a default that
+/// binary an operator runs anywhere (DEV-six-crates-tokio-axum-zeroize), so a file path beside it would be a default that
 /// only works in a checkout.
 struct DefaultConfiguration {
     /// The Configuration's name — also the file name its entry gets in the Supervisor's config
@@ -462,7 +462,7 @@ pub async fn run(args: Args) -> Result<(), String> {
         // For this project's own releases the likeliest reason is a known one, and saying it saves
         // the operator a trip to the release page: older releases carry another name and container,
         // and a Set built from those fits no Client reporting the type `supervisor` anyway
-        // (CLT-installed-service-and-state).
+        // (CLT-installed-service-capped-log).
         let why = match agent {
             AgentKind::Supervisor => {
                 " — a release from before the rename publishes \
@@ -856,7 +856,7 @@ fn supervisor_plans(version: &str, assets: &[(String, String)]) -> Vec<Plan> {
             action: Action::AsPublished,
             out_name: name.clone(),
             // Not a `[[supervisor]]` block: a Client installs this one over itself, and what
-            // admits that is the consent in its own `supervisor.toml` (CLT-self-update-signed-package), which takes
+            // admits that is the consent in its own `supervisor.toml` (CLT-self-update-commits-with-supervisors), which takes
             // only the package named after its Agent type and stands by default, so most hosts
             // need no line at all.
             block_hint: "[packages] self_update = true  (the default)".to_string(),
@@ -1545,7 +1545,7 @@ fn server_http(cacert: Option<&Path>) -> Result<reqwest::Client, String> {
 
 fn client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
-        // TLS 1.3 alone, as every connection of this project (SEC-tls13-bounded-input-chosen-planes).
+        // TLS 1.3 alone, as every connection of this project (SEC-tls13-bounded-input-capped-waits).
         .tls_version_min(reqwest::tls::Version::TLS_1_3)
         // Release hosts redirect to their CDN, so redirects are followed — but never to http.
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
@@ -2676,7 +2676,7 @@ mod tests {
     async fn a_refusal_lost_with_the_upload_is_asked_for_again() {
         use std::io::Write;
 
-        // What `main` does before anything builds a client (SEC-tls13-bounded-input-chosen-planes).
+        // What `main` does before anything builds a client (SEC-tls13-bounded-input-capped-waits).
         opamp::tls::install_ring_provider();
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
@@ -2758,7 +2758,7 @@ mod tests {
     }
 
     /// Every *supervised* agent this tool can fetch carries a default Configuration, and each one
-    /// is storable: the name follows the CLT-installed-service-and-state grammar the Server enforces (which admits no dot,
+    /// is storable: the name follows the CLT-installed-service-capped-log grammar the Server enforces (which admits no dot,
     /// so no file extension), the body is not empty (the Server refuses an empty one), and it is
     /// stated for its Agent type, so a Deployment holding it fits it to that type alone (SRV-deployments-and-pinned-rollouts).
     ///
@@ -2772,9 +2772,9 @@ mod tests {
             let service_name = agent.source().service_name;
             if matches!(agent, AgentKind::Supervisor) {
                 // The one package nothing supervises. A Client reads `supervisor.toml` on its own
-                // host, and the fleet owns only the `[[supervisor]]` half of it (CLT-server-manages-the-supervisor-set), so
+                // host, and the fleet owns only the `[[supervisor]]` half of it (CLT-server-manages-set-and-logging), so
                 // there is no body this tool could put on a Server — and an offer needs none: the
-                // consent that admits this package is already in that file (CLT-self-update-signed-package).
+                // consent that admits this package is already in that file (CLT-self-update-commits-with-supervisors).
                 assert!(
                     defaults.is_empty(),
                     "{service_name} is the Client itself; a Configuration for it would be a \
@@ -2888,7 +2888,7 @@ mod tests {
     /// signed: with it the Server is trusted, and without it the same Server is refused for the
     /// reason the operator would otherwise meet — a certificate no system root vouches for.
     ///
-    /// Verifies: SEC-tls13-bounded-input-chosen-planes
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[tokio::test]
     async fn a_server_signed_by_the_named_ca_is_trusted_and_only_then() {
         use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
@@ -2998,7 +2998,7 @@ mod tests {
     fn stand_in(head: String, body: Vec<u8>, hold: bool) -> String {
         use std::io::Write;
 
-        // What `main` does before anything builds a client (SEC-tls13-bounded-input-chosen-planes).
+        // What `main` does before anything builds a client (SEC-tls13-bounded-input-capped-waits).
         opamp::tls::install_ring_provider();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!("http://{}/artifact", listener.local_addr().expect("addr"));

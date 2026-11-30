@@ -1,5 +1,5 @@
 //! File operations in a directory the Client's service account can write, which never follow a
-//! link that account could have planted (CLT-accounts-service-runs-under).
+//! link that account could have planted (CLT-accounts-network-and-sysusers).
 //!
 //! `service install` and `service config` run as root or as an Administrator, and they write into
 //! the state directory and the executable layout, which belong to the service's account. A plain
@@ -24,9 +24,10 @@
 //! writes. A directory below it is reached through [`HeldDir::dir`], one held name at a time.
 //!
 //! Every file is read one way: opened as a regular file, through no link at its name, and read
-//! within a bound into a buffer sized before it reads and wiped when it is dropped (SEC-secrets-wiped-on-drop), so
-//! a privileged step never reads more than it expects, and no grown copy of a secret is left
-//! behind. A path a privileged step did not choose itself is resolved by [`read_privileged`].
+//! within a bound into a buffer sized before it reads and wiped when it is dropped
+//! (SEC-secrets-wiped-client-copies-locked), so a privileged step never reads more than it expects,
+//! and no grown copy of a secret is left behind. A path a privileged step did not choose itself is
+//! resolved by [`read_privileged`].
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -126,6 +127,16 @@ impl HeldDir {
     pub fn open_for_writing(&self, name: &str) -> io::Result<std::fs::File> {
         check_name(name)?;
         sys::open_for_writing(self, name)
+    }
+
+    /// The regular file `name`, opened for appending and created with `mode` on Unix where it is
+    /// missing, refusing a link: every write lands at its end.
+    ///
+    /// # Errors
+    /// Returns an error when the file cannot be opened or created, or is no regular file.
+    pub fn open_for_appending(&self, name: &str, mode: u32) -> io::Result<std::fs::File> {
+        check_name(name)?;
+        sys::open_for_appending(self, name, mode)
     }
 
     /// Writes `contents` as the file `name`, with `mode` on Unix: whole, to a new temporary name
@@ -255,8 +266,8 @@ pub fn read(path: &Path, limit: u64) -> io::Result<Zeroizing<Vec<u8>>> {
 
 /// What the opened `file` holds, where it is a regular file of at most `limit` bytes: the one read
 /// of this module. The buffer is sized before it reads, so it is never grown and a copy left
-/// behind, and it is wiped when it is dropped (SEC-secrets-wiped-on-drop). A file that grew past the bound since
-/// is refused.
+/// behind, and it is wiped when it is dropped (SEC-secrets-wiped-client-copies-locked). A file that
+/// grew past the bound since is refused.
 ///
 /// # Errors
 /// Returns an error when the file is no regular file, holds more than `limit` bytes, or cannot be
@@ -312,7 +323,7 @@ const MAX_LINKS: usize = 40;
 ///
 /// - **A root or the state directory** that the walk reaches must hold the file directly: the
 ///   name after it is opened in that directory, held, and a link at the name is refused. A root
-///   is held as [`HeldDir::open_root`] holds it (CLT-accounts-service-runs-under §13), the state directory without
+///   is held as [`HeldDir::open_root`] holds it (CLT-accounts-network-and-sysusers §13), the state directory without
 ///   following a link at its own name (clauses 11 and 12). The state directory directly in a root
 ///   is reached by that name too, and counts as the account's where it is missing.
 /// - **A path that goes on beneath one of them** is refused: a directory there could be a link
@@ -542,7 +553,7 @@ pub fn is_refused_link(e: &io::Error) -> bool {
 /// The `*at` system calls this module and the Client share on Unix, each wrapped once here: a
 /// directory held by its handle, and an entry in it named and never followed where the flags say
 /// so. The rest of this module and the Client's state, its reconfiguration and its service manager
-/// work by directory handle through these (CLT-accounts-service-runs-under §11–§15).
+/// work by directory handle through these (CLT-accounts-network-and-sysusers §11–§15).
 #[cfg(unix)]
 pub mod at {
     use std::ffi::CStr;
@@ -838,6 +849,31 @@ mod sys {
         open_regular(held, name, Flags::O_WRONLY)
     }
 
+    pub(super) fn open_for_appending(held: &HeldDir, name: &str, mode: u32) -> io::Result<File> {
+        let path = held.path.join(name);
+        // `O_NOFOLLOW` refuses a link at the name; `O_NONBLOCK` keeps a FIFO from stalling the open.
+        let fd = at::create(
+            held.fd.as_raw_fd(),
+            &c_name(OsStr::new(name))?,
+            libc::O_WRONLY
+                | libc::O_APPEND
+                | libc::O_CREAT
+                | libc::O_NOFOLLOW
+                | libc::O_NONBLOCK
+                | libc::O_CLOEXEC,
+            mode,
+        )
+        .map_err(|e| named(e, &path))?;
+        let file = File::from(fd);
+        if !file.metadata()?.is_file() {
+            return Err(io::Error::other(format!(
+                "{} is not a regular file",
+                path.display()
+            )));
+        }
+        Ok(file)
+    }
+
     fn open_regular(held: &HeldDir, name: &str, access: Flags) -> io::Result<File> {
         let path = held.path.join(name);
         // `O_NONBLOCK`: a FIFO at the name must not stall a privileged run; a regular file ignores it.
@@ -1081,6 +1117,10 @@ mod sys {
         open_regular(held, name, OpenOptions::new().write(true))
     }
 
+    pub(super) fn open_for_appending(held: &HeldDir, name: &str, _mode: u32) -> io::Result<File> {
+        open_regular(held, name, OpenOptions::new().append(true).create(true))
+    }
+
     fn open_regular(held: &HeldDir, name: &str, options: &mut OpenOptions) -> io::Result<File> {
         let path = held.path.join(name);
         let file = options
@@ -1223,7 +1263,7 @@ mod tests {
 
     /// A link at the file's own name is refused for a path the account's file offered, and
     /// followed for the administrator's; a file over the bound is refused, naming the bound.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn a_privileged_read_holds_a_link_at_the_name_to_whose_word_the_path_is() {
         let dir = tempfile::tempdir().expect("tempdir");

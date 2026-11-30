@@ -105,7 +105,7 @@ pub fn start_with(
     let (event_tx, events) = mpsc::channel(64);
     let (shutdown_tx, shutdown) = shutdown_channel();
     let ctx = SupervisorContext {
-        endpoint_token: zeroize::Zeroizing::new(String::new()),
+        endpoint_token: fleet_agent::supervisor::endpoint::no_token(),
         name: name.to_string(),
         supervisor_dir: dir.path().to_path_buf(),
         config_dir: dir.path().join("config"),

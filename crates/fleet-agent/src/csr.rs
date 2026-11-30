@@ -18,6 +18,7 @@ use tracing::{info, warn};
 use zeroize::Zeroizing;
 
 use crate::config::ClientConfig;
+use crate::telemetry::{CertificateEnds, CertificateRole, Validity, CERTIFICATES};
 use crate::tls::{
     ISSUED_CERT_FILE, ISSUED_KEY_FILE, PENDING_CERT_FILE, PENDING_CSR_FILE, PENDING_KEY_FILE,
 };
@@ -68,6 +69,12 @@ pub fn request(config: &ClientConfig) -> Option<Vec<u8>> {
 /// Returns an error when the certificate cannot be written, or when no pending key is there to go
 /// with it — a certificate this Client did not ask for is refused rather than stored.
 pub fn accept(state_dir: &Path, cert_pem: &[u8]) -> Result<(), String> {
+    accept_into(state_dir, cert_pem, &CERTIFICATES)
+}
+
+/// [`accept`], keeping the end of the certificate then in force in `ends`: a renewed certificate
+/// replaces the end kept before it (CLT-certificate-expiry-measured §3).
+fn accept_into(state_dir: &Path, cert_pem: &[u8], ends: &CertificateEnds) -> Result<(), String> {
     let pending = state_dir.join(PENDING_KEY_FILE);
     if !pending.exists() {
         return Err(format!(
@@ -76,17 +83,22 @@ pub fn accept(state_dir: &Path, cert_pem: &[u8]) -> Result<(), String> {
         ));
     }
     // Whole or not at all, through a temporary name and a rename in the held directory, so a link
-    // the service's account put at either name is replaced rather than written through (CLT-accounts-service-runs-under).
+    // the service's account put at either name is replaced rather than written through (CLT-accounts-network-and-sysusers).
     // Owner-only, as every file of the Client's in a state directory the process account's group
-    // may pass through (CLT-accounts-service-runs-under §21).
+    // may pass through (CLT-accounts-network-and-sysusers §21).
     held(state_dir)?
         .write(PENDING_CERT_FILE, cert_pem, 0o600)
         .map_err(|e| format!("cannot store the issued certificate: {e}"))?;
-    recover(state_dir)
+    recover(state_dir)?;
+    // What is in force now, read back: a staged certificate that certified no key was dropped.
+    if let Ok(in_force) = held(state_dir)?.read(ISSUED_CERT_FILE, crate::tls::MAX_PEM_BYTES) {
+        keep_end(ends, CertificateRole::Client, &in_force);
+    }
+    Ok(())
 }
 
 /// The state directory, held without following a link at its name: an install enrols as root in a
-/// directory that belongs to the service's account (CLT-accounts-service-runs-under).
+/// directory that belongs to the service's account (CLT-accounts-network-and-sysusers).
 fn held(state_dir: &Path) -> Result<HeldDir, String> {
     HeldDir::open(state_dir).map_err(|e| format!("cannot open {}: {e}", state_dir.display()))
 }
@@ -202,27 +214,101 @@ fn needs_certificate(config: &ClientConfig) -> bool {
 }
 
 /// Whether the stored certificate is at least [`RENEW_AFTER`] through its validity.
-///
-/// Read with `x509-parser` — the parser rcgen itself uses, whose own X.509 entry point is private.
 fn renewal_due(cert_file: &Path) -> Result<bool, String> {
     let pem = fleet_util::nofollow::read(cert_file, crate::tls::MAX_PEM_BYTES)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
-    let (_, block) = x509_parser::pem::parse_x509_pem(&pem)
-        .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
-    let certificate = block
-        .parse_x509()
-        .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
-    let validity = certificate.validity();
-    let (not_before, not_after) = (
-        validity.not_before.to_datetime(),
-        validity.not_after.to_datetime(),
-    );
+    let Validity {
+        not_before,
+        not_after,
+    } = validity(&pem).map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let life = not_after - not_before;
-    if life <= time::Duration::ZERO {
+    if life <= 0 {
         return Ok(true);
     }
-    let elapsed = time::OffsetDateTime::now_utc() - not_before;
-    Ok(elapsed.as_seconds_f64() >= life.as_seconds_f64() * RENEW_AFTER)
+    let elapsed = crate::telemetry::unix_seconds() - not_before;
+    #[allow(clippy::cast_precision_loss)] // seconds of a certificate's life fit an f64 exactly
+    Ok(elapsed as f64 >= life as f64 * RENEW_AFTER)
+}
+
+/// The validity of the first certificate of a PEM text: the leaf, where it carries its chain.
+///
+/// Read with `x509-parser` — the parser rcgen itself uses, whose own X.509 entry point is private.
+///
+/// # Errors
+/// Returns an error when the text holds no certificate that parses.
+pub fn validity(cert_pem: &[u8]) -> Result<Validity, String> {
+    let (_, block) = x509_parser::pem::parse_x509_pem(cert_pem).map_err(|e| e.to_string())?;
+    let certificate = block.parse_x509().map_err(|e| e.to_string())?;
+    let validity = certificate.validity();
+    Ok(Validity {
+        not_before: validity.not_before.timestamp(),
+        not_after: validity.not_after.timestamp(),
+    })
+}
+
+/// Reads the end of the certificate `cert_pem` of `role` and keeps it in `ends`
+/// (CLT-certificate-expiry-measured §3). The first end kept for a role is checked at once, as the
+/// start of the Client's hourly check (CLT-certificate-expiry-measured §4).
+pub fn keep_end(ends: &CertificateEnds, role: CertificateRole, cert_pem: &[u8]) {
+    match validity(cert_pem) {
+        Ok(validity) => {
+            if ends.keep(role, validity).is_none() {
+                warn_if_ending(role, validity, crate::telemetry::unix_seconds());
+            }
+        }
+        Err(e) => {
+            warn!(role = role.name(), error = %e, "cannot read the end of a certificate; not measuring it");
+        }
+    }
+}
+
+/// Warns for each certificate kept in `ends` that has less than a sixth of its validity left at
+/// `now` (CLT-certificate-expiry-measured §4).
+pub fn warn_near_end(ends: &CertificateEnds, now: i64) {
+    for role in [CertificateRole::Client, CertificateRole::Gateway] {
+        if let Some(validity) = ends.kept(role) {
+            warn_if_ending(role, validity, now);
+        }
+    }
+}
+
+/// The warning for one certificate, naming its role, its end and the time left.
+fn warn_if_ending(role: CertificateRole, validity: Validity, now: i64) {
+    let left = validity.not_after.saturating_sub(now);
+    let life = validity.not_after.saturating_sub(validity.not_before);
+    if left.saturating_mul(6) >= life {
+        return;
+    }
+    let end = time::OffsetDateTime::from_unix_timestamp(validity.not_after)
+        .ok()
+        .and_then(|end| {
+            end.format(&time::format_description::well_known::Rfc3339)
+                .ok()
+        })
+        .unwrap_or_else(|| validity.not_after.to_string());
+    warn!(
+        role = role.name(),
+        end = %end,
+        left = %time_left(left),
+        "the {} certificate has less than a sixth of its validity left; renew or replace it",
+        role.name()
+    );
+}
+
+/// `seconds` as days, hours and minutes, or how long ago a certificate ended.
+fn time_left(seconds: i64) -> String {
+    let magnitude = seconds.unsigned_abs();
+    let (days, hours, minutes) = (
+        magnitude / 86_400,
+        magnitude % 86_400 / 3600,
+        magnitude % 3600 / 60,
+    );
+    let span = format!("{days}d {hours}h {minutes}m");
+    if seconds < 0 {
+        format!("ended {span} ago")
+    } else {
+        span
+    }
 }
 
 /// Generates the keypair and the request over it. The key lands in the state directory; only the
@@ -259,7 +345,7 @@ fn generate(config: &ClientConfig) -> Result<Vec<u8>, String> {
 
     // Held without following a link at its name, and each file written whole over a link at its
     // own: an install enrols as root in a directory that belongs to the service's account
-    // (CLT-accounts-service-runs-under). Passed through by the process group where one is registered (CLT-accounts-service-runs-under §21).
+    // (CLT-accounts-network-and-sysusers). Passed through by the process group where one is registered (CLT-accounts-network-and-sysusers §21).
     crate::storage::create_shared_dir(
         &config.state_dir,
         &config.state_dir,
@@ -272,7 +358,7 @@ fn generate(config: &ClientConfig) -> Result<Vec<u8>, String> {
     // The key is written no wider than its owner, the mode set in the open call so it is never on
     // disk at the umask default even briefly; it replaces a key file a prior enrolment left at a
     // wider mode. On Windows the state directory's ACL under `%ProgramData%` protects it
-    // (CLT-installed-service-and-state).
+    // (CLT-installed-service-capped-log).
     dir.write(
         PENDING_KEY_FILE,
         Zeroizing::new(key.serialize_pem()).as_bytes(),
@@ -280,7 +366,7 @@ fn generate(config: &ClientConfig) -> Result<Vec<u8>, String> {
     )
     .map_err(|e| format!("cannot store the private key: {e}"))?;
     // Owner-only, as every file of the Client's in a state directory the process account's group
-    // may pass through (CLT-accounts-service-runs-under §21).
+    // may pass through (CLT-accounts-network-and-sysusers §21).
     dir.write(PENDING_CSR_FILE, csr.as_bytes(), 0o600)
         .map_err(|e| format!("cannot store the certificate request: {e}"))?;
     // What the operator matches in the enrolment queue (SEC-bootstrap-certificates-and-enrolment §10): the same SHA-256 the
@@ -333,11 +419,10 @@ fn bootstrap_proof(config: &ClientConfig, new_key: &KeyPair) -> Option<String> {
         return None;
     }
     let identity = crate::tls::client_tls(config).ok()?.identity?;
-    // Read here only to sign: the key moves into a buffer wiped on drop (SEC-secrets-wiped-on-drop).
-    let key_pem = Zeroizing::new(identity.key_pem);
+    // Read here only to sign, from a buffer wiped on drop (DEV-six-crates-tokio-axum-zeroize §4).
     let certificate = opamp::tls::certificates(&identity.cert_pem).ok()?;
     let leaf = certificate.first()?;
-    let key = KeyPair::from_pem(std::str::from_utf8(&key_pem).ok()?).ok()?;
+    let key = KeyPair::from_pem(std::str::from_utf8(&identity.key_pem).ok()?).ok()?;
     let new_key_sha256 = Sha256::digest(new_key.subject_public_key_info());
     let signature = key
         .sign(&fleet_core::bootstrap_proof::statement(&new_key_sha256))
@@ -423,7 +508,7 @@ mod tests {
 
     /// Where a process account is registered, its group passes through the state directory, and
     /// the request and the certificate are the Client's alone: `0600`, beside the key.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn with_a_process_account_the_request_and_the_certificate_are_owner_only() {
@@ -706,10 +791,13 @@ mod tests {
 
         let p12_state = dir.path().join("p12-state");
         let from_p12 = ClientConfig {
-            bootstrap_identity: Some(fleet_util::identity::BootstrapIdentity {
-                cert_pem: cert.pem().into_bytes(),
-                key_pem: zeroize::Zeroizing::new(key.serialize_pem().into_bytes()),
-            }),
+            bootstrap_identity: Some(
+                fleet_util::identity::BootstrapIdentity {
+                    cert_pem: cert.pem().into_bytes(),
+                    key_pem: zeroize::Zeroizing::new(key.serialize_pem().into_bytes()),
+                }
+                .into(),
+            ),
             ..config(&p12_state)
         };
         let csr = request(&from_p12).expect("a request");
@@ -758,5 +846,101 @@ mod tests {
             request(&config).is_some(),
             "eight ninths through its life is past the renewal point"
         );
+    }
+
+    /// A renewed certificate replaces the end kept for the one before it, so the next reading
+    /// carries the new end (CLT-certificate-expiry-measured §3).
+    /// Verifies: CLT-certificate-expiry-measured
+    #[test]
+    fn an_accepted_certificate_replaces_the_kept_end() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config = config(dir.path());
+        let ends = CertificateEnds::new();
+        let old = Validity {
+            not_before: 0,
+            not_after: 1000,
+        };
+        ends.keep(CertificateRole::Client, old);
+
+        let signed = sign(request(&config).expect("a request"));
+        accept_into(dir.path(), signed.as_bytes(), &ends).expect("accept");
+
+        let new = validity(signed.as_bytes()).expect("a validity");
+        assert_ne!(new, old);
+        assert_eq!(ends.kept(CertificateRole::Client), Some(new));
+        assert_eq!(ends.kept(CertificateRole::Gateway), None);
+    }
+
+    /// The log `run` writes, captured.
+    fn logged(run: impl FnOnce()) -> String {
+        #[derive(Clone, Default)]
+        struct Captured(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Captured {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().expect("lock").extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let captured = Captured::default();
+        let writer = captured.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, run);
+        let log = captured.0.lock().expect("lock").clone();
+        String::from_utf8(log).expect("utf-8")
+    }
+
+    /// Less than a sixth of the validity left is warned about, naming the role, the end and the
+    /// time left; more is not. The first end kept is checked at once, as the check at start
+    /// (CLT-certificate-expiry-measured §4).
+    /// Verifies: CLT-certificate-expiry-measured
+    #[test]
+    fn a_certificate_with_less_than_a_sixth_left_is_warned_about() {
+        const DAY: i64 = 86_400;
+        let now = 1_800_000_000;
+        // 60 days of validity: a sixth is 10 days.
+        let ending = Validity {
+            not_before: now - 51 * DAY,
+            not_after: now + 9 * DAY,
+        };
+        let ends = CertificateEnds::new();
+        ends.keep(CertificateRole::Gateway, ending);
+        let log = logged(|| warn_near_end(&ends, now));
+        assert!(log.contains("WARN"), "{log}");
+        assert!(log.contains("role=\"gateway\""), "{log}");
+        assert!(log.contains("end=2027-01-24T08:00:00Z"), "{log}");
+        assert!(log.contains("left=9d 0h 0m"), "{log}");
+
+        let log = logged(|| warn_near_end(&ends, now + 10 * DAY));
+        assert!(log.contains("left=ended 1d 0h 0m ago"), "{log}");
+
+        let fresh = Validity {
+            not_before: now - 49 * DAY,
+            not_after: now + 11 * DAY,
+        };
+        ends.keep(CertificateRole::Gateway, fresh);
+        let log = logged(|| warn_near_end(&ends, now));
+        assert!(log.is_empty(), "more than a sixth left: {log}");
+
+        // A certificate that has ended, kept for the first time: warned about as it is kept.
+        let key = KeyPair::generate().expect("key");
+        let mut params = CertificateParams::new(vec!["edge-01".to_string()]).expect("params");
+        let today = time::OffsetDateTime::now_utc();
+        params.not_before = today - time::Duration::days(60);
+        params.not_after = today - time::Duration::days(1);
+        let cert = params.self_signed(&key).expect("cert");
+        let ends = CertificateEnds::new();
+        let log = logged(|| keep_end(&ends, CertificateRole::Client, cert.pem().as_bytes()));
+        assert!(
+            log.contains("role=\"client\"") && log.contains("ago"),
+            "{log}"
+        );
+        let log = logged(|| keep_end(&ends, CertificateRole::Client, cert.pem().as_bytes()));
+        assert!(log.is_empty(), "checked once at start, then hourly: {log}");
     }
 }
