@@ -193,6 +193,8 @@ or a site without bound, or without a sign:
   Supervisor in `remote_config_disabled` is refused whole, as documented.
 - Clarified by the human, fifth round: the echo and the status of a failed Supervisor package
   outlast a restart too, confirmed by a read of the code; a refused offer counts as a failure.
+  The Client's private key stays unlocked, since `opamp` keeps its long-lived copy; the locked
+  buffer lives in `fleet-agent`, and the core modules may name it.
 
 ## Testing decisions
 
@@ -267,6 +269,8 @@ or a site without bound, or without a sign:
   - CLT-self-update-echo-outlasts-restarts, beside CLT-self-update-commits-with-supervisors.
 - New in the fifth round, proposed before implementation: CLT-supervisor-echo-outlasts-restarts,
   beside PKG-signed-packages-and-delivery.
+- New in the fifth round, after ticket 17: SEC-secrets-wiped-client-copies-locked, superseding
+  SEC-secrets-wiped-and-locked, whose clause 5 names the private key and `fleet-util`.
 - Each ticket that lands a successor moves the `Verifies:` markers and citations of the record it
   supersedes.
 - Notes for the next normalization, since accepted records change only by supersession:
