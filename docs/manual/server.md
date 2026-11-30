@@ -1870,7 +1870,7 @@ closes the connection, and so is the same request answered whenever it is sent a
 window and on every instance: the rejection is of the key, it is kept, and no approval signs that
 key. Nothing lifts it; a host rejected by mistake enrols with a new key, once its pending key and
 request are deleted from its state directory
-([the Client](client.md#enrolment-the-first-certificate)).
+([the Client](client-connection.md#enrolment-the-first-certificate)).
 An `id` the queue does not hold is rejected all the same, answered `204`, with the window open or
 closed, and its request is refused when it arrives; an `id` that is not 64 lowercase hexadecimal
 digits is answered `400`. Approving an unknown or expired id, or deciding a request already
@@ -1898,7 +1898,8 @@ stored. Approve only what you can match to a host you are setting up.
 
 A host that reaches the Server only through a Gateway enrols through it, once the Gateway names
 the public certificate of `bootstrap_ca_file` as `[gateway.tls] bootstrap_ca_file` (see
-[Enrolment through a Gateway](client.md#enrolment-through-a-gateway) for the Gateway's side). The
+[Enrolment through a Gateway](client-gateway.md#enrolment-through-a-gateway) for the Gateway's
+side). The
 Gateway relays the host's request over its own certificate, so a request through a Gateway is a
 certificate signing request with a bootstrap proof over the certificate of a host marked as a
 Gateway. The Gateway relays it only when its proof embeds the very certificate the host presented
@@ -2459,7 +2460,7 @@ upload it again, and its entries are stored under the folded spelling.
 
 **Every artifact is uploaded.** The Server holds what it offers and sends no request for a package
 anywhere; a Client fetches from its own Server's origin alone (see
-[the Client](client.md#where-a-download-may-come-from)).
+[the Client](client-packages.md#where-a-download-may-come-from)).
 
 **Sign each entry** on its own route, with the hex signature `opamp-fleetctl package sign` prints:
 
@@ -2513,7 +2514,7 @@ The Server keeps one floor per Agent type — in `data_dir/package-floors.json`,
 — and serves all of them on the Agent plane at `GET /v1/package-floors` to every member, behind the
 admission of `/v1/opamp`; a Gateway hands them on to the hosts behind it. Each Client verifies them
 against its own `[packages] verification_key`, keeps the highest per type, and refuses any offer
-below it, its own update included ([the Client](client.md#a-signed-floor)).
+below it, its own update included ([the Client](client-packages.md#a-signed-floor)).
 
 - **A floor is raised, or removed and set anew.** A `PUT` whose version orders below the stored
   floor of its type is `409`; a version that is not SemVer, or a signature that is not 64 bytes of
@@ -2647,7 +2648,7 @@ and deleted once no assignment pins it; an assignment that already pins it stays
 offer still goes out, which an upgraded Client refuses and reports. Republish the content under a
 SemVer version, sign it again, and roll that out. The Client's own rules — no version below the
 highest it has installed for the type — are in
-[the Client's manual](client.md#a-supervisor-never-goes-back).
+[the Client's manual](client-packages.md#a-supervisor-never-goes-back).
 
 **Where an Agent reports both, what it *runs* decides**. The Package must be greater
 than the `service.version` the Agent reports, and the package status is not read beside it —
@@ -2765,7 +2766,7 @@ Gateway's host, however many Agents behind it install it. A Client that asks whi
 still fetching is answered `503` with `Retry-After: 30` and asks again. Every artifact is offered
 as a path, which a Client behind a Gateway resolves against the Gateway. How
 the Gateway holds what it fetches is in
-[the Client's manual](client.md#the-package-cache).
+[the Client's manual](client-gateway.md#the-package-cache).
 
 ## The REST API
 
@@ -3151,7 +3152,8 @@ ignored. A Client sends no credential, so a Server that still demands one answer
 3. **Upgrade the Clients**, through the self-update or by package. A Client sends no credential,
    ignores a leftover `[auth]` in `supervisor.toml` with a notice at startup, and drops an
    `Authorization` header a credential rotation left in its persisted connection settings,
-   rewriting the file without it (see [the Client](client.md#a-leftover-auth)). A Gateway forwards
+   rewriting the file without it (see [the Client](client-connection.md#a-leftover-auth)). A Gateway
+   forwards
    no `Authorization` and shares its upstream connections among every Agent it carries.
 
 ## TLS

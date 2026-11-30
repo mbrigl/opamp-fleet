@@ -320,7 +320,7 @@ floors, keeps the highest that verifies against its `[packages] verification_key
 any offer below it, its own update included; what a host already runs keeps running. A floor is
 raised, or removed and set anew: a `PUT` below the stored one is answered `409`. Removing it on
 the Server does not lower what a Client kept — only its host does
-([A signed floor](client.md#a-signed-floor)).
+([A signed floor](client-packages.md#a-signed-floor)).
 
 ### Signing a whole Package at once
 

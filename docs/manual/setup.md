@@ -328,20 +328,20 @@ readable by root only — to the host, together with `package-signing-key.pub` f
 directory. The simplest place is the directory you run
 the Client's program from: the install looks there first, offers what it finds as its answers, and
 takes it without a question when it is not interactive
-([Files beside the program](client.md#files-beside-the-program)). Anywhere else, such as the
+([Files beside the program](client-install.md#files-beside-the-program)). Anywhere else, such as the
 `--host-path` you gave (`/etc/opamp/` above), you name them yourself; `supervisor.toml.fragment`
 holds the `[tls]` section that names them there.
 
 **Install the Client** from the release's `.deb`, `.rpm` or `.msi`. The package registers the
 service and leaves it stopped (see [Installing from a native
-package](client.md#installing-from-a-native-package)). The release's `install.sh` on Linux and
-`install.ps1` on Windows download that package, check it against its SHA-256 and install it in one
-step. winget installs the `.msi` too, once the release's manifest is in its repository.
+package](client-install.md#installing-from-a-native-package)). The release's `install.sh` on Linux
+and `install.ps1` on Windows download that package, check it against its SHA-256 and install it
+in one step. winget installs the `.msi` too, once the release's manifest is in its repository.
 On Linux the service runs as the system account `opamp-fleet`, which the package creates. The
 install hands the files under the data root to it; a file you name elsewhere, such as under
 `/etc/opamp/`, the service reads only if that account may — give the key to the account, not to
 root alone, or choose root with `--run-as root`
-([Running it under its own account](client.md#running-it-under-its-own-account)).
+([Running it under its own account](client-install.md#running-it-under-its-own-account)).
 Then let it write its configuration by asking you. The questions end with the host's enrolment,
 so first **open the enrolment window** as [step 5](#5-enrol-the-client) shows, and have the
 **Enrolments** tab at hand to approve the request the install waits for:
@@ -373,7 +373,7 @@ Approve the fingerprint it logs, as step 5 describes, and the install carries on
 pair is used only for this request: it is not copied, and `/etc/opamp/bootstrap*.pem` can be
 removed afterwards. Later changes go through `sudo opamp-fleet service config`, which asks the same
 questions with the current values as defaults
-([The questionnaire](client.md#the-questionnaire---interactive-and-service-config)).
+([The questionnaire](client-install.md#the-questionnaire---interactive-and-service-config)).
 
 Or write the file yourself, which suits configuration management. This is what matters of a file
 written by hand, at `/var/lib/opamp-fleet/supervisor.toml` on Linux. It names the bootstrap pair,
@@ -404,7 +404,7 @@ A few things worth knowing about these keys:
   `client-key.pem` and uses that pair instead. The bootstrap pair is what it falls back to if you
   delete them. A file the questionnaire wrote names no pair.
 - **A host that should run agents** gets `[[supervisor]]` blocks: see
-  [Supervisors](client.md#supervisors-putting-a-process-under-management). Enrol it first, then add
+  [Supervisors](client-supervisors.md). Enrol it first, then add
   them.
 
 A host configured by hand does not start yet: the enrolment window is still closed. A host the
@@ -463,7 +463,7 @@ Server's `bootstrap-ca.pem` — the certificate, never its key — to the Gatewa
 `[gateway.tls] bootstrap_ca_file`. Point the host at the Gateway with an `https://` endpoint. Its
 request then waits in the **Enrolments** tab like any other, naming the Gateway's host where a
 direct one names its address, and the window, the queue and your approval apply as above. See
-[Enrolment through a Gateway](client.md#enrolment-through-a-gateway).
+[Enrolment through a Gateway](client-gateway.md#enrolment-through-a-gateway).
 
 ## 6. Living with the certificates
 
