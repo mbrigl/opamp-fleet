@@ -247,5 +247,11 @@ Revoke the host's certificate by its serial. The Server closes its sessions at o
 from then on, including any renewal. The certificates are listed under `GET /api/v1/certificates`:
 revoke the one the host enrolled with, and the revocation reaches every renewal of it.
 
+Then remove the install from the host. A host installed from a package is removed by its package
+manager: `apt purge` removes the state too, while `dnf remove` and the MSI uninstall keep it. A host
+installed from the archive has no package: `sudo opamp-fleet service uninstall --purge` stops and
+deregisters the services and removes the program, the configuration, the state and the log. See
+[Uninstalling](client.md#uninstalling).
+
 Details: [Living with the certificates](setup.md#6-living-with-the-certificates) and
 [Revocation](server.md#revocation-withdrawing-a-certificate).

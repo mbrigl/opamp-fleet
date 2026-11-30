@@ -9,7 +9,7 @@
 > **Kept current by:** Markus Brigl. A document everyone may edit and nobody owns is
 > the one that goes stale.
 >
-> **Last design revision:** 2026-11-24, due after 50 changes. The revision that took the count
+> **Last design revision:** 2026-11-30, due after 50 changes. The revision that took the count
 > moves the date; the number is this project's to set; a sensor counts the changes outside
 > `docs/` since the commit that set the date and says when the next is due
 > ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
@@ -91,7 +91,11 @@ Six crates in one workspace
   cap on the connections it holds and the new ones it takes a second, a deadline on the TLS
   handshake, one timeout on the time to a connection's first request and on an HTTP/1 request's
   headers, and HTTP/2's bounds on streams and pings — and `server::pace`, the floor every body
-  and WebSocket message it serves is held to. The server side takes a WebSocket over through
+  and WebSocket message it serves is held to. A connection past the rate, or past the cap where
+  the listener answers, gets one `503` with a spread `Retry-After` over HTTP/1.1 alone, and is
+  closed. Past a budget of 64 such answers, it is closed on accept
+  ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)).
+  The server side takes a WebSocket over through
   hyper's upgrade and reads its frames with `tokio-tungstenite`, the library the client side
   uses too. Both sides take their WebSocket configuration from `websocket`: the receive limit
   and a read buffer of 4 KiB, sized to an Agent's messages.
@@ -99,7 +103,7 @@ Six crates in one workspace
   project.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   version taken apart (`version`), the platform aliases (`platform`), the statements a package
-  signature and a floor cover
+  signature and a floor cover, with the one download range both ends serve (`package`)
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the
   renewal proof (`renewal`) and the bootstrap proof (`bootstrap_proof`) a CSR carries — read from
   a CSR by the adapter `csr` — the host a certificate that names none is taken for, when a
@@ -532,22 +536,44 @@ nowhere and the test does not exempt it.
   table of `fleet_core::rate`; the downstream endpoint and the download route take a token before
   they do anything else
   ([CLT-gateway-rate-limits-hosts](adr/CLT-gateway-rate-limits-hosts.md)).
+  The downstream listener holds at most `[gateway] max_connections`. Past the cap it answers
+  through `opamp::server::listen` and counts the refusal. `registry` hands a Server message to a
+  downstream peer without waiting, and cuts a peer whose queue is full
+  ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)).
 - **Client engine** — `engine` routes the Server's replies to the Agents over one connection
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)). The transports, the Gateway, telemetry
-  (`telemetry`) and the service runtime are adapters around it. `span` records an operation's
+  (`telemetry`) and the service runtime are adapters around it. `telemetry` exports the
+  Client's own measures, among them the time left on each certificate and a Gateway's cache size
+  and limit ([CLT-agent-reports-and-measures](adr/CLT-agent-reports-and-measures.md)).
+  `span` records an operation's
   outcome on the span that measures it, which `telemetry` turns into the span status. `product`
   holds the product's name and title, fixed at build time
   ([CLT-installed-service-capped-log](adr/CLT-installed-service-capped-log.md)).
 - **Client service** — `service` is what makes the Client an OS service, but for its log on disk,
-  which `logging` writes while it runs as a service. On Windows `service::windows` is the SCM
+  which `logging` writes while it runs as a service. `logging` writes `logs/` through
+  `CappedFile`, which keeps the parts within days, a size per part and a total size
+  ([CLT-installed-service-capped-log](adr/CLT-installed-service-capped-log.md)). Its panic hook,
+  installed first in `main`, logs a panic, records it in `last-panic.json` and ends the process.
+  The next run reports and counts it
+  ([CLT-panic-reported-after-restart](adr/CLT-panic-reported-after-restart.md)). `RemoteLevel`
+  holds a log level an offer raised until its time runs out
+  ([CLT-log-level-raised-remotely](adr/CLT-log-level-raised-remotely.md)).
+  On Windows `service::windows` is the SCM
   runtime shim: it reports the service running and runs the same daemon body as the foreground.
   `service::manager` registers, starts, stops and deregisters the Client's
   service and, where a process account is named, the second service `<PRODUCT_NAME>-agents` beside
   it, and writes both systemd units, or both launchd plists, itself
-  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). `service::run_as`
+  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
+  `service uninstall --purge` then stops both services, deregisters them and removes the layout
+  and data roots. A guard refuses roots that do not look like the registered install
+  ([CLT-uninstall-purges-guarded-roots](adr/CLT-uninstall-purges-guarded-roots.md)).
+  `service::layout` holds the layout root on Windows from the first write to the last
+  ([CLT-layout-root-held-on-windows](adr/CLT-layout-root-held-on-windows.md)). `service::run_as`
   decides and checks the Client's account and the process account, and hands the roots over,
   leaving what the process account owns. On Windows `service::windows_config` sets the SCM's
-  accounts, recovery actions and required privileges, `service::windows_rights` restricts the data
+  accounts, recovery actions and required privileges, and puts `<root>\current` on the machine
+  `Path` ([CLT-windows-path-through-current](adr/CLT-windows-path-through-current.md)),
+  `service::windows_rights` restricts the data
   root, `service::run_as` also grants the process account its share of the layout and withdraws a
   former account's grants, and `service::withdrawal` keeps the record
   of what an install left to finish — the former accounts to withdraw and the services to start
@@ -582,6 +608,10 @@ nowhere and the test does not exempt it.
   ([CLT-self-update-waits-for-applies](adr/CLT-self-update-waits-for-applies.md)). So does a
   version on probation until it commits; `SelfUpdate` tells the Engine whether it is
   ([CLT-self-update-waits-for-probation](adr/CLT-self-update-waits-for-probation.md)).
+  `SelfUpdate` also holds the one retry of a rolled-back offer
+  ([CLT-self-update-retries-once](adr/CLT-self-update-retries-once.md)), and the echo of a failed
+  one, which `update-echo.json` carries across restarts
+  ([CLT-self-update-echo-outlasts-restarts](adr/CLT-self-update-echo-outlasts-restarts.md)).
 
 ## How it runs
 
@@ -602,8 +632,11 @@ that, or signals it where the kind's manifest names a reload signal; the Agent r
 [SRV-deployments-and-pinned-rollouts](adr/SRV-deployments-and-pinned-rollouts.md)). A
 Configuration typed for the Client
 itself carries `[[supervisor]]` blocks, which `reconfigure` checks and writes into
-`supervisor.toml` before it starts or stops anything
-([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)).
+`supervisor.toml` before it starts or stops anything. Of the rest it reads only `[logging] level`,
+and never writes it
+([CLT-server-manages-set-and-logging](adr/CLT-server-manages-set-and-logging.md)). At start the
+Client compares the blocks with the stored offer, and reports no applied set where they differ
+([CLT-supervisor-set-reconciled-at-start](adr/CLT-supervisor-set-reconciled-at-start.md)).
 
 **An Agent is placed under its Host.** Each Agent record names the Host it last arrived over — its
 own, or the Gateway's behind one. `fleet` derives from it, per Agent, what its effective description
@@ -630,7 +663,13 @@ behind a Gateway the
 Client downloads it from the Gateway's cache, which `gateway` fetched once from the Server. The
 Client checks hash and signature in `packages`, and the
 Supervisor swaps the program, keeps the previous one for its grace period and rolls back if the
-new one does not stay up. Before anything is downloaded, an offer below the floor the operator
+new one does not stay up. A failed or refused offer is echoed from the Agent's
+`package-echo.json` after a restart too
+([CLT-supervisor-echo-outlasts-restarts](adr/CLT-supervisor-echo-outlasts-restarts.md)). A broken
+download resumes within its attempt by `Range`, from the Server or a Gateway, by the rule in
+`fleet_core::package`
+([PKG-download-resumes-within-its-attempt](adr/PKG-download-resumes-within-its-attempt.md)).
+Before anything is downloaded, an offer below the floor the operator
 signed for its Agent type is refused: the Client fetches the floors from its endpoint as they fall
 due and keeps the highest that verifies
 ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)). The Client's own
@@ -691,6 +730,15 @@ package is staged and
 waits, and the Supervisor retries with backoff
 ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
 
+**A release is built.** One run of `release.yml` builds the Linux archives against glibc 2.28,
+the `.deb`, `.rpm` and `.msi` from `packaging/`, and the Server's image
+([OPS-releases-glibc-floor-installers](adr/OPS-releases-glibc-floor-installers.md)). It renders
+`install.sh`, `install.ps1` and the winget manifest with the release's checksums
+([CLT-install-script-and-winget](adr/CLT-install-script-and-winget.md),
+[CLT-install-script-for-windows](adr/CLT-install-script-for-windows.md)). The Linux packages ship
+`sysusers.conf`, which declares the service's account to `systemd-sysusers`
+([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
+
 **Where state lives.** The Server keeps all of its state under one `data_dir`, one directory per
 domain and owner-only: `configurations/`, `deployments/`, `packages/` (metadata) and `blobs/` (the
 artifacts, named by SHA-256, unless a bucket keeps them), `agents/` (each Agent's record, its labels
@@ -710,7 +758,9 @@ reports; an
 installation an older Server wrote is moved there once by `server migrate`. The Client keeps its
 state
 under `state_dir`: the issued certificate and key, the connection settings the Server offered,
-and per Supervisor a directory with `config/` and `program/`, and, once its kind or its Plugin
+the floors and high-water marks, `audit/`, `logs/`, `last-panic.json`, the `update-*.json` records
+of a self-update, a Gateway's `gateway-packages/`, and per Supervisor a directory with `config/`
+and `program/`, and, once its kind or its Plugin
 first needs them, `data/`, which the Managed Process writes into, and `state/`, the Plugin's own
 and the Client's alone
 ([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). An installed

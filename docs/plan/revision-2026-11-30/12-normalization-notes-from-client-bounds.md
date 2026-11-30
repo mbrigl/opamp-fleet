@@ -1,0 +1,85 @@
+# Ticket: The next normalization takes up what client-bounds left in the record
+
+## What to build
+
+Accepted ADRs change only by supersession outside a normalization
+([NUC-decisions-are-proposed-then-accepted §6](../../adr/NUC-decisions-are-proposed-then-accepted.md)).
+`client-bounds` left text in the record that only a normalization restates. A normalization runs
+only on the human's instruction, and it changes no decision
+([NUC-decisions-are-proposed-then-accepted §8](../../adr/NUC-decisions-are-proposed-then-accepted.md)).
+This ticket is its list. The notes come from the PR of #252, its spec, and the design revision of
+2026-11-30.
+
+**Merges.** Seven accepted records decide one self-update's life:
+CLT-self-update-commits-with-supervisors, CLT-self-update-deadline-names-cause,
+CLT-self-update-retries-once, CLT-self-update-echo-outlasts-restarts,
+CLT-self-update-waits-for-installs, CLT-self-update-waits-for-applies and
+CLT-self-update-waits-for-probation. Their set reads as one sentence: a self-update waits for the
+Supervisors and for any probation, and commits once the Server replied and its Supervisors run
+again. Otherwise it rolls back at a deadline that names its cause, is retried once, and echoes its
+failure across restarts. Two defects arose between them: a second offer that overwrote the marker
+(self-update review, finding 2), and a retried offer that earned a second retry
+(ticket 14). The normalization merges them into one record with a new identifier, unless ticket
+`docs/plan/revision-2026-11-30/05-the-self-updates-state-on-disk.md` supersedes them first. The
+same holds for CLT-gateway-and-download-measures, or its successor, into
+CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
+
+**Follow-ups that are settled.**
+
+- SEC-tls13-bounded-input-capped-waits names "the Client's downloader honouring `Retry-After`" as
+  a follow-up. The download already waits out a `429` or `503` with `Retry-After`.
+- API-silent-websocket-is-ended names a bound on a blocked send as a follow-up.
+  CLT-gateway-bounds-answered-downstreams settles it for the Gateway.
+
+**Text that disagrees with its own record or with the tree.**
+
+- [CLT-installed-service-capped-log §21](../../adr/CLT-installed-service-capped-log.md) says that
+  `tracing-appender` does the rolling. Since
+  [CLT-installed-service-capped-log §20](../../adr/CLT-installed-service-capped-log.md),
+  `CappedFile` rolls, and `tracing-appender` gives only the non-blocking writer. If the human
+  reads this as a decision, it takes a successor instead.
+- CLT-gateway-and-download-measures lists four refusal reasons.
+  CLT-gateway-bounds-answered-downstreams adds `connection_cap` and `slow_reader`. The successor
+  CLT-gateway-counts-every-download-answer, proposed on 2026-11-30, settles it if accepted.
+- 86 records write "clause N" where a linked `§N` is the form.
+- Two records name `Role: toolchain`: DEV-six-crates-tokio-axum, superseded, and its successor.
+  The normalization deletes the superseded one.
+
+**Tests that no Enforcement names.** Each carries a `Verifies:` marker of a record whose
+*Enforcement* does not list it:
+
+- `the_archive_key_is_redacted_in_debug` in `crates/fleet-agent/src/config.rs`;
+- the tests of the macOS purge's wait in `crates/fleet-agent/src/service/manager.rs`;
+- `a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed` and
+  `a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed` in
+  `crates/opamp/tests/server_listen.rs`.
+
+The human decided on 2026-11-30 that the normalization runs after the tickets that supersede the
+records it merges.
+
+## Acceptance criteria
+
+- [ ] Given the human's instruction to normalize, when the normalization runs, then each item
+  above is restated, merged, or named in its hand-off with the reason it was left.
+- [ ] Given the normalized record, when `scripts/check-traceability.sh` runs, then each test above
+  is named by the *Enforcement* of the record it cites.
+
+## Read first
+
+- Touches: `docs/adr/`, `docs/adr/README.md`, the `Verifies:` markers the merges move
+- The `normalize` skill, and each record named above, in full.
+
+## Blocked by
+
+- docs/plan/revision-2026-11-30/01-install-script-successor-takes-the-markers.md
+- docs/plan/revision-2026-11-30/02-gateway-counts-every-download-answer.md
+- docs/plan/revision-2026-11-30/03-what-a-run-on-probation-reports.md
+- docs/plan/revision-2026-11-30/05-the-self-updates-state-on-disk.md
+- docs/plan/revision-2026-11-30/13-retry-sooner-needs-a-new-version.md
+- docs/plan/revision-2026-11-30/14-a-retried-self-update-is-retried-once.md
+- docs/plan/revision-2026-11-30/15-a-slow-download-resumes-past-thirty-minutes.md
+
+## Mode
+
+with the human: the work starts once the human instructs a normalization, which runs only on
+that instruction.
