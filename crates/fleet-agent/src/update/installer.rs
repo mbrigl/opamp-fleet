@@ -252,7 +252,7 @@ fn store_marker(state_dir: &Path, marker: &UpdateMarker) -> Result<(), String> {
 /// (CLT-self-update-probation-deadline), and the floors its own Agent type is held to (PKG-versions-high-water-mark-floor §21).
 pub struct Installer {
     state_dir: PathBuf,
-    archive_key: Option<fleet_util::locked::Locked<String>>,
+    archive_key: Option<crate::locked::Locked<String>>,
     probation: Option<UpdateMarker>,
     probation_deadline: Duration,
     floors: Option<(String, std::sync::Arc<dyn PackageFloors>)>,
@@ -262,7 +262,7 @@ impl Installer {
     #[must_use]
     pub fn new(
         state_dir: PathBuf,
-        archive_key: Option<fleet_util::locked::Locked<String>>,
+        archive_key: Option<crate::locked::Locked<String>>,
         probation: Option<UpdateMarker>,
         probation_deadline: Duration,
     ) -> Self {

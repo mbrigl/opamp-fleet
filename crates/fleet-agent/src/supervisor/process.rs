@@ -780,7 +780,7 @@ pub struct Runner {
     /// against swap and wiped when it is dropped (SEC-secrets-wiped-and-locked). Empty where the kind declares that its program gets no token, because
     /// it never connects to the Supervisor Endpoint, and an empty one is not set
     /// (CLT-modes-and-gateway §28).
-    pub endpoint_token: fleet_util::locked::Locked<String>,
+    pub endpoint_token: crate::locked::Locked<String>,
     pub stop_timeout: Duration,
     /// How long a freshly (re)started process must survive before `ApplyConfig` is acknowledged
     /// (CLT-plugins-act-through-the-core's health-gated acknowledgement); zero acknowledges on start.
@@ -792,7 +792,7 @@ pub struct Runner {
     /// an operator has a fallback window. Zero deletes it on success.
     pub retain_previous: Duration,
     /// Opens an encrypted `.7z` artifact (PKG-signed-packages-and-delivery); `None` when no key is configured.
-    pub archive_key: Option<fleet_util::locked::Locked<String>>,
+    pub archive_key: Option<crate::locked::Locked<String>>,
     /// How to learn the Managed Process's own version, when the plugin knows how to ask.
     pub version_probe: Option<VersionProbe>,
     /// How to prove a staged package runs before it replaces what does (CLT-plugins-act-through-the-core §33). `None` proves
@@ -3857,8 +3857,8 @@ mod tests {
             event_tx,
             command_rx,
         );
-        runner.endpoint_token = fleet_util::locked::Locked::new(
-            fleet_util::locked::SecretKind::EndpointToken,
+        runner.endpoint_token = crate::locked::Locked::new(
+            crate::locked::SecretKind::EndpointToken,
             "the token".to_string(),
         );
         runner.spawner = Spawner::Channel(peer.channel.clone());

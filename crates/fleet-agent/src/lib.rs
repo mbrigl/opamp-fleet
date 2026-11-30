@@ -24,6 +24,7 @@ pub mod floors;
 pub mod gateway;
 pub mod host;
 pub mod install;
+pub mod locked;
 pub mod logging;
 pub mod packages;
 pub mod process_marks;

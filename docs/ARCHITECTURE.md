@@ -128,10 +128,7 @@ Six crates in one workspace
   kind's tree package keeps, which `opamp-fleetctl` packs and the Client creates (`tree`), though
   no kind on `main` states one yet, the file operations that follow no link (`nofollow`), the
   reader of a password file (`password`), and a bootstrap identity as PEM (`identity`), opened
-  from a PKCS#12 file by the adapter `identity::pkcs12`. It also holds `locked`, the buffer that
-  keeps the Client's long-lived secrets locked against swap; only the Client holds one
-  ([SEC-secrets-wiped-and-locked](adr/SEC-secrets-wiped-and-locked.md)). `locked` counts the
-  locked buffers on each page and unlocks a page with its last one. The Unix `*at` system calls of
+  from a PKCS#12 file by the adapter `identity::pkcs12`. The Unix `*at` system calls of
   `nofollow` are wrapped once in `nofollow::at`, which the Client's work by directory handle
   calls too. The calls only the Client makes stay in its `storage::handle`, and a test decides
   that each of the Client's `*at` calls is in one of the two. A test decides from who names a
@@ -554,7 +551,11 @@ nowhere and the test does not exempt it.
   `service install`, `uninstall`, `start` and `stop` is in `win32`. `process_marks` keeps every
   process of the program out of core dumps from its first line, and gives a Managed Process back
   the soft core limit it found
-  ([SEC-client-out-of-core-dumps](adr/SEC-client-out-of-core-dumps.md)).
+  ([SEC-client-out-of-core-dumps](adr/SEC-client-out-of-core-dumps.md)). `locked` keeps the
+  Client's long-lived secrets in buffers locked against swap
+  ([SEC-secrets-wiped-and-locked](adr/SEC-secrets-wiped-and-locked.md)). It counts the locked
+  buffers on each page and unlocks a page with its last one. The core names it as it names
+  `zeroize`.
 - **Client self-update** — `update` is the Client updating itself
   ([CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md)).
   It owns the port

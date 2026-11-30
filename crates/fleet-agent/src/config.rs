@@ -110,7 +110,7 @@ pub struct ClientConfig {
     /// certificate; set by the install, never by the file. The key is locked against swap
     /// (SEC-secrets-wiped-and-locked).
     #[serde(skip)]
-    pub bootstrap_identity: Option<fleet_util::identity::HeldBootstrapIdentity>,
+    pub bootstrap_identity: Option<HeldBootstrapIdentity>,
     /// The certificates of `[tls] ca_file`, read once by a privileged enrolment and held in memory
     /// (CLT-accounts-service-runs-under §11): while set, they are the trust, and the file is not read again. Set by
     /// the install, never by the file.
@@ -571,7 +571,7 @@ pub struct PackagesConfig {
     /// One secret for the fleet — a single archive serves every Agent. Locked against swap and
     /// wiped when it is dropped (SEC-secrets-wiped-and-locked).
     #[serde(default, deserialize_with = "secret")]
-    pub archive_key: Option<fleet_util::locked::Locked<String>>,
+    pub archive_key: Option<crate::locked::Locked<String>>,
     /// How long a new version of this Client has, from the switch, to be committed by a reply
     /// before it rolls back (CLT-self-update-probation-deadline). The new version reads it from its
     /// own file. Zero would roll every update back at once, so it fails startup.
@@ -581,6 +581,35 @@ pub struct PackagesConfig {
     /// back (CLT-self-update-retries-once §1). Zero turns the retry off.
     #[serde(default = "default_rollback_retry_secs")]
     pub rollback_retry_secs: u64,
+}
+
+/// A bootstrap identity as the Client holds it until it is enrolled: the key in a buffer locked
+/// against swap and wiped when it is dropped (SEC-secrets-wiped-and-locked). Its `Debug` names
+/// neither.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HeldBootstrapIdentity {
+    pub cert_pem: Vec<u8>,
+    pub key_pem: crate::locked::Locked<Vec<u8>>,
+}
+
+/// The key's buffer moves into the locked one; nothing is copied.
+impl From<fleet_util::identity::BootstrapIdentity> for HeldBootstrapIdentity {
+    fn from(identity: fleet_util::identity::BootstrapIdentity) -> Self {
+        HeldBootstrapIdentity {
+            cert_pem: identity.cert_pem,
+            key_pem: crate::locked::Locked::from_zeroizing(
+                crate::locked::SecretKind::BootstrapKey,
+                identity.key_pem,
+            ),
+        }
+    }
+}
+
+impl std::fmt::Debug for HeldBootstrapIdentity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HeldBootstrapIdentity")
+            .finish_non_exhaustive()
+    }
 }
 
 /// Written by hand so that `archive_key` never reaches a log line: a derived `Debug` prints what a
@@ -605,11 +634,9 @@ impl std::fmt::Debug for PackagesConfig {
 /// what `toml` holds while it parses is its own.
 fn secret<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
-) -> Result<Option<fleet_util::locked::Locked<String>>, D::Error> {
+) -> Result<Option<crate::locked::Locked<String>>, D::Error> {
     Option::<String>::deserialize(deserializer).map(|value| {
-        value.map(|key| {
-            fleet_util::locked::Locked::new(fleet_util::locked::SecretKind::ArchiveKey, key)
-        })
+        value.map(|key| crate::locked::Locked::new(crate::locked::SecretKind::ArchiveKey, key))
     })
 }
 

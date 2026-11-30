@@ -1012,8 +1012,8 @@ async fn the_managed_process_is_handed_the_endpoint_token(via: Via) {
     let (_commands, command_rx) = mpsc::channel(16);
     let (_shutdown_tx, shutdown) = shutdown_channel();
     let runner = Runner {
-        endpoint_token: fleet_util::locked::Locked::new(
-            fleet_util::locked::SecretKind::EndpointToken,
+        endpoint_token: fleet_agent::locked::Locked::new(
+            fleet_agent::locked::SecretKind::EndpointToken,
             "the-token".to_string(),
         ),
         name: "test".to_string(),

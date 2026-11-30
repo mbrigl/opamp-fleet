@@ -348,11 +348,12 @@ mod tests {
     /// Verifies: SEC-secrets-wiped-and-locked
     #[test]
     fn the_clients_long_lived_secrets_are_held_locked() {
+        use crate::config::HeldBootstrapIdentity;
+        use crate::locked::Locked;
         use crate::supervisor::endpoint::Endpoint;
         use crate::supervisor::ports::SupervisorContext;
         use crate::supervisor::process::Runner;
-        use fleet_util::identity::{BootstrapIdentity, HeldBootstrapIdentity};
-        use fleet_util::locked::Locked;
+        use fleet_util::identity::BootstrapIdentity;
         fn bootstrap_key(config: crate::config::ClientConfig) -> Option<Locked<Vec<u8>>> {
             config.bootstrap_identity.map(|identity| identity.key_pem)
         }

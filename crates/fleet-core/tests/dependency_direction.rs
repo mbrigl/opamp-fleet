@@ -105,9 +105,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("identity", Core),
             // A bootstrap identity opened through `fleet_core::pkcs12::file`.
             ("identity::pkcs12", Adapter),
-            // The locked buffer of the Client's long-lived secrets, with `mlock` through `libc` on
-            // Unix and `VirtualLock` on Windows.
-            ("locked", Adapter),
             // The file operations that follow no link, with `libc` on Unix.
             ("nofollow", Adapter),
             // A password file read through `nofollow`.
@@ -253,6 +250,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("gateway::store", Adapter),
             ("host", Adapter),
             ("install", Adapter),
+            // The locked buffer of the Client's long-lived secrets, with `mlock` through `libc` on
+            // Unix and `VirtualLock` on Windows (SEC-secrets-wiped-and-locked).
+            ("locked", Adapter),
             ("logging", Adapter),
             ("packages", Adapter),
             // The marks a process of the Client sets on itself at its start (SEC-client-out-of-core-dumps).
@@ -366,7 +366,7 @@ fn roles_of(krate: &str) -> &'static [(&'static str, Role)] {
 /// long-lived secrets is a buffer whose pages it locks (SEC-secrets-wiped-and-locked): the lock
 /// reaches no file, socket, process or clock, but it calls `libc` and Windows, so its module is
 /// an adapter.
-const CORE_NAMEABLE_ADAPTERS: &[(&str, &str)] = &[("fleet-util", "locked")];
+const CORE_NAMEABLE_ADAPTERS: &[(&str, &str)] = &[("fleet-agent", "locked")];
 
 fn leaves_the_core(krate: &str, segments: &[String]) -> bool {
     let (module, role) = module_of(krate, segments);

@@ -36,8 +36,8 @@ pub use files::{DATA_DIR, READ_LIMIT, STATE_DIR};
 /// An empty token is one the Runner does not set.
 fn handed_token(
     manifest: &port::Manifest,
-    token: &fleet_util::locked::Locked<String>,
-) -> fleet_util::locked::Locked<String> {
+    token: &crate::locked::Locked<String>,
+) -> crate::locked::Locked<String> {
     if manifest.endpoint_token {
         token.clone()
     } else {
@@ -883,8 +883,8 @@ mod tests {
     /// Verifies: CLT-modes-and-gateway
     #[test]
     fn a_manifest_that_declares_no_connection_hands_no_token() {
-        let token = fleet_util::locked::Locked::new(
-            fleet_util::locked::SecretKind::EndpointToken,
+        let token = crate::locked::Locked::new(
+            crate::locked::SecretKind::EndpointToken,
             "the token".to_string(),
         );
         let connects = port::Manifest::of("kind", "command");

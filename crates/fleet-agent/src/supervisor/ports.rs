@@ -398,7 +398,7 @@ pub struct SupervisorContext {
     /// What the Supervisor Endpoint asks the Managed Process to present (CLT-modes-and-gateway); handed to the
     /// process as [`ENDPOINT_TOKEN_ENV`](crate::supervisor::process::ENDPOINT_TOKEN_ENV). Locked
     /// against swap and wiped when it is dropped (SEC-secrets-wiped-and-locked).
-    pub endpoint_token: fleet_util::locked::Locked<String>,
+    pub endpoint_token: crate::locked::Locked<String>,
     /// Everything this Supervisor owns: its state, its `program/`, its package staging
     /// (CLT-plugins-act-through-the-core). Placed by `supervisor_dir`, so nothing may assume where it is.
     pub supervisor_dir: PathBuf,
@@ -424,7 +424,7 @@ pub struct SupervisorContext {
     pub retain_previous: Duration,
     /// The key that opens an encrypted `.7z` package artifact (PKG-signed-packages-and-delivery); `None` when none is
     /// configured. Client-wide, like the package verification key.
-    pub archive_key: Option<fleet_util::locked::Locked<String>>,
+    pub archive_key: Option<crate::locked::Locked<String>>,
     /// The process account's primary group, where a process account is registered: what the
     /// Supervisor shares with its Managed Process belongs to it (CLT-accounts-service-runs-under §21).
     pub process_account_group: Option<ProcessAccountGroup>,

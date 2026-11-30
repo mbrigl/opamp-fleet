@@ -124,19 +124,18 @@ impl<T: Buffer> Locked<T> {
         }
     }
 
-    /// Wipes the bytes, then unlocks the pages no other locked buffer holds.
+    /// Wipes the bytes, then hands the locked region to `unlock`.
     fn wipe_then_unlock(&mut self, unlock: &mut dyn FnMut(Region)) {
         self.secret.zeroize();
         if std::mem::take(&mut self.locked) {
-            pages::release(self.region, unlock);
+            unlock(self.region);
         }
     }
 }
 
 impl<T: Buffer> Drop for Locked<T> {
     fn drop(&mut self) {
-        let mut unlock = os::unlock;
-        self.wipe_then_unlock(&mut unlock);
+        self.wipe_then_unlock(&mut release);
     }
 }
 
@@ -170,6 +169,12 @@ impl<T: Buffer> std::fmt::Debug for Locked<T> {
             .field("kind", &self.kind)
             .finish_non_exhaustive()
     }
+}
+
+/// Unlocks the pages of `region` that no other locked buffer holds.
+fn release(region: Region) {
+    let mut unlock = os::unlock;
+    pages::release(region, &mut unlock);
 }
 
 /// Logs the warning of a failed lock unless `warned` says it was logged; says whether it logged.
@@ -282,8 +287,8 @@ mod os {
     }
 }
 
-/// The calls are declared by hand, as `fleet-agent`'s `win32` declares its own: no `windows-sys`
-/// feature is enabled in the build.
+/// The calls are declared by hand, as `crate::win32` declares its own: no `windows-sys` feature
+/// is enabled in the build.
 #[cfg(windows)]
 mod os {
     use super::{io, Region};
@@ -370,10 +375,6 @@ mod os {
 mod tests {
     use super::*;
 
-    /// Held by each test that locks real pages, so no other test's buffer shares a page with its
-    /// own while it reads the page's state.
-    static REAL_LOCKS: Mutex<()> = Mutex::new(());
-
     /// Whether the kernel holds the page at `address` locked: the `lo` flag of the mapping that
     /// holds it in `/proc/self/smaps`. A lock splits a mapping, so the flag is the page's own.
     #[cfg(target_os = "linux")]
@@ -401,11 +402,11 @@ mod tests {
     }
 
     /// A secret moved into the buffer is locked where it lies. At drop its bytes are wiped while
-    /// the page is still locked, and the page is unlocked after.
+    /// the page is still locked, and the region is handed on to be unlocked after. That the page
+    /// is unlocked then is `tests/locked_pages.rs`'s, a process no other locked buffer shares.
     /// Verifies: SEC-secrets-wiped-and-locked
     #[test]
     fn a_locked_buffer_is_locked_while_held_and_unlocked_after_the_wipe() {
-        let _real = REAL_LOCKS.lock().unwrap_or_else(PoisonError::into_inner);
         let mut buffer = Locked::new(SecretKind::ArchiveKey, vec![0xA5_u8; 100]);
         let (start, len) = buffer.allocation();
         let start = start as usize;
@@ -414,8 +415,8 @@ mod tests {
         #[cfg(target_os = "linux")]
         assert!(locked_in_kernel(start), "the page is not locked");
 
-        let mut unlocked = Vec::new();
-        buffer.wipe_then_unlock(&mut |page| {
+        let mut handed = Vec::new();
+        buffer.wipe_then_unlock(&mut |region| {
             // SAFETY: the allocation is not freed until `buffer` drops, and the wipe wrote every
             // byte of its capacity.
             let bytes = unsafe { std::slice::from_raw_parts(start as *const u8, len) };
@@ -425,22 +426,15 @@ mod tests {
                 locked_in_kernel(start),
                 "the page was unlocked before the wipe"
             );
-            os::unlock(page);
-            unlocked.push(page);
+            release(region);
+            handed.push(region);
         });
-        assert!(!unlocked.is_empty(), "no page was unlocked");
+        assert_eq!(
+            handed,
+            [Region { start, len }],
+            "the region was not unlocked"
+        );
         assert!(!buffer.is_locked());
-        #[cfg(target_os = "linux")]
-        assert!(!locked_in_kernel(start), "the page stayed locked");
-        drop(buffer);
-
-        let dropped = Locked::new(SecretKind::ArchiveKey, vec![0x5A_u8; 100]);
-        assert!(dropped.is_locked(), "the lock failed");
-        let start = dropped.as_ptr() as usize;
-        drop(dropped);
-        #[cfg(target_os = "linux")]
-        assert!(!locked_in_kernel(start), "a drop left the page locked");
-        let _ = start;
     }
 
     /// A lock that fails keeps the secret, unlocked, and reports it once per process, naming the
@@ -509,7 +503,6 @@ mod tests {
     /// names the kind alone.
     #[test]
     fn a_copy_is_locked_on_its_own_and_debug_names_the_kind() {
-        let _real = REAL_LOCKS.lock().unwrap_or_else(PoisonError::into_inner);
         let first = Locked::new(SecretKind::EndpointToken, "first".to_string());
         let second = first.clone();
         assert!(first.is_locked() && second.is_locked());
