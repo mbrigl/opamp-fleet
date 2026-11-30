@@ -128,5 +128,9 @@ These tests will carry `Verifies: CLT-gateway-bounds-downstreams`:
   `a_slow_downstream_is_disconnected_and_the_others_keep_receiving` (clauses 3, 4). Two Agents
   share one upstream connection. One downstream peer reads nothing. The other keeps receiving
   while the first one's queue fills, and the first one's connection ends.
+- [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp/tests/server_endpoint.rs):
+  `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 3). The
+  endpoint's session is blocked in a send to a peer that reads nothing. Its outbound side cuts
+  it, and the session closes.
 - [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
   `a_gateway_max_connections_of_zero_is_refused` (clause 1).
