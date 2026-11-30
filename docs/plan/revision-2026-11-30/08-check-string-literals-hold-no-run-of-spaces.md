@@ -18,6 +18,9 @@ character that is not a space or a `\n`. It fixes the six literals in the same c
 One literal holds such a run on purpose: `crates/fleet-core/src/ending/read.rs:105` asserts a
 column of `pki status`. The human decides how the check exempts it.
 
+The human decided on 2026-11-30: the one literal written so on purpose becomes a raw string,
+which the check lets pass. The check needs no exemption of its own.
+
 ## Acceptance criteria
 
 - [ ] Given a literal such as `"a message      that goes on"`, when the check runs, then it fails
@@ -41,7 +44,6 @@ column of `pki status`. The human decides how the check exempts it.
 
 ## Mode
 
-with the human for the form of the exemption, such as a marker comment or a list in the test.
-After that answer it may run unattended: the check's own cases decide it, the scope is one test
-and six literals, and a revert undoes it. Its stop: a second literal that the rule refuses on
-purpose hands off.
+unattended: the human decided the exemption. The check's own cases decide it, the scope is one
+test and seven literals, and a revert undoes it. Its stop: a second literal that the rule refuses
+on purpose hands off.

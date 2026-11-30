@@ -31,6 +31,8 @@ Two drafts for the human, to take, change or decline:
 Each sentence the human takes moves the accepted ADRs above. They then cite the criterion, and
 their tests carry its `Verifies:` marker.
 
+The human took both sentences on 2026-11-30, as drafted.
+
 ## Acceptance criteria
 
 - [ ] Given the human's answer, the specification's Q-1 and Q-2 read as the human wrote them, in
@@ -50,4 +52,6 @@ their tests carry its `Verifies:` marker.
 
 ## Mode
 
-with the human: a change of the specification.
+unattended: the human took the text. The session lands the two sentences as drafted, moves the
+records and markers, and changes no other word of the specification. Its stop: a criterion whose
+text needs any other change hands off.

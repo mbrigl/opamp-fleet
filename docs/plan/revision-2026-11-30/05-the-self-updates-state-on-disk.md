@@ -26,6 +26,10 @@ The session proposes, with the human, how the self-update records its progress: 
 written atomically, or the present files with one order of writes that a test pins. The answer
 supersedes the self-update records whose clauses name the files. Then it implements it.
 
+The human decided on 2026-11-30: one record, written atomically through a temporary file and a
+rename. 0.8.9 is not released, so the files new in it need no migration. A start reads the
+`update-marker.json` of 0.8.8 once. The change lands before the release of 0.8.9 if it can.
+
 ## Acceptance criteria
 
 - [ ] Given the human's choice, an ADR is proposed and accepted before any code changes.
@@ -50,4 +54,5 @@ supersedes the self-update records whose clauses name the files. Then it impleme
 
 ## Mode
 
-with the human: it changes what a crash leaves and supersedes accepted records.
+with the human: the direction is decided, and the successors of the self-update records that
+name the files wait for the human's acceptance before any code.

@@ -54,6 +54,9 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
   `a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed` in
   `crates/opamp/tests/server_listen.rs`.
 
+The human decided on 2026-11-30 that the normalization runs after the tickets that supersede the
+records it merges.
+
 ## Acceptance criteria
 
 - [ ] Given the human's instruction to normalize, when the normalization runs, then each item
@@ -68,7 +71,13 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
 
 ## Blocked by
 
-- None (can start immediately)
+- docs/plan/revision-2026-11-30/01-install-script-successor-takes-the-markers.md
+- docs/plan/revision-2026-11-30/02-gateway-counts-every-download-answer.md
+- docs/plan/revision-2026-11-30/03-what-a-run-on-probation-reports.md
+- docs/plan/revision-2026-11-30/05-the-self-updates-state-on-disk.md
+- docs/plan/revision-2026-11-30/13-retry-sooner-needs-a-new-version.md
+- docs/plan/revision-2026-11-30/14-a-retried-self-update-is-retried-once.md
+- docs/plan/revision-2026-11-30/15-a-slow-download-resumes-past-thirty-minutes.md
 
 ## Mode
 

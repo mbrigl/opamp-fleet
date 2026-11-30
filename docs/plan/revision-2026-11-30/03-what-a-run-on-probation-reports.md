@@ -20,6 +20,14 @@ that no accepted record makes, so the session proposes an ADR before any code.
   ask for the Supervisors' names, which then reads "its Supervisors  were not healthy". The
   record has no *Latitude* (review note 6).
 
+The human decided both on 2026-11-30:
+
+- a run on probation reports its own package `Installing`, with `on probation until <time>`,
+  and echoes the aggregate only at the commit. `Installed` then means the version passed the
+  commit's bar;
+- with no Supervisor named, the deadline's cause is the Server. A successor of
+  CLT-self-update-deadline-names-cause records the fallback the code takes today.
+
 ## Acceptance criteria
 
 - [ ] Given a version on probation, when the Server offers that version again, then the Client
@@ -42,5 +50,5 @@ that no accepted record makes, so the session proposes an ADR before any code.
 
 ## Mode
 
-with the human: both answers change what the Server and the operator see, and need an ADR the
-human accepts first.
+with the human: the directions are decided, and the ADRs that record them wait for the human's
+acceptance before any code.

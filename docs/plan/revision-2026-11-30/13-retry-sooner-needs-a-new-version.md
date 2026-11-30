@@ -28,6 +28,9 @@ The same pass corrects three smaller departures the manual's rewrite found:
 - `config/supervisor.toml` does not show `max_artifact_size_bytes`, `[gateway]
   max_carried_agents`, `service_namespace` or `[updates] retain_previous_secs`.
 
+The human decided on 2026-11-30: retrying sooner means offering a new version. The Server's gate
+and the aggregate stay as they are.
+
 ## Acceptance criteria
 
 - [ ] Given a Client that echoes the aggregate of a rolled-back version, when the Server's rollout
@@ -53,4 +56,4 @@ The same pass corrects three smaller departures the manual's rewrite found:
 
 ## Mode
 
-with the human: the successor's text, or a change to the Server's gate, is the human's decision.
+with the human: the direction is decided, and the successor waits for the human's acceptance.
