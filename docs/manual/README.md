@@ -9,10 +9,10 @@ is one machine, the Clients are all the others — so each half can be read on i
 | **[Setting up a fleet](setup.md)** | go from nothing to a running fleet, in order: the three certificate authorities and the files they make, the Server's and the Client's configuration, enrolling a host, and living with the certificates afterwards |
 | **[A host's life](lifecycle.md)** | follow one managed host from start to finish, in the UI: issuing its bootstrap certificate, installing the Client, enrolling it, renewal, and the updates of its agents and of the Client itself |
 | **[Server](server.md)** | run the control plane: the two listeners, Configurations, packages and the deployments that aim them, the REST API, authentication, enrolment, TLS |
-| **[Client](client.md)** | run a managed host, end to end: how it is built, the OS service and the process account its Managed Processes may run under, the on-disk layout, Supervisors for Collectors and Foreign Agents, package updates, self-update, and Gateway Mode |
+| **[Client](client.md)** | run a managed host, end to end: how it is built, installing and uninstalling the OS service, the process account its Managed Processes may run under, its log, panics and audit record, the on-disk layout and every key, Supervisors for Collectors and Foreign Agents, package updates, the self-update from probation to rollback, and Gateway Mode |
 | **[Rollout walkthrough](rollout.md)** | both ends at once, end to end: build an artifact, sign it, upload it, aim it, and watch a Foreign Agent be installed and configured entirely from the Server |
 | **[Command-line tools](tools.md)** | get software into the fleet: fetch a known agent's release and hand it to the Server, or build, hash, and sign an artifact out of any program |
-| **[Upgrading from 0.5](upgrade.md)** | take a fleet on a 0.5 release to this one, in order: the Clients' files, the Server and its records, then the Clients' own update |
+| **[Upgrading](upgrade.md)** | take a fleet to this release: [from 0.8.8](upgrade.md#from-088-to-089), with what an operator notices and what to do, or [from 0.5](upgrade.md#from-05), in order: the Clients' files, the Server and its records, then the Clients' own update |
 | **[Artifact documents](../artifacts/README.md)** | for maintainers: what each wrapped agent's artifact *is* — source, assets, integrity, repack, the delivered tree, and what the Client derives from it. One per wrapped agent |
 
 The two halves interlock in three places, and each is described on both sides: **authentication**
@@ -30,7 +30,7 @@ Agent gets, the Client decides *whether* it takes one at all).
 - **[`docs/CONFORMANCE.md`](../CONFORMANCE.md)** — how much of the OpAMP protocol each end
   implements, capability by capability, including what is deliberately missing.
 - **[`CHANGELOG.md`](../../CHANGELOG.md)** — what an upgrade needs edited or moved before it will
-  start. For a fleet on 0.5, [Upgrading from 0.5](upgrade.md) puts those steps in order.
+  start. [Upgrading](upgrade.md) puts those steps in order, for a fleet on 0.8.8 and for one on 0.5.
 
 ## Before you start
 
@@ -195,7 +195,8 @@ is TLS 1.3, and plaintext is accepted on the loopback alone — the IP literals 
 `::1`, never the name `localhost`. An Agent proves fleet membership with one thing: a client
 certificate in the TLS handshake. It holds no credential. A new host gets its certificate
 only through an enrolment an operator opens and approves. Software is installed only when it is
-signed with the operator's key and fetched from a source the operator allowed.
+signed with the operator's key and fetched from the Client's own endpoint: its Server, or the
+Gateway it reports through.
 
 **Configuration files.** Both ends read a hand-edited TOML file. The Client's is the one
 `--config` names, `supervisor.toml` by default. The Server's is the one

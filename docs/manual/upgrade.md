@@ -1,20 +1,139 @@
-# Upgrading from 0.5
+# Upgrading
 
 [← User Manual](README.md) · [The Server](server.md) · [The Client](client.md) ·
 [A host's life](lifecycle.md)
 
-This page takes a fleet whose Server and Clients run a 0.5 release to the release this manual
-describes, in one pass. The Server goes first, then the Clients, which update themselves from it.
-No release in between is needed: a 0.5 Client and this Server speak the same protocol, over the
-same TLS 1.3 with the same client certificates, and agree on the package offer, the download path,
-the package signature and the renewal proof. A 0.5.2 Client takes this release's `supervisor`
-Package as it took any other.
+This page takes a fleet to the release this manual describes, 0.8.9. It has two parts:
+
+- [From 0.8.8 to 0.8.9](#from-088-to-089): what an operator notices on a fleet that runs 0.8.8,
+  and what, if anything, to do.
+- [From 0.5](#from-05): a fleet on a 0.5 release, in one pass. Such a fleet arrives at 0.8.9 too,
+  so the notes of the first part hold for it as well.
+
+[`CHANGELOG.md`](../../CHANGELOG.md) has every change with its own *What to do*. This page puts
+the ones a fleet meets in order, and links to the sections of this manual that describe each
+behaviour.
+
+## From 0.8.8 to 0.8.9
+
+A 0.8.8 fleet takes 0.8.9 as it took every release: the Server first, then the Clients. The
+Clients update themselves through a `supervisor` Package, as
+[4. Roll the new Client out](#4-roll-the-new-client-out) shows. No file needs an edit before 0.8.9
+starts. One change needs a decision before the rollout: Supervisor blocks edited on a host.
+
+**This upgrade was not tested end to end.** The release's tests cover each change on its own. No
+test took a 0.8.8 host, with its state directory, to 0.8.9 under a service manager. Prove it on
+test hosts first: one per platform, and a Gateway with a host behind it, in a channel of their own
+([The canary shape](server.md#the-canary-shape)).
+
+- [Before the rollout: blocks edited on a host](#before-the-rollout-blocks-edited-on-a-host)
+- [What the update to 0.8.9 does](#what-the-update-to-089-does)
+- [What changes on the hosts](#what-changes-on-the-hosts)
+- [The new keys, and when to set them](#the-new-keys-and-when-to-set-them)
+- [A rollback to 0.8.8](#a-rollback-to-088)
+
+### Before the rollout: blocks edited on a host
+
+A 0.8.8 Client whose `[[supervisor]]` blocks were edited on the host ran the edited blocks. It
+still reported the Server's set as applied, so the Server never sent its set again.
+
+A 0.8.9 Client compares the blocks with the set the Server delivered last, at every start. On a
+difference it logs a warning naming each Supervisor that `changed`, was `added` or is `gone`. It
+runs the file, and reports no applied set. **The Server's next offer then overwrites the blocks.**
+A Supervisor that only the file named is removed, and its directory goes with its identity. See
+[The Server can manage the set](client.md#the-server-can-manage-the-set).
+
+Before the rollout, decide for each host whose blocks were edited by hand or by configuration
+management:
+
+- **To keep the edit on that host**, set `[supervisors] server_manages_set = false` in its
+  `supervisor.toml`. 0.8.8 reads the key too, so set it before the update. The Server then offers
+  the host no set at all
+  ([Keeping the Supervisor set on the host](client.md#keeping-the-supervisor-set-on-the-host)).
+- **To keep the edit on every host**, put it into the Configuration the Server rolls out.
+- **To let the Server's set return**, do nothing.
+
+After the update, the warning and the audit entry `supervisor_set.edited` name each host that
+differed.
+
+### What the update to 0.8.9 does
+
+0.8.8 performs the update to 0.8.9, so it runs as every update on 0.8.8 did. The new version
+differs in one point: **it commits on the Server's first reply.** The marker 0.8.8 writes names no
+Supervisors to wait for. Its deadline, 30 minutes by default, counts from the first start of 0.8.9.
+
+From then on every self-update follows the rules of
+[Updating the Client itself](client.md#updating-the-client-itself):
+
+- **A verified update may wait.** The Client holds it while a Supervisor installs or applies, and
+  while its own version is on probation. Its package stays `Installing` with `waiting for …`.
+- **A new version commits** once the Server has replied *and* each Supervisor healthy at the switch
+  is healthy again.
+- **A version that has not committed** within `probation_deadline_secs` rolls back, naming the
+  cause.
+- **A Server outage longer than the deadline** during a rollout therefore rolls the updated hosts
+  back. Each tries the version once more after `rollback_retry_secs`, six hours by default.
+
+### What changes on the hosts
+
+| What you notice | What to do |
+|---|---|
+| **A panic ends the Client with exit code 101.** The service manager restarts it. `systemctl status` shows `status=101`, and the fleet view shows `panicked at <place>, <time>: <message>` in the Client Agent's last error. 0.8.8 ran on without the task that panicked. | Nothing. Report the place the log names ([When the Client panics](client.md#when-the-client-panics)). |
+| **The log file is capped by size.** A day's file goes on in `supervisor.<date>.<n>.log` at 100 MiB. All files stay within 1 GiB. A failed write is said once on stderr. | A log shipper that reads only `supervisor.<date>.log` misses the parts: widen its pattern to `supervisor.*.log`. Raise the caps with the new keys below where needed ([Where the service's logs are](client.md#where-the-services-logs-are)). |
+| **A wait the Server names lasts at most 300 seconds.** A `Retry-After` or an `Unavailable` hint that names longer is cut to five minutes. | Nothing. A Server or Gateway no longer keeps its Clients away for longer. |
+| **A Gateway holds at most 10 000 downstream connections.** One past the cap is answered `503`. A downstream peer that reads too slowly is disconnected. | A Gateway with more connections raises `[gateway] max_connections` once it runs 0.8.9. `opamp_fleet.gateway.connections` shows the count today ([Connections, upstream and downstream](client.md#connections-upstream-and-downstream)). |
+| **A new version commits only with its Supervisors**, within 30 minutes, as above. | Raise `probation_deadline_secs` where Supervisors take longer to come up, or where Server outages last longer. |
+| **No core files any more.** On Linux and macOS every process of the Client keeps out of core dumps, and on Linux it is not dumpable. Managed Processes keep their own setting. | Debug a running Client as root, for example `sudo gdb -p <pid>` ([No core dumps, and debugging as root](client.md#no-core-dumps-and-debugging-as-root)). |
+| **The systemd unit waits for the network.** A self-updated host keeps the unit 0.8.8 wrote. The next `service install`, or the next `.deb` or `.rpm` upgrade, writes the new unit. | Nothing, unless boot-time connection failures matter now: then run `service install` once ([The systemd unit](client.md#the-systemd-unit-and-what-a-drop-in-adds)). |
+| **The `.deb` and `.rpm` declare the account in `sysusers.d`.** It takes effect with the next package upgrade. The account `opamp-fleet` stays as it is. | Nothing. |
+| **On Windows the machine `Path` names `<layout-root>\current`.** The next system-scope `service install`, an MSI upgrade among them, adds it. | Nothing. Open a new shell after it. |
+| **New records in the state directory:** `audit/` up to 100 MiB, and `update-echo.json`, `update-retry.json`, `last-panic.json` ([Inside the data root](client.md#inside-the-data-root)). | Nothing. `opamp-fleet audit verify` checks the record ([The audit record](client.md#the-audit-record)). |
+| **New measures and warnings:** `opamp_fleet.client.panics`, `opamp_fleet.certificate.remaining`, `opamp_fleet.gateway.cache.size` and `.limit`. A certificate with less than a sixth of its validity left is warned about hourly. | Add alert rules on them ([Its own telemetry](client.md#its-own-telemetry)). |
+| **The Server can raise a host's log level for an hour**, by a `[logging] level` in a Configuration for the Client. A host still on 0.8.8 ignores it. | Nothing ([Raising the log level from the Server](client.md#raising-the-log-level-from-the-server)). |
+| **A failed package is not installed again after a restart**, for the Client and for each Supervisor. | Nothing. Offer a new version to try again. |
+
+### The new keys, and when to set them
+
+0.8.9 reads six new keys. Each has a default that suits most hosts:
+
+| Key | Default |
+|---|---|
+| `[packages] probation_deadline_secs` | `1800` (30 minutes) |
+| `[packages] rollback_retry_secs` | `21600` (six hours) |
+| `[logging] max_file_bytes` | `104857600` (100 MiB) |
+| `[logging] max_total_bytes` | `1073741824` (1 GiB) |
+| `[logging] remote_level_secs` | `3600` (one hour) |
+| `[gateway] max_connections` | `10000` |
+
+**0.8.8 refuses each of them as an unknown key, and does not start.** Set one only on a host
+whose 0.8.9 has committed, that is, whose `supervisor` package reports `Installed`. Remove them
+before a host goes back to 0.8.8 by hand.
+
+### A rollback to 0.8.8
+
+A 0.8.9 that rolls back hands the host to 0.8.8. Three things are missing there:
+
+- **No retry.** The retry is kept by the previous version, and 0.8.8 has none.
+- **No echo across restarts.** 0.8.8 forgets the failed offer at its next restart. The Server
+  then offers 0.8.9 again, and the host installs it once more.
+- **No cause after a crash.** Where a crash cuts the rollback short, 0.8.8 reports an update that
+  did not take over, without the cause.
+
+A host that rolled back logs the cause in 0.8.9's lines of its log
+([Where the service's logs are](client.md#where-the-services-logs-are)). Fix it. The host takes
+0.8.9 again at its next restart, since 0.8.8 forgets the failed offer. Watch the canary hosts for
+a rollback before the stable channel takes the release.
+
+## From 0.5
+
+This part takes a fleet whose Server and Clients run a 0.5 release to 0.8.9, in one pass. The
+Server goes first, then the Clients, which update themselves from it. No release in between is
+needed: a 0.5 Client and this Server speak the same protocol, over the same TLS 1.3 with the same
+client certificates, and agree on the package offer, the download path, the package signature and
+the renewal proof. A 0.5.2 Client takes this release's `supervisor` Package as it took any other.
 
 What changed is what each end accepts in its own files and records. Most of the work is cleaning
 those up while the hosts still run 0.5, before a binary arrives that refuses what they hold.
-[`CHANGELOG.md`](../../CHANGELOG.md) has every change with its own *What to do*; this page puts the
-ones a 0.5 fleet meets in order, and links to the sections of this manual that already describe a
-step.
 
 [What to try on a test host first](#what-to-try-on-a-test-host-first) lists what to prove before
 the fleet takes these steps.
@@ -31,7 +150,7 @@ the fleet takes these steps.
 - [Going back](#going-back)
 - [What to try on a test host first](#what-to-try-on-a-test-host-first)
 
-## At a glance
+### At a glance
 
 | Step | Where | Why it comes here |
 |---|---|---|
@@ -41,7 +160,7 @@ the fleet takes these steps.
 | 4. Roll the new Client out | **Packages** and **Deployments** tabs | A `supervisor` Package, a canary channel first. |
 | 5. After the update | hosts, as you choose | The systemd unit, the account, the certificate's subject values, a floor. |
 
-## Before you start
+### Before you start
 
 - **Know which 0.5 you run.** These steps start from 0.5.2 or later. A fleet on 0.5.0 or 0.5.1
   still carries the fleet credential: follow
@@ -67,7 +186,7 @@ the fleet takes these steps.
 - **Pick test hosts**, one per platform and one behind each kind of Gateway you run, and put them
   in a channel of their own ([The canary shape](server.md#the-canary-shape)).
 
-## 1. Clean up the Clients' files
+### 1. Clean up the Clients' files
 
 A Client's configuration lives in two places: each host's `supervisor.toml`, and the
 Configurations typed `supervisor` whose `[[supervisor]]` blocks a Client writes into that file
@@ -124,7 +243,7 @@ and its service stays down.
   [`[attributes]`](client.md#attributes) instead. A reported attribute whose key starts `fleet.` is
   left out of what Selectors match, too.
 
-## 2. Upgrade the Server
+### 2. Upgrade the Server
 
 1. **Give every Configuration an Agent type, on the 0.5 Server.** This Server refuses a stored
    Configuration without one, and the migration does not carry it. Save each one again with its
@@ -163,7 +282,7 @@ cannot account for: each entry names its `predecessor`, and the audit record hol
 Revoke what you cannot explain
 ([Revocation](server.md#revocation-withdrawing-a-certificate)).
 
-## 3. Make the Server offer again
+### 3. Make the Server offer again
 
 A 0.5 Server released Configurations by their own Selector. This one releases them only through a
 Deployment, and the migration kept none of those releases. Nothing changes on a host meanwhile.
@@ -180,7 +299,7 @@ Deployment, and the migration kept none of those releases. Nothing changes on a 
 4. **Roll each Deployment out**, and check that its Agents report their Configurations
    **Applied**.
 
-## 4. Roll the new Client out
+### 4. Roll the new Client out
 
 The path is the one every self-update takes
 ([Updating the Client itself](client.md#updating-the-client-itself), and the shorter
@@ -206,14 +325,15 @@ What a 0.5 fleet has to get right:
 3. **Watch the Client's own Agent** on the **Agents** tab: `Downloading`, `Installing`, then
    `Installed` and the new `service.version`. On the host, the 0.5 Client stages the new binary
    beside the running one, runs its `self-check`, and exits so the service manager starts it with
-   the same command line. The new version commits itself once it reaches the Server and its
-   Supervisors run again.
+   the same command line. The new version commits itself on the Server's first reply: the marker a
+   0.5 Client writes names no Supervisors to wait for.
 4. **Read an `InstallFailed`.** A failure before the switch names its reason in the report: the
    signature, the version, the platform. After a rollback the host runs 0.5 again, and the reason
    is in the new version's lines of the Client's log
    ([Where the service's logs are](client.md#where-the-services-logs-are)). The rows of
    [the Client's troubleshooting](client.md#troubleshooting) name the messages a file meets. Fix the
-   file before the next attempt.
+   file before the next attempt. A rollback to 0.5 earns no retry, as
+   [A rollback to 0.8.8](#a-rollback-to-088) describes for 0.8.8.
 5. **Move the release** once the canary hosts run it: give each channel the same Package and roll
    it out ([The canary shape](server.md#the-canary-shape)). A Gateway is a Client and updates the
    same way; put one and a host behind it among the test hosts.
@@ -231,7 +351,7 @@ the service and keeps the account its unit names
 An MSI upgrade keeps the account the SCM holds, and stops the Client and its Managed Processes for
 as long as it runs. Neither rolls back, so clean the file up first.
 
-## 5. After the update
+### 5. After the update
 
 None of these is needed for the fleet to run.
 
@@ -259,7 +379,7 @@ None of these is needed for the fleet to run.
   ([Enrolment through a Gateway](client.md#enrolment-through-a-gateway)).
 - **The old directories.** Delete `config_dir` and `packages_dir` once you are satisfied.
 
-## What a 0.5 host still meets
+### What a 0.5 host still meets
 
 A host keeps running 0.5 until its update arrives, and some do for longer. Against this Server:
 
@@ -278,7 +398,7 @@ A host keeps running 0.5 until its update arrives, and some do for longer. Again
 - **Once updated, it does not go back.** The Client refuses an update to an older version, and a
   Supervisor a package below the highest version this Client installed for its type.
 
-## Scripts against the REST API
+### Scripts against the REST API
 
 What a script written for 0.5.2 meets; each item is a changelog entry with its *What to do*:
 
@@ -300,7 +420,7 @@ What a script written for 0.5.2 meets; each item is a changelog entry with its *
 - The per-Agent rollout takes an empty body or `{"deployment": "<name>"}`; naming a Configuration
   or a Package is refused.
 
-## Going back
+### Going back
 
 - **The Server.** The old `config_dir` and `packages_dir` are the backup, as they were when the
   migration ran: a 0.5 Server started on them has lost what changed since. A 0.5 Server reads no
@@ -311,7 +431,7 @@ What a script written for 0.5.2 meets; each item is a changelog entry with its *
   ([Before going back to an older release](client.md#before-going-back-to-an-older-release)).
   Try a 0.5 Client on a state directory this release wrote on a test host before you rely on it.
 
-## What to try on a test host first
+### What to try on a test host first
 
 Before the fleet takes these steps, prove on a test host:
 
