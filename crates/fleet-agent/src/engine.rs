@@ -150,7 +150,7 @@ pub struct Engine {
     /// a set apply adds at runtime is held to them too.
     floors: Option<Arc<dyn PackageFloors>>,
     /// The plugins this Client's Supervisors were started with, kept so a Supervisor a set apply
-    /// adds at runtime starts its Managed Process the same way (CLT-accounts-service-runs-under §18).
+    /// adds at runtime starts its Managed Process the same way (CLT-accounts-network-and-sysusers §18).
     plugins: Option<Arc<dyn PluginRegistry>>,
     /// A verified self-update waiting for the Supervisors' installs and applies to end
     /// (CLT-self-update-waits-for-installs §2, CLT-self-update-waits-for-applies §2). The Engine
@@ -276,7 +276,7 @@ impl Engine {
         }
     }
 
-    /// Gives the Engine the plugins its Supervisors were started with (CLT-accounts-service-runs-under §18).
+    /// Gives the Engine the plugins its Supervisors were started with (CLT-accounts-network-and-sysusers §18).
     pub fn set_plugins(&mut self, plugins: Arc<dyn PluginRegistry>) {
         self.plugins = Some(plugins);
     }

@@ -1,4 +1,4 @@
-//! The versioned install layout (CLT-accounts-service-runs-under): what makes a future self-update a pointer switch.
+//! The versioned install layout (CLT-accounts-network-and-sysusers): what makes a future self-update a pointer switch.
 //!
 //! ```text
 //! <root>/versions/supervisor-<MAJOR.MINOR.PATCH>-<hash>/supervisor
@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 
 use fleet_util::nofollow::HeldDir;
 
-/// The platform's binary filename inside a version directory (CLT-installed-service-capped-log, CLT-accounts-service-runs-under).
+/// The platform's binary filename inside a version directory (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers).
 ///
 /// It is two contracts at once: the program a service unit is registered against, and the archive
 /// member a self-update extracts from an offered package. Changing it after a release is therefore
@@ -37,8 +37,8 @@ pub const BINARY_FILENAME: &str = if cfg!(windows) {
 /// [`BINARY_FILENAME`] carries without its Windows extension. One definition, so the directory and
 /// the file it holds cannot drift.
 ///
-/// Not the product's, and not the service's. CLT-accounts-service-runs-under §17 registers the service under
-/// [`PRODUCT_NAME`](crate::product::PRODUCT_NAME), and CLT-accounts-service-runs-under §6 keeps this constant off it
+/// Not the product's, and not the service's. CLT-accounts-network-and-sysusers §17 registers the service under
+/// [`PRODUCT_NAME`](crate::product::PRODUCT_NAME), and CLT-accounts-network-and-sysusers §6 keeps this constant off it
 /// on purpose: the version directory and the archive member a self-update extracts are identical in
 /// every variant build, which is what lets one published package Set serve them all.
 pub const COMPONENT: &str = "supervisor";
@@ -46,7 +46,7 @@ pub const COMPONENT: &str = "supervisor";
 /// The manifest inside each version directory: the full version string and the content hash.
 const MANIFEST_FILENAME: &str = "manifest.toml";
 
-/// The state directory's name under its root (CLT-installed-service-capped-log) — the *data* root, which CLT-accounts-service-runs-under §17
+/// The state directory's name under its root (CLT-installed-service-capped-log) — the *data* root, which CLT-accounts-network-and-sysusers §17
 /// places beside the configuration rather than inside the executable layout on Linux
 /// system installs.
 pub const STATE_DIR_NAME: &str = "state";
@@ -91,7 +91,7 @@ impl Layout {
     /// self-update beneath it then goes through the one [`HeldLayout`] this returns.
     ///
     /// On Windows the service's account holds delete on the root, so a root that is a reparse
-    /// point is refused (CLT-accounts-service-runs-under §13). The handle, held without
+    /// point is refused (CLT-accounts-network-and-sysusers §13). The handle, held without
     /// `FILE_SHARE_DELETE`, keeps the root from being renamed away and replaced by a junction until
     /// it is dropped. On Unix the root's name is followed, and holding it costs nothing.
     ///
@@ -129,7 +129,7 @@ impl Layout {
         Some((Layout::new(root), version_dir.to_path_buf()))
     }
 
-    /// Self-heal a torn pointer switch (CLT-accounts-service-runs-under): if `current` does not resolve to
+    /// Self-heal a torn pointer switch (CLT-accounts-network-and-sysusers): if `current` does not resolve to
     /// `running_dir` — the version directory this binary actually runs from — repoint it.
     /// Returns whether a repair happened.
     ///
@@ -199,10 +199,10 @@ impl HeldLayout {
     ///
     /// On Unix this is atomic: a temporary symlink is `rename`d over `current` (never
     /// unlink-then-relink, which leaves a window with no pointer). On Windows the junction is
-    /// recreated; callers only switch while the service is stopped (CLT-accounts-service-runs-under).
+    /// recreated; callers only switch while the service is stopped (CLT-accounts-network-and-sysusers).
     ///
     /// The root stays held while the pointer changes, so it cannot be renamed away and replaced by
-    /// a junction under the switch (CLT-accounts-service-runs-under §11 and §13). The names in it
+    /// a junction under the switch (CLT-accounts-network-and-sysusers §11 and §13). The names in it
     /// are then removed, created and renamed as themselves: a link at `current` or at the
     /// temporary name is replaced, never followed.
     ///
@@ -227,7 +227,7 @@ impl HeldLayout {
                     .map_err(|e| format!("cannot remove the current junction: {e}"))?;
             }
             // A directory junction needs no symlink privilege (unlike a real symlink), which is
-            // why CLT-accounts-service-runs-under uses one. `mklink /J` is the canonical way to create it.
+            // why CLT-accounts-network-and-sysusers uses one. `mklink /J` is the canonical way to create it.
             //
             // Both paths go through `backslashed` first: `mklink` is a `cmd` builtin, and `cmd`
             // reads `/` as the start of a switch. A root an operator wrote as `C:/fleet` — which
@@ -249,7 +249,7 @@ impl HeldLayout {
 }
 
 /// The version-directory name for a full OPS-cargo-decides-product-version version string:
-/// `supervisor-<MAJOR.MINOR.PATCH>-<hash>` — never the pre-release (CLT-accounts-service-runs-under).
+/// `supervisor-<MAJOR.MINOR.PATCH>-<hash>` — never the pre-release (CLT-accounts-network-and-sysusers).
 #[must_use]
 pub fn version_dir_name(full_version: &str) -> String {
     let (base, metadata) = full_version.split_once('+').unwrap_or((full_version, ""));
@@ -347,7 +347,7 @@ pub struct Roots {
 /// Whether `dir` lies beneath one of `roots`, through real directories only: the test a directory
 /// taken from `supervisor.toml` passes before `service install` or `service config` acts on it.
 ///
-/// The file belongs to the service's account (CLT-accounts-service-runs-under §1), and the install runs as root or
+/// The file belongs to the service's account (CLT-accounts-network-and-sysusers §1), and the install runs as root or
 /// an Administrator, creates what it names, restricts it on Windows and hands it over to that
 /// account. A directory the file names is therefore that account's word, and it is taken only where
 /// the install's own roots already are (CLT-installed-service-capped-log §15): lexically beneath one of them, with no
@@ -382,7 +382,7 @@ pub fn beneath(dir: &Path, roots: &[&Path]) -> Result<(), String> {
 }
 
 /// Creates the state directory `dir` where it is missing, as `service install` does before it
-/// hands the directory over (CLT-accounts-service-runs-under §12). Beneath one of `roots`, which belong to the
+/// hands the directory over (CLT-accounts-network-and-sysusers §12). Beneath one of `roots`, which belong to the
 /// service's account, the root is created where it is missing, and every component below it is
 /// created and opened as itself, one held directory at a time, so a link the account put on the
 /// way is refused, and nothing is created where it points. A directory outside every root is the
@@ -400,7 +400,7 @@ pub fn create_state_dir(dir: &Path, roots: &[&Path]) -> Result<(), String> {
     else {
         return std::fs::create_dir_all(dir).map_err(refused);
     };
-    // The root's own name is the administrator's (CLT-accounts-service-runs-under §13).
+    // The root's own name is the administrator's (CLT-accounts-network-and-sysusers §13).
     std::fs::create_dir_all(root).map_err(refused)?;
     let mut held = HeldDir::open_root(root).map_err(refused)?;
     for component in rest.components() {
@@ -554,10 +554,10 @@ fn manifest(written_by: &str, version: &str, sha256: &str) -> String {
 /// (`<root>/current/supervisor`). Staging an already-present version replaces its contents — an
 /// idempotent re-install, never a silent mix of two builds — except when the staged binary
 /// already holds these exact bytes, which is skipped rather than rewritten: `service install`
-/// can arrive through the `PATH` symlink (CLT-accounts-service-runs-under) and then *runs from* the staged file, and
+/// can arrive through the `PATH` symlink (CLT-accounts-network-and-sysusers) and then *runs from* the staged file, and
 /// Linux refuses to write over a running executable (`ETXTBSY`).
 ///
-/// The layout root belongs to the service's account (CLT-accounts-service-runs-under), and this runs as root. So
+/// The layout root belongs to the service's account (CLT-accounts-network-and-sysusers), and this runs as root. So
 /// every step goes through the root the command holds (CLT-layout-root-held-on-windows),
 /// `versions/` and the version directory are each opened without following a link at their name,
 /// and the program and the manifest are written whole to new temporary names and renamed into
@@ -605,7 +605,7 @@ pub fn stage_current_exe(held: &HeldLayout) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
 
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[test]
     fn the_directory_name_is_base_plus_hash_never_the_prerelease() {
         assert_eq!(
@@ -633,9 +633,9 @@ mod tests {
     }
 
     /// Runs on every platform, because the pointer is *not* the same thing on every platform: a
-    /// symlink on Unix, a junction created through `cmd` on Windows (CLT-accounts-service-runs-under). Gating this to Unix
+    /// symlink on Unix, a junction created through `cmd` on Windows (CLT-accounts-network-and-sysusers). Gating this to Unix
     /// left the mechanism with the more moving parts as the untested one.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[test]
     fn set_current_points_and_repoints() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -682,7 +682,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn stage_writes_binary_manifest_and_pointer() {
@@ -716,10 +716,10 @@ mod tests {
     }
 
     /// `service install` reached through the `PATH` symlink runs *from* the staged file
-    /// (CLT-accounts-service-runs-under); rewriting it would be refused (`ETXTBSY`), so identical bytes must be left
+    /// (CLT-accounts-network-and-sysusers); rewriting it would be refused (`ETXTBSY`), so identical bytes must be left
     /// alone. Observed via the modification time: pinned to the epoch, it only stays there when
     /// no write happened.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn restaging_identical_bytes_leaves_the_staged_binary_untouched() {
@@ -751,7 +751,7 @@ mod tests {
 
     /// The skip is by content, never by presence: a staged binary holding the wrong bytes — a
     /// torn write, a tamper — is replaced, which is the idempotent re-install staging promises.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn restaging_replaces_a_staged_binary_with_different_bytes() {
@@ -774,7 +774,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn a_torn_pointer_is_healed_a_correct_one_left_alone() {
@@ -794,9 +794,9 @@ mod tests {
         assert!(!layout.heal_current(&b).expect("heal again"));
     }
 
-    /// What tells the second service that a self-update left it behind (CLT-accounts-service-runs-under §17):
+    /// What tells the second service that a self-update left it behind (CLT-accounts-network-and-sysusers §17):
     /// `current` names one version directory, and no other.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn current_names_the_version_it_points_at_and_no_other() {
@@ -814,8 +814,8 @@ mod tests {
 
     /// Only a `current` that resolves to another version is evidence of a switch: one that does
     /// not resolve — missing, or dangling — is none, so the second service does not end on it
-    /// (CLT-accounts-service-runs-under §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// (CLT-accounts-network-and-sysusers §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn a_pointer_that_does_not_resolve_names_no_other_version() {
@@ -949,7 +949,7 @@ mod tests {
     /// path `current_exe` hands back — the pointer, not the version directory behind it. The
     /// layout is invisible from there, so the resolution has to happen before anything looks for
     /// it. Provoked here with a symbolic link, which is what the pointer is on this platform anyway.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn the_layout_is_found_from_the_pointer_the_service_was_registered_against() {

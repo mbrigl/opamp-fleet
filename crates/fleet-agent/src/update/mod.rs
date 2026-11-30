@@ -6,7 +6,7 @@
 //! commits that version or rolls back. This module holds the port and the state the Engine keeps
 //! about it: whether self-update is armed, whether the Server has answered this process, whether
 //! the deadline of a version on probation has passed, whether a rolled-back offer is due its one
-//! retry, and whether the run has to end. The adapter on the CLT-accounts-service-runs-under version directories is
+//! retry, and whether the run has to end. The adapter on the CLT-accounts-network-and-sysusers version directories is
 //! [`installer`].
 
 pub mod installer;

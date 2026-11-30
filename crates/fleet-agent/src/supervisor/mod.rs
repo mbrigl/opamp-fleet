@@ -51,7 +51,7 @@ fn registry() -> Vec<Box<dyn Plugin>> {
 }
 
 /// The [`registry`] of a run: its plugins with the [`Spawner`] the composition root chose from the
-/// Client's command line and handed [`build_engine`] (CLT-accounts-service-runs-under §18).
+/// Client's command line and handed [`build_engine`] (CLT-accounts-network-and-sysusers §18).
 pub struct Registry {
     spawner: Spawner,
 }
@@ -70,7 +70,7 @@ impl PluginRegistry for Registry {
     }
 
     /// Through the core's host, whose programs start through this run's spawner
-    /// (CLT-accounts-service-runs-under §18).
+    /// (CLT-accounts-network-and-sysusers §18).
     fn start(
         &self,
         plugin: &dyn Plugin,
@@ -127,7 +127,7 @@ fn kind_attributes(mut attributes: BTreeMap<String, String>) -> BTreeMap<String,
 }
 
 /// Build the Engine from the configuration, starting one adapter task per Supervisor, each of whose
-/// Managed Processes `spawner` starts (CLT-accounts-service-runs-under §18).
+/// Managed Processes `spawner` starts (CLT-accounts-network-and-sysusers §18).
 ///
 /// # Errors
 /// Returns an error when an Agent's state cannot be restored, a `[[supervisor]]` block names an
@@ -225,7 +225,7 @@ pub fn build_engine(
 }
 
 /// A directory under the Supervisor root that no `[[supervisor]]` block names is reported, never
-/// reaped (CLT-accounts-service-runs-under §25): it may be a purge a crash cut short, or an operator's deliberate
+/// reaped (CLT-accounts-network-and-sysusers §25): it may be a purge a crash cut short, or an operator's deliberate
 /// hand edit, a temporarily commented-out block whose identity and program are not the Client's
 /// to delete. The log line makes the leftover visible; removing it stays the operator's call. A
 /// tombstone a purge could not delete is named as one, and is reported until it is gone: its name
@@ -353,7 +353,7 @@ pub fn start_supervisor(
 
     let supervisor_dir = config.supervisor_dir(&block.name);
     // The Managed Process passes through the Supervisors' root on its way to its own directory
-    // (CLT-accounts-service-runs-under §21). Left as it is made where no process account is registered.
+    // (CLT-accounts-network-and-sysusers §21). Left as it is made where no process account is registered.
     if config.process_account_group.is_some() {
         let root = config.supervisors_root();
         crate::storage::create_shared_dir(
@@ -821,11 +821,11 @@ mod tests {
     }
 
     /// Where a process account is registered, the Engine lays out the path to each Managed
-    /// Process for its group (CLT-accounts-service-runs-under §21): the state directory, the Supervisors' root and
+    /// Process for its group (CLT-accounts-network-and-sysusers §21): the state directory, the Supervisors' root and
     /// each Supervisor's directory passed through, `0710`, and `program/` read, `0750`. Without
     /// one, those directories are what they were: `0700`, and `program/` and the root as they are
     /// made.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn the_engine_lays_out_the_path_to_each_managed_process_for_the_process_accounts_group() {
@@ -1168,7 +1168,7 @@ mod tests {
         assert!(err.contains("needs a `command`"), "{err}");
     }
 
-    /// CLT-accounts-service-runs-under §25: a directory no block names survives startup — reported, never reaped.
+    /// CLT-accounts-network-and-sysusers §25: a directory no block names survives startup — reported, never reaped.
     /// Startup cannot tell a purge a crash cut short from an operator's deliberate hand edit, and
     /// the destructive reading of that ambiguity would delete an identity and a program that were
     /// not meant to go.
@@ -1191,8 +1191,8 @@ mod tests {
     }
 
     /// The start removes a tombstone left behind again, beside the start rather than before it,
-    /// and leaves every other orphan in place (CLT-accounts-service-runs-under §25).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// and leaves every other orphan in place (CLT-accounts-network-and-sysusers §25).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_start_removes_a_tombstone_left_behind() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1219,8 +1219,8 @@ mod tests {
 
     /// A tombstone a purge could not delete is reported at startup as a removed Supervisor's that
     /// is removed again, apart from the orphans the operator removes; the report itself deletes
-    /// nothing (CLT-accounts-service-runs-under §25).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// nothing (CLT-accounts-network-and-sysusers §25).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn a_tombstone_left_behind_is_reported_at_startup() {
         #[derive(Clone, Default)]

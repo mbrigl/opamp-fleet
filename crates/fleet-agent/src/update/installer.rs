@@ -1,4 +1,4 @@
-//! The Client replacing its own binary on the CLT-accounts-service-runs-under version directories (CLT-self-update-commits-with-supervisors): the
+//! The Client replacing its own binary on the CLT-accounts-network-and-sysusers version directories (CLT-self-update-commits-with-supervisors): the
 //! [`SelfUpdater`] adapter and the start-up check of the process that comes after it.
 //!
 //! Updating a Managed Process is done by a Supervisor that outlives it (PKG-signed-packages-and-delivery): stop, swap,
@@ -6,7 +6,7 @@
 //! package is the process that has to exit for the install to take effect. So the work is split
 //! across the restart, and this module owns both halves:
 //!
-//! **Before.** [`install`] stages the new version *beside* the running one in the CLT-accounts-service-runs-under layout,
+//! **Before.** [`install`] stages the new version *beside* the running one in the CLT-accounts-network-and-sysusers layout,
 //! proves it by running it (`client self-check`), records an [`UpdateMarker`], and moves the
 //! `current` pointer. Nothing is overwritten, so the version being replaced is still on disk and
 //! the rollback is a pointer move rather than a download.
@@ -241,7 +241,7 @@ fn load_marker(state_dir: &Path) -> Option<UpdateMarker> {
 fn store_marker(state_dir: &Path, marker: &UpdateMarker) -> Result<(), String> {
     let json = serde_json::to_vec_pretty(marker).expect("an UpdateMarker serializes");
     // Owner-only, as every file of the Client's in a state directory the process account's group
-    // may pass through (CLT-accounts-service-runs-under §21).
+    // may pass through (CLT-accounts-network-and-sysusers §21).
     crate::storage::write_private(&marker_path(state_dir), &json)
         .map_err(|e| format!("cannot write the update marker: {e}"))
 }
@@ -363,7 +363,7 @@ impl SelfUpdater for Installer {
 /// # Errors
 /// Returns an error — with the previous version still current and still running — when the
 /// offered version is not SemVer, orders below the running build or below `floor`, or `floor` is
-/// unreadable; when this executable is not in an CLT-accounts-service-runs-under layout; when the artifact cannot be
+/// unreadable; when this executable is not in an CLT-accounts-network-and-sysusers layout; when the artifact cannot be
 /// staged; or when the staged binary does not answer for itself.
 // Each argument is one fact of the offer or of the host; a struct would only rename them.
 #[allow(clippy::too_many_arguments)]
@@ -377,7 +377,7 @@ pub fn install(
     archive_key: Option<&str>,
     floor: Result<Option<String>, String>,
 ) -> Result<SelfInstall, String> {
-    // The version is Server-controlled and becomes an on-disk directory name below (CLT-accounts-service-runs-under).
+    // The version is Server-controlled and becomes an on-disk directory name below (CLT-accounts-network-and-sysusers).
     // Refuse anything that is not a well-formed version *before* it names a path: a value carrying
     // `..` or a separator would otherwise stage the (hash-verified) binary outside `versions/` and
     // repoint `current` at it — an escape the content hash and signature never cover, because they
@@ -495,7 +495,7 @@ fn switch(state_dir: &Path, held: &HeldLayout, marker: &UpdateMarker) -> Result<
 }
 
 /// Unpacks the artifact into the version directory `name` as this platform's binary and writes the
-/// CLT-accounts-service-runs-under manifest, creating the directory beneath the held root
+/// CLT-accounts-network-and-sysusers manifest, creating the directory beneath the held root
 /// (CLT-layout-root-held-on-windows).
 fn stage(
     held: &HeldLayout,
@@ -922,7 +922,7 @@ pub fn load_retry(state_dir: &Path) -> Option<UpdateRetry> {
 fn store_retry(state_dir: &Path, retry: &UpdateRetry) -> Result<(), String> {
     let json = serde_json::to_vec_pretty(retry).expect("an UpdateRetry serializes");
     // Owner-only, as every file of the Client's in its state directory
-    // (CLT-accounts-service-runs-under §21).
+    // (CLT-accounts-network-and-sysusers §21).
     crate::storage::write_private(&retry_path(state_dir), &json)
         .map_err(|e| format!("cannot write the retry record: {e}"))
 }
@@ -990,7 +990,7 @@ mod tests {
 
     /// The update marker and the outcome are the Client's alone, `0600`: the state directory they
     /// lie in is passed through by the process account's group where one is registered.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn the_marker_and_the_outcome_are_owner_only() {

@@ -136,7 +136,7 @@ impl AgentState {
     }
 
     /// A package `Installing` names `reason` as what it waits for, the second service, or nothing
-    /// once `reason` is empty (CLT-accounts-service-runs-under §17); the outcome replaces it. A package still
+    /// once `reason` is empty (CLT-accounts-network-and-sysusers §17); the outcome replaces it. A package still
     /// downloading, and a status other than `Installing`, stay as they are.
     ///
     /// Returns whether the status changed, so a caller owes a report only for a change.

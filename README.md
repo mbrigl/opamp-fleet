@@ -138,7 +138,7 @@ What still needs a human, per platform:
 - an **SELinux-enforcing host**: the `.rpm` install must start, and a service dying with
   `status=203/EXEC` and an AVC denial is the failure CLT-installed-service-capped-log §12 prevents;
 - each wrapped kind under the packaged account `opamp-fleet` and under `--run-as root`: it starts,
-  reports, and its `sudo` or setuid helpers still work (CLT-accounts-service-runs-under).
+  reports, and its `sudo` or setuid helpers still work (CLT-accounts-network-and-sysusers).
 
 ## Usage
 

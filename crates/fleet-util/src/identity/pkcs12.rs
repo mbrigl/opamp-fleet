@@ -10,7 +10,8 @@ use super::{pem_block, BootstrapIdentity};
 
 /// The identity in `bytes`, the PKCS#12 file at `path`, under `password`, as PEM in memory
 /// (SEC-bootstrap-certificates-and-enrolment §15). The caller reads the file, through no link the service's account placed
-/// and at most [`fleet_core::pkcs12::MAX_FILE_BYTES`] of it (CLT-accounts-service-runs-under §11).
+/// and at most [`fleet_core::pkcs12::MAX_FILE_BYTES`] of it
+/// (CLT-accounts-network-and-sysusers §11).
 ///
 /// # Errors
 /// [`OpenError::WrongPassword`](fleet_core::pkcs12::file::OpenError) when the password does not

@@ -11,7 +11,7 @@ use fleet_util::nofollow::HeldDir;
 impl ClientConfig {
     /// Loads the file, or the defaults when it does not exist. A file that exists but does not
     /// parse is an error — never silently ignored. What the run-time Client reads, in a directory
-    /// its own account owns, which CLT-accounts-service-runs-under §11 does not cover; a privileged step reads
+    /// its own account owns, which CLT-accounts-network-and-sysusers §11 does not cover; a privileged step reads
     /// through [`load_held`](Self::load_held).
     pub fn load(path: &Path) -> Result<Self, String> {
         Self::load_with(path, |path| std::fs::read_to_string(path))
@@ -19,7 +19,7 @@ impl ClientConfig {
 
     /// [`load`](Self::load) for a step that runs as root or an Administrator: the file is read
     /// through its held directory and never through a link the service's account could have put
-    /// at its name (CLT-accounts-service-runs-under §11). A link there is refused, naming it.
+    /// at its name (CLT-accounts-network-and-sysusers §11). A link there is refused, naming it.
     pub fn load_held(path: &Path) -> Result<Self, String> {
         Self::load_with(path, |path| {
             let held = read_held(path).map_err(std::io::Error::other)?;
@@ -68,7 +68,7 @@ impl ClientConfig {
     /// `--state-dir`, else the one the service's registration carries, else the absolute one the
     /// file names, else `<data root>/state`.
     ///
-    /// The file is the service account's to rewrite (CLT-accounts-service-runs-under §1), and the install that reads
+    /// The file is the service account's to rewrite (CLT-accounts-network-and-sysusers §1), and the install that reads
     /// it runs as root or an Administrator and hands the state directory over to that account. So
     /// a directory the file names is taken only beneath the data root or the layout root, and one
     /// from any source that lies beneath them is reached through directories only, as
@@ -236,7 +236,7 @@ fn legacy_name_beside(path: &Path) -> Result<(), String> {
 ///
 /// Lexical rather than `canonicalize`: that needs the file to exist, and these directories are
 /// named before they are created. It also follows symbolic links, which would be wrong here — the
-/// versioned install layout (CLT-accounts-service-runs-under) points at its current version *with* a link, and resolving
+/// versioned install layout (CLT-accounts-network-and-sysusers) points at its current version *with* a link, and resolving
 /// it would freeze a path that stops being true at the next update.
 pub(crate) fn absolute(path: &Path) -> PathBuf {
     if path.is_absolute() {
@@ -358,7 +358,7 @@ pub(crate) fn read_held(path: &Path) -> Result<zeroize::Zeroizing<Vec<u8>>, Stri
 /// apply as the service's own account. Written whole to a new temporary name in the held
 /// directory, with `mode` and, on Unix, `owner` set through its descriptor, synced, and renamed
 /// over the name, so a Client starting meanwhile reads the old file or the new one, never half of
-/// either, and a link at either name is replaced and never written through (CLT-accounts-service-runs-under §11).
+/// either, and a link at either name is replaced and never written through (CLT-accounts-network-and-sysusers §11).
 /// The directory is synced after the rename, so an apply reported applied survives a power loss.
 /// The mode is the caller's: owner-only for an install or a `service config` (CLT-installed-service-capped-log §25),
 /// the operator's own for an apply (CLT-server-manages-set-and-logging §5).
@@ -566,13 +566,13 @@ mod tests {
         }
     }
 
-    /// `supervisor.toml` is the service account's to rewrite (CLT-accounts-service-runs-under §1), and the install
+    /// `supervisor.toml` is the service account's to rewrite (CLT-accounts-network-and-sysusers §1), and the install
     /// that reads it runs as root or an Administrator and hands the state directory over to that
     /// account. With nothing registered and no `--state-dir`, a state directory the file names
     /// outside the data root and the layout root, or one that leaves them by `..`, is refused, so
     /// the account cannot have another tree handed over to itself. The operator's `--state-dir`
     /// names one anywhere.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[test]
     fn a_state_directory_the_file_names_outside_the_installs_roots_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -645,7 +645,7 @@ mod tests {
     /// A link the service's account planted beneath the data root would carry the state directory
     /// out of it, so a component that is a link is refused — the default `<data root>/state` and a
     /// registered directory beneath the root included.
-    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-service-runs-under
+    /// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn a_state_directory_reached_through_a_link_beneath_the_root_is_refused() {
@@ -679,7 +679,7 @@ mod tests {
 
     /// A privileged step reads `supervisor.toml` within a bound: a file over it is refused,
     /// naming the file and the bound, before it is read into a buffer that would grow.
-    /// Verifies: SEC-secrets-wiped-and-locked, CLT-accounts-service-runs-under
+    /// Verifies: SEC-secrets-wiped-and-locked, CLT-accounts-network-and-sysusers
     #[test]
     fn a_privileged_load_refuses_a_configuration_over_the_bound() {
         let dir = tempfile::tempdir().expect("tempdir");

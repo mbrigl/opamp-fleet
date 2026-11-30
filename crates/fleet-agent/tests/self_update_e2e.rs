@@ -1,9 +1,9 @@
-//! The Client updating itself, end to end (CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log, CLT-accounts-service-runs-under) — the one path in this
+//! The Client updating itself, end to end (CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers) — the one path in this
 //! project whose failure takes a host out of the fleet's reach for good, and the only major
 //! feature that had no test across the process boundary.
 //!
 //! Everything real except the service manager: the real Server armed with a package store, the
-//! real Client binary running from a real CLT-accounts-service-runs-under install layout, installing a real artifact over
+//! real Client binary running from a real CLT-accounts-network-and-sysusers install layout, installing a real artifact over
 //! itself. The restart the Client asks for by exiting is performed *here* — that is precisely the
 //! step no CI can delegate to systemd, launchd, or the SCM, and standing in for it is what makes
 //! the rest observable.
@@ -12,7 +12,7 @@
 //! takes, the Server must end up being told the new version is `Installed`. Asserting the step
 //! count instead would freeze an implementation detail that CLT-self-update-commits-with-supervisors deliberately leaves open.
 //!
-//! Runs on all three platforms, because the pointer is the part of CLT-accounts-service-runs-under that differs between
+//! Runs on all three platforms, because the pointer is the part of CLT-accounts-network-and-sysusers that differs between
 //! them — a symlink on Unix, a junction on Windows — and it is precisely what a self-update moves
 //! while the Client is running through it. A test that only ever moved the symlink would leave the
 //! platform whose mechanism is the unusual one entirely unasserted.

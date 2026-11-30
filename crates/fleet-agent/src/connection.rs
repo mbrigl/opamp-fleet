@@ -64,14 +64,14 @@ pub fn load(state_dir: &Path) -> Option<ConnectionSettingsOffers> {
 /// protects it (CLT-installed-service-capped-log); there is no mode to set.
 ///
 /// `group` is the process account's group where a process account is registered: the state
-/// directory stays passed through by it (CLT-accounts-service-runs-under §21).
+/// directory stays passed through by it (CLT-accounts-network-and-sysusers §21).
 pub fn store(
     state_dir: &Path,
     group: Option<crate::supervisor::ports::ProcessAccountGroup>,
     settings: &ConnectionSettingsOffers,
 ) -> std::io::Result<()> {
     // Never through a link at the directory's name or the file's: an install enrols as root in a
-    // directory that belongs to the service's account (CLT-accounts-service-runs-under).
+    // directory that belongs to the service's account (CLT-accounts-network-and-sysusers).
     crate::storage::create_shared_dir(
         state_dir,
         state_dir,

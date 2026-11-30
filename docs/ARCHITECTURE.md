@@ -57,7 +57,7 @@ than anywhere else, and none beats one that has stopped being true.
 - **The service manager** starts the Client and restarts it after a self-update
   ([CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md)).
   Where a process account is registered, it also runs the second service, which starts the Managed
-  Processes under that account (CLT-accounts-service-runs-under).
+  Processes under that account (CLT-accounts-network-and-sysusers).
 - **Upstream**, the opamp-spec release named as the Protocol Baseline in
   [`CONFORMANCE.md`](CONFORMANCE.md) fixes the wire format.
 
@@ -428,7 +428,7 @@ nowhere and the test does not exempt it.
   Supervisors' root as an absolute path too. When a failed process is started again or held is
   `supervisor::restart`'s decision; the runner reads the clock and starts it. Who starts the
   program is the runner's `Spawner`: the Client itself, or the second service of
-  [CLT-accounts-service-runs-under](adr/CLT-accounts-service-runs-under.md),
+  [CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md),
   `supervisor run --agents`, through `supervisor::channel`, which holds the private protocol, the
   service and the Client's end of its socket — on Windows of its named pipe, in
   `supervisor::channel::windows`, which runs each program in a job object. The Windows system
@@ -464,7 +464,7 @@ nowhere and the test does not exempt it.
   root through the adapter `nofollow`: a directory held open without following a link at its name,
   read from and written to by name, each file written whole and renamed into place, because a
   privileged install works in directories the service's account owns
-  ([CLT-accounts-service-runs-under](adr/CLT-accounts-service-runs-under.md)). `nofollow` reads
+  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). `nofollow` reads
   every file one way: a regular file within a bound the caller names, into a buffer sized before it
   reads and wiped when dropped
   ([SEC-secrets-wiped-and-locked](adr/SEC-secrets-wiped-and-locked.md)). A path a privileged step
@@ -540,7 +540,7 @@ nowhere and the test does not exempt it.
   `service::manager` registers, starts, stops and deregisters the Client's
   service and, where a process account is named, the second service `<PRODUCT_NAME>-agents` beside
   it, and writes both systemd units, or both launchd plists, itself
-  ([CLT-accounts-service-runs-under](adr/CLT-accounts-service-runs-under.md)). `service::run_as`
+  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). `service::run_as`
   decides and checks the Client's account and the process account, and hands the roots over,
   leaving what the process account owns. On Windows `service::windows_config` sets the SCM's
   accounts, recovery actions and required privileges, `service::windows_rights` restricts the data
@@ -674,12 +674,12 @@ alone by the peer's credentials or the pipe client's token, and stops every prog
 process group on Unix, by job object on Windows — when that connection closes. Before it writes
 anything, the Client accepts the connection only from the process the service manager runs as the
 second service, which `service::manager::agents_process` asks of systemd, launchd or the SCM
-([CLT-accounts-service-runs-under §19](adr/CLT-accounts-service-runs-under.md)).
+([CLT-accounts-network-and-sysusers §19](adr/CLT-accounts-network-and-sysusers.md)).
 Both ends refuse a peer of another build, and the one that `current` no longer names exits so its
 service manager starts it from the new version. While the second service is away, a delivered
 package is staged and
 waits, and the Supervisor retries with backoff
-([CLT-accounts-service-runs-under](adr/CLT-accounts-service-runs-under.md)).
+([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
 
 **Where state lives.** The Server keeps all of its state under one `data_dir`, one directory per
 domain and owner-only: `configurations/`, `deployments/`, `packages/` (metadata) and `blobs/` (the
@@ -706,4 +706,4 @@ and the Client's alone
 ([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). An installed
 Client runs from
 `versions/<version>/` through the `current` pointer
-([CLT-accounts-service-runs-under](adr/CLT-accounts-service-runs-under.md)).
+([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).

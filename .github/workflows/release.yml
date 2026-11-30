@@ -47,7 +47,7 @@ env:
   #
   # The names that are *not* this are the ones that identify an installation rather than a program:
   # the dpkg/rpm/MSI package, the service, and the `PATH` symlink all carry the **product's** name,
-  # `opamp-fleet` (CLT-installed-service-capped-log, CLT-accounts-service-runs-under). Keeping the program's name off the product's is what lets
+  # `opamp-fleet` (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers). Keeping the program's name off the product's is what lets
   # one published Set serve every variant build. They live in crates/fleet-agent/Cargo.toml and
   # packaging/windows/supervisor.wxs, not here.
   ARTIFACT: supervisor
@@ -461,10 +461,10 @@ jobs:
           echo "$scripts"
           grep -q 'service install' <<<"$scripts"
           grep -q 'service uninstall' <<<"$scripts"
-          # CLT-accounts-service-runs-under: the PATH symlink (%post and %posttrans) and the removal cleanup (%postun)
+          # CLT-accounts-network-and-sysusers: the PATH symlink (%post and %posttrans) and the removal cleanup (%postun)
           # ride the same silently-degrading path mechanism, so they are asserted the same way.
           grep -q 'ln -sfn' <<<"$scripts"
-          # The two halves of CLT-accounts-service-runs-under's remove/purge distinction, drawn across the two roots by
+          # The two halves of CLT-accounts-network-and-sysusers's remove/purge distinction, drawn across the two roots by
           # CLT-installed-service-capped-log §12: a removal takes the executable layout under /opt, and only a purge
           # takes the data root with the identity and the credential in it. Asserting both is what
           # makes a scriptlet that silently became its own file name fail here.
@@ -474,7 +474,7 @@ jobs:
           # `-F`: these are literals, and a mid-pattern `$` is what regex dialects disagree on.
           grep -qF 'rm -rf "$layout_root"' <<<"$scripts"
           grep -qF 'rm -rf "$data_root"' <<<"$scripts"
-          # CLT-accounts-service-runs-under §3: the account is created, a first registration names it, and the
+          # CLT-accounts-network-and-sysusers §3: the account is created, a first registration names it, and the
           # package requires what creates it.
           grep -q 'useradd --system' <<<"$scripts"
           grep -q -- '--run-as opamp-fleet' <<<"$scripts"
@@ -916,8 +916,8 @@ jobs:
           themselves — the same install every platform gets, not a second one. \`supervisor\` is the
           **program**; what lands on your \`PATH\` is \`opamp-fleet\`, the **product**, as a symlink
           through the layout's \`current\` pointer, so the command always answers for the version the
-          service runs (CLT-accounts-service-runs-under). **They register the service and leave it stopped**: a Client with no configuration would dial the development
-          default and manage nothing (CLT-accounts-service-runs-under), so starting it is the last step and it is yours.
+          service runs (CLT-accounts-network-and-sysusers). **They register the service and leave it stopped**: a Client with no configuration would dial the development
+          default and manage nothing (CLT-accounts-network-and-sysusers), so starting it is the last step and it is yours.
 
           On Linux, \`install.sh\` does the download, the check and the install in one line: it
           picks this release's \`.deb\` or \`.rpm\` for the host, checks it against the SHA-256

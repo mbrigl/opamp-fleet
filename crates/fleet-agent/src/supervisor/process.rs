@@ -67,7 +67,7 @@ pub struct ProcessSpec {
 
 /// One start of a Managed Process, resolved: the program made absolute, the environment with the
 /// Supervisor Endpoint's token last, the working directory decided. What a [`Spawner`] is handed,
-/// and what the channel to the second service carries (CLT-accounts-service-runs-under §20).
+/// and what the channel to the second service carries (CLT-accounts-network-and-sysusers §20).
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Launch {
     pub program: PathBuf,
@@ -134,7 +134,7 @@ mod zeroizing_token {
     }
 }
 
-/// Who starts a Managed Process (CLT-accounts-service-runs-under): the Client itself, or the second service under the
+/// Who starts a Managed Process (CLT-accounts-network-and-sysusers): the Client itself, or the second service under the
 /// process account, through its channel. The Client starts its programs itself wherever no process
 /// account is registered.
 #[derive(Clone, Default)]
@@ -142,7 +142,8 @@ pub enum Spawner {
     /// The Client starts the program as a child of its own.
     #[default]
     Local,
-    /// The second service starts it, on the Client's request (CLT-accounts-service-runs-under §18).
+    /// The second service starts it, on the Client's request
+    /// (CLT-accounts-network-and-sysusers §18).
     Channel(crate::supervisor::channel::Channel),
 }
 
@@ -179,7 +180,7 @@ impl Spawner {
 
     /// Removes what the Managed Processes wrote in each of `removed` — a Supervisor's name and its
     /// directory — and the Client cannot remove itself, before the Client purges the rest
-    /// (CLT-accounts-service-runs-under §20): through the second service, which runs as their account, all of them
+    /// (CLT-accounts-network-and-sysusers §20): through the second service, which runs as their account, all of them
     /// within one wait. Nothing for the Client, which owns what its own programs wrote.
     ///
     /// # Errors
@@ -294,14 +295,14 @@ async fn log_output(supervisor: String, stream: Stream, pipe: impl tokio::io::As
 }
 
 /// Whether `error` says that the second service was not reached, rather than that the program did
-/// not start or failed (CLT-accounts-service-runs-under §17). Never so for a program the Client starts itself.
+/// not start or failed (CLT-accounts-network-and-sysusers §17). Never so for a program the Client starts itself.
 #[must_use]
 pub fn is_unreachable(error: &std::io::Error) -> bool {
     crate::supervisor::channel::is_unreachable(error)
 }
 
 /// Whether `error` says that the second service was reached and refused, or was refused: another
-/// account serves its socket, it is another build, or it refused the Client (CLT-accounts-service-runs-under §19 and §20). [`is_unreachable`] holds for it too. Never so for a program the Client starts itself.
+/// account serves its socket, it is another build, or it refused the Client (CLT-accounts-network-and-sysusers §19 and §20). [`is_unreachable`] holds for it too. Never so for a program the Client starts itself.
 #[must_use]
 pub fn is_refused(error: &std::io::Error) -> bool {
     crate::supervisor::channel::is_refused(error)
@@ -310,7 +311,7 @@ pub fn is_refused(error: &std::io::Error) -> bool {
 /// A start that found the second service unreachable, or a program that went with the service:
 /// no failed start of the program's, so the [`RestartPolicy`] does not count it and never holds
 /// for it. The start is tried again, with a backoff of its own, until the service is back
-/// (CLT-accounts-service-runs-under §17).
+/// (CLT-accounts-network-and-sysusers §17).
 struct Waiting {
     /// When the next start is due; `None` while nothing waits for the service.
     due: Option<tokio::time::Instant>,
@@ -366,7 +367,7 @@ impl Waiting {
 /// A configuration whose start did not reach the second service, or whose program went with the
 /// service during the apply grace: neither applied nor failed, so the Agent stays `APPLYING`, and
 /// the first start that reaches the service and survives the apply grace acknowledges it
-/// (CLT-accounts-service-runs-under §17).
+/// (CLT-accounts-network-and-sysusers §17).
 struct OwedConfig {
     hash: Vec<u8>,
     /// The span of its apply.
@@ -375,12 +376,12 @@ struct OwedConfig {
 
 /// A package that arrived while the second service could not be reached, or whose start did not
 /// reach it: staged and checked, never swapped in, so what ran before stays in place. It is
-/// swapped in, and gated, by the next start that may reach the service (CLT-accounts-service-runs-under §17); until
+/// swapped in, and gated, by the next start that may reach the service (CLT-accounts-network-and-sysusers §17); until
 /// then the Agent reports it `Installing`.
 struct Parked {
     staged: Staged,
     /// Whether the preflight has run on it. One that did not reach the second service is run by
-    /// the start that reaches it, before the swap (CLT-accounts-service-runs-under §17 and §18).
+    /// the start that reaches it, before the swap (CLT-accounts-network-and-sysusers §17 and §18).
     checked: bool,
     version: String,
     hash: Vec<u8>,
@@ -398,9 +399,9 @@ struct Supervision {
     backoff: Backoff,
     waiting: Waiting,
     /// A configuration whose acknowledgement waits for a start that reaches the second service
-    /// (CLT-accounts-service-runs-under §17).
+    /// (CLT-accounts-network-and-sysusers §17).
     owed: Option<OwedConfig>,
-    /// A package that waits for the second service to be swapped in (CLT-accounts-service-runs-under §17).
+    /// A package that waits for the second service to be swapped in (CLT-accounts-network-and-sysusers §17).
     parked: Option<Parked>,
 }
 
@@ -509,7 +510,7 @@ impl InstallTarget {
     /// Returns an error when the directory cannot be created.
     ///
     /// Where a process account is registered, that directory is `program/`, read by the process
-    /// group and written by the Client alone (CLT-accounts-service-runs-under §21).
+    /// group and written by the Client alone (CLT-accounts-network-and-sysusers §21).
     pub fn prepare(
         &self,
         group: Option<crate::supervisor::ports::ProcessAccountGroup>,
@@ -555,7 +556,7 @@ impl InstallTarget {
     /// A tree is staged in a directory the process account's group reads, where a process account
     /// is registered, so the preflight it runs can reach it, and what is staged — every member of a
     /// tree, or the single program — is given to that group, without write for the group or others
-    /// (CLT-accounts-service-runs-under §21 and §23).
+    /// (CLT-accounts-network-and-sysusers §21 and §23).
     fn stage(
         &self,
         artifact: &std::path::Path,
@@ -621,7 +622,7 @@ impl InstallTarget {
     }
 
     /// Takes a package that was swapped in back out to its staged name, and puts back what ran
-    /// before it (CLT-accounts-service-runs-under §17). On an error what was live is live again: where the package
+    /// before it (CLT-accounts-network-and-sysusers §17). On an error what was live is live again: where the package
     /// cannot be taken out it stays, and where what ran before cannot be put back the package is
     /// put back, so `program/` is never left empty (PKG-signed-packages-and-delivery §59).
     fn take_back(&self, staged: &Staged, has_backup: bool) -> Result<(), String> {
@@ -652,7 +653,7 @@ impl InstallTarget {
     /// survives a Client restart the way the self-update outcome marker does (CLT-self-update-commits-with-supervisors).
     ///
     /// The marker is the Client's alone, `0600`, though it stands in `program/`, which the process
-    /// account's group reads (CLT-accounts-service-runs-under §21).
+    /// account's group reads (CLT-accounts-network-and-sysusers §21).
     fn retain(&self, deadline_unix: u64) {
         let _ = crate::storage::write_private(
             &self.backup_marker(),
@@ -802,11 +803,11 @@ pub struct Runner {
     /// `None` — the generic behaviour — applies a configuration by restarting. A reload that
     /// fails, or a process that dies on it, falls back to the restart (`reload-or-restart`).
     pub reload_signal: Option<i32>,
-    /// Who starts the Managed Process (CLT-accounts-service-runs-under).
+    /// Who starts the Managed Process (CLT-accounts-network-and-sysusers).
     pub spawner: Spawner,
     /// The process account's primary group, where a process account is registered: the
     /// directories the Managed Process writes into and the preflight's staging belong to it
-    /// (CLT-accounts-service-runs-under §21).
+    /// (CLT-accounts-network-and-sysusers §21).
     pub process_account_group: Option<crate::supervisor::ports::ProcessAccountGroup>,
     /// The Supervisor's own directory (CLT-plugins-act-through-the-core): beneath it, no link is followed on the way to a
     /// directory the Managed Process writes into.
@@ -930,7 +931,7 @@ impl Runner {
             tokio::select! {
                 _ = sweep.tick() => self.sweep_backup(),
                 // The second service was not reached: try again, as long as no shutdown comes
-                // first (CLT-accounts-service-runs-under §17). A package that waits for it is what is started then,
+                // first (CLT-accounts-network-and-sysusers §17). A package that waits for it is what is started then,
                 // and a configuration owed its acknowledgement is decided by this start.
                 () = s.waiting.due(), if retry => {
                     // What waits decides the start: a package or a configuration is applied by
@@ -1016,7 +1017,7 @@ impl Runner {
                         self.measures.handed(ApplyKind::Package, &hash);
                         // A newer offer replaces the one that waits for the second service: what
                         // was staged for it goes, and nothing is reported for it — the Agent
-                        // reports the newer one (CLT-accounts-service-runs-under §17).
+                        // reports the newer one (CLT-accounts-network-and-sysusers §17).
                         if let Some(superseded) = s.parked.take() {
                             info!(supervisor = %self.name, version = %superseded.version, "a package that waited for the second service is replaced by a newer one");
                             self.discard(&superseded);
@@ -1046,7 +1047,7 @@ impl Runner {
                         let (staged, checked) = prepared;
                         let package = Parked { staged, checked, version, hash, span };
                         // The second service is away: staged and kept, never swapped in, so what
-                        // ran stays in place until a start can reach the service (CLT-accounts-service-runs-under §17).
+                        // ran stays in place until a start can reach the service (CLT-accounts-network-and-sysusers §17).
                         if s.waiting.armed() {
                             info!(supervisor = %self.name, version = %package.version, "package staged; it is swapped in once the second service is back");
                             s.parked = Some(package);
@@ -1059,7 +1060,7 @@ impl Runner {
                     // A respawn on the current files, and nothing more (CLT-plugins-act-through-the-core §5): it
                     // acknowledges no configuration and swaps in no package that waits for the
                     // second service. Unless it found the service away, the retry for what waits
-                    // is due at once (CLT-accounts-service-runs-under §17).
+                    // is due at once (CLT-accounts-network-and-sysusers §17).
                     Some(ProcessCommand::Restart) => {
                         self.measures.because(RestartCause::Command);
                         stop(&mut s.child, self.stop_timeout, &self.name).await;
@@ -1081,7 +1082,7 @@ impl Runner {
                 status = exited => {
                     self.measures.because(RestartCause::Exit);
                     // The program went with the second service, which the service manager brings
-                    // back: no exit of the program's, and nothing to hold (CLT-accounts-service-runs-under §17).
+                    // back: no exit of the program's, and nothing to hold (CLT-accounts-network-and-sysusers §17).
                     if status.as_ref().is_err_and(is_unreachable) {
                         warn!(supervisor = %self.name, "the second service went, and the program with it; starting it again once the service is back");
                         s.child = None;
@@ -1116,7 +1117,7 @@ impl Runner {
         }
         stop(&mut s.child, self.stop_timeout, &self.name).await;
         // A package that waits was never swapped in: what runs is what the record names, and its
-        // staged files go with the Client (CLT-accounts-service-runs-under §17). A restarted Client is offered it
+        // staged files go with the Client (CLT-accounts-network-and-sysusers §17). A restarted Client is offered it
         // again.
         if let Some(package) = s.parked.take() {
             self.discard(&package);
@@ -1151,7 +1152,7 @@ impl Runner {
     ///
     /// Beside the staged package: whether the preflight ran. One that did not reach the second
     /// service proves nothing either way, and the package waits for the service unchecked
-    /// (CLT-accounts-service-runs-under §17).
+    /// (CLT-accounts-network-and-sysusers §17).
     #[instrument(name = "stage", skip_all, fields(supervisor = %self.name))]
     async fn stage_and_check(&self, artifact: &std::path::Path) -> Result<(Staged, bool), String> {
         let target = self
@@ -1194,7 +1195,7 @@ impl Runner {
     /// Swaps a staged package in, starts it and gates it (PKG-signed-packages-and-delivery), and reports the outcome;
     /// a package that fails is rolled back to its predecessor, which is started again.
     ///
-    /// Swapped in only once the second service is reached (CLT-accounts-service-runs-under §17): until then the
+    /// Swapped in only once the second service is reached (CLT-accounts-network-and-sysusers §17): until then the
     /// package waits in `parked`, and what ran before stays in place, its retained predecessor
     /// with it, so no package is live before a start that can run it — and a Client that ends
     /// meanwhile, however it ends, leaves the program the record names. Where the service goes
@@ -1310,7 +1311,7 @@ impl Runner {
     }
 
     /// Runs the preflight on a package that waited for the second service without one, now that
-    /// the service is reached (CLT-accounts-service-runs-under §18). A package it refuses is reported failed and
+    /// the service is reached (CLT-accounts-network-and-sysusers §18). A package it refuses is reported failed and
     /// thrown away, and a configuration owed its acknowledgement is decided by a start on the
     /// current program instead, as an apply would decide it; one it cannot run for want of the
     /// service waits on.
@@ -1375,7 +1376,7 @@ impl Runner {
     /// `child` holds the running process; on failure the previous binary is restored (and the
     /// caller respawns it). The second service was reached just before; where it has gone by the
     /// start, or goes during the grace, the package is taken back out to its staged name and what
-    /// ran before is put back: it is [`Swapped::Parked`], neither installed nor failed (CLT-accounts-service-runs-under §17).
+    /// ran before is put back: it is [`Swapped::Parked`], neither installed nor failed (CLT-accounts-network-and-sysusers §17).
     ///
     /// Everything here moves *files*: the old binary is renamed aside rather than read into
     /// memory, and the artifact is moved or streamed rather than loaded. A program can weigh
@@ -1431,7 +1432,7 @@ impl Runner {
         };
         let outcome = match started {
             // Not started because the second service was not reached: the package rejected
-            // nothing, and waits for the service out of the way (CLT-accounts-service-runs-under §17).
+            // nothing, and waits for the service out of the way (CLT-accounts-network-and-sysusers §17).
             Err(e) if is_unreachable(&e) => {
                 waiting.arm();
                 GraceOutcome::Unreachable
@@ -1524,7 +1525,7 @@ impl Runner {
     /// not reached, or after a failed package — and, where a configuration is owed its
     /// acknowledgement, gates it and settles it (CLT-plugins-act-through-the-core's health-gated acknowledgement): applying
     /// means running on the new files and surviving the apply grace. A start that did not reach
-    /// the service leaves it owed (CLT-accounts-service-runs-under §17). Returns `true` when shutdown was requested
+    /// the service leaves it owed (CLT-accounts-network-and-sysusers §17). Returns `true` when shutdown was requested
     /// meanwhile.
     ///
     /// Only a program that ran and exited within the grace is started again (PKG-signed-packages-and-delivery §60):
@@ -1562,7 +1563,7 @@ impl Runner {
             // just stop gracefully on the way out.
             GraceOutcome::ShuttingDown => return true,
             // Neither applied nor failed: the start that reaches the second service again decides
-            // it (CLT-accounts-service-runs-under §17).
+            // it (CLT-accounts-network-and-sysusers §17).
             GraceOutcome::Unreachable => {
                 s.waiting.arm();
                 s.owed = Some(config);
@@ -1610,7 +1611,7 @@ impl Runner {
     /// and resets the streak. Returns `true` when shutdown was requested mid-wait.
     ///
     /// A start that finds the second service unreachable is no failed start: it is left to
-    /// `waiting`, and the streak is not counted for it (CLT-accounts-service-runs-under §17).
+    /// `waiting`, and the streak is not counted for it (CLT-accounts-network-and-sysusers §17).
     async fn respawn_or_hold(&self, s: &mut Supervision, shutdown: &mut Shutdown) -> bool {
         // Only ever a respawn after the process ended: a start that follows an apply's start and
         // its crash is the crash's (CLT-agent-reports-and-measures §15).
@@ -1641,7 +1642,7 @@ impl Runner {
     /// it is not started again until a new configuration, package, or restart. A
     /// configuration owed its acknowledgement — held after the package that was to be its start
     /// failed — is no longer waited for: no start comes to decide it, so it is `FAILED`
-    /// (CLT-accounts-service-runs-under §17).
+    /// (CLT-accounts-network-and-sysusers §17).
     async fn hold(&self, failures: usize, s: &mut Supervision) {
         warn!(
             supervisor = %self.name, restarts = failures,
@@ -1677,7 +1678,7 @@ impl Runner {
                 tokio::select! {
                     status = proc.wait() => {
                         // The program went with the second service: it rejected nothing, and the
-                        // start that reaches the service again decides (CLT-accounts-service-runs-under §17).
+                        // start that reaches the service again decides (CLT-accounts-network-and-sysusers §17).
                         if status.as_ref().is_err_and(is_unreachable) {
                             warn!(supervisor = %self.name, "the second service went during the apply grace, and the program with it");
                             self.events
@@ -1851,7 +1852,7 @@ impl Runner {
         let data = self.supervisor_dir.join(crate::supervisor::host::DATA_DIR);
         for dir in &spec.ensure_dirs {
             // Written by the Managed Process, so made as every directory in `data` is, whoever
-            // asks for it (CLT-accounts-service-runs-under §21).
+            // asks for it (CLT-accounts-network-and-sysusers §21).
             if let Err(e) = crate::storage::create_data_dir(
                 &self.supervisor_dir,
                 &data,
@@ -1966,7 +1967,7 @@ const SWEEP_INTERVAL: Duration = Duration::from_secs(600);
 /// A later self-report through the Supervisor Endpoint replaces the probed value.
 ///
 /// `spawner` runs it, as it starts the Managed Process: under the process account where one is
-/// registered (CLT-accounts-service-runs-under §18), for the Supervisor named `supervisor`.
+/// registered (CLT-accounts-network-and-sysusers §18), for the Supervisor named `supervisor`.
 pub async fn probe_version(
     spawner: Spawner,
     supervisor: String,
@@ -2070,7 +2071,7 @@ async fn stop(child: &mut Option<ManagedChild>, timeout: Duration, name: &str) {
 /// alone destroys.
 ///
 /// Run by `spawner`, as the Managed Process is started: under the process account where one is
-/// registered (CLT-accounts-service-runs-under §18). A preflight that does not reach the second service rejects
+/// registered (CLT-accounts-network-and-sysusers §18). A preflight that does not reach the second service rejects
 /// nothing: [`Preflighted::Unreached`].
 #[instrument(name = "preflight", skip_all)]
 async fn run_preflight(
@@ -2133,7 +2134,8 @@ enum Preflighted {
     /// It does not run here, and why: the package is refused.
     Refused(String),
     /// The second service was not reached: nothing was proved either way, and the package waits
-    /// for the service, as one offered while it is away does (CLT-accounts-service-runs-under §17).
+    /// for the service, as one offered while it is away does
+    /// (CLT-accounts-network-and-sysusers §17).
     Unreached(std::io::Error),
 }
 
@@ -2214,7 +2216,7 @@ enum GraceOutcome {
     ShuttingDown,
     /// The start did not reach the second service, or the program went with it during the grace:
     /// neither applied nor failed, and the start that reaches the service again decides
-    /// (CLT-accounts-service-runs-under §17).
+    /// (CLT-accounts-network-and-sysusers §17).
     Unreachable,
 }
 
@@ -2340,7 +2342,7 @@ fn stage_tree(
     // executed is not something to inherit from how someone built an archive.
     install::make_executable(&program)?;
     // Every member is read and run by the process account through its group, at the mode the
-    // archive gave it (CLT-accounts-service-runs-under §21 and §23).
+    // archive gave it (CLT-accounts-network-and-sysusers §21 and §23).
     if let Err(e) = share_staged(&staging, group) {
         let _ = std::fs::remove_dir_all(&staging);
         return Err(e);
@@ -2453,8 +2455,8 @@ mod tests {
 
     /// On Windows what is staged is granted to the process account — `LocalService` standing in —
     /// itself: a program staged beside `program/` and renamed into it keeps that grant, where it
-    /// would inherit nothing on the way (CLT-accounts-service-runs-under §21).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// would inherit nothing on the way (CLT-accounts-network-and-sysusers §21).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(windows)]
     #[test]
     fn on_windows_what_is_staged_is_granted_to_the_process_account_itself() {
@@ -2517,8 +2519,8 @@ mod tests {
 
     /// A retry made due at once by a start that reached the second service — a restart command's —
     /// is due without the service being away: a package offered before it runs is swapped in, not
-    /// parked for a service that is back (CLT-accounts-service-runs-under §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// parked for a service that is back (CLT-accounts-network-and-sysusers §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test(start_paused = true)]
     async fn a_retry_due_at_once_does_not_say_the_service_is_away() {
         let mut waiting = Waiting::new();
@@ -2542,8 +2544,8 @@ mod tests {
 
     /// A Supervisor held after a package that failed leaves no configuration waiting: one owed its
     /// acknowledgement — its start waited for the second service, and the package was to be its
-    /// start — is `FAILED`, not left `APPLYING` while nothing starts (CLT-accounts-service-runs-under §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// start — is `FAILED`, not left `APPLYING` while nothing starts (CLT-accounts-network-and-sysusers §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn a_hold_after_a_failed_package_fails_the_configuration_it_owes() {
@@ -2650,8 +2652,8 @@ mod tests {
 
     /// A shutdown requested while the preflight a package waited for runs ends the install at
     /// once, without waiting out the preflight's bound: the package stays parked, unchecked, and
-    /// what ran before stays in place (CLT-accounts-service-runs-under §17 and §18).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// what ran before stays in place (CLT-accounts-network-and-sysusers §17 and §18).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn a_shutdown_ends_the_preflight_a_parked_package_waited_for() {
@@ -3015,7 +3017,7 @@ mod tests {
     /// The stop's bound holds for a program the second service runs even when the service does not
     /// answer its signals — as while it stops its programs on shutting down: the stop does not wait
     /// out the service's own grace before its timeout begins.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn a_stop_is_not_held_up_by_a_signal_the_service_does_not_answer() {
@@ -3039,7 +3041,7 @@ mod tests {
 
     /// The stop's bound holds too when the service reports no end of the program it was asked to
     /// kill: the stop gives up on the report rather than waiting for it without end.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn a_stop_is_not_held_up_by_a_kill_the_service_does_not_report() {
@@ -3063,7 +3065,7 @@ mod tests {
 
     /// A shutdown requested while a reload waits for its signal to be answered ends the reload at
     /// once, without the restart a signal that failed would bring.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn a_shutdown_ends_a_reload_waiting_on_its_signal() {
@@ -3210,8 +3212,8 @@ mod tests {
     /// The second service stopped — its service manager restarts it, an operator stops it, the
     /// host goes down — and stops the programs it started on the way: none of them exited on its
     /// own, so however often the service goes, no exit is counted and the Supervisor is never
-    /// held; it starts the program again once the service is back (CLT-accounts-service-runs-under §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// held; it starts the program again once the service is back (CLT-accounts-network-and-sysusers §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn a_stop_of_the_second_service_is_no_exit_of_the_programs() {
@@ -3254,8 +3256,8 @@ mod tests {
 
     /// A start that finds the second service unreachable is no failed start: the Supervisor says
     /// so and tries again with backoff, past the streak after which a program that keeps failing
-    /// is held (CLT-accounts-service-runs-under §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// is held (CLT-accounts-network-and-sysusers §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test(start_paused = true)]
     async fn a_start_that_finds_the_second_service_unreachable_is_tried_again_and_never_held() {
@@ -3288,8 +3290,8 @@ mod tests {
     }
 
     /// A program that went with the second service did not exit on its own: the Supervisor says
-    /// that the service went, counts no failure, and waits for the service (CLT-accounts-service-runs-under §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// that the service went, counts no failure, and waits for the service (CLT-accounts-network-and-sysusers §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn a_program_that_went_with_the_second_service_is_no_failure_of_its_own() {
@@ -3347,8 +3349,8 @@ mod tests {
     }
 
     /// A socket another account serves is no outage: the Supervisor reports it as a refusal of its
-    /// own, so the Server tells a misconfigured host from a stopped service (CLT-accounts-service-runs-under §19).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// own, so the Server tells a misconfigured host from a stopped service (CLT-accounts-network-and-sysusers §19).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn a_socket_of_another_account_is_reported_refused_not_unreachable() {
@@ -3376,8 +3378,8 @@ mod tests {
     }
 
     /// A start that waits for the second service to come back is cut short by a shutdown: the
-    /// Supervisor does not wait out the reconnect before it stops (CLT-accounts-service-runs-under §17).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Supervisor does not wait out the reconnect before it stops (CLT-accounts-network-and-sysusers §17).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn a_shutdown_ends_a_start_waiting_for_the_second_service() {
@@ -3670,8 +3672,8 @@ mod tests {
     }
 
     /// The retention marker is the Client's alone, `0600`, whatever the umask: it stands in
-    /// `program/`, which the process account's group reads (CLT-accounts-service-runs-under §21).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// `program/`, which the process account's group reads (CLT-accounts-network-and-sysusers §21).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn the_retention_marker_is_the_clients_alone() {
@@ -3727,8 +3729,8 @@ mod tests {
     /// the Client — the program it names is not even on this host — in the working directory and
     /// with the environment its kind names, and what the service relays of its output is what the
     /// version is read from
-    /// (CLT-accounts-service-runs-under §18, CLT-plugins-act-through-the-core §34).
-    /// Verifies: CLT-accounts-service-runs-under, CLT-plugins-act-through-the-core
+    /// (CLT-accounts-network-and-sysusers §18, CLT-plugins-act-through-the-core §34).
+    /// Verifies: CLT-accounts-network-and-sysusers, CLT-plugins-act-through-the-core
     #[cfg(unix)]
     #[tokio::test]
     async fn the_version_probe_runs_through_the_second_service() {
@@ -3778,8 +3780,8 @@ mod tests {
     /// With a process account registered, the preflight of a staged package is run by the second
     /// service, with `${staged}` resolved in its arguments, its environment and its working
     /// directory, and what the program said through the service is the reason it is refused
-    /// (CLT-accounts-service-runs-under §18, CLT-plugins-act-through-the-core §34).
-    /// Verifies: CLT-accounts-service-runs-under, CLT-plugins-act-through-the-core
+    /// (CLT-accounts-network-and-sysusers §18, CLT-plugins-act-through-the-core §34).
+    /// Verifies: CLT-accounts-network-and-sysusers, CLT-plugins-act-through-the-core
     #[cfg(unix)]
     #[tokio::test]
     async fn the_preflight_runs_through_the_second_service() {
@@ -3841,9 +3843,9 @@ mod tests {
 
     /// What the Client asks the second service to start carries no environment of the Client's:
     /// the block's `env` and the Supervisor Endpoint's token, last, and nothing else — the program
-    /// takes the rest from the second service (CLT-accounts-service-runs-under §22). A Runner holding no token sets
+    /// takes the rest from the second service (CLT-accounts-network-and-sysusers §22). A Runner holding no token sets
     /// none.
-    /// Verifies: CLT-accounts-service-runs-under, CLT-modes-and-gateway
+    /// Verifies: CLT-accounts-network-and-sysusers, CLT-modes-and-gateway
     #[cfg(unix)]
     #[tokio::test]
     async fn a_start_through_the_second_service_carries_only_the_blocks_env_and_the_token() {
@@ -3899,9 +3901,9 @@ mod tests {
 
     /// Where a process account is registered, a tree is staged in a directory its group reads, so
     /// the preflight the second service runs reaches it, and a data directory the agent writes
-    /// into is made set-group-ID and group-writable (CLT-accounts-service-runs-under §21). Without one, the staging
+    /// into is made set-group-ID and group-writable (CLT-accounts-network-and-sysusers §21). Without one, the staging
     /// is made as it always was.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn the_staging_and_the_data_directories_are_shared_with_the_process_accounts_group() {
@@ -3961,8 +3963,8 @@ mod tests {
 
     /// Without a process account, every directory on the way to a nested data directory is the
     /// Client's alone, and a link on the way is refused rather than followed; a directory outside
-    /// `data` is refused (CLT-accounts-service-runs-under §21).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// `data` is refused (CLT-accounts-network-and-sysusers §21).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn without_a_process_account_a_data_directory_is_the_clients_alone() {
@@ -4002,8 +4004,8 @@ mod tests {
 
     /// Where a process account is registered, a data directory is reached through no link beneath
     /// the Supervisor's directory: a link where `data` should be, placed by an account that writes
-    /// there, fails the start, and nothing is made or shared where it points (CLT-accounts-service-runs-under §21).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// there, fails the start, and nothing is made or shared where it points (CLT-accounts-network-and-sysusers §21).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test]
     async fn a_link_on_the_way_to_a_data_directory_fails_the_start() {
@@ -4064,9 +4066,9 @@ mod tests {
     /// Where a process account is registered, every member of an unpacked package is given to its
     /// group at the mode the archive gave it, so a package whose members are `0750`, `0640` or
     /// `0700` runs under the process account as the archive meant it to: what the archive grants
-    /// the group, the process account has (CLT-accounts-service-runs-under §21 and §23). A single program is given
+    /// the group, the process account has (CLT-accounts-network-and-sysusers §21 and §23). A single program is given
     /// to the group too.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
     fn every_member_of_a_staged_package_is_given_to_the_process_accounts_group() {
@@ -4140,8 +4142,8 @@ mod tests {
 
     /// A preflight that does not reach the second service refuses nothing, however long the wait
     /// for the service takes: that wait is no program failing to answer in time, and the package
-    /// waits for the service instead of being refused (CLT-accounts-service-runs-under §17 and §18).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// waits for the service instead of being refused (CLT-accounts-network-and-sysusers §17 and §18).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[tokio::test(start_paused = true)]
     async fn a_preflight_that_does_not_reach_the_second_service_refuses_nothing() {

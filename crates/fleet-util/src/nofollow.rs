@@ -1,5 +1,5 @@
 //! File operations in a directory the Client's service account can write, which never follow a
-//! link that account could have planted (CLT-accounts-service-runs-under).
+//! link that account could have planted (CLT-accounts-network-and-sysusers).
 //!
 //! `service install` and `service config` run as root or as an Administrator, and they write into
 //! the state directory and the executable layout, which belong to the service's account. A plain
@@ -312,7 +312,7 @@ const MAX_LINKS: usize = 40;
 ///
 /// - **A root or the state directory** that the walk reaches must hold the file directly: the
 ///   name after it is opened in that directory, held, and a link at the name is refused. A root
-///   is held as [`HeldDir::open_root`] holds it (CLT-accounts-service-runs-under §13), the state directory without
+///   is held as [`HeldDir::open_root`] holds it (CLT-accounts-network-and-sysusers §13), the state directory without
 ///   following a link at its own name (clauses 11 and 12). The state directory directly in a root
 ///   is reached by that name too, and counts as the account's where it is missing.
 /// - **A path that goes on beneath one of them** is refused: a directory there could be a link
@@ -542,7 +542,7 @@ pub fn is_refused_link(e: &io::Error) -> bool {
 /// The `*at` system calls this module and the Client share on Unix, each wrapped once here: a
 /// directory held by its handle, and an entry in it named and never followed where the flags say
 /// so. The rest of this module and the Client's state, its reconfiguration and its service manager
-/// work by directory handle through these (CLT-accounts-service-runs-under §11–§15).
+/// work by directory handle through these (CLT-accounts-network-and-sysusers §11–§15).
 #[cfg(unix)]
 pub mod at {
     use std::ffi::CStr;
@@ -1223,7 +1223,7 @@ mod tests {
 
     /// A link at the file's own name is refused for a path the account's file offered, and
     /// followed for the administrator's; a file over the bound is refused, naming the bound.
-    /// Verifies: CLT-accounts-service-runs-under
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn a_privileged_read_holds_a_link_at_the_name_to_whose_word_the_path_is() {
         let dir = tempfile::tempdir().expect("tempdir");

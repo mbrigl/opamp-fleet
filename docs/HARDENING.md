@@ -126,7 +126,7 @@ has:
   (SEC-admission-by-client-certificate §7, CLT-installed-service-capped-log §25): on Unix the
   private key, the stored connection settings and `supervisor.toml` are written `0600` in `0700`
   directories, a state directory `0710` that the process account's group only passes through where
-  one is registered (CLT-accounts-service-runs-under). On Windows a system-scope install gives the
+  one is registered (CLT-accounts-network-and-sysusers). On Windows a system-scope install gives the
   default data root under `%ProgramData%` to the Administrators, whoever created it, drops every
   right in it that the install does not grant, cuts it off from the read right every local user
   inherits there, and leaves it to LocalSystem, the Administrators and the service account. A data
@@ -137,7 +137,7 @@ has:
   warning, and protecting it is the operator's. A local user acting while the install runs is not
   covered.
 - **On Windows the Client runs under its own virtual account unless an operator names
-  `LocalSystem`** (CLT-accounts-service-runs-under): a first registration, the MSI's included,
+  `LocalSystem`** (CLT-accounts-network-and-sysusers): a first registration, the MSI's included,
   registers `NT SERVICE\<PRODUCT_NAME>`, to which the install grants its roots and no group or
   privilege. Without a process account that account is the bound of what a Server-delivered
   configuration reaches on the host. A re-registration keeps the account the SCM holds;
@@ -146,9 +146,9 @@ has:
   `LocalSystem` stays so until an operator moves it, and macOS runs the Client as root unless
   `--run-as` names an account.
 - **A Managed Process can be kept from the Client's key and program**
-  (CLT-accounts-service-runs-under): where the operator registers a process account, every program a
-  Supervisor starts — the Managed Process, its version probe, a package's preflight — runs under it,
-  started by a second service over a Unix socket or named pipe that admits the Client's account
+  (CLT-accounts-network-and-sysusers): where the operator registers a process account, every program
+  a Supervisor starts — the Managed Process, its version probe, a package's preflight — runs under
+  it, started by a second service over a Unix socket or named pipe that admits the Client's account
   alone. It reads its own `program/` and `config/` and writes its data directories, and nothing else
   of the Client's: not the private key, the certificates, `supervisor.toml`, the logs or the
   environment, and no program it runs. On Windows it holds `SeChangeNotifyPrivilege` alone, so no
@@ -158,7 +158,7 @@ has:
   Client; all Managed Processes share the one account, so they read one another's `config/`.
 - **A Managed Process cannot take the second service's place by its socket or pipe, nor, on
   Linux and Windows, reach into it once it has closed itself**
-  (CLT-accounts-service-runs-under §19): before the Client writes anything
+  (CLT-accounts-network-and-sysusers §19): before the Client writes anything
   on a new connection it reads the process at the other end — `SO_PEERPIDFD` on Linux,
   `LOCAL_PEERPID` on macOS, `GetNamedPipeServerProcessId` on Windows — and accepts it only where
   systemd, launchd or the SCM runs that process as the second service. A Managed Process that
@@ -189,8 +189,8 @@ has:
   away; where the service manager cannot be asked — no system bus, a `launchctl print` that fails —
   no Managed Process starts until it answers again.
 - **An install acts only on directories an administrator named or its roots hold**
-  (CLT-installed-service-capped-log, CLT-accounts-service-runs-under §1): `supervisor.toml` belongs
-  to the service's account, and `service install` and `service config` run as root or an
+  (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers §1): `supervisor.toml`
+  belongs to the service's account, and `service install` and `service config` run as root or an
   Administrator. The state directory comes from `--state-dir`, else from the registration an earlier
   install wrote, and only then from the file, and from that only beneath the data root or the layout
   root. Beneath a root it is reached with no `..` and through no link or junction; anything else is
@@ -207,7 +207,7 @@ has:
   `PYTHONHOME`, `PERLLIB`, `PERL5DB`, `RUBYLIB`) and new values that start with a path under the
   Supervisors' root.
 - **A privileged install follows no link the service's account placed**
-  (CLT-accounts-service-runs-under): `service install` and `service config` run as root or an
+  (CLT-accounts-network-and-sysusers): `service install` and `service config` run as root or an
   Administrator and write into the state directory and the layout root, which belong to the account.
   Each file there is read without following a link and written whole to a new name, then renamed
   over its own, so a link at the name is replaced and never written through. A state directory,
@@ -232,7 +232,7 @@ has:
   A test holds the modules these steps run in to no path-based read, write, removal, rename or mode
   change outside a justified list (`privileged_steps_follow_no_link.rs`).
 - **A privileged enrolment connects where its own run answered**
-  ([CLT-accounts-service-runs-under §28](adr/CLT-accounts-service-runs-under.md)):
+  ([CLT-accounts-network-and-sysusers §28](adr/CLT-accounts-network-and-sysusers.md)):
   a run that answered the questionnaire or `--endpoint` enrols with the endpoint and the CA
   certificates it answered, held in memory, and does not read them back from `supervisor.toml`,
   which the service's account can rewrite meanwhile. An answer without a CA leaves the built-in
@@ -440,7 +440,7 @@ configuration language can run commands as the Client's account — a command an
 names, the configuration a `command` kind's program reads — is in `remote_config_disabled`;
 otherwise the Server can configure such a Supervisor to rewrite `supervisor.toml`, and the keys
 change at the next start. Where a process account
-is registered (CLT-accounts-service-runs-under), such a command runs under it, and it cannot write
+is registered (CLT-accounts-network-and-sysusers), such a command runs under it, and it cannot write
 `supervisor.toml`. A signed Client
 build can still replace the program that reads them where `[packages] self_update` consents
 (CLT-self-update-commits-with-supervisors).

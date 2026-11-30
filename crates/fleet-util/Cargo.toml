@@ -25,7 +25,7 @@ base64.workspace = true
 zeroize.workspace = true
 
 # The file operations that follow no link go through the `*at` system calls on Unix
-# (CLT-accounts-service-runs-under).
+# (CLT-accounts-network-and-sysusers).
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 

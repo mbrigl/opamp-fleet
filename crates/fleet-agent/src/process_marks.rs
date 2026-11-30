@@ -51,7 +51,7 @@ pub fn log_failures() {
 /// of its account without `CAP_SYS_PTRACE` attaches to it, reads or writes its memory, or takes its
 /// descriptors, whatever `kernel.yama.ptrace_scope` says. The programs it starts are dumpable as
 /// usual, since `execve(2)` resets the mark. The second service checks the mark before it listens
-/// (CLT-accounts-service-runs-under §19).
+/// (CLT-accounts-network-and-sysusers §19).
 #[cfg(target_os = "linux")]
 fn mark_not_dumpable() -> std::io::Result<()> {
     // SAFETY: prctl(2) with an integer argument; no memory is touched.

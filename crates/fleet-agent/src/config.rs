@@ -112,11 +112,11 @@ pub struct ClientConfig {
     #[serde(skip)]
     pub bootstrap_identity: Option<HeldBootstrapIdentity>,
     /// The certificates of `[tls] ca_file`, read once by a privileged enrolment and held in memory
-    /// (CLT-accounts-service-runs-under §11): while set, they are the trust, and the file is not read again. Set by
+    /// (CLT-accounts-network-and-sysusers §11): while set, they are the trust, and the file is not read again. Set by
     /// the install, never by the file.
     #[serde(skip)]
     pub ca_pem: Option<Vec<u8>>,
-    /// The process account's primary group, where a process account is registered (CLT-accounts-service-runs-under §21):
+    /// The process account's primary group, where a process account is registered (CLT-accounts-network-and-sysusers §21):
     /// what the Client shares with the Managed Processes belongs to it. Set by the run
     /// from the `--process-uid` its registration names, never by the file.
     #[serde(skip)]
@@ -248,7 +248,7 @@ pub struct Program {
     pub path: PathBuf,
 }
 
-/// Resolves the program path of a `[[supervisor]]` block (CLT-accounts-service-runs-under §24, as amended by
+/// Resolves the program path of a `[[supervisor]]` block (CLT-accounts-network-and-sysusers §24, as amended by
 /// CLT-plugins-act-through-the-core).
 ///
 /// `key` is the block's own name for it (`binary`, `command`) so the error names what the operator
@@ -2759,8 +2759,8 @@ mod tests {
     /// Where `supervisor_dir` is the state directory, no Supervisor takes the name of an entry the
     /// Client keeps there, and the refusal names the Supervisor and the entry; under the default
     /// root the same names are Supervisors like any other. A Supervisor's directory is never the
-    /// state directory or one that holds it (CLT-accounts-service-runs-under §21 and §24).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// state directory or one that holds it (CLT-accounts-network-and-sysusers §21 and §24).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn a_supervisor_never_takes_a_directory_of_the_clients() {
         let state = Path::new("/var/lib/opamp-fleet/state");
@@ -2840,8 +2840,8 @@ mod tests {
     }
 
     /// Only the nonce a tombstone name is made with marks one: a directory an operator named
-    /// alike is no tombstone, so neither a start nor a purge removes it (CLT-accounts-service-runs-under §25).
-    /// Verifies: CLT-accounts-service-runs-under
+    /// alike is no tombstone, so neither a start nor a purge removes it (CLT-accounts-network-and-sysusers §25).
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn a_directory_named_alike_is_no_tombstone() {
         for name in [

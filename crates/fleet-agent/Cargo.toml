@@ -30,7 +30,7 @@ fleet-core.workspace = true
 # What the Client shares with the operator tool: the unpackers, the reads that follow no link, the
 # password-file reader and the bootstrap identity (DEV-six-crates-tokio-axum-zeroize).
 fleet-util.workspace = true
-# CLT-installed-service-capped-log, CLT-accounts-service-runs-under: service lifecycle and the content hash in the install layout's manifest.
+# CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers: service lifecycle and the content hash in the install layout's manifest.
 service-manager.workspace = true
 # CLT-installed-service-capped-log: the questionnaire `service install --interactive` and `service config` run.
 dialoguer.workspace = true
@@ -94,8 +94,8 @@ windows-service.workspace = true
 # bytes in a `.deb` are the bytes in its sibling `.7z`.
 #
 # Neither ships a systemd unit — deliberately. `cargo-deb`'s `systemd-units` integration would write
-# a second registration knowing nothing of CLT-accounts-service-runs-under's service name or CLT-installed-service-capped-log's restart policy; the
-# maintainer scripts call `service install` instead, which is the one install path (CLT-accounts-service-runs-under).
+# a second registration knowing nothing of CLT-accounts-network-and-sysusers's service name or CLT-installed-service-capped-log's restart policy; the
+# maintainer scripts call `service install` instead, which is the one install path (CLT-accounts-network-and-sysusers).
 # The package carries the **product's** name (CLT-installed-service-capped-log §9), not the program's: a second
 # instance is a second build, and two variants that shared a package name could not be installed
 # side by side. `cargo-deb`'s `[package.metadata.deb.variants.<name>]` is the seam a variant build
@@ -116,12 +116,12 @@ The package delivers the binary and the declaration of its system account for \
 systemd-sysusers. `supervisor service install`, which the post-install \
 runs, lays out the versioned install root and registers the systemd service."""
 # Derived from what the binary actually links, rather than a floor somebody typed — and `passwd`,
-# which ships the `useradd` the post-install creates the account with (CLT-accounts-service-runs-under §3).
+# which ships the `useradd` the post-install creates the account with (CLT-accounts-network-and-sysusers §3).
 depends = "$auto, passwd"
 # Always spelled `target/release/`, whatever the real target directory is: cargo-deb rewrites the
 # prefix itself for a cross build, and a hand-adjusted path defeats that.
 #
-# `usr/libexec`, not `usr/bin` (CLT-accounts-service-runs-under): what an operator invokes on PATH is the symlink the
+# `usr/libexec`, not `usr/bin` (CLT-accounts-network-and-sysusers): what an operator invokes on PATH is the symlink the
 # maintainer scripts lay through the layout's `current` pointer, so the CLI always answers for the
 # binary the service runs. The payload itself stays off PATH.
 #
@@ -148,7 +148,7 @@ assets = [
 # taken as the scriptlet body itself — so the release job asserts with `rpm -qp --scripts` that what
 # landed in the package is the script and not its file name.
 #
-# `%posttrans` re-lays the `/usr/bin` symlink (CLT-accounts-service-runs-under): on an upgrade, rpm erases the *old*
+# `%posttrans` re-lays the `/usr/bin` symlink (CLT-accounts-network-and-sysusers): on an upgrade, rpm erases the *old*
 # package's files after the new `%post` has run, which deletes the link `%post` just created — the
 # transaction scriptlet runs after that erasure, so its link is the one that survives.
 post_install_script = "../../packaging/linux/postinst"
@@ -156,7 +156,7 @@ pre_uninstall_script = "../../packaging/linux/prerm"
 post_uninstall_script = "../../packaging/linux/postrm"
 post_trans_script = "../../packaging/linux/posttrans"
 
-# The post-install creates the account `opamp-fleet` with `useradd` (CLT-accounts-service-runs-under §3). A file
+# The post-install creates the account `opamp-fleet` with `useradd` (CLT-accounts-network-and-sysusers §3). A file
 # dependency, because the package that ships it is `shadow-utils` on Fedora and RHEL and `shadow`
 # on SUSE. cargo-generate-rpm writes a plain `Requires:`; it has no `Requires(post):` form.
 [package.metadata.generate-rpm.requires]
@@ -166,7 +166,7 @@ post_trans_script = "../../packaging/linux/posttrans"
 # Virtual time, so a bound measured in minutes is tested in milliseconds.
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"
-# CLT-accounts-service-runs-under: a test reads the process account back from a plist as `service-manager` writes it,
+# CLT-accounts-network-and-sysusers: a test reads the process account back from a plist as `service-manager` writes it,
 # through the crate it writes with.
 plist = "1"
 # A test holds a TLS connection open mid-headers on the Gateway (H18), below what a client library

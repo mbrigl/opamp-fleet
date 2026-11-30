@@ -3,7 +3,7 @@
 //!
 //! A Plugin names a file by its root and a relative path. Each operation opens the root and walks
 //! the path one held directory at a time through the no-follow adapter
-//! (CLT-accounts-service-runs-under §15), so a link anywhere on the way fails the call instead of leading out of the root. A refused call
+//! (CLT-accounts-network-and-sysusers §15), so a link anywhere on the way fails the call instead of leading out of the root. A refused call
 //! fails alone: its reason goes back to the Plugin, which keeps running. No reason names a host
 //! path, since a Plugin never learns where its roots lie.
 
@@ -34,7 +34,7 @@ pub(super) struct Roots {
     pub(super) data: PathBuf,
     pub(super) state: PathBuf,
     /// The process account's group, which the `data` root is shared with
-    /// (CLT-accounts-service-runs-under §21).
+    /// (CLT-accounts-network-and-sysusers §21).
     pub(super) group: Option<ProcessAccountGroup>,
 }
 
@@ -114,7 +114,7 @@ impl Roots {
 
     /// The root itself, opened and held. The `data` root is created first, shared with the
     /// process account's group, and the `state` root as the Client's alone
-    /// (CLT-accounts-service-runs-under §21).
+    /// (CLT-accounts-network-and-sysusers §21).
     fn held_root(&self, root: Root) -> io::Result<HeldDir> {
         match root {
             Root::Config | Root::Program => HeldDir::open(self.root(root)),
@@ -230,8 +230,8 @@ impl Roots {
     /// Creates the directory and what is missing above it, never through a link.
     /// In `data` it is made as the manifest's data directories are, by
     /// [`crate::storage::create_data_dir`]: where a process account is registered, every directory
-    /// on the way shared with its group (CLT-accounts-service-runs-under §21). Elsewhere it is the
-    /// Client's alone.
+    /// on the way shared with its group (CLT-accounts-network-and-sysusers §21). Elsewhere it is
+    /// the Client's alone.
     pub(super) fn create_dir(&self, dir: &RootPath) -> Result<(), Failure> {
         writable(dir)?;
         let names = components(dir)?;
@@ -568,7 +568,7 @@ mod tests {
     }
 
     /// The `state` root and what a Plugin writes in it are the Client's alone, and the `data`
-    /// root is shared as a kind's data directory (CLT-accounts-service-runs-under §21).
+    /// root is shared as a kind's data directory (CLT-accounts-network-and-sysusers §21).
     /// Verifies: CLT-plugins-act-through-the-core
     #[cfg(unix)]
     #[test]
