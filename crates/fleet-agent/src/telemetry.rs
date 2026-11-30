@@ -236,6 +236,8 @@ const APPLY_DURATION: &str = "opamp_fleet.apply.duration";
 const SELF_UPDATE_RESULTS: &str = "opamp_fleet.self_update.results";
 const CONNECTION_UP: &str = "opamp_fleet.connection.up";
 const CONNECTION_RECONNECTS: &str = "opamp_fleet.connection.reconnects";
+/// A panic of the Client, counted by the run after it (CLT-panic-reported-after-restart §2).
+const PANICS: &str = "opamp_fleet.client.panics";
 /// What a Gateway and a package download count (CLT-gateway-and-download-measures §1), under the
 /// same namespace.
 const GATEWAY_CONNECTIONS: &str = "opamp_fleet.gateway.connections";
@@ -583,6 +585,7 @@ struct Instruments {
     self_update: opentelemetry::metrics::Counter<u64>,
     up: opentelemetry::metrics::Gauge<u64>,
     reconnects: opentelemetry::metrics::Counter<u64>,
+    panics: opentelemetry::metrics::Counter<u64>,
     download_duration: opentelemetry::metrics::Histogram<f64>,
     download_size: opentelemetry::metrics::Counter<u64>,
     /// Observed from [`GATEWAY`] when the reader collects; held so they live as long as the rest.
@@ -626,6 +629,11 @@ impl Instruments {
                 .u64_counter(CONNECTION_RECONNECTS)
                 .with_unit("{connection}")
                 .with_description("The connection to the Server coming up again after it was down")
+                .build(),
+            panics: meter
+                .u64_counter(PANICS)
+                .with_unit("{panic}")
+                .with_description("Panics of the Client, counted by the run after each")
                 .build(),
             download_duration: meter
                 .f64_histogram(DOWNLOAD_DURATION)
@@ -710,6 +718,9 @@ struct Counted {
     /// A self-update's result is learnt as the process starts, before any destination is in force,
     /// so it waits here for one (CLT-agent-reports-and-measures §15).
     held: std::sync::Mutex<Vec<UpdateResult>>,
+    /// A panic is learnt as the next run starts, so it waits for a destination too
+    /// (CLT-panic-reported-after-restart §2).
+    held_panics: std::sync::atomic::AtomicU64,
     up: std::sync::atomic::AtomicBool,
     /// Whether the connection has been up yet: coming up again after that is a reconnect.
     ever_up: std::sync::atomic::AtomicBool,
@@ -720,6 +731,7 @@ impl Counted {
         Counted {
             instruments: std::sync::RwLock::new(None),
             held: std::sync::Mutex::new(Vec::new()),
+            held_panics: std::sync::atomic::AtomicU64::new(0),
             up: std::sync::atomic::AtomicBool::new(false),
             ever_up: std::sync::atomic::AtomicBool::new(false),
         }
@@ -752,6 +764,12 @@ impl Counted {
                 instruments
                     .self_update
                     .add(1, &[KeyValue::new("update.outcome", result.name())]);
+            }
+            let panics = self
+                .held_panics
+                .swap(0, std::sync::atomic::Ordering::Relaxed);
+            if panics > 0 {
+                instruments.panics.add(panics, &[]);
             }
         }
         *slot = instruments;
@@ -815,6 +833,21 @@ impl Counted {
         }
     }
 
+    /// Counts a panic of an earlier run, held until a destination is in force.
+    fn panic(&self) {
+        let instruments = self
+            .instruments
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match instruments.as_ref() {
+            Some(i) => i.panics.add(1, &[]),
+            None => {
+                self.held_panics
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    }
+
     /// The connection's state, and a reconnect where it comes up again after it was down: the same
     /// on a WebSocket, whose connection ends, and on plain HTTP, whose exchange fails.
     fn set_up(&self, up: bool) {
@@ -863,6 +896,12 @@ pub fn record(measured: &crate::engine::Measured) {
 /// (CLT-agent-reports-and-measures §15).
 pub fn count_self_update(result: UpdateResult) {
     COUNTED.self_update(result);
+}
+
+/// Counts a panic of an earlier run, holding the count until a metrics destination is in force
+/// (CLT-panic-reported-after-restart §2).
+pub fn count_panic() {
+    COUNTED.panic();
 }
 
 /// Whether the Client hears from the Server: up on a reply, down when an exchange fails, a
@@ -2254,7 +2293,8 @@ mod tests {
 
     /// Each event the Client counts reaches the offered destination under its own name, with its
     /// attributes: a restart and its cause, an apply and its outcome, a self-update's result, the
-    /// connection's state and a reconnect (CLT-agent-reports-and-measures §15).
+    /// connection's state and a reconnect (CLT-agent-reports-and-measures §15), and a panic of an
+    /// earlier run (CLT-panic-reported-after-restart §2).
     /// Verifies: CLT-agent-reports-and-measures
     #[tokio::test]
     async fn the_events_the_client_counts_reach_the_offered_destination() {
@@ -2269,6 +2309,7 @@ mod tests {
                 Duration::from_millis(1500),
             );
             counted.self_update(UpdateResult::Committed);
+            counted.panic();
             counted.set_up(true);
             counted.set_up(false);
             counted.set_up(true);
@@ -2280,6 +2321,7 @@ mod tests {
             SELF_UPDATE_RESULTS,
             CONNECTION_UP,
             CONNECTION_RECONNECTS,
+            PANICS,
         ] {
             assert!(body.contains(name), "{name} is exported");
         }
@@ -2405,12 +2447,14 @@ mod tests {
     }
 
     /// A self-update's result is learnt before any destination is in force, so it waits for one
-    /// instead of being lost (CLT-agent-reports-and-measures §15).
+    /// instead of being lost (CLT-agent-reports-and-measures §15). So does a panic of an earlier
+    /// run (CLT-panic-reported-after-restart §2).
     /// Verifies: CLT-agent-reports-and-measures
     #[tokio::test]
     async fn a_self_update_result_waits_for_a_metrics_destination() {
         let counted = Counted::new();
         counted.self_update(UpdateResult::RolledBack);
+        counted.panic();
         counted.restart(agent(), "exit");
         assert_eq!(counted.held.lock().unwrap().len(), 1, "held, not lost");
         let body = exported(|provider| {
@@ -2422,6 +2466,7 @@ mod tests {
             "counted once in force"
         );
         assert!(body.contains(SELF_UPDATE_RESULTS) && body.contains("rolled_back"));
+        assert!(body.contains(PANICS), "a panic waits as well");
         assert!(
             !body.contains(RESTARTS),
             "nothing else waits: a restart with no destination is not counted"

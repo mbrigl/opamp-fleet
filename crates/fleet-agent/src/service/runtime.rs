@@ -370,6 +370,8 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         // and the host would stay on a version that never reaches the Server to say so.
         Err(error) => return unreadable_config(&spec, error),
     };
+    // From here on a panic leaves its record for the next run (CLT-panic-reported-after-restart §1).
+    crate::logging::record_panics_in(&config.state_dir);
     if let Err(error) = before_probation(&spec, &mut config) {
         return ended_before_probation(&config.state_dir, config.probation_deadline(), error);
     }
@@ -439,6 +441,16 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         config.package_key().map(<[u8]>::to_vec),
     ));
     engine.set_floors(floors.clone());
+    // A panic of an earlier run is counted once and shown until the version changes
+    // (CLT-panic-reported-after-restart §2 to §4). After `on_start`, since a run that rolls back
+    // ends before it reports anything.
+    if let Some(note) = take_up_last_panic(
+        &config.state_dir,
+        fleet_core::version::current(),
+        crate::telemetry::count_panic,
+    ) {
+        engine.report_last_panic(note);
+    }
     if let Some(agent_type) = config.self_update_package() {
         engine.arm_self_update(
             crate::update::installer::Installer::new(
@@ -622,6 +634,42 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             }
         }
     }
+}
+
+/// Takes up the record of an earlier run's panic in `state_dir` (CLT-panic-reported-after-restart).
+///
+/// - A record not yet counted is counted through `count` and marked counted.
+/// - A record of another version than `version` is removed, and nothing is reported.
+/// - A record of `version` returns what the Client Agent's `last_error` says about it.
+///
+/// A record that cannot be marked or removed is left; the run goes on.
+fn take_up_last_panic(state_dir: &Path, version: &str, count: impl FnOnce()) -> Option<String> {
+    use crate::logging::LastPanic;
+    let mut record = LastPanic::read(state_dir)?;
+    let counted_now = !record.counted;
+    if counted_now {
+        count();
+        record.counted = true;
+    }
+    if record.version != version {
+        if let Err(e) = LastPanic::remove(state_dir) {
+            tracing::warn!(error = %e, "cannot remove the record of an earlier version's panic");
+        }
+        return None;
+    }
+    if counted_now {
+        tracing::warn!(
+            place = %record.place, time = %record.time, message = %record.message,
+            "an earlier run of this version panicked"
+        );
+        if let Err(e) = record.write(state_dir) {
+            tracing::warn!(error = %e, "cannot mark the record of a panic counted");
+        }
+    }
+    Some(format!(
+        "panicked at {}, {}: {}",
+        record.place, record.time, record.message
+    ))
 }
 
 /// How often the kept certificate ends are checked against their validity
@@ -1122,6 +1170,96 @@ mod tests {
             !marker_file.exists(),
             "the update in flight was resolved, not stepped over"
         );
+    }
+
+    /// A record of a panic, as the hook writes it, of `version`.
+    fn recorded_panic(version: &str) -> crate::logging::LastPanic {
+        crate::logging::LastPanic {
+            time: "2026-11-30T08:15:00Z".to_string(),
+            version: version.to_string(),
+            place: format!("src{}engine.rs:42:7", std::path::MAIN_SEPARATOR),
+            thread: "tokio-runtime-worker".to_string(),
+            message: "index out of bounds".to_string(),
+            counted: false,
+        }
+    }
+
+    /// A start that finds a record counts one panic and marks the record counted; a later start
+    /// counts none. A record of another version is counted all the same before it goes
+    /// (CLT-panic-reported-after-restart §2).
+    /// Verifies: CLT-panic-reported-after-restart
+    #[test]
+    fn a_recorded_panic_is_counted_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let version = fleet_core::version::current();
+        recorded_panic(version).write(dir.path()).expect("record");
+        let mut counted = 0;
+        take_up_last_panic(dir.path(), version, || counted += 1);
+        assert_eq!(counted, 1, "the first start counts the panic");
+        let record = crate::logging::LastPanic::read(dir.path()).expect("the record stays");
+        assert!(record.counted, "marked counted: {record:?}");
+        take_up_last_panic(dir.path(), version, || counted += 1);
+        assert_eq!(counted, 1, "a later start counts none");
+
+        recorded_panic("0.0.1").write(dir.path()).expect("record");
+        take_up_last_panic(dir.path(), version, || counted += 1);
+        assert_eq!(counted, 2, "another version's panic is counted too");
+        take_up_last_panic(dir.path(), version, || counted += 1);
+        assert_eq!(counted, 2, "and only once");
+    }
+
+    /// While the record's version is the running one, the Client Agent's health says where, when
+    /// and with what message a run panicked, beside any other text and with its status as it was.
+    /// A run of another version removes the record, and the health says nothing more of it
+    /// (CLT-panic-reported-after-restart §3, §4).
+    /// Verifies: CLT-panic-reported-after-restart
+    #[test]
+    fn a_recorded_panic_shows_in_last_error_until_the_version_changes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        std::fs::create_dir_all(&state).expect("state");
+        let version = fleet_core::version::current();
+        recorded_panic(version).write(&state).expect("record");
+        let client_agent = || {
+            supervisor::agent::AgentState::new(
+                "client".to_string(),
+                crate::storage::Storage::new(dir.path().join("agent")).expect("storage"),
+                crate::host::SystemHost,
+            )
+            .expect("the Client Agent")
+        };
+        let expected = format!(
+            "panicked at src{}engine.rs:42:7, 2026-11-30T08:15:00Z: index out of bounds",
+            std::path::MAIN_SEPARATOR
+        );
+
+        for start in 1..=2 {
+            let mut client = client_agent();
+            let note = take_up_last_panic(&state, version, || {}).expect("reported");
+            client.note_panic(note);
+            let health = client.next_report().health.expect("health");
+            assert_eq!(health.last_error, expected, "start {start}");
+            assert!(health.healthy, "the health stays as the run decides it");
+            assert_eq!(health.status, "running");
+        }
+
+        let mut client = client_agent();
+        client.note_panic(take_up_last_panic(&state, version, || {}).expect("reported"));
+        client.set_process_health(opamp::proto::ComponentHealth {
+            healthy: true,
+            status: "running".to_string(),
+            last_error: "another text".to_string(),
+            ..Default::default()
+        });
+        let health = client.next_report().health.expect("health");
+        assert_eq!(health.last_error, format!("another text; {expected}"));
+
+        assert_eq!(take_up_last_panic(&state, "0.0.1", || {}), None);
+        assert!(
+            !state.join(crate::logging::LAST_PANIC_FILE).exists(),
+            "another version removes the record"
+        );
+        assert_eq!(take_up_last_panic(&state, version, || {}), None);
     }
 
     /// Writes an update marker for a self-update in flight into `state_dir`, and returns its path.

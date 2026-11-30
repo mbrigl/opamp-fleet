@@ -1170,6 +1170,13 @@ connection's reconnect.
 - **A new version that panics rolls back.** During probation after a self-update, a run that
   panics counts as a failed attempt, so a version that keeps panicking is replaced by the previous
   one.
+- **The fleet view shows it after the restart.** Once the Client has read its configuration, a
+  panic also leaves `last-panic.json` in `state_dir`. It holds the time in UTC, the version, the
+  place, the thread and the first 256 bytes of the message. The next run counts the panic once in
+  `opamp_fleet.client.panics`. While the same version runs, the Client Agent's health carries
+  `panicked at <place>, <time>: <message>` in its last error, after any other text there, separated
+  by `; `. The health status itself does not change. A run of another version removes the file,
+  and a new panic replaces it.
 
 A Client that keeps restarting with exit code 101 (`status=101` in `systemctl status`) is in a
 crash loop. The panic line in the log names the place to report.
@@ -2735,6 +2742,7 @@ Client builds no exporter and sends nothing.
   | `opamp_fleet.apply.duration` | Seconds from handing a configuration or a package to the Supervisor to its result, per Agent; `apply.kind` is `config` or `package`, `apply.outcome` is `ok` or `failed`. A package's download is not part of it. |
   | `opamp_fleet.self_update.results` | A self-update ended; `update.outcome` is `committed`, `rolled_back` or `failed`. It is counted by the version that runs afterwards, once a metrics destination is in force. |
   | `opamp_fleet.connection.up` | `1` while the Client hears from the Server, `0` otherwise, recorded every 10 seconds. |
+  | `opamp_fleet.client.panics` | The Client [panicked](#when-the-client-panics). The run after the panic counts it once, when a metrics destination is in force. |
   | `opamp_fleet.connection.reconnects` | The connection came up again after it was down: a new WebSocket connection that is answered, or on plain HTTP the first answer after a failed poll. |
   | `opamp_fleet.package.download.duration` | Seconds from a package download's first request to its verified artifact or its failure, per Agent, waits on `Retry-After` included; `download.outcome` is `ok` or `failed`. |
   | `opamp_fleet.package.download.size` | Bytes a package download received, per Agent, on success and on failure. |

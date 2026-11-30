@@ -15,11 +15,30 @@ const CHILD: &str = "FLEET_PANIC_HOOK_CHILD";
 /// does after a self-update.
 const STATE: &str = "FLEET_PANIC_HOOK_STATE";
 
+/// The environment variable that names the state directory the child records its panic in.
+const RECORD: &str = "FLEET_PANIC_HOOK_RECORD";
+
 /// The message the child panics with.
 const MESSAGE: &str = "a deliberate panic in a spawned task";
 
+/// The message the child panics with when it records its panic: [`MESSAGE`], a space, and
+/// two-byte characters, so that byte 256 falls inside a character.
+fn long_message() -> String {
+    format!("{MESSAGE} {}", "é".repeat(200))
+}
+
 /// Runs `program`, a copy of this test binary, as the child, with its log in `dir/logs`.
 fn run_child(program: &Path, dir: &Path, state: Option<&Path>) -> Output {
+    run_child_with(program, dir, state, None)
+}
+
+/// [`run_child`], with the child recording its panic in `record`, if given.
+fn run_child_with(
+    program: &Path,
+    dir: &Path,
+    state: Option<&Path>,
+    record: Option<&Path>,
+) -> Output {
     let mut command = Command::new(program);
     command
         .args([
@@ -31,6 +50,9 @@ fn run_child(program: &Path, dir: &Path, state: Option<&Path>) -> Output {
         .env(CHILD, dir);
     if let Some(state) = state {
         command.env(STATE, state);
+    }
+    if let Some(record) = record {
+        command.env(RECORD, record);
     }
     command.output().expect("run the child")
 }
@@ -120,6 +142,65 @@ fn a_panic_on_probation_counts_as_a_failed_attempt() {
     }
 }
 
+/// A run that knows its state directory leaves a record of its panic there: the time, the
+/// version, the place, the thread, and the message cut at 256 bytes on a character's boundary.
+/// It replaces an earlier record. A record that cannot be written does not keep the process from
+/// ending with 101 (CLT-panic-reported-after-restart §1, §4).
+/// Verifies: CLT-panic-reported-after-restart
+#[test]
+fn a_panic_leaves_a_record_in_the_state_directory() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = dir.path().join("state");
+    std::fs::create_dir_all(&state).expect("state");
+    // An earlier panic's record, which the new one replaces.
+    std::fs::write(
+        state.join(fleet_agent::logging::LAST_PANIC_FILE),
+        br#"{"message":"an earlier panic","counted":true}"#,
+    )
+    .expect("an earlier record");
+    let this = std::env::current_exe().expect("this test");
+    let output = run_child_with(&this, &dir.path().join("run"), None, Some(&state));
+    assert_eq!(output.status.code(), Some(101), "{output:?}");
+
+    let record: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(state.join(fleet_agent::logging::LAST_PANIC_FILE)).expect("the record"),
+    )
+    .expect("a record");
+    let field = |name: &str| record[name].as_str().unwrap_or_default().to_string();
+    assert_eq!(field("version"), fleet_core::version::current());
+    // The place is the file's path as the compiler names it, with the platform's separator.
+    let place = format!("tests{}panic_hook.rs:", std::path::MAIN_SEPARATOR);
+    assert!(field("place").contains(&place), "the place: {record}");
+    assert!(
+        field("thread").starts_with("tokio-"),
+        "the thread: {record}"
+    );
+    let time = field("time");
+    assert!(
+        time.len() == 20 && time.ends_with('Z') && time.as_bytes()[10] == b'T',
+        "the time: {record}"
+    );
+    let message = field("message");
+    // 255 bytes: byte 256 falls inside a two-byte character, which the cut leaves out whole.
+    assert_eq!(message.len(), 255, "cut at 256 bytes: {message}");
+    assert!(
+        long_message().starts_with(&message),
+        "the message's start: {message}"
+    );
+    assert_eq!(record["counted"], serde_json::json!(false), "{record}");
+
+    // A state directory beneath a regular file cannot take the record.
+    let blocked = dir.path().join("a-file");
+    std::fs::write(&blocked, b"").expect("a file");
+    let output = run_child_with(
+        &this,
+        &dir.path().join("blocked"),
+        None,
+        Some(&blocked.join("state")),
+    );
+    assert_eq!(output.status.code(), Some(101), "{output:?}");
+}
+
 /// Not a test of its own: the child the tests above run. Without [`CHILD`] it does nothing.
 ///
 /// It sets up what `main` sets up first, the panic hook and then the log file, and, given a state
@@ -137,6 +218,13 @@ fn panicking_client() {
         max_total_bytes: 1 << 30,
     };
     fleet_agent::logging::open(&dir.join("logs"), bounds, false).expect("open the log");
+    let message = match std::env::var_os(RECORD) {
+        Some(record) => {
+            fleet_agent::logging::record_panics_in(Path::new(&record));
+            long_message()
+        }
+        None => MESSAGE.to_string(),
+    };
     if let Some(state) = std::env::var_os(STATE) {
         let startup = fleet_agent::update::installer::on_start(
             Path::new(&state),
@@ -153,7 +241,7 @@ fn panicking_client() {
     }
     let runtime = fleet_agent::service::runtime::daemon_runtime().expect("runtime");
     runtime.block_on(async {
-        tokio::spawn(async { panic!("{MESSAGE}") });
+        tokio::spawn(async move { panic!("{message}") });
         // timed: a Client without the hook runs on without the task; this bounds how long.
         tokio::time::sleep(std::time::Duration::from_secs(10)).await;
     });

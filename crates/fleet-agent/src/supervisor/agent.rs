@@ -214,6 +214,9 @@ struct Local {
     /// What the health last said about the floor (PKG-versions-high-water-mark-floor §19): empty while the installed
     /// version is at or above it.
     below_floor: String,
+    /// What the health says about a panic of an earlier run of this version
+    /// (CLT-panic-reported-after-restart §3): empty for every Agent but the Client's own.
+    panicked: String,
 }
 
 impl AgentState {
@@ -314,6 +317,7 @@ impl AgentState {
                 high_water: None,
                 floors: None,
                 below_floor: String::new(),
+                panicked: String::new(),
             },
             storage: Box::new(storage),
             pending_apply: None,
@@ -460,6 +464,16 @@ impl AgentState {
     pub fn next_report(&mut self) -> AgentToServer {
         self.note_floor();
         self.protocol.next_report(&self.local)
+    }
+
+    /// Says in the health that an earlier run of this version panicked, with `note` naming the
+    /// place, the time and the message (CLT-panic-reported-after-restart §3). The health's status
+    /// stays as it is.
+    pub fn note_panic(&mut self, note: String) {
+        if note != self.local.panicked {
+            self.local.panicked = note;
+            self.protocol.health_changed();
+        }
     }
 
     /// Says in the health whether what this Supervisor runs lies below its type's floor
@@ -664,15 +678,19 @@ impl ReportContent for Local {
 }
 
 impl Local {
-    /// The process's health, with what the floor says about it (PKG-versions-high-water-mark-floor §19) in its
-    /// `last_error`, which the fleet view shows.
+    /// The process's health, with what the floor says about it (PKG-versions-high-water-mark-floor §19)
+    /// and an earlier run's panic (CLT-panic-reported-after-restart §3) in its `last_error`, which
+    /// the fleet view shows. The texts are joined with `; `.
     fn health(&self) -> ComponentHealth {
         let mut health = self.process_health();
-        if !self.below_floor.is_empty() {
+        for note in [&self.below_floor, &self.panicked] {
+            if note.is_empty() {
+                continue;
+            }
             health.last_error = if health.last_error.is_empty() {
-                self.below_floor.clone()
+                note.clone()
             } else {
-                format!("{}; {}", health.last_error, self.below_floor)
+                format!("{}; {}", health.last_error, note)
             };
         }
         health

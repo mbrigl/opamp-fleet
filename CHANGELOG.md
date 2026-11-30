@@ -37,6 +37,13 @@ carries a date once its tag exists.
   rollback of the same offer is final. A refused signature, check or self-check earns no retry.
   The new key `[packages] rollback_retry_secs` sets the delay, 21600 seconds by default; `0` turns
   the retry off.
+- **A Client that panicked says so in the fleet view**
+  ([CLT-panic-reported-after-restart](docs/adr/CLT-panic-reported-after-restart.md)). A panic
+  used to show only in the host's log; in the fleet view the Client merely reconnected. Now the
+  panic hook writes `last-panic.json` into `state_dir`. The next run counts the panic in the new
+  metric `opamp_fleet.client.panics`. While the same version runs, the Client Agent's last error
+  reads `panicked at <place>, <time>: <message>`, with the message cut at 256 bytes. An update to
+  another version clears it. The first 256 bytes of a panic message thus reach the Server.
 - **A Client warns before its certificate ends, and measures the time left**
   ([CLT-certificate-expiry-measured](docs/adr/CLT-certificate-expiry-measured.md)). A Client whose
   renewal stalled kept presenting its certificate until it ended, with no sign before the host

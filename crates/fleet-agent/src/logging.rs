@@ -41,6 +41,16 @@ static FILE: OnceLock<NonBlocking> = OnceLock::new();
 /// panic hook takes it and drops it, the one flush the writer offers ([`install_panic_hook`]).
 static GUARD: Mutex<Option<WorkerGuard>> = Mutex::new(None);
 
+/// The state directory once a run knows it, where the panic hook records a panic
+/// (CLT-panic-reported-after-restart §1). Set at most once per process.
+static STATE_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// The name of the record of the last panic in the state directory.
+pub const LAST_PANIC_FILE: &str = "last-panic.json";
+
+/// The bytes of a panic's message the record keeps (CLT-panic-reported-after-restart §1).
+pub const LAST_PANIC_MESSAGE_BYTES: usize = 256;
+
 /// The exit code of a process the panic hook ends: the code the Rust runtime uses when the main
 /// thread panics (CLT-panic-ends-the-client §3).
 pub const EXIT_PANIC: i32 = 101;
@@ -404,7 +414,9 @@ pub fn is_private(
 /// on without the task that panicked would be worse than one that restarts.
 ///
 /// The hook writes the panic to stderr as Rust's own hook does, and to the log file once [`open`]
-/// opened one. It flushes the log file before the process ends: it drops the non-blocking
+/// opened one. Once [`record_panics_in`] named the state directory, it also records the panic
+/// there in [`LAST_PANIC_FILE`], for the next run to report (CLT-panic-reported-after-restart). It
+/// flushes the log file before the process ends: it drops the non-blocking
 /// writer's guard, which waits for the worker to write what it holds.
 ///
 /// `main` calls this first, before it parses its command line.
@@ -416,9 +428,104 @@ pub fn install_panic_hook() {
             use std::io::Write as _;
             let _ = file.clone().write_all(panic_line(info).as_bytes());
         }
+        if let Some(dir) = STATE_DIR.get() {
+            // A failed write is let go: the process ends with 101 all the same.
+            let _ = LastPanic::of(info).write(dir);
+        }
         drop(GUARD.lock().unwrap_or_else(PoisonError::into_inner).take());
         std::process::exit(EXIT_PANIC);
     }));
+}
+
+/// Names the state directory the panic hook records a panic in from now on
+/// (CLT-panic-reported-after-restart §1). The first call wins: one process has one state directory.
+pub fn record_panics_in(state_dir: &Path) {
+    let _ = STATE_DIR.set(state_dir.to_path_buf());
+}
+
+/// The record of the last panic, `last-panic.json` in the state directory
+/// (CLT-panic-reported-after-restart): what the hook wrote, and whether a run has counted it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LastPanic {
+    /// When the panic happened, in UTC, as `YYYY-MM-DDTHH:MM:SSZ`.
+    pub time: String,
+    /// The version that panicked.
+    pub version: String,
+    /// The file, line and column of the panic.
+    pub place: String,
+    /// The thread that panicked.
+    pub thread: String,
+    /// The panic's message, cut at [`LAST_PANIC_MESSAGE_BYTES`].
+    pub message: String,
+    /// Whether a run has counted the panic already.
+    #[serde(default)]
+    pub counted: bool,
+}
+
+impl LastPanic {
+    /// The record of the panic `info` describes, in the running version.
+    fn of(info: &std::panic::PanicHookInfo<'_>) -> Self {
+        let message = info.payload_as_str().unwrap_or("a panic without a message");
+        LastPanic {
+            time: now_utc(),
+            version: fleet_core::version::current().to_string(),
+            place: info
+                .location()
+                .map_or_else(|| "an unknown place".to_string(), ToString::to_string),
+            thread: std::thread::current()
+                .name()
+                .unwrap_or("<unnamed>")
+                .to_string(),
+            message: cut(message, LAST_PANIC_MESSAGE_BYTES).to_string(),
+            counted: false,
+        }
+    }
+
+    /// The record in `state_dir`, if there is one that reads.
+    pub fn read(state_dir: &Path) -> Option<Self> {
+        let bytes = std::fs::read(state_dir.join(LAST_PANIC_FILE)).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    /// Writes the record into `state_dir`, replacing the one there.
+    pub fn write(&self, state_dir: &Path) -> std::io::Result<()> {
+        let json = serde_json::to_vec(self).map_err(std::io::Error::other)?;
+        std::fs::write(state_dir.join(LAST_PANIC_FILE), json)
+    }
+
+    /// Removes the record from `state_dir`. A record that is gone already is no failure.
+    pub fn remove(state_dir: &Path) -> std::io::Result<()> {
+        match std::fs::remove_file(state_dir.join(LAST_PANIC_FILE)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `text` cut to at most `bytes` bytes, on a character's boundary.
+fn cut(text: &str, bytes: usize) -> &str {
+    if text.len() <= bytes {
+        return text;
+    }
+    let mut end = bytes;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// The time now in UTC, `YYYY-MM-DDTHH:MM:SSZ`.
+fn now_utc() -> String {
+    let now = time::OffsetDateTime::now_utc();
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        now.year(),
+        u8::from(now.month()),
+        now.day(),
+        now.hour(),
+        now.minute(),
+        now.second()
+    )
 }
 
 /// The log file's line for a panic: its time, its level, the thread, the place and the message, as
@@ -455,6 +562,14 @@ pub(crate) const DIR_NAME: &str = "logs";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A message is cut on a character's boundary, never inside one.
+    #[test]
+    fn a_message_is_cut_on_a_character_boundary() {
+        assert_eq!(cut("short", 256), "short");
+        assert_eq!(cut("abcé", 4), "abc");
+        assert_eq!(cut("abcé", 5), "abcé");
+    }
 
     /// Until a directory is named, the writer swallows everything rather than failing: it is
     /// consulted from the first line of `main`, before any instance exists.

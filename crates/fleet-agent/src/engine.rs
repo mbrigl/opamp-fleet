@@ -308,6 +308,14 @@ impl Engine {
         agent.package_applied(hash, result);
     }
 
+    /// Says in the Client Agent's health that an earlier run of this version panicked
+    /// (CLT-panic-reported-after-restart §3).
+    pub fn report_last_panic(&mut self, note: String) {
+        if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
+            agent.state.note_panic(note);
+        }
+    }
+
     /// Holds the retry recorded for the rolled-back offer whose aggregate is `aggregate`
     /// (CLT-self-update-retries-once §3). An unspent retry keeps the Client Agent echoing that
     /// aggregate from this start on, so the delay holds across restarts, and returns the watch on
