@@ -1180,7 +1180,10 @@ enabled = false                 # write nothing; for a host whose platform alrea
 unbounded setting is the one that eventually fills a disk, so turning the log off is spelled
 `enabled = false` and cannot be reached by typing a zero. If the directory cannot be written, the
 Client says so and runs anyway: a monitoring agent that refuses to start because of its own log
-file has turned a diagnostic into an outage.
+file has turned a diagnostic into an outage. When a later part cannot be opened, the Client writes
+one line to stderr that names the directory and the error. It writes the line once until a part
+opens again. The lines in between are lost. On Windows the SCM discards stderr, so the line
+reaches nobody there.
 
 Where a process account is registered, a `dir` the process account's group passes through or
 writes is refused the same way, and the Client runs without a log file: the state directory itself,

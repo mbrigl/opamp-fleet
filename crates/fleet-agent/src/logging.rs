@@ -126,6 +126,11 @@ struct CappedFile {
     dir: PathBuf,
     bounds: Bounds,
     part: Part,
+    /// Where a failed opening of a part is said: stderr, outside `tracing`, which would hand the
+    /// line back to this writer.
+    stderr: Box<dyn Write + Send>,
+    /// Whether the last opening of a part failed. Only the first failure of a streak is said.
+    failing: bool,
 }
 
 /// The part being written: its day and number, the open file and its size.
@@ -147,30 +152,48 @@ struct LogPart {
 impl CappedFile {
     /// Opens `day`'s last part in `dir`, or its first, and applies the bounds.
     fn open(dir: &Path, bounds: Bounds, day: &str) -> std::io::Result<Self> {
-        let n = log_parts(dir)?
-            .iter()
-            .filter(|part| part.day == day)
-            .map(|part| part.n)
-            .max()
-            .unwrap_or(0);
-        let part = open_part(dir, &bounds, day, n)?;
         Ok(CappedFile {
             dir: dir.to_path_buf(),
             bounds,
-            part,
+            part: last_part(dir, &bounds, day)?,
+            stderr: Box::new(std::io::stderr()),
+            failing: false,
         })
     }
 
     /// Writes `buf` whole into `day`'s file, after opening the next part where the current one is
     /// of another day or `buf` would take it past its cap. An empty part takes `buf` whatever its
     /// size, so that one line longer than the cap is written rather than lost.
+    ///
+    /// A part that cannot be opened loses `buf`. The first such failure of a streak is said on
+    /// stderr, naming the directory and the error; an opening that succeeds ends the streak.
     fn write_on(&mut self, day: &str, buf: &[u8]) -> std::io::Result<()> {
         let full = self.part.size > 0
             && self.part.size.saturating_add(buf.len() as u64) > self.bounds.max_file_bytes;
-        if self.part.day != day {
-            *self = CappedFile::open(&self.dir, self.bounds, day)?;
+        let next = if self.part.day != day {
+            Some(last_part(&self.dir, &self.bounds, day))
         } else if full {
-            self.part = open_part(&self.dir, &self.bounds, day, self.part.n + 1)?;
+            Some(open_part(&self.dir, &self.bounds, day, self.part.n + 1))
+        } else {
+            None
+        };
+        match next {
+            Some(Ok(part)) => {
+                self.part = part;
+                self.failing = false;
+            }
+            Some(Err(e)) => {
+                if !self.failing {
+                    self.failing = true;
+                    let _ = writeln!(
+                        self.stderr,
+                        "cannot open a new log part in {}: {e}",
+                        self.dir.display()
+                    );
+                }
+                return Err(e);
+            }
+            None => {}
         }
         self.part.file.write_all(buf)?;
         self.part.size += buf.len() as u64;
@@ -187,6 +210,17 @@ impl Write for CappedFile {
     fn flush(&mut self) -> std::io::Result<()> {
         self.part.file.flush()
     }
+}
+
+/// Opens `day`'s last part in `dir`, or its first, and applies the bounds.
+fn last_part(dir: &Path, bounds: &Bounds, day: &str) -> std::io::Result<Part> {
+    let n = log_parts(dir)?
+        .iter()
+        .filter(|part| part.day == day)
+        .map(|part| part.n)
+        .max()
+        .unwrap_or(0);
+    open_part(dir, bounds, day, n)
 }
 
 /// Opens part `n` of `day` in `dir` for appending, then deletes the files the bounds no longer
@@ -865,6 +899,71 @@ mod tests {
             "m\n",
             "a new day starts at its first"
         );
+    }
+
+    /// What a writer under test says on stderr.
+    #[derive(Clone, Default)]
+    struct Said(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Said {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Said {
+        fn lines(&self) -> Vec<String> {
+            let bytes = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            String::from_utf8_lossy(&bytes)
+                .lines()
+                .map(str::to_string)
+                .collect()
+        }
+    }
+
+    /// A part that cannot be opened is said on stderr once per streak of failures, naming the
+    /// directory and the error. An opening that succeeds ends the streak. A directory where the
+    /// next part goes makes the opening fail on every platform.
+    #[test]
+    fn a_part_that_cannot_be_opened_is_said_once_per_streak_on_stderr() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let bounds = Bounds {
+            max_file_bytes: 4,
+            ..BOUNDS
+        };
+        let day = "2026-11-30";
+        let said = Said::default();
+        let mut file = CappedFile::open(dir.path(), bounds, day).expect("open");
+        file.stderr = Box::new(said.clone());
+        file.write_on(day, b"full").expect("write");
+
+        let blocked = dir.path().join(part_name(day, 1));
+        std::fs::create_dir(&blocked).expect("block the next part");
+        assert!(file.write_on(day, b"lost").is_err(), "the part cannot open");
+        assert!(file.write_on(day, b"lost").is_err(), "nor on the next line");
+        let lines = said.lines();
+        assert_eq!(lines.len(), 1, "one line for the streak: {lines:?}");
+        let prefix = format!("cannot open a new log part in {}: ", dir.path().display());
+        assert!(
+            lines[0]
+                .strip_prefix(&prefix)
+                .is_some_and(|error| !error.is_empty()),
+            "the line names the directory and the error: {lines:?}"
+        );
+
+        std::fs::remove_dir(&blocked).expect("unblock the next part");
+        file.write_on(day, b"back").expect("the part opens again");
+        std::fs::create_dir(dir.path().join(part_name(day, 2))).expect("block the part after it");
+        assert!(file.write_on(day, b"lost").is_err(), "the part cannot open");
+        assert_eq!(said.lines().len(), 2, "a new streak is said again");
     }
 
     /// When a part is opened and the Client's log files exceed `max_total_bytes`, the oldest are
