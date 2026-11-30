@@ -83,6 +83,60 @@ impl Entry {
     }
 }
 
+/// The record of the state directory, as the port the Agents' decisions reach it through
+/// (SEC-client-audit-record-chained §1).
+#[derive(Debug, Clone)]
+pub struct AuditFile {
+    state_dir: std::path::PathBuf,
+}
+
+impl AuditFile {
+    /// The record of `state_dir`.
+    #[must_use]
+    pub fn new(state_dir: &Path) -> Self {
+        AuditFile {
+            state_dir: state_dir.to_path_buf(),
+        }
+    }
+
+    fn entry(event: &'static str, agent: Option<&str>) -> Entry {
+        let entry = Entry::new(event, "refused");
+        match agent {
+            Some(name) => entry.agent(name),
+            None => entry,
+        }
+    }
+}
+
+impl crate::supervisor::ports::AuditRecord for AuditFile {
+    fn package_refused(
+        &self,
+        agent: Option<&str>,
+        check: &str,
+        package: &str,
+        version: &str,
+        reason: &str,
+    ) {
+        record(
+            &self.state_dir,
+            Self::entry("package.refused", agent)
+                .text("check", check)
+                .text("package", package)
+                .text("version", version)
+                .text("reason", reason),
+        );
+    }
+
+    fn remote_config_refused(&self, agent: Option<&str>, hash: &[u8], reason: &str) {
+        record(
+            &self.state_dir,
+            Self::entry("remote_config.refused", agent)
+                .text("hash", &hex::encode(hash))
+                .text("reason", reason),
+        );
+    }
+}
+
 /// The bounds of the record's files.
 #[derive(Debug, Clone, Copy)]
 struct Limits {
@@ -809,5 +863,37 @@ mod tests {
             "{logged}"
         );
         assert!(logged.contains("package.refused"), "{logged}");
+    }
+
+    /// The port an Agent's decisions reach the record through writes each refusal as an entry,
+    /// naming the Supervisor, or the Client where it names none.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn an_agents_refusals_are_written_through_the_port() {
+        use crate::supervisor::ports::AuditRecord as _;
+        let state = tempfile::tempdir().expect("tempdir");
+        let file = AuditFile::new(state.path());
+        file.package_refused(
+            Some("collector"),
+            "floor",
+            "otelcol",
+            "1.0.0",
+            "below the floor",
+        );
+        file.remote_config_refused(None, b"hash", "an entry name no host can hold");
+
+        let entries = entries(state.path());
+        assert_eq!(entries.len(), 2, "{entries:#?}");
+        assert_eq!(entries[0]["event"], "package.refused");
+        assert_eq!(entries[0]["outcome"], "refused");
+        assert_eq!(entries[0]["agent"], "collector");
+        assert_eq!(entries[0]["check"], "floor");
+        assert_eq!(entries[0]["package"], "otelcol");
+        assert_eq!(entries[0]["version"], "1.0.0");
+        assert_eq!(entries[0]["reason"], "below the floor");
+        assert_eq!(entries[1]["event"], "remote_config.refused");
+        assert_eq!(entries[1]["agent"], CLIENT);
+        assert_eq!(entries[1]["hash"], hex::encode(b"hash"));
+        assert_eq!(entries[1]["reason"], "an entry name no host can hold");
     }
 }

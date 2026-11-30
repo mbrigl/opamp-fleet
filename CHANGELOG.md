@@ -192,6 +192,13 @@ carries a date once its tag exists.
   `package-echo.json` in its directory before it reports the failure. Every start reports the
   package `InstallFailed` with the recorded error and acknowledges the offer. An offer of another
   package set, or a successful install, removes the file. **What to do:** nothing.
+- **The audit record names a Supervisor's refusals**
+  ([SEC-client-audit-record-chained](docs/adr/SEC-client-audit-record-chained.md)). A Supervisor
+  that refused a package offer before any download left no entry on the audit record. Neither did
+  one that refused an offered configuration. Now each is a `package.refused` entry with its
+  `check`, or a `remote_config.refused` entry with the configuration's hash. Both name the
+  Supervisor. A refusal by the Client's own Agent at offer time is recorded too. **What to do:**
+  nothing.
 
 ### Security
 

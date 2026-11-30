@@ -448,13 +448,16 @@ nowhere and the test does not exempt it.
   beneath which no link is followed. On Windows that is `win32::files`, which sets a DACL on one
   handle at a time and walks a tree itself, never into a link, with the ACE inheritance rules in
   `win32::acl`; the install's hand-over and its take-over of the data root walk the same way.
-  `supervisor::agent`, an Agent's decisions, names four more ports there: `AgentStorage`, which
+  `supervisor::agent`, an Agent's decisions, names five more ports there: `AgentStorage`, which
   `storage::Storage` implements on the state directory, `HighWaterMarks`, which
   `storage::HighWaterFile` implements on `state_dir` and every Supervisor of the Client shares
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)),
   `PackageFloors`, which `floors::FloorFile` implements on `<state_dir>/package-floors.json` and
   fetches from the endpoint, every Agent of the Client holding to it, the self-update included
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)),
+  `AuditRecord`, which `audit::AuditFile` implements on `<state_dir>/audit/` and the Engine hands
+  every Agent, for the refusals the Agent decides
+  ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)),
   and `HostFacts`, which `host::SystemHost` implements from the platform. It answers each Server
   message in `handle` and leaves three
   channels and its description each to a submodule: `packages`, `remote_config`,

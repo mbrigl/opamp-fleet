@@ -313,6 +313,25 @@ pub trait HighWaterMarks: Send + Sync {
     fn raise(&self, agent_type: &str, version: &str);
 }
 
+/// The Client's record of its security decisions (SEC-client-audit-record-chained §1), as an
+/// Agent's decisions reach it. The filesystem adapter is [`AuditFile`](crate::audit::AuditFile).
+/// `agent` names a Supervisor; `None` is the Client's own Agent.
+pub trait AuditRecord: Send + Sync {
+    /// A package offer refused before anything is downloaded: `check` names the check that
+    /// refused it, and `package` and `version` what was offered, empty where the offer named none.
+    fn package_refused(
+        &self,
+        agent: Option<&str>,
+        check: &str,
+        package: &str,
+        version: &str,
+        reason: &str,
+    );
+
+    /// A remote configuration refused, by its hash.
+    fn remote_config_refused(&self, agent: Option<&str>, hash: &[u8], reason: &str);
+}
+
 /// The floor of each Agent type this Client keeps (PKG-versions-high-water-mark-floor §17): the highest version below
 /// which the operator signed that nothing of the type is taken. Shared by every Agent of the
 /// Client and kept where no purge reaches it. The filesystem adapter, which also fetches them, is
@@ -349,7 +368,9 @@ pub trait AgentStorage: Send + Sync {
     /// Persists an applied remote configuration, with one entry file per config-map entry.
     ///
     /// # Errors
-    /// Returns an error when the configuration cannot be written.
+    /// Returns an error when the configuration cannot be written. The error is of the kind
+    /// `InvalidInput` when the configuration is refused, as for an entry name that would leave
+    /// the config directory.
     fn store_remote_config(&self, config: &AgentRemoteConfig) -> std::io::Result<()>;
 
     /// The package the Managed Process runs, if one was installed.

@@ -1322,12 +1322,14 @@ order. Each decision is one JSON line:
 | `event` | When |
 | --- | --- |
 | `package.refused` | A package fails its name, signature, content hash, version or floor check. |
+| `package.refused` | An Agent refuses a package offer before any download. `check` names the reason: `type`, `version`, `downgrade`, `high_water`, `floor`, `name` or `top_level`. |
 | `self_update.staged` | A new Client version is staged and `current` points at it. |
 | `self_update.committed` | The new version commits itself. |
 | `self_update.rolled_back` | The new version is rolled back, with the reason. |
 | `self_update.retried` | The Client asks the Server once more for a rolled-back offer. |
 | `self_update.failed` | A self-update fails before or after the switch. |
 | `remote_config.refused` | The Client refuses an offered Supervisor set. |
+| `remote_config.refused` | A Supervisor refuses an offered configuration, such as for an entry name no host can hold. |
 | `supervisor_set.edited` | At start, the blocks in `supervisor.toml` differ from the stored set. |
 | `enrolment.completed` | The first certificate the Server issued is in force. |
 | `certificate.renewed` | A renewed certificate is in force. |

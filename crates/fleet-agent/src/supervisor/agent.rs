@@ -23,7 +23,7 @@ use opamp::uid::InstanceUid;
 use tracing::{info, warn};
 
 use crate::supervisor::ports::{
-    AgentStorage, HighWaterMarks, HostFacts, InstalledPackage, PackageFloors,
+    AgentStorage, AuditRecord, HighWaterMarks, HostFacts, InstalledPackage, PackageFloors,
 };
 
 use connection_settings::{carries_settings, settings_status};
@@ -218,6 +218,9 @@ struct Local {
     /// an offer below its type's floor, and its health says when what it runs lies below it.
     /// The Client's own Agent is held to its floor by the self-update (PKG-versions-high-water-mark-floor §21).
     floors: Option<std::sync::Arc<dyn PackageFloors>>,
+    /// The record this Agent's refusals go on (SEC-client-audit-record-chained §1); `None` until
+    /// the Engine hands it over.
+    audit: Option<std::sync::Arc<dyn AuditRecord>>,
     /// What the health last said about the floor (PKG-versions-high-water-mark-floor §19): empty while the installed
     /// version is at or above it.
     below_floor: String,
@@ -324,6 +327,7 @@ impl AgentState {
                 package_status_owed: false,
                 high_water: None,
                 floors: None,
+                audit: None,
                 below_floor: String::new(),
                 panicked: String::new(),
             },
@@ -3882,6 +3886,127 @@ mod tests {
         assert_eq!(
             statuses.packages["otelcol"].status,
             PackageStatusEnum::Installed as i32
+        );
+    }
+
+    /// The decisions an Agent put on the audit record, one line each, held in memory.
+    #[derive(Default)]
+    struct RecordedDecisions(std::sync::Mutex<Vec<String>>);
+
+    impl AuditRecord for RecordedDecisions {
+        fn package_refused(
+            &self,
+            agent: Option<&str>,
+            check: &str,
+            package: &str,
+            version: &str,
+            reason: &str,
+        ) {
+            self.0.lock().expect("lock").push(format!(
+                "package.refused {} {check} {package} {version}: {reason}",
+                agent.unwrap_or("client")
+            ));
+        }
+
+        fn remote_config_refused(&self, agent: Option<&str>, hash: &[u8], reason: &str) {
+            self.0.lock().expect("lock").push(format!(
+                "remote_config.refused {} {}: {reason}",
+                agent.unwrap_or("client"),
+                hex::encode(hash)
+            ));
+        }
+    }
+
+    impl RecordedDecisions {
+        fn taken(&self) -> Vec<String> {
+            std::mem::take(&mut *self.0.lock().expect("lock"))
+        }
+    }
+
+    /// A package offer a Supervisor refuses at offer time goes on the audit record, with the
+    /// check that refused it, by the order of versions or by the floor. So does one the Client's
+    /// own Agent refuses by its name. An offer taken records nothing.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn a_refused_package_offer_is_on_the_audit_record() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut agent, _) =
+            supervisor_with_floor(dir.path(), Some("0.110.0"), Ok(Some("0.120.0".to_string())));
+        let audit = std::sync::Arc::new(RecordedDecisions::default());
+        agent.set_audit(audit.clone());
+        for (version, check) in [("0.109.0", "downgrade"), ("0.111.0", "floor")] {
+            agent.handle(&ServerToAgent {
+                packages_available: Some(package_offer("otelcol", version, b"refused")),
+                ..Default::default()
+            });
+            let recorded = audit.taken();
+            assert_eq!(recorded.len(), 1, "{recorded:?}");
+            assert!(
+                recorded[0].starts_with(&format!(
+                    "package.refused otelcol {check} otelcol {version}: "
+                )),
+                "{recorded:?}"
+            );
+        }
+        let handled = agent.handle(&ServerToAgent {
+            packages_available: Some(package_offer("otelcol", "0.120.0", b"taken")),
+            ..Default::default()
+        });
+        assert!(handled.package_download.is_some());
+        assert_eq!(audit.taken(), Vec::<String>::new(), "a taken offer");
+
+        let own = tempfile::tempdir().expect("tempdir");
+        let mut client = make_agent(own.path());
+        client.accept_packages_named("supervisor".to_string());
+        client.set_audit(audit.clone());
+        client.handle(&ServerToAgent {
+            packages_available: Some(package_offer("otelcol", "2.0.0", b"other")),
+            ..Default::default()
+        });
+        let recorded = audit.taken();
+        assert_eq!(recorded.len(), 1, "{recorded:?}");
+        assert!(
+            recorded[0].starts_with("package.refused client name otelcol 2.0.0: "),
+            "{recorded:?}"
+        );
+    }
+
+    /// A remote configuration a Supervisor refuses, for an entry name no host can hold, goes on
+    /// the audit record by its hash. One it stores records nothing.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn a_refused_remote_configuration_is_on_the_audit_record() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut agent = supervised_agent(dir.path());
+        let audit = std::sync::Arc::new(RecordedDecisions::default());
+        agent.set_audit(audit.clone());
+        let mut refused = remote_config(b"x\n", b"refused");
+        if let Some(map) = refused.config.as_mut() {
+            let body = map.config_map.remove("").expect("the entry");
+            map.config_map.insert("CON".to_string(), body);
+        }
+        agent.handle(&ServerToAgent {
+            remote_config: Some(refused),
+            ..Default::default()
+        });
+        let recorded = audit.taken();
+        assert_eq!(recorded.len(), 1, "{recorded:?}");
+        assert!(
+            recorded[0].starts_with(&format!(
+                "remote_config.refused edge-01 {}: ",
+                hex::encode(b"refused")
+            )) && recorded[0].contains("CON"),
+            "{recorded:?}"
+        );
+
+        agent.handle(&ServerToAgent {
+            remote_config: Some(remote_config(b"x\n", b"stored")),
+            ..Default::default()
+        });
+        assert_eq!(
+            audit.taken(),
+            Vec::<String>::new(),
+            "a stored configuration"
         );
     }
 }

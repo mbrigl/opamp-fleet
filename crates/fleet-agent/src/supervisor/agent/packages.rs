@@ -8,7 +8,9 @@ use opamp::proto::{
 use tracing::{error, info, warn};
 
 use super::{AgentState, Handled, Local};
-use crate::supervisor::ports::{HighWaterMarks, InstalledPackage, PackageEcho, PackageFloors};
+use crate::supervisor::ports::{
+    AuditRecord, HighWaterMarks, InstalledPackage, PackageEcho, PackageFloors,
+};
 
 impl AgentState {
     /// Opts this Agent into package delivery (PKG-signed-packages-and-delivery): declares `AcceptsPackages` and
@@ -45,6 +47,11 @@ impl AgentState {
     /// Hands this Agent the floors every Agent of the Client shares (PKG-versions-high-water-mark-floor §17).
     pub fn set_floors(&mut self, floors: std::sync::Arc<dyn PackageFloors>) {
         self.local.floors = Some(floors);
+    }
+
+    /// Hands this Agent the record its refusals go on (SEC-client-audit-record-chained §1).
+    pub fn set_audit(&mut self, audit: std::sync::Arc<dyn AuditRecord>) {
+        self.local.audit = Some(audit);
     }
 
     /// Why an offer of `version` is refused by this Supervisor's floor (PKG-versions-high-water-mark-floor §18): it
@@ -488,6 +495,7 @@ impl Local {
                 );
                 self.refuse_offer(
                     offer,
+                    "top_level",
                     "this Client installs top-level packages only; the offer carries addons only"
                         .to_string(),
                     handled,
@@ -502,6 +510,7 @@ impl Local {
             );
             self.refuse_offer(
                 offer,
+                "top_level",
                 format!(
                     "the Server offered two top-level packages ({name:?} and {second:?}); \
                      an Agent has one binary to replace"
@@ -523,7 +532,7 @@ impl Local {
             let error = format!(
                 "this Agent installs only the package {expected:?}; the Server offered {name:?}"
             );
-            self.refuse_offer(offer, error, handled);
+            self.refuse_offer(offer, "name", error, handled);
             return;
         }
         // A Supervisor takes a package for its own Agent type and nothing else, only under a
@@ -540,7 +549,7 @@ impl Local {
             {
                 Some(Err(reason)) => {
                     error!(reason = %reason, "refusing a package: the high-water file cannot be read");
-                    self.refuse_offer(offer, reason, handled);
+                    self.refuse_offer(offer, "high_water", reason, handled);
                     return;
                 }
                 Some(Ok(mark)) => mark,
@@ -555,7 +564,7 @@ impl Local {
                     "this Agent is a {:?}; the Server offered a package for {name:?}",
                     self.service_name
                 );
-                self.refuse_offer(offer, error, handled);
+                self.refuse_offer(offer, "type", error, handled);
                 return;
             }
             if !fleet_core::version::is_semver(&available.version) {
@@ -565,7 +574,7 @@ impl Local {
                      SemVer 2.0.0 version, and no other is taken",
                     available.version
                 );
-                self.refuse_offer(offer, error, handled);
+                self.refuse_offer(offer, "version", error, handled);
                 return;
             }
             if let Some(installed) = &self.installed_package {
@@ -581,7 +590,7 @@ impl Local {
                          not taken",
                         name, available.version, installed.version
                     );
-                    self.refuse_offer(offer, error, handled);
+                    self.refuse_offer(offer, "downgrade", error, handled);
                     return;
                 }
             }
@@ -598,7 +607,7 @@ impl Local {
                      has installed for {name:?} — a downgrade is not taken",
                     available.version
                 );
-                self.refuse_offer(offer, error, handled);
+                self.refuse_offer(offer, "high_water", error, handled);
                 return;
             }
             // The operator's floor stands beside the mark; the stricter one decides (PKG-versions-high-water-mark-floor §18).
@@ -673,9 +682,18 @@ impl Local {
     fn refuse_offer(
         &mut self,
         offer: &opamp::proto::PackagesAvailable,
+        check: &str,
         error: String,
         handled: &mut Handled,
     ) {
+        let (name, version) = offer
+            .packages
+            .iter()
+            .find(|(_, available)| available.r#type != PackageType::Addon as i32)
+            .map_or(("", ""), |(name, available)| {
+                (name.as_str(), available.version.as_str())
+            });
+        self.record_refusal(check, name, version, &error);
         self.installing = None;
         self.offer_error = error;
         self.echoed_all_packages_hash = offer.all_packages_hash.clone();
@@ -695,6 +713,7 @@ impl Local {
         reason: String,
         handled: &mut Handled,
     ) {
+        self.record_refusal("floor", name, &available.version, &reason);
         self.installing = None;
         self.downloading = None;
         self.offer_error.clear();
@@ -705,6 +724,19 @@ impl Local {
         self.package_status_owed = true;
         handled.send_report = true;
         handled.refused_offer = true;
+    }
+
+    /// Puts a refused offer on the audit record (SEC-client-audit-record-chained §1).
+    fn record_refusal(&self, check: &str, package: &str, version: &str, reason: &str) {
+        if let Some(audit) = &self.audit {
+            audit.package_refused(self.audited_agent(), check, package, version, reason);
+        }
+    }
+
+    /// The Agent an entry of the audit record names: a Supervisor by its name, `None` for the
+    /// Client's own Agent.
+    pub(super) fn audited_agent(&self) -> Option<&str> {
+        self.managed.then_some(self.instance_name.as_str())
     }
 
     /// See [`AgentState::floor_refusal`].

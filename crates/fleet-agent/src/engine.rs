@@ -16,7 +16,8 @@ use tracing::{info, warn};
 use crate::supervisor::agent::PackageDownload;
 use crate::supervisor::agent::{AgentState, Handled};
 use crate::supervisor::ports::{
-    HighWaterMarks, Measure, PackageFloors, PluginRegistry, ProcessCommand, ProcessEvent,
+    AuditRecord, HighWaterMarks, Measure, PackageFloors, PluginRegistry, ProcessCommand,
+    ProcessEvent,
 };
 use crate::update::{SelfInstall, SelfUpdate, SelfUpdater};
 
@@ -162,6 +163,10 @@ pub struct Engine {
     /// The floors every Agent of this Client is held to (PKG-versions-high-water-mark-floor §17), kept so a Supervisor
     /// a set apply adds at runtime is held to them too.
     floors: Option<Arc<dyn PackageFloors>>,
+    /// The record every Agent of this Client writes its refusals to
+    /// (SEC-client-audit-record-chained §1), kept so a Supervisor a set apply adds at runtime
+    /// writes to it too.
+    audit: Option<Arc<dyn AuditRecord>>,
     /// The plugins this Client's Supervisors were started with, kept so a Supervisor a set apply
     /// adds at runtime starts its Managed Process the same way (CLT-accounts-network-and-sysusers §18).
     plugins: Option<Arc<dyn PluginRegistry>>,
@@ -237,6 +242,7 @@ impl Engine {
             last_csr: None,
             high_water: None,
             floors: None,
+            audit: None,
             plugins: None,
             held_self_update: None,
         };
@@ -265,6 +271,15 @@ impl Engine {
             agent.state.set_floors(floors.clone());
         }
         self.floors = Some(floors);
+    }
+
+    /// Has every Agent of this Engine, and every one added later, record its refusals in `audit`
+    /// (SEC-client-audit-record-chained §1).
+    pub fn set_audit(&mut self, audit: Arc<dyn AuditRecord>) {
+        for agent in &mut self.agents {
+            agent.state.set_audit(audit.clone());
+        }
+        self.audit = Some(audit);
     }
 
     /// Refuses each queued download whose version now lies below its Supervisor's floor — what a
@@ -1022,6 +1037,9 @@ impl Engine {
         let mut agent = SupervisedAgent::live(agent);
         if let Some(floors) = &self.floors {
             agent.state.set_floors(floors.clone());
+        }
+        if let Some(audit) = &self.audit {
+            agent.state.set_audit(audit.clone());
         }
         agent.owes_report = true;
         self.agents.push(agent);
@@ -2331,6 +2349,60 @@ mod tests {
         fn floor(&self, _agent_type: &str) -> Result<Option<String>, String> {
             Ok(self.0.lock().expect("floor lock").clone())
         }
+    }
+
+    /// The audit record the Engine is handed reaches every Supervisor, one it starts later
+    /// included: each refusal of an offer is an entry naming that Supervisor.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn every_supervisor_records_its_refusals_on_the_audit_record() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let supervisor = |name: &str| {
+            let mut state = AgentState::supervised(
+                name.to_string(),
+                "otelcol".to_string(),
+                Storage::new(dir.path().join(name)).expect("storage"),
+                crate::host::SystemHost,
+            )
+            .expect("agent");
+            state.accept_packages();
+            state
+        };
+        let own = AgentState::new(
+            "self".to_string(),
+            Storage::new(dir.path().join("self")).expect("storage"),
+            crate::host::SystemHost,
+        )
+        .expect("agent");
+        let mut engine = Engine::new(vec![own, supervisor("first")]);
+        engine.set_audit(Arc::new(crate::audit::AuditFile::new(dir.path())));
+        engine.add_supervisor(EngineAgent {
+            state: supervisor("later"),
+            commands: None,
+            stop: None,
+            block_name: Some("later".to_string()),
+        });
+        let reports = engine.poll_reports();
+        for report in &reports[1..] {
+            let mut offer = offer_of(&report.instance_uid, b"agg");
+            if let Some(available) = offer.packages_available.as_mut() {
+                let package = available.packages.drain().next().expect("one").1;
+                available.packages.insert("fluent-bit".to_string(), package);
+            }
+            engine.handle(&offer);
+        }
+
+        let entries = crate::audit::entries(dir.path());
+        let refused: Vec<_> = entries
+            .iter()
+            .filter(|entry| entry["event"] == "package.refused")
+            .map(|entry| (entry["agent"].as_str(), entry["check"].as_str()))
+            .collect();
+        assert_eq!(
+            refused,
+            [(Some("first"), Some("type")), (Some("later"), Some("type"))],
+            "{entries:#?}"
+        );
     }
 
     /// A download queued before a fetch raised its Supervisor's floor is refused before anything

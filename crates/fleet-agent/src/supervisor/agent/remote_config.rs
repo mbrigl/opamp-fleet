@@ -112,6 +112,17 @@ impl AgentState {
                 }
                 Err(e) => {
                     error!(error = %e, "cannot store the remote configuration");
+                    // A refusal, as of an entry name that would leave the config directory, is a
+                    // decision on the audit record (SEC-client-audit-record-chained §1).
+                    if e.kind() == std::io::ErrorKind::InvalidInput {
+                        if let Some(audit) = &self.local.audit {
+                            audit.remote_config_refused(
+                                self.local.audited_agent(),
+                                &config.config_hash,
+                                &e.to_string(),
+                            );
+                        }
+                    }
                     config_status(
                         config.config_hash.clone(),
                         RemoteConfigStatuses::Failed,

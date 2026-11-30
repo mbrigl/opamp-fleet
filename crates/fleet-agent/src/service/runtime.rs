@@ -446,6 +446,8 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         config.package_key().map(<[u8]>::to_vec),
     ));
     engine.set_floors(floors.clone());
+    // The refusals the Agents decide go on the audit record (SEC-client-audit-record-chained §1).
+    engine.set_audit(Arc::new(crate::audit::AuditFile::new(&config.state_dir)));
     // A panic of an earlier run is counted once and shown until the version changes
     // (CLT-panic-reported-after-restart §2 to §4). After `on_start`, since a run that rolls back
     // ends before it reports anything.
