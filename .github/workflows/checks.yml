@@ -376,8 +376,10 @@ jobs:
           Assert-NothingLeft
 
           # An -Endpoint with a character no URL holds: refused before any download. A quote would
-          # pass further properties; a space and a line break have no place in a URL.
-          foreach ($bad in @("$endpoint`" INSTALLFOLDER=`"C:\x", "$endpoint x", "$endpoint`nx")) {
+          # pass further properties; a space and a line break have no place in a URL, a final one
+          # included, before which .NET's `$` would match.
+          $bads = @("$endpoint`" INSTALLFOLDER=`"C:\x", "$endpoint x", "$endpoint`nx", "$endpoint`n")
+          foreach ($bad in $bads) {
             $global:fetched = $false
             $global:started = $null
             & (Join-Path $testDir 'match.ps1') -Endpoint $bad
@@ -402,10 +404,16 @@ jobs:
 
           # The real msiexec refuses the dummy, and the script exits with msiexec's code. That is
           # 1620, an invalid package: msiexec read the file the script holds. A file it could not
-          # open would be 1619.
+          # open would be 1619. 1618 says another installation is in progress on the runner: the
+          # run is tried again, up to five times, 30 seconds apart.
           Remove-Item -LiteralPath function:Start-Process
-          & (Join-Path $testDir 'match.ps1')
-          $code = $LASTEXITCODE
+          foreach ($try in 1..5) {
+            & (Join-Path $testDir 'match.ps1')
+            $code = $LASTEXITCODE
+            if ($code -ne 1618) { break }
+            Write-Output "msiexec is busy with another installation (try $try); waiting"
+            Start-Sleep -Seconds 30
+          }
           if ($code -ne 1620) { throw "msiexec on the dummy: exit $code" }
           Write-Output "msiexec refused the dummy with $code, and install.ps1 exited with it"
           Assert-NothingLeft

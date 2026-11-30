@@ -35,8 +35,9 @@ function Install-OpampFleet {
     $ProgressPreference = 'SilentlyContinue'
 
     # The characters of a URL and nothing else: a quote would end ENDPOINT="..." and let the rest
-    # pass as further properties, and a space or a control character has no place in a URL.
-    if ($Endpoint -and $Endpoint -cnotmatch '^[A-Za-z0-9._~:/?#@!$&''()*+,;=%\[\]-]+$') {
+    # pass as further properties, and a space or a control character has no place in a URL. `\z`
+    # ends the match at the end of the text: .NET's `$` also matches before a final line break.
+    if ($Endpoint -and $Endpoint -cnotmatch '^[A-Za-z0-9._~:/?#@!$&''()*+,;=%\[\]-]+\z') {
         [Console]::Error.WriteLine('install.ps1: -Endpoint holds a character no URL holds')
         exit 1
     }
