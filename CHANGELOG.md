@@ -51,6 +51,16 @@ carries a date once its tag exists.
   left, with `certificate.role` `client` or, on a Gateway, `gateway`. With less than a sixth of
   the validity left, the Client logs a warning at start and once an hour. Nothing is configured;
   add an alert rule on the gauge.
+- **The Server raises a Client's log level for an hour**
+  ([CLT-log-level-raised-remotely](docs/adr/CLT-log-level-raised-remotely.md),
+  [CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)). Seeing
+  `debug` lines used to take a login to the host, a changed `RUST_LOG` and a restart. Now a
+  Configuration for the Client itself may carry `[logging] level`, one of `error`, `warn`,
+  `info`, `debug` and `trace`. The log file and stderr take it until the new key
+  `[logging] remote_level_secs` runs out, 3 600 seconds by default; `0` fails startup. Then the
+  start level returns. A later Configuration without a level and a restart end it too, and the
+  file never holds it. An unknown level, or one in two entries, fails the Configuration before
+  anything stops. A host with `server_manages_set = false` takes no level.
 
 ### Changed
 

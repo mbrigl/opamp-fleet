@@ -694,7 +694,9 @@ pub const LEGACY_CONFIG_FILE_NAME: &str = "client.toml";
 /// is written: somebody is reading stderr there.
 ///
 /// It is the machine's, never the Server's. A Server able to redirect or silence a Client's own log
-/// could hide its own effects, so nothing here arrives over the wire.
+/// could hide its own effects, so nothing here arrives over the wire. The one exception is a log
+/// level, raised by an offer for `remote_level_secs` and never written here
+/// (CLT-log-level-raised-remotely).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoggingConfig {
@@ -720,6 +722,11 @@ pub struct LoggingConfig {
     /// being written (CLT-installed-service-capped-log §20).
     #[serde(default = "default_log_max_total_bytes")]
     pub max_total_bytes: u64,
+    /// How long a log level the Server raised holds before the start level returns
+    /// (CLT-log-level-raised-remotely §2). `0` is refused at load: a raise that never ends is the
+    /// one this bound exists to prevent.
+    #[serde(default = "default_remote_level_secs")]
+    pub remote_level_secs: u64,
 }
 
 fn default_logging_enabled() -> bool {
@@ -738,6 +745,10 @@ fn default_log_max_total_bytes() -> u64 {
     1024 * 1024 * 1024
 }
 
+fn default_remote_level_secs() -> u64 {
+    3600
+}
+
 impl Default for LoggingConfig {
     fn default() -> Self {
         LoggingConfig {
@@ -746,6 +757,7 @@ impl Default for LoggingConfig {
             keep: default_log_keep_days(),
             max_file_bytes: default_log_max_file_bytes(),
             max_total_bytes: default_log_max_total_bytes(),
+            remote_level_secs: default_remote_level_secs(),
         }
     }
 }
@@ -1273,6 +1285,15 @@ impl ClientConfig {
                 path.display()
             ));
         }
+        // A raised level falls back by itself, and a time of zero would be no time at all
+        // (CLT-log-level-raised-remotely §2).
+        if config.logging.remote_level_secs == 0 {
+            return Err(format!(
+                "{}: [logging] remote_level_secs must be greater than zero — it bounds how long \
+                 a level the Server raised holds",
+                path.display()
+            ));
+        }
         // The size bounds are no more optional than the days (CLT-installed-service-capped-log
         // §20), and a total below one file would delete each part as it fills.
         if config.logging.enabled {
@@ -1622,6 +1643,27 @@ mod tests {
             ClientConfig::load(&path).is_ok(),
             "no file, no bound to check"
         );
+    }
+
+    /// A raised log level holds for an hour by default, and a time of zero is refused at load,
+    /// whether or not the file is written (CLT-log-level-raised-remotely §2).
+    /// Verifies: CLT-log-level-raised-remotely
+    #[test]
+    fn a_remote_level_time_of_zero_is_refused() {
+        assert_eq!(ClientConfig::default().logging.remote_level_secs, 3600);
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        for body in [
+            "remote_level_secs = 0",
+            "enabled = false\nremote_level_secs = 0",
+        ] {
+            std::fs::write(&path, format!("[logging]\n{body}\n")).expect("write");
+            let err = ClientConfig::load(&path).expect_err(body);
+            assert!(err.contains("remote_level_secs"), "{body}: {err}");
+        }
+        std::fs::write(&path, "[logging]\nremote_level_secs = 60\n").expect("write");
+        let loaded = ClientConfig::load(&path).expect("a minute loads");
+        assert_eq!(loaded.logging.remote_level_secs, 60);
     }
 
     /// CLT-installed-service-capped-log: the rename must not turn a managed host into a silent one. A missing

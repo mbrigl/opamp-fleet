@@ -44,16 +44,18 @@ fn main() {
     fleet_agent::telemetry::hold_span_layer(span_handle);
     let (bridge, bridge_handle) = tracing_subscriber::reload::Layer::new(None);
     fleet_agent::telemetry::hold_log_bridge(bridge_handle);
+    // The filter is a slot too: the Server raises the level for a bounded time, for every layer
+    // below it alike (CLT-log-level-raised-remotely).
+    let (start, directives) = fleet_agent::logging::start_filter();
+    let (filter, filter_handle) = tracing_subscriber::reload::Layer::new(start);
+    fleet_agent::logging::hold_filter(filter_handle, directives);
     // The slots go on first, spans before logs: a reloadable layer is typed for the subscriber it
     // attaches to, and the registry is the only one of these that stays the same shape when a slot
     // is filled — so the layer that carries that subscriber in its own type goes on the bare one.
     tracing_subscriber::registry()
         .with(spans)
         .with(bridge)
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
+        .with(filter)
         // Colour only when stderr is a real terminal: under a service manager stderr is a pipe to
         // journald or the SCM, and ANSI escapes there are noise in the syslog, not colour.
         .with(

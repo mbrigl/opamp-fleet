@@ -46,13 +46,15 @@ state_dir = "client-state"
 # on Linux and macOS it duplicates what journalctl and `log show` already keep, so that "where are
 # the logs" has one answer on every platform. This is not the Client's own telemetry: that needs
 # a Server it can already reach, which is exactly what a start-up failure does not have.
-# It is the machine's — nothing here ever arrives from the Server.
+# It is the machine's. Only a log level arrives from the Server: `level` in a `[logging]` table of
+# the Client's own Configuration. It holds for remote_level_secs and is never written here.
 # [logging]
 # enabled = true            # false writes nothing; for a host whose platform already collects stderr
 # dir = "/var/log/opamp"    # default: <state_dir>/logs, which survives updates and `uninstall`
 # keep = 7                  # days kept, then deleted. A bound, not a switch: 0 is refused
 # max_file_bytes = 104857600   # a day's file goes on in supervisor.<date>.<n>.log at this size
 # max_total_bytes = 1073741824 # the oldest files are deleted beyond this; never below a file
+# remote_level_secs = 3600     # how long a level the Server raised holds; 0 is refused
 
 # Where the per-Supervisor directories live; the default is <state_dir>/supervisors.
 # Each Supervisor owns everything under its own directory — its identity, the received

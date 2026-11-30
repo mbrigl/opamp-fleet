@@ -3,7 +3,8 @@
 //!
 //! Only the `[[supervisor]]` blocks of the offered document are read — every other top-level key
 //! is ignored, because the rest of `supervisor.toml` is host-local trust and wiring the Server must
-//! never write. The offered set is validated against the running configuration's globals first;
+//! never write. The one exception is `[logging] level`, which raises the Client's log level for a
+//! bounded time and is never written to the file (CLT-log-level-raised-remotely). The offered set is validated against the running configuration's globals first;
 //! then the Supervisors that left or changed are stopped, the merged document is written to
 //! `supervisor.toml` — surgically, so the operator's comments and layout survive — the removed
 //! Supervisors' directories are purged (CLT-server-manages-the-supervisor-set), and the changed and added Supervisors are
@@ -18,6 +19,7 @@ use zeroize::Zeroizing;
 use crate::config::{ClientConfig, SupervisorBlock};
 use crate::config_file::redact_secrets;
 use crate::engine::Engine;
+use crate::logging::RemoteLevel;
 use crate::shutdown::Shutdown;
 
 /// Applies an offered Supervisor set end to end and closes the self-Agent's `APPLYING` →
@@ -41,12 +43,13 @@ pub async fn apply(
     config: &mut ClientConfig,
     offer: AgentRemoteConfig,
     shutdown: &Shutdown,
+    level: &RemoteLevel,
 ) -> Vec<AgentToServer> {
     let hash = offer.config_hash.clone();
     // The outcome the Server is told is the outcome the trace carries (CLT-agent-reports-and-measures), including the
     // distinction this module exists to keep: a refusal touched nothing, a failure did.
     let span = tracing::Span::current();
-    match apply_inner(engine, config, &offer, shutdown).await {
+    match apply_inner(engine, config, &offer, shutdown, level).await {
         Ok(goodbyes) => {
             info!("supervisor set applied");
             crate::telemetry::succeeded(&span);
@@ -83,6 +86,7 @@ async fn apply_inner(
     config: &mut ClientConfig,
     offer: &AgentRemoteConfig,
     shutdown: &Shutdown,
+    level: &RemoteLevel,
 ) -> Result<Vec<AgentToServer>, ApplyError> {
     let path = config
         .path
@@ -90,6 +94,7 @@ async fn apply_inner(
         .ok_or_else(|| Refused("this Client runs without a configuration file".to_string()))?;
     let validate = tracing::info_span!("validate").entered();
     let (blocks, tables) = offered_blocks(offer).map_err(Refused)?;
+    let offered_level = offered_level(offer).map_err(Refused)?;
 
     // The merge is: local globals, offered Supervisors. Validate the offered blocks against the
     // running globals exactly as startup would read them — before any running process is touched.
@@ -107,6 +112,12 @@ async fn apply_inner(
         .and_then(|text| reads_back_as(&text, &blocks).map(|()| text))
         .map_err(Refused)?;
     drop(validate);
+    // Accepted, so its level applies now: the log of the apply itself is at the offered level
+    // (CLT-log-level-raised-remotely §2 and §3).
+    level.apply(
+        offered_level,
+        std::time::Duration::from_secs(config.logging.remote_level_secs),
+    );
 
     let Plan {
         stopping,
@@ -690,6 +701,52 @@ pub fn offered_blocks(
         }
     }
     Ok((blocks, tables))
+}
+
+/// The log level an offer raises, from the `[logging]` table of its entries
+/// (CLT-log-level-raised-remotely §1). Every other key of `[logging]` is ignored.
+///
+/// # Errors
+/// Returns an error for a `[logging]` that is not a table, a level that is not one of
+/// [`crate::logging::LEVELS`], or a level in more than one entry.
+fn offered_level(offer: &AgentRemoteConfig) -> Result<Option<&'static str>, String> {
+    let Some(map) = offer.config.as_ref().map(|c| &c.config_map) else {
+        return Ok(None);
+    };
+    let mut found: Option<(&str, &'static str)> = None;
+    let mut entries: Vec<_> = map.iter().collect();
+    entries.sort_by_key(|(name, _)| name.as_str());
+    for (entry, file) in entries {
+        let text = std::str::from_utf8(&file.body)
+            .map_err(|_| format!("entry {entry:?} is not UTF-8 text"))?;
+        let parsed: toml::Table =
+            toml::from_str(text).map_err(|e| format!("entry {entry:?} is not TOML: {e}"))?;
+        let Some(logging) = parsed.get("logging") else {
+            continue;
+        };
+        let toml::Value::Table(logging) = logging else {
+            return Err(format!("entry {entry:?}: `logging` must be a table"));
+        };
+        let Some(value) = logging.get("level") else {
+            continue;
+        };
+        let level = crate::logging::LEVELS
+            .into_iter()
+            .find(|known| value.as_str() == Some(known))
+            .ok_or_else(|| {
+                format!(
+                    "entry {entry:?}: [logging] level {value} is not one of {}",
+                    crate::logging::LEVELS.join(", ")
+                )
+            })?;
+        if let Some((first, _)) = found {
+            return Err(format!(
+                "entries {first:?} and {entry:?} both carry a [logging] level"
+            ));
+        }
+        found = Some((entry, level));
+    }
+    Ok(found.map(|(_, level)| level))
 }
 
 /// Validates one offered `[[supervisor]]` block before any running process is touched: the startup
@@ -1305,6 +1362,7 @@ mod tests {
             &mut config,
             offer_of(&[("fleet", AGENT)]),
             &shutdown,
+            &no_level(),
         )
         .await;
 
@@ -1371,9 +1429,9 @@ mod tests {
             "[supervisors]\nremote_config_disabled = []\n\
              [[supervisor]]\ntype = \"command\"\nname = \"other\"\ncommand = \"agent\"\n",
         )]);
-        apply(&mut engine, &mut config, removing, &shutdown).await;
+        apply(&mut engine, &mut config, removing, &shutdown, &no_level()).await;
         let readding = offer_of(&[("fleet", AGENT)]);
-        apply(&mut engine, &mut config, readding, &shutdown).await;
+        apply(&mut engine, &mut config, readding, &shutdown, &no_level()).await;
 
         let reports = engine.poll_reports();
         assert_eq!(
@@ -1398,7 +1456,7 @@ mod tests {
             "fleet",
             &format!("{AGENT}args = [\"--config=yaml:receivers: {{}}\"]\n"),
         )]);
-        apply(&mut engine, &mut config, bringing, &shutdown).await;
+        apply(&mut engine, &mut config, bringing, &shutdown, &no_level()).await;
         let status = engine.poll_reports()[0]
             .remote_config_status
             .clone()
@@ -1462,7 +1520,7 @@ mod tests {
                 "{AGENT}[[supervisor]]\ntype = \"command\"\nname = \"logs\"\ncommand = \"agent\"\n"
             ),
         )]);
-        apply(&mut engine, &mut config, logs, &shutdown).await;
+        apply(&mut engine, &mut config, logs, &shutdown, &no_level()).await;
         let reports = engine.poll_reports();
         let status = reports[0].remote_config_status.clone().expect("a status");
         assert_eq!(status.status, RemoteConfigStatuses::Failed as i32);
@@ -2474,7 +2532,7 @@ mod tests {
         let offer = engine
             .take_self_config()
             .expect("the stored hash is applied, not reported");
-        apply(&mut engine, &mut config, offer, &shutdown).await;
+        apply(&mut engine, &mut config, offer, &shutdown, &no_level()).await;
 
         let status = engine.poll_reports()[0]
             .remote_config_status
@@ -2487,5 +2545,267 @@ mod tests {
             text.contains("command = \"agent\"") && !text.contains("edited"),
             "{text}"
         );
+    }
+
+    /// A level that changes no filter, for an apply whose offer carries none.
+    fn no_level() -> RemoteLevel {
+        RemoteLevel::new(|_| Ok(()), "info".to_string())
+    }
+
+    /// A level whose filter records each change, and the record.
+    fn recording_level() -> (RemoteLevel, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        let record = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let changes = std::sync::Arc::clone(&record);
+        let level = RemoteLevel::new(
+            move |directives| {
+                changes.lock().expect("record").push(directives.to_string());
+                Ok(())
+            },
+            "info".to_string(),
+        );
+        (level, record)
+    }
+
+    /// Lines a test's own subscriber wrote.
+    #[derive(Clone, Default)]
+    struct Lines(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Lines {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("lines").extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Lines {
+        fn text(&self) -> String {
+            String::from_utf8(self.0.lock().expect("lines").clone()).expect("utf-8")
+        }
+    }
+
+    /// A subscriber for this thread whose filter reloads as the one `main` installs, starting at
+    /// `info`, with the level over it and the lines it lets through.
+    fn reloadable_filter() -> (RemoteLevel, tracing::subscriber::DefaultGuard, Lines) {
+        use tracing_subscriber::layer::SubscriberExt as _;
+        let (filter, handle) =
+            tracing_subscriber::reload::Layer::new(tracing_subscriber::EnvFilter::new("info"));
+        let lines = Lines::default();
+        let writer = lines.clone();
+        let subscriber = tracing_subscriber::registry().with(filter).with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(move || writer.clone()),
+        );
+        let guard = tracing::subscriber::set_default(subscriber);
+        let level = RemoteLevel::new(
+            move |directives| {
+                handle
+                    .reload(tracing_subscriber::EnvFilter::new(directives))
+                    .map_err(|e| e.to_string())
+            },
+            "info".to_string(),
+        );
+        (level, guard, lines)
+    }
+
+    /// The status the Client's own Agent reports next.
+    fn self_status(engine: &mut Engine) -> opamp::proto::RemoteConfigStatus {
+        engine.poll_reports()[0]
+            .remote_config_status
+            .clone()
+            .expect("a status")
+    }
+
+    const DEBUG: &str = "[logging]\nlevel = \"debug\"\n";
+
+    /// An offered `debug` lets `debug` lines through for `remote_level_secs`, then the start level
+    /// returns by itself. Each change is logged at `info` with the level and the time left, and a
+    /// later offer without a level ends a raise at once (CLT-log-level-raised-remotely §1 to §3).
+    /// Verifies: CLT-log-level-raised-remotely
+    #[tokio::test(start_paused = true)]
+    async fn an_offered_level_is_applied_and_falls_back_after_its_time() {
+        use opamp::proto::RemoteConfigStatuses;
+        use std::time::Duration;
+        let (level, _guard, lines) = reloadable_filter();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut config = stored_and_edited(dir.path(), AGENT, AGENT);
+        config.logging.remote_level_secs = 60;
+        let (_tx, shutdown) = crate::shutdown::shutdown_channel();
+        let mut engine = crate::supervisor::build_engine(
+            &config,
+            &shutdown,
+            crate::supervisor::process::Spawner::Local,
+        )
+        .expect("build");
+        let raising = offer_of(&[("fleet", AGENT), ("logging", DEBUG)]);
+
+        tracing::debug!("probe before the offer");
+        apply(&mut engine, &mut config, raising.clone(), &shutdown, &level).await;
+        assert_eq!(
+            self_status(&mut engine).status,
+            RemoteConfigStatuses::Applied as i32
+        );
+        tracing::debug!("probe while raised");
+        tokio::time::sleep(Duration::from_secs(59)).await;
+        tracing::debug!("probe a second before the end");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        tracing::debug!("probe after the time");
+
+        let text = lines.text();
+        assert!(!text.contains("probe before the offer"), "{text}");
+        assert!(text.contains("probe while raised"), "{text}");
+        assert!(text.contains("probe a second before the end"), "{text}");
+        assert!(!text.contains("probe after the time"), "{text}");
+        assert!(
+            text.contains("level=\"debug\"") && text.contains("secs_left=60"),
+            "{text}"
+        );
+        assert!(
+            text.contains("the time of the raised level ran out"),
+            "{text}"
+        );
+
+        apply(&mut engine, &mut config, raising, &shutdown, &level).await;
+        apply(
+            &mut engine,
+            &mut config,
+            offer_of(&[("fleet", AGENT)]),
+            &shutdown,
+            &level,
+        )
+        .await;
+        tracing::debug!("probe after an offer without a level");
+        let text = lines.text();
+        assert!(
+            !text.contains("probe after an offer without a level"),
+            "{text}"
+        );
+        assert!(
+            text.contains("the last applied offer carries no level"),
+            "{text}"
+        );
+    }
+
+    /// An unknown level, one in another spelling, and a level in two entries each fail the offer
+    /// with the reason before anything stops: the Supervisor runs on, the file stays, and the
+    /// filter is untouched (CLT-log-level-raised-remotely §1).
+    /// Verifies: CLT-log-level-raised-remotely
+    #[tokio::test]
+    async fn an_unknown_level_fails_the_offer_before_anything_stops() {
+        use opamp::proto::RemoteConfigStatuses;
+        for (entries, reason) in [
+            (
+                vec![("fleet", "[logging]\nlevel = \"loud\"\n")],
+                "not one of",
+            ),
+            (
+                vec![("fleet", "[logging]\nlevel = \"DEBUG\"\n")],
+                "not one of",
+            ),
+            (vec![("fleet", "[logging]\nlevel = 4\n")], "not one of"),
+            (vec![("a", DEBUG), ("b", DEBUG)], "both carry"),
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let mut config = stored_and_edited(dir.path(), AGENT, AGENT);
+            let path = config.path.clone().expect("path");
+            let before = std::fs::read(&path).expect("read");
+            let (_tx, shutdown) = crate::shutdown::shutdown_channel();
+            let mut engine = crate::supervisor::build_engine(
+                &config,
+                &shutdown,
+                crate::supervisor::process::Spawner::Local,
+            )
+            .expect("build");
+            let _ = engine.poll_reports();
+            let (level, record) = recording_level();
+
+            // The offer carries no block, so it would remove the running Supervisor.
+            apply(
+                &mut engine,
+                &mut config,
+                offer_of(&entries),
+                &shutdown,
+                &level,
+            )
+            .await;
+
+            let reports = engine.poll_reports();
+            let status = reports[0].remote_config_status.clone().expect("a status");
+            assert_eq!(
+                status.status,
+                RemoteConfigStatuses::Failed as i32,
+                "{entries:?}"
+            );
+            assert!(status.error_message.contains(reason), "{status:?}");
+            assert_eq!(config.supervisors.len(), 1, "{entries:?}");
+            assert_eq!(std::fs::read(&path).expect("read"), before, "{entries:?}");
+            assert!(record.lock().expect("record").is_empty(), "{entries:?}");
+        }
+    }
+
+    /// A stored offer with a level, read at start, raises nothing: it still holds, and no change
+    /// of the level is logged (CLT-log-level-raised-remotely §4).
+    /// Verifies: CLT-log-level-raised-remotely
+    #[tokio::test]
+    async fn a_stored_offer_raises_no_level_at_start() {
+        use opamp::proto::RemoteConfigStatuses;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config = stored_and_edited(dir.path(), AGENT, &format!("{AGENT}{DEBUG}"));
+        let (_tx, shutdown) = crate::shutdown::shutdown_channel();
+
+        let (engine, logs) = crate::test_support::capture_logs(|| {
+            crate::supervisor::build_engine(
+                &config,
+                &shutdown,
+                crate::supervisor::process::Spawner::Local,
+            )
+        });
+        let mut engine = engine.expect("build");
+
+        assert!(!logs.contains("log level"), "{logs}");
+        let status = self_status(&mut engine);
+        assert_eq!(status.status, RemoteConfigStatuses::Applied as i32);
+        assert_eq!(status.last_remote_config_hash, b"hash");
+    }
+
+    /// An applied level, and the other keys of `[logging]` beside it, leave `supervisor.toml` byte
+    /// for byte as it was (CLT-log-level-raised-remotely §5).
+    /// Verifies: CLT-log-level-raised-remotely
+    #[tokio::test]
+    async fn an_applied_level_leaves_the_file_unchanged() {
+        use opamp::proto::RemoteConfigStatuses;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut config = stored_and_edited(dir.path(), AGENT, AGENT);
+        let path = config.path.clone().expect("path");
+        let (_tx, shutdown) = crate::shutdown::shutdown_channel();
+        let mut engine = crate::supervisor::build_engine(
+            &config,
+            &shutdown,
+            crate::supervisor::process::Spawner::Local,
+        )
+        .expect("build");
+        // The file as a set apply writes these blocks, so that only the level could differ.
+        let plain = offer_of(&[("fleet", AGENT)]);
+        apply(&mut engine, &mut config, plain, &shutdown, &no_level()).await;
+        let before = std::fs::read(&path).expect("read");
+        let (level, record) = recording_level();
+        let offer = offer_of(&[(
+            "fleet",
+            &format!("{AGENT}\n{DEBUG}remote_level_secs = 1\nkeep = 1\n"),
+        )]);
+
+        apply(&mut engine, &mut config, offer, &shutdown, &level).await;
+
+        assert_eq!(
+            self_status(&mut engine).status,
+            RemoteConfigStatuses::Applied as i32
+        );
+        assert_eq!(*record.lock().expect("record"), ["debug"]);
+        assert_eq!(std::fs::read(&path).expect("read"), before);
+        assert_eq!(config.logging.remote_level_secs, 3600);
     }
 }

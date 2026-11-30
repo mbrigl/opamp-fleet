@@ -344,7 +344,8 @@ pub async fn process_self_configuration<S: ReportSink>(
         );
         return false;
     }
-    let goodbyes = crate::reconfigure::apply(engine, config, offer, shutdown).await;
+    let level = crate::logging::remote_level();
+    let goodbyes = crate::reconfigure::apply(engine, config, offer, shutdown, &level).await;
     if !goodbyes.is_empty() {
         let _ = sink.send(goodbyes).await;
     }

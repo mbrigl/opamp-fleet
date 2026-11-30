@@ -24,7 +24,7 @@
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use tracing_appender::non_blocking::{NonBlocking, WorkerGuard};
 use tracing_subscriber::fmt::writer::{EitherWriter, MakeWriter};
@@ -558,6 +558,142 @@ pub fn default_dir(state_dir: &Path) -> PathBuf {
 
 /// The name of the default log directory in the state directory ([`default_dir`]).
 pub(crate) const DIR_NAME: &str = "logs";
+
+/// The levels an offer may raise the log to (CLT-log-level-raised-remotely §1), exactly as written.
+pub const LEVELS: [&str; 5] = ["error", "warn", "info", "debug", "trace"];
+
+/// The filter the process starts with: `RUST_LOG` where it parses, `info` otherwise. Returns the
+/// filter and its directives, which [`RemoteLevel`] falls back to (CLT-log-level-raised-remotely
+/// §3).
+pub fn start_filter() -> (tracing_subscriber::EnvFilter, String) {
+    use tracing_subscriber::EnvFilter;
+    match EnvFilter::try_from_default_env() {
+        Ok(filter) => {
+            let directives = std::env::var(EnvFilter::DEFAULT_ENV).unwrap_or_default();
+            (filter, directives)
+        }
+        Err(_) => (EnvFilter::new("info"), "info".to_string()),
+    }
+}
+
+/// The log level the Server raised for a bounded time (CLT-log-level-raised-remotely).
+///
+/// It swaps the process's one filter, so the level applies to the log file and to standard error
+/// alike. It never touches a file, and a new process starts without it.
+#[derive(Clone)]
+pub struct RemoteLevel(Arc<LevelState>);
+
+/// Replaces the filter with the given directives.
+type SetFilter = Box<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
+struct LevelState {
+    set: SetFilter,
+    /// The directives the process started with.
+    start: String,
+    /// The raised level and the timer that ends it, while one is raised.
+    raised: Mutex<Option<Raised>>,
+}
+
+struct Raised {
+    /// Tells the timer of this raise from the timer of a later one.
+    id: u64,
+    timer: tokio::task::AbortHandle,
+}
+
+static REMOTE_LEVEL: OnceLock<RemoteLevel> = OnceLock::new();
+
+/// Keeps the reload handle of the process's filter, so that [`remote_level`] raises it. `main`
+/// calls it once, with the directives of [`start_filter`].
+pub fn hold_filter<S: 'static>(
+    handle: tracing_subscriber::reload::Handle<tracing_subscriber::EnvFilter, S>,
+    start: String,
+) {
+    let set = move |directives: &str| {
+        handle
+            .reload(tracing_subscriber::EnvFilter::new(directives))
+            .map_err(|e| e.to_string())
+    };
+    let _ = REMOTE_LEVEL.set(RemoteLevel::new(set, start));
+}
+
+/// The process's [`RemoteLevel`]. Without [`hold_filter`], as in a test, it changes no filter.
+pub fn remote_level() -> RemoteLevel {
+    REMOTE_LEVEL
+        .get_or_init(|| RemoteLevel::new(|_| Ok(()), "info".to_string()))
+        .clone()
+}
+
+impl RemoteLevel {
+    /// A level over the filter `set` replaces, which started as `start`.
+    pub fn new(
+        set: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static,
+        start: String,
+    ) -> Self {
+        RemoteLevel(Arc::new(LevelState {
+            set: Box::new(set),
+            start,
+            raised: Mutex::new(None),
+        }))
+    }
+
+    /// Applies the level of an applied offer (CLT-log-level-raised-remotely §2 and §3).
+    ///
+    /// - `Some(level)` raises the filter to `level` for `hold`, then falls back to the start
+    ///   level. A raise replaces the one before it, and its time.
+    /// - `None` falls back to the start level at once, when a level is raised.
+    ///
+    /// Each change is logged at `info`, with the level and the time left. Needs a Tokio runtime
+    /// for the timer.
+    pub fn apply(&self, level: Option<&str>, hold: std::time::Duration) {
+        static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let mut raised = self.0.raised.lock().unwrap_or_else(PoisonError::into_inner);
+        let was_raised = raised.take().map(|before| before.timer.abort()).is_some();
+        let Some(level) = level else {
+            if was_raised {
+                self.fall_back("the last applied offer carries no level");
+            }
+            return;
+        };
+        // Logged before the swap, so that a level below `info` still shows the change.
+        tracing::info!(
+            level,
+            secs_left = hold.as_secs(),
+            "the Server set the log level for a bounded time"
+        );
+        if let Err(error) = (self.0.set)(level) {
+            tracing::warn!(error = %error, level, "cannot set the log level");
+            return;
+        }
+        let id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let this = self.clone();
+        let timer = tokio::spawn(async move {
+            tokio::time::sleep(hold).await;
+            let mut raised = this.0.raised.lock().unwrap_or_else(PoisonError::into_inner);
+            if raised.as_ref().is_some_and(|r| r.id == id) {
+                *raised = None;
+                this.fall_back("the time of the raised level ran out");
+            }
+        });
+        *raised = Some(Raised {
+            id,
+            timer: timer.abort_handle(),
+        });
+    }
+
+    /// Restores the start level and logs it, after the swap, so that the line shows. The caller
+    /// holds the lock of `raised`, so that no raise slips in between.
+    fn fall_back(&self, why: &str) {
+        if let Err(error) = (self.0.set)(&self.0.start) {
+            tracing::warn!(error = %error, "cannot restore the start log level");
+            return;
+        }
+        tracing::info!(
+            level = %self.0.start,
+            secs_left = 0,
+            "the log level is back at the start level: {why}"
+        );
+    }
+}
 
 #[cfg(test)]
 mod tests {

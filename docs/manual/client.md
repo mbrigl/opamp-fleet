@@ -285,7 +285,8 @@ $ opamp-fleet --version
 
 There are no environment-variable fallbacks for configuration — the flags say only where
 the file is and which instance is meant. Logging goes to stderr and is controlled by `RUST_LOG`
-(default `info`).
+(default `info`). The Server may raise the level for a while
+([Raising the log level from the Server](#raising-the-log-level-from-the-server)).
 
 The Client stops on `SIGTERM`/`Ctrl-C` (an SCM stop control on Windows) and sends the OpAMP
 `agent_disconnect` goodbye before it goes, so the fleet view shows it as deliberately gone rather
@@ -1136,6 +1137,37 @@ path named with `..`. A directory beneath the state directory is kept the Client
 The default `<state_dir>/logs` stays usable where `supervisor_dir` is the state directory itself,
 where no Supervisor can be named `logs`.
 
+#### Raising the log level from the Server
+
+To see `debug` lines from a host nobody logs in to, add a `[logging]` table to a Configuration
+typed for the Client itself, `service_name = "supervisor"`, beside its `[[supervisor]]` blocks:
+
+```toml
+[logging]
+level = "debug"   # one of error, warn, info, debug, trace
+```
+
+Once the Client applies it, its log file and stderr both log at that level. After
+`remote_level_secs` the level the process started with returns by itself. That is `RUST_LOG`, or
+`info`. The key is in the host's file:
+
+```toml
+[logging]
+remote_level_secs = 3600   # default; 0 is refused at startup
+```
+
+- **It falls back by itself.** The start level returns when the time runs out, when a later
+  Configuration carries no level, or when the Client restarts. A restart never raises the level
+  again, and the file never holds it.
+- **The Client logs each change** at `info`, with the level and the seconds left.
+- **A wrong level fails the Configuration.** A value outside the five, or a level in two entries,
+  is reported `FAILED` with the reason before anything stops. Every other key of an offered
+  `[logging]` is ignored.
+- **The status stays `APPLIED`** after the time runs out. To raise the level again, change the
+  Configuration, so that the Server offers it anew.
+- **A host that keeps its Supervisor set takes no level either.** With
+  `server_manages_set = false` the Client takes no Configuration of its own.
+
 This is a different thing from the Client's own telemetry (`ReportsOwnLogs`), which ships
 log records to a destination the **Server** offers. That needs a Server it can already reach — which
 is exactly what a bad `supervisor.toml`, an unusable certificate, or a refused endpoint does not
@@ -1968,7 +2000,9 @@ as its new set:
 - **Only the blocks are read.** Every other top-level key in the offered document is ignored —
   the endpoint, the client identity, the state directory stay the host's, and can never arrive over
   the wire. You may roll out a full `supervisor.toml`-shaped document; exactly its supervisor half
-  takes effect. A duplicate `name` fails the offer, as it would fail the file.
+  takes effect. A duplicate `name` fails the offer, as it would fail the file. The one exception
+  is `[logging] level`, which raises the log level for a while and is never written
+  ([Raising the log level from the Server](#raising-the-log-level-from-the-server)).
 - **The apply is a diff, keyed by `name`.** Removed and changed Supervisors are stopped, the
   merged file is written, changed and added ones are started from it. An unchanged Supervisor's
   process is not touched — a fleet-wide change to one collector does not cycle its neighbours.
