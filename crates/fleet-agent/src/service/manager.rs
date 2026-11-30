@@ -1336,6 +1336,9 @@ pub struct Purge {
 pub struct Purged {
     /// What exists outside the roots and was left in place.
     pub left: Vec<PathBuf>,
+    /// What a root reached only through a link: the path in the root, and what it led to. The
+    /// link went, and what it led to was left in place.
+    pub unlinked: Vec<(PathBuf, PathBuf)>,
     /// Each path the purge failed to remove, with why.
     pub failed: Vec<String>,
 }
@@ -1344,15 +1347,20 @@ impl Purged {
     /// The lines that name what was left in place, for the output.
     #[must_use]
     pub fn describe_left(&self) -> Vec<String> {
-        self.left
-            .iter()
-            .map(|path| {
-                format!(
-                    "left in place, outside the layout root and the data root: {}",
-                    path.display()
-                )
-            })
-            .collect()
+        let outside = self.left.iter().map(|path| {
+            format!(
+                "left in place, outside the layout root and the data root: {}",
+                path.display()
+            )
+        });
+        let unlinked = self.unlinked.iter().map(|(path, target)| {
+            format!(
+                "left in place: {}, which {} reached through a link; the link was removed",
+                target.display(),
+                path.display()
+            )
+        });
+        outside.chain(unlinked).collect()
     }
 
     /// Whether every path beneath the roots is gone.
@@ -1370,19 +1378,196 @@ impl Purged {
     }
 }
 
-/// What `service uninstall` with `args` purges (CLT-uninstall-purges-on-request); `None` without
-/// `--purge`. The two roots are resolved from the flags as `install` resolves them. The
-/// configuration is the one `config` names, else the one the registration names, else the one in
-/// the data root. The state directory is the one `state_dir` names, else the one the registration
-/// or the configuration names, and the Supervisors' root follows from them. A configuration that
-/// cannot be read names neither of the two, and the output says so; the roots go all the same.
+/// What the guard of a purge compares the roots with (CLT-uninstall-purges-guarded-roots §6).
+#[derive(Debug, Clone, Default)]
+pub struct Host {
+    /// The home directory of the account that runs the command.
+    pub home: Option<PathBuf>,
+    /// The program the registration of the service runs; `None` where none is registered.
+    pub program: Option<PathBuf>,
+}
+
+impl Host {
+    /// This host at `level`: the home directory `std::env::home_dir` names, and the program of
+    /// the registration at that scope.
+    ///
+    /// # Errors
+    /// Returns an error if the registration exists and cannot be read.
+    pub fn at(level: ServiceLevel) -> Result<Host, String> {
+        Ok(Host {
+            home: std::env::home_dir(),
+            program: registered_program(level)?,
+        })
+    }
+}
+
+/// The program the registration of this service at `level` runs: the first word of the command
+/// line the Client wrote. At user scope the unit or the plist in the user's own directory, which
+/// [`registered_arguments`] does not read. `None` where no registration exists.
 ///
 /// # Errors
-/// Returns an error if a root cannot be resolved, or the registration cannot be read.
+/// Returns an error if the registration exists and cannot be read.
+fn registered_program(level: ServiceLevel) -> Result<Option<PathBuf>, String> {
+    let arguments = match level {
+        ServiceLevel::System => registered_arguments(level)?,
+        ServiceLevel::User => user_registered_arguments()?,
+    };
+    Ok(arguments
+        .and_then(|arguments| arguments.into_iter().next())
+        .map(PathBuf::from))
+}
+
+#[cfg(target_os = "linux")]
+fn user_registered_arguments() -> Result<Option<Vec<String>>, String> {
+    let dir = service_manager::systemd_user_dir_path()
+        .map_err(|e| format!("cannot find the user's systemd directory: {e}"))?;
+    read_arguments(
+        &dir.join(format!("{}.service", service_name())),
+        unit_arguments,
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn user_registered_arguments() -> Result<Option<Vec<String>>, String> {
+    let Some(home) = std::env::home_dir() else {
+        return Ok(None);
+    };
+    read_arguments(
+        &home
+            .join("Library/LaunchAgents")
+            .join(format!("{}.plist", service_name())),
+        plist_arguments,
+    )
+}
+
+/// The SCM keeps no service of a user.
+#[cfg(windows)]
+#[allow(clippy::unnecessary_wraps)]
+fn user_registered_arguments() -> Result<Option<Vec<String>>, String> {
+    Ok(None)
+}
+
+/// Refuses a purge of `layout_root` and `data_root` that would remove what is no install
+/// (CLT-uninstall-purges-guarded-roots §6): a filesystem, drive or share root, the home directory
+/// of `host`, a layout root without `current` and `versions/`, a data root without
+/// `supervisor.toml` and `state/`, and a layout root whose `current/supervisor` the registration
+/// does not run. Each root is judged with its links resolved. A root that does not exist passes the
+/// checks of its contents.
+///
+/// # Errors
+/// Returns the root and the reason of the refusal.
+pub fn guard_roots(layout_root: &Path, data_root: &Path, host: &Host) -> Result<(), String> {
+    let refused = |root: &Path, why: String| {
+        Err(format!(
+            "refused to purge {}: {why}; nothing was stopped, deregistered or removed",
+            root.display()
+        ))
+    };
+    let home = host.home.as_deref().map(layout::resolved);
+    for (root, which) in [(layout_root, "layout root"), (data_root, "data root")] {
+        let resolved = layout::resolved(root);
+        if layout::is_filesystem_root(&resolved) {
+            return refused(
+                root,
+                format!("the {which} is a filesystem root ({})", resolved.display()),
+            );
+        }
+        if home
+            .as_deref()
+            .is_some_and(|home| layout::same_path(home, &resolved))
+        {
+            return refused(
+                root,
+                format!(
+                    "the {which} is the home directory of this account ({})",
+                    resolved.display()
+                ),
+            );
+        }
+    }
+    let holds_one = |root: &Path, names: [&str; 2]| match std::fs::symlink_metadata(root) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        _ => names
+            .iter()
+            .any(|name| std::fs::symlink_metadata(root.join(name)).is_ok()),
+    };
+    let layout_resolved = layout::resolved(layout_root);
+    if !holds_one(&layout_resolved, ["current", "versions"]) {
+        return refused(
+            layout_root,
+            "the layout root holds neither `current` nor `versions/`".to_string(),
+        );
+    }
+    if !holds_one(
+        &layout::resolved(data_root),
+        [crate::config_init::FILE_NAME, layout::STATE_DIR_NAME],
+    ) {
+        return refused(
+            data_root,
+            format!(
+                "the data root holds neither `{}` nor `{}/`",
+                crate::config_init::FILE_NAME,
+                layout::STATE_DIR_NAME
+            ),
+        );
+    }
+    if let Some(program) = &host.program {
+        let runs_current = program
+            .file_name()
+            .is_some_and(|name| name == layout::BINARY_FILENAME)
+            && program
+                .parent()
+                .is_some_and(|current| current.file_name().is_some_and(|name| name == "current"))
+            && program
+                .parent()
+                .and_then(Path::parent)
+                .is_some_and(|root| layout::same_path(&layout::resolved(root), &layout_resolved));
+        if !runs_current {
+            return refused(
+                layout_root,
+                format!(
+                    "the registered service runs {}, not `current/{}` beneath this layout root",
+                    program.display(),
+                    layout::BINARY_FILENAME
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// What `service uninstall` with `args` purges (CLT-uninstall-purges-guarded-roots); `None` without
+/// `--purge`. The two roots are resolved from the flags as `install` resolves them, and must pass
+/// [`guard_roots`] against this host. The configuration is the one `config` names, else the one
+/// the registration names, else the one in the data root. The state directory is the one
+/// `state_dir` names, else the one the registration or the configuration names, and the
+/// Supervisors' root follows from them. A configuration that cannot be read names neither of the
+/// two, and the output says so; the roots go all the same.
+///
+/// # Errors
+/// Returns an error if a root cannot be resolved, the guard refuses the roots, or the registration
+/// cannot be read.
 pub fn plan_purge(
     args: &crate::cli::UninstallArgs,
     config: Option<&Path>,
     state_dir: Option<&Path>,
+) -> Result<Option<Purge>, String> {
+    if !args.purge {
+        return Ok(None);
+    }
+    let host = Host::at(ServiceLevel::from(args.scope))?;
+    plan_purge_on(args, config, state_dir, &host)
+}
+
+/// [`plan_purge`] with the roots guarded against `host`.
+///
+/// # Errors
+/// As [`plan_purge`].
+pub fn plan_purge_on(
+    args: &crate::cli::UninstallArgs,
+    config: Option<&Path>,
+    state_dir: Option<&Path>,
+    host: &Host,
 ) -> Result<Option<Purge>, String> {
     if !args.purge {
         return Ok(None);
@@ -1399,6 +1584,7 @@ pub fn plan_purge(
         Some(data) => absolute(data)?,
         None => default_root(level)?,
     };
+    guard_roots(&layout_root, &data_root, host)?;
     let config_path = match config {
         Some(config) => absolute(config)?,
         None => registered_config(level)?
@@ -1430,21 +1616,30 @@ pub fn plan_purge(
     }))
 }
 
-/// Deregisters the services through `deregister`, and then, with `purge`, removes the roots
-/// (CLT-uninstall-purges-on-request). Without `purge` nothing is removed. A deregistration that
-/// failed removes nothing: a service still registered would start against an emptied layout.
+/// Stops the services through `stop`, deregisters them through `deregister`, and then, with
+/// `purge`, removes the roots. Without `purge` nothing is stopped here and nothing is removed.
+///
+/// With `purge` a stop that failed deregisters nothing and removes nothing
+/// (CLT-uninstall-purges-guarded-roots §2): a Client that runs on would write into the emptied
+/// roots. A deregistration that failed removes nothing: a service still registered would start
+/// against an emptied layout.
 ///
 /// Nothing outside the roots is removed, and no link beneath a root is followed
-/// ([`layout::remove_root`]). What [`Purge::found`] names outside the roots, and what lies beneath
-/// a root only through a link, exists afterwards and is returned as left. Each path that could not
-/// be removed is returned as failed, after everything else was tried.
+/// ([`layout::remove_root`]). What [`Purge::found`] names outside the roots exists afterwards and
+/// is returned as left. What it names beneath a root only through a link is returned as unlinked,
+/// with what the link led to. Each path that could not be removed is returned as failed, after
+/// everything else was tried.
 ///
 /// # Errors
-/// Returns the deregistration's error.
+/// Returns the stop's error or the deregistration's.
 pub fn deregister_then_purge(
+    stop: &mut dyn FnMut() -> Result<(), String>,
     deregister: &mut dyn FnMut() -> Result<(), String>,
     purge: Option<&Purge>,
 ) -> Result<Option<Purged>, String> {
+    if purge.is_some() {
+        stop().map_err(|e| format!("{e}; nothing was deregistered or purged"))?;
+    }
     if let Err(e) = deregister() {
         return Err(match purge {
             Some(_) => format!("{e}; nothing was purged, since the service is still registered"),
@@ -1457,7 +1652,9 @@ pub fn deregister_then_purge(
     let roots: Vec<&Path> = purge.roots.iter().map(PathBuf::as_path).collect();
     // Decided before the removal: what lies beneath a root only through a link, or is a link
     // itself, is not removed, and neither is its target.
+    let resolved_roots: Vec<PathBuf> = roots.iter().map(|root| layout::resolved(root)).collect();
     let mut left = Vec::new();
+    let mut unlinked = Vec::new();
     for path in &purge.found {
         let Ok(meta) = std::fs::symlink_metadata(path) else {
             continue;
@@ -1467,8 +1664,25 @@ pub fn deregister_then_purge(
                 && path
                     .parent()
                     .is_some_and(|parent| layout::beneath(parent, &roots).is_ok()));
-        if !with_a_root && !left.contains(path) {
-            left.push(path.clone());
+        if with_a_root {
+            continue;
+        }
+        if !roots.iter().any(|root| path.starts_with(root)) {
+            if !left.contains(path) {
+                left.push(path.clone());
+            }
+            continue;
+        }
+        // In a root through a link: the link goes, and what it leads to stays where it lies
+        // outside the roots.
+        let Ok(target) = std::fs::canonicalize(path) else {
+            continue;
+        };
+        let target = layout::resolved(&target);
+        if !resolved_roots.iter().any(|root| target.starts_with(root))
+            && !unlinked.iter().any(|(_, known)| *known == target)
+        {
+            unlinked.push((path.clone(), target));
         }
     }
     let mut failed = Vec::new();
@@ -1479,7 +1693,68 @@ pub fn deregister_then_purge(
             }
         }
     }
-    Ok(Some(Purged { left, failed }))
+    Ok(Some(Purged {
+        left,
+        unlinked,
+        failed,
+    }))
+}
+
+/// Stops the Client and the second service before a purge deregisters them, and waits for each
+/// (CLT-uninstall-purges-guarded-roots §2). A service that is not registered, or does not run, is
+/// passed over. Nothing is started again where a stop fails: the purge refuses then.
+///
+/// On Windows the SCM's stop is waited out as [`halt_for_removal`] waits. At system scope on Linux
+/// and macOS each is stopped as a stop for a change stops it: systemd's stop is waited for, and a
+/// launchd job is removed from launchd, since `launchctl stop` sees a `KeepAlive` job started
+/// again. At user scope the manager stops each.
+///
+/// # Errors
+/// Returns why each that could not be stopped was not, naming it.
+pub fn halt_for_purge(level: ServiceLevel) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let _ = level;
+        halt_for_removal()
+    }
+    #[cfg(unix)]
+    {
+        if level == ServiceLevel::System {
+            return halt_for_removal_with(&mut |label| {
+                let now = activity(label).map_err(|e| format!("cannot stop {label}: {e}"))?;
+                if now == Activity::Stopped
+                    && !held(label).map_err(|e| format!("cannot stop {label}: {e}"))?
+                {
+                    return Ok(false);
+                }
+                stop_for_change(label).map(|()| true)
+            });
+        }
+        let manager = manager(level)?;
+        halt_for_removal_with(&mut |label| stop_through(&*manager, label))
+    }
+}
+
+/// Stops `label` through `manager` where the manager knows it and it runs; answers whether it ran.
+///
+/// # Errors
+/// Returns why it could not be asked or stopped, naming it.
+#[cfg(any(unix, test))]
+fn stop_through(manager: &dyn ServiceManager, label: &ServiceLabel) -> Result<bool, String> {
+    let status = manager
+        .status(ServiceStatusCtx {
+            label: label.clone(),
+        })
+        .map_err(|e| format!("cannot stop {label}: cannot ask whether it runs: {e}"))?;
+    if status != ServiceStatus::Running {
+        return Ok(false);
+    }
+    manager
+        .stop(service_manager::ServiceStopCtx {
+            label: label.clone(),
+        })
+        .map_err(|e| format!("cannot stop {label}: {e}"))?;
+    Ok(true)
 }
 
 /// Stops and deregisters the second service, where one is registered (CLT-accounts-network-and-sysusers §16,
@@ -2000,7 +2275,6 @@ pub fn halt_for_removal() -> Result<(), String> {
 ///
 /// # Errors
 /// Returns why each that could not be stopped was not.
-#[cfg(any(windows, test))]
 fn halt_for_removal_with(
     stop: &mut dyn FnMut(&ServiceLabel) -> Result<bool, String>,
 ) -> Result<(), String> {
@@ -4054,10 +4328,13 @@ mod tests {
         }
     }
 
-    /// A service manager whose deregistration notes whether each of `roots` exists at that moment.
+    /// A service manager that notes its stops and deregistrations in order, and whether each of
+    /// `roots` exists when it deregisters the Client. With `refuse_stop` the Client does not stop.
     struct Deregistering {
         roots: Vec<PathBuf>,
         seen: std::cell::RefCell<Option<Vec<bool>>>,
+        calls: std::cell::RefCell<Vec<String>>,
+        refuse_stop: bool,
     }
 
     impl Deregistering {
@@ -4065,20 +4342,48 @@ mod tests {
             Deregistering {
                 roots: roots.iter().map(|root| root.to_path_buf()).collect(),
                 seen: std::cell::RefCell::new(None),
+                calls: std::cell::RefCell::new(Vec::new()),
+                refuse_stop: false,
             }
         }
 
-        /// `service uninstall` with `args` over this manager, as `main` runs it.
+        /// `service uninstall` with `args` over this manager, as `main` runs it, on a host with no
+        /// home directory among the roots and no registration.
         fn uninstall(
             &self,
             args: &crate::cli::UninstallArgs,
             config: Option<&Path>,
         ) -> Result<Option<Purged>, String> {
-            let purge = plan_purge(args, config, None).expect("plan");
+            self.uninstall_on(args, config, &Host::default())
+        }
+
+        /// `service uninstall` with `args` over this manager, guarded against `host`.
+        fn uninstall_on(
+            &self,
+            args: &crate::cli::UninstallArgs,
+            config: Option<&Path>,
+            host: &Host,
+        ) -> Result<Option<Purged>, String> {
+            let purge = plan_purge_on(args, config, None, host)?;
             deregister_then_purge(
-                &mut || uninstall_with(Ok(self), &mut || Ok(())),
+                &mut || halt_for_removal_with(&mut |label| stop_through(self, label)),
+                &mut || {
+                    uninstall_with(Ok(self), &mut || {
+                        ServiceManager::uninstall(
+                            self,
+                            ServiceUninstallCtx {
+                                label: agents_label(),
+                            },
+                        )
+                        .map_err(|e| e.to_string())
+                    })
+                },
                 purge.as_ref(),
             )
+        }
+
+        fn calls(&self) -> Vec<String> {
+            self.calls.borrow().clone()
         }
     }
 
@@ -4089,14 +4394,24 @@ mod tests {
         fn install(&self, _ctx: ServiceInstallCtx) -> std::io::Result<()> {
             Ok(())
         }
-        fn uninstall(&self, _ctx: ServiceUninstallCtx) -> std::io::Result<()> {
-            *self.seen.borrow_mut() = Some(self.roots.iter().map(|root| root.exists()).collect());
+        fn uninstall(&self, ctx: ServiceUninstallCtx) -> std::io::Result<()> {
+            if ctx.label == label() {
+                *self.seen.borrow_mut() =
+                    Some(self.roots.iter().map(|root| root.exists()).collect());
+            }
+            self.calls
+                .borrow_mut()
+                .push(format!("uninstall {}", ctx.label));
             Ok(())
         }
         fn start(&self, _ctx: ServiceStartCtx) -> std::io::Result<()> {
             Ok(())
         }
-        fn stop(&self, _ctx: service_manager::ServiceStopCtx) -> std::io::Result<()> {
+        fn stop(&self, ctx: service_manager::ServiceStopCtx) -> std::io::Result<()> {
+            self.calls.borrow_mut().push(format!("stop {}", ctx.label));
+            if self.refuse_stop && ctx.label == label() {
+                return Err(std::io::Error::other("the stop timed out"));
+            }
             Ok(())
         }
         fn level(&self) -> SmLevel {
@@ -4106,7 +4421,7 @@ mod tests {
             Ok(())
         }
         fn status(&self, _ctx: ServiceStatusCtx) -> std::io::Result<ServiceStatus> {
-            Ok(ServiceStatus::NotInstalled)
+            Ok(ServiceStatus::Running)
         }
     }
 
@@ -4223,9 +4538,18 @@ mod tests {
 
         // A deregistration that fails removes nothing.
         let (layout_root, data_root) = installed(dir.path());
-        let purge =
-            plan_purge(&uninstall_args(true, &layout_root, &data_root), None, None).expect("plan");
-        let refused = deregister_then_purge(&mut || Err("refused".to_string()), purge.as_ref());
+        let purge = plan_purge_on(
+            &uninstall_args(true, &layout_root, &data_root),
+            None,
+            None,
+            &Host::default(),
+        )
+        .expect("plan");
+        let refused = deregister_then_purge(
+            &mut || Ok(()),
+            &mut || Err("refused".to_string()),
+            purge.as_ref(),
+        );
         assert!(refused.is_err_and(|e| e.contains("refused") && e.contains("nothing was purged")));
         assert!(
             layout_root.exists() && data_root.exists(),
@@ -4352,6 +4676,322 @@ mod tests {
         assert!(!layout_root.exists(), "the rest is removed all the same");
         assert!(!data_root.join("supervisor.toml").exists());
         assert!(!data_root.join("state").join("logs").exists());
+    }
+
+    /// The calls a purge makes: both stops, then both deregistrations.
+    fn stopped_then_deregistered() -> Vec<String> {
+        vec![
+            format!("stop {}", label()),
+            format!("stop {}", agents_label()),
+            format!("uninstall {}", label()),
+            format!("uninstall {}", agents_label()),
+        ]
+    }
+
+    /// `--purge` stops the Client and the second service before it deregisters either, and both
+    /// roots stand until then (CLT-uninstall-purges-guarded-roots §2).
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[test]
+    fn a_purge_stops_both_services_before_it_deregisters() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (layout_root, data_root) = installed(dir.path());
+        let manager = Deregistering::of(&[&layout_root, &data_root]);
+        manager
+            .uninstall(&uninstall_args(true, &layout_root, &data_root), None)
+            .expect("uninstalled")
+            .expect("purged");
+        assert_eq!(manager.calls(), stopped_then_deregistered());
+        assert_eq!(*manager.seen.borrow(), Some(vec![true, true]));
+        assert!(!layout_root.exists() && !data_root.exists());
+
+        // Without `--purge` the uninstall stops nothing itself.
+        let (layout_root, data_root) = installed(dir.path());
+        let manager = Deregistering::of(&[&layout_root, &data_root]);
+        manager
+            .uninstall(&uninstall_args(false, &layout_root, &data_root), None)
+            .expect("uninstalled");
+        assert_eq!(manager.calls(), stopped_then_deregistered()[2..].to_vec());
+    }
+
+    /// A stop that fails deregisters nothing and removes nothing, and names the service
+    /// (CLT-uninstall-purges-guarded-roots §2).
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[test]
+    fn a_purge_whose_stop_fails_deregisters_and_removes_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (layout_root, data_root) = installed(dir.path());
+        let manager = Deregistering {
+            refuse_stop: true,
+            ..Deregistering::of(&[&layout_root, &data_root])
+        };
+        let failed = manager
+            .uninstall(&uninstall_args(true, &layout_root, &data_root), None)
+            .expect_err("the stop failed");
+        assert!(
+            failed.contains(&format!("cannot stop {}", label())),
+            "{failed}"
+        );
+        assert!(failed.contains("nothing was deregistered"), "{failed}");
+        assert_eq!(
+            manager.calls(),
+            stopped_then_deregistered()[..2].to_vec(),
+            "both stops tried, nothing deregistered"
+        );
+        assert!(layout_root.join("current").exists() && data_root.join("supervisor.toml").exists());
+    }
+
+    /// `service uninstall --purge` with `root` as the only root.
+    fn purge_of(root: &Path) -> crate::cli::UninstallArgs {
+        crate::cli::UninstallArgs {
+            scope: crate::cli::ScopeArgs { user: true },
+            purge: true,
+            root: Some(root.to_path_buf()),
+            data_root: None,
+        }
+    }
+
+    /// The root of the filesystem the temporary directory lies on: `/`, or a drive's root.
+    fn filesystem_root() -> PathBuf {
+        let temp = std::path::absolute(std::env::temp_dir()).expect("temp");
+        temp.ancestors().last().expect("a root").to_path_buf()
+    }
+
+    /// A filesystem root, a drive root or a share's root is refused before anything is planned
+    /// (CLT-uninstall-purges-guarded-roots §6). Only the plan runs here, never a removal.
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[test]
+    fn a_purge_refuses_a_filesystem_root() {
+        let root = filesystem_root();
+        let refused = plan_purge(&purge_of(&root), None, None).expect_err("refused");
+        assert!(refused.contains("is a filesystem root"), "{refused}");
+        assert!(refused.contains(&root.display().to_string()), "{refused}");
+        assert!(refused.contains("nothing was stopped"), "{refused}");
+
+        assert!(layout::is_filesystem_root(&root));
+        assert!(!layout::is_filesystem_root(&root.join("opt")));
+        #[cfg(windows)]
+        for windows_root in [
+            r"C:\",
+            r"\\server\share\",
+            r"\\?\C:\",
+            r"\\?\UNC\server\share\",
+        ] {
+            assert!(
+                layout::is_filesystem_root(Path::new(windows_root)),
+                "{windows_root}"
+            );
+        }
+        #[cfg(windows)]
+        assert!(!layout::is_filesystem_root(Path::new(
+            r"\\server\share\dir"
+        )));
+    }
+
+    /// A root that is a link to a filesystem root counts as that root
+    /// (CLT-uninstall-purges-guarded-roots §6). On Windows the link is a junction to a drive root.
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[test]
+    fn a_purge_refuses_a_root_that_links_to_a_filesystem_root() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let link = dir.path().join("root");
+        link_dir(&filesystem_root(), &link);
+        let refused = plan_purge(&purge_of(&link), None, None).expect_err("refused");
+        assert!(refused.contains("is a filesystem root"), "{refused}");
+        assert!(refused.contains(&link.display().to_string()), "{refused}");
+    }
+
+    /// The home directory of the account that runs the command is refused, though it holds what
+    /// an install holds (CLT-uninstall-purges-guarded-roots §6).
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[test]
+    fn a_purge_refuses_the_home_directory() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (layout_root, data_root) = installed(dir.path());
+        let manager = Deregistering::of(&[&layout_root, &data_root]);
+        let home = Host {
+            home: Some(data_root.clone()),
+            program: None,
+        };
+        let refused = manager
+            .uninstall_on(&uninstall_args(true, &layout_root, &data_root), None, &home)
+            .expect_err("refused");
+        assert!(refused.contains("home directory"), "{refused}");
+        assert!(
+            refused.contains(&data_root.display().to_string()),
+            "{refused}"
+        );
+        assert!(data_root.join("supervisor.toml").exists());
+
+        // Through a link to it too.
+        let link = dir.path().join("home-link");
+        link_dir(&data_root, &link);
+        let home = Host {
+            home: Some(link),
+            program: None,
+        };
+        assert!(guard_roots(&layout_root, &data_root, &home).is_err_and(|e| e.contains("home")));
+    }
+
+    /// A layout root that holds neither `current` nor `versions/` is refused, and one that does
+    /// not exist passes (CLT-uninstall-purges-guarded-roots §6).
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[test]
+    fn a_purge_refuses_a_layout_root_without_current_or_versions() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (_, data_root) = installed(dir.path());
+        let other = dir.path().join("other");
+        std::fs::create_dir_all(&other).expect("other");
+        std::fs::write(other.join("keep"), b"not the install's").expect("keep");
+        let refused =
+            guard_roots(&other, &data_root, &Host::default()).expect_err("no layout root");
+        assert!(
+            refused.contains("neither `current` nor `versions/`"),
+            "{refused}"
+        );
+        assert!(refused.contains(&other.display().to_string()), "{refused}");
+        std::fs::create_dir(other.join("versions")).expect("versions");
+        assert_eq!(guard_roots(&other, &data_root, &Host::default()), Ok(()));
+        assert_eq!(
+            guard_roots(&dir.path().join("missing"), &data_root, &Host::default()),
+            Ok(()),
+            "a root that does not exist has nothing to remove"
+        );
+    }
+
+    /// A data root that holds neither `supervisor.toml` nor `state/` is refused, and one that does
+    /// not exist passes (CLT-uninstall-purges-guarded-roots §6).
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[test]
+    fn a_purge_refuses_a_data_root_without_a_configuration_or_state() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (layout_root, _) = installed(dir.path());
+        let other = dir.path().join("other");
+        std::fs::create_dir_all(&other).expect("other");
+        let refused =
+            guard_roots(&layout_root, &other, &Host::default()).expect_err("no data root");
+        assert!(
+            refused.contains("neither `supervisor.toml` nor `state/`"),
+            "{refused}"
+        );
+        assert!(refused.contains(&other.display().to_string()), "{refused}");
+        std::fs::create_dir(other.join("state")).expect("state");
+        assert_eq!(guard_roots(&layout_root, &other, &Host::default()), Ok(()));
+        assert_eq!(
+            guard_roots(&layout_root, &dir.path().join("missing"), &Host::default()),
+            Ok(())
+        );
+    }
+
+    /// A registration whose program is not `current/supervisor` beneath the layout root refuses
+    /// the purge; one that names it, through a link to the root as well, lets it pass
+    /// (CLT-uninstall-purges-guarded-roots §6).
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[test]
+    fn a_purge_refuses_a_layout_root_the_registration_does_not_name() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (layout_root, data_root) = installed(dir.path());
+        let elsewhere = dir.path().join("elsewhere");
+        let registered = |root: &Path| Host {
+            home: None,
+            program: Some(root.join("current").join(layout::BINARY_FILENAME)),
+        };
+        let manager = Deregistering::of(&[&layout_root, &data_root]);
+        let refused = manager
+            .uninstall_on(
+                &uninstall_args(true, &layout_root, &data_root),
+                None,
+                &registered(&elsewhere),
+            )
+            .expect_err("refused");
+        assert!(
+            refused.contains(&layout_root.display().to_string()),
+            "{refused}"
+        );
+        assert!(
+            refused.contains(&elsewhere.display().to_string()),
+            "{refused}"
+        );
+        assert!(manager.calls().is_empty(), "{:?}", manager.calls());
+
+        assert_eq!(
+            guard_roots(&layout_root, &data_root, &registered(&layout_root)),
+            Ok(())
+        );
+        let link = dir.path().join("layout-link");
+        link_dir(&layout_root, &link);
+        assert_eq!(
+            guard_roots(&layout_root, &data_root, &registered(&link)),
+            Ok(())
+        );
+        let versioned = Host {
+            home: None,
+            program: Some(
+                layout_root
+                    .join("versions/supervisor-1.0.0-aaaaaaa")
+                    .join(layout::BINARY_FILENAME),
+            ),
+        };
+        assert!(guard_roots(&layout_root, &data_root, &versioned).is_err());
+    }
+
+    /// A refused purge stops nothing, deregisters nothing and removes nothing, and names the root
+    /// and the reason (CLT-uninstall-purges-guarded-roots §7).
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[test]
+    fn a_refused_purge_stops_nothing_and_names_its_reason() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (_, data_root) = installed(dir.path());
+        let typo = dir.path().join("opt-typo");
+        std::fs::create_dir_all(&typo).expect("typo");
+        std::fs::write(typo.join("keep"), b"not the install's").expect("keep");
+        let manager = Deregistering::of(&[&typo, &data_root]);
+        let refused = manager
+            .uninstall(&uninstall_args(true, &typo, &data_root), None)
+            .expect_err("refused");
+        assert!(
+            refused.contains(&format!("refused to purge {}", typo.display())),
+            "{refused}"
+        );
+        assert!(
+            refused.contains("neither `current` nor `versions/`"),
+            "{refused}"
+        );
+        assert!(manager.calls().is_empty(), "{:?}", manager.calls());
+        assert!(typo.join("keep").exists() && data_root.join("supervisor.toml").exists());
+    }
+
+    /// A configuration in a root that is a link out of it goes as a link. The output names what it
+    /// led to as left in place, and does not call the link left
+    /// (CLT-uninstall-purges-guarded-roots §3).
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[cfg(unix)]
+    #[test]
+    fn a_purge_names_what_a_removed_link_led_to() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (layout_root, data_root) = installed(dir.path());
+        let etc = dir.path().join("etc");
+        std::fs::create_dir_all(&etc).expect("etc");
+        let target = etc.join("supervisor.toml");
+        std::fs::write(&target, b"").expect("config");
+        let config = data_root.join("supervisor.toml");
+        std::fs::remove_file(&config).expect("unlink");
+        std::os::unix::fs::symlink(&target, &config).expect("symlink");
+        let manager = Deregistering::of(&[&layout_root, &data_root]);
+        let purged = manager
+            .uninstall(&uninstall_args(true, &layout_root, &data_root), None)
+            .expect("uninstalled")
+            .expect("purged");
+        assert!(target.exists(), "what the link led to stays");
+        assert!(purged.left.is_empty(), "{:?}", purged.left);
+        let target = std::fs::canonicalize(&target).expect("target");
+        assert_eq!(purged.unlinked, vec![(config.clone(), target.clone())]);
+        let output = purged.describe_left().join("\n");
+        assert!(
+            output.contains(&format!("left in place: {}", target.display())),
+            "{output}"
+        );
+        assert!(output.contains("the link was removed"), "{output}");
+        assert!(!output.contains("outside the layout root"), "{output}");
     }
 
     /// The machine `Path` as a string the tests read and write, and refuse to write when asked.

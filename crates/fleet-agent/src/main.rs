@@ -189,9 +189,29 @@ fn service_command(
         ServiceAction::Config(args) => configure(config_path, config_named, state_dir, args),
         ServiceAction::Uninstall(args) => {
             let level = ServiceLevel::from(args.scope);
-            // Found while the registration still names the configuration and the state directory.
+            // One install, uninstall, start or stop at a time, held from before the guard to after
+            // the purge: an install meanwhile would lay out or register what the purge removes.
+            #[cfg(windows)]
+            let held = hold_install_lock();
+            #[cfg(windows)]
+            if args.purge {
+                if let Err(e) = &held {
+                    return Err(format!("{e}; nothing was stopped, deregistered or removed"));
+                }
+            }
+            // Found while the registration still names the configuration and the state directory,
+            // and guarded before anything is stopped (CLT-uninstall-purges-guarded-roots §7).
             let purge = manager::plan_purge(args, config_named.then_some(config_path), state_dir)?;
-            match manager::deregister_then_purge(&mut || uninstall(level), purge.as_ref())? {
+            #[cfg(windows)]
+            let mut deregister =
+                || uninstall(level, held.as_ref().map(|_| ()).map_err(Clone::clone));
+            #[cfg(not(windows))]
+            let mut deregister = || uninstall(level);
+            match manager::deregister_then_purge(
+                &mut || manager::halt_for_purge(level),
+                &mut deregister,
+                purge.as_ref(),
+            )? {
                 None => println!(
                     "service {} uninstalled (the install layout and state remain)",
                     manager::service_name()
@@ -270,16 +290,16 @@ fn complete_withdrawal(
 /// waited for, starting neither again; a withdrawal an install left undone is completed — the
 /// services go, and nothing would name the former accounts again — and its record removed, where
 /// the install lock is held and both stopped; then both are deregistered, always, with or without
-/// the lock. What was left undone is reported after the deregistration.
+/// the lock. What was left undone is reported after the deregistration. `locked` says whether the
+/// caller holds the install lock, which it holds until after a purge.
 ///
 /// [`withdrawal::uninstall_with`]: fleet_agent::service::withdrawal::uninstall_with
 #[cfg(windows)]
-fn uninstall(level: ServiceLevel) -> Result<(), String> {
+fn uninstall(level: ServiceLevel, locked: Result<(), String>) -> Result<(), String> {
     use fleet_agent::service::withdrawal::{self, Registry, Store as _};
-    let held = hold_install_lock();
     let store = Registry::of_the_install();
     withdrawal::uninstall_with(
-        held.as_ref().map(|_| ()).map_err(Clone::clone),
+        locked,
         &mut manager::halt_for_removal,
         &mut || {
             let mut pending = withdrawal::read(&store)?;

@@ -837,6 +837,30 @@ mod system {
         ) -> Bool;
     }
 
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> Bool;
+    }
+
+    /// Marks the file at `path` for deletion at the next restart: `MoveFileExW` with no new name
+    /// and `MOVEFILE_DELAY_UNTIL_REBOOT`, which only an Administrator or `LocalSystem` may ask for
+    /// (MoveFileExW).
+    ///
+    /// # Errors
+    /// Returns why the mark was refused.
+    pub fn delete_at_restart(path: &std::path::Path) -> io::Result<()> {
+        const MOVEFILE_DELAY_UNTIL_REBOOT: u32 = 0x4;
+        let existing = wide(path.as_os_str());
+        // SAFETY: a NUL-terminated wide string that outlives the call; no new name.
+        check(unsafe {
+            MoveFileExW(
+                existing.as_ptr(),
+                std::ptr::null(),
+                MOVEFILE_DELAY_UNTIL_REBOOT,
+            )
+        })
+    }
+
     /// How many names the file `handle` names has (`nNumberOfLinks`, GetFileInformationByHandle).
     ///
     /// # Errors

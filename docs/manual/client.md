@@ -757,20 +757,39 @@ entry. Where that change fails, it warns and names the entry; remove it by hand.
 `service uninstall --purge` removes an install for good. It suits an install from the archive, the
 install script or by hand, which has no package to purge. It asks nothing, so a script can use it.
 
-- It deregisters both services first. Where that fails, it removes nothing.
+- It first checks that both roots hold an install, and refuses otherwise. It refuses:
+  - a filesystem, drive or share root, such as `/`, `C:\` or `\\server\share`;
+  - your own home directory;
+  - a layout root that holds neither `current` nor `versions/`;
+  - a data root that holds neither `supervisor.toml` nor `state/`;
+  - a layout root other than the one whose `current/supervisor` the registered service runs.
+
+  It resolves links first, so a link to `/` counts as `/`. A root that does not exist passes. A
+  refusal names the root and the reason, exits with a failure, and changes nothing.
+- It then stops both services and waits for them. Where a stop fails, it deregisters and removes
+  nothing, names the service, and exits with a failure.
+- It then deregisters both services. Where that fails, it removes nothing.
 - It then removes the layout root, with every staged version and `current`.
 - It then removes the data root, with the configuration, the identity, the state and the log.
 - A state directory or Supervisors' root beneath either root goes with it.
 - It removes nothing outside the two roots. It names each configuration, state directory or
   Supervisors' root it left there.
 - It follows no link. A symbolic link or a junction inside a root goes as a link, and its target
-  stays.
+  stays. Where the configuration, the state directory or the Supervisors' root was such a link, it
+  names the target as left in place.
 - It removes what it can and names each path it failed to remove. It then exits with a failure.
 - It never removes the service's account or its group.
+- On Windows `supervisor` may run from `<layout-root>\current` through the machine `Path`. Windows
+  deletes no program that runs. So the purge moves its own program into `%TEMP%`, or beside the
+  root, and marks it for deletion at the next restart. Where that fails, it names the program.
+- On Windows it holds the install lock from the check to the last removal. Where it cannot take
+  the lock, it changes nothing.
 
 Name the roots as the install named them: pass the same `--root` and `--data-root`. Without them the
-platform defaults apply. The configuration is the one `--config` names, else the one the
-registration names, else `supervisor.toml` in the data root.
+platform defaults apply. A purge that failed half-way can leave a root without `current` or
+`supervisor.toml`. A second run then refuses that root; remove the rest by hand. The
+configuration is the one `--config` names, else the one the registration names, else
+`supervisor.toml` in the data root.
 
 The purge takes the host's identity with it. A later install enrols anew, and the Server sees a new
 Agent. The audit record and the log go too. A package removal never purges this way: it calls

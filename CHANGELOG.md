@@ -79,6 +79,16 @@ carries a date once its tag exists.
   each path it failed to remove and then fails. Pass the `--root` and `--data-root` the install
   took. The identity goes too, so a later install enrols as a new Agent. Without `--purge`
   nothing changes.
+- **`service uninstall --purge` stops the services first, and refuses a root that is no install**
+  ([CLT-uninstall-purges-guarded-roots](docs/adr/CLT-uninstall-purges-guarded-roots.md)). On Linux
+  the purge used to empty the roots under a Client that kept running. A mistyped `--root` emptied
+  whatever tree it named. Now the purge refuses a filesystem, drive or share root, and the home
+  directory. It refuses a layout root without `current` or `versions/`, and a data root without
+  `supervisor.toml` or `state/`. It refuses a layout root the registered service does not run from.
+  Links are resolved first. A refusal names the root and the reason, and changes nothing. The purge
+  then stops both services; a failed stop deregisters and removes nothing. On Windows it holds the
+  install lock throughout. It moves its own running program out of the root and has it deleted at
+  the next restart.
 - **On Windows the machine `Path` names the Client through `current`**
   ([CLT-windows-path-through-current](docs/adr/CLT-windows-path-through-current.md)). Nothing
   added a directory to `Path` on Windows. An operator typed a full path and often ran the MSI's

@@ -446,9 +446,11 @@ pub struct UninstallArgs {
     /// System or `--user` scope.
     #[command(flatten)]
     pub scope: ScopeArgs,
-    /// After deregistering, also remove the layout root and the data root: every staged version,
-    /// the configuration, the identity, the state and the log in them.
+    /// Stop both services, deregister them, and remove the layout root and the data root: every
+    /// staged version, the configuration, the identity, the state and the log in them.
     ///
+    /// Refuses, and changes nothing, where a root is a filesystem root or the home directory, holds
+    /// no install, or is not the layout root the registration runs. A failed stop removes nothing.
     /// Asks nothing, on a terminal or without one. Removes nothing outside the two roots, and
     /// names a configuration, state directory or Supervisors' root left there. Follows no link.
     /// Names each path it failed to remove, and then fails. A later install enrols anew.

@@ -179,6 +179,14 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "src/service/layout.rs",
+        "move_running_out",
+        "fs::rename(",
+        "the program this command runs, moved out of the layout root on Windows: every directory \
+         down to it is held and refused as a junction, as `HeldDir` reaches a name there, and its \
+         new name lies in `%TEMP%` or beside the root",
+    ),
+    (
+        "src/service/layout.rs",
         "remove_root_name",
         "fs::remove_file(",
         "the emptied root's own name, which lies in a directory only root writes on Unix: an \
@@ -290,7 +298,15 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
     ),
     (
         "src/service/layout.rs",
-        "remove_root",
+        "remove_root_running",
+        "move_running_out",
+        1,
+        "the root `service uninstall --purge` holds, and the program the administrator started, \
+         resolved: only a program beneath the held root is moved",
+    ),
+    (
+        "src/service/layout.rs",
+        "remove_root_running",
         "remove_root_name",
         1,
         "the root `service uninstall --purge` has just emptied through its held handle",
@@ -345,6 +361,14 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
         "read_arguments",
         2,
         "the service's unit or plist, where only root writes",
+    ),
+    (
+        "src/service/manager.rs",
+        "user_registered_arguments",
+        "read_arguments",
+        2,
+        "the user's own unit or plist, read by the user's own `service uninstall --user --purge`; \
+         its program is only compared with the layout root, so a link can only refuse the purge",
     ),
     (
         "src/service/manager.rs",

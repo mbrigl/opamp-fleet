@@ -441,6 +441,43 @@ fn through_directories(root: &Path, rest: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// `path` with its links resolved, as far as it exists: the part that exists is canonicalized,
+/// in its plain form on Windows, and the rest is joined on as it is spelled.
+#[must_use]
+pub fn resolved(path: &Path) -> PathBuf {
+    if let Ok(canonical) = std::fs::canonicalize(path) {
+        return plain(canonical);
+    }
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => resolved(parent).join(name),
+        _ => path.to_path_buf(),
+    }
+}
+
+/// Whether `path` is the root of a filesystem: `/`, a drive's root such as `C:\`, or a network
+/// share's root such as `\\server\share\`. Nothing but a prefix and a root follow in it.
+#[must_use]
+pub fn is_filesystem_root(path: &Path) -> bool {
+    use std::path::Component;
+    path.has_root()
+        && path
+            .components()
+            .all(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
+}
+
+/// Whether two resolved paths name the same directory: spelled alike, and on Windows alike but for
+/// case.
+#[must_use]
+pub fn same_path(a: &Path, b: &Path) -> bool {
+    #[cfg(windows)]
+    return a
+        .to_string_lossy()
+        .trim_end_matches('\\')
+        .eq_ignore_ascii_case(b.to_string_lossy().trim_end_matches('\\'));
+    #[cfg(not(windows))]
+    return a == b;
+}
+
 /// Removes the root `root` with everything beneath it, for `service uninstall --purge`
 /// (CLT-uninstall-purges-on-request). The root is opened once, as every command opens it
 /// (CLT-layout-root-held-on-windows), and every entry beneath it is reached through that handle,
@@ -453,12 +490,33 @@ fn through_directories(root: &Path, rest: &Path) -> Result<(), String> {
 /// remove.
 #[must_use]
 pub fn remove_root(root: &Path) -> Vec<String> {
+    #[cfg(windows)]
+    let running = running_exe().ok();
+    #[cfg(not(windows))]
+    let running: Option<PathBuf> = None;
+    remove_root_running(root, running.as_deref())
+}
+
+/// [`remove_root`], where `running` is the program this command runs from. Windows deletes no
+/// program that runs, and the machine `Path` names `<root>\current`
+/// (CLT-windows-path-through-current), so the purge may run from the root it removes. There the
+/// program is moved out of the root first and deleted at the next restart. Elsewhere `running` is
+/// not looked at: a running program's name may go.
+fn remove_root_running(root: &Path, running: Option<&Path>) -> Vec<String> {
     let held = match HeldDir::open_root(root) {
         Ok(held) => held,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
         Err(e) => return vec![format!("{}: {e}", root.display())],
     };
     let mut failed = Vec::new();
+    #[cfg(windows)]
+    if let Some(running) = running {
+        if let Err(e) = move_running_out(&held, running) {
+            failed.push(e);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = running;
     let emptied = empty(&held, &mut failed);
     // Windows holds a directory against its removal: the handle goes before the name.
     drop(held);
@@ -468,6 +526,69 @@ pub fn remove_root(root: &Path) -> Vec<String> {
         }
     }
     failed
+}
+
+/// Moves the program `running` out of the held root `root` where it lies beneath it, and marks it
+/// for deletion at the next restart. It goes into `%TEMP%`, or beside the root where `%TEMP%` lies
+/// on another volume: a running program may be renamed on its own volume only. Each directory down
+/// to it is held, so no link is entered on the way.
+///
+/// # Errors
+/// Returns the program, and why it could not be moved out or marked.
+#[cfg(windows)]
+fn move_running_out(root: &HeldDir, running: &Path) -> Result<(), String> {
+    use std::path::Component;
+    let exe = resolved(running);
+    let Ok(rest) = exe.strip_prefix(resolved(root.path())) else {
+        return Ok(());
+    };
+    let names: Option<Vec<&str>> = rest
+        .components()
+        .map(|component| match component {
+            Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect();
+    let Some((file, dirs)) = names.as_deref().and_then(<[&str]>::split_last) else {
+        return Ok(());
+    };
+    let not_moved = |e: String| {
+        format!(
+            "{}: this command runs it, and it cannot be moved out of the root: {e}",
+            exe.display()
+        )
+    };
+    let mut held: Vec<HeldDir> = Vec::new();
+    for name in dirs {
+        let next = held.last().unwrap_or(root).open_dir(name);
+        held.push(next.map_err(|e| not_moved(e.to_string()))?);
+    }
+    let source = held.last().unwrap_or(root).path().join(file);
+    let name = format!(
+        "{}-purged-{}-{file}",
+        crate::product::PRODUCT_NAME,
+        std::process::id()
+    );
+    let mut places = vec![std::env::temp_dir()];
+    if let Some(beside) = root.path().parent() {
+        places.push(beside.to_path_buf());
+    }
+    let mut why = String::from("no place to move it to");
+    for place in places {
+        let target = place.join(&name);
+        match std::fs::rename(&source, &target) {
+            Ok(()) => {
+                return crate::win32::delete_at_restart(&target).map_err(|e| {
+                    format!(
+                        "{}: this command ran it from the root, so it was moved here, and it                          cannot be marked for deletion at the next restart: {e}",
+                        target.display()
+                    )
+                });
+            }
+            Err(e) => why = format!("{}: {e}", target.display()),
+        }
+    }
+    Err(not_moved(why))
 }
 
 /// Removes every entry of `dir`, a directory after what it holds, a link as a link. Pushes each
@@ -971,5 +1092,59 @@ mod tests {
             Layout::enclosing(&resolve(through_pointer)).expect("resolved, the layout is there");
         assert_eq!(running_dir, version_dir);
         assert_eq!(found.current(), layout.current());
+    }
+
+    /// What tells a copy of the test binary to wait instead of testing.
+    #[cfg(windows)]
+    const WAIT_AS_THE_RUNNING_PROGRAM: &str = "OPAMP_FLEET_TEST_WAIT_AS_THE_RUNNING_PROGRAM";
+
+    /// On Windows a purge run from inside the layout root moves its running program out of the
+    /// root, marks it for deletion at the next restart, and removes the root
+    /// (CLT-uninstall-purges-guarded-roots §2 and §4). A copy of this test binary waits in the
+    /// root, standing in for the program the purge runs from.
+    /// Verifies: CLT-uninstall-purges-guarded-roots
+    #[cfg(windows)]
+    #[test]
+    fn a_purge_moves_the_running_program_out_of_the_layout_root() {
+        if std::env::var_os(WAIT_AS_THE_RUNNING_PROGRAM).is_some() {
+            std::thread::sleep(std::time::Duration::from_secs(120));
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("root");
+        let version = root.join("versions").join("supervisor-1.0.0-aaaaaaa");
+        std::fs::create_dir_all(&version).expect("version");
+        let program = version.join(BINARY_FILENAME);
+        std::fs::copy(std::env::current_exe().expect("test binary"), &program).expect("copy");
+        // The image is mapped once the process is created, before `spawn` returns.
+        let mut running = std::process::Command::new(&program)
+            .args([
+                "--exact",
+                "service::layout::tests::a_purge_moves_the_running_program_out_of_the_layout_root",
+            ])
+            .env(WAIT_AS_THE_RUNNING_PROGRAM, "1")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("run the copy");
+        let failed = remove_root_running(&root, Some(&program));
+        let _ = running.kill();
+        let _ = running.wait();
+        let moved = std::env::temp_dir().join(format!(
+            "{}-purged-{}-{BINARY_FILENAME}",
+            crate::product::PRODUCT_NAME,
+            std::process::id()
+        ));
+        let was_moved = moved.exists();
+        let _ = std::fs::remove_file(&moved);
+        // Only an Administrator may mark a file for deletion at the next restart.
+        assert!(
+            failed
+                .iter()
+                .all(|failure| failure.contains("cannot be marked for deletion")),
+            "{failed:?}"
+        );
+        assert!(was_moved, "the program was moved into %TEMP%");
+        assert!(!root.exists(), "the root is gone");
     }
 }
