@@ -1321,7 +1321,7 @@ fn uninstall_with(
 }
 
 /// What `service uninstall --purge` removes, and what it looks at to name what it leaves
-/// (CLT-uninstall-purges-on-request).
+/// (CLT-uninstall-purges-guarded-roots).
 #[derive(Debug, Clone, Default)]
 pub struct Purge {
     /// The layout root and then the data root, each removed with everything beneath it.
@@ -4478,8 +4478,8 @@ mod tests {
 
     /// Without `--purge` an uninstall deregisters and removes nothing: the layout, the
     /// configuration, the state and the log stay for a reinstall
-    /// (CLT-uninstall-purges-on-request §1).
-    /// Verifies: CLT-uninstall-purges-on-request
+    /// (CLT-uninstall-purges-guarded-roots §1).
+    /// Verifies: CLT-uninstall-purges-guarded-roots
     #[test]
     fn an_uninstall_without_purge_deletes_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4513,8 +4513,8 @@ mod tests {
 
     /// `--purge` removes the layout root and the data root, with everything in them, once the
     /// service is deregistered, and not before
-    /// (CLT-uninstall-purges-on-request §2).
-    /// Verifies: CLT-uninstall-purges-on-request
+    /// (CLT-uninstall-purges-guarded-roots §2).
+    /// Verifies: CLT-uninstall-purges-guarded-roots
     #[test]
     fn a_purge_removes_both_roots_after_deregistering() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4558,8 +4558,8 @@ mod tests {
     }
 
     /// A configuration outside the roots stays where it is, and the output names it
-    /// (CLT-uninstall-purges-on-request §3).
-    /// Verifies: CLT-uninstall-purges-on-request
+    /// (CLT-uninstall-purges-guarded-roots §3).
+    /// Verifies: CLT-uninstall-purges-guarded-roots
     #[test]
     fn a_purge_leaves_a_configuration_outside_the_roots_and_names_it() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4588,9 +4588,9 @@ mod tests {
     }
 
     /// A link inside a root that points out of it is removed as a link, and what it points to
-    /// stays (CLT-uninstall-purges-on-request §3).
+    /// stays (CLT-uninstall-purges-guarded-roots §3).
     /// On Windows the link is a junction.
-    /// Verifies: CLT-uninstall-purges-on-request
+    /// Verifies: CLT-uninstall-purges-guarded-roots
     #[test]
     fn a_purge_does_not_follow_a_link_out_of_a_root() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -4617,10 +4617,10 @@ mod tests {
     }
 
     /// A path the purge cannot remove is named, everything else is removed all the same, and the
-    /// command fails (CLT-uninstall-purges-on-request §4).
+    /// command fails (CLT-uninstall-purges-guarded-roots §4).
     /// On Unix a directory without write permission keeps its entry; on Windows a file held open
     /// without delete sharing stays. Root may delete regardless, so the check needs another account.
-    /// Verifies: CLT-uninstall-purges-on-request
+    /// Verifies: CLT-uninstall-purges-guarded-roots
     #[test]
     fn a_path_the_purge_cannot_remove_is_named_and_fails_the_command() {
         #[cfg(unix)]

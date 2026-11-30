@@ -71,7 +71,7 @@ carries a date once its tag exists.
   A Client without `[gateway]` reports neither. Nothing is configured; add an alert rule on the
   two.
 - **`service uninstall --purge` removes an install for good**
-  ([CLT-uninstall-purges-on-request](docs/adr/CLT-uninstall-purges-on-request.md)). An install
+  ([CLT-uninstall-purges-guarded-roots](docs/adr/CLT-uninstall-purges-guarded-roots.md)). An install
   from the archive, the install script or by hand has no package to purge. Removing it used to
   mean finding the layout, the configuration, the state and the log by hand. Now `--purge`
   deregisters the services, then removes the layout root and the data root. It asks nothing. It

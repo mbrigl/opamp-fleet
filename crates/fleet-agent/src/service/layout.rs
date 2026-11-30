@@ -479,7 +479,7 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
 }
 
 /// Removes the root `root` with everything beneath it, for `service uninstall --purge`
-/// (CLT-uninstall-purges-on-request). The root is opened once, as every command opens it
+/// (CLT-uninstall-purges-guarded-roots). The root is opened once, as every command opens it
 /// (CLT-layout-root-held-on-windows), and every entry beneath it is reached through that handle,
 /// one held directory at a time. A link beneath it — a symbolic link or a junction — is removed as
 /// a link, and what it points to stays. The root's own name is the operator's and is followed on

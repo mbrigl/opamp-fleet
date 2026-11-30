@@ -440,7 +440,7 @@ impl ConfigArgs {
     }
 }
 
-/// Arguments for `service uninstall` (CLT-uninstall-purges-on-request).
+/// Arguments for `service uninstall` (CLT-uninstall-purges-guarded-roots).
 #[derive(Debug, clap::Args)]
 pub struct UninstallArgs {
     /// System or `--user` scope.
