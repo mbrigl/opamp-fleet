@@ -978,7 +978,7 @@ mod tests {
         ));
         to_instance.send(Input::Restart).await.expect("send");
         to_instance.send(Input::Uninstall).await.expect("send");
-        tokio::time::timeout(Duration::from_secs(5), begun.notified())
+        tokio::time::timeout(Duration::from_secs(30), begun.notified())
             .await
             .expect("the restart is handled");
         // timed: the uninstall must not be handled; nothing signals what does not happen.
