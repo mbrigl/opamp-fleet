@@ -175,6 +175,12 @@ impl Supervised {
     /// Restarts the process if it has exited. Call it from the polling loop — this is the service
     /// manager's whole job in this test.
     fn tend(&mut self) {
+        self.tend_then(|_| {});
+    }
+
+    /// [`tend`](Self::tend), with `before_restart` given the exits so far before the process is
+    /// started again: a test changes the host between two runs there, as an outage would.
+    fn tend_then(&mut self, before_restart: impl FnOnce(&[i32])) {
         if let Some(status) = self.child.try_wait().expect("wait on the client") {
             self.exits.push(status.code().unwrap_or(-1));
             assert!(
@@ -182,6 +188,7 @@ impl Supervised {
                 "the Client keeps restarting without settling: exits {:?}",
                 self.exits
             );
+            before_restart(&self.exits);
             self.child = Self::spawn(&self.program, &self.config);
         }
     }
@@ -430,6 +437,132 @@ async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed(
         .and_then(|agent| agent.packages.iter().find(|p| p.name == "supervisor"))
         .expect("the Client's own package");
     assert_eq!(package.status, "InstallFailed", "{}", package.error);
+}
+
+/// The probation deadline of the test below: short, so the test does not wait half an hour, and
+/// long enough that the new version starts well within it on a slow runner. A start past it would
+/// roll back too, but by the start's path, not the run's.
+const PROBATION_DEADLINE_SECS: u64 = 20;
+
+/// A new version that never reaches the Server rolls back at its probation deadline. The Client
+/// installs it and exits for the restart. The host then loses the Server: the stand-in service
+/// manager points the configuration at an endpoint that drops every connection before it starts
+/// the new version. No reply commits that version, so its run shuts down at the deadline, points
+/// `current` back and exits for the restart. The Server is back for the version that comes up,
+/// which reports the update failed and names the deadline.
+/// Verifies: CLT-self-update-deadline-names-cause
+#[tokio::test]
+async fn a_new_version_that_never_reaches_the_server_rolls_back_at_its_deadline() {
+    let _serial = one_at_a_time().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
+    let (newer, version) = newer_client();
+    let artifact = std::fs::read(newer).expect("read the newer client binary");
+    let store_dir = tempfile::tempdir().expect("store dir");
+    let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
+    let set = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+    store.create(&set).expect("create package");
+    store
+        .put_entry(&set, &this_host(), artifact)
+        .expect("put entry");
+
+    let (addr, state) = spawn_server(store).await;
+    // The endpoint the new version meets: it accepts each connection and drops it at once, so no
+    // reply ever comes. Held for the whole test, so no other process can take its port.
+    let refusing = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let unreachable = refusing.local_addr().expect("addr");
+    tokio::spawn(async move {
+        while let Ok((connection, _)) = refusing.accept().await {
+            drop(connection);
+        }
+    });
+
+    let root = dir.path().join("install");
+    let program = install_layout(&root, &client);
+    let previous = std::fs::canonicalize(root.join("current")).expect("current resolves");
+    let state_dir = dir.path().join("client-state");
+    let config = dir.path().join("supervisor.toml");
+    let identity = common::client_identity(dir.path());
+    let config_at = |endpoint: std::net::SocketAddr| {
+        let text = config_toml(endpoint, &state_dir)
+            + &format!("probation_deadline_secs = {PROBATION_DEADLINE_SECS}\n")
+            + &identity;
+        std::fs::write(&config, text).expect("write config");
+    };
+    config_at(addr);
+
+    let mut service = Supervised::start(&program, &config);
+    // The first exit for the restart is the install's: the new version starts without the
+    // Server. The second is the rollback's: the version that ran before finds the Server again.
+    let tend = |service: &mut Supervised| {
+        service.tend_then(|exits| {
+            let restarts = exits
+                .iter()
+                .filter(|&&code| code == EXIT_RESTART_FOR_UPDATE)
+                .count();
+            match restarts {
+                1 => config_at(unreachable),
+                2 => config_at(addr),
+                _ => {}
+            }
+        });
+    };
+    common::wait_until_within(SLOW_DEADLINE, "the rollout act to reach the agent", || {
+        tend(&mut service);
+        state
+            .rollout_deployment(&ring_holding(&state, &set))
+            .ok()
+            .filter(|assigned| *assigned >= 1)
+            .map(|_| ())
+    })
+    .await;
+
+    let (error, has) = common::wait_until_within(
+        SLOW_DEADLINE + Duration::from_secs(PROBATION_DEADLINE_SECS),
+        "the update rolled back at its deadline to be reported InstallFailed",
+        || {
+            tend(&mut service);
+            let snapshot = state.snapshot();
+            let agent = view(&snapshot, "self-updating-client")?;
+            let package = agent.packages.iter().find(|p| p.name == "supervisor")?;
+            (package.status == "InstallFailed")
+                .then(|| (package.error.clone(), package.version.clone()))
+        },
+    )
+    .await;
+    assert!(
+        error.contains(&format!(
+            "did not reach the Server within {PROBATION_DEADLINE_SECS} s"
+        )) && error.contains(version.as_str()),
+        "the failure says the offered version did not reach the Server in time: {error:?}"
+    );
+    assert!(
+        fleet_core::version::same_release(&has, &version_of(&client)),
+        "the host has the version that ran before the update: {has:?}"
+    );
+    assert_eq!(
+        service.exits,
+        [EXIT_RESTART_FOR_UPDATE, EXIT_RESTART_FOR_UPDATE],
+        "the install and the rollback each asked for a restart, and nothing else ended a run"
+    );
+    // The run on probation ended at its deadline. A start past the deadline would roll back
+    // without this line.
+    let log = std::fs::read_to_string(config.with_extension("log")).expect("read the client log");
+    assert!(
+        log.contains("no reply committed this Client version within its probation deadline"),
+        "the new version's run ended at its deadline, not a start past it:\n{log}"
+    );
+    assert_eq!(
+        std::fs::canonicalize(root.join("current")).expect("current resolves"),
+        previous,
+        "current points back at the version that ran before the update"
+    );
+    assert!(
+        !state_dir.join("update-marker.json").exists(),
+        "no longer on probation"
+    );
 }
 
 /// CLT-self-update-commits-with-supervisors: exiting for the self-update restart is a *graceful* shutdown — the Managed Processes
