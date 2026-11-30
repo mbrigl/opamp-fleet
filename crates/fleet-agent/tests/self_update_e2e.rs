@@ -329,10 +329,20 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
             .is_file(),
         "the version it replaced is kept, so a rollback has a target"
     );
-    assert!(
-        !state_dir.join("update-marker.json").exists(),
-        "the in-flight marker is cleared once the new version has settled"
-    );
+    // A version on probation reports `Installed` when it is offered its version again, before
+    // its commit, and the commit removes the marker. So the marker is waited for, not asserted
+    // right after `Installed` (a Windows CI run saw it still there). Ticket 03 of the revision of
+    // 2026-11-30 changes what a run on probation reports.
+    let marker = state_dir.join("update-marker.json");
+    common::wait_until_within(
+        SLOW_DEADLINE,
+        "the in-flight marker to be cleared once the new version has settled",
+        || {
+            service.tend();
+            (!marker.exists()).then_some(())
+        },
+    )
+    .await;
 }
 
 /// A new version that does not stay up is rolled back: the Client installs it and exits for the
