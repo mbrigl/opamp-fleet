@@ -21,7 +21,6 @@
 //! writer. A Client in an error loop logs on every attempt, and a day bounded by time alone could
 //! fill the disk of its log directory.
 
-use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -126,10 +125,11 @@ struct CappedFile {
     dir: PathBuf,
     bounds: Bounds,
     part: Part,
-    /// Where a failed opening of a part is said: stderr, outside `tracing`, which would hand the
-    /// line back to this writer.
+    /// Where a failed opening or write of a part is said: stderr, outside `tracing`, which would
+    /// hand the line back to this writer.
     stderr: Box<dyn Write + Send>,
-    /// Whether the last opening of a part failed. Only the first failure of a streak is said.
+    /// Whether the last opening or write of a part failed. Only the first failure of a streak is
+    /// said.
     failing: bool,
 }
 
@@ -137,7 +137,7 @@ struct CappedFile {
 struct Part {
     day: String,
     n: u32,
-    file: File,
+    file: Box<dyn Write + Send>,
     size: u64,
 }
 
@@ -165,8 +165,9 @@ impl CappedFile {
     /// of another day or `buf` would take it past its cap. An empty part takes `buf` whatever its
     /// size, so that one line longer than the cap is written rather than lost.
     ///
-    /// A part that cannot be opened loses `buf`. The first such failure of a streak is said on
-    /// stderr, naming the directory and the error; an opening that succeeds ends the streak.
+    /// A part that cannot be opened loses `buf`, and so does a write that fails, as on a full disk
+    /// (CLT-installed-service-capped-log §21). The first failure of a streak is said on stderr,
+    /// naming the directory and the error; a write that succeeds ends the streak.
     fn write_on(&mut self, day: &str, buf: &[u8]) -> std::io::Result<()> {
         let full = self.part.size > 0
             && self.part.size.saturating_add(buf.len() as u64) > self.bounds.max_file_bytes;
@@ -178,26 +179,25 @@ impl CappedFile {
             None
         };
         match next {
-            Some(Ok(part)) => {
-                self.part = part;
-                self.failing = false;
-            }
-            Some(Err(e)) => {
-                if !self.failing {
-                    self.failing = true;
-                    let _ = writeln!(
-                        self.stderr,
-                        "cannot open a new log part in {}: {e}",
-                        self.dir.display()
-                    );
-                }
-                return Err(e);
-            }
+            Some(Ok(part)) => self.part = part,
+            Some(Err(e)) => return Err(self.failed("open a new log part", e)),
             None => {}
         }
-        self.part.file.write_all(buf)?;
+        if let Err(e) = self.part.file.write_all(buf) {
+            return Err(self.failed("write the log", e));
+        }
         self.part.size += buf.len() as u64;
+        self.failing = false;
         Ok(())
+    }
+
+    /// Says `e` on stderr where it begins a streak of failures, and hands it back.
+    fn failed(&mut self, what: &str, e: std::io::Error) -> std::io::Error {
+        if !self.failing {
+            self.failing = true;
+            let _ = writeln!(self.stderr, "cannot {what} in {}: {e}", self.dir.display());
+        }
+        e
     }
 }
 
@@ -235,7 +235,7 @@ fn open_part(dir: &Path, bounds: &Bounds, day: &str, n: u32) -> std::io::Result<
     Ok(Part {
         day: day.to_string(),
         n,
-        file,
+        file: Box::new(file),
         size,
     })
 }
@@ -1039,9 +1039,12 @@ mod tests {
         }
     }
 
-    /// A part that cannot be opened is said on stderr once per streak of failures, naming the
-    /// directory and the error. An opening that succeeds ends the streak. A directory where the
-    /// next part goes makes the opening fail on every platform.
+    /// A part that cannot be opened, and a write that fails as on a full disk, are said on stderr
+    /// once per streak of failures, naming the directory and the error. A write that succeeds
+    /// ends the streak (CLT-installed-service-capped-log §21). A directory where the next part
+    /// goes makes the opening fail on every platform; a writer that always fails stands in for
+    /// the full disk.
+    /// Verifies: CLT-installed-service-capped-log
     #[test]
     fn a_part_that_cannot_be_opened_is_said_once_per_streak_on_stderr() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1074,6 +1077,41 @@ mod tests {
         std::fs::create_dir(dir.path().join(part_name(day, 2))).expect("block the part after it");
         assert!(file.write_on(day, b"lost").is_err(), "the part cannot open");
         assert_eq!(said.lines().len(), 2, "a new streak is said again");
+
+        std::fs::remove_dir(dir.path().join(part_name(day, 2))).expect("unblock");
+        file.write_on(day, b"back").expect("the part opens again");
+        file.bounds.max_file_bytes = 1 << 20;
+        file.part.file = Box::new(Full);
+        assert!(file.write_on(day, b"x").is_err(), "the disk is full");
+        assert!(file.write_on(day, b"x").is_err(), "and stays full");
+        let lines = said.lines();
+        assert_eq!(lines.len(), 3, "one line for the full disk: {lines:?}");
+        assert_eq!(
+            lines[2],
+            format!(
+                "cannot write the log in {}: {}",
+                dir.path().display(),
+                full_disk()
+            )
+        );
+    }
+
+    /// The error of a full disk.
+    fn full_disk() -> std::io::Error {
+        std::io::Error::new(std::io::ErrorKind::StorageFull, "no space left on device")
+    }
+
+    /// A part on a full disk: every write fails.
+    struct Full;
+
+    impl Write for Full {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(full_disk())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
 
     /// When a part is opened and the Client's log files exceed `max_total_bytes`, the oldest are

@@ -134,8 +134,9 @@ carries a date once its tag exists.
   `[logging] max_file_bytes`, 100 MiB by default, goes on in `supervisor.<date>.<n>.log`. When all
   the files exceed `[logging] max_total_bytes`, 1 GiB by default, the Client deletes the oldest,
   never the one it writes. A zero in either key fails startup, and so does a total below a file.
-  When a new file cannot be opened, the Client writes one line to stderr naming the directory and
-  the error. It writes it once until a file opens again. The lines in between are lost.
+  When a new file cannot be opened, or a write fails as on a full disk, the Client writes one line
+  to stderr naming the directory and the error. It writes it once until a write succeeds again.
+  The lines in between are lost.
 - **A self-update waits while a Supervisor applies a configuration**
   ([CLT-self-update-waits-for-applies](docs/adr/CLT-self-update-waits-for-applies.md)). A
   rollout that released a Configuration and a Client version in one round could restart the
