@@ -1,3 +1,5 @@
+//! Structural: reads the Client's and `fleet-util`'s sources.
+//!
 //! The Client's `*at` system calls have two homes (the `fleet-util` bullet of
 //! `docs/ARCHITECTURE.md`).
 //!

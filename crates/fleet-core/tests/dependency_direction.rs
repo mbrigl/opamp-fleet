@@ -1,3 +1,5 @@
+//! Structural: reads the sources of the workspace's library crates.
+//!
 //! The dependency direction of DEV-ports-and-adapters: a module of the core depends on no adapter and on no
 //! technology. Every source file of the workspace's library crates has a role in `ROLES`; the core
 //! files are read and every path they name is held to the rule. A new module fails until it is

@@ -1,3 +1,5 @@
+//! Structural: reads the Client's source.
+//!
 //! No privileged step goes through a link the account could have placed (CLT-accounts-network-and-sysusers §11).
 //!
 //! `service install`, `service config` and `service uninstall` run as root or as an

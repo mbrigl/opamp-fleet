@@ -1,3 +1,5 @@
+//! Structural: reads the sources of the workspace's crates.
+//!
 //! Who shares an item chooses its crate (DEV-six-crates-tokio-axum-zeroize §16).
 //!
 //! `fleet-util` holds what the Client and the operator tool share and the Server does not use;

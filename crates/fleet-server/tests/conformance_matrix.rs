@@ -1,3 +1,5 @@
+//! Structural: reads `docs/CONFORMANCE.md` and the sources of both ends.
+//!
 //! The capability matrix of `docs/CONFORMANCE.md` against the code (goal G-12): every capability
 //! of the Baseline has a row, each row's bit is the Baseline's, and a capability is listed as
 //! implemented or partial exactly when the side it belongs to declares it.

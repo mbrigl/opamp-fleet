@@ -38,7 +38,8 @@ skimmed. The design revision drops what prevented nothing
 - **A structural test reads the syntax, never words** — a test that decides a rule over source or
   configuration parses it and asserts on items and keys. A word moves into a comment: the
   release-workflow test failed on one (a0dc7cd17), and a hand lexer missed test code that a syntax
-  tree cuts (d54447ce8).
+  tree cuts (d54447ce8). Its first line begins `//! Structural:` and says what it reads, so
+  `scripts/check-rust.sh` runs it before the workspace's build, and a refusal fails early.
 - **A test runs with the crate it decides** — so that crate's own `cargo test` runs it. The
   at-calls test sat in `fleet-util`, and the Client's tests never ran it (17e0754ef).
 - **A rule two paths apply is one function** — two paths that admit the same input, or derive

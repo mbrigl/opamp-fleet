@@ -1,3 +1,5 @@
+//! Structural: reads the Server's source.
+//!
 //! The Server reads an Agent's type and version, and a key from both attribute sets, through the
 //! lookups of `opamp::attributes` alone (CLT-agent-reports-and-measures §1 and §4), so the list,
 //! the filter, the Configurations, the Packages and the Hosts view cannot read them apart again.
