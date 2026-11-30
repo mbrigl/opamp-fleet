@@ -580,7 +580,8 @@ fn move_running_out(root: &HeldDir, running: &Path) -> Result<(), String> {
             Ok(()) => {
                 return crate::win32::delete_at_restart(&target).map_err(|e| {
                     format!(
-                        "{}: this command ran it from the root, so it was moved here, and it                          cannot be marked for deletion at the next restart: {e}",
+                        "{}: this command ran it from the root, so it was moved here, and it \
+                         cannot be marked for deletion at the next restart: {e}",
                         target.display()
                     )
                 });
