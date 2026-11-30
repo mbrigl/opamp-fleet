@@ -453,11 +453,9 @@ fn server_tls(
     crate::csr::keep_end(ends, CertificateRole::Gateway, &cert_pem);
     Ok((
         ServerTls {
-            // `opamp` takes the key as its own buffer; the copy is made here and the one read is
-            // wiped (SEC-secrets-wiped-on-drop §3).
             identity: Identity {
                 cert_pem,
-                key_pem: crate::tls::key_file(&tls.key_file)?.to_vec(),
+                key_pem: crate::tls::key_file(&tls.key_file)?,
             },
             client_auth: ClientAuth::Required { ca_pem },
         },

@@ -39,7 +39,7 @@ impl Pki {
         let cert = params.signed_by(&key, &issuer).expect("signed");
         Identity {
             cert_pem: cert.pem().into_bytes(),
-            key_pem: key.serialize_pem().into_bytes(),
+            key_pem: key.serialize_pem().into_bytes().into(),
         }
     }
 }
@@ -299,7 +299,7 @@ async fn a_required_client_certificate_refuses_the_handshake_without_one() {
 fn unusable_material_names_the_part() {
     let pki = Pki::new();
     let mut identity = pki.issue("localhost");
-    identity.key_pem = b"no key here".to_vec();
+    identity.key_pem = b"no key here".to_vec().into();
     let error = ServerTls {
         identity,
         client_auth: ClientAuth::None,

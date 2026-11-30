@@ -77,7 +77,8 @@ tar = "0.4"
 # of memory about to be freed cannot promise. The default `alloc` feature and no derive. At least
 # 1.9.1, the first whose `Zeroizing` `Debug` shows no content. Already in the tree through
 # `dialoguer`, `der`, `pkcs8`, `pkcs12`, `rustls` and `rustls-pki-types`; it pulls no TLS or crypto
-# backend, so SEC-tls13-bounded-input-capped-waits holds. `opamp` does not name it (DEV-six-crates-tokio-axum §3).
+# backend, so SEC-tls13-bounded-input-capped-waits holds. Both features of `opamp` name it for the key
+# of an `Identity` (DEV-six-crates-tokio-axum-zeroize §3).
 zeroize = "1.9.1"
 # Encoding Basic credentials into their Authorization header value (SEC-admission-by-client-certificate).
 base64 = "0.23"

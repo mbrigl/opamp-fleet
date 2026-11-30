@@ -419,11 +419,10 @@ fn bootstrap_proof(config: &ClientConfig, new_key: &KeyPair) -> Option<String> {
         return None;
     }
     let identity = crate::tls::client_tls(config).ok()?.identity?;
-    // Read here only to sign: the key moves into a buffer wiped on drop (SEC-secrets-wiped-on-drop).
-    let key_pem = Zeroizing::new(identity.key_pem);
+    // Read here only to sign, from a buffer wiped on drop (DEV-six-crates-tokio-axum-zeroize §4).
     let certificate = opamp::tls::certificates(&identity.cert_pem).ok()?;
     let leaf = certificate.first()?;
-    let key = KeyPair::from_pem(std::str::from_utf8(&key_pem).ok()?).ok()?;
+    let key = KeyPair::from_pem(std::str::from_utf8(&identity.key_pem).ok()?).ok()?;
     let new_key_sha256 = Sha256::digest(new_key.subject_public_key_info());
     let signature = key
         .sign(&fleet_core::bootstrap_proof::statement(&new_key_sha256))

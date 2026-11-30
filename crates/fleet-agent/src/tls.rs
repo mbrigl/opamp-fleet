@@ -66,11 +66,9 @@ pub fn client_tls_for(
                     key.display()
                 ));
             }
-            // `opamp` takes the key as its own buffer; the copy is made here and the one read
-            // is wiped (SEC-secrets-wiped-on-drop §3).
             Some(Identity {
                 cert_pem: cert.to_vec(),
-                key_pem: key_in(&key, state_file(&key)?)?.to_vec(),
+                key_pem: key_in(&key, state_file(&key)?)?,
             })
         }
         // An identity opened from a `bootstrap.p12` stands in for the configured one until the
@@ -78,7 +76,7 @@ pub fn client_tls_for(
         None => match (&config.bootstrap_identity, config.is_enrolled()) {
             (Some(bootstrap), false) => Some(Identity {
                 cert_pem: bootstrap.cert_pem.clone(),
-                key_pem: bootstrap.key_pem.to_vec(),
+                key_pem: bootstrap.key_pem.clone(),
             }),
             _ => match config.client_identity() {
                 // The pair the Server issued lies in the state directory, read without following a
@@ -86,12 +84,12 @@ pub fn client_tls_for(
                 Some((cert, key)) if cert.parent() == Some(config.state_dir.as_path()) => {
                     Some(Identity {
                         cert_pem: certificates_in(&cert, state_file(&cert)?)?,
-                        key_pem: key_in(&key, state_file(&key)?)?.to_vec(),
+                        key_pem: key_in(&key, state_file(&key)?)?,
                     })
                 }
                 Some((cert, key)) => Some(Identity {
                     cert_pem: certificates_file(&cert)?,
-                    key_pem: key_file(&key)?.to_vec(),
+                    key_pem: key_file(&key)?,
                 }),
                 None => None,
             },
@@ -282,7 +280,7 @@ mod tests {
             client_tls(&config).expect("tls").identity,
             Some(Identity {
                 cert_pem: identity.cert_pem.clone(),
-                key_pem: identity.key_pem.to_vec(),
+                key_pem: identity.key_pem.clone(),
             })
         );
 

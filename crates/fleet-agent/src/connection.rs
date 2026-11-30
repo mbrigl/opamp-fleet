@@ -868,7 +868,7 @@ mod tests {
         let tls = ServerTls {
             identity: Identity {
                 cert_pem: server_cert.into_bytes(),
-                key_pem: server_key.into_bytes(),
+                key_pem: server_key.into_bytes().into(),
             },
             client_auth: ClientAuth::Required {
                 ca_pem: ca.pem().into_bytes(),

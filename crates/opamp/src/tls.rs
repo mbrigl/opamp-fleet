@@ -10,6 +10,7 @@ use rustls::crypto::CryptoProvider;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::SupportedProtocolVersion;
+use zeroize::Zeroizing;
 
 /// The one protocol version either side speaks (specification Q-3).
 pub const PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::TLS13];
@@ -64,8 +65,9 @@ pub fn client_builder() -> rustls::ConfigBuilder<rustls::ClientConfig, rustls::W
 pub struct Identity {
     /// The certificate, followed by any intermediates.
     pub cert_pem: Vec<u8>,
-    /// The private key of the first certificate.
-    pub key_pem: Vec<u8>,
+    /// The private key of the first certificate, wiped when the identity is dropped
+    /// (DEV-six-crates-tokio-axum-zeroize).
+    pub key_pem: Zeroizing<Vec<u8>>,
 }
 
 impl std::fmt::Debug for Identity {
@@ -207,9 +209,24 @@ mod tests {
         let (cert_pem, key_pem) = pair();
         let identity = Identity {
             cert_pem: cert_pem.into_bytes(),
-            key_pem: key_pem.into_bytes(),
+            key_pem: Zeroizing::new(key_pem.into_bytes()),
         };
         assert!(!format!("{identity:?}").contains("PRIVATE KEY"));
+    }
+
+    /// The key of an identity is held in a buffer wiped when it is dropped: were it a plain buffer
+    /// again, this would not compile.
+    /// Verifies: DEV-six-crates-tokio-axum-zeroize
+    #[test]
+    fn the_key_of_an_identity_is_held_in_a_zeroizing_buffer() {
+        fn key_of(identity: Identity) -> Zeroizing<Vec<u8>> {
+            identity.key_pem
+        }
+        let identity = Identity {
+            cert_pem: Vec::new(),
+            key_pem: Zeroizing::new(vec![1, 2, 3]),
+        };
+        assert_eq!(*key_of(identity), [1, 2, 3]);
     }
 
     /// Verifies: DEV-six-crates-tokio-axum, SEC-tls13-bounded-input-capped-waits, SEC-connection-settings-never-plaintext, Q-3

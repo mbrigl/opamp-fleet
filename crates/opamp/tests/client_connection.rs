@@ -45,7 +45,7 @@ impl Pki {
         let cert = params.signed_by(&key, &issuer).expect("signed");
         Identity {
             cert_pem: cert.pem().into_bytes(),
-            key_pem: key.serialize_pem().into_bytes(),
+            key_pem: key.serialize_pem().into_bytes().into(),
         }
     }
 }

@@ -497,7 +497,7 @@ async fn tls_origin(
     let config = ServerTls {
         identity: opamp::tls::Identity {
             cert_pem: cert.pem().into_bytes(),
-            key_pem: key.serialize_pem().into_bytes(),
+            key_pem: key.serialize_pem().into_bytes().into(),
         },
         client_auth: ClientAuth::Optional {
             ca_pem: pki.1.clone().into_bytes(),

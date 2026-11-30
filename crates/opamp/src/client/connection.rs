@@ -123,8 +123,13 @@ impl ClientTls {
         let Some(identity) = &self.identity else {
             return Ok(builder);
         };
-        // reqwest's rustls backend takes key and certificate as one PEM buffer, key first.
-        let mut pem = identity.key_pem.clone();
+        // reqwest's rustls backend takes key and certificate as one PEM buffer, key first. The
+        // buffer holds the key, so it is wiped on drop and sized up front: a reallocation would
+        // free a copy of the key unwiped (DEV-six-crates-tokio-axum-zeroize §4).
+        let key = &identity.key_pem;
+        let mut pem =
+            zeroize::Zeroizing::new(Vec::with_capacity(key.len() + 1 + identity.cert_pem.len()));
+        pem.extend_from_slice(key);
         if !pem.ends_with(b"\n") {
             pem.push(b'\n');
         }
