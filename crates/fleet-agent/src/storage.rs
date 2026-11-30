@@ -418,22 +418,26 @@ impl AgentStorage for Storage {
     /// (CLT-supervisor-echo-outlasts-restarts §2). A record that does not parse, or whose hashes
     /// are not hex, is ignored with a warning (CLT-supervisor-echo-outlasts-restarts §4).
     fn load_package_echo(&self) -> Option<PackageEcho> {
-        let bytes = fleet_util::nofollow::read(
+        // No record is the ordinary case and quiet; every other read error is warned about
+        // (CLT-supervisor-echo-outlasts-restarts §4).
+        let parsed = fleet_util::nofollow::read(
             &self.dir.join(PACKAGE_ECHO_FILE),
             fleet_util::nofollow::MAX_READ_BYTES,
         )
-        .ok()?;
-        let parsed = serde_json::from_slice::<PackageEcho>(&bytes)
-            .map_err(|e| e.to_string())
-            .and_then(|echo| {
-                hex::decode(&echo.all_packages_hash_hex)
-                    .and(hex::decode(&echo.offered_hash_hex))
-                    .map(|_| echo)
-                    .map_err(|e| format!("a hash is not hex: {e}"))
-            });
+        .map_err(|e| (e.kind() == io::ErrorKind::NotFound, e.to_string()))
+        .and_then(|bytes| {
+            serde_json::from_slice::<PackageEcho>(&bytes).map_err(|e| (false, e.to_string()))
+        })
+        .and_then(|echo| {
+            hex::decode(&echo.all_packages_hash_hex)
+                .and(hex::decode(&echo.offered_hash_hex))
+                .map(|_| echo)
+                .map_err(|e| (false, format!("a hash is not hex: {e}")))
+        });
         match parsed {
             Ok(echo) => Some(echo),
-            Err(e) => {
+            Err((true, _)) => None,
+            Err((false, e)) => {
                 warn!(error = %e, "stored package echo is unreadable; ignoring it");
                 None
             }
@@ -1719,8 +1723,9 @@ mod tests {
         assert!(!dir.path().join(PACKAGE_FILE).exists());
     }
 
-    /// A failure record that does not parse, or whose aggregate is not hex, is ignored with a
-    /// warning, as an unreadable installed record is: the start goes on as if no file were there.
+    /// A failure record that cannot be read, does not parse, or whose aggregate is not hex, is
+    /// ignored with a warning, as an unreadable installed record is: the start goes on as if no
+    /// file were there. No record at all is quiet.
     /// Verifies: CLT-supervisor-echo-outlasts-restarts
     #[test]
     fn an_unreadable_failure_record_is_ignored() {
@@ -1739,7 +1744,7 @@ mod tests {
 
         let not_hex = serde_json::to_vec(&PackageEcho {
             all_packages_hash_hex: "not hex".to_string(),
-            ..readable
+            ..readable.clone()
         })
         .expect("json");
         for (bytes, what) in [(&b"{ not json"[..], "not json"), (&not_hex[..], "not hex")] {
@@ -1753,6 +1758,21 @@ mod tests {
             );
         }
 
+        // A read that fails is warned about too; a record that is not there is not.
+        std::fs::remove_file(&path).expect("remove");
+        std::fs::create_dir(&path).expect("a directory at the name");
+        let (loaded, logged) = crate::test_support::capture_logs(|| storage.load_package_echo());
+        assert_eq!(loaded, None, "a directory");
+        assert!(
+            logged.contains("WARN") && logged.contains("package echo is unreadable"),
+            "a directory: {logged}"
+        );
+        std::fs::remove_dir(&path).expect("remove");
+        let (loaded, logged) = crate::test_support::capture_logs(|| storage.load_package_echo());
+        assert_eq!(loaded, None, "no record");
+        assert!(!logged.contains("WARN"), "no record is quiet: {logged}");
+
+        storage.store_package_echo(&readable).expect("store");
         storage.forget_package_echo().expect("forget");
         storage
             .forget_package_echo()
