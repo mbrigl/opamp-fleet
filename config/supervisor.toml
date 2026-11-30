@@ -183,6 +183,8 @@ state_dir = "client-state"
 #                          # wherever it is stored and is opened only on the host that runs it.
 # probation_deadline_secs = 1800     # the default; a new Client version that has not reached the
 #                          # Server this long after the switch rolls back. 0 fails startup.
+# rollback_retry_secs = 21600        # the default; this long after a rollback the Client asks the
+#                          # Server once more for the version that rolled back. 0 turns it off.
 
 # ── Supervisor Mode ────────────────────────────────────────
 # Each [[supervisor]] block runs one Supervisor managing one local process; each appears to the

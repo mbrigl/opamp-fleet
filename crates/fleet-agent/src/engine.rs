@@ -308,6 +308,40 @@ impl Engine {
         agent.package_applied(hash, result);
     }
 
+    /// Holds the retry recorded for the rolled-back offer whose aggregate is `aggregate`
+    /// (CLT-self-update-retries-once §3). An unspent retry keeps the Client Agent echoing that
+    /// aggregate from this start on, so the delay holds across restarts, and returns the watch on
+    /// its delay. A spent one only waits for an offer of another aggregate. Nothing while
+    /// self-update is unarmed.
+    pub fn hold_retry(
+        &mut self,
+        aggregate: Vec<u8>,
+        spent: bool,
+    ) -> Option<crate::update::RetryWatch> {
+        let watch = self.self_update.hold_retry(aggregate.clone(), spent)?;
+        if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
+            agent.state.echo_earlier(aggregate);
+        }
+        Some(watch)
+    }
+
+    /// The delay of a retry has passed: the retry is spent, then the Client Agent stops echoing the
+    /// rolled-back aggregate and owes the report that says so (CLT-self-update-retries-once §4).
+    fn withdraw_echo(&mut self) {
+        let Some(aggregate) = self.self_update.spend_retry() else {
+            return;
+        };
+        let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) else {
+            return;
+        };
+        if agent.state.withdraw_echo(&aggregate) {
+            info!(
+                "the delay after a rollback has passed; asking the Server for the offer once more"
+            );
+            agent.owes_report = true;
+        }
+    }
+
     /// Restores previously applied connection settings on every Agent (SEC-connection-settings-never-plaintext), so a restarted
     /// Client reports `APPLIED` and is not re-offered what it already runs.
     pub fn adopt_connection_settings(&mut self, hash: &[u8]) {
@@ -769,6 +803,14 @@ impl Engine {
         // freshly installed one needs to commit (CLT-self-update-commits-with-supervisors §9).
         let back = self.named_supervisors_back();
         self.self_update.server_answered(back);
+        // An offer of another aggregate ends a retry (CLT-self-update-retries-once §6).
+        if let Some(offer) = reply
+            .packages_available
+            .as_ref()
+            .filter(|_| index == SELF_AGENT_INDEX)
+        {
+            self.self_update.offered(&offer.all_packages_hash);
+        }
         let agent = &mut self.agents[index];
         let mut handled = agent.state.handle(reply);
         if handled.send_report {
@@ -992,8 +1034,17 @@ impl Engine {
 
     /// Resolves when a Managed Process changed some Agent's state, so the transport can push a
     /// report without waiting for a poll. With no adapters (the self-Agent) it never resolves.
+    /// The delay of a retry passing changes the Client Agent's report too
+    /// (CLT-self-update-retries-once §4).
     pub async fn changed(&mut self) {
-        match self.events.recv().await {
+        let event = tokio::select! {
+            event = self.events.recv() => event,
+            () = self.self_update.retry_due() => {
+                self.withdraw_echo();
+                return;
+            }
+        };
+        match event {
             Some((index, event)) => self.absorb(index, event),
             // Every sender is gone — nothing will ever change again; don't spin.
             None => std::future::pending().await,
@@ -1183,6 +1234,10 @@ pub(crate) mod updating {
         fn discard(&self, staged: &std::path::Path) {
             let _ = std::fs::remove_file(staged);
         }
+        fn spend_retry(&mut self) -> bool {
+            true
+        }
+        fn end_retry(&mut self) {}
     }
 
     /// The Client's own Agent, taking self-updates, beside `supervisors` Supervisors that take
@@ -1660,6 +1715,10 @@ mod tests {
         fn discard(&self, staged: &std::path::Path) {
             let _ = std::fs::remove_file(staged);
         }
+        fn spend_retry(&mut self) -> bool {
+            true
+        }
+        fn end_retry(&mut self) {}
     }
 
     /// The Engine and the counters of an [`OnProbation`] updater.
@@ -2218,6 +2277,214 @@ mod tests {
             status.error_message.contains("1.5.0") && status.error_message.contains("2.0.0"),
             "{}",
             status.error_message
+        );
+    }
+
+    /// A Client Agent taking self-updates over a real installer in `state`, with `probation` the
+    /// marker of a version on probation, if any; and its `instance_uid` on the wire.
+    fn self_updating(
+        state: &std::path::Path,
+        probation: Option<crate::update::installer::UpdateMarker>,
+    ) -> (Engine, Vec<u8>) {
+        let mut own = AgentState::new(
+            "client".to_string(),
+            Storage::new(state.join("client")).expect("storage"),
+            crate::host::SystemHost,
+        )
+        .expect("agent");
+        own.accept_packages_named(crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string());
+        let mut engine = Engine::new(vec![own]);
+        engine.arm_self_update(crate::update::installer::Installer::new(
+            state.to_path_buf(),
+            None,
+            probation,
+            std::time::Duration::from_secs(1_800),
+        ));
+        let uid = engine.poll_reports()[0].instance_uid.clone();
+        (engine, uid)
+    }
+
+    /// The rollback of the offer `aggregate` as the previous version reports it, with its retry
+    /// recorded in `state` at Unix second `now`.
+    fn rolled_back(
+        engine: &mut Engine,
+        state: &std::path::Path,
+        aggregate: &[u8],
+        now: u64,
+    ) -> crate::update::installer::UpdateRetry {
+        let outcome = crate::update::installer::UpdateOutcome {
+            version: "2.0.0".to_string(),
+            package_hash_hex: "abcd".to_string(),
+            all_packages_hash_hex: hex::encode(aggregate),
+            error: Some("the new version 2.0.0 did not stay up after 3 attempts".to_string()),
+            rolled_back: true,
+        };
+        engine.report_self_update_outcome(
+            b"abcd".to_vec(),
+            aggregate.to_vec(),
+            Err(outcome.error.clone().expect("an error")),
+        );
+        crate::update::installer::retry_at_start(
+            state,
+            Some(&outcome),
+            Some(std::time::Duration::from_secs(21_600)),
+            now,
+        )
+        .expect("a rollback records a retry")
+    }
+
+    /// The `server_provided_all_packages_hash` of the Client Agent's next report.
+    fn echoed(report: &AgentToServer) -> Vec<u8> {
+        report
+            .package_statuses
+            .as_ref()
+            .expect("the report carries the package statuses")
+            .server_provided_all_packages_hash
+            .clone()
+    }
+
+    /// A reply to the Client Agent offering its package under the aggregate `aggregate`.
+    fn offer_of(uid: &[u8], aggregate: &[u8]) -> ServerToAgent {
+        ServerToAgent {
+            instance_uid: uid.to_vec(),
+            packages_available: Some(opamp::proto::PackagesAvailable {
+                packages: [(
+                    crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string(),
+                    opamp::proto::PackageAvailable {
+                        version: "2.0.0".to_string(),
+                        file: Some(opamp::proto::DownloadableFile {
+                            download_url: "https://example.invalid/a".to_string(),
+                            content_hash: vec![1; 32],
+                            signature: vec![2; 64],
+                            ..Default::default()
+                        }),
+                        hash: b"abcd".to_vec(),
+                        ..Default::default()
+                    },
+                )]
+                .into(),
+                all_packages_hash: aggregate.to_vec(),
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// The Client Agent echoes a rolled-back aggregate until the delay has passed. Then the retry
+    /// is recorded spent, and the next report withdraws the echo. Only once: nothing withdraws it
+    /// again, and a restart after it echoes nothing. Under a paused clock.
+    /// Verifies: CLT-self-update-retries-once
+    #[tokio::test(start_paused = true)]
+    async fn the_echo_is_withdrawn_once_after_the_delay() {
+        const DELAY: std::time::Duration = std::time::Duration::from_secs(21_600);
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(dir.path(), None);
+        let retry = rolled_back(&mut engine, dir.path(), b"agg", 1_000);
+        let watch = engine
+            .hold_retry(b"agg".to_vec(), retry.spent)
+            .expect("an unspent retry is watched");
+        tokio::spawn(crate::update::installer::watch_retry(
+            watch,
+            retry.left(DELAY, 1_000),
+        ));
+        assert_eq!(echoed(&engine.owed_reports()[0]), b"agg");
+
+        assert!(
+            tokio::time::timeout(DELAY - std::time::Duration::from_secs(1), engine.changed())
+                .await
+                .is_err(),
+            "the delay has not passed yet"
+        );
+        tokio::time::timeout(std::time::Duration::from_secs(2), engine.changed())
+            .await
+            .expect("the delay passes");
+        assert!(
+            crate::update::installer::load_retry(dir.path()).is_some_and(|retry| retry.spent),
+            "the retry is spent"
+        );
+        let reports = engine.owed_reports();
+        assert_eq!(reports.len(), 1, "the withdrawal is owed at once");
+        assert!(echoed(&reports[0]).is_empty(), "the echo is withdrawn");
+
+        assert!(
+            tokio::time::timeout(DELAY * 4, engine.changed())
+                .await
+                .is_err(),
+            "only once"
+        );
+
+        // A restart reads the spent retry, and echoes nothing for it.
+        let (mut restarted, _) = self_updating(dir.path(), None);
+        let spent = crate::update::installer::load_retry(dir.path()).expect("the retry");
+        assert!(restarted.hold_retry(b"agg".to_vec(), spent.spent).is_none());
+        restarted.force_full_all();
+        assert!(echoed(&restarted.poll_reports()[0]).is_empty());
+    }
+
+    /// A start that finds an unspent retry echoes its aggregate from the first report, so the
+    /// delay holds across a restart.
+    /// Verifies: CLT-self-update-retries-once
+    #[test]
+    fn a_start_with_an_unspent_retry_echoes_its_aggregate() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(dir.path(), None);
+        let retry = rolled_back(&mut engine, dir.path(), b"agg", 1_000);
+
+        let (mut restarted, _) = self_updating(dir.path(), None);
+        assert!(restarted.hold_retry(b"agg".to_vec(), retry.spent).is_some());
+        restarted.force_full_all();
+        assert_eq!(echoed(&restarted.poll_reports()[0]), b"agg");
+    }
+
+    /// An offer of the retried aggregate leaves the retry standing; an offer of another aggregate
+    /// removes it, and so does a committed self-update.
+    /// Verifies: CLT-self-update-retries-once
+    #[test]
+    fn an_offer_of_another_aggregate_removes_the_retry() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut engine, uid) = self_updating(dir.path(), None);
+        let retry = rolled_back(&mut engine, dir.path(), b"agg", 1_000);
+        let _watch = engine.hold_retry(b"agg".to_vec(), retry.spent);
+
+        engine.handle(&offer_of(&uid, b"agg"));
+        assert!(
+            crate::update::installer::load_retry(dir.path()).is_some(),
+            "the retried offer leaves it"
+        );
+        engine.handle(&offer_of(&uid, b"other"));
+        assert!(
+            crate::update::installer::load_retry(dir.path()).is_none(),
+            "another offer removes it"
+        );
+
+        // The retried version on probation commits, and the spent retry goes with the marker.
+        let committing = tempfile::tempdir().expect("tempdir");
+        let marker = crate::update::installer::UpdateMarker {
+            previous_dir: committing.path().join("previous"),
+            new_dir: committing.path().join("new"),
+            version: "2.0.0".to_string(),
+            package_hash_hex: "abcd".to_string(),
+            all_packages_hash_hex: hex::encode(b"agg"),
+            attempts: 1,
+            switched_at: Some(1_000),
+            supervisors: Vec::new(),
+            trace: None,
+        };
+        let spent = crate::update::installer::UpdateRetry {
+            all_packages_hash_hex: hex::encode(b"agg"),
+            rolled_back_at: 1_000,
+            spent: true,
+        };
+        let json = serde_json::to_vec(&spent).expect("serializes");
+        std::fs::write(committing.path().join("update-retry.json"), json).expect("spent");
+        let (mut engine, uid) = self_updating(committing.path(), Some(marker));
+        assert!(engine.hold_retry(b"agg".to_vec(), true).is_none());
+        engine.handle(&ServerToAgent {
+            instance_uid: uid,
+            ..Default::default()
+        });
+        assert!(
+            crate::update::installer::load_retry(committing.path()).is_none(),
+            "a commit removes it"
         );
     }
 }

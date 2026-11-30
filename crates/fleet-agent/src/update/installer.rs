@@ -17,6 +17,11 @@
 //! probation that no reply commits within the deadline from the switch gives up the same way
 //! (CLT-self-update-probation-deadline).
 //!
+//! **Once more.** A rollback that the previous version reports leaves an [`UpdateRetry`] in the
+//! state directory. After `[packages] rollback_retry_secs` the run withdraws the echo of that offer
+//! once, through [`watch_retry`], so the Server offers it one more time
+//! (CLT-self-update-retries-once).
+//!
 //! The probe and the counter cover different failures and neither covers both. A binary that
 //! cannot exec at all never reaches [`on_start`] to count anything, which is why it is proved
 //! before the pointer moves; a binary that starts and then will not stay up cannot be caught by a
@@ -29,7 +34,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tracing::{info, warn};
 
-use super::{SelfInstall, SelfUpdater, SELF_CHECK_TOKEN};
+use super::{RetryWatch, SelfInstall, SelfUpdater, SELF_CHECK_TOKEN};
 use crate::install;
 use crate::service::layout::{self, HeldLayout, Layout, BINARY_FILENAME};
 use crate::supervisor::ports::PackageFloors;
@@ -335,6 +340,14 @@ impl SelfUpdater for Installer {
 
     fn discard(&self, staged: &Path) {
         let _ = std::fs::remove_file(staged);
+    }
+
+    fn spend_retry(&mut self) -> bool {
+        spend_retry(&self.state_dir)
+    }
+
+    fn end_retry(&mut self) {
+        clear_retry(&self.state_dir);
     }
 }
 
@@ -760,6 +773,8 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) {
     let _committing = span.enter();
     crate::telemetry::succeeded(&span);
     finish(state_dir, marker, None, false);
+    // A committed self-update ends any retry (CLT-self-update-retries-once §6).
+    clear_retry(state_dir);
     crate::telemetry::count_self_update(crate::telemetry::UpdateResult::Committed);
     info!(version = %marker.version, "the new Client version committed itself");
 }
@@ -802,6 +817,136 @@ fn load_outcome(state_dir: &Path) -> Option<UpdateOutcome> {
 /// Drops the recorded outcome once it has been reported to the Server.
 pub fn clear_outcome(state_dir: &Path) {
     let _ = std::fs::remove_file(state_dir.join(OUTCOME_FILE));
+}
+
+/// The file that records the one retry a rollback earns, in the state directory
+/// (CLT-self-update-retries-once §3).
+const RETRY_FILE: &str = "update-retry.json";
+
+/// The one retry a rolled-back self-update earns (CLT-self-update-retries-once §3): the offer it
+/// rolled back, when, and whether the echo of that offer has been withdrawn already.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateRetry {
+    /// The aggregate of the offer that rolled back (`all_packages_hash`), hex-encoded.
+    pub all_packages_hash_hex: String,
+    /// When the previous version reported the rollback, in Unix seconds.
+    pub rolled_back_at: u64,
+    /// Whether the echo has been withdrawn: a spent retry earns no second one.
+    pub spent: bool,
+}
+
+impl UpdateRetry {
+    /// How long is left at `now` until `delay` from the rollback has passed; zero once it has. A
+    /// clock stepped back gives no more than the whole delay.
+    #[must_use]
+    pub fn left(&self, delay: Duration, now: u64) -> Duration {
+        let ends = self.rolled_back_at.saturating_add(delay.as_secs());
+        Duration::from_secs(ends.saturating_sub(now)).min(delay)
+    }
+}
+
+/// The retry that stands at a start, once the outcome this start reports, if any, is taken into
+/// account (CLT-self-update-retries-once §1 to §3). `delay` is `[packages] rollback_retry_secs`;
+/// `None` turns the retry off, and nothing is written or read.
+///
+/// - A rollback (`rolled_back`) of an offer with no retry recorded writes one, unspent, at `now`.
+/// - A rollback of the offer a retry is already recorded for is final, and writes nothing.
+/// - Any other outcome writes nothing: a failed check, signature or probe fails the same way again.
+#[must_use]
+pub fn retry_at_start(
+    state_dir: &Path,
+    reported: Option<&UpdateOutcome>,
+    delay: Option<Duration>,
+    now: u64,
+) -> Option<UpdateRetry> {
+    delay?;
+    let recorded = load_retry(state_dir);
+    let Some(rolled_back) = reported.filter(|outcome| {
+        outcome.rolled_back && outcome.error.is_some() && !outcome.all_packages_hash_hex.is_empty()
+    }) else {
+        return recorded;
+    };
+    if recorded
+        .as_ref()
+        .is_some_and(|retry| retry.all_packages_hash_hex == rolled_back.all_packages_hash_hex)
+    {
+        info!(
+            version = %rolled_back.version,
+            "the retried self-update rolled back again; the Server is not asked for it again"
+        );
+        return recorded;
+    }
+    let retry = UpdateRetry {
+        all_packages_hash_hex: rolled_back.all_packages_hash_hex.clone(),
+        rolled_back_at: now,
+        spent: false,
+    };
+    if let Err(e) = store_retry(state_dir, &retry) {
+        // Without the record a restart would not know of the retry: none is taken.
+        warn!(error = %e, "cannot record the retry of the rolled-back self-update");
+        return None;
+    }
+    info!(
+        version = %rolled_back.version,
+        "the rolled-back self-update is tried once more after the delay"
+    );
+    Some(retry)
+}
+
+/// Waits out what is `left` of the delay of a retry, then tells the run it is due
+/// (CLT-self-update-retries-once §4).
+pub async fn watch_retry(watch: RetryWatch, left: Duration) {
+    tokio::time::sleep(left).await;
+    watch.due();
+}
+
+fn retry_path(state_dir: &Path) -> PathBuf {
+    state_dir.join(RETRY_FILE)
+}
+
+/// The recorded retry, if any. One that cannot be read is dropped: no retry is the behaviour
+/// before CLT-self-update-retries-once, and the safe one.
+#[must_use]
+pub fn load_retry(state_dir: &Path) -> Option<UpdateRetry> {
+    let text = std::fs::read_to_string(retry_path(state_dir)).ok()?;
+    match serde_json::from_str(&text) {
+        Ok(retry) => Some(retry),
+        Err(e) => {
+            warn!(error = %e, "the retry record is unreadable; ignoring it");
+            clear_retry(state_dir);
+            None
+        }
+    }
+}
+
+fn store_retry(state_dir: &Path, retry: &UpdateRetry) -> Result<(), String> {
+    let json = serde_json::to_vec_pretty(retry).expect("an UpdateRetry serializes");
+    // Owner-only, as every file of the Client's in its state directory
+    // (CLT-accounts-service-runs-under §21).
+    crate::storage::write_private(&retry_path(state_dir), &json)
+        .map_err(|e| format!("cannot write the retry record: {e}"))
+}
+
+/// Marks the recorded retry spent, and says whether it is now recorded so. False when there is
+/// none, or it cannot be written: the echo then stays, since a restart would withdraw it again.
+fn spend_retry(state_dir: &Path) -> bool {
+    let Some(mut retry) = load_retry(state_dir) else {
+        return false;
+    };
+    retry.spent = true;
+    match store_retry(state_dir, &retry) {
+        Ok(()) => true,
+        Err(e) => {
+            warn!(error = %e, "cannot mark the retry spent; the echo stays");
+            false
+        }
+    }
+}
+
+/// Removes the recorded retry: another offer arrived, or a self-update committed
+/// (CLT-self-update-retries-once §6).
+pub fn clear_retry(state_dir: &Path) {
+    let _ = std::fs::remove_file(retry_path(state_dir));
 }
 
 #[cfg(test)]
@@ -1368,6 +1513,109 @@ mod tests {
         assert!(
             tokio::time::timeout(left * 2, timer).await.is_err(),
             "the watch has ended"
+        );
+    }
+
+    /// Only a rollback earns a retry. The previous version reporting a rollback past its attempts
+    /// records one, unspent, naming the offer's aggregate and the time. An update that did not
+    /// take over, and an install the check refuses, record none.
+    /// Verifies: CLT-self-update-retries-once
+    #[test]
+    fn a_rollback_writes_a_retry_and_a_failed_probe_does_not() {
+        const DELAY: Option<Duration> = Some(Duration::from_secs(21_600));
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, _layout, exe) = switched(&dir.path().join("install"), &state);
+        for _ in 0..MAX_ATTEMPTS {
+            on_start_as(&state, &exe, "2.0.0", DEADLINE, 1_000).expect("start");
+        }
+        let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, 1_000).expect("start");
+        assert!(matches!(startup, Startup::RolledBack(_)), "{startup:?}");
+        let previous = marker.previous_dir.join(BINARY_FILENAME);
+        let Startup::Outcome(rollback) =
+            on_start_as(&state, &previous, "1.0.0", DEADLINE, 1_000).expect("start")
+        else {
+            panic!("the previous version owes the outcome");
+        };
+
+        let retry = retry_at_start(&state, Some(&rollback), DELAY, 5_000);
+        let expected = UpdateRetry {
+            all_packages_hash_hex: "ef01".to_string(),
+            rolled_back_at: 5_000,
+            spent: false,
+        };
+        assert_eq!(retry.as_ref(), Some(&expected));
+        assert_eq!(load_retry(&state), Some(expected), "a start reads it back");
+        assert_eq!(
+            retry_at_start(&state, None, DELAY, 9_000),
+            load_retry(&state),
+            "a later start holds the recorded retry"
+        );
+
+        // An update that did not take over is reported failed, not rolled back.
+        let other = dir.path().join("other");
+        std::fs::create_dir_all(&other).expect("state");
+        store_marker(&other, &marker).expect("store");
+        let Startup::Outcome(not_taken) =
+            on_start_as(&other, &previous, "1.0.0", DEADLINE, 1_000).expect("start")
+        else {
+            panic!("an outcome is owed");
+        };
+        assert!(!not_taken.rolled_back);
+        assert_eq!(retry_at_start(&other, Some(&not_taken), DELAY, 5_000), None);
+        assert!(!retry_path(&other).exists());
+
+        // An install the check refuses fails in its own process, and records nothing.
+        let artifact = dir.path().join("artifact");
+        std::fs::write(&artifact, b"client").expect("artifact");
+        let refused = install(
+            &other,
+            &artifact,
+            "0.0.1",
+            b"h",
+            b"agg",
+            &[],
+            None,
+            Ok(None),
+        );
+        assert!(refused.is_err());
+        assert!(!retry_path(&other).exists());
+    }
+
+    /// The retried offer rolling back again is final: the spent retry stays as it was, and no new
+    /// one is written for that aggregate. A rollback of another offer earns its own.
+    /// Verifies: CLT-self-update-retries-once
+    #[test]
+    fn a_second_rollback_of_the_same_offer_writes_no_retry() {
+        const DELAY: Option<Duration> = Some(Duration::from_secs(21_600));
+        let dir = tempfile::tempdir().expect("tempdir");
+        let spent = UpdateRetry {
+            all_packages_hash_hex: "ef01".to_string(),
+            rolled_back_at: 1_000,
+            spent: true,
+        };
+        store_retry(dir.path(), &spent).expect("store");
+        let mut rollback = UpdateOutcome {
+            version: "2.0.0".to_string(),
+            package_hash_hex: "abcd".to_string(),
+            all_packages_hash_hex: "ef01".to_string(),
+            error: Some("the new version 2.0.0 did not reach the Server within 1800 s".to_string()),
+            rolled_back: true,
+        };
+
+        let retry = retry_at_start(dir.path(), Some(&rollback), DELAY, 30_000);
+        assert_eq!(retry.as_ref(), Some(&spent), "no new retry");
+        assert_eq!(load_retry(dir.path()), Some(spent));
+
+        rollback.all_packages_hash_hex = "ef02".to_string();
+        let retry = retry_at_start(dir.path(), Some(&rollback), DELAY, 30_000);
+        assert_eq!(
+            retry,
+            Some(UpdateRetry {
+                all_packages_hash_hex: "ef02".to_string(),
+                rolled_back_at: 30_000,
+                spent: false,
+            })
         );
     }
 

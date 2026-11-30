@@ -1615,6 +1615,7 @@ self_update = true
 verification_key = "<hex-encoded Ed25519 public key>"
 archive_key = "the key an encrypted .7z was packed with"
 probation_deadline_secs = 1800
+rollback_retry_secs = 21600
 ```
 
 | Key | Meaning |
@@ -1623,6 +1624,7 @@ probation_deadline_secs = 1800
 | `verification_key` | **Required to take any package.** Every Server-offered package must carry a valid Ed25519 signature over its artifact, and the signature must verify against this key. Without it, no Agent of this Client declares `AcceptsPackages` — neither a Supervisor nor the Client's own Agent — and the Client says so once at startup. A package offered regardless is refused before anything is downloaded and reported `InstallFailed`, naming the key. A malformed key fails startup. Generate the key with `opamp-fleetctl package keygen` (see [the Server](server.md#packages-and-deployments-distributing-software)). |
 | `archive_key` | Opens an encrypted `.7z` artifact. One secret for the fleet — a single archive serves every Agent. The Server never learns this key; the artifact stays encrypted wherever it is stored and is opened only on the host that runs it. |
 | `probation_deadline_secs` | How long a new version of this Client has, from the switch, to commit: to reach the Server and see its Supervisors healthy again. `1800` (30 minutes) by default. A version that has not committed by then rolls back to the previous one. The new version reads the key from its own file. `0` fails startup. See [Updating the Client itself](#updating-the-client-itself). |
+| `rollback_retry_secs` | How long after a rollback this Client asks the Server once more for the version that rolled back. `21600` (six hours) by default. It asks once; a second rollback of the same offer is final. `0` turns the retry off. See [Updating the Client itself](#updating-the-client-itself). |
 
 Note what is *not* here: which artifact a Supervisor receives is the Server's decision, expressed as
 the Deployment that holds the package, never a key in this file — and where it comes from is not
@@ -2565,8 +2567,18 @@ marker records the time of the switch, so a restart does not reset the deadline.
 without a reply by then points `current` back and exits as for an update. The previous version
 starts and reports the package failed with `did not reach the Server within <n> s`. It counts as a
 rollback, with `update.outcome` `rolled_back` in `opamp_fleet.self_update.results`. A Server
-outage longer than the deadline during a rollout rolls the updated hosts back as well. Offer the
-version again once the Server is back.
+outage longer than the deadline during a rollout rolls the updated hosts back as well.
+
+**A rolled-back version is tried once more.** After a rollback, the previous version reports the
+package failed and stops the Server from offering it again. It also records the retry in
+`update-retry.json` in `state_dir`. Once `[packages] rollback_retry_secs` has passed, six hours by
+default, the Client asks the Server for its offer once more. The Server then offers what the
+rollout assigns this host, and the Client installs it as any other offer. The delay counts from
+the rollback across restarts. A second rollback of the same offer is final: the host stays on the
+previous version until the Server offers another. Only a rollback earns the retry. A refused
+signature or check, or a failed self-check, earns none, since it fails the same way again. An
+offer of another version, or a committed update, removes the file. `rollback_retry_secs = 0`
+turns the retry off.
 
 **A self-update waits while a supervised program installs.** A rollout may offer this Client and
 one of its Supervisors a package in the same round. When the Client's own artifact is verified

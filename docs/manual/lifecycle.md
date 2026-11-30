@@ -233,7 +233,8 @@ on any service stop and lets the service manager start the new version. The new 
 itself once it reaches the Server and every Supervisor that was healthy at the switch is healthy
 again. A version that will not stay up is rolled back to its predecessor after three attempts. So
 is one that has not committed within 30 minutes of the switch, by default. Either way, the Server
-is told the outcome.
+is told the outcome. Six hours after a rollback, by default, the Client asks for the same version
+once more. A second rollback of it is final.
 
 Self-update needs the Client to run as an installed service. To hold a host on its version, set
 `self_update = false` under `[packages]`.

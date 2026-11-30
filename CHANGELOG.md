@@ -28,6 +28,15 @@ carries a date once its tag exists.
   reset the deadline. The new key `[packages] probation_deadline_secs` changes it; `0` fails
   startup. A Server outage longer than the deadline during a rollout rolls the updated hosts back;
   offer the version again afterwards.
+- **A rolled-back Client version is tried once more after six hours**
+  ([CLT-self-update-retries-once](docs/adr/CLT-self-update-retries-once.md)). A rollback used to
+  hold the host on the previous version until the operator offered the new one again, even when
+  the cause had passed, such as a Server outage longer than the probation deadline. Now the
+  previous version records the retry in `update-retry.json` in `state_dir`. After the delay it asks
+  the Server for its offer once more, and the Server offers what the rollout assigns. A second
+  rollback of the same offer is final. A refused signature, check or self-check earns no retry.
+  The new key `[packages] rollback_retry_secs` sets the delay, 21600 seconds by default; `0` turns
+  the retry off.
 - **A Client warns before its certificate ends, and measures the time left**
   ([CLT-certificate-expiry-measured](docs/adr/CLT-certificate-expiry-measured.md)). A Client whose
   renewal stalled kept presenting its certificate until it ended, with no sign before the host

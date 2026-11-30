@@ -5,7 +5,8 @@
 //! [`SelfUpdater`] stages, proves and points at the new version. After it, the next process either
 //! commits that version or rolls back. This module holds the port and the state the Engine keeps
 //! about it: whether self-update is armed, whether the Server has answered this process, whether
-//! the deadline of a version on probation has passed, and whether the run has to end. The adapter on the CLT-accounts-service-runs-under version directories is
+//! the deadline of a version on probation has passed, whether a rolled-back offer is due its one
+//! retry, and whether the run has to end. The adapter on the CLT-accounts-service-runs-under version directories is
 //! [`installer`].
 
 pub mod installer;
@@ -59,6 +60,15 @@ pub trait SelfUpdater: Send {
     /// ends, or a Supervisor's package that arrived after a self-update was staged
     /// (CLT-self-update-waits-for-installs §4, §5).
     fn discard(&self, staged: &Path);
+
+    /// Marks the recorded retry of a rolled-back offer spent, and says whether it is recorded so
+    /// now (CLT-self-update-retries-once §4). The echo is withdrawn only then: a retry that is not
+    /// recorded spent would be withdrawn again after a restart.
+    fn spend_retry(&mut self) -> bool;
+
+    /// Removes the recorded retry: an offer of another aggregate arrived
+    /// (CLT-self-update-retries-once §6).
+    fn end_retry(&mut self);
 }
 
 /// What installing a new version of this Client came to.
@@ -88,6 +98,30 @@ pub struct SelfUpdate {
     restart: bool,
     /// Where the deadline of a version on probation stands, shared with its [`ProbationWatch`].
     probation: Option<Arc<Mutex<Probation>>>,
+    /// The retry recorded for a rolled-back offer (CLT-self-update-retries-once).
+    retry: Option<Retry>,
+}
+
+/// The retry of a rolled-back offer as the run holds it (CLT-self-update-retries-once §3, §4).
+struct Retry {
+    /// The aggregate of the offer that rolled back.
+    aggregate: Vec<u8>,
+    /// Resolves when the delay has passed; `None` once the retry is spent or its watch is gone.
+    due: Option<tokio::sync::oneshot::Receiver<()>>,
+}
+
+/// The delay of a retry, as the run's timer reports it (CLT-self-update-retries-once §4).
+/// [`SelfUpdate::hold_retry`] hands it out; the clock that decides when the delay has passed is the
+/// adapter's ([`installer::watch_retry`]).
+pub struct RetryWatch {
+    due: tokio::sync::oneshot::Sender<()>,
+}
+
+impl RetryWatch {
+    /// The delay has passed.
+    pub fn due(self) {
+        let _ = self.due.send(());
+    }
 }
 
 /// Where a version on probation stands against its deadline (CLT-self-update-probation-deadline §4).
@@ -181,6 +215,61 @@ impl SelfUpdate {
         }
         if let Some(updater) = &mut self.updater {
             updater.commit_probation();
+        }
+    }
+
+    /// Holds the retry recorded for the rolled-back offer whose aggregate is `aggregate`
+    /// (CLT-self-update-retries-once §3). An unspent retry returns the watch on its delay. Nothing
+    /// while unarmed: only the self-update records a retry.
+    pub fn hold_retry(&mut self, aggregate: Vec<u8>, spent: bool) -> Option<RetryWatch> {
+        self.updater.as_ref()?;
+        let (watch, due) = if spent {
+            (None, None)
+        } else {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            (Some(RetryWatch { due: tx }), Some(rx))
+        };
+        self.retry = Some(Retry { aggregate, due });
+        watch
+    }
+
+    /// Resolves once when the delay of an unspent retry has passed; never otherwise
+    /// (CLT-self-update-retries-once §4). Safe to drop and call again.
+    pub async fn retry_due(&mut self) {
+        let Some(due) = self.retry.as_mut().and_then(|retry| retry.due.as_mut()) else {
+            return std::future::pending().await;
+        };
+        let passed = due.await.is_ok();
+        if let Some(retry) = self.retry.as_mut() {
+            retry.due = None;
+        }
+        if !passed {
+            std::future::pending::<()>().await;
+        }
+    }
+
+    /// Spends the retry whose delay has passed, and returns the aggregate whose echo the Client
+    /// Agent withdraws (CLT-self-update-retries-once §4). The retry is recorded spent first; when
+    /// that fails, nothing is withdrawn.
+    pub fn spend_retry(&mut self) -> Option<Vec<u8>> {
+        let retry = self.retry.as_ref()?;
+        let updater = self.updater.as_mut()?;
+        updater.spend_retry().then(|| retry.aggregate.clone())
+    }
+
+    /// An offer whose aggregate is `aggregate` reached the Client Agent. One of another aggregate
+    /// than the retry's ends the retry (CLT-self-update-retries-once §6).
+    pub fn offered(&mut self, aggregate: &[u8]) {
+        if self
+            .retry
+            .as_ref()
+            .is_none_or(|retry| retry.aggregate == aggregate)
+        {
+            return;
+        }
+        self.retry = None;
+        if let Some(updater) = &mut self.updater {
+            updater.end_retry();
         }
     }
 
@@ -294,6 +383,10 @@ mod tests {
             self.rollbacks.fetch_add(1, Ordering::SeqCst);
         }
         fn discard(&self, _: &Path) {}
+        fn spend_retry(&mut self) -> bool {
+            true
+        }
+        fn end_retry(&mut self) {}
     }
 
     fn armed(outcome: fn() -> Result<SelfInstall, String>) -> (SelfUpdate, Arc<AtomicUsize>) {

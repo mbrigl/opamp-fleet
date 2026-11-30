@@ -576,6 +576,10 @@ pub struct PackagesConfig {
     /// own file. Zero would roll every update back at once, so it fails startup.
     #[serde(default = "default_probation_deadline_secs")]
     pub probation_deadline_secs: u64,
+    /// How long after a rollback this Client asks the Server once more for the offer that rolled
+    /// back (CLT-self-update-retries-once §1). Zero turns the retry off.
+    #[serde(default = "default_rollback_retry_secs")]
+    pub rollback_retry_secs: u64,
 }
 
 /// Written by hand so that `archive_key` never reaches a log line: a derived `Debug` prints what a
@@ -591,6 +595,7 @@ impl std::fmt::Debug for PackagesConfig {
                 &self.archive_key.as_ref().map(|_| "<redacted>"),
             )
             .field("probation_deadline_secs", &self.probation_deadline_secs)
+            .field("rollback_retry_secs", &self.rollback_retry_secs)
             .finish()
     }
 }
@@ -660,6 +665,7 @@ impl Default for PackagesConfig {
             leftover_allowed_sources: None,
             archive_key: None,
             probation_deadline_secs: default_probation_deadline_secs(),
+            rollback_retry_secs: default_rollback_retry_secs(),
         }
     }
 }
@@ -670,6 +676,10 @@ fn default_self_update() -> bool {
 
 fn default_probation_deadline_secs() -> u64 {
     1_800
+}
+
+fn default_rollback_retry_secs() -> u64 {
+    21_600
 }
 
 /// The file name CLT-installed-service-capped-log §8 looks for beside a missing `supervisor.toml`, and the one reason
@@ -1140,6 +1150,18 @@ impl ClientConfig {
                     p.probation_deadline_secs
                 }),
         )
+    }
+
+    /// How long after a rollback the Client asks the Server once more for the offer that rolled
+    /// back (CLT-self-update-retries-once §1): `[packages] rollback_retry_secs`, six hours when
+    /// the key or the section is absent. `None` when the key is `0`, which turns the retry off.
+    #[must_use]
+    pub fn rollback_retry(&self) -> Option<std::time::Duration> {
+        let secs = self
+            .packages
+            .as_ref()
+            .map_or_else(default_rollback_retry_secs, |p| p.rollback_retry_secs);
+        (secs > 0).then(|| std::time::Duration::from_secs(secs))
     }
 
     /// Checks a configuration as it was read from `path`: every rule a file must meet before
@@ -1843,6 +1865,51 @@ mod tests {
         .expect("write");
         let err = ClientConfig::load(&path).expect_err("zero must fail startup");
         assert!(err.contains("[packages] probation_deadline_secs"), "{err}");
+    }
+
+    /// A rolled-back self-update is retried after six hours by default. A delay of zero loads, and
+    /// turns the retry off: a reported rollback writes no retry, so its aggregate is echoed for
+    /// good.
+    /// Verifies: CLT-self-update-retries-once
+    #[test]
+    fn a_rollback_retry_of_zero_turns_the_retry_off() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let state = dir.path().join("state");
+        std::fs::create_dir_all(&state).expect("state");
+        let rollback = crate::update::installer::UpdateOutcome {
+            version: "2.0.0".to_string(),
+            package_hash_hex: "abcd".to_string(),
+            all_packages_hash_hex: "ef01".to_string(),
+            error: Some("the new version 2.0.0 did not stay up after 3 attempts".to_string()),
+            rolled_back: true,
+        };
+
+        std::fs::write(&path, "endpoint = \"wss://s/v1/opamp\"\n[packages]\n").expect("write");
+        let config = ClientConfig::load(&path).expect("loads with the default delay");
+        assert_eq!(
+            config.rollback_retry(),
+            Some(std::time::Duration::from_secs(21_600))
+        );
+
+        std::fs::write(
+            &path,
+            "endpoint = \"wss://s/v1/opamp\"\n[packages]\nrollback_retry_secs = 0\n",
+        )
+        .expect("write");
+        let config = ClientConfig::load(&path).expect("zero is not refused");
+        assert_eq!(config.rollback_retry(), None, "zero turns the retry off");
+        let retry = crate::update::installer::retry_at_start(
+            &state,
+            Some(&rollback),
+            config.rollback_retry(),
+            1_000,
+        );
+        assert_eq!(retry, None);
+        assert!(
+            crate::update::installer::load_retry(&state).is_none(),
+            "no retry file is written"
+        );
     }
 
     /// The Gateway's package cache holds ten gibibytes by default, and zero is a bound that could

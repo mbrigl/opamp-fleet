@@ -484,6 +484,25 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         );
         crate::update::installer::clear_outcome(&config.state_dir);
     }
+    // A reported rollback earns one retry, and a start reads the one recorded, so its delay holds
+    // across restarts (CLT-self-update-retries-once §2, §3). Only while self-update is armed.
+    if config.self_update_package().is_some() {
+        let delay = config.rollback_retry();
+        let now = crate::update::installer::unix_now();
+        let retry = crate::update::installer::retry_at_start(
+            &config.state_dir,
+            owed_outcome.as_ref(),
+            delay,
+            now,
+        );
+        if let (Some(retry), Some(delay)) = (retry, delay) {
+            let aggregate = hex::decode(&retry.all_packages_hash_hex).unwrap_or_default();
+            if let Some(watch) = engine.hold_retry(aggregate, retry.spent) {
+                let left = retry.left(delay, now);
+                tokio::spawn(crate::update::installer::watch_retry(watch, left));
+            }
+        }
+    }
     // Own telemetry (CLT-agent-reports-and-measures) is owned here rather than by a transport loop, because the
     // destinations outlive a connection: a reconnect must not tear the exporters down, and a
     // verified new offer is what replaces them.
