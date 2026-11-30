@@ -2731,6 +2731,7 @@ mod tests {
             supervisors: Vec::new(),
             replied: false,
             unhealthy: Vec::new(),
+            rolling_back: None,
             trace: None,
         };
         let spent = crate::update::installer::UpdateRetry {

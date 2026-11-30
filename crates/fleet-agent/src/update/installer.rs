@@ -90,6 +90,12 @@ pub struct UpdateMarker {
     /// deadline has passed, those it rolled back for (CLT-self-update-deadline-names-cause §5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unhealthy: Vec<String>,
+    /// Why this version is rolled back, written before `current` moves back: a start after a
+    /// crash in between still reports the rollback and its cause, and the retry it earns
+    /// (CLT-self-update-deadline-names-cause §5, CLT-self-update-retries-once §2). Absent until a
+    /// rollback is decided.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rolling_back: Option<String>,
     /// The trace the install belongs to, and the span inside it that staged this version
     /// (CLT-agent-reports-and-measures §21) — hex, as OpenTelemetry writes them.
     ///
@@ -129,6 +135,7 @@ impl UpdateMarker {
             supervisors: healthy.to_vec(),
             replied: false,
             unhealthy: Vec::new(),
+            rolling_back: None,
             trace: crate::telemetry::current_trace()
                 .map(|(trace_id, span_id)| TraceRef { trace_id, span_id }),
         }
@@ -217,6 +224,15 @@ pub struct UpdateOutcome {
 }
 
 impl UpdateOutcome {
+    /// Whether this is the outcome the update `marker` describes ended in. Every start reports
+    /// and clears a stored outcome, and an offer of the version a run already runs installs
+    /// nothing, so a marker beside its own outcome is one a stopped run left.
+    fn ends(&self, marker: &UpdateMarker) -> bool {
+        self.version == marker.version
+            && self.package_hash_hex == marker.package_hash_hex
+            && self.all_packages_hash_hex == marker.all_packages_hash_hex
+    }
+
     /// How the update ended, as the process that reports it counts it. A commit is counted by the
     /// version that committed itself, so an `Installed` outcome counts nothing here.
     #[must_use]
@@ -713,10 +729,38 @@ fn on_start_as(
             load_outcome(state_dir).map_or(Startup::Ordinary, |o| Startup::Outcome(o.into()))
         );
     };
+    // A marker beside the outcome it ended in is left over: the run that finished the update
+    // stopped after it stored the outcome. The outcome is reported, once.
+    if let Some(outcome) = load_outcome(state_dir).filter(|outcome| outcome.ends(&marker)) {
+        let _ = std::fs::remove_file(marker_path(state_dir));
+        return Ok(Startup::Outcome(outcome.into()));
+    }
     marker.attempts += 1;
 
     let running_dir = Layout::enclosing(exe).map(|(_, dir)| dir);
     let is_new_version = took_over(running_version, running_dir.as_deref(), &marker);
+
+    if let Some(reason) = marker.rolling_back.clone() {
+        // A rollback was decided, and the run that decided it stopped before it finished.
+        if is_new_version {
+            // `current` may still name this version: the rollback is done again.
+            roll_back(state_dir, exe, &marker, reason)?;
+            return Ok(Startup::RolledBack(marker.into()));
+        }
+        warn!(
+            reason,
+            "a rollback of the Client was cut short; reporting it"
+        );
+        crate::audit::record(
+            state_dir,
+            crate::audit::Entry::new("self_update.rolled_back", "rolled_back")
+                .text("version", &marker.version)
+                .text("reason", &reason),
+        );
+        return Ok(Startup::Outcome(
+            finish(state_dir, &marker, Some(reason), true).into(),
+        ));
+    }
 
     if !is_new_version {
         // We are the *old* version and the marker is still here: the switch never took effect, or
@@ -785,7 +829,8 @@ fn on_start_as(
 }
 
 /// Points `current` back at the version before the one `marker` names, for `reason`, and records
-/// the outcome the previous version reports: failed, counted as a rollback.
+/// the outcome the previous version reports: failed, counted as a rollback. The marker records
+/// `reason` before the pointer moves, so a crash in between loses neither the cause nor the retry.
 ///
 /// # Errors
 /// Returns an error when `exe` is not in an install layout or the pointer cannot be moved.
@@ -809,6 +854,13 @@ fn roll_back(
     let _rolling = span.enter();
     let (layout, _) = Layout::enclosing(exe)
         .ok_or_else(|| format!("{} is not in an install layout", exe.display()))?;
+    let mut marker = marker.clone();
+    marker.rolling_back = Some(reason.clone());
+    if let Err(e) = store_marker(state_dir, &marker) {
+        // The rollback goes ahead: a version past its bar must not stay current for a record.
+        warn!(error = %e, "cannot record the rollback in the update marker");
+    }
+    let marker = &marker;
     layout.set_current(&marker.previous_dir)?;
     crate::telemetry::failed(&span, &reason);
     crate::audit::record(
@@ -935,7 +987,8 @@ fn finish(
             store_echo(state_dir, &aggregate);
         }
     }
-    let _ = std::fs::remove_file(marker_path(state_dir));
+    // The outcome before the marker goes: a crash in between leaves both, and the next start
+    // reports the outcome once ([`UpdateOutcome::ends`]). The other order would leave neither.
     let outcome = UpdateOutcome {
         version: marker.version.clone(),
         package_hash_hex: marker.package_hash_hex.clone(),
@@ -944,6 +997,7 @@ fn finish(
         rolled_back,
     };
     store_outcome(state_dir, &outcome);
+    let _ = std::fs::remove_file(marker_path(state_dir));
     outcome
 }
 
@@ -1172,6 +1226,7 @@ mod tests {
             supervisors: Vec::new(),
             replied: false,
             unhealthy: Vec::new(),
+            rolling_back: None,
         }
     }
 
@@ -1720,6 +1775,139 @@ mod tests {
             outcome.failure(),
             Some(crate::telemetry::UpdateResult::RolledBack)
         );
+    }
+
+    /// `current` made immovable: a directory with content where the pointer stands.
+    #[cfg(unix)]
+    fn block_current(layout: &Layout) {
+        std::fs::remove_file(layout.current()).expect("the pointer");
+        std::fs::create_dir(layout.current()).expect("a directory");
+        std::fs::write(layout.current().join("blocker"), b"").expect("content");
+    }
+
+    /// The pointer stands again, at `version_dir`.
+    #[cfg(unix)]
+    fn unblock_current(layout: &Layout, version_dir: &Path) {
+        std::fs::remove_dir_all(layout.current()).expect("the directory");
+        layout.set_current(version_dir).expect("the pointer");
+    }
+
+    /// A rollback records its cause in the marker before `current` moves. A run that stops in
+    /// between leaves the previous version the rollback to report, with its cause and the retry it
+    /// earns (CLT-self-update-deadline-names-cause §5, CLT-self-update-retries-once §2).
+    /// Verifies: CLT-self-update-deadline-names-cause, CLT-self-update-retries-once
+    #[cfg(unix)]
+    #[test]
+    fn a_rollback_cut_short_after_the_pointer_moved_still_reports_its_cause() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, layout, exe) = switched(&dir.path().join("install"), &state);
+        let past = marker.switched_at.expect("the switch time") + DEADLINE.as_secs();
+        block_current(&layout);
+        assert!(on_start_as(&state, &exe, "2.0.0", DEADLINE, past).is_err());
+        assert_eq!(load_outcome(&state), None, "nothing finished");
+        let recorded = load_marker(&state).expect("the marker stays");
+        assert!(
+            recorded
+                .rolling_back
+                .as_deref()
+                .is_some_and(|reason| reason.contains("within 1800 s")),
+            "{recorded:?}"
+        );
+
+        // The pointer moved, and the run stopped before it finished.
+        unblock_current(&layout, &marker.previous_dir);
+        let previous = marker.previous_dir.join(BINARY_FILENAME);
+        let startup = on_start_as(&state, &previous, "1.0.0", DEADLINE, past).expect("start");
+        let Startup::Outcome(outcome) = startup else {
+            panic!("expected an owed outcome, got {startup:?}");
+        };
+        assert!(outcome.rolled_back, "{outcome:?}");
+        assert!(
+            outcome
+                .error
+                .as_deref()
+                .is_some_and(|e| e.contains("did not reach the Server within 1800 s")),
+            "{outcome:?}"
+        );
+        assert!(!marker_path(&state).exists());
+        assert!(
+            retry_at_start(&state, Some(&outcome), Some(Duration::from_secs(60)), past).is_some(),
+            "the rollback earns its retry"
+        );
+    }
+
+    /// A rollback cut short before `current` moved is done again by the next start of the new
+    /// version, with the recorded cause, though that start is within the deadline and its
+    /// attempts (CLT-self-update-deadline-names-cause §5).
+    /// Verifies: CLT-self-update-deadline-names-cause
+    #[cfg(unix)]
+    #[test]
+    fn a_rollback_cut_short_before_the_pointer_moved_is_done_again() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, layout, exe) = switched(&dir.path().join("install"), &state);
+        let switched_at = marker.switched_at.expect("the switch time");
+        block_current(&layout);
+        let past = switched_at + DEADLINE.as_secs();
+        assert!(on_start_as(&state, &exe, "2.0.0", DEADLINE, past).is_err());
+
+        unblock_current(&layout, &marker.new_dir);
+        let within = switched_at + 1;
+        let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, within).expect("start");
+        assert!(matches!(startup, Startup::RolledBack(_)), "{startup:?}");
+        assert_eq!(
+            std::fs::canonicalize(layout.current()).expect("current resolves"),
+            std::fs::canonicalize(&marker.previous_dir).expect("previous resolves"),
+        );
+        let owed = load_outcome(&state).expect("an outcome is owed");
+        assert!(owed.rolled_back, "{owed:?}");
+        assert!(
+            owed.error
+                .as_deref()
+                .is_some_and(|e| e.contains("within 1800 s")),
+            "the recorded cause: {owed:?}"
+        );
+    }
+
+    /// `finish` stores the outcome before the marker goes. A start that finds both reports the
+    /// outcome once and drops the marker: the new version that committed runs no second
+    /// probation, and the previous version reports the rollback, not a switch that did not take
+    /// over (CLT-self-update-commits-with-supervisors §9, CLT-self-update-deadline-names-cause §5).
+    /// Verifies: CLT-self-update-commits-with-supervisors, CLT-self-update-deadline-names-cause
+    #[test]
+    fn a_marker_left_beside_its_outcome_is_reported_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, _layout, exe) = switched(&dir.path().join("install"), &state);
+        let ended = |error: Option<&str>, rolled_back: bool| UpdateOutcome {
+            version: marker.version.clone(),
+            package_hash_hex: marker.package_hash_hex.clone(),
+            all_packages_hash_hex: marker.all_packages_hash_hex.clone(),
+            error: error.map(ToString::to_string),
+            rolled_back,
+        };
+
+        // The commit stored `Installed`, and the run stopped before the marker went.
+        store_outcome(&state, &ended(None, false));
+        let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, 1_001).expect("start");
+        assert_eq!(startup, Startup::Outcome(ended(None, false).into()));
+        assert!(!marker_path(&state).exists());
+        clear_outcome(&state);
+        assert_eq!(
+            on_start_as(&state, &exe, "2.0.0", DEADLINE, 1_002).expect("start"),
+            Startup::Ordinary,
+            "reported once"
+        );
+
+        // The rollback stored its outcome, and the run stopped before the marker went.
+        store_marker(&state, &marker).expect("store");
+        let rolled_back = ended(Some("did not reach the Server within 1800 s"), true);
+        store_outcome(&state, &rolled_back);
+        let previous = marker.previous_dir.join(BINARY_FILENAME);
+        let startup = on_start_as(&state, &previous, "1.0.0", DEADLINE, 1_001).expect("start");
+        assert_eq!(startup, Startup::Outcome(rolled_back.into()));
+        assert!(!marker_path(&state).exists());
     }
 
     /// A run on probation that had a reply records it in the marker, with the named Supervisors
