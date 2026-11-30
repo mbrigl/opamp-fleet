@@ -326,8 +326,32 @@ impl Engine {
         let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) else {
             return;
         };
+        if result.is_err() {
+            self.self_update.failed(&all_packages_hash);
+        }
         agent.state.offered_earlier(all_packages_hash);
         agent.package_applied(hash, result);
+    }
+
+    /// Holds the echo recorded for a failed self-update whose aggregate is `aggregate`
+    /// (CLT-self-update-echo-outlasts-restarts §2). The Client Agent echoes it from this start
+    /// on, until an offer of another aggregate arrives. Nothing while self-update is unarmed.
+    pub fn hold_echo(&mut self, aggregate: Vec<u8>) {
+        if !self.self_update.hold_echo(aggregate.clone()) {
+            return;
+        }
+        if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
+            agent.state.echo_earlier(aggregate);
+        }
+    }
+
+    /// The Client Agent reports its own package failed or refused: the echo of the offer is
+    /// recorded before the report (CLT-self-update-echo-outlasts-restarts §1).
+    fn self_update_failed(&mut self) {
+        if let Some(agent) = self.agents.get(SELF_AGENT_INDEX) {
+            let aggregate = agent.state.offered_all_packages_hash().to_vec();
+            self.self_update.failed(&aggregate);
+        }
     }
 
     /// Says in the Client Agent's health that an earlier run of this version panicked
@@ -705,6 +729,7 @@ impl Engine {
             }
             Err(e) => {
                 warn!(error = %e, "the Client's self-update failed; staying on this version");
+                self.self_update_failed();
                 self.agents[SELF_AGENT_INDEX].package_applied(hash, Err(e));
             }
         }
@@ -745,6 +770,9 @@ impl Engine {
     /// A package download or verification failed (PKG-signed-packages-and-delivery): the owning Agent reports
     /// `InstallFailed` — a rejected package is a report, not a silence.
     pub fn package_download_failed(&mut self, index: usize, hash: Vec<u8>, error: String) {
+        if index == SELF_AGENT_INDEX {
+            self.self_update_failed();
+        }
         if let Some(agent) = self.agents.get_mut(index) {
             agent.package_applied(hash, Err(error));
         }
@@ -852,6 +880,12 @@ impl Engine {
         if handled.send_report {
             agent.owes_report = true;
         }
+        // A refused offer of the Client's own package echoes as a failure does
+        // (CLT-self-update-echo-outlasts-restarts §1). The report is built after this.
+        if handled.refused_offer && index == SELF_AGENT_INDEX {
+            self.self_update_failed();
+        }
+        let agent = &mut self.agents[index];
         // The connection-scoped part of the reply moves to the Engine's single pending slot;
         // whichever Agent's reply carried it last wins — they are all the same offer.
         if let Some(offer) = handled.connection_offer.take() {
@@ -1275,6 +1309,8 @@ pub(crate) mod updating {
             true
         }
         fn end_retry(&mut self) {}
+        fn record_echo(&mut self, _: &[u8]) {}
+        fn end_echo(&mut self) {}
     }
 
     /// The Client's own Agent, taking self-updates, beside `supervisors` Supervisors that take
@@ -1764,6 +1800,8 @@ mod tests {
             true
         }
         fn end_retry(&mut self) {}
+        fn record_echo(&mut self, _: &[u8]) {}
+        fn end_echo(&mut self) {}
     }
 
     /// The Engine and the counters of an [`OnProbation`] updater.
@@ -2577,5 +2615,180 @@ mod tests {
             crate::update::installer::load_retry(committing.path()).is_none(),
             "a commit removes it"
         );
+    }
+
+    /// A start that finds a recorded echo, with no retry standing, holds it as the next process
+    /// would: its first report echoes the aggregate, so the Server does not offer that set again.
+    fn restarted_echoing(state: &std::path::Path) -> Vec<u8> {
+        let (mut restarted, _) = self_updating(state, None);
+        if let Some(aggregate) = crate::update::installer::load_echo(state) {
+            restarted.hold_echo(aggregate);
+        }
+        restarted.force_full_all();
+        echoed(&restarted.poll_reports()[0])
+    }
+
+    /// A start that finds the echo of a failed self-update echoes its aggregate from the first
+    /// report. A refused signature, a failed check, a refused offer and a reported failure each
+    /// record it; none earns a retry here. An installed outcome records nothing.
+    /// Verifies: CLT-self-update-echo-outlasts-restarts
+    #[test]
+    fn a_start_with_a_recorded_echo_echoes_it_in_the_first_report() {
+        let refused = tempfile::tempdir().expect("tempdir");
+        let (mut engine, uid) = self_updating(refused.path(), None);
+        engine.handle(&offer_of(&uid, b"agg"));
+        engine.package_download_failed(
+            SELF_AGENT_INDEX,
+            b"abcd".to_vec(),
+            "the signature does not verify".to_string(),
+        );
+        assert_eq!(echoed(&engine.owed_reports()[0]), b"agg");
+        assert_eq!(
+            restarted_echoing(refused.path()),
+            b"agg",
+            "a refused signature"
+        );
+
+        let failed = tempfile::tempdir().expect("tempdir");
+        let (mut engine, uid) = self_updating(failed.path(), None);
+        engine.handle(&offer_of(&uid, b"agg"));
+        let staged = failed.path().join("staged");
+        std::fs::write(&staged, b"client").expect("staged");
+        engine.apply_package(
+            SELF_AGENT_INDEX,
+            staged,
+            "0.0.1".to_string(),
+            b"abcd".to_vec(),
+            &tracing::Span::none(),
+        );
+        assert_eq!(restarted_echoing(failed.path()), b"agg", "a failed check");
+
+        let other = tempfile::tempdir().expect("tempdir");
+        let (mut engine, uid) = self_updating(other.path(), None);
+        let mut offer = offer_of(&uid, b"agg");
+        let packages = &mut offer.packages_available.as_mut().expect("offer").packages;
+        let package = packages
+            .remove(crate::supervisor::agent::CLIENT_AGENT_TYPE)
+            .expect("the package");
+        packages.insert("collector".to_string(), package);
+        engine.handle(&offer);
+        assert_eq!(restarted_echoing(other.path()), b"agg", "a refused offer");
+
+        let reported = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(reported.path(), None);
+        engine.report_self_update_outcome(
+            b"abcd".to_vec(),
+            b"agg".to_vec(),
+            Err("the new version 2.0.0 did not take over".to_string()),
+        );
+        assert_eq!(
+            restarted_echoing(reported.path()),
+            b"agg",
+            "a reported failure"
+        );
+
+        let installed = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(installed.path(), None);
+        engine.report_self_update_outcome(b"abcd".to_vec(), b"agg".to_vec(), Ok("2.0.0".into()));
+        assert!(
+            restarted_echoing(installed.path()).is_empty(),
+            "an installed outcome records nothing"
+        );
+    }
+
+    /// An offer of the echoed aggregate leaves the recorded echo; an offer of another aggregate
+    /// removes it, and a restart then echoes nothing.
+    /// Verifies: CLT-self-update-echo-outlasts-restarts
+    #[test]
+    fn an_offer_of_another_aggregate_removes_the_recorded_echo() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(dir.path(), None);
+        engine.report_self_update_outcome(
+            b"abcd".to_vec(),
+            b"agg".to_vec(),
+            Err("the new version 2.0.0 did not take over".to_string()),
+        );
+        let (mut restarted, uid) = self_updating(dir.path(), None);
+        restarted.hold_echo(crate::update::installer::load_echo(dir.path()).expect("the echo"));
+
+        restarted.handle(&offer_of(&uid, b"agg"));
+        assert_eq!(
+            crate::update::installer::load_echo(dir.path()),
+            Some(b"agg".to_vec()),
+            "the echoed offer leaves it"
+        );
+        restarted.handle(&offer_of(&uid, b"other"));
+        assert_eq!(
+            crate::update::installer::load_echo(dir.path()),
+            None,
+            "another offer removes it"
+        );
+        assert!(restarted_echoing(dir.path()).is_empty());
+    }
+
+    /// When the delay of a retry has passed, the recorded echo is removed before the retry is
+    /// spent: a spend that cannot be recorded still finds it gone, and keeps the echo in the run.
+    /// A second rollback of the retried offer records it again.
+    /// Verifies: CLT-self-update-echo-outlasts-restarts
+    #[tokio::test(start_paused = true)]
+    async fn the_retry_removes_the_recorded_echo_before_it_withdraws_it() {
+        const DELAY: std::time::Duration = std::time::Duration::from_secs(21_600);
+        let watched = |engine: &mut Engine, state: &std::path::Path| {
+            let retry = crate::update::installer::load_retry(state).expect("the retry");
+            let watch = engine
+                .hold_retry(b"agg".to_vec(), retry.spent)
+                .expect("an unspent retry is watched");
+            tokio::spawn(crate::update::installer::watch_retry(
+                watch,
+                retry.left(DELAY, 1_000),
+            ));
+        };
+
+        // The retry cannot be recorded spent: the echo stays in the run, the record is gone.
+        let unspendable = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(unspendable.path(), None);
+        rolled_back(&mut engine, unspendable.path(), b"agg", 1_000);
+        watched(&mut engine, unspendable.path());
+        std::fs::remove_file(unspendable.path().join("update-retry.json")).expect("unspendable");
+        tokio::time::timeout(DELAY * 2, engine.changed())
+            .await
+            .expect("the delay passes");
+        assert_eq!(
+            echoed(&engine.owed_reports()[0]),
+            b"agg",
+            "nothing withdrawn"
+        );
+        assert_eq!(
+            crate::update::installer::load_echo(unspendable.path()),
+            None
+        );
+
+        // The retry is spent: the record is gone, and the echo is withdrawn.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut engine, _) = self_updating(dir.path(), None);
+        rolled_back(&mut engine, dir.path(), b"agg", 1_000);
+        assert_eq!(
+            crate::update::installer::load_echo(dir.path()),
+            Some(b"agg".to_vec()),
+            "the rollback records it"
+        );
+        watched(&mut engine, dir.path());
+        tokio::time::timeout(DELAY * 2, engine.changed())
+            .await
+            .expect("the delay passes");
+        assert!(echoed(&engine.owed_reports()[0]).is_empty(), "withdrawn");
+        assert_eq!(crate::update::installer::load_echo(dir.path()), None);
+        assert!(restarted_echoing(dir.path()).is_empty());
+
+        // The retried offer rolls back again: the record is written again, for good.
+        let (mut again, _) = self_updating(dir.path(), None);
+        let final_retry = rolled_back(&mut again, dir.path(), b"agg", 30_000);
+        assert!(final_retry.spent, "no second retry");
+        assert_eq!(
+            crate::update::installer::load_echo(dir.path()),
+            Some(b"agg".to_vec()),
+            "the second rollback records it again"
+        );
+        assert_eq!(restarted_echoing(dir.path()), b"agg");
     }
 }

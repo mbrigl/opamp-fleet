@@ -566,6 +566,7 @@ impl Local {
         self.echoed_all_packages_hash = offer.all_packages_hash.clone();
         self.package_status_owed = true;
         handled.send_report = true;
+        handled.refused_offer = true;
     }
 
     /// Refuses an offer below the floor (PKG-versions-high-water-mark-floor §18) as a failure of the package it names:
@@ -588,6 +589,7 @@ impl Local {
         self.echoed_all_packages_hash = offer.all_packages_hash.clone();
         self.package_status_owed = true;
         handled.send_report = true;
+        handled.refused_offer = true;
     }
 
     /// See [`AgentState::floor_refusal`].

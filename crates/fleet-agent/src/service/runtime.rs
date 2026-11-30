@@ -484,6 +484,12 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
              your packages are signed with."
         );
     }
+    // A failed self-update's echo outlasts a restart: every start echoes the recorded one from
+    // the first report (CLT-self-update-echo-outlasts-restarts §2). Held before an owed outcome
+    // is reported, which records the same echo only when none stands.
+    if let Some(aggregate) = crate::update::installer::load_echo(&config.state_dir) {
+        engine.hold_echo(aggregate);
+    }
     if let Some(outcome) = &owed_outcome {
         // The install finished in another process; this one owes the Server its terminal status.
         // Counted here, once, where the outcome is handed on and cleared: the process that rolled

@@ -75,6 +75,14 @@ pub trait SelfUpdater: Send {
     /// Removes the recorded retry: an offer of another aggregate arrived
     /// (CLT-self-update-retries-once §6).
     fn end_retry(&mut self);
+
+    /// Records that the Client Agent echoes `aggregate`, the aggregate of a self-update that
+    /// failed, so every start echoes it (CLT-self-update-echo-outlasts-restarts §1).
+    fn record_echo(&mut self, aggregate: &[u8]);
+
+    /// Removes the recorded echo: an offer of another aggregate arrived, or the retry withdraws it
+    /// (CLT-self-update-echo-outlasts-restarts §3, §4).
+    fn end_echo(&mut self);
 }
 
 /// What installing a new version of this Client came to.
@@ -106,6 +114,9 @@ pub struct SelfUpdate {
     probation: Option<Arc<Mutex<Probation>>>,
     /// The retry recorded for a rolled-back offer (CLT-self-update-retries-once).
     retry: Option<Retry>,
+    /// The aggregate of a failed self-update the Client Agent echoes, as recorded
+    /// (CLT-self-update-echo-outlasts-restarts).
+    echo: Option<Vec<u8>>,
 }
 
 /// The retry of a rolled-back offer as the run holds it (CLT-self-update-retries-once §3, §4).
@@ -282,15 +293,55 @@ impl SelfUpdate {
     /// Spends the retry whose delay has passed, and returns the aggregate whose echo the Client
     /// Agent withdraws (CLT-self-update-retries-once §4). The retry is recorded spent first; when
     /// that fails, nothing is withdrawn.
+    /// The recorded echo is removed before that (CLT-self-update-echo-outlasts-restarts §4): a
+    /// crash in between leaves the retry unspent, and the next start echoes it again.
     pub fn spend_retry(&mut self) -> Option<Vec<u8>> {
         let retry = self.retry.as_ref()?;
         let updater = self.updater.as_mut()?;
+        self.echo = None;
+        updater.end_echo();
         updater.spend_retry().then(|| retry.aggregate.clone())
     }
 
+    /// Holds the echo recorded for a failed self-update whose aggregate is `aggregate`
+    /// (CLT-self-update-echo-outlasts-restarts §2). Returns whether it is held: nothing while
+    /// unarmed, since only the self-update records an echo.
+    pub fn hold_echo(&mut self, aggregate: Vec<u8>) -> bool {
+        if self.updater.is_none() || aggregate.is_empty() {
+            return false;
+        }
+        self.echo = Some(aggregate);
+        true
+    }
+
+    /// The Client Agent reports a terminal failure of the self-update offered under `aggregate`,
+    /// or a refusal of that offer. The echo is recorded before the report
+    /// (CLT-self-update-echo-outlasts-restarts §1); once only, while it stands.
+    pub fn failed(&mut self, aggregate: &[u8]) {
+        let Some(updater) = self.updater.as_mut() else {
+            return;
+        };
+        if aggregate.is_empty() || self.echo.as_deref() == Some(aggregate) {
+            return;
+        }
+        updater.record_echo(aggregate);
+        self.echo = Some(aggregate.to_vec());
+    }
+
     /// An offer whose aggregate is `aggregate` reached the Client Agent. One of another aggregate
-    /// than the retry's ends the retry (CLT-self-update-retries-once §6).
+    /// than the recorded echo's removes the echo (CLT-self-update-echo-outlasts-restarts §3), and
+    /// one of another aggregate than the retry's ends the retry (CLT-self-update-retries-once §6).
     pub fn offered(&mut self, aggregate: &[u8]) {
+        if self
+            .echo
+            .as_ref()
+            .is_some_and(|echo| echo.as_slice() != aggregate)
+        {
+            self.echo = None;
+            if let Some(updater) = &mut self.updater {
+                updater.end_echo();
+            }
+        }
         if self
             .retry
             .as_ref()
@@ -425,6 +476,8 @@ mod tests {
             true
         }
         fn end_retry(&mut self) {}
+        fn record_echo(&mut self, _: &[u8]) {}
+        fn end_echo(&mut self) {}
     }
 
     fn armed(outcome: fn() -> Result<SelfInstall, String>) -> (SelfUpdate, Arc<AtomicUsize>) {

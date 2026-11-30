@@ -174,6 +174,17 @@ carries a date once its tag exists.
   file. It reports no applied set, so the Server's next offer rewrites the blocks. To keep a local
   edit, set `[supervisors] server_manages_set = false`.
 
+### Fixed
+
+- **A failed Client update is not installed again after a restart**
+  ([CLT-self-update-echo-outlasts-restarts](docs/adr/CLT-self-update-echo-outlasts-restarts.md)).
+  The Client acknowledged the offer of a failed self-update only until its next restart. After
+  any restart the Server offered it again, and the host installed and rolled back once more. Now
+  the Client records the offer in `update-echo.json` in `state_dir` before it reports the failure.
+  Every start acknowledges it, until the Server offers another version or an update commits. The
+  retry after a rollback removes the file first, and a second rollback writes it again. **What to
+  do:** nothing. The fix lies in the version that reports the failure.
+
 ### Security
 
 - **A Gateway caps its downstream connections**

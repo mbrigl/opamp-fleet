@@ -2766,6 +2766,14 @@ Either way it counts as a rollback, with `update.outcome` `rolled_back` in
 audit record carries the same text. A Server outage longer than the deadline during a rollout
 rolls the updated hosts back as well.
 
+**A failed update is not installed again after a restart.** When a self-update fails or is
+refused, the Client records the offer in `update-echo.json` in `state_dir`. It writes the file
+before it reports the failure. Every start then tells the Server that the offer is answered, so the
+Server does not offer it again. This holds for a rollback, a refused signature or check, and an
+update that did not take over. An offer of another version, or a committed update, removes the
+file. The retry below removes it too, before it asks for the offer once more. A second rollback
+writes it again.
+
 **A rolled-back version is tried once more.** After a rollback, the previous version reports the
 package failed and stops the Server from offering it again. It also records the retry in
 `update-retry.json` in `state_dir`. Once `[packages] rollback_retry_secs` has passed, six hours by

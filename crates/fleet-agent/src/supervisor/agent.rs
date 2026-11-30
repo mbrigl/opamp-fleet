@@ -70,6 +70,10 @@ pub struct Handled {
     /// A package to download, verify, and hand to the Supervisor (PKG-signed-packages-and-delivery). The state machine
     /// has acknowledged `Installing`; the transport owns the download and verification.
     pub package_download: Option<PackageDownload>,
+    /// The package offer was refused and its aggregate echoed at once: a terminal failure, whose
+    /// echo the Client Agent records for its own package (CLT-self-update-echo-outlasts-restarts
+    /// §1).
+    pub refused_offer: bool,
 }
 
 /// The Agent type the Client's own Agent presents as `service.name` (CLT-agent-reports-and-measures, CLT-installed-service-capped-log): the role

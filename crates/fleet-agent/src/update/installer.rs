@@ -379,6 +379,14 @@ impl SelfUpdater for Installer {
     fn end_retry(&mut self) {
         clear_retry(&self.state_dir);
     }
+
+    fn record_echo(&mut self, aggregate: &[u8]) {
+        store_echo(&self.state_dir, aggregate);
+    }
+
+    fn end_echo(&mut self) {
+        clear_echo(&self.state_dir);
+    }
 }
 
 /// Installs a verified artifact as a new version of *this Client* and points `current` at it
@@ -897,8 +905,10 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) {
     let _committing = span.enter();
     crate::telemetry::succeeded(&span);
     finish(state_dir, marker, None, false);
-    // A committed self-update ends any retry (CLT-self-update-retries-once §6).
+    // A committed self-update ends any retry (CLT-self-update-retries-once §6), and any echo
+    // (CLT-self-update-echo-outlasts-restarts §3).
     clear_retry(state_dir);
+    clear_echo(state_dir);
     crate::telemetry::count_self_update(crate::telemetry::UpdateResult::Committed);
     crate::audit::record(
         state_dir,
@@ -917,6 +927,14 @@ fn finish(
     error: Option<String>,
     rolled_back: bool,
 ) -> UpdateOutcome {
+    // The echo of a failure is recorded before the outcome, so no crash leaves the failure
+    // reported and the echo lost (CLT-self-update-echo-outlasts-restarts §1). A commit records
+    // none (CLT-self-update-echo-outlasts-restarts §5).
+    if error.is_some() {
+        if let Ok(aggregate) = hex::decode(&marker.all_packages_hash_hex) {
+            store_echo(state_dir, &aggregate);
+        }
+    }
     let _ = std::fs::remove_file(marker_path(state_dir));
     let outcome = UpdateOutcome {
         version: marker.version.clone(),
@@ -1083,6 +1101,58 @@ fn spend_retry(state_dir: &Path) -> bool {
 /// (CLT-self-update-retries-once §6).
 pub fn clear_retry(state_dir: &Path) {
     let _ = std::fs::remove_file(retry_path(state_dir));
+}
+
+/// The file that records the echo of a failed self-update, in the state directory
+/// (CLT-self-update-echo-outlasts-restarts §1).
+const ECHO_FILE: &str = "update-echo.json";
+
+/// The echo of a failed self-update (CLT-self-update-echo-outlasts-restarts §1): the aggregate of
+/// the offer, which every start echoes until another offer or a commit removes it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct UpdateEcho {
+    /// The aggregate of the offer that failed (`all_packages_hash`), hex-encoded.
+    all_packages_hash_hex: String,
+}
+
+/// Records `aggregate` as the echo of a failed self-update. Nothing for an empty one, which
+/// echoes nothing. A failure to write is logged: the echo still stands in this process.
+fn store_echo(state_dir: &Path, aggregate: &[u8]) {
+    if aggregate.is_empty() {
+        return;
+    }
+    let echo = UpdateEcho {
+        all_packages_hash_hex: hex::encode(aggregate),
+    };
+    let json = serde_json::to_vec_pretty(&echo).expect("an UpdateEcho serializes");
+    // Owner-only, as every file of the Client's in its state directory
+    // (CLT-accounts-network-and-sysusers §21).
+    if let Err(e) = crate::storage::write_private(&state_dir.join(ECHO_FILE), &json) {
+        warn!(error = %e, "cannot record the echo of the failed self-update; a restart loses it");
+    }
+}
+
+/// The aggregate of the recorded echo of a failed self-update, if any
+/// (CLT-self-update-echo-outlasts-restarts §2). One that cannot be read is dropped: the Server
+/// then offers the set again, as before that decision.
+#[must_use]
+pub fn load_echo(state_dir: &Path) -> Option<Vec<u8>> {
+    let text = std::fs::read_to_string(state_dir.join(ECHO_FILE)).ok()?;
+    let aggregate = serde_json::from_str::<UpdateEcho>(&text)
+        .ok()
+        .and_then(|echo| hex::decode(echo.all_packages_hash_hex).ok())
+        .filter(|aggregate| !aggregate.is_empty());
+    if aggregate.is_none() {
+        warn!("the echo record of a failed self-update is unreadable; ignoring it");
+        clear_echo(state_dir);
+    }
+    aggregate
+}
+
+/// Removes the recorded echo: another offer arrived, a self-update committed, or the retry
+/// withdraws it (CLT-self-update-echo-outlasts-restarts §3, §4).
+fn clear_echo(state_dir: &Path) {
+    let _ = std::fs::remove_file(state_dir.join(ECHO_FILE));
 }
 
 #[cfg(test)]
@@ -1805,6 +1875,46 @@ mod tests {
         );
         assert!(refused.is_err());
         assert!(!retry_path(&other).exists());
+    }
+
+    /// A failed self-update records its echo where it records the outcome, so the echo stands
+    /// before any process reports the failure: after a rollback, and after an update that did not
+    /// take over. A commit records none, and removes one that stands.
+    /// Verifies: CLT-self-update-echo-outlasts-restarts
+    #[test]
+    fn a_failed_self_update_writes_its_echo_before_it_reports() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, _layout, exe) = switched(&dir.path().join("install"), &state);
+        for _ in 0..MAX_ATTEMPTS {
+            on_start_as(&state, &exe, "2.0.0", DEADLINE, 1_000).expect("start");
+            assert_eq!(
+                load_echo(&state),
+                None,
+                "a version on probation echoes nothing"
+            );
+        }
+        let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, 1_000).expect("start");
+        assert!(matches!(startup, Startup::RolledBack(_)), "{startup:?}");
+        assert!(
+            load_outcome(&state).is_some(),
+            "the rollback is not reported yet"
+        );
+        assert_eq!(load_echo(&state), Some(vec![0xef, 0x01]), "the rollback");
+
+        // An update that did not take over, reported by the previous version.
+        let other = dir.path().join("other");
+        std::fs::create_dir_all(&other).expect("state");
+        store_marker(&other, &marker).expect("store");
+        let previous = marker.previous_dir.join(BINARY_FILENAME);
+        let startup = on_start_as(&other, &previous, "1.0.0", DEADLINE, 1_000).expect("start");
+        assert!(matches!(startup, Startup::Outcome(_)), "{startup:?}");
+        assert_eq!(load_echo(&other), Some(vec![0xef, 0x01]), "not taken over");
+
+        // A commit writes none, and removes the one that stands.
+        commit(&other, &marker);
+        assert_eq!(load_outcome(&other).and_then(|o| o.error), None);
+        assert_eq!(load_echo(&other), None, "a commit");
     }
 
     /// The retried offer rolling back again is final: the spent retry stays as it was, and no new
