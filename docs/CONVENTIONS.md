@@ -61,6 +61,18 @@ skimmed. The design revision drops what prevented nothing
   and enrolment are `fleet::delivery` and `fleet::approval`, not `packages` and `enrolment`.
   The crate has modules of those names, and a reader who sees `packages` in a path takes it for
   the store.
+- **An ADR's Enforcement names the suite a test joins only after finding it** — before an ADR is
+  proposed, its author opens the suite its tests will join and names that file. A place the
+  author guessed from the module's name cost a rework or a red run in eight tickets of
+  `client-bounds`: a test in a core module that may name no clock (dd212729e), a module in a
+  crate that only the Client uses (852ffa2af), and a script test that lives in `fleet-tools`
+  (a23c613ab).
+- **A departure from an accepted ADR waits for its successor, never for the next normalization**
+  — a normalization changes no decision
+  ([NUC-decisions-are-proposed-then-accepted §8](adr/NUC-decisions-are-proposed-then-accepted.md)).
+  A review fix that the clause does not allow proposes the successor in the same branch. In
+  `client-bounds`, `/norestart` and the uncounted `416` were left as notes for a normalization
+  and broke two binding records.
 - **A caller tells errors apart by their kind, never by their text** — where a caller answers two
   errors differently, the error carries a kind it matches on. A message is reworded for the
   operator, and a match on its text then answers the wrong status without a test noticing.
