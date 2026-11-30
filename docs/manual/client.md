@@ -1313,6 +1313,68 @@ WARN cannot lock [packages] archive_key in memory against swap (Cannot allocate 
 The log writes it on one line. The warning names the kind of the secret, never its value. On
 Windows it names no limit. Nothing needs to change on the host.
 
+### The audit record
+
+The Client keeps a record of its own security decisions in `state_dir/audit/`. The log is for
+reading and rotates. The record is for showing afterwards what the Client decided, and in which
+order. Each decision is one JSON line:
+
+| `event` | When |
+| --- | --- |
+| `package.refused` | A package fails its name, signature, content hash, version or floor check. |
+| `self_update.staged` | A new Client version is staged and `current` points at it. |
+| `self_update.committed` | The new version commits itself. |
+| `self_update.rolled_back` | The new version is rolled back, with the reason. |
+| `self_update.retried` | The Client asks the Server once more for a rolled-back offer. |
+| `self_update.failed` | A self-update fails before or after the switch. |
+| `remote_config.refused` | The Client refuses an offered Supervisor set. |
+| `supervisor_set.edited` | At start, the blocks in `supervisor.toml` differ from the stored set. |
+| `enrolment.completed` | The first certificate the Server issued is in force. |
+| `certificate.renewed` | A renewed certificate is in force. |
+| `certificate.refused` | An issued certificate did not connect or could not be stored. |
+| `log_level.raised` | The Server raised the log level, with the level and the time. |
+| `log_level.fell_back` | The log level is back at the start level. |
+| `panic.found` | A start finds the record of an earlier run's panic. |
+| `audit.chain_broken` | A start found the record's last line cut short. |
+| `audit.file_dropped` | The oldest file of the record was removed. |
+
+Every line holds `seq`, `time` in UTC, `event`, `outcome` and `agent`. The `agent` field names the
+Supervisor, or `client` for the Client itself. Fields of the event follow. The last field, `prev`,
+is the SHA-256 of the line before it, as written. The first line ever names 64 zeros. No line holds
+a secret, and a text field holds at most 256 bytes. Each line also goes to the log at `info`, with
+the target `audit`.
+
+The record is written in files `audit.<n>.jsonl`, owner-only like the state directory's other
+private files:
+
+- **A file past 10 MiB is closed.** The next line starts `audit.<n+1>.jsonl`, and it names the
+  hash of the last line before it.
+- **The Client keeps the last 10 files,** up to 100 MiB. It removes the oldest after an
+  `audit.file_dropped` line that names the file and its last hash.
+- **A crash can cut the last line short.** The next start keeps the cut line and ends it with a
+  newline. An `audit.chain_broken` line follows it. Its `last_whole` is the hash of the last whole
+  line before the cut one.
+- **A failed write costs nothing.** The Client logs a warning that starts
+  `cannot write to the audit record` and takes the decision anyway.
+
+To check the record, run `opamp-fleet audit verify` with the configuration or the state directory
+of the Client:
+
+```console
+# opamp-fleet audit verify --state-dir /var/lib/opamp-fleet/state
+the audit record in /var/lib/opamp-fleet/state/audit holds: 42 entries in 1 files
+```
+
+It reads the files in order, from the first one kept. It exits 0 when every `prev` and every `seq`
+holds. A removed file and a repaired cut line hold as described above. Otherwise it exits 1 and
+names the first file and line that break the chain. An edited second line, for example, reads
+`audit.1.jsonl:3: prev … does not match the line before it, audit.1.jsonl:2`.
+
+The record shows a changed, removed or cut-off line. It does not stop the host's administrator.
+Whoever rewrites the whole chain from its first kept file, or deletes the directory, leaves no
+trace. Keep a copy off the host to compare against. The Client does not send the record to the
+Server.
+
 ### Windows needs an elevated shell, and says so before it writes
 
 Registering a machine-wide service needs Administrator, and a running process cannot raise its own

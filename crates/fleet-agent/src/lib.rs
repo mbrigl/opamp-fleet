@@ -13,6 +13,7 @@
 //! Client". The seam that *is* designed is CLT-plugins-act-through-the-core's: the Ports and the plugin registry in
 //! [`supervisor`].
 
+pub mod audit;
 pub mod cli;
 pub mod config;
 pub mod config_file;

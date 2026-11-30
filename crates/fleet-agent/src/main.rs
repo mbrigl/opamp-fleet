@@ -100,6 +100,9 @@ fn main() {
         Some(Command::Service { action }) => {
             service_command(&cli.config, config_named, cli.state_dir.as_deref(), &action)
         }
+        Some(Command::Audit {
+            action: cli::AuditAction::Verify,
+        }) => audit_verify(&cli.config, cli.state_dir.as_deref()),
         // Answer for this executable so a self-update can prove it before pointing at it
         // (CLT-self-update-commits-with-supervisors). Deliberately does nothing else: it must work on a binary that has no
         // configuration, no state directory, and no Server.
@@ -116,6 +119,27 @@ fn main() {
         eprintln!("{e}");
         std::process::exit(1);
     }
+}
+
+/// `audit verify`: walks the audit record of the state directory that `--state-dir` names, or else
+/// the configuration (SEC-client-audit-record-chained §5). A break is an error, so the process
+/// exits 1 naming it.
+fn audit_verify(config_path: &Path, state_dir: Option<&Path>) -> Result<(), String> {
+    let state_dir = match state_dir {
+        Some(dir) => dir.to_path_buf(),
+        // An administrator may run it as root: the file is read through its held directory.
+        None => ClientConfig::load_held(config_path)?.state_dir,
+    };
+    let record = state_dir.join(fleet_agent::audit::DIR);
+    let verified = fleet_agent::audit::verify(&state_dir)
+        .map_err(|e| format!("the audit record in {} breaks: {e}", record.display()))?;
+    println!(
+        "the audit record in {} holds: {} entries in {} files",
+        record.display(),
+        verified.entries,
+        verified.files
+    );
+    Ok(())
 }
 
 /// `run`: the foreground daemon — except under the Windows SCM, where the hidden `--service`

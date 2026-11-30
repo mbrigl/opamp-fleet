@@ -115,6 +115,12 @@ pub enum Command {
         #[command(subcommand)]
         action: ServiceAction,
     },
+    /// Check the Client's record of its own security decisions.
+    Audit {
+        /// What to do with the record.
+        #[command(subcommand)]
+        action: AuditAction,
+    },
     // CLT-self-update-commits-with-supervisors.
     /// Prove that this executable is an OpAMP Fleet Client and say which version.
     ///
@@ -126,6 +132,15 @@ pub enum Command {
     /// it is a machine-to-machine handshake and not an operator command.
     #[command(hide = true)]
     SelfCheck,
+}
+
+// SEC-client-audit-record-chained §5.
+/// What `audit` does with the record in the state directory.
+#[derive(Debug, Subcommand)]
+pub enum AuditAction {
+    /// Walk the hash chain of the record and name the first line that breaks it. Exits 0 when the
+    /// chain holds, 1 otherwise.
+    Verify,
 }
 
 /// Arguments for `run`.

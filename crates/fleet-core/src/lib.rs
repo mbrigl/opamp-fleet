@@ -6,12 +6,14 @@
 //! (CLT-modes-and-gateway §18, §20 and §21), what a package signature and a floor signature cover
 //! (PKG-signed-packages-and-delivery, PKG-versions-high-water-mark-floor), the token buckets a sender is counted in (SEC-tls13-bounded-input-capped-waits, CLT-gateway-rate-limits-hosts), where the
 //! Server serves the Gateways' revocation list and the shape of its body (SEC-admission-by-client-certificate §34), and what a
-//! client certificate is known by and every issued certificate gets (`x509`). What only the Client
+//! client certificate is known by and every issued certificate gets (`x509`), and the link of an
+//! audit record's hash chain (`audit_chain`). What only the Client
 //! and the operator tool share is in `fleet-util` (DEV-six-crates-tokio-axum-zeroize).
 //! The protocol and its transport, TLS included, are in the `opamp` crate (DEV-six-crates-tokio-axum-zeroize).
 
 #![forbid(unsafe_code)]
 
+pub mod audit_chain;
 pub mod bootstrap_proof;
 pub mod csr;
 pub mod ending;

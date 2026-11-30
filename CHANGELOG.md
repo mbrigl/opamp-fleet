@@ -93,6 +93,14 @@ carries a date once its tag exists.
   the script exits with its code. `-Endpoint` passes `ENDPOINT` and `-NoSelfUpdate` passes
   `SELFUPDATE=0`; no other property passes. `OPAMP_FLEET_DOWNLOAD_BASE` names a mirror. The script
   is unsigned; run it with `-ExecutionPolicy Bypass`.
+- **The Client keeps a hash-chained record of its security decisions**
+  ([SEC-client-audit-record-chained](docs/adr/SEC-client-audit-record-chained.md)). Only the log
+  told of a refused package, a rollback, a refused Supervisor set or a renewal, and nothing showed
+  a line changed or removed. Now each decision is a JSON line in `state_dir/audit/audit.<n>.jsonl`.
+  Each line names the SHA-256 of the line before it. A file past 10 MiB starts the next one, and
+  the last 10 files are kept, up to 100 MiB. `supervisor audit verify` walks the chain. It exits 1
+  naming the first file and line that break it. A failed write is a warning, and the decision
+  stands. Nothing to change before the upgrade.
 
 ### Changed
 

@@ -206,7 +206,22 @@ pub async fn after_reply<S: ReportSink>(
             crate::floors::REFRESH
         };
         floors.update_older_than(config, due).await;
-        engine.hold_downloads_to_floors();
+        for refused in engine.hold_downloads_to_floors() {
+            crate::audit::record(
+                &config.state_dir,
+                crate::audit::Entry::new("package.refused", "refused")
+                    .agent(
+                        refused
+                            .supervisor
+                            .as_deref()
+                            .unwrap_or(crate::audit::CLIENT),
+                    )
+                    .text("check", "floor")
+                    .text("package", &refused.package)
+                    .text("version", &refused.version)
+                    .text("reason", &refused.reason),
+            );
+        }
     }
     if process_package_downloads(engine, config, shutdown, sink).await
         && flush_owed(engine, sink).await.is_err()
@@ -422,6 +437,13 @@ pub async fn process_connection_offer(
             .instrument(tracing::info_span!(parent: &span, "verify"))
             .await
         {
+            if settings.certificate.is_some() {
+                // The issued certificate did not connect: it is not taken into force.
+                crate::audit::record(
+                    &config.state_dir,
+                    crate::audit::Entry::new("certificate.refused", "refused").text("reason", &e),
+                );
+            }
             tracing::warn!(error = %e, "offered connection settings failed verification");
             crate::telemetry::failed(&span, &e);
             engine.connection_settings_outcome(&offer.hash, Err(&e));
@@ -430,9 +452,23 @@ pub async fn process_connection_offer(
         // The issued certificate is stored only now, after connecting with it proved it works — the
         // old one stays in force until here (SEC-admission-by-client-certificate).
         if let Some(certificate) = &settings.certificate {
+            // An enrolment where no issued pair was in force yet, a renewal where one was.
+            let renewal = config.is_enrolled();
             if let Err(e) = crate::csr::accept(&config.state_dir, &certificate.cert) {
+                crate::audit::record(
+                    &config.state_dir,
+                    crate::audit::Entry::new("certificate.refused", "refused").text("reason", &e),
+                );
                 tracing::warn!(error = %e, "cannot store the issued certificate");
             } else {
+                crate::audit::record(
+                    &config.state_dir,
+                    if renewal {
+                        crate::audit::Entry::new("certificate.renewed", "renewed")
+                    } else {
+                        crate::audit::Entry::new("enrolment.completed", "completed")
+                    },
+                );
                 tracing::info!("a client certificate was issued and is now in force");
             }
         }

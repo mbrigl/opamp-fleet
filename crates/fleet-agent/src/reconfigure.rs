@@ -57,6 +57,12 @@ pub async fn apply(
             goodbyes
         }
         Err(Refused(error)) => {
+            crate::audit::record(
+                &config.state_dir,
+                crate::audit::Entry::new("remote_config.refused", "refused")
+                    .text("hash", &hex::encode(&hash))
+                    .text("reason", &error),
+            );
             warn!(error = %error, "refusing the offered supervisor set");
             crate::telemetry::failed(&span, &error);
             engine.self_config_applied(hash, Err(error));
@@ -117,6 +123,7 @@ async fn apply_inner(
     level.apply(
         offered_level,
         std::time::Duration::from_secs(config.logging.remote_level_secs),
+        &config.state_dir,
     );
 
     let Plan {
@@ -271,12 +278,24 @@ fn local_edits(running: &[SupervisorBlock], stored: &[SupervisorBlock]) -> Local
 /// A difference is logged, naming each Supervisor whose block differs, was added or is gone. The
 /// Client then runs the file's blocks and reports no status for the stored set, so the Server's
 /// next offer is applied (CLT-supervisor-set-reconciled-at-start §2 to §4). A stored set that no
-/// longer parses is a difference too: nothing says the file runs it.
-pub(crate) fn stored_set_holds(running: &[SupervisorBlock], stored: &AgentRemoteConfig) -> bool {
+/// longer parses is a difference too: nothing says the file runs it. Either is on the audit
+/// record of `state_dir` (SEC-client-audit-record-chained §1).
+pub(crate) fn stored_set_holds(
+    state_dir: &Path,
+    running: &[SupervisorBlock],
+    stored: &AgentRemoteConfig,
+) -> bool {
     let hash = hex::encode(&stored.config_hash);
+    let edited = |entry: crate::audit::Entry| {
+        crate::audit::record(state_dir, entry.text("hash", &hash));
+    };
     let blocks = match offered_blocks(stored) {
         Ok((blocks, _)) => blocks,
         Err(error) => {
+            edited(
+                crate::audit::Entry::new("supervisor_set.edited", "found")
+                    .text("reason", &format!("the stored set does not parse: {error}")),
+            );
             warn!(
                 hash = %hash,
                 error = %error,
@@ -290,6 +309,12 @@ pub(crate) fn stored_set_holds(running: &[SupervisorBlock], stored: &AgentRemote
     if edits == LocalEdits::default() {
         return true;
     }
+    edited(
+        crate::audit::Entry::new("supervisor_set.edited", "found")
+            .text("changed", &edits.changed.join(","))
+            .text("added", &edits.added.join(","))
+            .text("gone", &edits.gone.join(",")),
+    );
     warn!(
         hash = %hash,
         changed = ?edits.changed,
@@ -2470,6 +2495,61 @@ mod tests {
         assert_eq!(reports.len(), 3, "the file's two blocks run");
         assert!(config.state_dir.join("remote-config.pb").is_file());
         assert!(config.state_dir.join("config").join("fleet").is_file());
+    }
+
+    /// A Supervisor set found edited at start is on the audit record, naming the changed block and
+    /// the stored hash.
+    /// Verifies: SEC-client-audit-record-chained
+    #[tokio::test]
+    async fn a_drift_at_start_is_on_the_audit_record() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config = stored_and_edited(dir.path(), EDITED, AGENT);
+        let (_tx, shutdown) = crate::shutdown::shutdown_channel();
+
+        crate::supervisor::build_engine(
+            &config,
+            &shutdown,
+            crate::supervisor::process::Spawner::Local,
+        )
+        .expect("build");
+
+        let entries = crate::audit::entries(&config.state_dir);
+        let edited = entries
+            .iter()
+            .find(|entry| entry["event"] == "supervisor_set.edited")
+            .unwrap_or_else(|| panic!("no drift on the record: {entries:#?}"));
+        assert_eq!(edited["changed"], "agent");
+        assert_eq!(edited["hash"], hex::encode(b"hash"));
+    }
+
+    /// An offered Supervisor set the Client refuses is on the audit record, with its hash and the
+    /// reason.
+    /// Verifies: SEC-client-audit-record-chained
+    #[tokio::test]
+    async fn a_refused_configuration_is_on_the_audit_record() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut config = stored_and_edited(dir.path(), AGENT, AGENT);
+        let (_tx, shutdown) = crate::shutdown::shutdown_channel();
+        let mut engine = crate::supervisor::build_engine(
+            &config,
+            &shutdown,
+            crate::supervisor::process::Spawner::Local,
+        )
+        .expect("build");
+
+        let broken = offer_of(&[("fleet", "[[supervisor]\n")]);
+        apply(&mut engine, &mut config, broken, &shutdown, &no_level()).await;
+
+        let entries = crate::audit::entries(&config.state_dir);
+        let refused = entries
+            .iter()
+            .find(|entry| entry["event"] == "remote_config.refused")
+            .unwrap_or_else(|| panic!("no refusal on the record: {entries:#?}"));
+        assert_eq!(refused["hash"], hex::encode(b"hash"));
+        assert!(
+            refused["reason"].as_str().is_some_and(|r| !r.is_empty()),
+            "{refused}"
+        );
     }
 
     /// A comment, other spelling and another order of the same blocks are no difference: the

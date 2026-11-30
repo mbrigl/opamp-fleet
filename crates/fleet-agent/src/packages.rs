@@ -115,9 +115,11 @@ pub async fn download_and_verify_patiently(
 ) -> Result<PathBuf, String> {
     // First, before any URL is resolved or a byte is written: the staged path is built from this
     // name, and a name that could escape the staging directory is refused outright.
-    ensure_safe_package_name(&package.name)?;
+    let refusals = Refusals::new(&config.state_dir, &agent_of(config, staging_dir));
+    ensure_safe_package_name(&package.name).map_err(|e| refusals.refuse(package, "name", e))?;
     // Refused before a byte is fetched: no key, or no signature to check with it (PKG-signed-packages-and-delivery).
-    let key = signature_policy(&package.signature, config.package_key())?;
+    let key = signature_policy(&package.signature, config.package_key())
+        .map_err(|e| refusals.refuse(package, "signature", e))?;
     let url = resolve_url(&package.download_url, &config.endpoint)?;
     let origin = ServerOrigin::new(config)?;
     // Every request goes to this Client's own Server origin (PKG-signed-packages-and-delivery), which is where its
@@ -162,7 +164,7 @@ pub async fn download_and_verify_patiently(
     // on and "it failed to install" must be able to say which of the two.
     drop(download);
     let verify = tracing::info_span!("verify", bytes = staged.len).entered();
-    if let Err(e) = verify_staged(&path, &staged, package, key) {
+    if let Err(e) = verify_staged(&refusals, &staged, package, key) {
         let _ = std::fs::remove_file(&path);
         return Err(e);
     }
@@ -765,18 +767,68 @@ pub(crate) async fn hash_file(path: &Path) -> Result<Staged, String> {
 /// the offer says the artifact is — its Agent type (the package's name), its version and that
 /// hash (PKG-signed-packages-and-delivery). A signed artifact offered as another type's program, or under another version,
 /// does not verify.
+/// A refusal is on the audit record of `refusals`, with the check that refused
+/// (SEC-client-audit-record-chained §1).
 fn verify_staged(
-    _path: &Path,
+    refusals: &Refusals<'_>,
     staged: &Staged,
     package: &PackageDownload,
     key: &[u8],
 ) -> Result<(), String> {
     if staged.content_hash != package.content_hash {
-        return Err("the downloaded artifact does not match its content hash".to_string());
+        return Err(refusals.refuse(
+            package,
+            "content_hash",
+            "the downloaded artifact does not match its content hash".to_string(),
+        ));
     }
     let statement =
         fleet_core::package::statement(&package.name, &package.version, &package.content_hash);
     check_signature(&statement, &package.signature, key)
+        .map_err(|e| refusals.refuse(package, "signature", e))
+}
+
+/// Where the refusals of a download are recorded: the state directory's audit record, under the
+/// Agent the package is for (SEC-client-audit-record-chained §1).
+struct Refusals<'a> {
+    state_dir: &'a Path,
+    agent: String,
+}
+
+impl<'a> Refusals<'a> {
+    fn new(state_dir: &'a Path, agent: &str) -> Self {
+        Refusals {
+            state_dir,
+            agent: agent.to_string(),
+        }
+    }
+
+    /// Records the refusal of `package` by `check`, and hands `reason` back.
+    fn refuse(&self, package: &PackageDownload, check: &str, reason: String) -> String {
+        crate::audit::record(
+            self.state_dir,
+            crate::audit::Entry::new("package.refused", "refused")
+                .agent(&self.agent)
+                .text("check", check)
+                .text("package", &package.name)
+                .text("version", &package.version)
+                .text("reason", &reason),
+        );
+        reason
+    }
+}
+
+/// The Agent a download into `staging_dir` is for: the Supervisor whose directory holds it, or
+/// the Client, whose own packages stage in its state directory
+/// ([`ClientConfig::staging_dir_for`]).
+fn agent_of(config: &ClientConfig, staging_dir: &Path) -> String {
+    if staging_dir == config.staging_dir_for(None) {
+        return crate::audit::CLIENT.to_string();
+    }
+    staging_dir.parent().and_then(Path::file_name).map_or_else(
+        || crate::audit::CLIENT.to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 /// The signature policy (PKG-signed-packages-and-delivery): there is no unsigned posture. An offer is refused before
@@ -1285,7 +1337,8 @@ mod tests {
     fn content_hash_mismatch_is_refused() {
         let (keypair, public) = keypair();
         let dir = tempfile::tempdir().expect("tempdir");
-        let (path, staged) = stage(&dir, b"artifact");
+        let (_, staged) = stage(&dir, b"artifact");
+        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
         let signature = keypair
             .sign(&fleet_core::package::statement(
                 "otelcol",
@@ -1296,10 +1349,10 @@ mod tests {
             .to_vec();
 
         let wrong = offer(Sha256::digest(b"other").to_vec(), signature.clone());
-        assert!(verify_staged(&path, &staged, &wrong, &public).is_err());
+        assert!(verify_staged(&record, &staged, &wrong, &public).is_err());
 
         let right = offer(staged.content_hash.clone(), signature);
-        assert!(verify_staged(&path, &staged, &right, &public).is_ok());
+        assert!(verify_staged(&record, &staged, &right, &public).is_ok());
     }
 
     /// There is no unsigned posture: no key, or no signature, is refused before anything is
@@ -1311,7 +1364,8 @@ mod tests {
         let (keypair, public) = keypair();
         let dir = tempfile::tempdir().expect("tempdir");
         let bytes = b"the-binary";
-        let (path, staged) = stage(&dir, bytes);
+        let (_, staged) = stage(&dir, bytes);
+        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
         let hash = staged.content_hash.clone();
         let signature = keypair
             .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
@@ -1332,12 +1386,41 @@ mod tests {
 
         // After it: the signature must verify against the key.
         let check = |signature: Vec<u8>| {
-            verify_staged(&path, &staged, &offer(hash.clone(), signature), &public)
+            verify_staged(&record, &staged, &offer(hash.clone(), signature), &public)
         };
         assert!(check(signature.clone()).is_ok());
         let mut bad = signature;
         bad[0] ^= 0xff;
         assert!(check(bad).is_err());
+    }
+
+    /// A signature that does not verify is on the audit record, naming the check, the Agent, the
+    /// package and its version.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn a_refused_signature_is_on_the_audit_record() {
+        let (keypair, public) = keypair();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (_, staged) = stage(&dir, b"the-binary");
+        let hash = staged.content_hash.clone();
+        let mut signature = keypair
+            .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
+            .as_ref()
+            .to_vec();
+        signature[0] ^= 0xff;
+        let record = Refusals::new(dir.path(), "collector");
+
+        let refused = verify_staged(&record, &staged, &offer(hash, signature), &public);
+
+        assert!(refused.is_err(), "{refused:?}");
+        let entries = crate::audit::entries(dir.path());
+        assert_eq!(entries.len(), 1, "{entries:#?}");
+        let entry = &entries[0];
+        assert_eq!(entry["event"], "package.refused");
+        assert_eq!(entry["check"], "signature");
+        assert_eq!(entry["agent"], "collector");
+        assert_eq!(entry["package"], "otelcol");
+        assert_eq!(entry["version"], "1.0.0");
     }
 
     /// The signature covers which Agent type the artifact is for and at which version: the same
@@ -1347,7 +1430,8 @@ mod tests {
     fn a_signature_does_not_carry_over_to_another_type_or_version() {
         let (keypair, public) = keypair();
         let dir = tempfile::tempdir().expect("tempdir");
-        let (path, staged) = stage(&dir, b"the-binary");
+        let (_, staged) = stage(&dir, b"the-binary");
+        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
         let hash = staged.content_hash.clone();
         let signature = keypair
             .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
@@ -1355,13 +1439,13 @@ mod tests {
             .to_vec();
         let mut other_type = offer(hash.clone(), signature.clone());
         other_type.name = "otelcol-contrib".to_string();
-        assert!(verify_staged(&path, &staged, &other_type, &public).is_err());
+        assert!(verify_staged(&record, &staged, &other_type, &public).is_err());
         let mut other_version = offer(hash.clone(), signature.clone());
         other_version.version = "0.9.0".to_string();
-        assert!(verify_staged(&path, &staged, &other_version, &public).is_err());
+        assert!(verify_staged(&record, &staged, &other_version, &public).is_err());
         let bare = keypair.sign(b"the-binary").as_ref().to_vec();
         assert!(
-            verify_staged(&path, &staged, &offer(hash, bare), &public).is_err(),
+            verify_staged(&record, &staged, &offer(hash, bare), &public).is_err(),
             "a signature over the bytes alone no longer verifies"
         );
     }

@@ -161,7 +161,9 @@ pub fn build_engine(
             config.name.clone(),
             storage,
             crate::host::SystemHost,
-            |stored| crate::reconfigure::stored_set_holds(&config.supervisors, stored),
+            |stored| {
+                crate::reconfigure::stored_set_holds(&config.state_dir, &config.supervisors, stored)
+            },
         )
     } else {
         drop_stored_supervisor_set(&storage);

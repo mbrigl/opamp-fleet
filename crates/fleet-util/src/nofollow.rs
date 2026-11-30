@@ -128,6 +128,16 @@ impl HeldDir {
         sys::open_for_writing(self, name)
     }
 
+    /// The regular file `name`, opened for appending and created with `mode` on Unix where it is
+    /// missing, refusing a link: every write lands at its end.
+    ///
+    /// # Errors
+    /// Returns an error when the file cannot be opened or created, or is no regular file.
+    pub fn open_for_appending(&self, name: &str, mode: u32) -> io::Result<std::fs::File> {
+        check_name(name)?;
+        sys::open_for_appending(self, name, mode)
+    }
+
     /// Writes `contents` as the file `name`, with `mode` on Unix: whole, to a new temporary name
     /// beside it, renamed over `name`. A link at `name` is replaced, never followed.
     ///
@@ -838,6 +848,31 @@ mod sys {
         open_regular(held, name, Flags::O_WRONLY)
     }
 
+    pub(super) fn open_for_appending(held: &HeldDir, name: &str, mode: u32) -> io::Result<File> {
+        let path = held.path.join(name);
+        // `O_NOFOLLOW` refuses a link at the name; `O_NONBLOCK` keeps a FIFO from stalling the open.
+        let fd = at::create(
+            held.fd.as_raw_fd(),
+            &c_name(OsStr::new(name))?,
+            libc::O_WRONLY
+                | libc::O_APPEND
+                | libc::O_CREAT
+                | libc::O_NOFOLLOW
+                | libc::O_NONBLOCK
+                | libc::O_CLOEXEC,
+            mode,
+        )
+        .map_err(|e| named(e, &path))?;
+        let file = File::from(fd);
+        if !file.metadata()?.is_file() {
+            return Err(io::Error::other(format!(
+                "{} is not a regular file",
+                path.display()
+            )));
+        }
+        Ok(file)
+    }
+
     fn open_regular(held: &HeldDir, name: &str, access: Flags) -> io::Result<File> {
         let path = held.path.join(name);
         // `O_NONBLOCK`: a FIFO at the name must not stall a privileged run; a regular file ignores it.
@@ -1079,6 +1114,10 @@ mod sys {
 
     pub(super) fn open_for_writing(held: &HeldDir, name: &str) -> io::Result<File> {
         open_regular(held, name, OpenOptions::new().write(true))
+    }
+
+    pub(super) fn open_for_appending(held: &HeldDir, name: &str, _mode: u32) -> io::Result<File> {
+        open_regular(held, name, OpenOptions::new().append(true).create(true))
     }
 
     fn open_regular(held: &HeldDir, name: &str, options: &mut OpenOptions) -> io::Result<File> {

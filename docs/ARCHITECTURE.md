@@ -106,7 +106,8 @@ Six crates in one workspace
   certificate counts as ending, with its end read and put in the line `pki status` prints by the
   adapter `ending::read`, for both programs and the running Server, what a certificate is called
   (`naming`),
-  the token buckets the Server and a Gateway count a sender in (`rate`), where the Server serves
+  the token buckets the Server and a Gateway count a sender in (`rate`), the hash and the genesis
+  of the Server's and the Client's audit chains (`audit_chain`), where the Server serves
   the Gateways' revocation list and the shape of its body, which the Server writes and a Gateway
   reads (`revocation_list`),
   what a client certificate is known by on the Server and on a Gateway alike — its host, its issuer
@@ -555,7 +556,10 @@ nowhere and the test does not exempt it.
   Client's long-lived secrets in buffers locked against swap
   ([SEC-secrets-wiped-and-locked](adr/SEC-secrets-wiped-and-locked.md)). It counts the locked
   buffers on each page and unlocks a page with its last one. The core names it as it names
-  `zeroize`.
+  `zeroize`. `audit` keeps the Client's hash-chained record of its own security decisions under
+  `<state dir>/audit/`, and `supervisor audit verify` walks it
+  ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)). The adapters that
+  take a decision write its entry; a core module hands its decision to the adapter that calls it.
 - **Client self-update** — `update` is the Client updating itself
   ([CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md)).
   It owns the port

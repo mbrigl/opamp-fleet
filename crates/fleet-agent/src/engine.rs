@@ -113,6 +113,19 @@ impl SupervisedAgent {
     }
 }
 
+/// A queued download refused below its floor ([`Engine::hold_downloads_to_floors`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusedDownload {
+    /// The Supervisor the package was for; `None` for the Client's own Agent.
+    pub supervisor: Option<String>,
+    /// The package's name.
+    pub package: String,
+    /// The version refused.
+    pub version: String,
+    /// Why, naming the version and the floor.
+    pub reason: String,
+}
+
 pub struct Engine {
     agents: Vec<SupervisedAgent>,
     /// The shared event channel every adapter reports into, tagged with the Agent's index.
@@ -256,8 +269,10 @@ impl Engine {
 
     /// Refuses each queued download whose version now lies below its Supervisor's floor — what a
     /// fetch made right before the downloads may have raised (PKG-versions-high-water-mark-floor §17 and §18). Each is
-    /// reported `InstallFailed` with the reason, and nothing of it is downloaded.
-    pub fn hold_downloads_to_floors(&mut self) {
+    /// reported `InstallFailed` with the reason, and nothing of it is downloaded. Returns the
+    /// refusals, for the audit record (SEC-client-audit-record-chained §1).
+    pub fn hold_downloads_to_floors(&mut self) -> Vec<RefusedDownload> {
+        let mut refused = Vec::new();
         for (index, download) in std::mem::take(&mut self.pending_package_downloads) {
             let refusal = self
                 .agents
@@ -269,11 +284,18 @@ impl Engine {
                         package = %download.name, reason = %reason,
                         "refusing a package below its floor"
                     );
+                    refused.push(RefusedDownload {
+                        supervisor: self.block_name(index).map(str::to_string),
+                        package: download.name.clone(),
+                        version: download.version.clone(),
+                        reason: reason.clone(),
+                    });
                     self.package_download_failed(index, download.hash, reason);
                 }
                 None => self.pending_package_downloads.push((index, download)),
             }
         }
+        refused
     }
 
     /// Gives the Engine the plugins its Supervisors were started with (CLT-accounts-network-and-sysusers §18).
@@ -2224,7 +2246,7 @@ mod tests {
 
     /// A download queued before a fetch raised its Supervisor's floor is refused before anything
     /// is downloaded, and reported `InstallFailed` naming the version and the floor.
-    /// Verifies: PKG-versions-high-water-mark-floor, Q-6
+    /// Verifies: PKG-versions-high-water-mark-floor, Q-6, SEC-client-audit-record-chained
     #[test]
     fn a_queued_download_below_a_floor_raised_since_is_refused() {
         use opamp::proto::{
@@ -2272,8 +2294,16 @@ mod tests {
         assert!(engine.has_package_downloads(), "taken under no floor");
 
         *floor.0.lock().expect("floor lock") = Some("2.0.0".to_string());
-        engine.hold_downloads_to_floors();
+        let refused = engine.hold_downloads_to_floors();
         assert!(!engine.has_package_downloads(), "nothing is downloaded");
+        assert_eq!(
+            refused
+                .iter()
+                .map(|r| (r.package.as_str(), r.version.as_str()))
+                .collect::<Vec<_>>(),
+            [("otelcol", "1.5.0")],
+            "the refusal is handed back for the audit record"
+        );
         let report = engine
             .owed_reports()
             .into_iter()

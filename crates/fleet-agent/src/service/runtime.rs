@@ -435,6 +435,9 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         None => supervisor::process::Spawner::Local,
     };
     let mut engine = supervisor::build_engine(&config, &shutdown, spawner)?;
+    // The state directory stands now: a torn end of the audit record is repaired before the
+    // run records anything (SEC-client-audit-record-chained §4).
+    crate::audit::open(&config.state_dir);
     // The floor of each Agent type (PKG-versions-high-water-mark-floor §17): read from `state_dir` once, fetched from
     // the endpoint as it falls due, and held to by every Agent of this Client.
     let floors = Arc::new(crate::floors::FloorFile::open(
@@ -653,6 +656,9 @@ fn take_up_last_panic(state_dir: &Path, version: &str, count: impl FnOnce()) -> 
         record.counted = true;
     }
     if record.version != version {
+        if counted_now {
+            panic_found(state_dir, &record);
+        }
         if let Err(e) = LastPanic::remove(state_dir) {
             tracing::warn!(error = %e, "cannot remove the record of an earlier version's panic");
         }
@@ -663,6 +669,7 @@ fn take_up_last_panic(state_dir: &Path, version: &str, count: impl FnOnce()) -> 
             place = %record.place, time = %record.time, message = %record.message,
             "an earlier run of this version panicked"
         );
+        panic_found(state_dir, &record);
         if let Err(e) = record.write(state_dir) {
             tracing::warn!(error = %e, "cannot mark the record of a panic counted");
         }
@@ -671,6 +678,18 @@ fn take_up_last_panic(state_dir: &Path, version: &str, count: impl FnOnce()) -> 
         "panicked at {}, {}: {}",
         record.place, record.time, record.message
     ))
+}
+
+/// Puts a panic an earlier run left on the audit record (SEC-client-audit-record-chained §1).
+fn panic_found(state_dir: &Path, record: &crate::logging::LastPanic) {
+    crate::audit::record(
+        state_dir,
+        crate::audit::Entry::new("panic.found", "found")
+            .text("version", &record.version)
+            .text("panicked_at", &record.time)
+            .text("place", &record.place)
+            .text("message", &record.message),
+    );
 }
 
 /// How often the kept certificate ends are checked against their validity
@@ -1183,6 +1202,24 @@ mod tests {
             message: "index out of bounds".to_string(),
             counted: false,
         }
+    }
+
+    /// A panic an earlier run left is on the audit record once, when a start first finds it.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn a_found_panic_is_on_the_audit_record() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let version = fleet_core::version::current();
+        recorded_panic(version).write(dir.path()).expect("record");
+
+        take_up_last_panic(dir.path(), version, || {});
+        take_up_last_panic(dir.path(), version, || {});
+
+        let entries = crate::audit::entries(dir.path());
+        assert_eq!(entries.len(), 1, "{entries:#?}");
+        assert_eq!(entries[0]["event"], "panic.found");
+        assert_eq!(entries[0]["message"], "index out of bounds");
+        assert_eq!(entries[0]["panicked_at"], "2026-11-30T08:15:00Z");
     }
 
     /// A start that finds a record counts one panic and marks the record counted; a later start

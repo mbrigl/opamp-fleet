@@ -67,6 +67,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         "fleet-core",
         &[
             ("", Root),
+            // The link of an audit record's hash chain, which the Server and the Client share.
+            ("audit_chain", Core),
             ("bootstrap_proof", Core),
             // Reading what a CSR asks for, with `x509-parser`.
             ("csr", Adapter),
@@ -232,6 +234,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("supervisor::ports", Core),
             ("supervisor::restart", Core),
             ("update", Core),
+            // The Client's hash-chained record of its security decisions, in files of the state
+            // directory (SEC-client-audit-record-chained).
+            ("audit", Adapter),
             ("cli", Adapter),
             ("config_file", Adapter),
             ("config_init", Adapter),

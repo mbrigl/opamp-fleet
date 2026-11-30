@@ -503,7 +503,7 @@ impl LastPanic {
 }
 
 /// `text` cut to at most `bytes` bytes, on a character's boundary.
-fn cut(text: &str, bytes: usize) -> &str {
+pub(crate) fn cut(text: &str, bytes: usize) -> &str {
     if text.len() <= bytes {
         return text;
     }
@@ -515,7 +515,7 @@ fn cut(text: &str, bytes: usize) -> &str {
 }
 
 /// The time now in UTC, `YYYY-MM-DDTHH:MM:SSZ`.
-fn now_utc() -> String {
+pub(crate) fn now_utc() -> String {
     let now = time::OffsetDateTime::now_utc();
     format!(
         "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
@@ -642,15 +642,16 @@ impl RemoteLevel {
     ///   level. A raise replaces the one before it, and its time.
     /// - `None` falls back to the start level at once, when a level is raised.
     ///
-    /// Each change is logged at `info`, with the level and the time left. Needs a Tokio runtime
-    /// for the timer.
-    pub fn apply(&self, level: Option<&str>, hold: std::time::Duration) {
+    /// Each change is logged at `info`, with the level and the time left, and is on the audit
+    /// record of `state_dir` (SEC-client-audit-record-chained §1). Needs a Tokio runtime for the
+    /// timer.
+    pub fn apply(&self, level: Option<&str>, hold: std::time::Duration, state_dir: &Path) {
         static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let mut raised = self.0.raised.lock().unwrap_or_else(PoisonError::into_inner);
         let was_raised = raised.take().map(|before| before.timer.abort()).is_some();
         let Some(level) = level else {
             if was_raised {
-                self.fall_back("the last applied offer carries no level");
+                self.fall_back("the last applied offer carries no level", state_dir);
             }
             return;
         };
@@ -664,14 +665,21 @@ impl RemoteLevel {
             tracing::warn!(error = %error, level, "cannot set the log level");
             return;
         }
+        crate::audit::record(
+            state_dir,
+            crate::audit::Entry::new("log_level.raised", "raised")
+                .text("level", level)
+                .number("secs", hold.as_secs()),
+        );
         let id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let this = self.clone();
+        let state_dir = state_dir.to_path_buf();
         let timer = tokio::spawn(async move {
             tokio::time::sleep(hold).await;
             let mut raised = this.0.raised.lock().unwrap_or_else(PoisonError::into_inner);
             if raised.as_ref().is_some_and(|r| r.id == id) {
                 *raised = None;
-                this.fall_back("the time of the raised level ran out");
+                this.fall_back("the time of the raised level ran out", &state_dir);
             }
         });
         *raised = Some(Raised {
@@ -682,11 +690,17 @@ impl RemoteLevel {
 
     /// Restores the start level and logs it, after the swap, so that the line shows. The caller
     /// holds the lock of `raised`, so that no raise slips in between.
-    fn fall_back(&self, why: &str) {
+    fn fall_back(&self, why: &str, state_dir: &Path) {
         if let Err(error) = (self.0.set)(&self.0.start) {
             tracing::warn!(error = %error, "cannot restore the start log level");
             return;
         }
+        crate::audit::record(
+            state_dir,
+            crate::audit::Entry::new("log_level.fell_back", "fell_back")
+                .text("level", &self.0.start)
+                .text("reason", why),
+        );
         tracing::info!(
             level = %self.0.start,
             secs_left = 0,
@@ -698,6 +712,41 @@ impl RemoteLevel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A level the Server raises, and its fall back when the time runs out, are each on the audit
+    /// record, with the level.
+    /// Verifies: SEC-client-audit-record-chained
+    #[tokio::test(start_paused = true)]
+    async fn a_raised_level_and_its_fall_back_are_on_the_audit_record() {
+        let state = tempfile::tempdir().expect("tempdir");
+        let level = RemoteLevel::new(|_| Ok(()), "info".to_string());
+
+        level.apply(
+            Some("debug"),
+            std::time::Duration::from_secs(60),
+            state.path(),
+        );
+        tokio::time::sleep(std::time::Duration::from_secs(61)).await;
+
+        let entries = crate::audit::entries(state.path());
+        let seen: Vec<(&str, &str)> = entries
+            .iter()
+            .map(|e| {
+                (
+                    e["event"].as_str().unwrap_or(""),
+                    e["level"].as_str().unwrap_or(""),
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("log_level.raised", "debug"),
+                ("log_level.fell_back", "info")
+            ]
+        );
+        assert_eq!(entries[0]["secs"], 60);
+    }
 
     /// A message is cut on a character's boundary, never inside one.
     #[test]

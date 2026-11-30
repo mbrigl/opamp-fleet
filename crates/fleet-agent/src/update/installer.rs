@@ -386,9 +386,14 @@ pub fn install(
     //
     // A Package version is SemVer (PKG-versions-high-water-mark-floor §2), which is held to the same identifier set.
     if !fleet_core::version::is_semver(version) {
-        return Err(format!(
-            "the offered version {version:?} is not a valid version — a package version is a \
-             SemVer 2.0.0 version; refusing to self-update"
+        return Err(refused(
+            state_dir,
+            version,
+            "version",
+            format!(
+                "the offered version {version:?} is not a valid version — a package version is a \
+                 SemVer 2.0.0 version; refusing to self-update"
+            ),
         ));
     }
 
@@ -401,23 +406,75 @@ pub fn install(
     // mechanism — the crash-loop pointer move ([`on_start`]) — not a Server-offered older version.
     let running = fleet_core::version::current();
     if fleet_core::version::precedence(version, running) == Some(std::cmp::Ordering::Less) {
-        return Err(format!(
-            "the offered version {version:?} is older than the running {running:?}; \
-             refusing to downgrade"
+        return Err(refused(
+            state_dir,
+            version,
+            "downgrade",
+            format!(
+                "the offered version {version:?} is older than the running {running:?}; \
+                 refusing to downgrade"
+            ),
         ));
     }
     // The higher of the running build and the floor the operator signed for this Client's own
     // Agent type is its floor (PKG-versions-high-water-mark-floor §21). The running build is held to above; an old
     // build numbered above it is held to the signed floor here.
-    if let Some(floor) = floor?.filter(|floor| {
+    let floor = floor.map_err(|e| refused(state_dir, version, "floor", e))?;
+    if let Some(floor) = floor.filter(|floor| {
         fleet_core::version::precedence(version, floor) == Some(std::cmp::Ordering::Less)
     }) {
-        return Err(format!(
-            "the offered version {version:?} is below {floor}, the floor the operator signed for \
-             this Client's Agent type; refusing to self-update"
+        return Err(refused(
+            state_dir,
+            version,
+            "floor",
+            format!(
+                "the offered version {version:?} is below {floor}, the floor the operator signed \
+                 for this Client's Agent type; refusing to self-update"
+            ),
         ));
     }
+    stage_and_switch(
+        state_dir,
+        artifact,
+        version,
+        package_hash,
+        all_packages_hash,
+        healthy,
+        archive_key,
+    )
+    .inspect_err(|e| {
+        crate::audit::record(
+            state_dir,
+            crate::audit::Entry::new("self_update.failed", "failed")
+                .text("version", version)
+                .text("reason", e),
+        );
+    })
+}
 
+/// Records the refusal of the offered `version` by `check`, and hands `reason` back
+/// (SEC-client-audit-record-chained §1).
+fn refused(state_dir: &Path, version: &str, check: &str, reason: String) -> String {
+    crate::audit::record(
+        state_dir,
+        crate::audit::Entry::new("package.refused", "refused")
+            .text("check", check)
+            .text("version", version)
+            .text("reason", &reason),
+    );
+    reason
+}
+
+/// The part of [`install`] past its checks: stages, proves and switches to the offered version.
+fn stage_and_switch(
+    state_dir: &Path,
+    artifact: &Path,
+    version: &str,
+    package_hash: &[u8],
+    all_packages_hash: &[u8],
+    healthy: &[String],
+    archive_key: Option<&str>,
+) -> Result<SelfInstall, String> {
     let exe = layout::running_exe()?;
     // Outside the versioned layout there is no pointer to switch and no previous version to go
     // back to — a `cargo run` build, or a binary an operator dropped somewhere by hand.
@@ -479,6 +536,10 @@ pub fn install(
         healthy,
     );
     switch(state_dir, &held, &marker)?;
+    crate::audit::record(
+        state_dir,
+        crate::audit::Entry::new("self_update.staged", "staged").text("version", version),
+    );
     info!(version = %version, dir = %new_dir.display(), "staged a new Client version; restarting into it");
     drop(update);
     Ok(SelfInstall::Staged)
@@ -646,6 +707,12 @@ fn on_start_as(
         );
         crate::telemetry::failed(&span, &reason);
         drop(span);
+        crate::audit::record(
+            state_dir,
+            crate::audit::Entry::new("self_update.failed", "failed")
+                .text("version", &marker.version)
+                .text("reason", &reason),
+        );
         return Ok(Startup::Outcome(
             finish(state_dir, &marker, Some(reason), false).into(),
         ));
@@ -706,6 +773,12 @@ fn roll_back(
         .ok_or_else(|| format!("{} is not in an install layout", exe.display()))?;
     layout.set_current(&marker.previous_dir)?;
     crate::telemetry::failed(&span, &reason);
+    crate::audit::record(
+        state_dir,
+        crate::audit::Entry::new("self_update.rolled_back", "rolled_back")
+            .text("version", &marker.version)
+            .text("reason", &reason),
+    );
     finish(state_dir, marker, Some(reason), true);
     Ok(())
 }
@@ -776,6 +849,11 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) {
     // A committed self-update ends any retry (CLT-self-update-retries-once §6).
     clear_retry(state_dir);
     crate::telemetry::count_self_update(crate::telemetry::UpdateResult::Committed);
+    crate::audit::record(
+        state_dir,
+        crate::audit::Entry::new("self_update.committed", "committed")
+            .text("version", &marker.version),
+    );
     info!(version = %marker.version, "the new Client version committed itself");
 }
 
@@ -935,7 +1013,14 @@ fn spend_retry(state_dir: &Path) -> bool {
     };
     retry.spent = true;
     match store_retry(state_dir, &retry) {
-        Ok(()) => true,
+        Ok(()) => {
+            crate::audit::record(
+                state_dir,
+                crate::audit::Entry::new("self_update.retried", "retried")
+                    .text("all_packages_hash", &retry.all_packages_hash_hex),
+            );
+            true
+        }
         Err(e) => {
             warn!(error = %e, "cannot mark the retry spent; the echo stays");
             false
@@ -1385,6 +1470,33 @@ mod tests {
         assert!(
             matches!(&startup, Startup::Outcome(o) if o.error.is_some()),
             "{startup:?}"
+        );
+    }
+
+    /// A rollback is on the Client's audit record, with the version it rolled back and why.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn a_rollback_is_on_the_audit_record() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, _, exe) = switched(&dir.path().join("install"), &state);
+        let past = marker.switched_at.expect("the switch time") + DEADLINE.as_secs();
+
+        let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, past).expect("start");
+
+        assert!(matches!(startup, Startup::RolledBack(_)), "{startup:?}");
+        let entries = crate::audit::entries(&state);
+        let rollback = entries
+            .iter()
+            .find(|entry| entry["event"] == "self_update.rolled_back")
+            .unwrap_or_else(|| panic!("no rollback on the record: {entries:#?}"));
+        assert_eq!(rollback["version"], "2.0.0");
+        assert_eq!(rollback["agent"], crate::audit::CLIENT);
+        assert!(
+            rollback["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("1800 s")),
+            "{rollback}"
         );
     }
 

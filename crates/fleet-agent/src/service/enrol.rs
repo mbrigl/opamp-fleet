@@ -38,6 +38,11 @@ pub fn written(state_dir: &Path) -> Vec<PathBuf> {
         ]
         .map(|name| state_dir.join(name)),
     );
+    // The enrolment's entry on the audit record: on a state directory this run made, the
+    // directory and its first file (SEC-client-audit-record-chained §1).
+    let audit = state_dir.join(crate::audit::DIR);
+    files.push(audit.join(crate::audit::first_file()));
+    files.push(audit);
     files
 }
 
