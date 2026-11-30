@@ -1067,6 +1067,25 @@ into a root shell, or check it first: it is a file of the release like the other
 and attested. `OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror of the release's files; the
 checksums in the script still decide.
 
+**On Windows, with `install.ps1`.** Each release also carries `install.ps1`. It downloads that
+release's `.msi` and checks it against the SHA-256 the release wrote into the script. A file that
+does not match is removed, and nothing is installed. A matching file goes to `msiexec /qn`, and the
+script exits with `msiexec`'s exit code. `-Endpoint <URL>` passes `ENDPOINT`, and `-NoSelfUpdate`
+passes `SELFUPDATE=0`. It passes no other property and asks nothing. Run it from an elevated
+PowerShell, on 64-bit Windows on x64:
+
+```console
+PS C:\> Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 `
+          https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.ps1
+PS C:\> powershell -ExecutionPolicy Bypass -File .\install.ps1 `
+          -Endpoint wss://fleet.example.com:4320/v1/opamp
+```
+
+The script is not signed, so an execution policy may refuse it; `-ExecutionPolicy Bypass` runs it
+once. It needs no more than the Windows PowerShell 5.1 every supported Windows carries.
+`OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror, as for `install.sh`. This is the one-step install
+for a host without winget, such as Windows Server before 2025.
+
 **With winget**, once a release's manifest is in the winget community repository, the `.msi`
 installs as `OpAMPFleet.Agent`, and its properties pass with `--custom`. `SELFUPDATE=0` withdraws
 the self-update consent here as on `msiexec`:

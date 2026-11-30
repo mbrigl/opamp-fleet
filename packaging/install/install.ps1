@@ -1,0 +1,97 @@
+# Installs the OpAMP Fleet Client @VERSION@ on a Windows host from this release's .msi
+# (CLT-install-script-for-windows). The release run wrote the version and the SHA-256 of the .msi
+# into this copy; nothing is installed that does not match it.
+#
+#   Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 `
+#       https://github.com/<repository>/releases/latest/download/install.ps1
+#   powershell -ExecutionPolicy Bypass -File .\install.ps1 `
+#       [-Endpoint wss://<server>:4320/v1/opamp] [-NoSelfUpdate]
+#
+# Run it from an elevated PowerShell. It runs `msiexec /i <file> /qn`, waits, and exits with
+# msiexec's exit code. -Endpoint passes ENDPOINT=<URL> and -NoSelfUpdate passes SELFUPDATE=0; it
+# passes no other property. The .msi registers the service and leaves it stopped.
+#
+# OPAMP_FLEET_DOWNLOAD_BASE replaces the release's URL, for a mirror; the checksum still decides.
+#
+# The whole script is one function, called on its last line: a download cut short runs nothing.
+param(
+    [string]$Endpoint = '',
+    [switch]$NoSelfUpdate
+)
+
+$Version = '@VERSION@'
+$BaseUrl = '@BASE_URL@'
+$Sha256Msi = '@SHA256_MSI@'
+
+function Install-OpampFleet {
+    param(
+        [string]$Endpoint,
+        [switch]$NoSelfUpdate
+    )
+    Set-StrictMode -Version 2.0
+    $ErrorActionPreference = 'Stop'
+    # Invoke-WebRequest draws a progress bar that slows the download on Windows PowerShell.
+    $ProgressPreference = 'SilentlyContinue'
+
+    $arch = $env:PROCESSOR_ARCHITEW6432
+    if (-not $arch) {
+        $arch = $env:PROCESSOR_ARCHITECTURE
+    }
+    if ($arch -ne 'AMD64') {
+        $archives = "supervisor_${Version}_<os>_<arch>.tar.gz of $BaseUrl"
+        [Console]::Error.WriteLine("install.ps1: no .msi for $arch; take $archives")
+        exit 1
+    }
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        [Console]::Error.WriteLine('install.ps1: run it as an administrator, elevated')
+        exit 1
+    }
+
+    $base = $BaseUrl
+    if ($env:OPAMP_FLEET_DOWNLOAD_BASE) {
+        $base = $env:OPAMP_FLEET_DOWNLOAD_BASE
+    }
+    $name = "supervisor_${Version}_windows_amd64.msi"
+    $url = "$base/$name"
+    if (([Uri]$url).Scheme -ne 'https') {
+        [Console]::Error.WriteLine("install.ps1: $url is not HTTPS; nothing was downloaded")
+        exit 1
+    }
+
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    $file = Join-Path $dir $name
+    # Windows PowerShell 5.1 may offer only older TLS versions unless told otherwise.
+    $protocols = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    [Net.ServicePointManager]::SecurityProtocol = $protocols
+    [Console]::Error.WriteLine("install.ps1: downloading $name")
+    try {
+        Invoke-WebRequest -Uri $url -OutFile $file -UseBasicParsing
+    } catch {
+        Remove-Item -LiteralPath $dir -Recurse -Force
+        [Console]::Error.WriteLine("install.ps1: downloading $url failed: $_")
+        exit 1
+    }
+    $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -ne $Sha256Msi) {
+        Remove-Item -LiteralPath $dir -Recurse -Force
+        $why = "expected $Sha256Msi, got $actual; nothing was installed"
+        [Console]::Error.WriteLine("install.ps1: $name does not match its checksum ($why)")
+        exit 1
+    }
+
+    $arguments = @('/i', "`"$file`"", '/qn')
+    if ($Endpoint) {
+        $arguments += "ENDPOINT=`"$Endpoint`""
+    }
+    if ($NoSelfUpdate) {
+        $arguments += 'SELFUPDATE=0'
+    }
+    $msiexec = Start-Process -FilePath 'msiexec.exe' -ArgumentList $arguments -Wait -PassThru
+    Remove-Item -LiteralPath $dir -Recurse -Force
+    exit $msiexec.ExitCode
+}
+
+Install-OpampFleet -Endpoint $Endpoint -NoSelfUpdate:$NoSelfUpdate

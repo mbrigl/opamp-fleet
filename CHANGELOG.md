@@ -84,6 +84,15 @@ carries a date once its tag exists.
   `<layout-root>\current` to the machine `Path` once. `service uninstall` removes that entry and
   leaves the others. A failed change is a warning that names the entry. A shell opened before the
   install sees the entry once it is opened anew.
+- **Each release ships `install.ps1`, which checks and installs its `.msi`**
+  ([CLT-install-script-for-windows](docs/adr/CLT-install-script-for-windows.md)). A Windows host
+  without winget had no one-step install. An operator downloaded the `.msi`, checked it by hand or
+  not at all, and typed the `msiexec` line. Now the release writes its version and the `.msi`'s
+  SHA-256 into `install.ps1`. Run elevated, the script downloads the `.msi` and checks it. A file
+  that does not match is removed, and the script fails. A match installs with `msiexec /qn`, and
+  the script exits with its code. `-Endpoint` passes `ENDPOINT` and `-NoSelfUpdate` passes
+  `SELFUPDATE=0`; no other property passes. `OPAMP_FLEET_DOWNLOAD_BASE` names a mirror. The script
+  is unsigned; run it with `-ExecutionPolicy Bypass`.
 
 ### Changed
 

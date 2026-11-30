@@ -116,7 +116,7 @@ examples are in [`config/`](config/).
 
 The version is `[workspace.package] version` in [`Cargo.toml`](Cargo.toml), so bumping it is a
 reviewed commit. The `Release` workflow makes the `version/*` tag from it, then builds and publishes
-the Client's archive and native packages per platform, the install script and the winget
+the Client's archive and native packages per platform, the two install scripts and the winget
 manifest, the operator tool, an SBOM beside each, `SHA256SUMS`, and the Server's image
 `ghcr.io/mbrigl/opamp-fleet-server:<version>`, every one attested
 (OPS-cargo-decides-product-version, OPS-releases-glibc-floor-installers). Started with `dry_run`,
