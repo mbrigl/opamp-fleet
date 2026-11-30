@@ -1242,6 +1242,10 @@ impl Engine {
     /// Stops all Managed Processes — each adapter honours `Shutdown` within its stop budget —
     /// before the goodbyes go out.
     pub async fn shutdown_processes(&mut self) {
+        // What the stop drains is no fact about this version on probation: a Supervisor whose
+        // command handle the stop took would count as gone from the set, and so would every one
+        // the marker names (CLT-self-update-commits-with-supervisors §9).
+        self.self_update.stop();
         let mut stopping = Vec::new();
         for agent in &mut self.agents {
             // The Supervisor's own shutdown fires alongside the command, so its Endpoint task
@@ -2016,6 +2020,65 @@ mod tests {
             .retire_supervisors(&["otelcol-1".to_string()], &[])
             .await;
         assert_eq!(probation.commits(), 1, "otelcol-1 left the set");
+    }
+
+    /// A graceful stop is no fact about a version on probation: a Health event the stop drains
+    /// after a reply neither commits nor records the named Supervisors as back, and a reply to a
+    /// goodbye commits nothing either (CLT-self-update-commits-with-supervisors §9,
+    /// CLT-self-update-deadline-names-cause §5).
+    /// Verifies: CLT-self-update-commits-with-supervisors, CLT-self-update-deadline-names-cause
+    #[tokio::test]
+    async fn a_graceful_stop_on_probation_neither_commits_nor_records() {
+        let mut probation = on_probation(1, &["otelcol-0"]);
+        probation.reply();
+        let down = Some((true, vec!["otelcol-0".to_string()]));
+        assert_eq!(*probation.recorded.lock().expect("recorded"), down);
+
+        // The adapter flushes one more Health event while it stops.
+        probation
+            .engine
+            .event_tx
+            .send((
+                1,
+                ProcessEvent::Health(opamp::proto::ComponentHealth {
+                    healthy: false,
+                    ..Default::default()
+                }),
+            ))
+            .await
+            .expect("event");
+        probation.commands.clear();
+        probation.engine.shutdown_processes().await;
+        assert_eq!(probation.commits(), 0, "otelcol-0 never came back");
+        assert_eq!(
+            *probation.recorded.lock().expect("recorded"),
+            down,
+            "the marker still names otelcol-0"
+        );
+        probation.reply();
+        assert_eq!(
+            probation.commits(),
+            0,
+            "a reply after the stop commits nothing"
+        );
+
+        // Without a reply, the stop records no empty list over the names.
+        let mut probation = on_probation(1, &["otelcol-0"]);
+        probation.commands.clear();
+        probation
+            .engine
+            .event_tx
+            .send((
+                1,
+                ProcessEvent::Health(opamp::proto::ComponentHealth {
+                    healthy: false,
+                    ..Default::default()
+                }),
+            ))
+            .await
+            .expect("event");
+        probation.engine.shutdown_processes().await;
+        assert_eq!(*probation.recorded.lock().expect("recorded"), None);
     }
 
     /// A switch names only the Supervisors healthy at it, so one already down is not named, and a

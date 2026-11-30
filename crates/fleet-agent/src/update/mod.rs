@@ -104,8 +104,8 @@ pub struct SelfUpdate {
     /// Set once the Server has answered at all. Reaching the Server is the first fact a new
     /// version needs to commit (CLT-self-update-commits-with-supervisors §9).
     server_answered: bool,
-    /// Set once this run has committed, or has found its probation settled by the deadline: no
-    /// later fact commits anything.
+    /// Set once this run has committed, has found its probation settled by the deadline, or has
+    /// started to stop: no later fact commits or records anything.
     settled: bool,
     /// Set once an install has moved the `current` pointer: the run must end for the service
     /// manager to start the new version.
@@ -208,6 +208,14 @@ impl SelfUpdate {
             self.commit_once(unhealthy.is_empty());
         }
         self.record(unhealthy);
+    }
+
+    /// The run's shutdown starts: no later fact commits this version or records anything into its
+    /// marker. A Supervisor the shutdown stops is not one that left the set, and a reply to a
+    /// goodbye is not the Server speaking to a version that keeps running
+    /// (CLT-self-update-commits-with-supervisors §9, CLT-self-update-deadline-names-cause §5).
+    pub fn stop(&mut self) {
+        self.settled = true;
     }
 
     /// Hands the updater what the marker of a version on probation records: whether the Server
