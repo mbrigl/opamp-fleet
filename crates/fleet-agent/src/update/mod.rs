@@ -299,10 +299,13 @@ impl SelfUpdate {
     }
 
     /// Spends the retry whose delay has passed, and returns the aggregate whose echo the Client
-    /// Agent withdraws (CLT-self-update-retries-once §4). The retry is recorded spent first; when
-    /// that fails, nothing is withdrawn.
-    /// The recorded echo is removed before that (CLT-self-update-echo-outlasts-restarts §4): a
-    /// crash in between leaves the retry unspent, and the next start echoes it again.
+    /// Agent withdraws (CLT-self-update-retries-once §4).
+    ///
+    /// - The recorded echo goes first (CLT-self-update-echo-outlasts-restarts §4).
+    /// - The retry is recorded spent next. When that fails, nothing is returned, and the Client
+    ///   Agent goes on echoing for the rest of the run, though the echo is no longer recorded.
+    /// - A crash between the two, or a record that fails, leaves the retry unspent. The next start
+    ///   holds it and echoes the aggregate again.
     pub fn spend_retry(&mut self) -> Option<Vec<u8>> {
         let retry = self.retry.as_ref()?;
         let updater = self.updater.as_mut()?;

@@ -7,6 +7,10 @@
 //! removal of an older one is an entry of its own. A last line a crash cut short is kept, closed
 //! with a newline, and named by the `audit.chain_broken` entry after it.
 //!
+//! The chain has no key, so the walk proves the record only up to its newest line. Removing the
+//! newest entries or files, or the whole directory, is not detected: what is left is a whole
+//! chain, and an empty record is a whole one too.
+//!
 //! Every file operation goes through a held directory and follows no link: the enrolment of
 //! `service config` writes its entry as root into a directory the service's account owns
 //! (CLT-accounts-network-and-sysusers §11). A write that fails is a warning, and the decision
@@ -188,12 +192,15 @@ pub fn first_file() -> String {
     file_name(1)
 }
 
-/// The number in a file name of the record.
+/// The number in a file name of the record, written in canonical decimal: no sign and no
+/// leading zero, so no two names stand for one file.
 fn number_of(name: &str) -> Option<u64> {
-    name.strip_prefix("audit.")?
+    let n = name
+        .strip_prefix("audit.")?
         .strip_suffix(".jsonl")?
         .parse()
-        .ok()
+        .ok()?;
+    (file_name(n) == name).then_some(n)
 }
 
 /// The numbers of the record's files in `dir`, oldest first.
@@ -717,6 +724,27 @@ mod tests {
                 entries: 2
             })
         );
+    }
+
+    /// Only a name in canonical decimal is a file of the record: a stray copy whose number has a
+    /// leading zero or a sign is not read as the file of that number a second time.
+    /// Verifies: SEC-client-audit-record-chained
+    #[test]
+    fn a_name_with_a_leading_zero_or_a_sign_is_no_file_of_the_record() {
+        let state = tempfile::tempdir().expect("tempdir");
+        record(state.path(), Entry::new("package.refused", "refused"));
+        let dir = state.path().join(DIR);
+        for stray in ["audit.01.jsonl", "audit.+1.jsonl"] {
+            std::fs::copy(dir.join("audit.1.jsonl"), dir.join(stray)).expect("stray");
+        }
+        assert_eq!(
+            verify(state.path()),
+            Ok(Verified {
+                files: 1,
+                entries: 1
+            })
+        );
+        assert_eq!(number_of("audit.10.jsonl"), Some(10));
     }
 
     /// A file past the bound is closed, and the next entry starts the next file, chained on the

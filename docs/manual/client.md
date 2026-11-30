@@ -1377,9 +1377,9 @@ names the first file and line that break the chain. An edited second line, for e
 `audit.1.jsonl:3: prev … does not match the line before it, audit.1.jsonl:2`.
 
 The record shows a changed, removed or cut-off line. It does not stop the host's administrator.
-Whoever rewrites the whole chain from its first kept file, or deletes the directory, leaves no
-trace. Keep a copy off the host to compare against. The Client does not send the record to the
-Server.
+Whoever removes the newest lines or files, rewrites the whole chain from its first kept file, or
+deletes the directory, leaves no trace. Keep a copy off the host to compare against. The Client
+does not send the record to the Server.
 
 ### Windows needs an elevated shell, and says so before it writes
 
