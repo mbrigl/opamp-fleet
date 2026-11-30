@@ -1,6 +1,6 @@
 # CLT-gateway-bounds-downstreams: A Gateway caps its downstream connections and disconnects a peer that cannot keep up
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by CLT-gateway-bounds-answered-downstreams
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** the downstream accept path in `crates/fleet-agent/src/gateway/mod.rs`, the hand-over of a Server message to a downstream peer in `crates/fleet-agent/src/gateway/registry.rs` and `crates/fleet-agent/src/gateway/pool.rs`, the `[gateway] max_connections` key and its check in `crates/fleet-agent/src/config.rs`, the Gateway's refusal measure in `crates/fleet-agent/src/telemetry.rs`, and every document that lists the `[gateway]` keys or the Gateway's refusal reasons
