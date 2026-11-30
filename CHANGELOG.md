@@ -101,10 +101,12 @@ carries a date once its tag exists.
   without winget had no one-step install. An operator downloaded the `.msi`, checked it by hand or
   not at all, and typed the `msiexec` line. Now the release writes its version and the `.msi`'s
   SHA-256 into `install.ps1`. Run elevated, the script downloads the `.msi` and checks it. A file
-  that does not match is removed, and the script fails. A match installs with `msiexec /qn`, and
-  the script exits with its code. `-Endpoint` passes `ENDPOINT` and `-NoSelfUpdate` passes
-  `SELFUPDATE=0`; no other property passes. `OPAMP_FLEET_DOWNLOAD_BASE` names a mirror. The script
-  is unsigned; run it with `-ExecutionPolicy Bypass`.
+  that does not match is removed, and the script fails. A match installs with
+  `msiexec /qn /norestart`, and the script exits with its code. The script holds the file open,
+  for reads only, from the check until `msiexec` returns. `-Endpoint` passes `ENDPOINT` and
+  `-NoSelfUpdate` passes `SELFUPDATE=0`; no other property passes. An `-Endpoint` with a quote, a
+  space or another character no URL holds is refused. `OPAMP_FLEET_DOWNLOAD_BASE` names a mirror.
+  The script is unsigned; run it with `-ExecutionPolicy Bypass`.
 - **The Client keeps a hash-chained record of its security decisions**
   ([SEC-client-audit-record-chained](docs/adr/SEC-client-audit-record-chained.md)). Only the log
   told of a refused package, a rollback, a refused Supervisor set or a renewal, and nothing showed

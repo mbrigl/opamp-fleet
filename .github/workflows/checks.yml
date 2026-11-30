@@ -336,10 +336,19 @@ jobs:
             $global:fetched = $true
             Copy-Item -LiteralPath $global:testDummy -Destination $OutFile
           }
-          # msiexec, replaced until the last case: it records what it is given.
+          # msiexec, replaced until the last case: it records what it is given, and whether the
+          # package can be written while it runs. The script holds it open, sharing reads only.
           function Start-Process {
             param([string]$FilePath, [string[]]$ArgumentList, [switch]$Wait, [switch]$PassThru)
             $global:started = @($FilePath) + $ArgumentList
+            $package = $ArgumentList[1].Trim('"')
+            if (-not (Test-Path -LiteralPath $package)) { throw "no package at $package" }
+            $global:writable = $true
+            try {
+              [IO.File]::Open($package, 'Open', 'ReadWrite', 'ReadWrite').Dispose()
+            } catch {
+              $global:writable = $false
+            }
             [pscustomobject]@{ ExitCode = 0 }
           }
           function Assert-NothingLeft {
@@ -366,23 +375,38 @@ jobs:
           }
           Assert-NothingLeft
 
-          # A match: msiexec gets the file, /qn and the two properties asked for, and nothing else.
+          # An -Endpoint with a character no URL holds: refused before any download. A quote would
+          # pass further properties; a space and a line break have no place in a URL.
+          foreach ($bad in @("$endpoint`" INSTALLFOLDER=`"C:\x", "$endpoint x", "$endpoint`nx")) {
+            $global:fetched = $false
+            $global:started = $null
+            & (Join-Path $testDir 'match.ps1') -Endpoint $bad
+            if ($LASTEXITCODE -eq 0 -or $global:fetched -or $null -ne $global:started) {
+              throw "endpoint ${bad}: exit $LASTEXITCODE, msiexec given $global:started"
+            }
+          }
+
+          # A match: msiexec gets the file, /qn, /norestart and the two properties asked for, and
+          # nothing else, and the file cannot be written while msiexec runs.
           & (Join-Path $testDir 'match.ps1') -Endpoint $endpoint -NoSelfUpdate
           if ($LASTEXITCODE -ne 0) { throw "match: exit $LASTEXITCODE" }
           $started = $global:started
-          if ($started.Count -ne 6 -or $started[0] -ne 'msiexec.exe' -or $started[1] -ne '/i' `
+          if ($started.Count -ne 7 -or $started[0] -ne 'msiexec.exe' -or $started[1] -ne '/i' `
               -or $started[2] -notlike "`"$testTemp\*\supervisor_0.0.0_windows_amd64.msi`"" `
-              -or $started[3] -ne '/qn' -or $started[4] -ne "ENDPOINT=`"$endpoint`"" `
-              -or $started[5] -ne 'SELFUPDATE=0') {
+              -or $started[3] -ne '/qn' -or $started[4] -ne '/norestart' `
+              -or $started[5] -ne "ENDPOINT=`"$endpoint`"" -or $started[6] -ne 'SELFUPDATE=0') {
             throw "msiexec was given: $($started -join ' ')"
           }
+          if ($global:writable) { throw 'the .msi could be written while msiexec ran' }
           Assert-NothingLeft
 
-          # The real msiexec refuses the dummy, and the script exits with msiexec's code.
+          # The real msiexec refuses the dummy, and the script exits with msiexec's code. That is
+          # 1620, an invalid package: msiexec read the file the script holds. A file it could not
+          # open would be 1619.
           Remove-Item -LiteralPath function:Start-Process
           & (Join-Path $testDir 'match.ps1')
           $code = $LASTEXITCODE
-          if ($code -eq 0 -or $code -eq 1) { throw "msiexec on the dummy: exit $code" }
+          if ($code -ne 1620) { throw "msiexec on the dummy: exit $code" }
           Write-Output "msiexec refused the dummy with $code, and install.ps1 exited with it"
           Assert-NothingLeft
           exit 0

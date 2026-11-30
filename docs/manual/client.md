@@ -1089,10 +1089,13 @@ checksums in the script still decide.
 
 **On Windows, with `install.ps1`.** Each release also carries `install.ps1`. It downloads that
 release's `.msi` and checks it against the SHA-256 the release wrote into the script. A file that
-does not match is removed, and nothing is installed. A matching file goes to `msiexec /qn`, and the
-script exits with `msiexec`'s exit code. `-Endpoint <URL>` passes `ENDPOINT`, and `-NoSelfUpdate`
-passes `SELFUPDATE=0`. It passes no other property and asks nothing. Run it from an elevated
-PowerShell, on 64-bit Windows on x64:
+does not match is removed, and nothing is installed. A matching file goes to
+`msiexec /qn /norestart`, and the script exits with `msiexec`'s exit code. The script holds the
+file open from the check until `msiexec` returns, so nothing can change it in between.
+`-Endpoint <URL>` passes `ENDPOINT`, and `-NoSelfUpdate` passes `SELFUPDATE=0`. It passes no
+other property and asks nothing. An `-Endpoint` with a character no URL holds, such as a quote or
+a space, is refused before the download. Run it from an elevated PowerShell, on 64-bit Windows on
+x64:
 
 ```console
 PS C:\> Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 `

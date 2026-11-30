@@ -7,9 +7,10 @@
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1 `
 #       [-Endpoint wss://<server>:4320/v1/opamp] [-NoSelfUpdate]
 #
-# Run it from an elevated PowerShell. It runs `msiexec /i <file> /qn`, waits, and exits with
-# msiexec's exit code. -Endpoint passes ENDPOINT=<URL> and -NoSelfUpdate passes SELFUPDATE=0; it
-# passes no other property. The .msi registers the service and leaves it stopped.
+# Run it from an elevated PowerShell. It runs `msiexec /i <file> /qn /norestart`, waits, and exits
+# with msiexec's exit code. -Endpoint passes ENDPOINT=<URL> and -NoSelfUpdate passes SELFUPDATE=0;
+# it passes no other property, so an -Endpoint with a character no URL holds, such as a quote or a
+# space, is refused. The .msi registers the service and leaves it stopped.
 #
 # OPAMP_FLEET_DOWNLOAD_BASE replaces the release's URL, for a mirror; the checksum still decides.
 #
@@ -32,6 +33,13 @@ function Install-OpampFleet {
     $ErrorActionPreference = 'Stop'
     # Invoke-WebRequest draws a progress bar that slows the download on Windows PowerShell.
     $ProgressPreference = 'SilentlyContinue'
+
+    # The characters of a URL and nothing else: a quote would end ENDPOINT="..." and let the rest
+    # pass as further properties, and a space or a control character has no place in a URL.
+    if ($Endpoint -and $Endpoint -cnotmatch '^[A-Za-z0-9._~:/?#@!$&''()*+,;=%\[\]-]+$') {
+        [Console]::Error.WriteLine('install.ps1: -Endpoint holds a character no URL holds')
+        exit 1
+    }
 
     $arch = $env:PROCESSOR_ARCHITEW6432
     if (-not $arch) {
@@ -74,22 +82,34 @@ function Install-OpampFleet {
         [Console]::Error.WriteLine("install.ps1: downloading $url failed: $_")
         exit 1
     }
-    $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    # Held open from the hash until msiexec returns, sharing reads only: nothing can write, swap
+    # or delete the file between the check and the install, and msiexec still reads it.
+    # The mode, the access and the share: open, read, and reads only beside it.
+    $held = [IO.File]::Open($file, 'Open', 'Read', 'Read')
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    $digest = [BitConverter]::ToString($sha256.ComputeHash($held))
+    $sha256.Dispose()
+    $actual = ($digest -replace '-', '').ToLowerInvariant()
     if ($actual -ne $Sha256Msi) {
+        $held.Dispose()
         Remove-Item -LiteralPath $dir -Recurse -Force
         $why = "expected $Sha256Msi, got $actual; nothing was installed"
         [Console]::Error.WriteLine("install.ps1: $name does not match its checksum ($why)")
         exit 1
     }
 
-    $arguments = @('/i', "`"$file`"", '/qn')
+    $arguments = @('/i', "`"$file`"", '/qn', '/norestart')
     if ($Endpoint) {
         $arguments += "ENDPOINT=`"$Endpoint`""
     }
     if ($NoSelfUpdate) {
         $arguments += 'SELFUPDATE=0'
     }
-    $msiexec = Start-Process -FilePath 'msiexec.exe' -ArgumentList $arguments -Wait -PassThru
+    try {
+        $msiexec = Start-Process -FilePath 'msiexec.exe' -ArgumentList $arguments -Wait -PassThru
+    } finally {
+        $held.Dispose()
+    }
     Remove-Item -LiteralPath $dir -Recurse -Force
     exit $msiexec.ExitCode
 }
