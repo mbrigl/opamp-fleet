@@ -463,6 +463,113 @@ async fn a_gateway_that_cannot_bind_is_loud() {
     .await;
 }
 
+/// What an OTLP receiver of the test's own was posted on `/v1/metrics`, one body per export.
+type Exports = Arc<std::sync::Mutex<Vec<Vec<u8>>>>;
+
+/// Serves an OTLP/HTTP metrics receiver on an ephemeral loopback port, and returns its endpoint
+/// and what it receives.
+async fn spawn_metrics_receiver() -> (String, Exports) {
+    let exports = Exports::default();
+    let kept = exports.clone();
+    let app = axum::Router::new().route(
+        "/v1/metrics",
+        axum::routing::post(move |body: axum::body::Bytes| async move {
+            kept.lock().expect("exports").push(body.to_vec());
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind the receiver");
+    let endpoint = format!("http://{}/v1/metrics", listener.local_addr().expect("addr"));
+    tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+    (endpoint, exports)
+}
+
+/// Whether `bytes` carry an integer point of `value`: field 6 of the OTLP `NumberDataPoint`, an
+/// `sfixed64`, tag 0x31 and eight bytes, little-endian.
+fn carries_point(bytes: &[u8], value: i64) -> bool {
+    let mut field = vec![0x31];
+    field.extend_from_slice(&value.to_le_bytes());
+    bytes.windows(field.len()).any(|window| window == field)
+}
+
+/// The Client binary with a Gateway armed reports how full the Gateway's package cache is, beside
+/// the Gateway's other measures: the runtime hands the cache it opens to the gauges
+/// (CLT-gateway-cache-size-measured §1, §2). The metrics destination is the one persisted in the
+/// state directory, which a start resumes before it reaches any Server.
+/// Verifies: CLT-gateway-cache-size-measured
+#[tokio::test(flavor = "multi_thread")]
+async fn the_client_binary_reports_its_gateway_cache() {
+    use prost::Message as _;
+    const CACHE_BYTES: u64 = 10_485_763;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state_dir = dir.path().join("client-state");
+    std::fs::create_dir_all(&state_dir).expect("state");
+    let (endpoint, exports) = spawn_metrics_receiver().await;
+    std::fs::write(
+        state_dir.join(fleet_agent::connection::SETTINGS_FILE),
+        opamp::proto::ConnectionSettingsOffers {
+            hash: vec![1; 32],
+            own_metrics: Some(opamp::proto::TelemetryConnectionSettings {
+                destination_endpoint: endpoint,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    )
+    .expect("persist the metrics destination");
+
+    let pki = Pki::new();
+    let toml = format!(
+        concat!(
+            // Port 1 answers nothing: no Server replaces the persisted destination.
+            "endpoint = \"ws://127.0.0.1:1/v1/opamp\"\n",
+            "state_dir = {state:?}\n",
+            "[gateway]\n",
+            "listen = \"127.0.0.1:{port}\"\n",
+            "package_cache_bytes = {cache}\n",
+            "{gateway_tls}",
+        ),
+        state = state_dir.to_string_lossy(),
+        port = common::spare_port(),
+        cache = CACHE_BYTES,
+        gateway_tls = pki.section(),
+    );
+    let config_path = dir.path().join("supervisor.toml");
+    std::fs::write(&config_path, toml + &common::client_identity(dir.path()))
+        .expect("write supervisor.toml");
+    let _client = spawn_client(&config_path);
+
+    // An export that carries the Gateway's open connections is one taken while its Gateway runs.
+    let export = common::wait_until("an export of the Gateway's measures", || {
+        exports
+            .lock()
+            .expect("exports")
+            .iter()
+            .find(|body| contains(body, "opamp_fleet.gateway.connections"))
+            .cloned()
+    })
+    .await;
+    for name in [
+        "opamp_fleet.gateway.cache.size",
+        "opamp_fleet.gateway.cache.limit",
+    ] {
+        assert!(contains(&export, name), "{name} is exported beside it");
+    }
+    assert!(
+        carries_point(&export, i64::try_from(CACHE_BYTES).expect("small")),
+        "the limit is the configured bound"
+    );
+}
+
+/// Whether `bytes` hold `text`.
+fn contains(bytes: &[u8], text: &str) -> bool {
+    bytes
+        .windows(text.len())
+        .any(|window| window == text.as_bytes())
+}
+
 /// A Gateway whose store of bindings cannot be read refuses every downstream Agent, and the host
 /// goes on: the Client's own Agent and the process it supervises reach the Server, while a
 /// WebSocket upgrade at the Gateway is answered `503` (CLT-modes-and-gateway §16).
