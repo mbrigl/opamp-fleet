@@ -44,6 +44,9 @@ markers.
   `docs/manual/client.md`
 - ADRs: CLT-self-update-retries-once, CLT-self-update-waits-for-probation,
   CLT-self-update-echo-outlasts-restarts, CLT-self-update-deadline-names-cause.
+- The proposed successor
+  [CLT-self-update-marker-marks-retry](../../adr/CLT-self-update-marker-marks-retry.md), shared
+  with ticket 13. Its clauses 5, 7 and 8 record this ticket's decision.
 - Seam: the installer's marker tests, as the tests of `rolling_back` in the marker do.
 
 ## Blocked by

@@ -45,6 +45,9 @@ hands off.
   `docs/manual/client.md`
 - ADRs: PKG-download-resumes-within-its-attempt,
   [PKG-signed-packages-and-delivery §47](../../adr/PKG-signed-packages-and-delivery.md).
+- The proposed successor
+  [PKG-resume-bound-counts-waits](../../adr/PKG-resume-bound-counts-waits.md) of
+  PKG-download-resumes-within-its-attempt.
 
 ## Blocked by
 

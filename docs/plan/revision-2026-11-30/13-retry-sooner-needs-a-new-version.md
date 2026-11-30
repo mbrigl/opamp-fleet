@@ -47,6 +47,10 @@ and the aggregate stay as they are.
   `CHANGELOG.md`, `crates/fleet-agent/src/config.rs`, `config/supervisor.toml`
 - ADRs: CLT-self-update-retries-once, CLT-self-update-echo-outlasts-restarts,
   [PKG-signed-packages-and-delivery §50](../../adr/PKG-signed-packages-and-delivery.md).
+- The proposed successor
+  [CLT-self-update-marker-marks-retry](../../adr/CLT-self-update-marker-marks-retry.md), shared
+  with ticket 14. Its clause 9 records this ticket's decision, and its *Enforcement* names the
+  Server-gate test.
 - `docs/CONVENTIONS.md`, "A departure from an accepted ADR waits for its successor, never for the
   next normalization".
 

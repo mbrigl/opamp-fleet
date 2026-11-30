@@ -42,6 +42,11 @@ The human decided both on 2026-11-30:
 - Touches: `crates/fleet-agent/src/supervisor/agent/packages.rs` (`already_has`),
   `crates/fleet-agent/src/engine.rs`, `crates/fleet-agent/src/update/installer.rs`,
   `crates/fleet-agent/src/update/mod.rs`
+- ADRs: the proposed successors
+  [CLT-self-update-probation-reports-installing](../../adr/CLT-self-update-probation-reports-installing.md)
+  of CLT-self-update-waits-for-probation, and
+  [CLT-self-update-deadline-server-fallback](../../adr/CLT-self-update-deadline-server-fallback.md)
+  of CLT-self-update-deadline-names-cause.
 - `.scratch/review-self-update.md`, findings 3 and 6, if still present; otherwise this ticket.
 
 ## Blocked by
