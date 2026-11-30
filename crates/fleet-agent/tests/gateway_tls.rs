@@ -3,6 +3,10 @@
 //! `client_ca_file`. Without the full `[gateway.tls]` section it does not start. That handshake is
 //! the admission: nothing a downstream peer presents beyond it travels upstream.
 
+mod common {
+    pub mod log;
+}
+
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -737,19 +741,24 @@ fn spread_retry_after(response: &reqwest::Response) -> u64 {
 }
 
 /// With `max_connections = 2` and two downstream connections open, a third peer is answered `503`
-/// with a `Retry-After` drawn from 1 to 30 seconds, and the refusal is counted under
-/// `connection_cap`. The two connections already open keep working.
+/// with a `Retry-After` drawn from 1 to 30 seconds, and each refusal is logged by the peer's host,
+/// where it is counted under `connection_cap`. The two connections already open keep working.
 /// Verifies: CLT-gateway-bounds-answered-downstreams
 #[tokio::test]
 async fn a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after() {
+    let log = common::log::captured_log();
     let pki = Pki::new();
     let (gateway, _stop, _dir, _server_dir) = spawn_capped_gateway(&pki).await;
     let first = holding_peer(&pki, gateway, "edge-01").await;
     let second = holding_peer(&pki, gateway, "edge-02").await;
 
-    let counts = &fleet_agent::telemetry::GATEWAY;
-    let before = counts.refusals(fleet_agent::telemetry::Refusal::ConnectionCap);
-    let third = client(&pki, Some(pki.issue("edge-03")));
+    // The process's count is raised by the other tests too; the host the third peer's certificate
+    // derives is its own.
+    let identity = pki.issue("edge-03");
+    let der = opamp::tls::certificates(identity.0.as_bytes()).expect("cert");
+    let host = fleet_agent::gateway::cache::speaker_of(der[0].as_ref()).expect("a host");
+    let from = log.lock().expect("log").len();
+    let third = client(&pki, Some(identity));
     // Draws over a range: ten refusals in a row do not all name one value.
     let mut drawn = std::collections::HashSet::new();
     for _ in 0..10 {
@@ -759,10 +768,14 @@ async fn a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after() {
         drawn.len() > 1,
         "one Retry-After for every refusal: {drawn:?}"
     );
-    assert!(
-        counts.refusals(fleet_agent::telemetry::Refusal::ConnectionCap) >= before + 10,
-        "each refusal is counted"
-    );
+    let refused = String::from_utf8_lossy(&log.lock().expect("log")[from..])
+        .lines()
+        .filter(|line| {
+            line.contains("refusing a downstream connection past [gateway] max_connections")
+                && line.contains(&format!("host={host} "))
+        })
+        .count();
+    assert_eq!(refused, 10, "each refusal is logged and counted once");
     for (name, peer) in [("edge-01", &first), ("edge-02", &second)] {
         let response = exchange(peer, gateway).await;
         assert!(
@@ -940,7 +953,10 @@ async fn fill_the_answered_budget(full: &Full) -> Filled {
     let probe = peer_tls(&full.pki, "edge-probe", &[]);
     tokio::task::spawn_blocking(move || {
         // timed: each place is held this long from its accept, which comes after this instant, so
-        // the budget is full until then; the tests decide only before it.
+        // the budget is full until then; the tests decide only before it. A stalled place is held
+        // for the handshake timeout (10 s), the silent one for the header read timeout that
+        // spawn_capped_gateway gives the Gateway (30 s). The fill and its probes took 3 ms to
+        // 32 ms here, idle and with every core busy twice over: 10 s is 300 times that.
         let held_until = std::time::Instant::now() + TLS_HANDSHAKE_TIMEOUT.min(HEADER_READ_TIMEOUT);
         let silent = handshaken(&silent_config, gateway);
         let stalled: Vec<_> = (1..budget)
@@ -1006,17 +1022,21 @@ async fn an_answered_connection_holds_its_place_until_it_closes() {
 /// Verifies: CLT-gateway-bounds-answered-downstreams
 #[tokio::test]
 async fn a_connection_past_the_budget_is_closed_before_the_handshake() {
-    let log = captured_log();
+    let log = common::log::captured_log();
     let full = spawn_full_gateway().await;
     let filled = fill_the_answered_budget(&full).await;
     let gateway = full.gateway;
     let probe = peer_tls(&full.pki, "edge-probe", &[]);
-    // The process's count is raised by the other tests too; this probe's address is its own.
-    let tcp = std::net::TcpStream::connect(gateway).expect("connect");
-    let address = tcp.local_addr().expect("the probe's address");
-    let closed = tokio::task::spawn_blocking(move || closed_before_its_handshake(&probe, tcp))
-        .await
-        .expect("join");
+    // The process's count is raised by the other tests too; this probe's address is its own. The
+    // log is read from here on, so a refusal of an earlier probe on the same port is not it.
+    let from = log.lock().expect("log").len();
+    let (address, closed) = tokio::task::spawn_blocking(move || {
+        let tcp = std::net::TcpStream::connect(gateway).expect("connect");
+        let address = tcp.local_addr().expect("the probe's address");
+        (address, closed_before_its_handshake(&probe, tcp))
+    })
+    .await
+    .expect("join");
     if !closed {
         assert!(
             std::time::Instant::now() < filled.held_until,
@@ -1024,43 +1044,13 @@ async fn a_connection_past_the_budget_is_closed_before_the_handshake() {
         );
     }
     assert!(closed, "a connection past the budget got a handshake");
-    let refused = String::from_utf8_lossy(&log.lock().expect("log"))
+    let refused = String::from_utf8_lossy(&log.lock().expect("log")[from..])
         .lines()
         .any(|line| {
             line.contains("refusing a downstream connection past [gateway] max_connections")
                 && line.contains(&format!("peer={address}"))
         });
     assert!(refused, "the refusal names the probe's address");
-}
-
-/// The log of this test binary, captured once for all its tests.
-fn captured_log() -> Arc<Mutex<Vec<u8>>> {
-    static LOG: std::sync::OnceLock<Arc<Mutex<Vec<u8>>>> = std::sync::OnceLock::new();
-    LOG.get_or_init(|| {
-        let log: Arc<Mutex<Vec<u8>>> = Arc::default();
-        let sink = log.clone();
-        tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_writer(move || Captured(sink.clone()))
-            .try_init()
-            .expect("the test binary's log");
-        log
-    })
-    .clone()
-}
-
-/// A log writer into a shared buffer.
-struct Captured(Arc<Mutex<Vec<u8>>>);
-
-impl std::io::Write for Captured {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().expect("log").extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
 }
 
 /// An answered connection is served HTTP/1.1 alone: a peer that offered `h2` and sends the HTTP/2

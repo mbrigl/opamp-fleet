@@ -4,6 +4,10 @@
 //! against an upstream the test controls, which counts and can hold back every fetch; the last one
 //! runs against the real Server on mutual TLS, with the Gateway's host marked.
 
+mod common {
+    pub mod log;
+}
+
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -1096,7 +1100,7 @@ const SHORT_WAITS: fleet_agent::packages::Patience = fleet_agent::packages::Pati
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_client_behind_a_gateway_installs_from_an_upstream_slower_than_its_read_timeout() {
-    let log = captured_log();
+    let log = common::log::captured_log();
     let gate = Arc::new(tokio::sync::Semaphore::new(0));
     let (fetches, mut fetched) = tokio::sync::watch::channel(0usize);
     let upstream = Arc::new(Upstream {
@@ -1208,36 +1212,6 @@ async fn a_client_behind_a_gateway_installs_from_an_upstream_slower_than_its_rea
         .expect("downloaded from the Gateway and verified");
     assert_eq!(std::fs::read(staged).expect("staged"), bytes);
     assert_eq!(upstream.fetched(), vec![PATH_1.to_string()]);
-}
-
-/// The log of this test binary, captured once for all its tests.
-fn captured_log() -> Arc<Mutex<Vec<u8>>> {
-    static LOG: std::sync::OnceLock<Arc<Mutex<Vec<u8>>>> = std::sync::OnceLock::new();
-    LOG.get_or_init(|| {
-        let log: Arc<Mutex<Vec<u8>>> = Arc::default();
-        let sink = log.clone();
-        tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_writer(move || Captured(sink.clone()))
-            .try_init()
-            .expect("the test binary's log");
-        log
-    })
-    .clone()
-}
-
-/// A log writer into a shared buffer.
-struct Captured(Arc<Mutex<Vec<u8>>>);
-
-impl std::io::Write for Captured {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().expect("log").extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
 }
 
 // ---- Against the real Server ----
