@@ -515,21 +515,44 @@ impl LastPanic {
         }
     }
 
-    /// The record in `state_dir`, if there is one that reads.
+    /// The record in `state_dir`, if there is one that reads. It is read without following a
+    /// link and within [`fleet_util::nofollow::MAX_READ_BYTES`]. A record that does not read, a
+    /// link at its name included, is warned about and removed: it would otherwise stay for good.
     pub fn read(state_dir: &Path) -> Option<Self> {
-        let bytes = std::fs::read(state_dir.join(LAST_PANIC_FILE)).ok()?;
-        serde_json::from_slice(&bytes).ok()
+        let path = state_dir.join(LAST_PANIC_FILE);
+        let read = fleet_util::nofollow::read(&path, fleet_util::nofollow::MAX_READ_BYTES)
+            .and_then(|bytes| serde_json::from_slice(&bytes).map_err(std::io::Error::other));
+        match read {
+            Ok(record) => Some(record),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => {
+                tracing::warn!(
+                    file = %path.display(), error = %e,
+                    "the record of an earlier panic is unreadable; removing it"
+                );
+                if let Err(e) = Self::remove(state_dir) {
+                    tracing::warn!(error = %e, "cannot remove the unreadable record of a panic");
+                }
+                None
+            }
+        }
     }
 
-    /// Writes the record into `state_dir`, replacing the one there.
+    /// Writes the record into `state_dir`, replacing the one there: owner-only, as the Client's
+    /// other private state (CLT-accounts-network-and-sysusers §21), to a temporary name renamed
+    /// over it, and never through a link at the name. The panic hook calls it too, so it neither
+    /// panics nor allocates more than the JSON and the names it writes.
     pub fn write(&self, state_dir: &Path) -> std::io::Result<()> {
         let json = serde_json::to_vec(self).map_err(std::io::Error::other)?;
-        std::fs::write(state_dir.join(LAST_PANIC_FILE), json)
+        fleet_util::nofollow::write(&state_dir.join(LAST_PANIC_FILE), &json, 0o600)
     }
 
-    /// Removes the record from `state_dir`. A record that is gone already is no failure.
+    /// Removes the record from `state_dir`; a link at its name is removed as a link. A record
+    /// that is gone already is no failure.
     pub fn remove(state_dir: &Path) -> std::io::Result<()> {
-        match std::fs::remove_file(state_dir.join(LAST_PANIC_FILE)) {
+        let removed = fleet_util::nofollow::held_parent(&state_dir.join(LAST_PANIC_FILE))
+            .and_then(|(dir, name)| dir.remove(name));
+        match removed {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
             _ => Ok(()),
         }
@@ -788,6 +811,93 @@ mod tests {
         assert_eq!(cut("short", 256), "short");
         assert_eq!(cut("abcé", 4), "abc");
         assert_eq!(cut("abcé", 5), "abcé");
+    }
+
+    /// A record of a panic, as the hook writes it.
+    fn panic_record() -> LastPanic {
+        LastPanic {
+            time: "2026-11-30T08:15:00Z".to_string(),
+            version: "1.0.0".to_string(),
+            place: "src/engine.rs:42:7".to_string(),
+            thread: "main".to_string(),
+            message: "index out of bounds".to_string(),
+            counted: false,
+        }
+    }
+
+    /// The record of a panic is the Client's alone, `0600`, whatever the umask: the state
+    /// directory is passed through by the process account's group where one is registered.
+    /// Rewriting it to mark it counted keeps it so.
+    /// Verifies: CLT-accounts-network-and-sysusers
+    #[cfg(unix)]
+    #[test]
+    fn the_record_of_a_panic_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mode = || {
+            std::fs::metadata(dir.path().join(LAST_PANIC_FILE))
+                .expect("the record")
+                .permissions()
+                .mode()
+                & 0o777
+        };
+        let mut record = panic_record();
+        record.write(dir.path()).expect("write");
+        assert_eq!(mode(), 0o600);
+        record.counted = true;
+        record.write(dir.path()).expect("mark");
+        assert_eq!(mode(), 0o600);
+        assert_eq!(LastPanic::read(dir.path()), Some(record));
+    }
+
+    /// A link at the record's name is never followed: a write replaces the link and leaves
+    /// what it pointed at alone, and a read refuses it, says so and removes it.
+    /// Verifies: CLT-accounts-network-and-sysusers
+    #[cfg(unix)]
+    #[test]
+    fn the_record_of_a_panic_follows_no_link() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let elsewhere = dir.path().join("elsewhere.json");
+        let record = panic_record();
+        std::fs::write(&elsewhere, serde_json::to_vec(&record).expect("json")).expect("target");
+        let name = dir.path().join(LAST_PANIC_FILE);
+
+        std::os::unix::fs::symlink(&elsewhere, &name).expect("link");
+        assert_eq!(LastPanic::read(dir.path()), None, "a link is not read");
+        assert!(name.symlink_metadata().is_err(), "and it is removed");
+
+        std::os::unix::fs::symlink(&elsewhere, &name).expect("link");
+        let mut counted = record.clone();
+        counted.counted = true;
+        counted.write(dir.path()).expect("write");
+        assert!(!name.symlink_metadata().expect("record").is_symlink());
+        assert_eq!(
+            serde_json::from_slice::<LastPanic>(&std::fs::read(&elsewhere).expect("target"))
+                .expect("json"),
+            record,
+            "what the link pointed at is untouched"
+        );
+    }
+
+    /// A record that cannot be read is removed, so it does not stay for good: one that is no
+    /// record, and one past the bound of a read, though it parses.
+    /// Verifies: CLT-panic-reported-after-restart
+    #[test]
+    fn an_unreadable_record_of_a_panic_is_removed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let name = dir.path().join(LAST_PANIC_FILE);
+        std::fs::write(&name, b"{\"time\": \"2026-11-30T08").expect("torn");
+        assert_eq!(LastPanic::read(dir.path()), None);
+        assert!(!name.exists(), "the torn record is removed");
+
+        let bound = usize::try_from(fleet_util::nofollow::MAX_READ_BYTES).expect("bound");
+        let mut padded = serde_json::to_vec(&panic_record()).expect("json");
+        padded.resize(bound + 1, b' ');
+        std::fs::write(&name, padded).expect("large");
+        assert_eq!(LastPanic::read(dir.path()), None);
+        assert!(!name.exists(), "the oversized record is removed");
+
+        assert_eq!(LastPanic::read(dir.path()), None, "none is no failure");
     }
 
     /// Until a directory is named, the writer swallows everything rather than failing: it is

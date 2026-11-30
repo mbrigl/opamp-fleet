@@ -1263,7 +1263,8 @@ connection's reconnect.
   `opamp_fleet.client.panics`. While the same version runs, the Client Agent's health carries
   `panicked at <place>, <time>: <message>` in its last error, after any other text there, separated
   by `; `. The health status itself does not change. A run of another version removes the file,
-  and a new panic replaces it.
+  and a new panic replaces it. The file is readable by the Client's account alone, and a link at
+  its name is never followed. A file that cannot be read is removed with a warning.
 
 A Client that keeps restarting with exit code 101 (`status=101` in `systemctl status`) is in a
 crash loop. The panic line in the log names the place to report.
