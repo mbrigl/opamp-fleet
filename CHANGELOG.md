@@ -61,6 +61,13 @@ carries a date once its tag exists.
   start level returns. A later Configuration without a level and a restart end it too, and the
   file never holds it. An unknown level, or one in two entries, fails the Configuration before
   anything stops. A host with `server_manages_set = false` takes no level.
+- **A Gateway reports how full its package cache is**
+  ([CLT-gateway-cache-size-measured](docs/adr/CLT-gateway-cache-size-measured.md)). A full cache
+  used to show only as warnings once artifacts stopped fitting, in the middle of a rollout. Now
+  the new gauge `opamp_fleet.gateway.cache.size` reports the bytes the cache holds. The new gauge
+  `opamp_fleet.gateway.cache.limit` reports `[gateway] package_cache_bytes`. Both are in bytes.
+  A Client without `[gateway]` reports neither. Nothing is configured; add an alert rule on the
+  two.
 
 ### Changed
 

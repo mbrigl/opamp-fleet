@@ -298,6 +298,8 @@ pub async fn run_on_timed(
     // Its totals are reported from now on (CLT-gateway-and-download-measures).
     let counts = &crate::telemetry::GATEWAY;
     counts.arm();
+    // So are its cache's size and bound (CLT-gateway-cache-size-measured).
+    counts.watch_cache(&cache);
     let downloads = Arc::new(cache::Downloads {
         cache,
         revocations: revocations.clone(),

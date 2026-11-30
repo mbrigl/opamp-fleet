@@ -243,6 +243,9 @@ const PANICS: &str = "opamp_fleet.client.panics";
 const GATEWAY_CONNECTIONS: &str = "opamp_fleet.gateway.connections";
 const GATEWAY_REFUSALS: &str = "opamp_fleet.gateway.refusals";
 const GATEWAY_DOWNLOADS: &str = "opamp_fleet.gateway.downloads";
+/// The bytes a Gateway's package cache holds, and its bound (CLT-gateway-cache-size-measured).
+const GATEWAY_CACHE_SIZE: &str = "opamp_fleet.gateway.cache.size";
+const GATEWAY_CACHE_LIMIT: &str = "opamp_fleet.gateway.cache.limit";
 const DOWNLOAD_DURATION: &str = "opamp_fleet.package.download.duration";
 const DOWNLOAD_SIZE: &str = "opamp_fleet.package.download.size";
 /// The seconds left on each certificate the Client presents (CLT-certificate-expiry-measured §1).
@@ -365,6 +368,15 @@ impl DownloadAnswer {
     }
 }
 
+/// How full a Gateway's package cache is, read when the reader collects
+/// (CLT-gateway-cache-size-measured).
+pub trait CacheFill: Send + Sync {
+    /// The bytes of the artifacts the cache holds, summed now.
+    fn held_bytes(&self) -> u64;
+    /// The cache's bound, `[gateway] package_cache_bytes`.
+    fn limit_bytes(&self) -> u64;
+}
+
 /// What a Gateway counts (CLT-gateway-and-download-measures), as running totals.
 ///
 /// Plain atomics, not instruments: the Gateway counts on every connection and message whether a
@@ -378,6 +390,8 @@ pub struct GatewayCounts {
     connections: std::sync::atomic::AtomicI64,
     refusals: [std::sync::atomic::AtomicU64; Refusal::ALL.len()],
     answers: [std::sync::atomic::AtomicU64; 3],
+    /// The Gateway's package cache, once one is open; weak, so the measure keeps no cache alive.
+    cache: std::sync::RwLock<Option<std::sync::Weak<dyn CacheFill>>>,
 }
 
 impl GatewayCounts {
@@ -391,6 +405,7 @@ impl GatewayCounts {
             connections: std::sync::atomic::AtomicI64::new(0),
             refusals: [ZERO; Refusal::ALL.len()],
             answers: [ZERO; 3],
+            cache: std::sync::RwLock::new(None),
         }
     }
 
@@ -401,6 +416,25 @@ impl GatewayCounts {
 
     fn armed(&self) -> bool {
         self.armed.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The Gateway's package cache is open: its size and bound are reported from now on
+    /// (CLT-gateway-cache-size-measured).
+    pub fn watch_cache<C: CacheFill + 'static>(&self, cache: &std::sync::Arc<C>) {
+        let weak: std::sync::Weak<C> = std::sync::Arc::downgrade(cache);
+        *self
+            .cache
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(weak);
+    }
+
+    /// The cache watched, while it lives.
+    fn cache(&self) -> Option<std::sync::Arc<dyn CacheFill>> {
+        self.cache
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade)
     }
 
     /// A downstream connection was accepted; it counts until the returned guard drops
@@ -594,6 +628,11 @@ struct Instruments {
         opentelemetry::metrics::ObservableCounter<u64>,
         opentelemetry::metrics::ObservableCounter<u64>,
     ),
+    /// Observed from [`GATEWAY`]'s cache when the reader collects (CLT-gateway-cache-size-measured).
+    _cache: (
+        opentelemetry::metrics::ObservableGauge<u64>,
+        opentelemetry::metrics::ObservableGauge<u64>,
+    ),
     /// Observed from [`CERTIFICATES`] when the reader collects (CLT-certificate-expiry-measured).
     _certificates: opentelemetry::metrics::ObservableGauge<i64>,
 }
@@ -648,6 +687,7 @@ impl Instruments {
                 .with_description("The bytes a package download received")
                 .build(),
             _gateway: gateway_instruments(&meter, &GATEWAY),
+            _cache: cache_instruments(&meter, &GATEWAY),
             _certificates: certificate_instrument(&meter, &CERTIFICATES),
         }
     }
@@ -701,6 +741,39 @@ fn gateway_instruments(
                             &[KeyValue::new("download.result", answer.name())],
                         );
                     }
+                }
+            })
+            .build(),
+    )
+}
+
+/// The two gauges of a Gateway's package cache, observing the cache `counts` watches: none while
+/// no cache is open (CLT-gateway-cache-size-measured).
+fn cache_instruments(
+    meter: &opentelemetry::metrics::Meter,
+    counts: &'static GatewayCounts,
+) -> (
+    opentelemetry::metrics::ObservableGauge<u64>,
+    opentelemetry::metrics::ObservableGauge<u64>,
+) {
+    (
+        meter
+            .u64_observable_gauge(GATEWAY_CACHE_SIZE)
+            .with_unit("By")
+            .with_description("The bytes a Gateway's package cache holds")
+            .with_callback(move |observer| {
+                if let Some(cache) = counts.cache() {
+                    observer.observe(cache.held_bytes(), &[]);
+                }
+            })
+            .build(),
+        meter
+            .u64_observable_gauge(GATEWAY_CACHE_LIMIT)
+            .with_unit("By")
+            .with_description("The bound of a Gateway's package cache")
+            .with_callback(move |observer| {
+                if let Some(cache) = counts.cache() {
+                    observer.observe(cache.limit_bytes(), &[]);
                 }
             })
             .build(),
@@ -2401,6 +2474,75 @@ mod tests {
             !body.contains(GATEWAY_REFUSALS),
             "nothing before a Gateway is armed"
         );
+    }
+
+    /// A cache of the test's own: what it holds and its bound.
+    struct Fill(u64, u64);
+
+    impl CacheFill for Fill {
+        fn held_bytes(&self) -> u64 {
+            self.0
+        }
+        fn limit_bytes(&self) -> u64 {
+            self.1
+        }
+    }
+
+    /// Whether `bytes` carry an integer point of `value`: field 6 of the OTLP `NumberDataPoint`, an
+    /// `sfixed64`, tag 0x31 and eight bytes, little-endian.
+    fn carries_point(bytes: &[u8], value: i64) -> bool {
+        let mut field = vec![0x31];
+        field.extend_from_slice(&value.to_le_bytes());
+        bytes.windows(field.len()).any(|window| window == field)
+    }
+
+    /// A Gateway's cache size and bound reach the offered destination, each in bytes, read from
+    /// the cache when the reader collects (CLT-gateway-cache-size-measured §1, §2).
+    /// Verifies: CLT-gateway-cache-size-measured
+    #[tokio::test]
+    async fn a_gateway_exports_its_cache_size_and_limit() {
+        // Totals of the test's own: watching a cache with the process's would change what every
+        // later test in this binary exports.
+        let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
+        let cache = std::sync::Arc::new(Fill(7_340_033, 10_485_763));
+        counts.watch_cache(&cache);
+        let bytes = exported_bytes(|provider| {
+            let _cache = cache_instruments(&provider.meter(SCOPE), counts);
+        })
+        .await;
+        let body = String::from_utf8_lossy(&bytes);
+        for name in [GATEWAY_CACHE_SIZE, GATEWAY_CACHE_LIMIT] {
+            assert!(body.contains(name), "{name} is exported");
+        }
+        assert!(body.contains("By"), "in bytes");
+        assert!(
+            carries_point(&bytes, 7_340_033),
+            "the size is the bytes held"
+        );
+        assert!(carries_point(&bytes, 10_485_763), "the limit is the bound");
+    }
+
+    /// A Client without a Gateway opens no package cache and reports neither gauge, nor does one
+    /// whose cache is gone (CLT-gateway-cache-size-measured §3).
+    /// Verifies: CLT-gateway-cache-size-measured
+    #[tokio::test]
+    async fn a_client_without_a_gateway_exports_no_cache() {
+        let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
+        let gone: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
+        let dropped = std::sync::Arc::new(Fill(1, 2));
+        gone.watch_cache(&dropped);
+        drop(dropped);
+        let body = exported(|provider| {
+            let meter = provider.meter(SCOPE);
+            let _cache = cache_instruments(&meter, counts);
+            let _gone = cache_instruments(&meter, gone);
+            // Something to export, so the request is made at all.
+            meter.u64_counter("probe").build().add(1, &[]);
+        })
+        .await;
+        for name in [GATEWAY_CACHE_SIZE, GATEWAY_CACHE_LIMIT] {
+            assert!(!body.contains(name), "no cache, no {name}");
+        }
     }
 
     /// The client certificate's seconds left reach the offered destination with its role, and a

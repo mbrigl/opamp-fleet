@@ -261,7 +261,12 @@ struct Inner {
 
 impl Inner {
     fn bytes_counted(&self) -> u64 {
-        self.held.values().map(|held| held.len).sum::<u64>() + self.other_counted()
+        self.held_bytes() + self.other_counted()
+    }
+
+    /// The bytes of the held artifacts.
+    fn held_bytes(&self) -> u64 {
+        self.held.values().map(|held| held.len).sum()
     }
 
     /// What is counted beside the held artifacts.
@@ -452,6 +457,18 @@ pub struct PackageCache {
     /// downstream Agent (CLT-modes-and-gateway §16).
     unreadable: Option<String>,
     inner: Mutex<Inner>,
+}
+
+/// What a Gateway reports of its cache: the bytes held, summed as the bound sums them, and the
+/// bound (CLT-gateway-cache-size-measured).
+impl crate::telemetry::CacheFill for PackageCache {
+    fn held_bytes(&self) -> u64 {
+        self.inner().held_bytes()
+    }
+
+    fn limit_bytes(&self) -> u64 {
+        self.capacity
+    }
 }
 
 /// Clears a fetch's entry and its reservation when its task ends without settling — a panic
@@ -2152,6 +2169,49 @@ mod tests {
                 .mode();
             assert_eq!(mode & 0o777, 0o700);
         }
+    }
+
+    /// The size the cache reports follows what it holds: nothing at first, each artifact cached,
+    /// and less once room is made; its bound is `package_cache_bytes`
+    /// (CLT-gateway-cache-size-measured §1, §2).
+    /// Verifies: CLT-gateway-cache-size-measured
+    #[tokio::test]
+    async fn the_cache_size_follows_what_it_holds() {
+        use crate::telemetry::CacheFill;
+        let (a_bytes, b_bytes, c_bytes) = (vec![1u8; 10], vec![2u8; 4], vec![3u8; 12]);
+        let (server, _count) = upstream(
+            vec![
+                (path("1"), a_bytes.clone()),
+                (path("2"), b_bytes.clone()),
+                (path("3"), c_bytes.clone()),
+            ],
+            Arc::new(tokio::sync::Semaphore::new(64)),
+        )
+        .await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        // A largest artifact below the bound, so the bound reported is not mistaken for it.
+        let mut config = (*config(server, dir.path(), 16)).clone();
+        config.max_artifact_size_bytes = 12;
+        let cache = open_cache(Arc::new(config)).await;
+        assert_eq!((cache.held_bytes(), cache.limit_bytes()), (0, 16), "empty");
+        let (a, b, c) = (
+            artifact("1", &a_bytes),
+            artifact("2", &b_bytes),
+            artifact("3", &c_bytes),
+        );
+        offer_to_new_agent(&cache, &[&a]).await;
+        until(&cache, "a held", |inner| inner.held.contains_key(&a.hash)).await;
+        assert_eq!(cache.held_bytes(), 10, "a held");
+        offer_to_new_agent(&cache, &[&b]).await;
+        until(&cache, "b held", |inner| inner.held.contains_key(&b.hash)).await;
+        assert_eq!(cache.held_bytes(), 14, "a and b held");
+        offer_to_new_agent(&cache, &[&c]).await;
+        until(&cache, "c held, a evicted", |inner| {
+            inner.held.contains_key(&c.hash) && !inner.held.contains_key(&a.hash)
+        })
+        .await;
+        assert_eq!(cache.held_bytes(), 16, "b and c held, a evicted");
+        assert_eq!(cache.limit_bytes(), 16, "the bound");
     }
 
     /// Two offered artifacts that do not fit together: a request fetches an evicted one again,
