@@ -1654,7 +1654,9 @@ async fn serve(
             return not_found();
         }
     };
-    downloads.counts.answered(DownloadAnswer::Served);
+    // `served` is counted once bytes go out. A `416`, and a file that cannot be read, fit none of
+    // the results of CLT-gateway-and-download-measures §4, so they are not counted, as a `503`
+    // for a stale revocation list is not.
     let mut file = tokio::fs::File::from_std(file);
     let Ok(size) = file.metadata().await.map(|metadata| metadata.len()) else {
         return not_found();
@@ -1690,10 +1692,16 @@ async fn serve(
                 .into_response();
         }
     };
-    response
+    match response
         .header(header::CONTENT_LENGTH, length)
         .body(Body::from_stream(read_chunks(file)))
-        .unwrap_or_else(|_| not_found())
+    {
+        Ok(response) => {
+            downloads.counts.answered(DownloadAnswer::Served);
+            response
+        }
+        Err(_) => not_found(),
+    }
 }
 
 /// The file in chunks, never whole in memory.
@@ -2044,7 +2052,7 @@ mod tests {
 
     /// Each answer of the download route is counted by its result: `fetching` while the artifact
     /// is fetched, `served` once held, `refused` for what was not offered to the host; a request
-    /// past the rate limit counts as a refusal and as no answer
+    /// past the rate limit counts as a refusal and as no answer, and a `416` as no answer
     /// (CLT-gateway-and-download-measures §3 and §4).
     /// Verifies: CLT-gateway-and-download-measures
     #[tokio::test]
@@ -2099,8 +2107,15 @@ mod tests {
         until(&cache, "held", |inner| inner.held.contains_key(&one.hash)).await;
         let response = serve(axum::extract::State(route.clone()), get("1")).await;
         assert_eq!(response.status(), StatusCode::OK);
-        let response = serve(axum::extract::State(route), get("9")).await;
+        let response = serve(axum::extract::State(route.clone()), get("9")).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        // A range past the end sends nothing, so it is not counted as served.
+        let mut past_the_end = get("1");
+        past_the_end
+            .headers_mut()
+            .insert(header::RANGE, HeaderValue::from_static("bytes=999-"));
+        let response = serve(axum::extract::State(route), past_the_end).await;
+        assert_eq!(response.status(), StatusCode::RANGE_NOT_SATISFIABLE);
 
         let limited = downloads(0);
         let response = serve(axum::extract::State(limited), get("1")).await;
