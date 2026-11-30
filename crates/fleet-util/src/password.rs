@@ -8,7 +8,7 @@ use std::path::Path;
 /// [`crate::nofollow::read_privileged`] reads one with `roots` as the service's account's, and a
 /// file of more than 4 KiB is refused (CLT-accounts-service-runs-under §11). `flag` is the option that named it,
 /// such as the Client's `--bootstrap-password-file`, for the error. The file's bytes and the
-/// password are held in buffers wiped when they are dropped (SEC-secrets-wiped-on-drop).
+/// password are held in buffers wiped when they are dropped (SEC-secrets-wiped-and-locked).
 ///
 /// # Errors
 /// Returns an error naming the flag when the file cannot be read or its first line is empty.

@@ -806,7 +806,7 @@ fn write_supervisors(
 ///
 /// The file may hold `[packages] archive_key`, so the text read and the text rendered are held in
 /// buffers wiped when they are dropped; what `toml_edit` keeps while it edits is its own
-/// (SEC-secrets-wiped-on-drop).
+/// (SEC-secrets-wiped-and-locked).
 fn render_supervisors(
     path: &Path,
     tables: Vec<toml_edit::Table>,
@@ -880,7 +880,7 @@ fn reads_back_as(text: &str, blocks: &[SupervisorBlock]) -> Result<(), String> {
 }
 
 /// Replaces `path` with `new_text` in one step, and hands the text back still in its wiped buffer
-/// (SEC-secrets-wiped-on-drop).
+/// (SEC-secrets-wiped-and-locked).
 ///
 /// Through the one replacement of `supervisor.toml` ([`crate::config_file::replace`]), with the
 /// mode of the file it replaces, so the rename cannot loosen it: `supervisor.toml` may hold

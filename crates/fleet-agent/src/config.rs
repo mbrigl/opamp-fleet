@@ -584,7 +584,7 @@ pub struct PackagesConfig {
 }
 
 /// Written by hand so that `archive_key` never reaches a log line: a derived `Debug` prints what a
-/// `Zeroizing` buffer holds (SEC-secrets-wiped-on-drop).
+/// `Zeroizing` buffer holds (SEC-secrets-wiped-and-locked).
 impl std::fmt::Debug for PackagesConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PackagesConfig")
@@ -1456,8 +1456,8 @@ impl ClientConfig {
 mod tests {
 
     /// The archive key never shows in the configuration's `Debug`, the form a `?config` field of a
-    /// log line takes (SEC-secrets-wiped-on-drop). Whether a key is set still shows.
-    /// Verifies: SEC-secrets-wiped-on-drop
+    /// log line takes (SEC-secrets-wiped-and-locked). Whether a key is set still shows.
+    /// Verifies: SEC-secrets-wiped-and-locked
     #[test]
     fn the_archive_key_is_redacted_in_debug() {
         let config: super::ClientConfig =

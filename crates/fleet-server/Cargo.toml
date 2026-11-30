@@ -69,7 +69,7 @@ async-trait.workspace = true
 tokio-postgres.workspace = true
 deadpool-postgres.workspace = true
 tokio-postgres-rustls.workspace = true
-# SEC-secrets-wiped-on-drop: the CA keys, the keys sealed into a PKCS#12 file, a bootstrap password and a Basic
+# SEC-secrets-wiped-and-locked: the CA keys, the keys sealed into a PKCS#12 file, a bootstrap password and a Basic
 # password before it is verified are held in buffers wiped on drop. No TLS or crypto backend comes
 # with it (SEC-tls13-bounded-input-capped-waits).
 zeroize.workspace = true

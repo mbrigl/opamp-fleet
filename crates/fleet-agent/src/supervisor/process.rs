@@ -76,7 +76,7 @@ pub struct Launch {
     pub env: Vec<(String, String)>,
     /// The Supervisor Endpoint's token, set as [`ENDPOINT_TOKEN_ENV`] after every entry of
     /// [`Launch::env`], so none can replace it (CLT-modes-and-gateway). Held in a `Zeroizing` buffer; the
-    /// copies the spawn and the program keep are beyond this code's reach (SEC-secrets-wiped-on-drop §4).
+    /// copies the spawn and the program keep are beyond this code's reach (SEC-secrets-wiped-and-locked §4).
     #[serde(with = "zeroizing_token")]
     pub endpoint_token: Option<zeroize::Zeroizing<String>>,
     pub working_dir: Option<PathBuf>,
@@ -111,7 +111,7 @@ impl std::fmt::Debug for Launch {
 }
 
 /// The token of a [`Launch`] on the channel: written from its `Zeroizing` buffer, and read into
-/// one straight from the string the decoder made (SEC-secrets-wiped-on-drop §3).
+/// one straight from the string the decoder made (SEC-secrets-wiped-and-locked §3).
 mod zeroizing_token {
     use serde::{Deserialize, Deserializer, Serializer};
     use zeroize::Zeroizing;
@@ -1884,7 +1884,7 @@ impl Runner {
             None => spec.program.clone(),
         };
         // Set after every entry of `env`, so no block's `env` can replace it (CLT-modes-and-gateway); a
-        // `Zeroizing` copy until the spawn hands it on (SEC-secrets-wiped-on-drop).
+        // `Zeroizing` copy until the spawn hands it on (SEC-secrets-wiped-and-locked).
         let endpoint_token = (!self.endpoint_token.is_empty())
             .then(|| zeroize::Zeroizing::new(String::clone(&self.endpoint_token)));
         let launch = Launch {

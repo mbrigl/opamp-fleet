@@ -24,7 +24,7 @@
 //! writes. A directory below it is reached through [`HeldDir::dir`], one held name at a time.
 //!
 //! Every file is read one way: opened as a regular file, through no link at its name, and read
-//! within a bound into a buffer sized before it reads and wiped when it is dropped (SEC-secrets-wiped-on-drop), so
+//! within a bound into a buffer sized before it reads and wiped when it is dropped (SEC-secrets-wiped-and-locked), so
 //! a privileged step never reads more than it expects, and no grown copy of a secret is left
 //! behind. A path a privileged step did not choose itself is resolved by [`read_privileged`].
 
@@ -255,7 +255,7 @@ pub fn read(path: &Path, limit: u64) -> io::Result<Zeroizing<Vec<u8>>> {
 
 /// What the opened `file` holds, where it is a regular file of at most `limit` bytes: the one read
 /// of this module. The buffer is sized before it reads, so it is never grown and a copy left
-/// behind, and it is wiped when it is dropped (SEC-secrets-wiped-on-drop). A file that grew past the bound since
+/// behind, and it is wiped when it is dropped (SEC-secrets-wiped-and-locked). A file that grew past the bound since
 /// is refused.
 ///
 /// # Errors

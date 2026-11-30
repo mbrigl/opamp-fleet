@@ -64,7 +64,7 @@ serde_json.workspace = true
 # PKG-signed-packages-and-delivery: the signing file is read strictly — unknown fields refused — which derive states in
 # one line per type rather than in hand-written checks over a `serde_json::Value`.
 serde.workspace = true
-# SEC-secrets-wiped-on-drop: the passwords and keys these tools read and write are held in buffers wiped on drop.
+# SEC-secrets-wiped-and-locked: the passwords and keys these tools read and write are held in buffers wiped on drop.
 # No TLS or crypto backend comes with it (SEC-tls13-bounded-input-capped-waits).
 zeroize.workspace = true
 

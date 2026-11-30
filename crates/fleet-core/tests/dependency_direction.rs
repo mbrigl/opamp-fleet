@@ -305,7 +305,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
 ];
 
 /// The external crates the core may name: data formats, codecs, the logging facade, and the buffer
-/// a secret is wiped from on drop (SEC-secrets-wiped-on-drop) — none of them reaches a file, a socket, a process, or
+/// a secret is wiped from on drop (SEC-secrets-wiped-and-locked) — none of them reaches a file, a socket, a process, or
 /// a clock.
 const CORE_CRATES: &[&str] = &[
     "prost", "serde", "sha2", "hex", "base64", "uuid", "flate2", "tracing", "zeroize",

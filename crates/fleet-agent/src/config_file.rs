@@ -41,7 +41,7 @@ impl ClientConfig {
             });
         }
         // The file may hold `[packages] archive_key`: its text is wiped when it is dropped
-        // (SEC-secrets-wiped-on-drop).
+        // (SEC-secrets-wiped-and-locked).
         let text = read(path)
             .map(zeroize::Zeroizing::new)
             .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
@@ -346,7 +346,7 @@ pub(crate) fn held_file(path: &Path) -> Result<(HeldDir, &str), String> {
 
 /// The bytes of the configuration at `path`, read through its held directory and never through a
 /// link at its name, at most [`fleet_util::nofollow::MAX_READ_BYTES`] of it, in a buffer sized before
-/// it reads and wiped when it is dropped: the file may hold `[packages] archive_key` (SEC-secrets-wiped-on-drop).
+/// it reads and wiped when it is dropped: the file may hold `[packages] archive_key` (SEC-secrets-wiped-and-locked).
 pub(crate) fn read_held(path: &Path) -> Result<zeroize::Zeroizing<Vec<u8>>, String> {
     let (dir, name) = held_file(path)?;
     dir.read(name, fleet_util::nofollow::MAX_READ_BYTES)
@@ -679,7 +679,7 @@ mod tests {
 
     /// A privileged step reads `supervisor.toml` within a bound: a file over it is refused,
     /// naming the file and the bound, before it is read into a buffer that would grow.
-    /// Verifies: SEC-secrets-wiped-on-drop, CLT-accounts-service-runs-under
+    /// Verifies: SEC-secrets-wiped-and-locked, CLT-accounts-service-runs-under
     #[test]
     fn a_privileged_load_refuses_a_configuration_over_the_bound() {
         let dir = tempfile::tempdir().expect("tempdir");

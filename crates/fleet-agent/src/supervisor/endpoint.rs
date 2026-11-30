@@ -171,7 +171,7 @@ pub fn no_token() -> Locked<String> {
     Locked::new(SecretKind::EndpointToken, String::new())
 }
 
-/// `Bearer <token>`, sized up front so the buffer is never grown and left behind (SEC-secrets-wiped-on-drop).
+/// `Bearer <token>`, sized up front so the buffer is never grown and left behind (SEC-secrets-wiped-and-locked).
 fn bearer(token: &str) -> Zeroizing<String> {
     const SCHEME: &str = "Bearer ";
     let mut value = Zeroizing::new(String::with_capacity(SCHEME.len() + token.len()));

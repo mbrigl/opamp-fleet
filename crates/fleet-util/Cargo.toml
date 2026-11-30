@@ -20,7 +20,7 @@ tar.workspace = true
 sevenz-rust2.workspace = true
 zip.workspace = true
 tracing.workspace = true
-# A PEM block written from DER, in a buffer wiped on drop (SEC-secrets-wiped-on-drop).
+# A PEM block written from DER, in a buffer wiped on drop (SEC-secrets-wiped-and-locked).
 base64.workspace = true
 zeroize.workspace = true
 

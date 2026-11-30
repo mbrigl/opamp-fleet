@@ -469,9 +469,9 @@ nowhere and the test does not exempt it.
   privileged install works in directories the service's account owns
   ([CLT-accounts-service-runs-under](adr/CLT-accounts-service-runs-under.md)). `nofollow` reads
   every file one way: a regular file within a bound the caller names, into a buffer sized before it
-  reads and wiped when dropped ([SEC-secrets-wiped-on-drop](adr/SEC-secrets-wiped-on-drop.md)). A
-  path a privileged step did not choose itself is resolved by `nofollow::read_privileged`, described
-  below. The test
+  reads and wiped when dropped
+  ([SEC-secrets-wiped-and-locked](adr/SEC-secrets-wiped-and-locked.md)). A path a privileged step
+  did not choose itself is resolved by `nofollow::read_privileged`, described below. The test
   `privileged_steps_follow_no_link` holds `main.rs`, `config_init`, `config_file`, `service/`,
   `csr`, `connection` and `tls` to that, with the path-based calls that change or read a file left
   to them listed and justified, and each call of such a function listed by where it is made and

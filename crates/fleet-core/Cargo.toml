@@ -37,7 +37,7 @@ hex.workspace = true
 # in — all three already linked by both ends.
 ring.workspace = true
 time.workspace = true
-# The key a `bootstrap.p12` opens to is held in a buffer wiped on drop (SEC-secrets-wiped-on-drop). No TLS or
+# The key a `bootstrap.p12` opens to is held in a buffer wiped on drop (SEC-secrets-wiped-and-locked). No TLS or
 # crypto backend comes with zeroize itself (SEC-tls13-bounded-input-capped-waits).
 zeroize.workspace = true
 # What the Server and the operator program do alike on a PKCS#11 token (SEC-admission-by-client-certificate, OPS-operator-program-fleetctl §5),

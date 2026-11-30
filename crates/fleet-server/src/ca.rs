@@ -850,7 +850,7 @@ impl crate::bootstrap::BootstrapSigner for BootstrapCa {
         let (_, parsed) = X509Certificate::from_der(certificate.der())
             .map_err(|e| format!("the bootstrap certificate does not parse: {e}"))?;
         // The key leaves only sealed with its certificate (SEC-bootstrap-certificates-and-enrolment §3); its DER is wiped
-        // once it is sealed (SEC-secrets-wiped-on-drop).
+        // once it is sealed (SEC-secrets-wiped-and-locked).
         let key_der = Zeroizing::new(key.serialize_der());
         let pkcs12 = fleet_core::pkcs12::file::seal(certificate.der(), &key_der, password)?;
         Ok(Pair {
