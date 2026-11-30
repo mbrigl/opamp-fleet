@@ -45,8 +45,11 @@ impl Outbound for Pushes {
         }
     }
 
-    /// The session asks for the cut only once a send waits for the peer: a send that goes
-    /// through at once is never raced against it.
+    /// The session asks for the cut only once a send waits for the peer: `send_or_cut` polls the
+    /// send first, in a `biased` select, so a send that goes through at once is never raced
+    /// against the cut. The cut test relies on that order; without it, this would be told for a
+    /// send that was about to go through. A send pending once is not proof that the peer's
+    /// buffers are full: the test decides that a waiting send ends on a cut.
     async fn cut(&mut self) {
         self.waiting.notify_one();
         cut_off(&mut self.cut).await;
@@ -383,6 +386,7 @@ async fn a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is
             if let Some(pusher) = handler.pushers.lock().unwrap().first() {
                 break pusher.clone();
             }
+            // timed: the poll's own pace while the endpoint accepts the connection.
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
@@ -422,6 +426,7 @@ async fn a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is
         .expect("the session holds its cut");
     tokio::time::timeout(Duration::from_secs(10), async {
         while handler.closed.lock().unwrap().is_empty() {
+            // timed: the poll's own pace while the cut session ends.
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
