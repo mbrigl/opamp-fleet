@@ -9,7 +9,7 @@
 //! it writes container formats [`fleet_util::archive`] can open, with the member named the way the
 //! Supervisor will look for it, and its tests open what it wrote with that same module.
 //!
-//! It is part of the operator tool, which lives in its own crate for that reason (DEV-six-crates-tokio-axum,
+//! It is part of the operator tool, which lives in its own crate for that reason (DEV-six-crates-tokio-axum-zeroize,
 //! OPS-operator-program-fleetctl): nothing the Server or Client runtime does depends on it, and a managed host never
 //! runs it. `fetch` is [`crate::fetch`]; the rest is here.
 //!

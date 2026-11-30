@@ -649,7 +649,7 @@ mod tests {
         );
     }
 
-    /// A file that does not parse fails startup loudly rather than being skipped (DEV-six-crates-tokio-axum's
+    /// A file that does not parse fails startup loudly rather than being skipped (DEV-six-crates-tokio-axum-zeroize's
     /// principle, as every store here applies it).
     #[test]
     fn a_corrupt_record_fails_the_load_by_name() {

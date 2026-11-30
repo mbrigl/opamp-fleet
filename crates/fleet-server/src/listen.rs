@@ -1,5 +1,5 @@
 //! How the planes an instance opens are served (SEC-tls13-bounded-input-capped-waits §15). The listener, its TLS
-//! and its bounds on connection setup are `opamp`'s (DEV-six-crates-tokio-axum); what is the Server's is that the
+//! and its bounds on connection setup are `opamp`'s (DEV-six-crates-tokio-axum-zeroize); what is the Server's is that the
 //! planes it opens share one handle and one idea of shutting down (SEC-tls13-bounded-input-capped-waits §17).
 
 use std::net::TcpListener;

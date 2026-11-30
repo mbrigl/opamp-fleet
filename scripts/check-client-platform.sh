@@ -6,7 +6,7 @@
 # Linux never compiles (CLT-installed-service-capped-log). fleet-tools is linted too: every Client archive carries
 # `opamp-fleetctl`, Windows included (OPS-operator-program-fleetctl). fleet-util is linted and tested with them: its
 # no-follow file operations and unpackers have a Unix and a Windows path, and both the Client and
-# the tool run them (DEV-six-crates-tokio-axum). On Linux, scripts/check-rust.sh lints and tests
+# the tool run them (DEV-six-crates-tokio-axum-zeroize). On Linux, scripts/check-rust.sh lints and tests
 # the Client for Linux, so this one lints it for Windows through cargo-xwin, as README.md → "Build,
 # Test & Run" writes it, and a Windows-only compile error shows before a push rather than in CI.
 # Without cargo-xwin or its target it says so and skips; no CI job runs it on Linux.

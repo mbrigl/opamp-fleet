@@ -1,5 +1,5 @@
 //! The listeners' TLS material (SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate), read from the files `[tls]`,
-//! `[rest.tls]` and `[enrolment]` name and handed to `opamp`'s listener (DEV-six-crates-tokio-axum).
+//! `[rest.tls]` and `[enrolment]` name and handed to `opamp`'s listener (DEV-six-crates-tokio-axum-zeroize).
 //!
 //! What is the Server's here is which material and why. The Agent plane requires a client
 //! certificate in the handshake, verified against the client CA and, while `[enrolment]` is set,

@@ -1,4 +1,4 @@
-//! The TLS both sides of a connection share (DEV-six-crates-tokio-axum). Behind either feature.
+//! The TLS both sides of a connection share (DEV-six-crates-tokio-axum-zeroize). Behind either feature.
 //!
 //! This module turns material into what rustls takes, and opens no file. Which CA to trust and
 //! which certificate to present is the application's policy, so the application reads the files
@@ -15,7 +15,7 @@ use zeroize::Zeroizing;
 /// The one protocol version either side speaks (specification Q-3).
 pub const PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::TLS13];
 
-/// The ring provider with the three TLS 1.3 suites and nothing else (DEV-six-crates-tokio-axum). A provider without
+/// The ring provider with the three TLS 1.3 suites and nothing else (DEV-six-crates-tokio-axum-zeroize). A provider without
 /// a TLS 1.2 suite cannot negotiate TLS 1.2, whoever builds the configuration from it.
 #[must_use]
 pub fn provider() -> CryptoProvider {
@@ -153,7 +153,7 @@ mod tests {
         (cert.pem(), key.serialize_pem())
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum
+    /// Verifies: DEV-six-crates-tokio-axum-zeroize
     #[test]
     fn reads_a_certificate_and_a_key() {
         let (cert_pem, key_pem) = pair();
@@ -174,7 +174,7 @@ mod tests {
     }
 
     /// Fail closed: a file with no certificate in it is not an empty trust store.
-    /// Verifies: DEV-six-crates-tokio-axum
+    /// Verifies: DEV-six-crates-tokio-axum-zeroize
     #[test]
     fn a_file_holding_no_certificate_is_an_error() {
         assert!(certificates(b"").is_err());
@@ -187,7 +187,7 @@ mod tests {
     }
 
     /// A CA file's authority is its first certificate, wherever a key stands beside it.
-    /// Verifies: DEV-six-crates-tokio-axum
+    /// Verifies: DEV-six-crates-tokio-axum-zeroize
     #[test]
     fn the_first_certificate_of_a_file_is_its_first_certificate_block() {
         let (first, key_pem) = pair();
@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(*key_of(identity), [1, 2, 3]);
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum, SEC-tls13-bounded-input-capped-waits, SEC-connection-settings-never-plaintext, Q-3
+    /// Verifies: DEV-six-crates-tokio-axum-zeroize, SEC-tls13-bounded-input-capped-waits, SEC-connection-settings-never-plaintext, Q-3
     #[test]
     fn the_provider_offers_tls_1_3_suites_alone() {
         let provider = provider();

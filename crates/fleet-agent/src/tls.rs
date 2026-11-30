@@ -1,5 +1,5 @@
 //! Which TLS material the Client uses (SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate), read from disk and handed to `opamp` as
-//! [`ClientTls`] (DEV-six-crates-tokio-axum).
+//! [`ClientTls`] (DEV-six-crates-tokio-axum-zeroize).
 //!
 //! The decisions are the Client's: an optional CA file that *replaces* the built-in roots, and the
 //! identity in force — the one the Server issued, else the one the operator configured. Building a

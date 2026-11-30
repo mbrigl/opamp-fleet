@@ -18,7 +18,7 @@
 //! download route to the hosts they were offered to (PKG-signed-packages-and-delivery), [`floors`] hands those hosts the
 //! floors it fetched (PKG-versions-high-water-mark-floor), and [`rate`] counts what each downstream host sends against a
 //! bucket of its own (CLT-gateway-rate-limits-hosts).
-//! The endpoint's communication is `opamp::server`'s, the one the Server sits on too (DEV-six-crates-tokio-axum);
+//! The endpoint's communication is `opamp::server`'s, the one the Server sits on too (DEV-six-crates-tokio-axum-zeroize);
 //! what is the Gateway's is the [`Forwarding`] handler behind it.
 
 pub mod cache;

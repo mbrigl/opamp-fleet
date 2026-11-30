@@ -1,4 +1,4 @@
-//! The OpAMP Fleet Server (DEV-six-crates-tokio-axum, SEC-tls13-bounded-input-capped-waits): the control plane that tells Agents which
+//! The OpAMP Fleet Server (DEV-six-crates-tokio-axum-zeroize, SEC-tls13-bounded-input-capped-waits): the control plane that tells Agents which
 //! configuration they should run and records what they report back.
 //!
 //! A library crate so integration tests can assemble the exact router the binary serves.

@@ -338,7 +338,7 @@ pub(crate) const WINDOWS_RESERVED: [&str; 22] = [
 
 /// The only way to build an [`InstanceName`]: validated against the grammar above. `pub` because
 /// callers outside this module need to construct one and there is nothing else to do it with
-/// (DEV-six-crates-tokio-axum widens visibility by need).
+/// (DEV-six-crates-tokio-axum-zeroize widens visibility by need).
 ///
 /// # Errors
 /// Returns an error naming the rule the value breaks.
@@ -921,7 +921,7 @@ pub struct GatewayTlsConfig {
 }
 
 impl GatewayConfig {
-    /// Loud validation (DEV-six-crates-tokio-axum): a pool of zero would carry nothing, and the pool is a WebSocket
+    /// Loud validation (DEV-six-crates-tokio-axum-zeroize): a pool of zero would carry nothing, and the pool is a WebSocket
     /// pool — a polling upstream cannot carry the Server's pushes to the Agents behind it.
     fn check(&self, endpoint: &str) -> Result<(), String> {
         if self.upstream_connections == 0 {
@@ -993,7 +993,7 @@ pub struct TlsConfig {
 }
 
 impl TlsConfig {
-    /// Loud validation (DEV-six-crates-tokio-axum): half an identity is a configuration error, not a fallback to
+    /// Loud validation (DEV-six-crates-tokio-axum-zeroize): half an identity is a configuration error, not a fallback to
     /// none — a Server demanding mutual TLS would refuse the connection with no hint why.
     fn check(&self) -> Result<(), String> {
         match (&self.cert_file, &self.key_file) {
@@ -2206,7 +2206,7 @@ mod tests {
         ClientConfig::load(&path).expect("plaintext on a loopback literal loads");
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-six-crates-tokio-axum
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-six-crates-tokio-axum-zeroize
     #[test]
     fn rejects_an_unknown_scheme_and_unknown_keys() {
         let cfg = ClientConfig {

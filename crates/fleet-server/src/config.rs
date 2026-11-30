@@ -1,4 +1,4 @@
-//! The Server's own configuration — TOML, from `server.toml` and its environment (DEV-six-crates-tokio-axum,
+//! The Server's own configuration — TOML, from `server.toml` and its environment (DEV-six-crates-tokio-axum-zeroize,
 //! SRV-configuration-toml-and-environment).
 
 use std::collections::BTreeMap;
@@ -1040,7 +1040,7 @@ impl RestAuthConfig {
     }
 
     /// A section that authenticates nobody would lock the operator out of their own Server, and an
-    /// empty user or password is a half-written credential rather than an intent (DEV-six-crates-tokio-axum).
+    /// empty user or password is a half-written credential rather than an intent (DEV-six-crates-tokio-axum-zeroize).
     fn check(&self) -> Result<(), String> {
         if self.basic_users.is_empty() {
             return Err(
@@ -1081,7 +1081,7 @@ pub struct ConnectionOfferConfig {
 }
 
 impl ConnectionOfferConfig {
-    /// Loud validation (DEV-six-crates-tokio-axum): no credential key, at least one offered field, and an endpoint
+    /// Loud validation (DEV-six-crates-tokio-axum-zeroize): no credential key, at least one offered field, and an endpoint
     /// that keeps the fleet on TLS off the loopback.
     fn check(&self) -> Result<(), String> {
         for (key, value) in [
@@ -1147,7 +1147,7 @@ pub struct TelemetryOfferConfig {
 }
 
 impl TelemetryOfferConfig {
-    /// Loud validation (DEV-six-crates-tokio-axum): an empty section offers nothing and is never what an operator
+    /// Loud validation (DEV-six-crates-tokio-axum-zeroize): an empty section offers nothing and is never what an operator
     /// meant, and an endpoint that is not an OTLP/HTTP URL would be refused by every Agent.
     ///
     /// An endpoint set to the empty string passes both tests deliberately — it is a withdrawal
@@ -1216,7 +1216,7 @@ pub struct ClientCaConfig {
 }
 
 impl ClientCaConfig {
-    /// Loud validation (DEV-six-crates-tokio-axum): a CA that cannot sign, or one whose certificates expire before
+    /// Loud validation (DEV-six-crates-tokio-axum-zeroize): a CA that cannot sign, or one whose certificates expire before
     /// the Client would renew them, is a configuration error rather than a runtime surprise.
     fn check(&self) -> Result<(), String> {
         if self.validity_days == 0 {
@@ -2457,7 +2457,7 @@ mod tests {
         assert!(err.contains("at least one"), "{err}");
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum
+    /// Verifies: DEV-six-crates-tokio-axum-zeroize
     #[test]
     fn rejects_unknown_keys() {
         assert!(toml::from_str::<ServerConfig>("listne = \"0.0.0.0:1\"").is_err());
@@ -2574,7 +2574,7 @@ mod tests {
         let err = ServerConfig::load(&path).expect_err("an empty section must fail startup");
         assert!(err.contains("[rest.auth.basic_users]"), "{err}");
 
-        // Bearer is not a scheme this plane has, and a typo fails loudly (DEV-six-crates-tokio-axum, SEC-admission-by-client-certificate).
+        // Bearer is not a scheme this plane has, and a typo fails loudly (DEV-six-crates-tokio-axum-zeroize, SEC-admission-by-client-certificate).
         assert!(toml::from_str::<ServerConfig>("[rest.auth]\nbearer_tokens = [\"tok\"]").is_err());
     }
 
