@@ -118,7 +118,7 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
     ),
     (
         "src/service/manager.rs",
-        "read_state_dir",
+        "read_arguments",
         "fs::read_to_string(",
         "the service's registration, which only root writes",
     ),
@@ -172,6 +172,20 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
         "fs::remove_file(",
         "the temporary name in the layout root, whose own name lies in a directory only root writes \
          on Unix and is held on Windows: an unlink removes a link as itself",
+    ),
+    (
+        "src/service/layout.rs",
+        "remove_root_name",
+        "fs::remove_file(",
+        "the emptied root's own name, which lies in a directory only root writes on Unix: an \
+         unlink removes a link as itself",
+    ),
+    (
+        "src/service/layout.rs",
+        "remove_root_name",
+        "fs::remove_dir(",
+        "the emptied root's own name: a directory is removed only while empty, and on Windows a \
+         junction at the name is removed as itself, never its target",
     ),
     (
         "src/service/layout.rs",
@@ -272,6 +286,13 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
     ),
     (
         "src/service/layout.rs",
+        "remove_root",
+        "remove_root_name",
+        1,
+        "the root `service uninstall --purge` has just emptied through its held handle",
+    ),
+    (
+        "src/service/layout.rs",
         "heal_current",
         "set_current",
         1,
@@ -316,8 +337,8 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
     ),
     (
         "src/service/manager.rs",
-        "registered_state_dir",
-        "read_state_dir",
+        "registered_arguments",
+        "read_arguments",
         2,
         "the service's unit or plist, where only root writes",
     ),

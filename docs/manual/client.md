@@ -302,14 +302,15 @@ $ opamp-fleet service install --config /etc/opamp/supervisor.toml   # root / Adm
 $ opamp-fleet service start
 $ opamp-fleet service status
 $ opamp-fleet service stop
-$ opamp-fleet service uninstall      # deregisters; never deletes the install layout or state
+$ opamp-fleet service uninstall      # deregisters; keeps the install layout and state
+$ opamp-fleet service uninstall --purge   # deregisters, then removes both roots
 ```
 
 | Flag | Applies to | Meaning |
 |---|---|---|
 | `--user` | every `service` action | Target the current user's service manager instead of the system one. Useful in development; the default is a system service that starts at boot. |
-| `--root <dir>` | `service install`, `service config` | The layout root: `versions/` and the `current` pointer. Given alone it also takes the data — `supervisor.toml` and `state/` — so everything lands under the one directory you named, whose file labeling is then yours to manage. Without it the defaults apply per platform and scope, and on Linux system installs they are two directories: `/opt/opamp-fleet` for the layout, `/var/lib/opamp-fleet` for the data, because SELinux never lets systemd start a binary labeled for `/var/lib`. macOS uses `/Library/Application Support/opamp-fleet`, Windows `%ProgramData%\opamp-fleet`, and user scope the user's own data directory — one directory each. No path is ever fixed. See [On-disk layout](#on-disk-layout). |
-| `--data-root <dir>` | `service install`, `service config` | The data root — `supervisor.toml` and `state/` — when it is to differ from the layout root. A packaged install, the MSI included, passes neither flag and takes the platform defaults. |
+| `--root <dir>` | `service install`, `service config`, `service uninstall --purge` | The layout root: `versions/` and the `current` pointer. Given alone it also takes the data — `supervisor.toml` and `state/` — so everything lands under the one directory you named, whose file labeling is then yours to manage. Without it the defaults apply per platform and scope, and on Linux system installs they are two directories: `/opt/opamp-fleet` for the layout, `/var/lib/opamp-fleet` for the data, because SELinux never lets systemd start a binary labeled for `/var/lib`. macOS uses `/Library/Application Support/opamp-fleet`, Windows `%ProgramData%\opamp-fleet`, and user scope the user's own data directory — one directory each. No path is ever fixed. See [On-disk layout](#on-disk-layout). |
+| `--data-root <dir>` | `service install`, `service config`, `service uninstall --purge` | The data root — `supervisor.toml` and `state/` — when it is to differ from the layout root. A packaged install, the MSI included, passes neither flag and takes the platform defaults. |
 | `--interactive` | `service install` | Ask for the settings a fresh host cannot guess, write or edit the configuration file, and enrol a host that holds no certificate yet, before registering the service. See below. |
 | `--endpoint <url>` | `service install` | Write the configuration file with this endpoint instead of asking for it — the same file, from an answer given rather than typed at a prompt. Mutually exclusive with `--interactive`, and it keeps an existing file untouched. `ws://` and `http://` are refused unless the host is `127.0.0.1` or `::1`. It has no siblings for the CA file or the client identity: it takes them from [beside the program](#files-beside-the-program), or they are files the operator names in the file. |
 | `--run-as <account>` | `service install` | Run the service as this account, and hand its files over to it. Without it, a re-registration keeps the account the existing registration names. `--run-as root` chooses root, `--run-as LocalSystem` `LocalSystem`. See [Running it under its own account](#running-it-under-its-own-account). System scope only — a `--user` service already runs as its user. |
@@ -744,6 +745,28 @@ macOS the socket's directory goes with the second service. On Windows `service u
 itself and starts neither again; where it holds the install lock and both are stopped it completes
 a recorded withdrawal and removes the record, otherwise it says that the next `service install` or
 `service uninstall` completes it. It deregisters both services in every case.
+
+`service uninstall --purge` removes an install for good. It suits an install from the archive, the
+install script or by hand, which has no package to purge. It asks nothing, so a script can use it.
+
+- It deregisters both services first. Where that fails, it removes nothing.
+- It then removes the layout root, with every staged version and `current`.
+- It then removes the data root, with the configuration, the identity, the state and the log.
+- A state directory or Supervisors' root beneath either root goes with it.
+- It removes nothing outside the two roots. It names each configuration, state directory or
+  Supervisors' root it left there.
+- It follows no link. A symbolic link or a junction inside a root goes as a link, and its target
+  stays.
+- It removes what it can and names each path it failed to remove. It then exits with a failure.
+- It never removes the service's account or its group.
+
+Name the roots as the install named them: pass the same `--root` and `--data-root`. Without them the
+platform defaults apply. The configuration is the one `--config` names, else the one the
+registration names, else `supervisor.toml` in the data root.
+
+The purge takes the host's identity with it. A later install enrols anew, and the Server sees a new
+Agent. The audit record and the log go too. A package removal never purges this way: it calls
+`service uninstall` without `--purge`.
 
 #### Before going back to an older release
 
@@ -1473,6 +1496,7 @@ command line would, so a Windows host ends up with the same structure by a diffe
 | What you do | What goes | What stays |
 |---|---|---|
 | `service uninstall` | the service registration, and the second service's where a process account is registered; on macOS the directory of its socket | everything on disk |
+| `service uninstall --purge` | all of the above, then the layout root and the data root | whatever lies outside the two roots, which it names |
 | `apt remove` / `dnf remove` | the registration, the layout root, the `PATH` symlink | the data root: configuration, state, every Agent's identity |
 | `apt purge` | all of the above | nothing the package made |
 | MSI uninstall | the registration and the installation folder | everything under `%ProgramData%\<product>`: layout, configuration, state |
@@ -2679,12 +2703,12 @@ moment one is published at the version it already is — it comes under package 
 next release that is actually newer.
 
 **Replacing the binary by hand does not fool it.** What the Client installed is recorded in
-`<state_dir>/installed-package.json`, and `service uninstall` deletes neither the install layout nor
-the state — so installing an older Client afterwards comes up on top of that record. A record that
-does not name the version the running binary *is* is discarded at startup, with a warning naming
-both versions. The Client then reports the version it actually runs, the Server sees its published
-package as the upgrade it now is, and the host is updated back to it. To hold a host on an older
-Client, withdraw its consent with `self_update = false` under `[packages]`.
+`<state_dir>/installed-package.json`, and `service uninstall` without `--purge` deletes neither the
+install layout nor the state — so installing an older Client afterwards comes up on top of that
+record. A record that does not name the version the running binary *is* is discarded at startup,
+with a warning naming both versions. The Client then reports the version it actually runs, the
+Server sees its published package as the upgrade it now is, and the host is updated back to it. To
+hold a host on an older Client, withdraw its consent with `self_update = false` under `[packages]`.
 
 **Where the artifact comes from.** Every release publishes one archive per platform, named
 `supervisor_<version>_<os>_<arch>.tar.gz` — and

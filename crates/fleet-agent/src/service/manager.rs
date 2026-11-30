@@ -9,17 +9,14 @@
 //! switch — never a re-registration.
 
 use std::ffi::OsString;
-// `Path` is used only by the Unix `default_base` variants; Windows builds with -D warnings.
-#[cfg(unix)]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use service_manager::{
     RestartPolicy, ServiceInstallCtx, ServiceLabel, ServiceLevel as SmLevel, ServiceManager,
     ServiceManagerKind, ServiceStartCtx, ServiceStatus, ServiceStatusCtx, ServiceUninstallCtx,
 };
 
-use super::{ServiceControl, ServiceLevel, ServiceState};
+use super::{layout, ServiceControl, ServiceLevel, ServiceState};
 use crate::product::{PRODUCT_NAME, PRODUCT_TITLE};
 
 /// Restart after a failure, never after a clean stop (CLT-installed-service-capped-log) — with a delay so a Client that
@@ -866,30 +863,47 @@ fn plist_account(plist: &str) -> Option<String> {
 /// # Errors
 /// Returns an error if the registration exists and cannot be read.
 pub fn registered_state_dir(level: ServiceLevel) -> Result<Option<PathBuf>, String> {
+    Ok(registered_arguments(level)?.and_then(state_dir_of))
+}
+
+/// The configuration the system registration of this service names: the absolute path after
+/// `--config` in the command line the Client wrote, read as [`registered_state_dir`] reads the
+/// state directory. `None` where no registration exists, and where it names no absolute
+/// `--config`.
+///
+/// # Errors
+/// Returns an error if the registration exists and cannot be read.
+pub fn registered_config(level: ServiceLevel) -> Result<Option<PathBuf>, String> {
+    Ok(registered_arguments(level)?.and_then(|arguments| absolute_after(arguments, "--config")))
+}
+
+/// The words of the command line the system registration of this service carries; `None` at
+/// user scope and where no registration exists.
+fn registered_arguments(level: ServiceLevel) -> Result<Option<Vec<String>>, String> {
     if level == ServiceLevel::User {
         return Ok(None);
     }
     #[cfg(target_os = "linux")]
-    return read_state_dir(
+    return read_arguments(
         &service_manager::systemd_global_dir_path().join(format!("{}.service", service_name())),
         unit_arguments,
     );
     #[cfg(target_os = "macos")]
-    return read_state_dir(
+    return read_arguments(
         &Path::new("/Library/LaunchDaemons").join(format!("{}.plist", service_name())),
         plist_arguments,
     );
     #[cfg(windows)]
-    scm_command_line().map(|line| line.and_then(|line| state_dir_of(command_line_arguments(&line))))
+    scm_command_line().map(|line| line.map(|line| command_line_arguments(&line)))
 }
 
 #[cfg(unix)]
-fn read_state_dir(
+fn read_arguments(
     file: &Path,
     arguments: fn(&str) -> Vec<String>,
-) -> Result<Option<PathBuf>, String> {
+) -> Result<Option<Vec<String>>, String> {
     match std::fs::read_to_string(file) {
-        Ok(text) => Ok(state_dir_of(arguments(&text))),
+        Ok(text) => Ok(Some(arguments(&text))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("cannot read {}: {e}", file.display())),
     }
@@ -920,8 +934,13 @@ fn scm_command_line() -> Result<Option<String>, String> {
 
 /// The absolute path after the first `--state-dir` among `arguments`.
 fn state_dir_of(arguments: Vec<String>) -> Option<PathBuf> {
+    absolute_after(arguments, "--state-dir")
+}
+
+/// The absolute path after the first `flag` among `arguments`.
+fn absolute_after(arguments: Vec<String>, flag: &str) -> Option<PathBuf> {
     let mut arguments = arguments.into_iter();
-    arguments.find(|argument| argument == "--state-dir")?;
+    arguments.find(|argument| argument == flag)?;
     let dir = PathBuf::from(arguments.next()?);
     dir.is_absolute().then_some(dir)
 }
@@ -1108,6 +1127,168 @@ fn uninstall_with(
         (Err(e), Ok(())) | (Ok(()), Err(e)) => Err(e),
         (Err(client), Err(agents)) => Err(format!("{client}; {agents}")),
     }
+}
+
+/// What `service uninstall --purge` removes, and what it looks at to name what it leaves
+/// (CLT-uninstall-purges-on-request).
+#[derive(Debug, Clone, Default)]
+pub struct Purge {
+    /// The layout root and then the data root, each removed with everything beneath it.
+    pub roots: Vec<PathBuf>,
+    /// The configuration, the state directory and the Supervisors' root as the install found them.
+    /// Each goes with a root it lies beneath, and is left and named otherwise.
+    pub found: Vec<PathBuf>,
+}
+
+/// What a purge did not remove.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Purged {
+    /// What exists outside the roots and was left in place.
+    pub left: Vec<PathBuf>,
+    /// Each path the purge failed to remove, with why.
+    pub failed: Vec<String>,
+}
+
+impl Purged {
+    /// The lines that name what was left in place, for the output.
+    #[must_use]
+    pub fn describe_left(&self) -> Vec<String> {
+        self.left
+            .iter()
+            .map(|path| {
+                format!(
+                    "left in place, outside the layout root and the data root: {}",
+                    path.display()
+                )
+            })
+            .collect()
+    }
+
+    /// Whether every path beneath the roots is gone.
+    ///
+    /// # Errors
+    /// Returns each path the purge failed to remove.
+    pub fn result(&self) -> Result<(), String> {
+        if self.failed.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "the service was deregistered, and the purge failed to remove: {}",
+            self.failed.join("; ")
+        ))
+    }
+}
+
+/// What `service uninstall` with `args` purges (CLT-uninstall-purges-on-request); `None` without
+/// `--purge`. The two roots are resolved from the flags as `install` resolves them. The
+/// configuration is the one `config` names, else the one the registration names, else the one in
+/// the data root. The state directory is the one `state_dir` names, else the one the registration
+/// or the configuration names, and the Supervisors' root follows from them. A configuration that
+/// cannot be read names neither of the two, and the output says so; the roots go all the same.
+///
+/// # Errors
+/// Returns an error if a root cannot be resolved, or the registration cannot be read.
+pub fn plan_purge(
+    args: &crate::cli::UninstallArgs,
+    config: Option<&Path>,
+    state_dir: Option<&Path>,
+) -> Result<Option<Purge>, String> {
+    if !args.purge {
+        return Ok(None);
+    }
+    let absolute = |path: &Path| {
+        std::path::absolute(path).map_err(|e| format!("cannot absolutize {}: {e}", path.display()))
+    };
+    let level = ServiceLevel::from(args.scope);
+    let layout_root = match &args.root {
+        Some(root) => absolute(root)?,
+        None => default_layout_root(level)?,
+    };
+    let data_root = match args.data_root() {
+        Some(data) => absolute(data)?,
+        None => default_root(level)?,
+    };
+    let config_path = match config {
+        Some(config) => absolute(config)?,
+        None => registered_config(level)?
+            .unwrap_or_else(|| data_root.join(crate::config_init::FILE_NAME)),
+    };
+    let roots = layout::Roots {
+        named: state_dir.map(absolute).transpose()?,
+        registered: registered_state_dir(level)?,
+        data: data_root.clone(),
+        layout: layout_root.clone(),
+    };
+    let mut found = vec![config_path.clone()];
+    match crate::config::ClientConfig::load_held(&config_path) {
+        Ok(mut config) => {
+            if let Ok(state_dir) = config.service_state_dir(&roots) {
+                config.state_dir = state_dir;
+                found.push(config.state_dir.clone());
+                found.push(config.supervisors_root());
+            }
+        }
+        Err(e) => println!(
+            "warning: {e}; a state directory or Supervisors' root it names outside the roots is \
+             not named here"
+        ),
+    }
+    Ok(Some(Purge {
+        roots: vec![layout_root, data_root],
+        found,
+    }))
+}
+
+/// Deregisters the services through `deregister`, and then, with `purge`, removes the roots
+/// (CLT-uninstall-purges-on-request). Without `purge` nothing is removed. A deregistration that
+/// failed removes nothing: a service still registered would start against an emptied layout.
+///
+/// Nothing outside the roots is removed, and no link beneath a root is followed
+/// ([`layout::remove_root`]). What [`Purge::found`] names outside the roots, and what lies beneath
+/// a root only through a link, exists afterwards and is returned as left. Each path that could not
+/// be removed is returned as failed, after everything else was tried.
+///
+/// # Errors
+/// Returns the deregistration's error.
+pub fn deregister_then_purge(
+    deregister: &mut dyn FnMut() -> Result<(), String>,
+    purge: Option<&Purge>,
+) -> Result<Option<Purged>, String> {
+    if let Err(e) = deregister() {
+        return Err(match purge {
+            Some(_) => format!("{e}; nothing was purged, since the service is still registered"),
+            None => e,
+        });
+    }
+    let Some(purge) = purge else {
+        return Ok(None);
+    };
+    let roots: Vec<&Path> = purge.roots.iter().map(PathBuf::as_path).collect();
+    // Decided before the removal: what lies beneath a root only through a link, or is a link
+    // itself, is not removed, and neither is its target.
+    let mut left = Vec::new();
+    for path in &purge.found {
+        let Ok(meta) = std::fs::symlink_metadata(path) else {
+            continue;
+        };
+        let with_a_root = roots.contains(&path.as_path())
+            || (!meta.file_type().is_symlink()
+                && path
+                    .parent()
+                    .is_some_and(|parent| layout::beneath(parent, &roots).is_ok()));
+        if !with_a_root && !left.contains(path) {
+            left.push(path.clone());
+        }
+    }
+    let mut failed = Vec::new();
+    for root in &roots {
+        for path in layout::remove_root(root) {
+            if !failed.contains(&path) {
+                failed.push(path);
+            }
+        }
+    }
+    Ok(Some(Purged { left, failed }))
 }
 
 /// Stops and deregisters the second service, where one is registered (CLT-accounts-service-runs-under §16,
@@ -3555,8 +3736,8 @@ mod tests {
         assert!(plist_arguments("<dict></dict>").is_empty());
     }
 
-    /// A registration on disk is read back to the state directory the Client wrote into it, and a
-    /// host with no registration offers none.
+    /// A registration on disk is read back to the state directory and the configuration the Client
+    /// wrote into it, and a host with no registration offers none.
     /// Verifies: CLT-installed-service-capped-log
     #[cfg(unix)]
     #[test]
@@ -3566,12 +3747,17 @@ mod tests {
         let mut spec = system_spec("/opt/opamp-fleet");
         spec.state_dir = PathBuf::from("/srv/fleet/state");
         std::fs::write(&file, systemd_unit(&spec, "opamp-fleet").expect("unit")).expect("write");
+        let arguments = read_arguments(&file, unit_arguments).expect("read");
         assert_eq!(
-            read_state_dir(&file, unit_arguments).expect("read"),
+            arguments.clone().and_then(state_dir_of),
             Some(spec.state_dir)
         );
         assert_eq!(
-            read_state_dir(&dir.path().join("absent.service"), unit_arguments).expect("read"),
+            arguments.and_then(|arguments| absolute_after(arguments, "--config")),
+            Some(spec.config_path)
+        );
+        assert_eq!(
+            read_arguments(&dir.path().join("absent.service"), unit_arguments).expect("read"),
             None
         );
     }
@@ -3657,5 +3843,305 @@ mod tests {
                 default_root(level).expect("data root"),
             );
         }
+    }
+
+    /// A service manager whose deregistration notes whether each of `roots` exists at that moment.
+    struct Deregistering {
+        roots: Vec<PathBuf>,
+        seen: std::cell::RefCell<Option<Vec<bool>>>,
+    }
+
+    impl Deregistering {
+        fn of(roots: &[&Path]) -> Self {
+            Deregistering {
+                roots: roots.iter().map(|root| root.to_path_buf()).collect(),
+                seen: std::cell::RefCell::new(None),
+            }
+        }
+
+        /// `service uninstall` with `args` over this manager, as `main` runs it.
+        fn uninstall(
+            &self,
+            args: &crate::cli::UninstallArgs,
+            config: Option<&Path>,
+        ) -> Result<Option<Purged>, String> {
+            let purge = plan_purge(args, config, None).expect("plan");
+            deregister_then_purge(
+                &mut || uninstall_with(Ok(self), &mut || Ok(())),
+                purge.as_ref(),
+            )
+        }
+    }
+
+    impl ServiceManager for Deregistering {
+        fn available(&self) -> std::io::Result<bool> {
+            Ok(true)
+        }
+        fn install(&self, _ctx: ServiceInstallCtx) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn uninstall(&self, _ctx: ServiceUninstallCtx) -> std::io::Result<()> {
+            *self.seen.borrow_mut() = Some(self.roots.iter().map(|root| root.exists()).collect());
+            Ok(())
+        }
+        fn start(&self, _ctx: ServiceStartCtx) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn stop(&self, _ctx: service_manager::ServiceStopCtx) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn level(&self) -> SmLevel {
+            SmLevel::User
+        }
+        fn set_level(&mut self, _level: SmLevel) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn status(&self, _ctx: ServiceStatusCtx) -> std::io::Result<ServiceStatus> {
+            Ok(ServiceStatus::NotInstalled)
+        }
+    }
+
+    /// A layout root and a data root in `dir` as an install lays them out: a staged version and
+    /// `current`, the configuration, a log and a Supervisor's directory in the state directory.
+    fn installed(dir: &Path) -> (PathBuf, PathBuf) {
+        let layout_root = dir.join("opt");
+        let data_root = dir.join("var");
+        let version = layout_root
+            .join("versions")
+            .join("supervisor-1.0.0-aaaaaaa");
+        std::fs::create_dir_all(&version).expect("version");
+        std::fs::write(version.join(layout::BINARY_FILENAME), b"binary").expect("binary");
+        layout::Layout::new(&layout_root)
+            .set_current(&version)
+            .expect("current");
+        let state = data_root.join(layout::STATE_DIR_NAME);
+        std::fs::create_dir_all(state.join("logs")).expect("logs");
+        std::fs::create_dir_all(state.join("supervisors").join("otel")).expect("supervisors");
+        std::fs::write(state.join("logs").join("supervisor.log"), b"log").expect("log");
+        std::fs::write(data_root.join("supervisor.toml"), b"").expect("config");
+        (layout_root, data_root)
+    }
+
+    /// `service uninstall` at user scope with these roots, purging or not.
+    fn uninstall_args(
+        purge: bool,
+        layout_root: &Path,
+        data_root: &Path,
+    ) -> crate::cli::UninstallArgs {
+        crate::cli::UninstallArgs {
+            scope: crate::cli::ScopeArgs { user: true },
+            purge,
+            root: Some(layout_root.to_path_buf()),
+            data_root: Some(data_root.to_path_buf()),
+        }
+    }
+
+    /// A directory link at `link` to `target`: a symbolic link on Unix, a junction on Windows.
+    fn link_dir(target: &Path, link: &Path) {
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target, link).expect("symlink");
+        #[cfg(windows)]
+        {
+            let status = std::process::Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .status()
+                .expect("run mklink");
+            assert!(status.success(), "mklink /J failed");
+        }
+    }
+
+    /// Without `--purge` an uninstall deregisters and removes nothing: the layout, the
+    /// configuration, the state and the log stay for a reinstall
+    /// (CLT-uninstall-purges-on-request §1).
+    /// Verifies: CLT-uninstall-purges-on-request
+    #[test]
+    fn an_uninstall_without_purge_deletes_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (layout_root, data_root) = installed(dir.path());
+        let manager = Deregistering::of(&[&layout_root, &data_root]);
+        let purged = manager
+            .uninstall(&uninstall_args(false, &layout_root, &data_root), None)
+            .expect("uninstalled");
+        assert_eq!(purged, None);
+        assert_eq!(
+            *manager.seen.borrow(),
+            Some(vec![true, true]),
+            "deregistered"
+        );
+        for kept in [
+            layout_root
+                .join("versions/supervisor-1.0.0-aaaaaaa")
+                .join(layout::BINARY_FILENAME),
+            layout_root.join("current"),
+            data_root.join("supervisor.toml"),
+            data_root.join("state/logs/supervisor.log"),
+            data_root.join("state/supervisors/otel"),
+        ] {
+            assert!(
+                std::fs::symlink_metadata(&kept).is_ok(),
+                "{} kept",
+                kept.display()
+            );
+        }
+    }
+
+    /// `--purge` removes the layout root and the data root, with everything in them, once the
+    /// service is deregistered, and not before
+    /// (CLT-uninstall-purges-on-request §2).
+    /// Verifies: CLT-uninstall-purges-on-request
+    #[test]
+    fn a_purge_removes_both_roots_after_deregistering() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (layout_root, data_root) = installed(dir.path());
+        let manager = Deregistering::of(&[&layout_root, &data_root]);
+        let purged = manager
+            .uninstall(&uninstall_args(true, &layout_root, &data_root), None)
+            .expect("uninstalled")
+            .expect("purged");
+        assert_eq!(purged, Purged::default(), "nothing left, nothing failed");
+        assert_eq!(
+            *manager.seen.borrow(),
+            Some(vec![true, true]),
+            "both roots stood while the service was deregistered"
+        );
+        assert!(
+            !layout_root.exists() && !data_root.exists(),
+            "both roots gone"
+        );
+        assert!(dir.path().exists(), "the directory holding them stays");
+
+        // A deregistration that fails removes nothing.
+        let (layout_root, data_root) = installed(dir.path());
+        let purge =
+            plan_purge(&uninstall_args(true, &layout_root, &data_root), None, None).expect("plan");
+        let refused = deregister_then_purge(&mut || Err("refused".to_string()), purge.as_ref());
+        assert!(refused.is_err_and(|e| e.contains("refused") && e.contains("nothing was purged")));
+        assert!(
+            layout_root.exists() && data_root.exists(),
+            "both roots kept"
+        );
+    }
+
+    /// A configuration outside the roots stays where it is, and the output names it
+    /// (CLT-uninstall-purges-on-request §3).
+    /// Verifies: CLT-uninstall-purges-on-request
+    #[test]
+    fn a_purge_leaves_a_configuration_outside_the_roots_and_names_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (layout_root, data_root) = installed(dir.path());
+        let etc = dir.path().join("etc");
+        std::fs::create_dir_all(&etc).expect("etc");
+        let config = etc.join("supervisor.toml");
+        std::fs::write(&config, b"").expect("config");
+        let manager = Deregistering::of(&[&layout_root, &data_root]);
+        let purged = manager
+            .uninstall(
+                &uninstall_args(true, &layout_root, &data_root),
+                Some(&config),
+            )
+            .expect("uninstalled")
+            .expect("purged");
+        assert!(config.exists(), "the configuration outside the roots stays");
+        assert_eq!(purged.left, vec![config.clone()]);
+        assert!(purged.failed.is_empty(), "{:?}", purged.failed);
+        let output = purged.describe_left().join("\n");
+        assert!(output.contains(&config.display().to_string()), "{output}");
+        assert!(
+            !layout_root.exists() && !data_root.exists(),
+            "both roots gone"
+        );
+    }
+
+    /// A link inside a root that points out of it is removed as a link, and what it points to
+    /// stays (CLT-uninstall-purges-on-request §3).
+    /// On Windows the link is a junction.
+    /// Verifies: CLT-uninstall-purges-on-request
+    #[test]
+    fn a_purge_does_not_follow_a_link_out_of_a_root() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (layout_root, data_root) = installed(dir.path());
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&outside).expect("outside");
+        std::fs::write(outside.join("keep"), b"not the install's").expect("keep");
+        link_dir(&outside, &data_root.join("state").join("link"));
+        link_dir(&outside, &layout_root.join("link"));
+        let manager = Deregistering::of(&[&layout_root, &data_root]);
+        let purged = manager
+            .uninstall(&uninstall_args(true, &layout_root, &data_root), None)
+            .expect("uninstalled")
+            .expect("purged");
+        assert!(purged.failed.is_empty(), "{:?}", purged.failed);
+        assert_eq!(
+            std::fs::read(outside.join("keep")).expect("the link's target stays"),
+            b"not the install's"
+        );
+        assert!(
+            !layout_root.exists() && !data_root.exists(),
+            "both roots gone"
+        );
+    }
+
+    /// A path the purge cannot remove is named, everything else is removed all the same, and the
+    /// command fails (CLT-uninstall-purges-on-request §4).
+    /// On Unix a directory without write permission keeps its entry; on Windows a file held open
+    /// without delete sharing stays. Root may delete regardless, so the check needs another account.
+    /// Verifies: CLT-uninstall-purges-on-request
+    #[test]
+    fn a_path_the_purge_cannot_remove_is_named_and_fails_the_command() {
+        #[cfg(unix)]
+        // SAFETY: `geteuid` has no preconditions.
+        if unsafe { libc::geteuid() } == 0 {
+            eprintln!("skipped: root removes from a directory without write permission");
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (layout_root, data_root) = installed(dir.path());
+        let locked = data_root.join("state").join("locked");
+        std::fs::create_dir_all(&locked).expect("locked");
+        let stuck = locked.join("stuck");
+        std::fs::write(&stuck, b"stays").expect("stuck");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500))
+                .expect("chmod");
+        }
+        #[cfg(windows)]
+        let held = {
+            use std::os::windows::fs::OpenOptionsExt as _;
+            const FILE_SHARE_READ: u32 = 0x1;
+            std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ)
+                .open(&stuck)
+                .expect("hold")
+        };
+        let manager = Deregistering::of(&[&layout_root, &data_root]);
+        let purged = manager
+            .uninstall(&uninstall_args(true, &layout_root, &data_root), None)
+            .expect("uninstalled")
+            .expect("purged");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700))
+                .expect("chmod");
+        }
+        #[cfg(windows)]
+        drop(held);
+        assert_eq!(purged.failed.len(), 1, "{:?}", purged.failed);
+        assert!(
+            purged.failed[0].contains(&stuck.display().to_string()),
+            "{:?}",
+            purged.failed
+        );
+        let failed = purged.result().expect_err("the command fails");
+        assert!(failed.contains(&stuck.display().to_string()), "{failed}");
+        assert!(stuck.exists());
+        assert!(!layout_root.exists(), "the rest is removed all the same");
+        assert!(!data_root.join("supervisor.toml").exists());
+        assert!(!data_root.join("state").join("logs").exists());
     }
 }

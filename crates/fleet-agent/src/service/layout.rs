@@ -441,6 +441,95 @@ fn through_directories(root: &Path, rest: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Removes the root `root` with everything beneath it, for `service uninstall --purge`
+/// (CLT-uninstall-purges-on-request). The root is opened once, as every command opens it
+/// (CLT-layout-root-held-on-windows), and every entry beneath it is reached through that handle,
+/// one held directory at a time. A link beneath it — a symbolic link or a junction — is removed as
+/// a link, and what it points to stays. The root's own name is the operator's and is followed on
+/// Unix, as [`HeldDir::open_root`] says; a root that is itself a link loses the link last.
+///
+/// Removes what it can and returns each path it failed to remove, with why. A directory that keeps
+/// an entry it could not remove is not named again. A root that does not exist is nothing to
+/// remove.
+#[must_use]
+pub fn remove_root(root: &Path) -> Vec<String> {
+    let held = match HeldDir::open_root(root) {
+        Ok(held) => held,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(e) => return vec![format!("{}: {e}", root.display())],
+    };
+    let mut failed = Vec::new();
+    let emptied = empty(&held, &mut failed);
+    // Windows holds a directory against its removal: the handle goes before the name.
+    drop(held);
+    if emptied {
+        if let Err(e) = remove_root_name(root) {
+            failed.push(format!("{}: {e}", root.display()));
+        }
+    }
+    failed
+}
+
+/// Removes every entry of `dir`, a directory after what it holds, a link as a link. Pushes each
+/// entry it failed to remove onto `failed`, and returns whether `dir` is empty now.
+fn empty(dir: &HeldDir, failed: &mut Vec<String>) -> bool {
+    use fleet_util::nofollow::Kind;
+    let entries = match dir.list() {
+        Ok(entries) => entries,
+        Err(e) => {
+            failed.push(format!("{}: {e}", dir.path().display()));
+            return false;
+        }
+    };
+    let mut emptied = true;
+    for (name, kind) in entries {
+        let removed = match kind {
+            Kind::Dir => match dir.open_dir(&name) {
+                Ok(inner) => {
+                    let inner_emptied = empty(&inner, failed);
+                    drop(inner);
+                    if !inner_emptied {
+                        emptied = false;
+                        continue;
+                    }
+                    dir.remove_dir(&name)
+                }
+                Err(e) => Err(e),
+            },
+            Kind::Link => remove_link(dir, &name),
+            Kind::File | Kind::Other => dir.remove(&name),
+        };
+        match removed {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                emptied = false;
+                failed.push(format!("{}: {e}", dir.path().join(&name).display()));
+            }
+            _ => {}
+        }
+    }
+    emptied
+}
+
+/// Removes the link `name` in `dir` as a link. On Windows a junction or a symbolic link to a
+/// directory is a directory entry, which only a directory's removal takes, and never its target.
+fn remove_link(dir: &HeldDir, name: &str) -> std::io::Result<()> {
+    let removed = dir.remove(name);
+    #[cfg(windows)]
+    if removed.is_err() {
+        return dir.remove_dir(name);
+    }
+    removed
+}
+
+/// Removes the emptied root's own name: a link as a link, a directory as an empty directory.
+fn remove_root_name(root: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    if std::fs::symlink_metadata(root)?.file_type().is_symlink() {
+        return std::fs::remove_file(root);
+    }
+    std::fs::remove_dir(root)
+}
+
 /// Writes a version directory's manifest: the full version string and the content hash of the
 /// binary beside it, headed by a comment naming what wrote it.
 pub(crate) fn write_manifest(

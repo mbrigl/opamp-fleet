@@ -163,12 +163,26 @@ fn service_command(
     match action {
         ServiceAction::Install(args) => install(config_path, config_named, state_dir, args),
         ServiceAction::Config(args) => configure(config_path, config_named, state_dir, args),
-        ServiceAction::Uninstall(scope) => {
-            uninstall(ServiceLevel::from(*scope))?;
-            println!(
-                "service {} uninstalled (the install layout and state remain)",
-                manager::service_name()
-            );
+        ServiceAction::Uninstall(args) => {
+            let level = ServiceLevel::from(args.scope);
+            // Found while the registration still names the configuration and the state directory.
+            let purge = manager::plan_purge(args, config_named.then_some(config_path), state_dir)?;
+            match manager::deregister_then_purge(&mut || uninstall(level), purge.as_ref())? {
+                None => println!(
+                    "service {} uninstalled (the install layout and state remain)",
+                    manager::service_name()
+                ),
+                Some(purged) => {
+                    for line in purged.describe_left() {
+                        println!("{line}");
+                    }
+                    purged.result()?;
+                    println!(
+                        "service {} uninstalled, and its layout root and data root removed",
+                        manager::service_name()
+                    );
+                }
+            }
             Ok(())
         }
         ServiceAction::Start(scope) => {

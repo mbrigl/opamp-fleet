@@ -68,6 +68,15 @@ carries a date once its tag exists.
   `opamp_fleet.gateway.cache.limit` reports `[gateway] package_cache_bytes`. Both are in bytes.
   A Client without `[gateway]` reports neither. Nothing is configured; add an alert rule on the
   two.
+- **`service uninstall --purge` removes an install for good**
+  ([CLT-uninstall-purges-on-request](docs/adr/CLT-uninstall-purges-on-request.md)). An install
+  from the archive, the install script or by hand has no package to purge. Removing it used to
+  mean finding the layout, the configuration, the state and the log by hand. Now `--purge`
+  deregisters the services, then removes the layout root and the data root. It asks nothing. It
+  removes nothing outside the two roots and names what it left there. It follows no link. It names
+  each path it failed to remove and then fails. Pass the `--root` and `--data-root` the install
+  took. The identity goes too, so a later install enrols as a new Agent. Without `--purge`
+  nothing changes.
 
 ### Changed
 

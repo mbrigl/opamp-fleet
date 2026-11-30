@@ -276,8 +276,8 @@ pub enum ServiceAction {
     ///
     /// Registers nothing. Restart the service afterwards to apply what changed.
     Config(ConfigArgs),
-    /// Deregister the service (the install layout and state are never deleted).
-    Uninstall(ScopeArgs),
+    /// Deregister the service. The install layout and state stay, unless `--purge` is given.
+    Uninstall(UninstallArgs),
     /// Start the installed service.
     Start(ScopeArgs),
     /// Stop the installed service.
@@ -417,6 +417,38 @@ pub struct ConfigArgs {
 }
 
 impl ConfigArgs {
+    /// The data root these flags name, if they name one: `--data-root`, else `--root`, the way
+    /// `install` resolves them (CLT-installed-service-capped-log §12).
+    #[must_use]
+    pub fn data_root(&self) -> Option<&PathBuf> {
+        self.data_root.as_ref().or(self.root.as_ref())
+    }
+}
+
+/// Arguments for `service uninstall` (CLT-uninstall-purges-on-request).
+#[derive(Debug, clap::Args)]
+pub struct UninstallArgs {
+    /// System or `--user` scope.
+    #[command(flatten)]
+    pub scope: ScopeArgs,
+    /// After deregistering, also remove the layout root and the data root: every staged version,
+    /// the configuration, the identity, the state and the log in them.
+    ///
+    /// Asks nothing, on a terminal or without one. Removes nothing outside the two roots, and
+    /// names a configuration, state directory or Supervisors' root left there. Follows no link.
+    /// Names each path it failed to remove, and then fails. A later install enrols anew.
+    #[arg(long)]
+    pub purge: bool,
+    /// The `--root` the Client was installed with; alone it is also the data root. Used only with
+    /// `--purge`.
+    #[arg(long, requires = "purge")]
+    pub root: Option<PathBuf>,
+    /// The `--data-root` the Client was installed with. Used only with `--purge`.
+    #[arg(long, requires = "purge")]
+    pub data_root: Option<PathBuf>,
+}
+
+impl UninstallArgs {
     /// The data root these flags name, if they name one: `--data-root`, else `--root`, the way
     /// `install` resolves them (CLT-installed-service-capped-log §12).
     #[must_use]
