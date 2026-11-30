@@ -776,11 +776,11 @@ pub const ENDPOINT_TOKEN_ENV: &str = "OPAMP_SUPERVISOR_TOKEN";
 
 pub struct Runner {
     pub name: String,
-    /// Handed to the Managed Process as [`ENDPOINT_TOKEN_ENV`] (CLT-modes-and-gateway); wiped when it is
-    /// dropped (SEC-secrets-wiped-on-drop). Empty where the kind declares that its program gets no token, because
+    /// Handed to the Managed Process as [`ENDPOINT_TOKEN_ENV`] (CLT-modes-and-gateway); locked
+    /// against swap and wiped when it is dropped (SEC-secrets-wiped-and-locked). Empty where the kind declares that its program gets no token, because
     /// it never connects to the Supervisor Endpoint, and an empty one is not set
     /// (CLT-modes-and-gateway §28).
-    pub endpoint_token: zeroize::Zeroizing<String>,
+    pub endpoint_token: fleet_util::locked::Locked<String>,
     pub stop_timeout: Duration,
     /// How long a freshly (re)started process must survive before `ApplyConfig` is acknowledged
     /// (CLT-plugins-act-through-the-core's health-gated acknowledgement); zero acknowledges on start.
@@ -792,7 +792,7 @@ pub struct Runner {
     /// an operator has a fallback window. Zero deletes it on success.
     pub retain_previous: Duration,
     /// Opens an encrypted `.7z` artifact (PKG-signed-packages-and-delivery); `None` when no key is configured.
-    pub archive_key: Option<zeroize::Zeroizing<String>>,
+    pub archive_key: Option<fleet_util::locked::Locked<String>>,
     /// How to learn the Managed Process's own version, when the plugin knows how to ask.
     pub version_probe: Option<VersionProbe>,
     /// How to prove a staged package runs before it replaces what does (CLT-plugins-act-through-the-core §33). `None` proves
@@ -1885,7 +1885,8 @@ impl Runner {
         };
         // Set after every entry of `env`, so no block's `env` can replace it (CLT-modes-and-gateway); a
         // `Zeroizing` copy until the spawn hands it on (SEC-secrets-wiped-on-drop).
-        let endpoint_token = (!self.endpoint_token.is_empty()).then(|| self.endpoint_token.clone());
+        let endpoint_token = (!self.endpoint_token.is_empty())
+            .then(|| zeroize::Zeroizing::new(String::clone(&self.endpoint_token)));
         let launch = Launch {
             program,
             args: spec.args.clone(),
@@ -2959,7 +2960,7 @@ mod tests {
         let program = live.clone();
         Runner {
             name: "test".to_string(),
-            endpoint_token: zeroize::Zeroizing::default(),
+            endpoint_token: crate::supervisor::endpoint::no_token(),
             stop_timeout: Duration::from_secs(5),
             apply_grace,
             install: Some(InstallTarget::binary(live)),
@@ -3076,7 +3077,7 @@ mod tests {
         let (event_tx, _events) = mpsc::channel(64);
         let (_commands, command_rx) = mpsc::channel(16);
         let runner = Runner {
-            endpoint_token: zeroize::Zeroizing::default(),
+            endpoint_token: crate::supervisor::endpoint::no_token(),
             name: "test".to_string(),
             stop_timeout: Duration::from_millis(100),
             apply_grace: Duration::from_secs(60),
@@ -3142,7 +3143,7 @@ mod tests {
         let (event_tx, events) = mpsc::channel(256);
         let (commands, command_rx) = mpsc::channel(16);
         let runner = Runner {
-            endpoint_token: zeroize::Zeroizing::default(),
+            endpoint_token: crate::supervisor::endpoint::no_token(),
             name: "test".to_string(),
             stop_timeout: Duration::from_millis(100),
             apply_grace: Duration::ZERO,
@@ -3856,7 +3857,10 @@ mod tests {
             event_tx,
             command_rx,
         );
-        runner.endpoint_token = zeroize::Zeroizing::new("the token".to_string());
+        runner.endpoint_token = fleet_util::locked::Locked::new(
+            fleet_util::locked::SecretKind::EndpointToken,
+            "the token".to_string(),
+        );
         runner.spawner = Spawner::Channel(peer.channel.clone());
         runner.build = Box::new(|| {
             Some(ProcessSpec {
@@ -3884,7 +3888,7 @@ mod tests {
         // A Runner holding no token, as a kind whose program never connects to the Supervisor
         // Endpoint builds it, sets none (CLT-modes-and-gateway §28).
         let (peer, mut asked) = answering(Stream::Stdout, "", 0).await;
-        runner.endpoint_token = zeroize::Zeroizing::default();
+        runner.endpoint_token = crate::supervisor::endpoint::no_token();
         runner.spawner = Spawner::Channel(peer.channel.clone());
         runner.try_spawn().await.expect("started");
         let launch = asked

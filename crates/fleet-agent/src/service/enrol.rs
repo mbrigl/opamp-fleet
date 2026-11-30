@@ -266,9 +266,10 @@ fn read_once(
         Bootstrap::Pair { cert, key } => fleet_util::identity::BootstrapIdentity {
             cert_pem: crate::tls::certificates_in(cert, read(cert)?.to_vec())?,
             key_pem: crate::tls::key_in(key, std::mem::take(&mut *read(key)?))?,
-        },
+        }
+        .into(),
         // The decrypted key is never written: the connection reads it from memory.
-        Bootstrap::Pkcs12 { identity, .. } => identity.clone(),
+        Bootstrap::Pkcs12 { identity, .. } => identity.clone().into(),
     });
     Ok(())
 }

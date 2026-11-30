@@ -74,9 +74,11 @@ pub fn client_tls_for(
         // An identity opened from a `bootstrap.p12` stands in for the configured one until the
         // Server's certificate is stored (SEC-bootstrap-certificates-and-enrolment §15); the issued one outranks both.
         None => match (&config.bootstrap_identity, config.is_enrolled()) {
+            // `opamp` takes the key as its own buffer: the copy is made here, and it is not
+            // locked (SEC-secrets-wiped-and-locked).
             (Some(bootstrap), false) => Some(Identity {
                 cert_pem: bootstrap.cert_pem.clone(),
-                key_pem: bootstrap.key_pem.clone(),
+                key_pem: Zeroizing::new(bootstrap.key_pem.to_vec()),
             }),
             _ => match config.client_identity() {
                 // The pair the Server issued lies in the state directory, read without following a
@@ -272,7 +274,7 @@ mod tests {
 
         let config = ClientConfig {
             state_dir: dir.path().join("state"),
-            bootstrap_identity: Some(identity.clone()),
+            bootstrap_identity: Some(identity.clone().into()),
             ..ClientConfig::default()
         };
         std::fs::create_dir_all(&config.state_dir).expect("state");
@@ -303,9 +305,8 @@ mod tests {
         );
     }
 
-    /// The Client's secrets are held in buffers wiped when they are dropped: the key of a
-    /// bootstrap identity, a key file, a bootstrap password, the Supervisor Endpoint token and
-    /// `[packages] archive_key`.
+    /// The Client's secrets are held in buffers wiped when they are dropped: the key a
+    /// `bootstrap.p12` opens to, a key file and a bootstrap password.
     /// Were any of them a plain buffer again, this would not compile.
     /// Verifies: SEC-secrets-wiped-on-drop
     #[test]
@@ -314,15 +315,10 @@ mod tests {
         fn bootstrap_key(identity: BootstrapIdentity) -> Zeroizing<Vec<u8>> {
             identity.key_pem
         }
-        fn archive_key(packages: crate::config::PackagesConfig) -> Option<Zeroizing<String>> {
-            packages.archive_key
-        }
         let reads_key: fn(&Path) -> Result<Zeroizing<Vec<u8>>, String> = key_file;
         let reads_password = |path: &Path| -> Result<Zeroizing<String>, String> {
             fleet_util::password::read_password_file(path, "--flag", &[])
         };
-        let makes_token: fn() -> Result<Zeroizing<String>, String> =
-            crate::supervisor::endpoint::new_token;
 
         let dir = tempfile::tempdir().expect("tempdir");
         let key = rcgen::KeyPair::generate().expect("key");
@@ -338,17 +334,60 @@ mod tests {
             reads_password(&password_path).expect("a password").as_str(),
             "twelve chars"
         );
-        assert_eq!(makes_token().expect("a token").len(), 64);
         let identity = BootstrapIdentity {
             cert_pem: Vec::new(),
             key_pem: Zeroizing::new(b"key".to_vec()),
         };
         assert_eq!(*bootstrap_key(identity), b"key");
+    }
+
+    /// The Client's long-lived secrets are held in the locked buffer: the key of the bootstrap
+    /// identity it holds until it is enrolled, `[packages] archive_key` wherever it is passed on,
+    /// and the Supervisor Endpoint token from the Endpoint to the Runner.
+    /// Were any of them a plain `Zeroizing` buffer again, this would not compile.
+    /// Verifies: SEC-secrets-wiped-and-locked
+    #[test]
+    fn the_clients_long_lived_secrets_are_held_locked() {
+        use crate::supervisor::endpoint::Endpoint;
+        use crate::supervisor::ports::SupervisorContext;
+        use crate::supervisor::process::Runner;
+        use fleet_util::identity::{BootstrapIdentity, HeldBootstrapIdentity};
+        use fleet_util::locked::Locked;
+        fn bootstrap_key(config: crate::config::ClientConfig) -> Option<Locked<Vec<u8>>> {
+            config.bootstrap_identity.map(|identity| identity.key_pem)
+        }
+        fn archive_key(packages: crate::config::PackagesConfig) -> Option<Locked<String>> {
+            packages.archive_key
+        }
+        fn handed_on(ctx: SupervisorContext) -> (Locked<String>, Option<Locked<String>>) {
+            (ctx.endpoint_token, ctx.archive_key)
+        }
+        fn kept(runner: Runner) -> (Locked<String>, Option<Locked<String>>) {
+            (runner.endpoint_token, runner.archive_key)
+        }
+        let _: fn(Endpoint, Locked<String>) -> Endpoint = Endpoint::with_token;
+        let _: fn(
+            std::path::PathBuf,
+            Option<Locked<String>>,
+            Option<crate::update::installer::UpdateMarker>,
+            std::time::Duration,
+        ) -> crate::update::installer::Installer = crate::update::installer::Installer::new;
+        let _ = (handed_on, kept, bootstrap_key);
+        let makes_token: fn() -> Result<Locked<String>, String> =
+            crate::supervisor::endpoint::new_token;
+
+        let token = makes_token().expect("a token");
+        assert_eq!(token.len(), 64);
+        let held = HeldBootstrapIdentity::from(BootstrapIdentity {
+            cert_pem: Vec::new(),
+            key_pem: Zeroizing::new(b"key".to_vec()),
+        });
+        assert_eq!(*held.key_pem, b"key");
         let packages: crate::config::PackagesConfig =
             toml::from_str("archive_key = \"a-long-secret\"\n").expect("parses");
-        assert_eq!(
-            archive_key(packages).expect("a key").as_str(),
-            "a-long-secret"
-        );
+        let archive = archive_key(packages).expect("a key");
+        assert_eq!(archive.as_str(), "a-long-secret");
+        #[cfg(target_os = "linux")]
+        assert!(token.is_locked() && held.key_pem.is_locked() && archive.is_locked());
     }
 }

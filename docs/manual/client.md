@@ -1235,6 +1235,32 @@ A crash of the Client therefore leaves no core file. To debug a running Client, 
 for example `sudo gdb -p <pid>`; root is not kept out. Where a mark cannot be set, the Client logs a
 warning that names the call and runs on.
 
+### Secrets locked against swap
+
+The Client locks the memory of its long-lived secrets, so the kernel never writes them to swap:
+
+- the private key of the bootstrap identity, until the Client is enrolled;
+- `[packages] archive_key`;
+- the token of each Supervisor Endpoint.
+
+It locks with `mlock` on Linux and macOS and with `VirtualLock` on Windows. At the end of a
+secret's use the Client overwrites it, then unlocks it. The key of the Client's certificate is
+held by the TLS layer, and that copy is not locked.
+
+A locked page counts against the memory-lock limit of the process. On Linux and macOS this is
+`RLIMIT_MEMLOCK`, often 64 KiB for a service account; on Windows it is the working set. The
+secrets fit in a few pages. When a lock fails, the Client keeps the secret unlocked and runs on.
+It logs one warning per process, the first time a lock fails:
+
+```text
+WARN cannot lock [packages] archive_key in memory against swap (Cannot allocate memory
+(os error 12)); the Client keeps it unlocked and runs on, and reports no further failed lock
+— RLIMIT_MEMLOCK is 65536 bytes
+```
+
+The log writes it on one line. The warning names the kind of the secret, never its value. On
+Windows it names no limit. Nothing needs to change on the host.
+
 ### Windows needs an elevated shell, and says so before it writes
 
 Registering a machine-wide service needs Administrator, and a running process cannot raise its own

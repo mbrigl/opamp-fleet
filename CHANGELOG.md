@@ -153,6 +153,16 @@ carries a date once its tag exists.
   root. The Managed Processes start with the core limit the Client found, and stay dumpable.
   Nothing is configured on the host.
 
+- **The Client locks its long-lived secrets against swap**
+  ([SEC-secrets-wiped-and-locked](docs/adr/SEC-secrets-wiped-and-locked.md)). The bootstrap
+  identity's private key, `[packages] archive_key` and each Supervisor Endpoint token used to lie
+  in pages the kernel was free to write to swap. A swapped page lies beyond the reach of the wipe
+  at drop. Now the Client locks their pages with `mlock` on Linux and macOS and `VirtualLock` on
+  Windows. At drop it wipes each secret, then unlocks it. A lock over the memory-lock limit keeps
+  the secret unlocked, and the Client runs on. It logs one warning per process, naming the kind
+  and, on Linux and macOS, `RLIMIT_MEMLOCK`. The key the TLS layer holds stays unlocked. Nothing
+  is configured.
+
 - **On Windows the layout root is held for a whole install or self-update**
   ([CLT-layout-root-held-on-windows](docs/adr/CLT-layout-root-held-on-windows.md)).
   `service install`, `service config`, `service uninstall` and the self-update opened the layout

@@ -107,9 +107,10 @@ pub struct ClientConfig {
     pub state_dir_as_written: PathBuf,
     /// The bootstrap identity a `bootstrap.p12` opened to, held in memory for the enrolment and
     /// never written to disk (SEC-bootstrap-certificates-and-enrolment §15). Presented while the Client holds no issued
-    /// certificate; set by the install, never by the file.
+    /// certificate; set by the install, never by the file. The key is locked against swap
+    /// (SEC-secrets-wiped-and-locked).
     #[serde(skip)]
-    pub bootstrap_identity: Option<fleet_util::identity::BootstrapIdentity>,
+    pub bootstrap_identity: Option<fleet_util::identity::HeldBootstrapIdentity>,
     /// The certificates of `[tls] ca_file`, read once by a privileged enrolment and held in memory
     /// (CLT-accounts-service-runs-under §11): while set, they are the trust, and the file is not read again. Set by
     /// the install, never by the file.
@@ -567,10 +568,10 @@ pub struct PackagesConfig {
     /// The key that opens an encrypted `.7z` package artifact (PKG-signed-packages-and-delivery). Unset means artifacts are
     /// expected unencrypted; an encrypted one then fails to install, naming this key.
     ///
-    /// One secret for the fleet — a single archive serves every Agent. Wiped when it is dropped
-    /// (SEC-secrets-wiped-on-drop).
+    /// One secret for the fleet — a single archive serves every Agent. Locked against swap and
+    /// wiped when it is dropped (SEC-secrets-wiped-and-locked).
     #[serde(default, deserialize_with = "secret")]
-    pub archive_key: Option<zeroize::Zeroizing<String>>,
+    pub archive_key: Option<fleet_util::locked::Locked<String>>,
     /// How long a new version of this Client has, from the switch, to be committed by a reply
     /// before it rolls back (CLT-self-update-probation-deadline). The new version reads it from its
     /// own file. Zero would roll every update back at once, so it fails startup.
@@ -600,12 +601,16 @@ impl std::fmt::Debug for PackagesConfig {
     }
 }
 
-/// A secret of the file, moved into a buffer wiped when it is dropped as it is read (SEC-secrets-wiped-on-drop);
+/// A secret of the file, moved into a locked buffer as it is read (SEC-secrets-wiped-and-locked);
 /// what `toml` holds while it parses is its own.
 fn secret<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
-) -> Result<Option<zeroize::Zeroizing<String>>, D::Error> {
-    Option::<String>::deserialize(deserializer).map(|value| value.map(zeroize::Zeroizing::new))
+) -> Result<Option<fleet_util::locked::Locked<String>>, D::Error> {
+    Option::<String>::deserialize(deserializer).map(|value| {
+        value.map(|key| {
+            fleet_util::locked::Locked::new(fleet_util::locked::SecretKind::ArchiveKey, key)
+        })
+    })
 }
 
 /// `[attributes]`, each value a string, with every key of the `supervisor.` namespace refused by

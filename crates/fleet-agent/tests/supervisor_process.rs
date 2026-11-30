@@ -245,7 +245,7 @@ fn runner_at(
     let (commands, command_rx) = mpsc::channel(16);
     let (shutdown_tx, shutdown) = shutdown_channel();
     let runner = Runner {
-        endpoint_token: zeroize::Zeroizing::default(),
+        endpoint_token: fleet_agent::supervisor::endpoint::no_token(),
         name: "test".to_string(),
         stop_timeout: Duration::from_secs(5),
         apply_grace,
@@ -1012,7 +1012,10 @@ async fn the_managed_process_is_handed_the_endpoint_token(via: Via) {
     let (_commands, command_rx) = mpsc::channel(16);
     let (_shutdown_tx, shutdown) = shutdown_channel();
     let runner = Runner {
-        endpoint_token: zeroize::Zeroizing::new("the-token".to_string()),
+        endpoint_token: fleet_util::locked::Locked::new(
+            fleet_util::locked::SecretKind::EndpointToken,
+            "the-token".to_string(),
+        ),
         name: "test".to_string(),
         stop_timeout: Duration::from_secs(5),
         apply_grace: Duration::ZERO,
@@ -1063,7 +1066,7 @@ async fn a_managed_process_whose_kind_declares_no_token_finds_none(via: Via) {
     let (_commands, command_rx) = mpsc::channel(16);
     let (_shutdown_tx, shutdown) = shutdown_channel();
     let runner = Runner {
-        endpoint_token: zeroize::Zeroizing::default(),
+        endpoint_token: fleet_agent::supervisor::endpoint::no_token(),
         name: "test".to_string(),
         // timed: the bound a stop is given, not a wait
         stop_timeout: Duration::from_secs(5),
@@ -2275,7 +2278,7 @@ mod an_apply_while_the_second_service_is_away {
         let (shutdown_tx, shutdown) = shutdown_channel();
         let live = binary.clone();
         let runner = Runner {
-            endpoint_token: zeroize::Zeroizing::default(),
+            endpoint_token: fleet_agent::supervisor::endpoint::no_token(),
             name: "test".to_string(),
             stop_timeout: Duration::from_secs(5),
             apply_grace,
@@ -3007,7 +3010,7 @@ mod an_apply_while_the_second_service_is_away {
         let (shutdown_tx, shutdown) = shutdown_channel();
         let live = binary.clone();
         let runner = Runner {
-            endpoint_token: zeroize::Zeroizing::default(),
+            endpoint_token: fleet_agent::supervisor::endpoint::no_token(),
             name: "test".to_string(),
             stop_timeout: Duration::from_secs(5),
             apply_grace: Duration::from_millis(500),

@@ -791,10 +791,13 @@ mod tests {
 
         let p12_state = dir.path().join("p12-state");
         let from_p12 = ClientConfig {
-            bootstrap_identity: Some(fleet_util::identity::BootstrapIdentity {
-                cert_pem: cert.pem().into_bytes(),
-                key_pem: zeroize::Zeroizing::new(key.serialize_pem().into_bytes()),
-            }),
+            bootstrap_identity: Some(
+                fleet_util::identity::BootstrapIdentity {
+                    cert_pem: cert.pem().into_bytes(),
+                    key_pem: zeroize::Zeroizing::new(key.serialize_pem().into_bytes()),
+                }
+                .into(),
+            ),
             ..config(&p12_state)
         };
         let csr = request(&from_p12).expect("a request");

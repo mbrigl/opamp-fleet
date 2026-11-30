@@ -128,7 +128,10 @@ Six crates in one workspace
   kind's tree package keeps, which `opamp-fleetctl` packs and the Client creates (`tree`), though
   no kind on `main` states one yet, the file operations that follow no link (`nofollow`), the
   reader of a password file (`password`), and a bootstrap identity as PEM (`identity`), opened
-  from a PKCS#12 file by the adapter `identity::pkcs12`. The Unix `*at` system calls of
+  from a PKCS#12 file by the adapter `identity::pkcs12`. It also holds `locked`, the buffer that
+  keeps the Client's long-lived secrets locked against swap; only the Client holds one
+  ([SEC-secrets-wiped-and-locked](adr/SEC-secrets-wiped-and-locked.md)). `locked` counts the
+  locked buffers on each page and unlocks a page with its last one. The Unix `*at` system calls of
   `nofollow` are wrapped once in `nofollow::at`, which the Client's work by directory handle
   calls too. The calls only the Client makes stay in its `storage::handle`, and a test decides
   that each of the Client's `*at` calls is in one of the two. A test decides from who names a
