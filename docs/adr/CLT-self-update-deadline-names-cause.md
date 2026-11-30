@@ -1,6 +1,6 @@
 # CLT-self-update-deadline-names-cause: A new Client version that has not committed by a deadline rolls back and says why
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
 - **Applies to:** the update marker, the start of a run on probation and the rollback in `crates/fleet-agent/src/update/installer.rs`, the self-update state in `crates/fleet-agent/src/update/mod.rs`, the run in `crates/fleet-agent/src/service/runtime.rs`, the `[packages] probation_deadline_secs` key and its check in `crates/fleet-agent/src/config.rs`, and every document that tells an operator when a Client rolls back
