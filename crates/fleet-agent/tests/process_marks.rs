@@ -33,11 +33,11 @@ fn the_client_process_is_not_dumpable_and_has_no_core_limit() {
     use std::time::{Duration, Instant};
 
     // SAFETY: geteuid(2) cannot fail and touches no memory.
-    let own_uid = unsafe { libc::geteuid() };
-    assert_ne!(
-        own_uid, 0,
-        "run as root, a process that is dumpable has its /proc files owned by root as well"
-    );
+    if unsafe { libc::geteuid() } == 0 {
+        // Run as root, a process that is dumpable has its /proc files owned by root as well.
+        eprintln!("skipped: under root the owner of /proc/<pid> says nothing about the mark");
+        return;
+    }
     let own = core_limits(&std::fs::read_to_string("/proc/self/limits").expect("own limits"))
         .expect("this test's core limit");
 
@@ -64,19 +64,23 @@ fn the_client_process_is_not_dumpable_and_has_no_core_limit() {
     let proc_dir = std::path::PathBuf::from(format!("/proc/{}", child.id()));
 
     // Between fork and exec the child is a copy of this test, with this test's limits: what the
-    // program sets shows once it runs.
+    // program sets shows once it runs. A soft limit of 0 alone says nothing, since it may be the
+    // one this test started with, so the wait is for both marks: the dumpable mark, which `main`
+    // sets first, and the limit.
     let deadline = Instant::now() + Duration::from_secs(20);
-    let limits = loop {
+    let (limits, status_owner) = loop {
         let limits = std::fs::read_to_string(proc_dir.join("limits"))
             .ok()
             .and_then(|limits| core_limits(&limits));
-        if limits.as_ref().is_some_and(|(soft, _)| soft == "0") || Instant::now() > deadline {
-            break limits;
+        let status_owner = std::fs::metadata(proc_dir.join("status")).map(|m| m.uid());
+        let marked = status_owner.as_ref().is_ok_and(|owner| *owner == 0)
+            && limits.as_ref().is_some_and(|(soft, _)| soft == "0");
+        if marked || Instant::now() > deadline {
+            break (limits, status_owner);
         }
         // timed: the poll of a file another process changes, which no event announces.
         std::thread::sleep(Duration::from_millis(20));
     };
-    let status_owner = std::fs::metadata(proc_dir.join("status")).map(|m| m.uid());
     let _ = child.kill();
     let _ = child.wait();
 
