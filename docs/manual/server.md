@@ -3182,6 +3182,9 @@ Each plane is bounded before a request is parsed:
   in that time is hung up on, and its place under the cap is freed.
 - **HTTP/2** allows 100 concurrent streams per connection. A keep-alive ping goes out every 30
   seconds, and a peer that leaves one unanswered for 20 seconds is dropped.
+- **A package download** holds a thread of the Server only while it reads the next 64 KiB from
+  the blob store. It reads that chunk when the peer's connection can take it. A download whose peer
+  reads nothing therefore holds no thread and at most one chunk.
 
 Only the caps and the rate are keys, because they depend on the size of the fleet. The other bounds
 are the same in every deployment.

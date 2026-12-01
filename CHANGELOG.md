@@ -295,7 +295,10 @@ carries a date once its tag exists.
   nothing waits does not count, nor does time a response waits on its own source. Below that the
   listener ends the connection, with every HTTP/2 stream on it, and logs a warning with the peer's
   address. A WebSocket session ends there without a close frame. A link slower than about 1 KiB/s
-  cannot take a large download any more. Nothing is configured.
+  cannot take a large download any more. Nothing is configured. A Server's download holds a thread
+  only while it reads the next 64 KiB from the store. A member that held downloads open used to
+  take every thread of the Server's blocking pool. Password checks, uploads and reads of other
+  instances' commits then waited.
 - **Every process of the Client keeps itself out of core dumps**
   ([SEC-client-out-of-core-dumps](docs/adr/SEC-client-out-of-core-dumps.md)). On Linux the
   service, the second service and every CLI command mark themselves not dumpable at their start,

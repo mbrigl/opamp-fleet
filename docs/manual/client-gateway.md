@@ -96,7 +96,8 @@ it missed. Each end is logged and counted under `slow_reader`. A plain-HTTP repl
 in each minute of waiting. Time in which nothing waits does not count. This holds for a reply, a
 download from the cache, and a WebSocket session's messages. Below that the Gateway ends the
 connection and logs a warning with the peer's address. A WebSocket session ends there without a
-close frame. No measure counts it yet.
+close frame. No measure counts it yet. A download from the cache reads its next 64 KiB only when
+the peer's connection can take it, so a peer that reads nothing holds no thread of the Gateway.
 
 ## Enrolment through a Gateway
 

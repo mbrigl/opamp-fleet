@@ -214,30 +214,41 @@ async fn download_package(
     }
 }
 
-/// A stream of an artifact's chunks, read on a thread of its own, so a response body never
-/// materialises whole and a slow disk never holds up the runtime.
+/// How much of an artifact one read takes from the store.
+const CHUNK: usize = 64 * 1024;
+
+/// A stream of an artifact's chunks, so a response body never materialises whole and a slow disk
+/// never holds up the runtime. Each chunk is read when the response asks for it, on a thread of
+/// the blocking pool held for that one read alone. A download whose peer takes nothing holds no
+/// thread, and at most the one chunk read last. The store's reader stays open until the response
+/// ends (SEC-writes-held-to-pace-floor §3).
 fn read_chunks(
-    mut bytes: Box<dyn std::io::Read + Send>,
+    bytes: Box<dyn std::io::Read + Send>,
 ) -> impl futures_util::Stream<Item = std::io::Result<Vec<u8>>> {
-    let (sender, receiver) = tokio::sync::mpsc::channel(4);
-    tokio::task::spawn_blocking(move || loop {
-        let mut buffer = vec![0u8; 64 * 1024];
-        let next = match bytes.read(&mut buffer) {
-            Ok(0) => return,
-            Ok(read) => {
-                buffer.truncate(read);
-                Ok(buffer)
+    futures_util::stream::unfold(Some(bytes), |bytes| async move {
+        let mut bytes = bytes?;
+        let read = tokio::task::spawn_blocking(move || {
+            let mut buffer = vec![0u8; CHUNK];
+            loop {
+                match bytes.read(&mut buffer) {
+                    Ok(0) => return (bytes, Ok(None)),
+                    Ok(read) => {
+                        buffer.truncate(read);
+                        return (bytes, Ok(Some(buffer)));
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(e) => return (bytes, Err(e)),
+                }
             }
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => Err(e),
-        };
-        let failed = next.is_err();
-        if sender.blocking_send(next).is_err() || failed {
-            return;
+        })
+        .await;
+        match read {
+            Ok((bytes, Ok(Some(chunk)))) => Some((Ok(chunk), Some(bytes))),
+            Ok((_, Ok(None))) => None,
+            // A failed read ends the body after its error.
+            Ok((_, Err(e))) => Some((Err(e), None)),
+            Err(e) => Some((Err(std::io::Error::other(e)), None)),
         }
-    });
-    futures_util::stream::unfold(receiver, |mut receiver| async move {
-        receiver.recv().await.map(|chunk| (chunk, receiver))
     })
 }
 
@@ -426,6 +437,7 @@ mod tests {
     use crate::agent_cases::Admission;
     use crate::fleet::{AppState, PackageOffering};
     use crate::packages::PackageStore;
+    use std::time::Duration;
 
     /// The artifact the download tests serve: long enough that a range ends inside it.
     const ARTIFACT: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
@@ -433,13 +445,18 @@ mod tests {
     /// A Server's download route on the loopback, serving [`ARTIFACT`] as `otelcol@1.0.0` for
     /// linux/amd64 from the filesystem store, and the URL of that artifact.
     async fn serving(dir: &std::path::Path) -> String {
+        serving_artifact(dir, ARTIFACT).await
+    }
+
+    /// [`serving`], with `artifact` as the bytes served.
+    async fn serving_artifact(dir: &std::path::Path, artifact: &[u8]) -> String {
         let packages = dir.join("packages");
         let store = PackageStore::open(packages.clone()).expect("store");
         let id = PackageId::new("otelcol", "1.0.0").expect("id");
         store.create(&id).expect("create");
         let linux = Platform::new("linux", "amd64").expect("platform");
         store
-            .put_entry(&id, &linux, ARTIFACT.to_vec())
+            .put_entry(&id, &linux, artifact.to_vec())
             .expect("entry");
         let state = Arc::new(
             AppState::new(dir.join("configs"))
@@ -529,6 +546,84 @@ mod tests {
             assert_eq!(status, 416, "{start}");
             assert_eq!(content_range, Some(format!("bytes */{size}")), "{start}");
             assert!(body.is_empty(), "{start}");
+        }
+    }
+
+    /// A download whose peer reads nothing holds no thread of the blocking pool while it waits:
+    /// on a runtime with one blocking thread, a `spawn_blocking` still runs
+    /// (SEC-writes-held-to-pace-floor §3).
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[test]
+    fn a_download_its_peer_does_not_read_holds_no_blocking_thread() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .max_blocking_threads(1)
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let dir = tempfile::tempdir().expect("tempdir");
+        // Far more than the socket's buffers and hyper's hold, so the response waits on the peer.
+        let artifact = vec![7u8; 32 * 1024 * 1024];
+        runtime.block_on(async {
+            let url = serving_artifact(dir.path(), &artifact).await;
+            let rest = url.strip_prefix("http://").expect("http");
+            let (address, path) = rest.split_at(rest.find('/').expect("path"));
+            let mut peer = tokio::net::TcpStream::connect(address)
+                .await
+                .expect("connect");
+            peer.write_all(format!("GET {path} HTTP/1.1\r\nHost: {address}\r\n\r\n").as_bytes())
+                .await
+                .expect("request");
+            // The status line and the first bytes of the body, and then nothing more.
+            let mut start = [0u8; 12];
+            peer.read_exact(&mut start).await.expect("an answer");
+            assert_eq!(&start, b"HTTP/1.1 200");
+            // timed: long enough for the response to fill every buffer and wait on the peer.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let ran = tokio::time::timeout(
+                Duration::from_secs(10),
+                tokio::task::spawn_blocking(|| "ran"),
+            )
+            .await
+            .expect("the blocking pool is free while the download waits")
+            .expect("joined");
+            assert_eq!(ran, "ran");
+            drop(peer);
+        });
+        runtime.shutdown_timeout(Duration::from_secs(5));
+    }
+
+    /// A reader that counts the reads made of it.
+    struct Counting(Arc<std::sync::atomic::AtomicUsize>);
+
+    impl std::io::Read for Counting {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            buffer.fill(1);
+            Ok(buffer.len())
+        }
+    }
+
+    /// The download reads a chunk only when its response asks for it, so it holds at most the
+    /// one chunk read last and not yet taken (SEC-writes-held-to-pace-floor §3).
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_download_reads_one_chunk_ahead_of_its_peer_at_most() {
+        use futures_util::StreamExt as _;
+        let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let chunks = read_chunks(Box::new(Counting(reads.clone())));
+        futures_util::pin_mut!(chunks);
+        for taken in 1..=3 {
+            let chunk = chunks.next().await.expect("a chunk").expect("read");
+            assert_eq!(chunk.len(), CHUNK);
+            // timed: a read ahead of the response would land meanwhile.
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let read = reads.load(std::sync::atomic::Ordering::SeqCst);
+            assert!(
+                read <= taken + 1,
+                "{read} chunks read while {taken} were taken"
+            );
         }
     }
 }
