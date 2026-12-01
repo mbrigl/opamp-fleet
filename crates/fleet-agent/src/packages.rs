@@ -2149,13 +2149,13 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_download_that_transfers_past_the_bound_and_breaks_still_resumes() {
         use super::slow_origin::Slow;
-        // 40 s of 32 KiB a second, past the 30 s bound, within the grace of the pace floor.
+        // 70 s of 96 KiB a second: past the 30 s bound and the 60 s grace, above the pace floor.
         let (ended, ranges, _) =
-            download_slowly(1_500_000, vec![Slow::paced(32 * 1024, 40 * 32 * 1024)]).await;
+            download_slowly(8_000_000, vec![Slow::paced(96 * 1024, 70 * 96 * 1024)]).await;
         ended.expect("resumed past the bound and verified");
         assert_eq!(
             ranges,
-            vec![None, Some(format!("bytes={}-", 40 * 32 * 1024))]
+            vec![None, Some(format!("bytes={}-", 70 * 96 * 1024))]
         );
     }
 

@@ -2777,6 +2777,15 @@ mod tests {
         len: u32,
         answers: Vec<crate::packages::slow_origin::Slow>,
     ) -> (Result<u64, Failure>, Vec<Option<String>>) {
+        fetch_slowly_after(Duration::ZERO, len, answers).await
+    }
+
+    /// [`fetch_slowly`], with every slot of the cache held by others for `held` first.
+    async fn fetch_slowly_after(
+        held: Duration,
+        len: u32,
+        answers: Vec<crate::packages::slow_origin::Slow>,
+    ) -> (Result<u64, Failure>, Vec<Option<String>>) {
         crate::packages::slow_origin::tick();
         let bytes: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
         let (server, ranges) = crate::packages::slow_origin::serve(bytes.clone(), answers).await;
@@ -2794,11 +2803,40 @@ mod tests {
         )
         .await
         .expect("cache");
-        let fetched = cache
-            .download(&artifact("1", &bytes), &dir.path().join("staged"))
-            .await;
+        let slots = if held.is_zero() {
+            None
+        } else {
+            let all = u32::try_from(CONCURRENT_FETCHES).expect("a few slots");
+            Some(cache.slots.acquire_many(all).await.expect("every slot"))
+        };
+        let release = async {
+            tokio::time::sleep(held).await;
+            drop(slots);
+        };
+        let (one, staged) = (artifact("1", &bytes), dir.path().join("staged"));
+        let (fetched, ()) = tokio::join!(cache.download(&one, &staged), release);
         let ranges = ranges.lock().expect("ranges").clone();
         (fetched, ranges)
+    }
+
+    /// A fetch that waits longer than the bound for a slot of its own, then breaks and resumes,
+    /// completes: the wait for a slot does not count against the bound.
+    /// Verifies: PKG-resume-bound-counts-waits
+    #[tokio::test(start_paused = true)]
+    async fn a_fetch_that_waits_past_the_bound_for_a_slot_still_resumes() {
+        use crate::packages::slow_origin::Slow;
+        // Every slot held for 40 s, past the 30 s bound; then a body that breaks once.
+        let (fetched, ranges) = fetch_slowly_after(
+            Duration::from_secs(40),
+            300_000,
+            vec![Slow::late(Duration::ZERO, 10_000)],
+        )
+        .await;
+        let Ok(len) = fetched else {
+            panic!("the wait for a slot counted against the bound");
+        };
+        assert_eq!(len, 300_000);
+        assert_eq!(ranges, vec![None, Some("bytes=10000-".to_string())]);
     }
 
     /// A fetch whose body keeps the pace for longer than the bound and then breaks still resumes,
@@ -2807,16 +2845,16 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_fetch_that_transfers_past_the_bound_and_breaks_still_resumes() {
         use crate::packages::slow_origin::Slow;
-        // 40 s of 32 KiB a second, past the 30 s bound, within the grace of the pace floor.
+        // 70 s of 96 KiB a second: past the 30 s bound and the 60 s grace, above the pace floor.
         let (fetched, ranges) =
-            fetch_slowly(1_500_000, vec![Slow::paced(32 * 1024, 40 * 32 * 1024)]).await;
+            fetch_slowly(8_000_000, vec![Slow::paced(96 * 1024, 70 * 96 * 1024)]).await;
         let Ok(len) = fetched else {
             panic!("the fetch did not resume past the bound");
         };
-        assert_eq!(len, 1_500_000);
+        assert_eq!(len, 8_000_000);
         assert_eq!(
             ranges,
-            vec![None, Some(format!("bytes={}-", 40 * 32 * 1024))]
+            vec![None, Some(format!("bytes={}-", 70 * 96 * 1024))]
         );
     }
 
