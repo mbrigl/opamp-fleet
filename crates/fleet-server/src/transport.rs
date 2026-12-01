@@ -368,6 +368,12 @@ impl Outbound for Session {
     async fn next(&mut self) -> Option<Push> {
         self.next_push().await
     }
+
+    /// A revocation or an expiry ends the session while a send waits for its peer
+    /// (SEC-writes-held-to-pace-floor §4).
+    async fn cut(&mut self) {
+        Session::cut(self).await;
+    }
 }
 
 impl Handler for Fleet {

@@ -298,7 +298,9 @@ carries a date once its tag exists.
   cannot take a large download any more. Nothing is configured. A Server's download holds a thread
   only while it reads the next 64 KiB from the store. A member that held downloads open used to
   take every thread of the Server's blocking pool. Password checks, uploads and reads of other
-  instances' commits then waited.
+  instances' commits then waited. A revoked or expired certificate's WebSocket session now ends
+  even while a send to its peer waits, and the end is recorded as `session.ended`. Such a session
+  used to stay open for as long as its connection did.
 - **Every process of the Client keeps itself out of core dumps**
   ([SEC-client-out-of-core-dumps](docs/adr/SEC-client-out-of-core-dumps.md)). On Linux the
   service, the second service and every CLI command mark themselves not dumpable at their start,

@@ -784,6 +784,26 @@ impl Guard {
         }
     }
 
+    /// Waits until the session must end, then records why and marks it ended
+    /// (SEC-admission-by-client-certificate §32 and §33).
+    async fn end(&mut self) {
+        let reason = self.tripped().await;
+        info!(reason, "ending a session");
+        if let Some(audit) = &self.audit {
+            let serial = self
+                .proofs
+                .certificate
+                .as_ref()
+                .map(|(id, _)| id.serial.clone());
+            audit.refusal(
+                Entry::new("session.ended", "ended")
+                    .with("reason", reason)
+                    .with("serial", serial),
+            );
+        }
+        *self.ended.lock().expect("ended lock") = Some(reason);
+    }
+
     /// Waits until the session must end, and says why.
     async fn tripped(&mut self) -> &'static str {
         let Guard {
@@ -833,27 +853,20 @@ impl Session {
         let Some(guard) = guard else {
             return pushes.next().await;
         };
-        let ended = guard.ended.clone();
-        let audit = guard.audit.clone();
-        let serial = guard
-            .proofs
-            .certificate
-            .as_ref()
-            .map(|(id, _)| id.serial.clone());
         tokio::select! {
             item = pushes.next() => item,
-            reason = guard.tripped() => {
-                info!(reason, "ending a session");
-                if let Some(audit) = audit {
-                    audit.refusal(
-                        Entry::new("session.ended", "ended")
-                            .with("reason", reason)
-                            .with("serial", serial),
-                    );
-                }
-                *ended.lock().expect("ended lock") = Some(reason);
-                None
-            }
+            () = guard.end() => None,
+        }
+    }
+
+    /// Resolves once what admitted the session is revoked or expires, a send in progress
+    /// included; never for a session without a guard, nor once it has ended, so the close frame
+    /// that says why still goes out (SEC-writes-held-to-pace-floor §4).
+    pub(crate) async fn cut(&mut self) {
+        let ended = self.ended.lock().expect("ended lock").is_some();
+        match &mut self.guard {
+            Some(guard) if !ended => guard.end().await,
+            _ => std::future::pending().await,
         }
     }
 }

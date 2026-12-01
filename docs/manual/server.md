@@ -1926,8 +1926,9 @@ bounds what that costs (see [How often a member may be heard](#how-often-a-membe
 A certificate stays valid until it expires. To shut a host out sooner, revoke its certificate. The
 Server refuses it from then on, on both
 transports and on the package download, and closes at once every WebSocket session it admitted,
-with close code `1008`. No other session is touched, and no restart is needed. The list lives
-in `data_dir/revocations.json` and survives a restart.
+with close code `1008`. No other session is touched, and no restart is needed. A session whose
+peer reads nothing, so that a send to it waits, ends at once as well, without a close frame. The
+list lives in `data_dir/revocations.json` and survives a restart.
 
 Every certificate the client CA signs is in a register, with the certificate the host presented
 when it renewed. Its `key_fingerprint` is the one the request was listed and approved by:
@@ -1973,8 +1974,9 @@ valid. The register holds at most 100 000 certificates and at most 10 000 in one
 and keeps the last 1 000 places for enrolments.
 
 Every WebSocket session also ends when the certificate that admitted it expires, with `1008` and
-the reason `certificate expired`. A Client renews at two thirds of the life and reconnects with
-the new certificate, so a healthy fleet never sees this.
+the reason `certificate expired`, or without a close frame while a send to its peer waits. A
+Client renews at two thirds of the life and reconnects with the new certificate, so a healthy
+fleet never sees this.
 
 Behind a Gateway the Server sees the Gateway's certificate, not the Agent's, so the Gateway refuses
 for it. Every host marked as a Gateway fetches the revoked certificates of the client CA from
