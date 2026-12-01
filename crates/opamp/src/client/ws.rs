@@ -1768,11 +1768,13 @@ mod tests {
     /// Verifies: API-silent-websocket-is-ended
     #[tokio::test]
     async fn a_first_address_that_refuses_gives_way_to_the_next() {
-        // A port that was bound and is free again: nothing listens on it, so it refuses.
-        let refusing = std::net::TcpListener::bind("127.0.0.1:0")
-            .expect("bind")
-            .local_addr()
-            .expect("addr");
+        // A port held bound and never listened on, so it refuses. It stays held until the test
+        // ends: a port freed again may be bound by a test running alongside, whose listener would
+        // then take this test's connection and never see its own.
+        let held = tokio::net::TcpSocket::new_v4().expect("socket");
+        held.bind("127.0.0.1:0".parse().expect("address"))
+            .expect("bind");
+        let refusing = held.local_addr().expect("addr");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind");
