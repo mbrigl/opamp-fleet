@@ -1487,7 +1487,26 @@ fn spawn_writing() -> Writing {
 fn spawn_writing_over(window: Duration) -> Writing {
     // The socket's own buffers, as a deployment has them: the listener wakes its writers at the
     // floor (`TCP_NOTSENT_LOWAT`), so what the peer takes reaches the floor's measure.
-    let (listener, port) = bind();
+    spawn_writing_on(bind(), window)
+}
+
+/// [`spawn_writing_over`], on a listener whose connections have a send buffer of `bytes`: a
+/// buffer the system does not grow, so a write waits once that much is unsent on every system.
+/// Windows grows a send buffer while the peer reads nothing, so a write that waited once may go
+/// through later, and a test that needs it to keep waiting fixes the size.
+fn spawn_writing_sending(window: Duration, bytes: u32) -> Writing {
+    let socket = tokio::net::TcpSocket::new_v4().expect("socket");
+    socket.set_send_buffer_size(bytes).expect("send buffer");
+    socket
+        .bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+        .expect("bind");
+    // Accepted connections inherit the listening socket's send buffer.
+    let listener = socket.listen(64).expect("listen").into_std().expect("std");
+    let port = listener.local_addr().expect("addr").port();
+    spawn_writing_on((listener, port), window)
+}
+
+fn spawn_writing_on((listener, port): (std::net::TcpListener, u16), window: Duration) -> Writing {
     let handle = Handle::new();
     let (listener, told) = held_to_the_write_floor(listener, handle.clone(), window);
     let loud = std::sync::Arc::new(Loud::default());
@@ -1780,7 +1799,9 @@ async fn flood_pings(socket: &mut TcpStream) {
 /// Verifies: SEC-writes-held-to-pace-floor, Q-2
 #[tokio::test]
 async fn a_close_frame_its_peer_does_not_take_ends_the_session_below_the_floor() {
-    let writing = spawn_writing_over(Duration::from_secs(2));
+    // A fixed send buffer: Windows would otherwise grow it until the pongs and the close frame
+    // went through to a peer that reads nothing (CI run 46736609321).
+    let writing = spawn_writing_sending(Duration::from_secs(2), 32 * 1024);
     let mut socket = reluctant(writing.port).await;
     upgrade_raw(&mut socket).await;
     flood_pings(&mut socket).await;
