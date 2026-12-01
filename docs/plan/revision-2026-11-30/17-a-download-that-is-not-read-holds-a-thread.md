@@ -16,7 +16,9 @@ stops reading its download, or reads it a byte a minute, therefore keeps that th
   bounds what the Server reads, not what it writes;
 - the HTTP/2 keep-alive of
   [SEC-tls13-bounded-input-capped-waits §20](../../adr/SEC-tls13-bounded-input-capped-waits.md)
-  ends a peer that stops answering pings, not one that stops reading;
+  ends an HTTP/2 peer that stops reading the socket, since it stops answering pings too, after
+  about 50 seconds. It misses an HTTP/2 peer that answers pings but keeps its flow-control window
+  at zero, and every HTTP/1.1 download;
 - the connection cap of
   [SEC-tls13-bounded-input-capped-waits §19](../../adr/SEC-tls13-bounded-input-capped-waits.md)
   bounds the connections, 10 000 by default;
@@ -25,9 +27,12 @@ stops reading its download, or reads it a byte a minute, therefore keeps that th
   bounds how often a member starts one, not how many it holds at once.
 
 tokio's blocking pool holds 512 threads unless the runtime states another number. A member that
-holds that many downloads open takes every thread of the pool. Then each other `spawn_blocking` of
-the process waits: the password hashes of the Operator plane, the package uploads, and the reads
-that take up other instances' commits. The download route admits members alone. But the
+holds that many downloads open takes every thread of the pool. Over HTTP/2 one connection carries
+100 streams, so about six connections are enough, and the connection cap does not help. Then each
+other `spawn_blocking` of the process waits: the password hashes of the Operator plane, the
+package uploads, and the reads that take up other instances' commits. Past 512, each new download
+queues for a thread without a bound. Each queued download holds an open file or store reader, so
+the open file descriptors grow too. The download route admits members alone. But the
 specification counts a member taken over as a peer the Server bounds (Strategy *Security before
 convenience*, Q-2).
 
@@ -36,7 +41,10 @@ The fix needs a decision no ADR holds. The human chooses among, for example:
 - a floor on the pace of every response body the Server writes, like the floor on the bodies it
   reads. A floor may end a download over a very slow link, which is legitimate;
 - a cap on the downloads a host or a peer address holds at once;
-- streaming the artifact without a blocking thread per download.
+- streaming the artifact without a blocking thread per download. This alone bounds nothing: an
+  unread download still holds four chunks of 64 KiB and an open reader. With 100 streams on each
+  of 10 000 connections, that is hundreds of GiB and a million readers. So this option needs one
+  of the two bounds above as well.
 
 A test then decides the bound the human chose.
 

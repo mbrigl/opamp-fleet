@@ -25,9 +25,8 @@ documentation, as `with_pace` is. A test then speaks HTTP/2 by hand, as the stre
 - it answers no ping;
 - it sees the listener close the connection once the shortened bounds have passed.
 
-Ticket 16 did not confirm whether hyper's server pings a connection without an open stream. A
-second test settles it and states it in its name. Where it does not, an idle HTTP/2 connection is
-bounded by the connection cap alone, as an idle HTTP/1 connection is.
+hyper's HTTP/2 server pings a connection without an open stream too: hyper 1.13 sets
+`keep_alive_while_idle` to `true` in its server, with no setting to change it.
 
 ## Acceptance criteria
 

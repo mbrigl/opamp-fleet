@@ -30,7 +30,10 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
 - SEC-tls13-bounded-input-capped-waits names "the Client's downloader honouring `Retry-After`" as
   a follow-up. The download already waits out a `429` or `503` with `Retry-After`.
 - API-silent-websocket-is-ended names a bound on a blocked send as a follow-up.
-  CLT-gateway-bounds-answered-downstreams settles it for the Gateway.
+  CLT-gateway-bounds-answered-downstreams settles it for the Gateway alone. The Server's side is
+  open, and ticket 19 of this plan,
+  `19-a-websocket-send-to-a-peer-that-reads-nothing-is-bounded.md`,
+  takes it. Until that ticket lands, the normalization keeps the follow-up for the Server.
 
 **Text that disagrees with its own record or with the tree.**
 
@@ -55,12 +58,8 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
 - `a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed` and
   `a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed` in
   `crates/opamp/tests/server_listen.rs`;
-- three tests ticket 16 added to `crates/opamp/tests/server_listen.rs`, each citing
+- tests ticket 16 added to `crates/opamp/tests/server_listen.rs`, each citing
   SEC-tls13-bounded-input-capped-waits:
-  - `a_peer_silent_in_the_tls_handshake_is_hung_up_on`. The record's *Enforcement* says that
-    no test waits out the handshake deadline of
-    [SEC-tls13-bounded-input-capped-waits §16](../../adr/SEC-tls13-bounded-input-capped-waits.md).
-    This one does;
   - `a_websocket_session_holds_its_place_of_the_cap`;
   - `an_http2_peer_is_offered_a_hundred_streams_at_most`. The record's *Enforcement* says that
     the workspace has no HTTP/2 client. This test writes the frames by hand.
@@ -82,12 +81,10 @@ and lists the marker in its *Enforcement*. Among them:
 - SRV-state-stores-contract-pair;
 - PKG-signed-packages-and-delivery.
 
-Ticket 16 marked some tests with Q-2 alone, since no record decides their cap. The normalization
-names their caps in the record that holds the code, or leaves them to Q-2:
-
-- `the_plain_http_peers_remembered_as_recorded_are_bounded` in
-  `crates/fleet-server/src/agent_cases.rs`;
-- `a_new_agent_past_the_ceiling_is_refused` in `crates/fleet-server/src/fleet/session.rs`.
+Ticket 16 marked one test with Q-2 alone, since no record decides its cap. The normalization
+names the cap in the record that holds the code, or leaves it to Q-2:
+`the_plain_http_peers_remembered_as_recorded_are_bounded` in
+`crates/fleet-server/src/agent_cases.rs`.
 
 The human decided on 2026-11-30 that the normalization runs after the tickets that supersede the
 records it merges.
