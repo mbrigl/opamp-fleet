@@ -623,8 +623,34 @@ impl Engine {
 
     /// Starts the watch on the deadline of this version on probation
     /// (CLT-self-update-deadline-server-fallback §4). The run times it beside the transport.
+    ///
+    /// From here on the Client's own Agent reports its package `Installing`, with the deadline,
+    /// until the version commits (CLT-self-update-probation-reports-installing §7).
     pub fn watch_probation(&mut self) -> crate::update::ProbationWatch {
-        self.self_update.watch_probation()
+        let watch = self.self_update.watch_probation();
+        if let Some(deadline) = self.self_update.probation_deadline() {
+            if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
+                agent.state.on_probation(&deadline);
+                agent.owes_report = true;
+            }
+        }
+        watch
+    }
+
+    /// Once this version has committed, its own Agent reports its package `Installed` and echoes
+    /// an offer of this version that came during the probation
+    /// (CLT-self-update-probation-reports-installing §8). Nothing on probation, and nothing a
+    /// second time.
+    fn report_commit(&mut self) {
+        if self.self_update.on_probation() {
+            return;
+        }
+        if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
+            if agent.state.probation_committed() {
+                info!("this Client version committed; its package now reports Installed");
+                agent.owes_report = true;
+            }
+        }
     }
 
     /// Rolls this version on probation back once its watch has passed the deadline
@@ -799,6 +825,7 @@ impl Engine {
     fn commit_when_supervisors_back(&mut self) {
         let down = self.named_supervisors_down();
         self.self_update.supervisors_changed(&down);
+        self.report_commit();
         // The commit releases a self-update held for the probation; it installs after the next
         // reply (CLT-self-update-probation-reports-installing §3).
         self.name_held_wait();
@@ -904,6 +931,9 @@ impl Engine {
         // freshly installed one needs to commit (CLT-self-update-commits-via-record §9).
         let down = self.named_supervisors_down();
         self.self_update.server_answered(&down);
+        // A reply that commits comes before the offer it carries: an offer of this version is
+        // then answered `Installed` (CLT-self-update-probation-reports-installing §8).
+        self.report_commit();
         // An offer of another aggregate ends a retry (CLT-self-update-retry-in-record §6).
         if let Some(offer) = reply
             .packages_available
@@ -1342,6 +1372,9 @@ pub(crate) mod updating {
         }
         fn named_supervisors(&self) -> &[String] {
             &[]
+        }
+        fn probation_deadline(&self) -> Option<String> {
+            None
         }
         fn commit_probation(&mut self) {}
         fn record_probation(&mut self, _: bool, _: &[String]) {}
@@ -1818,6 +1851,9 @@ mod tests {
         recorded: Recorded,
     }
 
+    /// The deadline an [`OnProbation`] updater gives its version on probation.
+    const PROBATION_DEADLINE: &str = "2026-12-01T10:30:00Z";
+
     /// What an [`OnProbation`] updater last recorded: whether the Server replied, and the
     /// Supervisors down.
     type Recorded = Arc<Mutex<Option<(bool, Vec<String>)>>>;
@@ -1839,6 +1875,9 @@ mod tests {
         }
         fn named_supervisors(&self) -> &[String] {
             &self.named
+        }
+        fn probation_deadline(&self) -> Option<String> {
+            Some(PROBATION_DEADLINE.to_string())
         }
         fn commit_probation(&mut self) {
             self.commits
@@ -2416,6 +2455,171 @@ mod tests {
             vec!["otelcol-0".to_string(), "otelcol-1".to_string()],
             "the new marker is written after the commit"
         );
+    }
+
+    impl Probation {
+        /// The Client's own Agent takes its own package, and the run watches the deadline, as a
+        /// run on probation with self-update armed does.
+        fn watched(mut self) -> (Self, crate::update::ProbationWatch) {
+            self.engine.agents[SELF_AGENT_INDEX]
+                .state
+                .accept_packages_named(crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string());
+            let watch = self.engine.watch_probation();
+            (self, watch)
+        }
+
+        /// The Server offers the Client's own Agent the version it runs, in a set whose aggregate
+        /// is `agg-self`.
+        fn offer_own_version(&mut self) {
+            let uid = self.engine.agents[SELF_AGENT_INDEX]
+                .state
+                .uid()
+                .as_bytes()
+                .to_vec();
+            self.engine.handle(&ServerToAgent {
+                instance_uid: uid,
+                packages_available: Some(opamp::proto::PackagesAvailable {
+                    packages: [(
+                        crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string(),
+                        opamp::proto::PackageAvailable {
+                            version: fleet_core::version::current().to_string(),
+                            file: Some(opamp::proto::DownloadableFile {
+                                download_url: "https://example.invalid/self".to_string(),
+                                content_hash: vec![1; 32],
+                                signature: vec![2; 64],
+                                ..Default::default()
+                            }),
+                            hash: b"pkg-self".to_vec(),
+                            ..Default::default()
+                        },
+                    )]
+                    .into(),
+                    all_packages_hash: b"agg-self".to_vec(),
+                }),
+                ..Default::default()
+            });
+        }
+
+        /// The package statuses of the Client's own Agent, as a full report states them.
+        fn own_statuses(&mut self) -> opamp::proto::PackageStatuses {
+            self.engine.agents[SELF_AGENT_INDEX].state.force_full();
+            self.engine
+                .poll_reports()
+                .into_iter()
+                .next()
+                .and_then(|report| report.package_statuses)
+                .expect("the Client Agent's package statuses")
+        }
+
+        /// The status of the Client's own package, and the aggregate its Agent echoes.
+        fn own_package(&mut self) -> (opamp::proto::PackageStatus, Vec<u8>) {
+            let statuses = self.own_statuses();
+            let package = statuses
+                .packages
+                .get(crate::supervisor::agent::CLIENT_AGENT_TYPE)
+                .cloned()
+                .expect("the Client's own package");
+            (package, statuses.server_provided_all_packages_hash)
+        }
+    }
+
+    /// What the Client's own package states while its version is on probation.
+    fn on_probation_until() -> String {
+        format!("on probation until {PROBATION_DEADLINE}")
+    }
+
+    /// A version on probation reports its own package `Installing`, with its deadline, and never
+    /// `Installed`: from its first report on, and when the Server offers it that same version
+    /// after a reply (CLT-self-update-probation-reports-installing §7).
+    /// Verifies: CLT-self-update-probation-reports-installing
+    #[test]
+    fn an_offer_of_the_version_on_probation_reports_installing_until_its_deadline() {
+        let (mut probation, _watch) = on_probation(1, &["otelcol-0"]).watched();
+        let (package, _) = probation.own_package();
+        assert_eq!(
+            package.status,
+            opamp::proto::PackageStatusEnum::Installing as i32,
+            "the first report already says Installing: {package:?}"
+        );
+        assert_eq!(package.error_message, on_probation_until());
+
+        probation.reply();
+        probation.offer_own_version();
+        assert_eq!(probation.commits(), 0, "otelcol-0 is not back yet");
+        let (package, _) = probation.own_package();
+        assert_eq!(
+            package.status,
+            opamp::proto::PackageStatusEnum::Installing as i32,
+            "{package:?}"
+        );
+        assert_eq!(package.error_message, on_probation_until());
+        assert_eq!(
+            package.agent_has_version,
+            fleet_core::version::identity(fleet_core::version::current()).expect("identity")
+        );
+        assert_eq!(
+            package.server_offered_version,
+            fleet_core::version::current()
+        );
+    }
+
+    /// An offer of the version on probation echoes nothing and downloads nothing, however often
+    /// the Server repeats it (CLT-self-update-probation-reports-installing §7).
+    /// Verifies: CLT-self-update-probation-reports-installing
+    #[test]
+    fn an_offer_of_the_version_on_probation_echoes_nothing_and_downloads_nothing() {
+        let (mut probation, _watch) = on_probation(1, &["otelcol-0"]).watched();
+        probation.reply();
+        for _ in 0..2 {
+            probation.offer_own_version();
+            assert!(
+                probation.engine.take_package_downloads().is_empty(),
+                "nothing is downloaded"
+            );
+            let (_, echoed) = probation.own_package();
+            assert!(echoed.is_empty(), "the aggregate is not echoed: {echoed:?}");
+        }
+        assert!(!probation.engine.restart_for_update());
+    }
+
+    /// The commit turns the Client's own package `Installed` and echoes the aggregate of the
+    /// offer of this version that came during the probation, in a report the run owes. A reply
+    /// that commits and carries the offer answers it `Installed` at once
+    /// (CLT-self-update-probation-reports-installing §8).
+    /// Verifies: CLT-self-update-probation-reports-installing
+    #[test]
+    fn the_commit_reports_installed_and_echoes_the_offers_aggregate() {
+        let (mut probation, _watch) = on_probation(1, &["otelcol-0"]).watched();
+        probation.reply();
+        probation.offer_own_version();
+        let _ = probation.engine.owed_reports();
+        probation.health(0, true);
+        assert_eq!(probation.commits(), 1, "the reply and otelcol-0 are back");
+        let owed = probation.engine.owed_reports();
+        let statuses = owed
+            .first()
+            .and_then(|report| report.package_statuses.clone())
+            .expect("the commit owes the Client Agent's report");
+        let package = &statuses.packages[crate::supervisor::agent::CLIENT_AGENT_TYPE];
+        assert_eq!(
+            package.status,
+            opamp::proto::PackageStatusEnum::Installed as i32,
+            "{package:?}"
+        );
+        assert_eq!(package.error_message, "");
+        assert_eq!(statuses.server_provided_all_packages_hash, b"agg-self");
+
+        // No Supervisor named: the reply that carries the offer commits before it is answered.
+        let (mut probation, _watch) = on_probation(0, &[]).watched();
+        probation.offer_own_version();
+        assert_eq!(probation.commits(), 1);
+        let (package, echoed) = probation.own_package();
+        assert_eq!(
+            package.status,
+            opamp::proto::PackageStatusEnum::Installed as i32,
+            "{package:?}"
+        );
+        assert_eq!(echoed, b"agg-self");
     }
 
     fn engine_of_two(dir: &std::path::Path) -> Engine {

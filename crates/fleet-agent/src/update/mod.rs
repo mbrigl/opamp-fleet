@@ -47,6 +47,11 @@ pub trait SelfUpdater: Send {
     /// otherwise, and none in a marker an older Client wrote.
     fn named_supervisors(&self) -> &[String];
 
+    /// The deadline of this process as a version on probation, in UTC, in RFC 3339 form
+    /// (CLT-self-update-probation-reports-installing §7). `None` when it is no version on
+    /// probation. The adapter dates it from the switch; the core holds no calendar.
+    fn probation_deadline(&self) -> Option<String>;
+
     /// Commits this process as the new version if it is one on probation; nothing otherwise, and
     /// nothing a second time.
     fn commit_probation(&mut self);
@@ -374,6 +379,17 @@ impl SelfUpdate {
         ProbationWatch { probation }
     }
 
+    /// The deadline of the version on probation, in UTC, in RFC 3339 form, while the watch on it
+    /// runs (CLT-self-update-probation-reports-installing §7). `None` in an ordinary run, while
+    /// unarmed, and once the version has committed.
+    #[must_use]
+    pub fn probation_deadline(&self) -> Option<String> {
+        if !self.on_probation() {
+            return None;
+        }
+        self.updater.as_ref()?.probation_deadline()
+    }
+
     /// Whether this run is on probation and holds a verified self-update for it
     /// (CLT-self-update-probation-reports-installing §1, §4). True from the start of the watch on
     /// its deadline until the version commits. A deadline that passed first stays true: the
@@ -481,6 +497,9 @@ mod tests {
         }
         fn named_supervisors(&self) -> &[String] {
             &[]
+        }
+        fn probation_deadline(&self) -> Option<String> {
+            None
         }
         fn commit_probation(&mut self) {
             self.commits.fetch_add(1, Ordering::SeqCst);

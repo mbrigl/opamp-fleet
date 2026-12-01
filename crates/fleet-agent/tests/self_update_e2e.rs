@@ -235,8 +235,9 @@ fn config_toml(addr: std::net::SocketAddr, state_dir: &Path) -> String {
 
 /// The whole loop: the Server offers the Client a version of itself, the Client stages it beside
 /// the running one, proves it with `self-check`, moves `current`, and asks to be restarted — and
-/// whatever comes up afterwards owes the Server a terminal status, which must be `Installed`.
-/// Verifies: CLT-self-update-commits-via-record, OPS-cargo-decides-product-version, G-10, G-11
+/// whatever comes up afterwards owes the Server a terminal status, which must be `Installed`. The
+/// new version says so only once it has committed.
+/// Verifies: CLT-self-update-commits-via-record, CLT-self-update-probation-reports-installing, OPS-cargo-decides-product-version, G-10, G-11
 #[tokio::test]
 async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
     let _serial = one_at_a_time().await;
@@ -338,19 +339,14 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
             .is_file(),
         "the version it replaced is kept, so a rollback has a target"
     );
-    // A version on probation reports `Installed` when it is offered its version again, before
-    // its commit, and the commit ends the probation. So the end is waited for, not asserted
-    // right after `Installed` (a Windows CI run saw the probation still there). Ticket 03 of the
-    // revision of 2026-11-30 changes what a run on probation reports.
-    common::wait_until_within(
-        SLOW_DEADLINE,
-        "the probation to leave the self-update record once the new version has settled",
-        || {
-            service.tend();
-            (!on_probation(&state_dir)).then_some(())
-        },
-    )
-    .await;
+    // A version on probation reports `Installing` until its commit, and the commit ends the
+    // probation before the report that says `Installed`
+    // (CLT-self-update-probation-reports-installing §7, §8). So the end is asserted right after
+    // `Installed`, not waited for.
+    assert!(
+        !on_probation(&state_dir),
+        "the new version was reported Installed before its commit"
+    );
 }
 
 /// A new version that does not stay up is rolled back: the Client installs it and exits for the
@@ -1087,6 +1083,160 @@ async fn a_version_offered_on_probation_installs_after_the_commit() {
         "the Client restarted into each version: exits {:?}",
         service.exits
     );
+}
+
+/// A version on probation that the Server offers again reports `Installing`, with its deadline,
+/// until it commits, and `Installed` only after. The Server offers a version, and the Client
+/// restarts into it. The stand-in service manager takes the Supervisor's program away before that
+/// restart, so the Supervisor the marker names stays down. The Server keeps offering the version,
+/// which the Client does not echo while it waits. The program comes back with a restart the Server
+/// commands, and the version commits (CLT-self-update-probation-reports-installing §7, §8).
+/// Verifies: CLT-self-update-probation-reports-installing
+#[tokio::test]
+async fn a_version_offered_again_on_probation_reports_installing_until_the_commit() {
+    let _serial = one_at_a_time().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
+
+    let (binary, version) = newer_client();
+    let store_dir = tempfile::tempdir().expect("store dir");
+    let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
+    let id = fleet_server::packages::PackageId::new("supervisor", version).expect("package id");
+    store.create(&id).expect("create package");
+    store
+        .put_entry(
+            &id,
+            &this_host(),
+            std::fs::read(binary).expect("the built client"),
+        )
+        .expect("put entry");
+
+    let (addr, state) = spawn_server(store).await;
+    let root = dir.path().join("install");
+    let program = install_layout(&root, &client);
+    let state_dir = dir.path().join("client-state");
+    let program_dir = state_dir.join("supervisors/myagent/program");
+    std::fs::create_dir_all(&program_dir).expect("the supervisor's program directory");
+    let stub = program_dir.join("managed-agent");
+    let away = dir.path().join("managed-agent.away");
+    std::fs::copy(env!("CARGO_BIN_EXE_stub_agent"), &stub).expect("place the stub");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+    let config = dir.path().join("supervisor.toml");
+    std::fs::write(
+        &config,
+        config_toml(addr, &state_dir)
+            + concat!(
+                "\n[[supervisor]]\n",
+                "type = \"command\"\n",
+                "name = \"myagent\"\n",
+                "command = \"managed-agent\"\n",
+            )
+            + &common::client_identity(dir.path()),
+    )
+    .expect("write config");
+    // The status, the version and the text of the Client's own package, as the Server records it.
+    let own_package = || {
+        let snapshot = state.snapshot();
+        view(&snapshot, "self-updating-client").and_then(|agent| {
+            agent
+                .packages
+                .iter()
+                .find(|p| p.name == "supervisor")
+                .map(|p| (p.status.clone(), p.version.clone(), p.error.clone()))
+        })
+    };
+
+    let mut service = Supervised::start(&program, &config);
+    common::wait_until_within(SLOW_DEADLINE, "the supervisor to run", || {
+        service.tend();
+        view(&state.snapshot(), "myagent")
+            .filter(|agent| agent.healthy)
+            .map(|_| ())
+    })
+    .await;
+    common::wait_until_within(SLOW_DEADLINE, "the rollout", || {
+        service.tend();
+        state
+            .rollout_deployment(&ring_holding(&state, &id))
+            .ok()
+            .filter(|assigned| *assigned >= 1)
+            .map(|_| ())
+    })
+    .await;
+
+    // The program goes before the new version starts, so its Supervisor cannot start it.
+    let log_path = config.with_extension("log");
+    let log_has =
+        |needle: &str| std::fs::read_to_string(&log_path).is_ok_and(|log| log.contains(needle));
+    common::wait_until_within(SLOW_DEADLINE, "the restart into the new version", || {
+        let mut restarted = false;
+        service.tend_then(|exits| {
+            if exits.last() == Some(&EXIT_RESTART_FOR_UPDATE) {
+                std::fs::rename(&stub, &away).expect("take the program away");
+                restarted = true;
+            }
+        });
+        restarted.then_some(())
+    })
+    .await;
+
+    // The Server offers the version again, and the Client answers it on probation.
+    common::wait_until_within(
+        SLOW_DEADLINE,
+        "the offer of the version on probation",
+        || {
+            service.tend();
+            log_has("offered the version on probation").then_some(())
+        },
+    )
+    .await;
+    // The Server records the new version `Installing`, with its deadline.
+    let (status, text) =
+        common::wait_until_within(SLOW_DEADLINE, "the version on probation to report", || {
+            service.tend();
+            own_package()
+                .filter(|(_, reported, _)| reported == version)
+                .map(|(status, _, text)| (status, text))
+        })
+        .await;
+    assert_eq!(status, "Installing", "{text}");
+    assert!(text.starts_with("on probation until "), "{text}");
+    assert!(text.ends_with('Z'), "the deadline is stated in UTC: {text}");
+    assert!(on_probation(&state_dir), "the version has not committed");
+    assert!(
+        !log_has("the new Client version committed itself"),
+        "the version must not commit while its Supervisor is down"
+    );
+
+    // The program comes back, and a restart the Server commands starts it.
+    std::fs::rename(&away, &stub).expect("bring the program back");
+    let uid = view(&state.snapshot(), "myagent")
+        .expect("the supervisor's agent")
+        .instance_uid
+        .clone();
+    let uid = opamp::uid::InstanceUid::parse(&uid).expect("a uid");
+    assert!(
+        state.request_restart(&uid).is_ok(),
+        "the Server queues a restart of the supervisor"
+    );
+    common::wait_until_within(
+        SLOW_DEADLINE,
+        "the version to be reported Installed",
+        || {
+            service.tend();
+            own_package()
+                .filter(|(status, reported, _)| status == "Installed" && reported == version)
+                .map(|_| ())
+        },
+    )
+    .await;
+    // `Installed` comes only with the commit.
+    assert!(!on_probation(&state_dir), "Installed before the commit");
+    assert!(log_has("the new Client version committed itself"));
 }
 
 /// The hazard this guards against: a Server holding the 0.4.0 package offering it to Clients

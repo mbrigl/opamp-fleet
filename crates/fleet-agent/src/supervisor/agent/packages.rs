@@ -270,6 +270,31 @@ impl AgentState {
         true
     }
 
+    /// This version of the Client is on probation until `deadline`, in UTC, in RFC 3339 form. Its
+    /// own package reports `Installing` with `on probation until <deadline>` where it would
+    /// report `Installed`, and an offer of this version echoes nothing until the commit
+    /// (CLT-self-update-probation-reports-installing §7).
+    pub fn on_probation(&mut self, deadline: &str) {
+        self.local.probation = Some(format!("on probation until {deadline}"));
+        self.protocol.package_status_changed();
+    }
+
+    /// This version of the Client committed: its own package reports `Installed`, and echoes the
+    /// aggregate of an offer of this version that came during the probation
+    /// (CLT-self-update-probation-reports-installing §8). Returns whether the status changed, so
+    /// a caller owes a report only for a change.
+    pub fn probation_committed(&mut self) -> bool {
+        let local = &mut self.local;
+        if local.probation.take().is_none() {
+            return false;
+        }
+        if let Some(aggregate) = local.probation_echo.take() {
+            local.echoed_all_packages_hash = aggregate;
+        }
+        self.protocol.package_status_changed();
+        true
+    }
+
     /// The aggregate of the last offer this Agent took (`all_packages_hash`), which a package
     /// applied after it echoes.
     #[must_use]
@@ -421,6 +446,13 @@ impl Local {
                 })
             })
             .unwrap_or_default();
+        // A version on probation has not met the commit's bar yet: what would read `Installed`
+        // reads `Installing`, and names the deadline (CLT-self-update-probation-reports-installing
+        // §7).
+        let probation = self
+            .probation
+            .as_ref()
+            .filter(|_| self.installing.is_none() && self.package_error.is_empty());
         let status = if self.downloading.is_some() {
             // Still fetching the artifact. Reported apart from `Installing` because a download of
             // a few hundred megabytes is the part that takes minutes — the Server would otherwise
@@ -432,6 +464,8 @@ impl Local {
         } else if !self.package_error.is_empty() {
             // The last attempt failed — a refusal is a report, not a silence.
             PackageStatusEnum::InstallFailed
+        } else if probation.is_some() {
+            PackageStatusEnum::Installing
         } else if !has_version.is_empty() {
             // Installed, whether a package put it there or an installer did: the status describes
             // what is on the host under this name, not how it arrived.
@@ -451,7 +485,7 @@ impl Local {
             server_offered_version: offered_version,
             server_offered_hash: offered_hash,
             status: status as i32,
-            error_message: self.package_error.clone(),
+            error_message: probation.unwrap_or(&self.package_error).clone(),
             // "Should only be set if status is Downloading" — so it rides exactly that status.
             download_details: self.downloading,
         };
@@ -474,6 +508,8 @@ impl Local {
             return;
         }
         self.offered_all_packages_hash = offer.all_packages_hash.clone();
+        // Only an offer of the version on probation is echoed at the commit.
+        let earlier = self.probation_echo.take();
         // The Baseline: "There is normally only one top-level package, which implements the
         // primary functionality of the Agent." The Server refuses to create an overlap, so more
         // than one here means a peer that does not — refused rather than picked from at random.
@@ -631,9 +667,22 @@ impl Local {
         self.offered_name = Some(name.clone());
         self.server_offered = Some((available.version.clone(), available.hash.clone()));
         if self.already_has(available) {
+            self.package_status_owed = true;
+            if self.probation.is_some() {
+                // The version on probation itself: `Installing` until the commit, which echoes
+                // the aggregate. Nothing is downloaded (CLT-self-update-probation-reports-installing
+                // §7, §8).
+                if earlier.as_deref() != Some(offer.all_packages_hash.as_slice()) {
+                    info!(
+                        version = %available.version,
+                        "offered the version on probation; Installing until it commits"
+                    );
+                }
+                self.probation_echo = Some(offer.all_packages_hash.clone());
+                return;
+            }
             // Already running this package: in sync — echo the aggregate to end the offer.
             self.echoed_all_packages_hash = offer.all_packages_hash.clone();
-            self.package_status_owed = true;
             return;
         }
         let in_flight = self

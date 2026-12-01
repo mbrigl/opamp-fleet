@@ -227,6 +227,14 @@ struct Local {
     /// What the health says about a panic of an earlier run of this version
     /// (CLT-panic-reported-after-restart §3): empty for every Agent but the Client's own.
     panicked: String,
+    /// While this version of the Client is on probation, the status its own package reports in
+    /// place of `Installed`: `on probation until <time>`
+    /// (CLT-self-update-probation-reports-installing §7). `None` for every Agent but the Client's
+    /// own, and from its commit on.
+    probation: Option<String>,
+    /// The aggregate of an offer of the version on probation, which the commit echoes
+    /// (CLT-self-update-probation-reports-installing §8). An offer of anything else drops it.
+    probation_echo: Option<Vec<u8>>,
 }
 
 impl AgentState {
@@ -330,6 +338,8 @@ impl AgentState {
                 audit: None,
                 below_floor: String::new(),
                 panicked: String::new(),
+                probation: None,
+                probation_echo: None,
             },
             storage: Box::new(storage),
             pending_apply: None,

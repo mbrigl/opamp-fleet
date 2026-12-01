@@ -593,6 +593,18 @@ impl SelfUpdater for Installer {
             .map_or(&[], |marker| marker.supervisors.as_slice())
     }
 
+    fn probation_deadline(&self) -> Option<String> {
+        let marker = self.probation.as_ref()?;
+        // A start writes the switch time into a marker without one before the run goes on
+        // (CLT-self-update-deadline-server-fallback §2).
+        let ends = marker
+            .switched_at?
+            .saturating_add(self.probation_deadline.as_secs());
+        let ends = time::OffsetDateTime::from_unix_timestamp(i64::try_from(ends).ok()?).ok()?;
+        ends.format(&time::format_description::well_known::Rfc3339)
+            .ok()
+    }
+
     fn commit_probation(&mut self) {
         if let Some(marker) = self.probation.take() {
             if !commit(&self.state_dir, &marker) {
@@ -2623,6 +2635,91 @@ mod tests {
                     .contains("its Supervisors otelcol-2 were not healthy again within 1800 s")),
             "{owed:?}"
         );
+    }
+
+    /// A run that recorded a reply, and no named Supervisor down, rolls back at its deadline with
+    /// an outcome that names the Server and no Supervisor: the run that rolled back had no reply
+    /// of its own.
+    /// Verifies: CLT-self-update-deadline-server-fallback
+    #[test]
+    fn a_deadline_rollback_after_a_reply_with_no_supervisor_down_names_the_server() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (mut marker, _layout, exe) = switched(&dir.path().join("install"), &state);
+        marker.supervisors = vec!["otelcol-0".to_string()];
+        record_probation(&state, &mut marker, true, &[]).expect("record");
+        assert!(marker.replied && marker.unhealthy.is_empty());
+
+        let cause = past_deadline(&marker, DEADLINE);
+        roll_back(&state, &exe, load_record(&state), &marker, cause).expect("roll back");
+        let owed = load_record(&state).outcome.expect("an outcome is owed");
+        let error = owed.error.as_deref().unwrap_or_default();
+        assert_eq!(
+            error, "the new version 2.0.0 did not reach the Server within 1800 s",
+            "{owed:?}"
+        );
+        assert!(owed.rolled_back, "{owed:?}");
+    }
+
+    /// The deadline of a version on probation is its switch plus the deadline, in UTC, in RFC
+    /// 3339 form, and only a run on probation has one
+    /// (CLT-self-update-probation-reports-installing §7).
+    /// Verifies: CLT-self-update-probation-reports-installing
+    #[test]
+    fn the_deadline_of_a_probation_is_its_switch_plus_the_deadline_in_utc() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut marker = marker(dir.path(), 1);
+        marker.switched_at = Some(1_764_583_200);
+        let installer = Installer::new(dir.path().to_path_buf(), None, Some(marker), DEADLINE);
+        assert_eq!(
+            installer.probation_deadline().as_deref(),
+            Some("2025-12-01T10:30:00Z")
+        );
+        let ordinary = Installer::new(dir.path().to_path_buf(), None, None, DEADLINE);
+        assert_eq!(ordinary.probation_deadline(), None);
+    }
+
+    /// A version on probation that was offered itself again, and echoed nothing, still rolls back
+    /// at its deadline as before. The previous version reports the package failed and echoes the
+    /// aggregate of the offer the version came in
+    /// (CLT-self-update-probation-reports-installing §9).
+    /// Verifies: CLT-self-update-probation-reports-installing
+    #[test]
+    fn a_rollback_after_an_offer_on_probation_reports_the_failure_and_its_echo() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, _layout, _exe) = switched(&dir.path().join("install"), &state);
+        let aggregate = hex::decode(&marker.all_packages_hash_hex).expect("hex");
+
+        // The run on probation: the offer of its own version reaches the updater, which records
+        // nothing for it, and the deadline passes.
+        let mut installer = Installer::new(state.clone(), None, Some(marker.clone()), DEADLINE);
+        installer.offered(&aggregate);
+        installer.record_probation(true, &[]);
+        let cause = past_deadline(
+            &load_record(&state).probation.expect("the probation stands"),
+            DEADLINE,
+        );
+        let exe = marker.new_dir.join(BINARY_FILENAME);
+        roll_back(&state, &exe, load_record(&state), &marker, cause).expect("roll back");
+
+        // The previous version comes up next, reports the failure, and echoes the aggregate.
+        let previous = marker.previous_dir.join(BINARY_FILENAME);
+        let (startup, record) =
+            on_start_as(&state, &previous, "1.0.0", DEADLINE, 0).expect("start");
+        let Startup::Outcome(outcome) = startup else {
+            panic!("expected an owed outcome, got {startup:?}");
+        };
+        assert!(
+            outcome
+                .error
+                .as_deref()
+                .is_some_and(|e| e.contains("did not reach the Server within 1800 s")),
+            "{outcome:?}"
+        );
+        assert_eq!(outcome.all_packages_hash_hex, marker.all_packages_hash_hex);
+        let held = hand_over(&state, record, None, 0);
+        assert_eq!(held.echo, Some(aggregate));
     }
 
     /// The run's timer resolves when what is left of the deadline has run out, not before, and
