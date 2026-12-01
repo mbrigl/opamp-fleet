@@ -248,6 +248,7 @@ impl StopSignal for Never {
 }
 
 /// `run` picks the transport by scheme and carries a session over it.
+/// Verifies: DEV-six-crates-tokio-axum-socket2
 #[tokio::test]
 async fn a_run_carries_the_session_over_the_transport_the_scheme_names() {
     let pki = Pki::new();

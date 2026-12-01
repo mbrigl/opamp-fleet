@@ -738,7 +738,7 @@ async fn a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed
 
 /// A listener without TLS on an address other than the loopback literals is refused before it
 /// accepts anything: plaintext is for the loopback alone.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-1
+/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-six-crates-tokio-axum-socket2, Q-1
 #[tokio::test]
 async fn a_plaintext_listener_off_the_loopback_is_refused() {
     let listener = std::net::TcpListener::bind("0.0.0.0:0").expect("bind");

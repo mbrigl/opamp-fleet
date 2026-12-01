@@ -454,6 +454,8 @@ mod tests {
         assert!(error.starts_with("refusing"), "{error}");
     }
 
+    /// The credential header is marked sensitive, and one that is no header value is refused.
+    /// Verifies: DEV-six-crates-tokio-axum-socket2
     #[test]
     fn the_credential_header_is_sensitive() {
         let headers = connection("ws://h/v1/opamp", Some("Bearer t"))

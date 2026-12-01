@@ -163,6 +163,7 @@ mod tests {
 
     /// A bundle is several anchors in one file, and all of them have to arrive — a CA file read as
     /// its first certificate alone would silently stop trusting the rest of the fleet's issuers.
+    /// Verifies: DEV-six-crates-tokio-axum-socket2
     #[test]
     fn reads_every_certificate_of_a_bundle_in_order() {
         let (first, _) = pair();
@@ -240,6 +241,8 @@ mod tests {
             .all(|suite| suite.version() == &rustls::version::TLS13));
     }
 
+    /// A key file that holds no key is an error, not an empty identity.
+    /// Verifies: DEV-six-crates-tokio-axum-socket2
     #[test]
     fn a_file_holding_no_key_is_an_error() {
         assert!(private_key(b"").is_err());
