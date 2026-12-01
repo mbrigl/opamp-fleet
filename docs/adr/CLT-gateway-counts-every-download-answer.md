@@ -14,7 +14,8 @@ Its clause 4 counts each answer of the Gateway's download route by one of three 
 `served`, `fetching` and `refused`, the last for a `404` to an artifact not offered.
 
 [PKG-download-resumes-within-its-attempt](PKG-download-resumes-within-its-attempt.md) then gave
-the route a `Range` and two answers that clause 4 does not name:
+the route a `Range` and two answers that clause 4 does not name. Its successor,
+[PKG-resume-bound-counts-waits](PKG-resume-bound-counts-waits.md), keeps them:
 
 - a `206` with the rest of a held artifact;
 - a `416` to a range that starts past the artifact's end.
@@ -122,8 +123,9 @@ None.
 
 - [CLT-gateway-and-download-measures](CLT-gateway-and-download-measures.md), its clause 4, and
   the review of `feat/client-bounds` that moved the count of `served`.
-- [PKG-download-resumes-within-its-attempt](PKG-download-resumes-within-its-attempt.md), the
-  `206` and `416` answers.
+- [PKG-resume-bound-counts-waits §5](PKG-resume-bound-counts-waits.md) and
+  [PKG-resume-bound-counts-waits §6](PKG-resume-bound-counts-waits.md), the `206` and `416`
+  answers.
 - RFC 9110, sections 15.3.7 (`206 Partial Content`) and 15.5.17 (`416 Range Not Satisfiable`):
   <https://www.rfc-editor.org/rfc/rfc9110>.
 - OpenTelemetry metrics, guidance on attribute cardinality:
