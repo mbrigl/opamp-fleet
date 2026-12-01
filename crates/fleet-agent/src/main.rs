@@ -854,6 +854,8 @@ fn install(
     drop(held_root);
     println!("installed {}", manager::service_name());
     println!("  program:   {}", program.display());
+    // Raw, as the aligned column holds a run of spaces
+    // (`crates/fleet-core/tests/string_literals.rs`).
     println!(r"  config:    {}", config_path.display());
     println!("  state dir: {} ({state_dir_source})", state_dir.display());
     if let Some(run_as) = &run_as {

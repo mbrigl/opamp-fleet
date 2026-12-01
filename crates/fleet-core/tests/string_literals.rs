@@ -1,4 +1,4 @@
-//! Structural: reads the string literals of every Rust source under `crates/`.
+//! Structural: reads the string literals of every Rust source under `crates/` and `fuzz/`.
 //!
 //! A string literal holds no run of four or more spaces after a character that is not a space or
 //! a newline. A literal written over two lines needs a `\` at the end of the first; where a
@@ -6,11 +6,14 @@
 //! the gap in a message. It happened seven times, and no review caught it before a reader did.
 //!
 //! What it decides: each file is read as tokens, so the literals inside a macro's arguments, such
-//! as those of `format!` and `assert!`, are read too, and a comment is no token. A literal is
-//! judged by its value: a line joined by `\` leaves no spaces in it, and spaces after a newline,
-//! written as `\n` or as a line break, indent a line and pass. A raw string passes whatever it
-//! holds, so a literal that holds such a run on purpose is written raw. A doc comment is no literal
-//! to this test.
+//! as those of `format!` and `assert!`, are read too, and a comment is no token. A string, byte
+//! string and C string literal is judged by its value: a line joined by `\` leaves no spaces in
+//! it, and spaces after a newline, written as `\n` or as a line break, indent a line and pass. A
+//! raw literal passes whatever it holds, so a literal that holds such a run on purpose is written
+//! raw. A doc comment, the attribute `#[doc = …]` it becomes, is no literal to this test.
+//!
+//! What it misses: a continuation lost right after an escaped `\n` leaves its spaces after a
+//! newline, so it passes as an indented line.
 //!
 //! Why it lives here: the rule binds the literals of every crate alike, and no crate owns it. It
 //! lives with the dependency-direction test, the other one that reads the whole workspace, whose
@@ -20,7 +23,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use proc_macro2::{Delimiter, Group, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
 /// The shortest run of spaces that a literal must not hold after a character other than a space or
 /// a newline.
@@ -45,27 +48,49 @@ fn holds_run(value: &str) -> bool {
     false
 }
 
-/// Whether the bracket group is the attribute a doc comment becomes, `doc = "…"`.
-fn is_doc(group: &Group) -> bool {
-    group.delimiter() == Delimiter::Bracket
-        && matches!(group.stream().into_iter().next(), Some(TokenTree::Ident(ident)) if ident == "doc")
+/// The value of a string, byte string or C string literal that is not raw; `None` for any other.
+fn cooked_value(literal: &proc_macro2::Literal) -> Option<String> {
+    let text = literal.to_string();
+    if text.trim_start_matches(['b', 'c']).starts_with('r') {
+        return None;
+    }
+    match syn::Lit::new(literal.clone()) {
+        syn::Lit::Str(lit) => Some(lit.value()),
+        syn::Lit::ByteStr(lit) => Some(String::from_utf8_lossy(&lit.value()).into_owned()),
+        syn::Lit::CStr(lit) => Some(lit.value().to_string_lossy().into_owned()),
+        _ => None,
+    }
 }
 
-/// The lines of the literals in `tokens` that hold a run, appended to `lines`.
+/// The lines of the literals in `tokens` that hold a run, appended to `lines`. A bracket group
+/// right after `#` or `#!` whose first token is `doc` is a doc attribute and is not read.
 fn walk(tokens: TokenStream, lines: &mut Vec<usize>) {
+    // The punctuation of the last two tokens, `None` for any other token.
+    let mut last: [Option<char>; 2] = [None, None];
     for tree in tokens {
+        let punct = match &tree {
+            TokenTree::Punct(punct) => Some(punct.as_char()),
+            _ => None,
+        };
         match tree {
-            TokenTree::Group(group) if !is_doc(&group) => walk(group.stream(), lines),
-            TokenTree::Literal(literal) => {
-                let raw = literal.to_string().starts_with('r');
-                if let syn::Lit::Str(text) = syn::Lit::new(literal.clone()) {
-                    if !raw && holds_run(&text.value()) {
-                        lines.push(literal.span().start().line);
-                    }
+            TokenTree::Group(group) => {
+                let attribute = last[1] == Some('#') || last == [Some('#'), Some('!')];
+                let doc = matches!(
+                    group.stream().into_iter().next(),
+                    Some(TokenTree::Ident(ident)) if ident == "doc"
+                );
+                if !(group.delimiter() == Delimiter::Bracket && attribute && doc) {
+                    walk(group.stream(), lines);
                 }
+            }
+            TokenTree::Literal(literal)
+                if cooked_value(&literal).is_some_and(|value| holds_run(&value)) =>
+            {
+                lines.push(literal.span().start().line);
             }
             _ => {}
         }
+        last = [last[1], punct];
     }
 }
 
@@ -94,10 +119,19 @@ fn sources(dir: &Path, files: &mut Vec<PathBuf>) {
 
 #[test]
 fn no_string_literal_holds_a_run_of_spaces() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
-    sources(&crates, &mut files);
+    // The fuzz targets, not `fuzz/target`, which holds what Cargo builds.
+    for dir in ["crates", "fuzz/fuzz_targets"] {
+        sources(&workspace.join(dir), &mut files);
+    }
     files.sort();
+    assert!(
+        files
+            .iter()
+            .any(|file| file.starts_with(workspace.join("fuzz"))),
+        "the walk found no fuzz target"
+    );
     assert!(
         files.len() > 100,
         "the walk found only {} sources",
@@ -107,7 +141,7 @@ fn no_string_literal_holds_a_run_of_spaces() {
         .iter()
         .flat_map(|file| {
             let code = fs::read_to_string(file).unwrap_or_else(|e| panic!("read {file:?}: {e}"));
-            let shown = file.strip_prefix(&crates).unwrap_or(file);
+            let shown = file.strip_prefix(&workspace).unwrap_or(file);
             refusals(shown, &code)
         })
         .collect();
@@ -133,6 +167,18 @@ fn a_literal_with_a_run_is_refused_by_file_and_line() {
 }
 
 #[test]
+fn a_byte_string_a_c_string_and_a_bracket_led_by_doc_are_read() {
+    for code in [
+        r#"const A: &[u8] = b"a message      that goes on";"#,
+        r#"const A: &CStr = c"a message      that goes on";"#,
+        r#"fn f() { let a = [doc, "a message      that goes on"]; }"#,
+        r#"fn f() { let a = vec![doc, "a message      that goes on"]; }"#,
+    ] {
+        assert_eq!(refusals(Path::new("f.rs"), code), ["f.rs:1"], "{code}");
+    }
+}
+
+#[test]
 fn a_joined_a_raw_and_an_indented_literal_pass() {
     let joined = r#"const A: &str = "a message \
                  that goes on";"#;
@@ -143,8 +189,24 @@ fn a_joined_a_raw_and_an_indented_literal_pass() {
     one";"#;
     let doc = r#"/// a table:  one      two
 fn f() {}"#;
+    let inner_doc = r#"//! a table:  one      two"#;
+    let doc_attribute = r#"#[doc = "a table:  one      two"] fn f() {}"#;
     let leading = r#"const A: &str = "    indented";"#;
-    for code in [joined, raw, raw_hashed, escaped, broken, doc, leading] {
+    let raw_bytes = r##"const A: &[u8] = br#"ok        400 days"#;"##;
+    let raw_c = r#"const A: &CStr = cr"ok        400 days";"#;
+    for code in [
+        joined,
+        raw,
+        raw_hashed,
+        escaped,
+        broken,
+        doc,
+        inner_doc,
+        doc_attribute,
+        leading,
+        raw_bytes,
+        raw_c,
+    ] {
         assert_eq!(
             refusals(Path::new("f.rs"), code),
             Vec::<String>::new(),

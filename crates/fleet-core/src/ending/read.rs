@@ -102,6 +102,7 @@ mod tests {
         assert_eq!(fine.subject, "CN=fleet");
         assert_eq!(fine.days_left(now), 400);
         let line = fine.line(now);
+        // Raw, as the column holds a run of spaces (`crates/fleet-core/tests/string_literals.rs`).
         assert!(line.starts_with(r"ok        400 days  "), "{line}");
         assert!(
             line.ends_with(&format!("  CN=fleet  ({})", file.display())),
@@ -116,6 +117,7 @@ mod tests {
             ending.line(now)
         );
         let ended = Ending::read(file, &certificate(now, 30, -2)).expect("read");
+        // Raw, as the column holds a run of spaces (`crates/fleet-core/tests/string_literals.rs`).
         assert!(
             ended.line(now).starts_with(r"ENDED     -2 days  "),
             "{}",
