@@ -116,6 +116,8 @@ fn main() {
         }
     };
     if let Err(e) = result {
+        // On a stderr nobody reads, this print panics: the panic-hook test through the binary
+        // (`tests/panic_hook.rs`) relies on it, so a change here revises that test.
         eprintln!("{e}");
         std::process::exit(1);
     }

@@ -6,6 +6,8 @@
 //! ended with a success code. One test runs the Client binary itself, so that `main` installing
 //! the hook is decided too.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -226,24 +228,41 @@ fn the_client_binary_records_a_panic_of_its_own() {
     // The reading end is gone before the Client starts, so its first write to stderr fails.
     let (reader, writer) = std::io::pipe().expect("a pipe");
     drop(reader);
-    let output = Command::new(env!("CARGO_BIN_EXE_supervisor"))
+    // Stdout goes nowhere and stderr into the broken pipe: nothing is left to read, and so
+    // nothing the wait below could block on.
+    let mut client = Command::new(env!("CARGO_BIN_EXE_supervisor"))
         .arg("run")
         .arg("--config")
         .arg(&config)
         .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
         .stderr(writer)
-        .output()
-        .expect("run the Client");
-    assert_eq!(output.status.code(), Some(101), "{output:?}");
+        .spawn()
+        .expect("start the Client");
+    let deadline = std::time::Instant::now() + common::WAIT_DEADLINE;
+    let status = loop {
+        if let Some(status) = client.try_wait().expect("wait for the Client") {
+            break status;
+        }
+        if std::time::Instant::now() > deadline {
+            let _ = client.kill();
+            let _ = client.wait();
+            panic!("the Client did not end within {:?}", common::WAIT_DEADLINE);
+        }
+        // timed: the waiter's poll of a child that announces its end by no event to await.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert_eq!(status.code(), Some(101), "{status:?}");
 
     let record = std::fs::read(state.join(fleet_agent::logging::LAST_PANIC_FILE))
         .expect("the hook records the panic");
     let record: serde_json::Value = serde_json::from_slice(&record).expect("a record");
     assert_eq!(record["thread"], "main", "{record}");
+    // The rest of the message is std's wording, which a toolchain may change.
     assert!(
         record["message"]
             .as_str()
-            .is_some_and(|message| message.contains("failed printing to stderr")),
+            .is_some_and(|message| message.contains("stderr")),
         "{record}"
     );
 }
