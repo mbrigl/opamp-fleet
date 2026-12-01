@@ -502,6 +502,9 @@ pub struct PackageCache {
     /// downstream Agent (CLT-modes-and-gateway §16).
     unreadable: Option<String>,
     inner: Mutex<Inner>,
+    /// A test makes the size of every held artifact unreadable to the download route.
+    #[cfg(test)]
+    sizes_unreadable: std::sync::atomic::AtomicBool,
 }
 
 /// What a Gateway reports of its cache: the bytes held, summed as the bound sums them, and the
@@ -687,6 +690,8 @@ impl PackageCache {
                 bindings,
                 ..Inner::default()
             }),
+            #[cfg(test)]
+            sizes_unreadable: std::sync::atomic::AtomicBool::new(false),
         });
         owners().push((cache.dir.clone(), Arc::downgrade(&cache)));
         tokio::spawn(write_store(Arc::downgrade(&cache), cache.wake.clone()));
@@ -953,6 +958,18 @@ impl PackageCache {
     #[cfg(test)]
     pub(crate) fn refuse_writes(&self) {
         self.inject(|faults| faults.all = true);
+    }
+
+    /// The size the download route read, or a failure once a test made sizes unreadable.
+    #[cfg(test)]
+    fn size_as_read(&self, size: std::io::Result<u64>) -> std::io::Result<u64> {
+        if self
+            .sizes_unreadable
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return Err(std::io::Error::other("a test made the size unreadable"));
+        }
+        size
     }
 
     /// Sets where the bindings' store fails next.
@@ -1570,16 +1587,31 @@ async fn serve(
             return not_found();
         }
     };
-    // `served` is counted once bytes go out. A `416`, and a file that cannot be read, fit none of
-    // the results of CLT-gateway-counts-every-download-answer §4, so they are not counted, as a
-    // `503` for a stale revocation list is not.
-    let mut file = tokio::fs::File::from_std(file);
-    let Ok(size) = file.metadata().await.map(|metadata| metadata.len()) else {
-        return not_found();
+    let file = tokio::fs::File::from_std(file);
+    let size = file.metadata().await.map(|metadata| metadata.len());
+    #[cfg(test)]
+    let size = downloads.cache.size_as_read(size);
+    // `served` once bytes go out; a `416` and a held artifact it cannot read are `refused`
+    // (CLT-gateway-counts-every-download-answer §4).
+    let (response, answer) = send(file, size, request.headers()).await;
+    downloads.counts.answered(answer);
+    response
+}
+
+/// The answer that sends a held artifact of `size` bytes, whole or from the one range `headers`
+/// asks for, and its result: `served` once bytes go out, `refused` for the `416` to a range past
+/// its end and the `404` to an artifact whose size or position cannot be read.
+async fn send(
+    mut file: tokio::fs::File,
+    size: std::io::Result<u64>,
+    headers: &axum::http::HeaderMap,
+) -> (Response, DownloadAnswer) {
+    let refused = |response| (response, DownloadAnswer::Refused);
+    let Ok(size) = size else {
+        return refused(not_found());
     };
     // One range, as the Server serves it (PKG-resume-bound-counts-waits §6).
-    let ranges = request
-        .headers()
+    let ranges = headers
         .get_all(header::RANGE)
         .iter()
         .map(HeaderValue::as_bytes);
@@ -1589,7 +1621,7 @@ async fn serve(
         fleet_core::package::Ranged::From(start) => {
             use tokio::io::AsyncSeekExt as _;
             if file.seek(std::io::SeekFrom::Start(start)).await.is_err() {
-                return not_found();
+                return refused(not_found());
             }
             response = response.status(StatusCode::PARTIAL_CONTENT).header(
                 header::CONTENT_RANGE,
@@ -1598,25 +1630,24 @@ async fn serve(
             size - start
         }
         fleet_core::package::Ranged::PastTheEnd => {
-            return (
-                StatusCode::RANGE_NOT_SATISFIABLE,
-                [(
-                    header::CONTENT_RANGE,
-                    fleet_core::package::content_range(None, size),
-                )],
-            )
-                .into_response();
+            return refused(
+                (
+                    StatusCode::RANGE_NOT_SATISFIABLE,
+                    [(
+                        header::CONTENT_RANGE,
+                        fleet_core::package::content_range(None, size),
+                    )],
+                )
+                    .into_response(),
+            );
         }
     };
     match response
         .header(header::CONTENT_LENGTH, length)
         .body(Body::from_stream(read_chunks(file)))
     {
-        Ok(response) => {
-            downloads.counts.answered(DownloadAnswer::Served);
-            response
-        }
-        Err(_) => not_found(),
+        Ok(response) => (response, DownloadAnswer::Served),
+        Err(_) => refused(not_found()),
     }
 }
 
@@ -1968,7 +1999,7 @@ mod tests {
 
     /// Each answer of the download route is counted by its result: `fetching` while the artifact
     /// is fetched, `served` once held, `refused` for what was not offered to the host; a request
-    /// past the rate limit counts as a refusal and as no answer, and a `416` as no answer
+    /// past the rate limit counts as a refusal and as no answer
     /// (CLT-gateway-counts-every-download-answer §3 and §4).
     /// Verifies: CLT-gateway-counts-every-download-answer
     #[tokio::test]
@@ -2023,15 +2054,8 @@ mod tests {
         until(&cache, "held", |inner| inner.held.contains_key(&one.hash)).await;
         let response = serve(axum::extract::State(route.clone()), get("1")).await;
         assert_eq!(response.status(), StatusCode::OK);
-        let response = serve(axum::extract::State(route.clone()), get("9")).await;
+        let response = serve(axum::extract::State(route), get("9")).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
-        // A range past the end sends nothing, so it is not counted as served.
-        let mut past_the_end = get("1");
-        past_the_end
-            .headers_mut()
-            .insert(header::RANGE, HeaderValue::from_static("bytes=999-"));
-        let response = serve(axum::extract::State(route), past_the_end).await;
-        assert_eq!(response.status(), StatusCode::RANGE_NOT_SATISFIABLE);
 
         let limited = downloads(0);
         let response = serve(axum::extract::State(limited), get("1")).await;
@@ -2047,6 +2071,75 @@ mod tests {
             [1, 1, 1]
         );
         assert_eq!(counts.refusals(Refusal::RateLimit), 1);
+    }
+
+    /// A held artifact of `n` bytes asked for from `bytes=n-` is answered `416`, and one whose
+    /// size cannot be read `404`; each counts once as `refused`, and neither as `served`.
+    /// Counted on this Gateway's own totals, which no other test raises.
+    /// Verifies: CLT-gateway-counts-every-download-answer
+    #[tokio::test]
+    async fn a_range_past_the_end_and_an_unreadable_artifact_count_as_refused() {
+        use crate::telemetry::GatewayCounts;
+        let bytes = b"the-binary".to_vec();
+        let gate = Arc::new(tokio::sync::Semaphore::new(8));
+        let (server, _count) = upstream(vec![(path("1"), bytes.clone())], gate).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache = open_cache(config(server, dir.path(), 1 << 20)).await;
+        let one = artifact("1", &bytes);
+        offer_to_new_agent(&cache, &[&one]).await;
+        until(&cache, "held", |inner| inner.held.contains_key(&one.hash)).await;
+        // timed: a staleness bound for the list, not a wait.
+        let revocations = RevocationList::new(Duration::from_secs(300));
+        revocations.replace(HashSet::new(), None);
+        let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
+        let route = Arc::new(Downloads {
+            cache: cache.clone(),
+            revocations,
+            members: crate::gateway::Members::default(),
+            rate: Arc::new(crate::gateway::rate::HostRate::new(Default::default())),
+            counts,
+        });
+        let h1 = certificate_naming("h1");
+        let get = |range: Option<String>| {
+            let mut request = Request::new(Body::empty());
+            *request.uri_mut() = path("1").parse().expect("uri");
+            request.extensions_mut().insert(PeerCertificate(Some(
+                rustls::pki_types::CertificateDer::from(h1.clone()),
+            )));
+            if let Some(range) = range {
+                request
+                    .headers_mut()
+                    .insert(header::RANGE, HeaderValue::from_str(&range).expect("range"));
+            }
+            request
+        };
+        let answers = || {
+            [
+                DownloadAnswer::Served,
+                DownloadAnswer::Fetching,
+                DownloadAnswer::Refused,
+            ]
+            .map(|answer| counts.answers(answer))
+        };
+
+        let past_the_end = Some(format!("bytes={}-", bytes.len()));
+        let response = serve(axum::extract::State(route.clone()), get(past_the_end)).await;
+        assert_eq!(response.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(answers(), [0, 0, 1], "a 416");
+
+        cache
+            .sizes_unreadable
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        let response = serve(axum::extract::State(route.clone()), get(None)).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(answers(), [0, 0, 2], "a size that cannot be read");
+
+        cache
+            .sizes_unreadable
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        let response = serve(axum::extract::State(route), get(Some("bytes=4-".into()))).await;
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(answers(), [1, 0, 2], "a 206 is served");
     }
 
     /// What an earlier run left in the cache directory is gone once the Gateway opens it, the

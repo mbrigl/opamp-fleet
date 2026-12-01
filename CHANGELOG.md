@@ -239,6 +239,12 @@ carries a date once its tag exists.
   stays `Installing` with `waiting for the probation of <version>`. Once the running version
   commits, the held one installs after the Server's next reply. A rollback installs nothing that
   was held. **What to do:** nothing.
+- **A Gateway counts every answer of its download route**
+  ([CLT-gateway-counts-every-download-answer](docs/adr/CLT-gateway-counts-every-download-answer.md)).
+  A `404` for a cached artifact the Gateway could not read used to count as `served` in
+  `opamp_fleet.gateway.downloads`. Now it counts as `refused`, and so does a `416` for a range
+  past the artifact's end. A `206` with the rest of an artifact counts as `served`. The three
+  results sum to the requests the route answered. **What to do:** nothing.
 - **Two Server messages read as one sentence again.** The startup error on a `[telemetry_offer]`
   section and the line `server migrate` prints for an untyped Configuration held a gap of
   many spaces mid-sentence. Now each reads without it. **What to do:** nothing.

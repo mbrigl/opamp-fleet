@@ -344,11 +344,12 @@ impl Refusal {
 /// How a Gateway's download route answered (CLT-gateway-counts-every-download-answer §4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DownloadAnswer {
-    /// A held artifact was sent.
+    /// A held artifact was sent, whole with `200` or its rest with `206`.
     Served,
     /// `503` while the artifact is fetched.
     Fetching,
-    /// `404`: not offered to that host through this Gateway.
+    /// Any other answer: a `404` for what was not offered to that host through this Gateway or
+    /// for a held artifact it cannot read, and a `416` for a range past the artifact's end.
     Refused,
 }
 
