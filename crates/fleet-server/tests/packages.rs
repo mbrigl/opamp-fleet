@@ -802,6 +802,95 @@ async fn the_aggregate_hash_an_agent_echoes_is_the_one_it_was_offered() {
     );
 }
 
+/// A Client's report of its self-update to 2.0.0 rolled back, echoing `echo`.
+fn failed(uid: &InstanceUid, sequence: u64, echo: Vec<u8>) -> AgentToServer {
+    let mut report = full_report(uid, "collector", sequence);
+    report.capabilities |= AgentCapabilities::AcceptsPackages as u64
+        | AgentCapabilities::ReportsPackageStatuses as u64;
+    report.package_statuses = Some(PackageStatuses {
+        packages: [(
+            support::AGENT_TYPE.to_string(),
+            PackageStatus {
+                name: support::AGENT_TYPE.to_string(),
+                agent_has_version: "1.0.0".to_string(),
+                server_offered_version: "2.0.0".to_string(),
+                status: PackageStatusEnum::InstallFailed as i32,
+                error_message: "the new version 2.0.0 did not stay up after 3 attempts".to_string(),
+                ..Default::default()
+            },
+        )]
+        .into(),
+        server_provided_all_packages_hash: echo,
+        error_message: String::new(),
+    });
+    report
+}
+
+/// A Client echoes the aggregate of a rolled-back 2.0.0. The operator assigns 2.0.0 again, by the
+/// channel and by a new rollout act. The act moves no assignment, the aggregate is the same, and
+/// the Server offers nothing.
+/// Verifies: CLT-self-update-marker-marks-retry
+#[tokio::test]
+async fn the_same_version_assigned_again_is_not_offered_past_its_echo() {
+    let (server, _scratch) = spawn_with_packages().await;
+    let uid = InstanceUid::default();
+    exchange(&server, &failed(&uid, 1, Vec::new())).await;
+    upload(&server, support::AGENT_TYPE, "2.0.0", b"the-new-binary").await;
+    let channel = everyone(&server, "2.0.0").await;
+    assert_eq!(rollout_ring(&server, &channel).await["assigned_agents"], 1);
+    let offer = exchange(&server, &failed(&uid, 2, Vec::new()))
+        .await
+        .packages_available
+        .expect("an offer");
+
+    ring_holding(
+        &server,
+        &channel,
+        &[("service.name", support::AGENT_TYPE)],
+        "2.0.0",
+    )
+    .await;
+    assert_eq!(
+        rollout_ring(&server, &channel).await["assigned_agents"],
+        0,
+        "the act moves no assignment"
+    );
+    assert!(
+        exchange(&server, &failed(&uid, 3, offer.all_packages_hash.clone()))
+            .await
+            .packages_available
+            .is_none(),
+        "the same version past its echo"
+    );
+}
+
+/// A Client echoes the aggregate of a rolled-back 2.0.0. The operator assigns 2.0.1, and the
+/// Server offers it past the echo: a new version has a new aggregate.
+/// Verifies: CLT-self-update-marker-marks-retry
+#[tokio::test]
+async fn a_new_version_is_offered_past_the_echo_of_a_rolled_back_one() {
+    let (server, _scratch) = spawn_with_packages().await;
+    let uid = InstanceUid::default();
+    exchange(&server, &failed(&uid, 1, Vec::new())).await;
+    upload(&server, support::AGENT_TYPE, "2.0.0", b"the-new-binary").await;
+    let channel = everyone(&server, "2.0.0").await;
+    assert_eq!(rollout_ring(&server, &channel).await["assigned_agents"], 1);
+    let offer = exchange(&server, &failed(&uid, 2, Vec::new()))
+        .await
+        .packages_available
+        .expect("an offer");
+
+    upload(&server, support::AGENT_TYPE, "2.0.1", b"the-fixed-binary").await;
+    everyone(&server, "2.0.1").await;
+    assert_eq!(rollout_ring(&server, &channel).await["assigned_agents"], 1);
+    let newer = exchange(&server, &failed(&uid, 3, offer.all_packages_hash.clone()))
+        .await
+        .packages_available
+        .expect("the new version past the echo");
+    assert_eq!(newer.packages[support::AGENT_TYPE].version, "2.0.1");
+    assert_ne!(newer.all_packages_hash, offer.all_packages_hash);
+}
+
 /// A Client whose self-update rolled back echoes the offer's aggregate with `InstallFailed`, and
 /// the Server offers it nothing more. Once the Client withdraws the echo, the Server offers the
 /// same set again: its gate compares the reported aggregate with the one it assigns, and a failed
@@ -821,31 +910,6 @@ async fn a_withdrawn_echo_is_offered_the_set_again() {
         .await
         .packages_available
         .expect("an offer");
-
-    /// A report of the package rolled back, echoing `echo`.
-    fn failed(uid: &InstanceUid, sequence: u64, echo: Vec<u8>) -> AgentToServer {
-        let mut report = full_report(uid, "collector", sequence);
-        report.capabilities |= AgentCapabilities::AcceptsPackages as u64
-            | AgentCapabilities::ReportsPackageStatuses as u64;
-        report.package_statuses = Some(PackageStatuses {
-            packages: [(
-                support::AGENT_TYPE.to_string(),
-                PackageStatus {
-                    name: support::AGENT_TYPE.to_string(),
-                    agent_has_version: "1.0.0".to_string(),
-                    server_offered_version: "2.0.0".to_string(),
-                    status: PackageStatusEnum::InstallFailed as i32,
-                    error_message: "the new version 2.0.0 did not stay up after 3 attempts"
-                        .to_string(),
-                    ..Default::default()
-                },
-            )]
-            .into(),
-            server_provided_all_packages_hash: echo,
-            error_message: String::new(),
-        });
-        report
-    }
 
     assert!(
         exchange(&server, &failed(&uid, 3, offer.all_packages_hash.clone()))

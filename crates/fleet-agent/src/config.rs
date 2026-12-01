@@ -1958,6 +1958,7 @@ mod tests {
             all_packages_hash_hex: "ef01".to_string(),
             error: Some("the new version 2.0.0 did not stay up after 3 attempts".to_string()),
             rolled_back: true,
+            retry: false,
         };
 
         std::fs::write(&path, "endpoint = \"wss://s/v1/opamp\"\n[packages]\n").expect("write");

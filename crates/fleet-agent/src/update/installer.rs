@@ -96,6 +96,12 @@ pub struct UpdateMarker {
     /// rollback is decided.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rolling_back: Option<String>,
+    /// Whether this run is the retry of an offer that rolled back once: a rollback of it is final
+    /// whether or not `update-retry.json` still exists (CLT-self-update-marker-marks-retry §5,
+    /// §7). Absent in a marker an older Client wrote, which is no retry
+    /// (CLT-self-update-marker-marks-retry §8).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retry: bool,
     /// The trace the install belongs to, and the span inside it that staged this version
     /// (CLT-agent-reports-and-measures §21) — hex, as OpenTelemetry writes them.
     ///
@@ -114,9 +120,12 @@ pub struct UpdateMarker {
 impl UpdateMarker {
     /// The marker of a switch from `previous_dir` to `new_dir`, written now: no attempt counted
     /// yet, the switch time, the Supervisors `healthy` at the switch
-    /// (CLT-self-update-commits-with-supervisors §7), and the trace of the install, if any.
+    /// (CLT-self-update-commits-with-supervisors §7), and the trace of the install, if any. It is
+    /// marked as the retry when the retry recorded in `state_dir` is spent and names its offer's
+    /// aggregate (CLT-self-update-marker-marks-retry §7).
     #[must_use]
     pub fn at_switch(
+        state_dir: &Path,
         previous_dir: PathBuf,
         new_dir: PathBuf,
         version: &str,
@@ -124,18 +133,23 @@ impl UpdateMarker {
         all_packages_hash: &[u8],
         healthy: &[String],
     ) -> Self {
+        let all_packages_hash_hex = hex::encode(all_packages_hash);
+        let retry = load_retry(state_dir).is_some_and(|retry| {
+            retry.spent && retry.all_packages_hash_hex == all_packages_hash_hex
+        });
         UpdateMarker {
             previous_dir,
             new_dir,
             version: version.to_string(),
             package_hash_hex: hex::encode(package_hash),
-            all_packages_hash_hex: hex::encode(all_packages_hash),
+            all_packages_hash_hex,
             attempts: 0,
             switched_at: Some(unix_now()),
             supervisors: healthy.to_vec(),
             replied: false,
             unhealthy: Vec::new(),
             rolling_back: None,
+            retry,
             trace: crate::telemetry::current_trace()
                 .map(|(trace_id, span_id)| TraceRef { trace_id, span_id }),
         }
@@ -221,6 +235,10 @@ pub struct UpdateOutcome {
     /// an outcome an older version wrote has none, and counts as a failure.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rolled_back: bool,
+    /// Whether the run that failed was the retry, as [`UpdateMarker::retry`] carries it to here.
+    /// Absent in an outcome an older version wrote, which is no retry.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retry: bool,
 }
 
 impl UpdateOutcome {
@@ -582,6 +600,7 @@ fn stage_and_switch(
     }
 
     let marker = UpdateMarker::at_switch(
+        state_dir,
         running_dir,
         new_dir.clone(),
         version,
@@ -995,6 +1014,7 @@ fn finish(
         all_packages_hash_hex: marker.all_packages_hash_hex.clone(),
         error,
         rolled_back,
+        retry: marker.retry,
     };
     store_outcome(state_dir, &outcome);
     let _ = std::fs::remove_file(marker_path(state_dir));
@@ -1051,7 +1071,8 @@ impl UpdateRetry {
 /// `None` turns the retry off, and nothing is written or read.
 ///
 /// - A rollback (`rolled_back`) of an offer with no retry recorded writes one, unspent, at `now`.
-/// - A rollback of the offer a retry is already recorded for is final, and writes nothing.
+/// - A rollback of the retry is final, and writes nothing: the outcome says it was the retry, or
+///   the recorded retry names its offer (CLT-self-update-marker-marks-retry §5, §8).
 /// - Any other outcome writes nothing: a failed check, signature or probe fails the same way again.
 #[must_use]
 pub fn retry_at_start(
@@ -1067,9 +1088,10 @@ pub fn retry_at_start(
     }) else {
         return recorded;
     };
-    if recorded
-        .as_ref()
-        .is_some_and(|retry| retry.all_packages_hash_hex == rolled_back.all_packages_hash_hex)
+    if rolled_back.retry
+        || recorded
+            .as_ref()
+            .is_some_and(|retry| retry.all_packages_hash_hex == rolled_back.all_packages_hash_hex)
     {
         info!(
             version = %rolled_back.version,
@@ -1227,6 +1249,7 @@ mod tests {
             replied: false,
             unhealthy: Vec::new(),
             rolling_back: None,
+            retry: false,
         }
     }
 
@@ -1475,6 +1498,7 @@ mod tests {
         let (previous, _, _) = switched(root.path(), &state);
         let healthy = ["otelcol".to_string(), "telegraf".to_string()];
         let marker = UpdateMarker::at_switch(
+            &state,
             previous.previous_dir.clone(),
             previous.new_dir.clone(),
             "2.0.0",
@@ -1886,6 +1910,7 @@ mod tests {
             all_packages_hash_hex: marker.all_packages_hash_hex.clone(),
             error: error.map(ToString::to_string),
             rolled_back,
+            retry: false,
         };
 
         // The commit stored `Installed`, and the run stopped before the marker went.
@@ -2124,6 +2149,7 @@ mod tests {
             all_packages_hash_hex: "ef01".to_string(),
             error: Some("the new version 2.0.0 did not reach the Server within 1800 s".to_string()),
             rolled_back: true,
+            retry: false,
         };
 
         let retry = retry_at_start(dir.path(), Some(&rollback), DELAY, 30_000);
@@ -2139,6 +2165,140 @@ mod tests {
                 rolled_back_at: 30_000,
                 spent: false,
             })
+        );
+    }
+
+    /// The install of the offer a spent retry names marks its marker as the retry. An unspent
+    /// retry, a spent one of another offer, and no retry mark nothing, and an unmarked marker
+    /// writes no mark.
+    /// Verifies: CLT-self-update-marker-marks-retry
+    #[test]
+    fn an_install_of_a_spent_retrys_offer_marks_the_marker_as_the_retry() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let at_switch = || {
+            UpdateMarker::at_switch(
+                dir.path(),
+                dir.path().join("previous"),
+                dir.path().join("new"),
+                "2.0.0",
+                b"\xab",
+                b"\xef\x01",
+                &[],
+            )
+        };
+        assert!(!at_switch().retry, "no retry recorded");
+        let mut retry = UpdateRetry {
+            all_packages_hash_hex: "ef01".to_string(),
+            rolled_back_at: 1_000,
+            spent: false,
+        };
+        store_retry(dir.path(), &retry).expect("store");
+        assert!(!at_switch().retry, "the retry is not spent");
+        retry.all_packages_hash_hex = "ef02".to_string();
+        retry.spent = true;
+        store_retry(dir.path(), &retry).expect("store");
+        assert!(!at_switch().retry, "the spent retry names another offer");
+
+        let unmarked = serde_json::to_value(at_switch()).expect("serialize");
+        assert!(unmarked.get("retry").is_none(), "{unmarked}");
+
+        retry.all_packages_hash_hex = "ef01".to_string();
+        store_retry(dir.path(), &retry).expect("store");
+        let marked = at_switch();
+        assert!(marked.retry);
+        store_marker(dir.path(), &marked).expect("store");
+        assert_eq!(load_marker(dir.path()), Some(marked), "the mark is stored");
+    }
+
+    /// The retry rolls back after an offer of another aggregate removed `update-retry.json`
+    /// during its probation. The rollback is final: the previous version records no retry, and
+    /// the echo of the offer stands.
+    /// Verifies: CLT-self-update-marker-marks-retry
+    #[cfg(unix)]
+    #[test]
+    fn a_rollback_of_the_retry_is_final_though_its_retry_file_is_gone() {
+        const DELAY: Option<Duration> = Some(Duration::from_secs(21_600));
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, _layout, exe) = switched(&dir.path().join("install"), &state);
+        let spent = UpdateRetry {
+            all_packages_hash_hex: marker.all_packages_hash_hex.clone(),
+            rolled_back_at: 1_000,
+            spent: true,
+        };
+        store_retry(&state, &spent).expect("store");
+        let marker = UpdateMarker::at_switch(
+            &state,
+            marker.previous_dir,
+            marker.new_dir,
+            "2.0.0",
+            b"\xab\xcd",
+            b"\xef\x01",
+            &[],
+        );
+        assert!(marker.retry);
+        store_marker(&state, &marker).expect("store");
+        // The offer of another aggregate, held for the probation, ends the retry.
+        clear_retry(&state);
+
+        let past = marker.switched_at.expect("the switch time") + DEADLINE.as_secs();
+        let startup = on_start_as(&state, &exe, "2.0.0", DEADLINE, past).expect("start");
+        assert!(matches!(startup, Startup::RolledBack(_)), "{startup:?}");
+        let previous = marker.previous_dir.join(BINARY_FILENAME);
+        let Startup::Outcome(rollback) =
+            on_start_as(&state, &previous, "1.0.0", DEADLINE, past).expect("start")
+        else {
+            panic!("the previous version owes the outcome");
+        };
+        assert!(rollback.rolled_back && rollback.retry, "{rollback:?}");
+
+        assert_eq!(retry_at_start(&state, Some(&rollback), DELAY, past), None);
+        assert!(!retry_path(&state).exists(), "no retry is recorded");
+        assert_eq!(load_echo(&state), Some(vec![0xef, 0x01]), "the echo stands");
+    }
+
+    /// A marker an older version wrote has no mark, and reads as not a retry: its rollback earns
+    /// the one retry when no `update-retry.json` names its offer.
+    /// Verifies: CLT-self-update-marker-marks-retry
+    #[cfg(unix)]
+    #[test]
+    fn a_marker_without_the_mark_reads_as_not_a_retry() {
+        const DELAY: Option<Duration> = Some(Duration::from_secs(21_600));
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, layout, _) = switched(&dir.path().join("install"), &state);
+        // The rollback an older version decided, and the pointer it moved back.
+        let older = serde_json::json!({
+            "previous_dir": marker.previous_dir,
+            "new_dir": marker.new_dir,
+            "version": "2.0.0",
+            "package_hash_hex": "abcd",
+            "all_packages_hash_hex": "ef01",
+            "attempts": 4,
+            "switched_at": 1_000,
+            "rolling_back": "the new version 2.0.0 did not stay up after 3 attempts",
+        });
+        std::fs::write(marker_path(&state), older.to_string()).expect("write");
+        layout
+            .set_current(&marker.previous_dir)
+            .expect("point back");
+        assert!(!load_marker(&state).expect("the older marker loads").retry);
+
+        let previous = marker.previous_dir.join(BINARY_FILENAME);
+        let Startup::Outcome(rollback) =
+            on_start_as(&state, &previous, "1.0.0", DEADLINE, 2_000).expect("start")
+        else {
+            panic!("the previous version owes the outcome");
+        };
+        assert!(rollback.rolled_back && !rollback.retry, "{rollback:?}");
+        assert_eq!(
+            retry_at_start(&state, Some(&rollback), DELAY, 2_000),
+            Some(UpdateRetry {
+                all_packages_hash_hex: "ef01".to_string(),
+                rolled_back_at: 2_000,
+                spent: false,
+            }),
+            "the rollback earns the one retry"
         );
     }
 

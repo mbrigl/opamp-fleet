@@ -36,7 +36,8 @@ carries a date once its tag exists.
   the cause had passed, such as a Server outage longer than the probation deadline. Now the
   previous version records the retry in `update-retry.json` in `state_dir`. After the delay it asks
   the Server for its offer once more, and the Server offers what the rollout assigns. A second
-  rollback of the same offer is final. A refused signature, check or self-check earns no retry.
+  rollback of the same offer is final, even when another offer arrived during its probation. A
+  refused signature, check or self-check earns no retry.
   The new key `[packages] rollback_retry_secs` sets the delay, 21 600 seconds by default; `0` turns
   the retry off. The previous version keeps the retry, so a rollback to 0.8.8 or older earns none.
   Such a version also loses the cause where a crash cuts the rollback short. It then reports an

@@ -2885,6 +2885,7 @@ mod tests {
             all_packages_hash_hex: hex::encode(aggregate),
             error: Some("the new version 2.0.0 did not stay up after 3 attempts".to_string()),
             rolled_back: true,
+            retry: false,
         };
         engine.report_self_update_outcome(
             b"abcd".to_vec(),
@@ -3037,6 +3038,7 @@ mod tests {
             replied: false,
             unhealthy: Vec::new(),
             rolling_back: None,
+            retry: false,
             trace: None,
         };
         let spent = crate::update::installer::UpdateRetry {
