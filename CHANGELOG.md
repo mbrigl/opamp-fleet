@@ -172,6 +172,11 @@ carries a date once its tag exists.
   Gateway's answer such a range with `206` and the rest, and a start past the end with `416`. The
   hash still covers the whole file, and a failed download still leaves no file. Each resume is
   one more request against the host's rate. Nothing is configured.
+  The 30 minutes of asking count the waits and each request until its answer's first byte. The
+  body does not count, so a slow download that breaks after 30 minutes of transfer still resumes.
+  A Client's download now keeps the pace floor of a Gateway's fetch: after its first minute,
+  each answer's body must average 64 KiB/s. A slower body fails the download without a resume.
+  A Client on a link below 64 KiB/s now fails its downloads.
 - **The Client's service waits for the network, and the packages declare its account**
   ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)). At boot
   the Client could start before the network was up. Its first connections failed, and its backoff

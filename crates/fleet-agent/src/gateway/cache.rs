@@ -317,8 +317,8 @@ impl From<String> for Failure {
 }
 
 /// The Gateway's side of a fetch, run by the one resume loop: a slot of its own for each request,
-/// the reservation its first answer makes, and the pace floor
-/// (PKG-signed-packages-and-delivery §41 and §45).
+/// and the reservation its first answer makes (PKG-signed-packages-and-delivery §41 and §45). The
+/// loop keeps the pace floor for both.
 struct Filling<'a> {
     cache: &'a PackageCache,
     artifact: &'a Artifact,
@@ -329,7 +329,6 @@ struct Filling<'a> {
 impl<'a> Receiver for Filling<'a> {
     type Error = Failure;
     type Slot = tokio::sync::SemaphorePermit<'a>;
-    const PACED: bool = true;
 
     async fn slot(&self) -> Result<tokio::sync::SemaphorePermit<'a>, String> {
         self.cache.slots.acquire().await.map_err(|e| e.to_string())
@@ -348,17 +347,22 @@ impl<'a> Receiver for Filling<'a> {
         Ok(())
     }
 
-    fn received(&mut self, _chunk: u64, held: u64) -> Result<(), Failure> {
+    fn received(&mut self, _len: u64, held: u64) -> Result<(), Failure> {
         // The reservation is the bound: a body longer than its `Content-Length`, or one without,
-        // is cut where it would pass it.
-        match self.need {
-            Some(need) if held > need => Err(if held > self.cache.limit {
-                Failure::TooLarge(self.cache.limit)
-            } else {
-                Failure::Other("the body is longer than its Content-Length".to_string())
-            }),
-            _ => Ok(()),
+        // is cut where it would pass it. Without a reservation nothing is let through.
+        let Some(need) = self.need else {
+            return Err(Failure::Other(
+                "a body arrived before its reservation".to_string(),
+            ));
+        };
+        if held <= need {
+            return Ok(());
         }
+        Err(if held > self.cache.limit {
+            Failure::TooLarge(self.cache.limit)
+        } else {
+            Failure::Other("the body is longer than its Content-Length".to_string())
+        })
     }
 }
 
@@ -2762,6 +2766,101 @@ mod tests {
             assert!(!e.contains("resumes"), "{reason}: {e}");
             assert_eq!(ranges.lock().expect("ranges").len(), requests, "{reason}");
         }
+    }
+
+    /// Fetches an artifact of `len` bytes from the slow origin answering by `answers`, with 30 s
+    /// of asking and waits of a second at most. Returns what the fetch ended with and the `Range`
+    /// of each request.
+    async fn fetch_slowly(
+        len: u32,
+        answers: Vec<crate::packages::slow_origin::Slow>,
+    ) -> (Result<u64, Failure>, Vec<Option<String>>) {
+        crate::packages::slow_origin::tick();
+        let bytes: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
+        let (server, ranges) = crate::packages::slow_origin::serve(bytes.clone(), answers).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache = PackageCache::open_with(
+            config(server, dir.path(), 1 << 24),
+            shutdown(),
+            Knobs {
+                patience: Patience {
+                    per_wait: Duration::from_secs(1),
+                    total: Duration::from_secs(30),
+                },
+                ..Knobs::default()
+            },
+        )
+        .await
+        .expect("cache");
+        let fetched = cache
+            .download(&artifact("1", &bytes), &dir.path().join("staged"))
+            .await;
+        let ranges = ranges.lock().expect("ranges").clone();
+        (fetched, ranges)
+    }
+
+    /// A fetch whose body keeps the pace for longer than the bound and then breaks still resumes,
+    /// and the fetch completes, as a Client's download does.
+    /// Verifies: PKG-resume-bound-counts-waits
+    #[tokio::test(start_paused = true)]
+    async fn a_fetch_that_transfers_past_the_bound_and_breaks_still_resumes() {
+        use crate::packages::slow_origin::Slow;
+        // 40 s of 32 KiB a second, past the 30 s bound, within the grace of the pace floor.
+        let (fetched, ranges) =
+            fetch_slowly(1_500_000, vec![Slow::paced(32 * 1024, 40 * 32 * 1024)]).await;
+        let Ok(len) = fetched else {
+            panic!("the fetch did not resume past the bound");
+        };
+        assert_eq!(len, 1_500_000);
+        assert_eq!(
+            ranges,
+            vec![None, Some(format!("bytes={}-", 40 * 32 * 1024))]
+        );
+    }
+
+    /// A fetch whose answers' first bytes and backoffs add up past the bound fails before the next
+    /// resume, as a Client's download does.
+    /// Verifies: PKG-resume-bound-counts-waits
+    #[tokio::test(start_paused = true)]
+    async fn a_fetch_whose_waits_and_requests_pass_the_bound_fails() {
+        use crate::packages::slow_origin::Slow;
+        let late = Slow::late(Duration::from_secs(12), 10_000);
+        let (fetched, ranges) = fetch_slowly(300_000, vec![late; 10]).await;
+        let Err(Failure::Other(e)) = fetched else {
+            panic!("a fetch asked past the bound");
+        };
+        assert!(
+            e.contains("broke off for longer than this Client waits"),
+            "{e}"
+        );
+        assert_eq!(
+            ranges.len(),
+            3,
+            "three answers of 12 s pass 30 s: {ranges:?}"
+        );
+    }
+
+    /// A resumed body that stays below the pace floor past its grace is cut, and the fetch fails
+    /// without a further resume: the floor counts from each answer.
+    /// Verifies: PKG-resume-bound-counts-waits
+    #[tokio::test(start_paused = true)]
+    async fn a_fetch_below_the_pace_floor_is_cut_after_a_resume() {
+        use crate::packages::slow_origin::Slow;
+        // 16 KiB a second falls below 64 KiB a second past the grace at about 80 s.
+        let (fetched, ranges) = fetch_slowly(
+            2_000_000,
+            vec![
+                Slow::late(Duration::ZERO, 10_000),
+                Slow::paced(16 * 1024, usize::MAX),
+            ],
+        )
+        .await;
+        let Err(Failure::Other(e)) = fetched else {
+            panic!("a fetch below the pace floor was not cut");
+        };
+        assert!(e.contains("fell below 65536 bytes per second"), "{e}");
+        assert!(!e.contains("resumes"), "{e}");
+        assert_eq!(ranges, vec![None, Some("bytes=10000-".to_string())]);
     }
 
     /// A fetch cannot reserve room that other fetches hold.
