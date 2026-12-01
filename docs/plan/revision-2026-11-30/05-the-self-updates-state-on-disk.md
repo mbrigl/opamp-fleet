@@ -42,9 +42,16 @@ rename. 0.8.9 is not released, so the files new in it need no migration. A start
 
 - Touches: `crates/fleet-agent/src/update/mod.rs`, `crates/fleet-agent/src/update/installer.rs`,
   `crates/fleet-agent/src/engine.rs`, `crates/fleet-agent/src/service/runtime.rs`
-- The records CLT-self-update-commits-with-supervisors, CLT-self-update-deadline-names-cause,
-  CLT-self-update-retries-once, CLT-self-update-echo-outlasts-restarts and
-  CLT-self-update-waits-for-probation, read in full.
+- The proposed records
+  [CLT-self-update-state-one-record](../../adr/CLT-self-update-state-one-record.md),
+  [CLT-self-update-commits-via-record](../../adr/CLT-self-update-commits-via-record.md),
+  [CLT-self-update-echo-in-record](../../adr/CLT-self-update-echo-in-record.md) and
+  [CLT-self-update-retry-in-record](../../adr/CLT-self-update-retry-in-record.md), read in full.
+  Their acceptance supersedes CLT-self-update-commits-with-supervisors,
+  CLT-self-update-echo-outlasts-restarts and CLT-self-update-marker-marks-retry.
+- The records CLT-self-update-deadline-names-cause and CLT-self-update-waits-for-probation, and
+  their proposed successors CLT-self-update-deadline-server-fallback and
+  CLT-self-update-probation-reports-installing, which name the marker's fields.
 - Ticket `docs/plan/revision-2026-11-30/12-normalization-notes-from-client-bounds.md`, which
   proposes to merge these records.
 
