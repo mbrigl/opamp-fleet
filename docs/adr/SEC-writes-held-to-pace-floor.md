@@ -124,7 +124,10 @@ connection that falls below it.
      - a frame of a response body that hyper holds, one held for HTTP/2 flow control included;
      - a WebSocket message or close frame being sent.
    - From the first such byte, the peer must take at least `MIN_PACE_BYTES` (64 KiB) within every
-     `PACE_WINDOW` (60 s), or all that waits.
+     `PACE_WINDOW` (60 s) of waiting.
+   - A window passes only when the peer took that many bytes in it. What the peer took before the
+     first such byte does not count.
+   - A window with nothing left waiting has no running clock, so it is not judged.
    - Each window is measured from the end of the one before. What a window takes beyond the floor
      does not carry over.
    - A window counts only the time in which bytes wait for the peer. Its clock pauses while a
@@ -272,9 +275,9 @@ None.
   member whose download stalls loses its other requests on that connection and reconnects.
 - Negative / trade-offs: a link slower than about 1 KiB/s cannot take a download or a large
   message. Such a link cannot take a Package at all.
-- Negative / trade-offs: a stalled peer is cut only after one to two windows, two minutes at most.
+- Negative / trade-offs: a stalled peer is cut only a window after its bytes first wait, a minute.
   Until then it holds its chunk, hyper's buffer and the kernel's send buffer.
-- Negative / trade-offs: the listener keeps a timer for each response that waits on its peer, since
+- Negative / trade-offs: the listener keeps one timer for each connection with bytes waiting, since
   hyper does not poll a stalled body.
 - Negative / trade-offs: without `TCP_NOTSENT_LOWAT`, the system wakes a blocked writer only once
   a third of the send buffer has drained. That buffer grows to megabytes on a fast connection. On
@@ -309,6 +312,8 @@ These tests will carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
   - `each_cut_is_told_to_the_application_with_the_peer` (clause 5).
 - [`crates/opamp/src/server/listen.rs`](../../crates/opamp/src/server/listen.rs):
   - `a_held_connection_is_woken_for_writing_at_the_floor` (clause 6), on Linux.
+- [`crates/opamp/src/server/pace.rs`](../../crates/opamp/src/server/pace.rs):
+  - `bytes_taken_before_a_write_waits_do_not_count_for_its_first_window` (clause 1).
 - [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp/tests/server_endpoint.rs):
   - `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 4). The
     test exists and gains this marker.
