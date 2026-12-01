@@ -237,7 +237,7 @@ fn config_toml(addr: std::net::SocketAddr, state_dir: &Path) -> String {
 /// the running one, proves it with `self-check`, moves `current`, and asks to be restarted — and
 /// whatever comes up afterwards owes the Server a terminal status, which must be `Installed`. The
 /// new version says so only once it has committed.
-/// Verifies: CLT-self-update-commits-via-record, CLT-self-update-probation-reports-installing, OPS-cargo-decides-product-version, G-10, G-11
+/// Verifies: CLT-self-update-commits-via-record, OPS-cargo-decides-product-version, G-10, G-11
 #[tokio::test]
 async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
     let _serial = one_at_a_time().await;
@@ -339,10 +339,11 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
             .is_file(),
         "the version it replaced is kept, so a rollback has a target"
     );
-    // A version on probation reports `Installing` until its commit, and the commit ends the
-    // probation before the report that says `Installed`
-    // (CLT-self-update-probation-reports-installing §7, §8). So the end is asserted right after
-    // `Installed`, not waited for.
+    // A regression check, not the test that decides the order: a version on probation reports
+    // `Installing` until its commit, and the commit ends the probation before the report that
+    // says `Installed` (CLT-self-update-probation-reports-installing §7, §8). With no Supervisor
+    // named, the first reply commits at once, so the old order would rarely show here.
+    // `a_version_offered_again_on_probation_reports_installing_until_the_commit` decides it.
     assert!(
         !on_probation(&state_dir),
         "the new version was reported Installed before its commit"
@@ -1088,9 +1089,11 @@ async fn a_version_offered_on_probation_installs_after_the_commit() {
 /// A version on probation that the Server offers again reports `Installing`, with its deadline,
 /// until it commits, and `Installed` only after. The Server offers a version, and the Client
 /// restarts into it. The stand-in service manager takes the Supervisor's program away before that
-/// restart, so the Supervisor the marker names stays down. The Server keeps offering the version,
-/// which the Client does not echo while it waits. The program comes back with a restart the Server
-/// commands, and the version commits (CLT-self-update-probation-reports-installing §7, §8).
+/// restart, so the Supervisor the marker names stays down. The Server offers the version again,
+/// and the Client's log says it answered that offer on probation. The program comes back with a
+/// restart the Server commands, and the version commits
+/// (CLT-self-update-probation-reports-installing §7, §8). The Server's view shows no echo, so the
+/// Engine's tests decide that nothing is echoed until the commit.
 /// Verifies: CLT-self-update-probation-reports-installing
 #[tokio::test]
 async fn a_version_offered_again_on_probation_reports_installing_until_the_commit() {

@@ -26,8 +26,9 @@ carries a date once its tag exists.
   reply by then it points `current` back and exits, and the previous version reports the package
   failed with `did not reach the Server within <n> s`, counted as `rolled_back`. A version that
   reached the Server, but whose Supervisors did not recover, reports
-  `its Supervisors <names> were not healthy again within <n> s` instead. With no Supervisor down,
-  the text names the Server. A restart does not reset the deadline. The new key
+  `its Supervisors <names> were not healthy again within <n> s` instead. A version that reached
+  the Server in an earlier run, with no named Supervisor down, reports
+  `did not reach the Server within <n> s` too. A restart does not reset the deadline. The new key
   `[packages] probation_deadline_secs` changes it; `0` fails startup. A Server outage longer than
   the deadline during a rollout rolls the updated hosts back. Each tries the version once more
   after the retry delay below; offer it again to retry sooner.
@@ -126,14 +127,6 @@ carries a date once its tag exists.
 
 ### Changed
 
-- **A Client version on probation reports `Installing` until it commits**
-  ([CLT-self-update-probation-reports-installing](docs/adr/CLT-self-update-probation-reports-installing.md)).
-  A self-updated Client used to report its own package `Installed` before its commit. It also
-  acknowledged the Server's repeated offer of that version. A rollout that waits for `Installed`
-  then moved past a host that could still roll back. Now the package stays `Installing` with
-  `on probation until <time>`, the deadline in UTC. The Client acknowledges the offer only at the
-  commit, and then reports `Installed`. A rollback reports the failure as before. **What to do:**
-  nothing. `Installed` for a Client's own package now means the new version has committed.
 - **A Client's download slower than 64 KiB/s fails**
   ([PKG-resume-bound-counts-waits](docs/adr/PKG-resume-bound-counts-waits.md)). A Client's
   download used to have only the read timeout of 60 seconds. A body that trickled just inside it
@@ -150,8 +143,14 @@ carries a date once its tag exists.
   Server but broke the start of the supervised programs stayed. Now the update marker names the
   Supervisors that were healthy at the switch. The new version commits once the Server has
   replied and each of them still in the set is healthy again. Until then its package stays
-  `Installing`. A version that does not commit within `[packages] probation_deadline_secs` rolls
-  back. A Supervisor already down at the switch holds nothing. Nothing is configured.
+  `Installing` with `on probation until <time>`, the deadline in UTC
+  ([CLT-self-update-probation-reports-installing](docs/adr/CLT-self-update-probation-reports-installing.md)).
+  It used to report `Installed` before its commit, so a rollout that waits for `Installed` moved
+  past a host that could still roll back. The Client now acknowledges the Server's repeated offer
+  only at the commit, and then reports `Installed`. A version that does not commit within
+  `[packages] probation_deadline_secs` rolls back. A Supervisor already down at the switch holds
+  nothing. Nothing is configured. **What to do:** nothing. `Installed` for a Client's own package
+  now means the new version has committed.
 - **The Client keeps a self-update's state in one file, `self-update.json`**
   ([CLT-self-update-state-one-record](docs/adr/CLT-self-update-state-one-record.md)). The Client
   kept a self-update's progress in several files in `state_dir`, each written on its own. A crash

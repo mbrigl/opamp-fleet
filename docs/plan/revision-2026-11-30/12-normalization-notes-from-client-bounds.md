@@ -11,10 +11,11 @@ This ticket is its list. The notes come from the PR of #252, its spec, and the d
 2026-11-30.
 
 **Merges.** Seven accepted records decide one self-update's life:
-CLT-self-update-commits-with-supervisors, CLT-self-update-deadline-names-cause,
-CLT-self-update-retries-once, CLT-self-update-echo-outlasts-restarts,
+CLT-self-update-commits-via-record, CLT-self-update-deadline-server-fallback,
+CLT-self-update-retry-in-record, CLT-self-update-echo-in-record,
 CLT-self-update-waits-for-installs, CLT-self-update-waits-for-applies and
-CLT-self-update-waits-for-probation. Their set reads as one sentence: a self-update waits for the
+CLT-self-update-probation-reports-installing. Each succeeds a record this list named before, which
+the ADR index maps. Their set reads as one sentence: a self-update waits for the
 Supervisors and for any probation, and commits once the Server replied and its Supervisors run
 again. Otherwise it rolls back at a deadline that names its cause, is retried once, and echoes its
 failure across restarts. Two defects arose between them: a second offer that overwrote the marker

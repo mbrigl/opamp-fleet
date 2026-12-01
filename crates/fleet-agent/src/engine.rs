@@ -2622,6 +2622,38 @@ mod tests {
         assert_eq!(echoed, b"agg-self");
     }
 
+    /// A version on probation that was offered itself and then rolls back at its deadline never
+    /// reported its package `Installed` and never echoed the offer: the run ends, and the previous
+    /// version reports the failure and its echo
+    /// (CLT-self-update-probation-reports-installing §7, §9).
+    /// Verifies: CLT-self-update-probation-reports-installing
+    #[test]
+    fn an_offer_on_probation_that_rolls_back_is_never_installed_or_echoed() {
+        let (mut probation, watch) = on_probation(1, &["otelcol-0"]).watched();
+        probation.reply();
+        probation.offer_own_version();
+        assert!(watch.pass(), "no commit came first");
+        assert!(probation.engine.roll_back_past_deadline());
+        assert_eq!(
+            probation
+                .rollbacks
+                .load(std::sync::atomic::Ordering::SeqCst),
+            1
+        );
+        probation.offer_own_version();
+        probation.health(0, true);
+        assert_eq!(probation.commits(), 0, "too late to commit");
+        let (package, echoed) = probation.own_package();
+        assert_eq!(
+            package.status,
+            opamp::proto::PackageStatusEnum::Installing as i32,
+            "{package:?}"
+        );
+        assert_eq!(package.error_message, on_probation_until());
+        assert!(echoed.is_empty(), "nothing echoed: {echoed:?}");
+        assert!(probation.engine.take_package_downloads().is_empty());
+    }
+
     fn engine_of_two(dir: &std::path::Path) -> Engine {
         let agents = ["left", "right"]
             .into_iter()
