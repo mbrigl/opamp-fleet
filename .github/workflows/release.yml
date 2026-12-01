@@ -542,7 +542,7 @@ jobs:
           # `error` is guarding here.
           if-no-files-found: error
 
-  # CLT-install-script-and-winget, CLT-install-script-for-windows,
+  # CLT-install-script-and-winget, CLT-install-script-holds-its-msi,
   # OPS-releases-glibc-floor-installers §9: the two install scripts and the winget manifest name
   # the checksums of the packages the `build` rows made, so they are rendered after them, here,
   # from the templates in the checkout. A job of its own, so `publish`
@@ -969,7 +969,7 @@ jobs:
           \`install.ps1\` does the download, the check and that install in one step, from an
           elevated PowerShell. It checks the \`.msi\` against the SHA-256 written into the script
           and passes \`-Endpoint\` as \`ENDPOINT\` and \`-NoSelfUpdate\` as \`SELFUPDATE=0\`
-          (CLT-install-script-for-windows):
+          (CLT-install-script-holds-its-msi):
 
           \`\`\`console
           Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 https://github.com/${{ github.repository }}/releases/download/version/${{ needs.version.outputs.version }}/install.ps1

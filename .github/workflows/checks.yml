@@ -295,7 +295,7 @@ jobs:
       - name: Clippy and test
         shell: bash
         run: bash scripts/check-client-platform.sh
-      # CLT-install-script-for-windows: install.ps1, rendered as a release renders it, against a
+      # CLT-install-script-holds-its-msi: install.ps1, rendered as a release renders it, against a
       # dummy .msi. One copy names the dummy's checksum and one a checksum that does not match.
       - name: Render install.ps1 against a dummy .msi
         shell: bash
@@ -315,7 +315,7 @@ jobs:
       # by a function that copies the dummy; a function wins over a cmdlet of the same name. The
       # runner is elevated, and the dummy is no real package: the installing half is msiexec's
       # refusal of the dummy, and the arguments it would get.
-      # Verifies: CLT-install-script-for-windows
+      # Verifies: CLT-install-script-holds-its-msi
       - name: install.ps1 refuses a mismatching .msi and hands a matching one to msiexec
         shell: powershell
         run: |

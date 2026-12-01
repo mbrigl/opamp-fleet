@@ -1,5 +1,5 @@
 # Installs the OpAMP Fleet Client @VERSION@ on a Windows host from this release's .msi
-# (CLT-install-script-for-windows). The release run wrote the version and the SHA-256 of the .msi
+# (CLT-install-script-holds-its-msi). The release run wrote the version and the SHA-256 of the .msi
 # into this copy; nothing is installed that does not match it.
 #
 #   Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 `

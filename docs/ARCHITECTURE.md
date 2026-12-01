@@ -741,8 +741,8 @@ the `.deb`, `.rpm` and `.msi` from `packaging/`, and the Server's image
 ([OPS-releases-glibc-floor-installers](adr/OPS-releases-glibc-floor-installers.md)). It renders
 `install.sh`, `install.ps1` and the winget manifest with the release's checksums
 ([CLT-install-script-and-winget](adr/CLT-install-script-and-winget.md),
-[CLT-install-script-for-windows](adr/CLT-install-script-for-windows.md)). The Linux packages ship
-`sysusers.conf`, which declares the service's account to `systemd-sysusers`
+[CLT-install-script-holds-its-msi](adr/CLT-install-script-holds-its-msi.md)). The Linux packages
+ship `sysusers.conf`, which declares the service's account to `systemd-sysusers`
 ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
 
 **Where state lives.** The Server keeps all of its state under one `data_dir`, one directory per
