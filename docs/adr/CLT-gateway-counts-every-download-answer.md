@@ -1,6 +1,6 @@
 # CLT-gateway-counts-every-download-answer: A Client counts what its Gateway does, every download answer included, and what its downloads cost
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
 - **Applies to:** the counted events in `crates/fleet-agent/src/telemetry.rs`, the downstream connections, refusals and download route of a Gateway in `crates/fleet-agent/src/gateway/mod.rs` and `crates/fleet-agent/src/gateway/cache.rs`, the package download in `crates/fleet-agent/src/packages.rs` and its caller in `crates/fleet-agent/src/transport/mod.rs`, and every document that lists the metrics a Client reports
