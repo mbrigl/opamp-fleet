@@ -1059,6 +1059,26 @@ mod tests {
         }
     }
 
+    /// The commented top-level keys keep their bytes, their aligned comments included, however
+    /// the literal that writes them is spelled.
+    #[test]
+    fn the_commented_top_level_keys_keep_their_columns() {
+        let expected = [
+            "",
+            "# Not asked, because these are right on a fresh host. Uncomment to change:",
+            r"# poll_interval_secs = 30          # plain-HTTP polling only; WebSocket is pushed",
+            r"# heartbeat_interval_secs = 30     # 0 disables heartbeats",
+            "# max_message_size_bytes = 67108864",
+            r#"# state_dir = "/absolute/path"     # an absolute path here is what the service unit"#,
+            r"#                                  # carries; otherwise the install root's state/ is used",
+            r#"# supervisor_dir = "/opt/opamp-fleet/supervisors""#,
+            "",
+        ]
+        .join("\n");
+        assert_eq!(commented_top_level_keys(), expected);
+        assert!(render(&answers()).contains(&expected));
+    }
+
     /// What the questionnaire writes names no client identity — the bootstrap pair is enrolled
     /// with, not written — and the Client starts with it once the enrolment has put the issued
     /// certificate into the state directory, which an install does before it registers the
