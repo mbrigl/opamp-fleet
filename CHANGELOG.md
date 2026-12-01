@@ -250,10 +250,12 @@ carries a date once its tag exists.
   was held. **What to do:** nothing.
 - **A Gateway counts every answer of its download route**
   ([CLT-gateway-counts-every-download-answer](docs/adr/CLT-gateway-counts-every-download-answer.md)).
-  A `404` for a cached artifact the Gateway could not read used to count as `served` in
-  `opamp_fleet.gateway.downloads`. Now it counts as `refused`, and so does a `416` for a range
-  past the artifact's end. A `206` with the rest of an artifact counts as `served`. The three
-  results sum to the requests the route answered. **What to do:** nothing.
+  A cached artifact whose size the Gateway could not read was answered `200` with no length. It
+  was counted as `served` in `opamp_fleet.gateway.downloads`. Now it is answered `404` and counted
+  as `refused`. Such an artifact, and one the Gateway cannot open, is logged as a warning with the
+  host, the path and the error. A `416` for a range past the artifact's end counts as `refused`
+  too, and a `206` with the rest of an artifact as `served`. Every answer to an admitted request
+  within the host's rate limit now counts once. **What to do:** nothing.
 - **Two Server messages read as one sentence again.** The startup error on a `[telemetry_offer]`
   section and the line `server migrate` prints for an untyped Configuration held a gap of
   many spaces mid-sentence. Now each reads without it. **What to do:** nothing.

@@ -40,7 +40,8 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
   reads this as a decision, it takes a successor instead.
 - CLT-gateway-and-download-measures lists four refusal reasons.
   CLT-gateway-bounds-answered-downstreams adds `connection_cap` and `slow_reader`. The successor
-  CLT-gateway-counts-every-download-answer, proposed on 2026-11-30, settles it if accepted.
+  CLT-gateway-counts-every-download-answer, accepted on 2026-11-30, settles it: its table points
+  to the reasons the other record adds.
 - 86 records write "clause N" where a linked `§N` is the form.
 - Two records name `Role: toolchain`: DEV-six-crates-tokio-axum, superseded, and its successor.
   The normalization deletes the superseded one.
