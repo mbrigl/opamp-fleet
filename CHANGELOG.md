@@ -218,8 +218,7 @@ carries a date once its tag exists.
   was held. **What to do:** nothing.
 - **Two Server messages read as one sentence again.** The startup error on a `[telemetry_offer]`
   section and the line `server migrate` prints for an untyped Configuration held a gap of
-  many spaces mid-sentence. Now each reads without it. A new check refuses such a gap in any
-  string literal. **What to do:** nothing.
+  many spaces mid-sentence. Now each reads without it. **What to do:** nothing.
 
 ### Security
 
