@@ -62,7 +62,11 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
   SEC-tls13-bounded-input-capped-waits:
   - `a_websocket_session_holds_its_place_of_the_cap`;
   - `an_http2_peer_is_offered_a_hundred_streams_at_most`. The record's *Enforcement* says that
-    the workspace has no HTTP/2 client. This test writes the frames by hand.
+    the workspace has no HTTP/2 client. This test writes the frames by hand;
+- `an_http2_peer_that_answers_no_ping_is_dropped` in `crates/opamp/src/server/listen.rs`, which
+  ticket 18 added. It decides the keep-alive of
+  [SEC-tls13-bounded-input-capped-waits §20](../../adr/SEC-tls13-bounded-input-capped-waits.md),
+  which that record's *Enforcement* counts as not mechanically decidable.
 
 **Criteria the records do not cite.** On 2026-11-30 the human added a sentence to Q-2. Tests now
 carry `Verifies: Q-2` beside the marker of their record, and ticket 16 marks more. Every record
