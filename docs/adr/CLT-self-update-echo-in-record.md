@@ -54,7 +54,7 @@ until another offer arrives.
      ([CLT-self-update-state-one-record §4](CLT-self-update-state-one-record.md)).
 2. **Every start echoes it.**
    - A start that finds the echo must echo its aggregate from the Client Agent's first report.
-   - This holds for every version the host runs.
+   - This holds for every version from 0.8.9 on. 0.8.8 keeps no echo across a restart.
 3. **Another offer ends it.**
    - An offer of another aggregate to the Client Agent drops the echo from the record.
    - A committed self-update drops it too.
