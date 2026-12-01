@@ -251,16 +251,19 @@ async fn a_websocket_session_holds_its_place_of_the_cap() {
     let mut session = websocket(port).await;
     // The session loop runs once it answers a ping: the upgrade is done, and the connection's
     // place has passed from the HTTP connection to the session.
-    session
-        .write_all(&[0x89, 0x80 | 4, 1, 2, 3, 4, b'p', b'i', b'n', b'g'])
-        .await
-        .expect("ping");
+    // A masked Ping: its payload `ping` is sent XOR the masking key, as a client must send it.
+    let key = [1u8, 2, 3, 4];
+    let mut ping = vec![0x89, 0x80 | 4];
+    ping.extend_from_slice(&key);
+    ping.extend(b"ping".iter().zip(key).map(|(byte, mask)| byte ^ mask));
+    session.write_all(&ping).await.expect("ping");
     let mut pong = [0u8; 6];
     tokio::time::timeout(Duration::from_secs(5), session.read_exact(&mut pong))
         .await
         .expect("no pong in time")
         .expect("pong");
     assert_eq!(&pong[..2], &[0x8A, 4], "no pong");
+    assert_eq!(&pong[2..], b"ping", "not this ping's pong");
     let mut next = TcpStream::connect(("127.0.0.1", port))
         .await
         .expect("connect");

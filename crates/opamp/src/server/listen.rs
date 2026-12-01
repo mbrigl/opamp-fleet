@@ -852,6 +852,19 @@ mod tests {
         assert_eq!((0..300).filter(|_| bucket.take(much_later)).count(), 200);
     }
 
+    /// A listener built without the seam carries the keep-alive bounds the record states: a ping
+    /// every 30 seconds, and 20 seconds for its answer.
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+    #[test]
+    fn a_listener_pings_http2_every_thirty_seconds_and_waits_twenty() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let listener = Listener::new(listener, Handle::new());
+        assert_eq!(
+            listener.h2_keep_alive,
+            (Duration::from_secs(30), Duration::from_secs(20))
+        );
+    }
+
     /// An HTTP/2 peer that keeps a stream open and answers no ping is dropped once a ping has gone
     /// unanswered for the keep-alive timeout. The two bounds are driven short; the frames are
     /// written by hand, since the workspace has no HTTP/2 client.
@@ -865,6 +878,7 @@ mod tests {
         const PING: u8 = 0x6;
         const ACK: u8 = 0x1;
         const END_STREAM_AND_HEADERS: u8 = 0x1 | 0x4;
+        // timed: the keep-alive interval and timeout the test drives short, not a wait.
         let bound = Duration::from_millis(200);
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");

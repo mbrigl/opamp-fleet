@@ -26,9 +26,8 @@ notification on as it hears it.
 
 ## Acceptance criteria
 
-- [ ] Given a read that runs while many notifications arrive, when the read ends, then what the
-  instance holds for the next read is one `Due`. Its size does not grow with the count of
-  notifications.
+- [ ] Given many notifications of the same Agent heard while a read is held, when the read ends,
+  then the next read is handed that Agent once.
 - [ ] Given notifications heard during a read, when the read ends, then the next read answers all
   of them. The existing tests of `follow` and `take_up` pass unchanged.
 - [ ] Given that bound, when `scripts/check-traceability.sh` runs, then a test cites Q-2 for it,
@@ -47,4 +46,8 @@ notification on as it hears it.
 ## Mode
 
 unattended: a test decides the bound, the existing tests pin the behaviour, and a revert undoes
-the change. Stop: a change to the *Decision* of an ADR hands off to the human.
+the change. It touches nothing the harness ADR keeps with the human. Its stops:
+
+- if two attempts leave an existing test of `follow` or `take_up` red, or need one changed, the
+  session hands off with both attempts;
+- a change to the *Decision* of an ADR hands off to the human.
