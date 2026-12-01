@@ -601,7 +601,9 @@ fn carry_configurations(
         }
         if crate::configs::check_type(&config.saved).is_err() {
             report.line(format!(
-                "listed: Configuration {} was not carried — it has no Agent type (service_name),                  which every Configuration needs (SRV-deployments-and-pinned-rollouts); save it again with a type from {},                  which stays where it is; it had the Selector {}",
+                "listed: Configuration {} was not carried — it has no Agent type (service_name), \
+                 which every Configuration needs (SRV-deployments-and-pinned-rollouts); save it \
+                 again with a type from {}, which stays where it is; it had the Selector {}",
                 config.name,
                 path.display(),
                 selector_text(&selector)

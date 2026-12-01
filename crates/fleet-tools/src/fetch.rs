@@ -2040,7 +2040,8 @@ mod tests {
                 "linux/arm64",
                 "windows/amd64",
             ],
-            "an installer is not an artifact a fleet distributes, and another release's archive              is not this version"
+            "an installer is not an artifact a fleet distributes, and another release's archive \
+             is not this version"
         );
         // The menu promises exactly these, so a target added to the workflow and not to the list
         // is caught here rather than by an operator who cannot find their platform.
@@ -2055,7 +2056,8 @@ mod tests {
         for plan in &plans {
             assert!(
                 matches!(plan.action, Action::AsPublished),
-                "the release is packed by this project's own packer; repacking it would only                  break the published hash"
+                "the release is packed by this project's own packer; repacking it would only \
+                 break the published hash"
             );
             match &plan.sources[0].checksum {
                 ChecksumSource::Sums { urls } => {
@@ -2069,7 +2071,8 @@ mod tests {
             }
             assert!(
                 plan.block_hint.contains("[packages] self_update"),
-                "a Client takes this one over itself, so the hint is its consent and not a                  [[supervisor]] block: {:?}",
+                "a Client takes this one over itself, so the hint is its consent and not a \
+                 [[supervisor]] block: {:?}",
                 plan.block_hint
             );
         }

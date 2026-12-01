@@ -990,13 +990,17 @@ pub fn render(answers: &Answers) -> String {
 /// one would be setting a key the section does not have and the load would refuse the file. The
 /// commented *tables* at the end of `render` are safe wherever they stand, being tables themselves.
 fn commented_top_level_keys() -> &'static str {
-    "\n# Not asked, because these are right on a fresh host. Uncomment to change:\n\
-     # poll_interval_secs = 30          # plain-HTTP polling only; WebSocket is pushed\n\
-     # heartbeat_interval_secs = 30     # 0 disables heartbeats\n\
-     # max_message_size_bytes = 67108864\n\
-     # state_dir = \"/absolute/path\"     # an absolute path here is what the service unit\n\
-     #                                  # carries; otherwise the install root's state/ is used\n\
-     # supervisor_dir = \"/opt/opamp-fleet/supervisors\"\n"
+    // Raw, as the aligned comments hold runs of spaces, which a string literal holds only when
+    // raw (`crates/fleet-core/tests/string_literals.rs`).
+    r#"
+# Not asked, because these are right on a fresh host. Uncomment to change:
+# poll_interval_secs = 30          # plain-HTTP polling only; WebSocket is pushed
+# heartbeat_interval_secs = 30     # 0 disables heartbeats
+# max_message_size_bytes = 67108864
+# state_dir = "/absolute/path"     # an absolute path here is what the service unit
+#                                  # carries; otherwise the install root's state/ is used
+# supervisor_dir = "/opt/opamp-fleet/supervisors"
+"#
 }
 
 /// Create the file, never replacing one that is there, and never wider than its owner on Unix.

@@ -102,7 +102,7 @@ mod tests {
         assert_eq!(fine.subject, "CN=fleet");
         assert_eq!(fine.days_left(now), 400);
         let line = fine.line(now);
-        assert!(line.starts_with("ok        400 days  "), "{line}");
+        assert!(line.starts_with(r"ok        400 days  "), "{line}");
         assert!(
             line.ends_with(&format!("  CN=fleet  ({})", file.display())),
             "{line}"
@@ -117,7 +117,7 @@ mod tests {
         );
         let ended = Ending::read(file, &certificate(now, 30, -2)).expect("read");
         assert!(
-            ended.line(now).starts_with("ENDED     -2 days  "),
+            ended.line(now).starts_with(r"ENDED     -2 days  "),
             "{}",
             ended.line(now)
         );
