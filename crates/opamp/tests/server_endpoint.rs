@@ -568,9 +568,9 @@ async fn a_blocked_close_ends_when_cut(close: Close) {
         Close::Policy => {
             // The first fragment of a message, masked and whole, and no fragment after it: a
             // message in flight that is still in flight at the read floor's second check, two
-            // windows on. The pings come between the checks, so the write floor, which ends a
-            // connection a whole window after its writes first wait, is not reached before the
-            // `1008` waits.
+            // windows on. The pings come half a window before the second check. The write floor
+            // counts from the first waiting pong, so it ends the connection a whole window after
+            // the pings at the earliest: half a window after the `1008` waits.
             socket
                 .write_all(&[0x02, 0x83, 1, 2, 3, 4, 9, 9, 9])
                 .await

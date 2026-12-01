@@ -1343,6 +1343,26 @@ type Told = std::sync::Arc<
 #[derive(Default)]
 struct Loud {
     closed: std::sync::atomic::AtomicUsize,
+    /// Set once a session waits for its cut, which it does only while a send or a close frame
+    /// waits for the peer.
+    waited: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// The outbound side of a [`Loud`] session: it sends nothing unasked, and tells when the session
+/// races a waiting send against its cut. The cut itself never comes.
+struct Waits(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl opamp::server::Outbound for Waits {
+    type Item = ();
+
+    async fn next(&mut self) -> Option<()> {
+        std::future::pending().await
+    }
+
+    async fn cut(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        std::future::pending().await
+    }
 }
 
 /// The size of each of [`Loud`]'s replies.
@@ -1350,13 +1370,13 @@ const LOUD_REPLY: usize = 256 * 1024;
 
 impl opamp::server::Handler for Loud {
     type Connection = ();
-    type Outbound = Never;
+    type Outbound = Waits;
 
     fn on_connecting(
         &self,
         _request: &opamp::server::RequestInfo<'_>,
-    ) -> Result<((), Option<Never>), opamp::server::Rejection> {
-        Ok(((), None))
+    ) -> Result<((), Option<Waits>), opamp::server::Rejection> {
+        Ok(((), Some(Waits(self.waited.clone()))))
     }
 
     async fn on_message(
@@ -1431,11 +1451,15 @@ fn writing_router(loud: std::sync::Arc<Loud>) -> Router {
 }
 
 /// A listener on `listener` whose floor is driven short and whose cuts are recorded.
-fn held_to_the_write_floor(listener: std::net::TcpListener, handle: Handle) -> (Listener, Told) {
+fn held_to_the_write_floor(
+    listener: std::net::TcpListener,
+    handle: Handle,
+    window: Duration,
+) -> (Listener, Told) {
     let told = Told::default();
     let record = told.clone();
     let listener = Listener::new(listener, handle)
-        .with_pace(WRITE_WINDOW, WRITE_FLOOR)
+        .with_pace(window, WRITE_FLOOR)
         .telling_stalled_writes(move |peer, certificate, write| {
             record.lock().unwrap().push((
                 peer,
@@ -1456,11 +1480,16 @@ struct Writing {
 }
 
 fn spawn_writing() -> Writing {
+    spawn_writing_over(WRITE_WINDOW)
+}
+
+/// [`spawn_writing`], its floor measured over `window`.
+fn spawn_writing_over(window: Duration) -> Writing {
     // The socket's own buffers, as a deployment has them: the listener wakes its writers at the
     // floor (`TCP_NOTSENT_LOWAT`), so what the peer takes reaches the floor's measure.
     let (listener, port) = bind();
     let handle = Handle::new();
-    let (listener, told) = held_to_the_write_floor(listener, handle.clone());
+    let (listener, told) = held_to_the_write_floor(listener, handle.clone(), window);
     let loud = std::sync::Arc::new(Loud::default());
     let serving = tokio::spawn(listener.serve(writing_router(loud.clone())));
     Writing {
@@ -1621,7 +1650,7 @@ async fn read_whole(socket: &mut TcpStream, path: &str) -> Vec<u8> {
     read
 }
 
-/// A peer that takes a large response at twice the floor, a little at a time, is not cut over
+/// A peer that takes a large response at four times the floor, a little at a time, is not cut over
 /// the many windows it spans, with the socket's buffers as the system sizes them. Only where the
 /// listener can wake its writers at the floor: elsewhere the system's wake is coarser.
 /// Verifies: SEC-writes-held-to-pace-floor, Q-2
@@ -1634,16 +1663,17 @@ async fn a_response_its_peer_takes_at_the_floor_is_not_cut() {
         .write_all(b"GET /large HTTP/1.1\r\nHost: localhost\r\n\r\n")
         .await
         .expect("request");
-    // Half the floor four times a window, for twelve windows: twice the floor, while far more of
-    // the response waits than every buffer on the way holds.
+    // Half the floor eight times a window, for twelve windows: four times the floor, so a pause
+    // that overshoots on a loaded host still leaves the floor taken, while far more of the
+    // response waits than every buffer on the way holds.
     let mut chunk = vec![0u8; usize::try_from(WRITE_FLOOR / 2).expect("fits")];
-    for _ in 0..12 * 4 {
+    for _ in 0..12 * 8 {
         socket
             .read_exact(&mut chunk)
             .await
             .expect("the response goes on");
         // timed: the peer's own pace, which the floor judges.
-        tokio::time::sleep(WRITE_WINDOW / 4).await;
+        tokio::time::sleep(WRITE_WINDOW / 8).await;
     }
     assert!(writing.told.lock().unwrap().is_empty(), "cut");
     assert_eq!(writing.handle.connection_count(), 1, "the connection ended");
@@ -1744,22 +1774,35 @@ async fn flood_pings(socket: &mut TcpStream) {
 }
 
 /// A session told to close at a shutdown, whose close frame waits behind pongs its peer never
-/// reads, ends below the floor: the drain has no deadline, and `serve` returns all the same.
+/// reads, ends below the floor: the drain has no deadline, and `serve` returns all the same. The
+/// window is two seconds, so the shutdown reaches the session before the floor could, and the
+/// session races its waiting close frame against its cut before it ends.
 /// Verifies: SEC-writes-held-to-pace-floor, Q-2
 #[tokio::test]
 async fn a_close_frame_its_peer_does_not_take_ends_the_session_below_the_floor() {
-    let writing = spawn_writing();
+    let writing = spawn_writing_over(Duration::from_secs(2));
     let mut socket = reluctant(writing.port).await;
     upgrade_raw(&mut socket).await;
     flood_pings(&mut socket).await;
     // timed: the session reads the last pings, and its pongs wait, before the shutdown reaches it.
-    tokio::time::sleep(WRITE_WINDOW / 8).await;
+    tokio::time::sleep(WRITE_WINDOW).await;
+    assert!(
+        writing.told.lock().unwrap().is_empty(),
+        "cut before its close frame was sent"
+    );
     writing.handle.graceful_shutdown(None);
     tokio::time::timeout(Duration::from_secs(30), writing.serving)
         .await
         .expect("serve returns: the session ended")
         .expect("the serve task")
         .expect("serve");
+    assert!(
+        writing
+            .loud
+            .waited
+            .load(std::sync::atomic::Ordering::SeqCst),
+        "the close frame never waited for the peer"
+    );
     assert_eq!(
         writing
             .loud
@@ -1790,7 +1833,7 @@ async fn each_cut_is_told_to_the_application_with_the_peer() {
     .rustls_config()
     .expect("server config");
     let (listener, port) = bind();
-    let (listener, told) = held_to_the_write_floor(listener, Handle::new());
+    let (listener, told) = held_to_the_write_floor(listener, Handle::new(), WRITE_WINDOW);
     let loud = std::sync::Arc::new(Loud::default());
     tokio::spawn(listener.with_tls(tls).serve(writing_router(loud.clone())));
     let agent = pki.issue("agent");
