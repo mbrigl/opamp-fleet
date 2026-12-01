@@ -67,22 +67,20 @@ pub trait SelfUpdater: Send {
     /// (CLT-self-update-waits-for-installs §4, §5).
     fn discard(&self, staged: &Path);
 
-    /// Marks the recorded retry of a rolled-back offer spent, and says whether it is recorded so
-    /// now (CLT-self-update-marker-marks-retry §4). The echo is withdrawn only then: a retry that
-    /// is not recorded spent would be withdrawn again after a restart.
+    /// Marks the recorded retry of a rolled-back offer spent and drops the recorded echo, in one
+    /// write, and says whether it is recorded so now (CLT-self-update-marker-marks-retry §4,
+    /// CLT-self-update-state-one-record §4). The echo is withdrawn only then: a retry that is not
+    /// recorded spent would be withdrawn again after a restart.
     fn spend_retry(&mut self) -> bool;
 
-    /// Removes the recorded retry: an offer of another aggregate arrived
-    /// (CLT-self-update-marker-marks-retry §6).
-    fn end_retry(&mut self);
+    /// An offer whose aggregate is `aggregate` reached the Client Agent. Drops the recorded retry
+    /// and the recorded echo that name another aggregate, in one write
+    /// (CLT-self-update-marker-marks-retry §6, CLT-self-update-echo-outlasts-restarts §3).
+    fn offered(&mut self, aggregate: &[u8]);
 
     /// Records that the Client Agent echoes `aggregate`, the aggregate of a self-update that
     /// failed, so every start echoes it (CLT-self-update-echo-outlasts-restarts §1).
     fn record_echo(&mut self, aggregate: &[u8]);
-
-    /// Removes the recorded echo: an offer of another aggregate arrived, or the retry withdraws it
-    /// (CLT-self-update-echo-outlasts-restarts §3, §4).
-    fn end_echo(&mut self);
 }
 
 /// What installing a new version of this Client came to.
@@ -302,16 +300,15 @@ impl SelfUpdate {
     /// Spends the retry whose delay has passed, and returns the aggregate whose echo the Client
     /// Agent withdraws (CLT-self-update-marker-marks-retry §4).
     ///
-    /// - The recorded echo goes first (CLT-self-update-echo-outlasts-restarts §4).
-    /// - The retry is recorded spent next. When that fails, nothing is returned, and the Client
-    ///   Agent goes on echoing for the rest of the run, though the echo is no longer recorded.
-    /// - A crash between the two, or a record that fails, leaves the retry unspent. The next start
-    ///   holds it and echoes the aggregate again.
+    /// - One write records the retry spent and drops the recorded echo
+    ///   (CLT-self-update-echo-outlasts-restarts §4).
+    /// - When that write fails, nothing is returned, and the Client Agent goes on echoing for the
+    ///   rest of the run. The record keeps the retry unspent and the echo, so the next start holds
+    ///   the retry and echoes the aggregate again.
     pub fn spend_retry(&mut self) -> Option<Vec<u8>> {
         let retry = self.retry.as_ref()?;
         let updater = self.updater.as_mut()?;
         self.echo = None;
-        updater.end_echo();
         updater.spend_retry().then(|| retry.aggregate.clone())
     }
 
@@ -341,30 +338,28 @@ impl SelfUpdate {
     }
 
     /// An offer whose aggregate is `aggregate` reached the Client Agent. One of another aggregate
-    /// than the recorded echo's removes the echo (CLT-self-update-echo-outlasts-restarts §3), and
+    /// than the recorded echo's drops the echo (CLT-self-update-echo-outlasts-restarts §3), and
     /// one of another aggregate than the retry's ends the retry (CLT-self-update-marker-marks-retry
-    /// §6).
+    /// §6). One write drops both (CLT-self-update-state-one-record §4).
     pub fn offered(&mut self, aggregate: &[u8]) {
-        if self
+        let ends_echo = self
             .echo
             .as_ref()
-            .is_some_and(|echo| echo.as_slice() != aggregate)
-        {
-            self.echo = None;
-            if let Some(updater) = &mut self.updater {
-                updater.end_echo();
-            }
-        }
-        if self
+            .is_some_and(|echo| echo.as_slice() != aggregate);
+        let ends_retry = self
             .retry
             .as_ref()
-            .is_none_or(|retry| retry.aggregate == aggregate)
-        {
-            return;
+            .is_some_and(|retry| retry.aggregate != aggregate);
+        if ends_echo {
+            self.echo = None;
         }
-        self.retry = None;
-        if let Some(updater) = &mut self.updater {
-            updater.end_retry();
+        if ends_retry {
+            self.retry = None;
+        }
+        if ends_echo || ends_retry {
+            if let Some(updater) = &mut self.updater {
+                updater.offered(aggregate);
+            }
         }
     }
 
@@ -502,9 +497,8 @@ mod tests {
         fn spend_retry(&mut self) -> bool {
             true
         }
-        fn end_retry(&mut self) {}
+        fn offered(&mut self, _: &[u8]) {}
         fn record_echo(&mut self, _: &[u8]) {}
-        fn end_echo(&mut self) {}
     }
 
     fn armed(outcome: fn() -> Result<SelfInstall, String>) -> (SelfUpdate, Arc<AtomicUsize>) {

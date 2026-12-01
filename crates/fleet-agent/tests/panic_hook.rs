@@ -115,25 +115,27 @@ fn a_panic_on_probation_counts_as_a_failed_attempt() {
         .expect("link the new version");
     let state = root.path().join("state");
     std::fs::create_dir_all(&state).expect("state");
-    let marker = state.join("update-marker.json");
+    let record = state.join("self-update.json");
     std::fs::write(
-        &marker,
+        &record,
         serde_json::json!({
-            "previous_dir": previous_dir,
-            "new_dir": new_dir,
-            "version": fleet_core::version::current(),
-            "package_hash_hex": "abcd",
-            "all_packages_hash_hex": "ef01",
-            "attempts": 0,
+            "probation": {
+                "previous_dir": previous_dir,
+                "new_dir": new_dir,
+                "version": fleet_core::version::current(),
+                "package_hash_hex": "abcd",
+                "all_packages_hash_hex": "ef01",
+                "attempts": 0,
+            }
         })
         .to_string(),
     )
-    .expect("write the marker");
+    .expect("write the self-update record");
     let attempts = || -> u64 {
-        let marker: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&marker).expect("the marker stays"))
-                .expect("a marker");
-        marker["attempts"].as_u64().expect("attempts")
+        let record: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&record).expect("the record stays"))
+                .expect("a record");
+        record["probation"]["attempts"].as_u64().expect("attempts")
     };
 
     for attempt in 1..=2 {
@@ -298,7 +300,7 @@ fn panicking_client() {
         );
         if !matches!(
             startup,
-            Ok(fleet_agent::update::installer::Startup::OnProbation(_))
+            Ok((fleet_agent::update::installer::Startup::OnProbation(_), _))
         ) {
             // Not a panic: the hook would end this child with 101 for it too.
             eprintln!("the child did not start on probation: {startup:?}");

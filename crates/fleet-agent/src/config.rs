@@ -1960,6 +1960,7 @@ mod tests {
             error: Some("the new version 2.0.0 did not stay up after 3 attempts".to_string()),
             rolled_back: true,
             retry: false,
+            switched_at: Some(1_000),
         };
 
         std::fs::write(&path, "endpoint = \"wss://s/v1/opamp\"\n[packages]\n").expect("write");
@@ -1976,16 +1977,18 @@ mod tests {
         .expect("write");
         let config = ClientConfig::load(&path).expect("zero is not refused");
         assert_eq!(config.rollback_retry(), None, "zero turns the retry off");
-        let retry = crate::update::installer::retry_at_start(
-            &state,
-            Some(&rollback),
-            config.rollback_retry(),
-            1_000,
-        );
-        assert_eq!(retry, None);
+        let record = crate::update::installer::SelfUpdateRecord {
+            outcome: Some(rollback),
+            ..Default::default()
+        };
+        let held =
+            crate::update::installer::hand_over(&state, record, config.rollback_retry(), 1_000);
+        assert_eq!(held.retry, None);
         assert!(
-            crate::update::installer::load_retry(&state).is_none(),
-            "no retry file is written"
+            crate::update::installer::load_record(&state)
+                .retry
+                .is_none(),
+            "no retry is recorded"
         );
     }
 

@@ -132,8 +132,9 @@ async fn the_client_echoes_the_recorded_failure_from_its_first_report() {
     std::fs::create_dir_all(state_dir(dir.path())).expect("state");
     let aggregate = b"the aggregate of a failed offer".to_vec();
     std::fs::write(
-        state_dir(dir.path()).join("update-echo.json"),
-        serde_json::json!({ "all_packages_hash_hex": hex::encode(&aggregate) }).to_string(),
+        state_dir(dir.path()).join("self-update.json"),
+        serde_json::json!({ "echo": { "all_packages_hash_hex": hex::encode(&aggregate) } })
+            .to_string(),
     )
     .expect("record the echo");
     let server = Arc::new(Recording::default());

@@ -35,7 +35,7 @@ carries a date once its tag exists.
   rollback used to hold the host on the previous version until the operator offered the new one
   again, even when the cause had passed, such as a Server outage longer than the probation
   deadline. Now the
-  previous version records the retry in `update-retry.json` in `state_dir`. After the delay it asks
+  previous version records the retry in `self-update.json` in `state_dir`. After the delay it asks
   the Server for its offer once more, and the Server offers what the rollout assigns. A second
   rollback of the same offer is final, even when another offer arrived during its probation. A
   refused signature, check or self-check earns no retry.
@@ -143,6 +143,15 @@ carries a date once its tag exists.
   replied and each of them still in the set is healthy again. Until then its package stays
   `Installing`. A version that does not commit within `[packages] probation_deadline_secs` rolls
   back. A Supervisor already down at the switch holds nothing. Nothing is configured.
+- **The Client keeps a self-update's state in one file, `self-update.json`**
+  ([CLT-self-update-state-one-record](docs/adr/CLT-self-update-state-one-record.md)). The Client
+  kept a self-update's progress in several files in `state_dir`, each written on its own. A crash
+  between two writes could leave them out of step. Now the probation, the outcome owed to the
+  Server, the retry and the echo live in `self-update.json`. Each step replaces the file whole,
+  through a temporary file and a rename. A file that does not parse is logged as a warning and
+  removed. A Client updated from 0.8.8 reads the `update-marker.json` of 0.8.8 once. A rollback to
+  0.8.8 leaves that version `update-outcome.json`, so it still reports the failure. **What to
+  do:** nothing.
 - **The Client's log file is capped by size as well as by days**
   ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). The log
   used to be bounded by days alone. A Client in an error loop logs on every attempt and could fill
@@ -210,9 +219,9 @@ carries a date once its tag exists.
   ([CLT-self-update-echo-outlasts-restarts](docs/adr/CLT-self-update-echo-outlasts-restarts.md)).
   The Client acknowledged the offer of a failed self-update only until its next restart. After
   any restart the Server offered it again, and the host installed and rolled back once more. Now
-  the Client records the offer in `update-echo.json` in `state_dir` before it reports the failure.
+  the Client records the offer in `self-update.json` in `state_dir` before it reports the failure.
   Every start acknowledges it, until the Server offers another version or an update commits. The
-  retry after a rollback removes the file first, and a second rollback writes it again. **What to
+  retry after a rollback drops it, and a second rollback records it again. **What to
   do:** nothing. The fix lies in the version that reports the failure.
 - **A failed Supervisor package is not installed again after a restart**
   ([CLT-supervisor-echo-outlasts-restarts](docs/adr/CLT-supervisor-echo-outlasts-restarts.md)).

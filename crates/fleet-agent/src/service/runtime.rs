@@ -307,7 +307,7 @@ fn ended_before_probation(
     error: String,
 ) -> Result<Exit, String> {
     match crate::update::installer::on_start(state_dir, deadline) {
-        Ok(crate::update::installer::Startup::RolledBack(_)) => Ok(Exit::RestartForUpdate),
+        Ok((crate::update::installer::Startup::RolledBack(_), _)) => Ok(Exit::RestartForUpdate),
         // Counted, or nothing was in flight. Either way this run cannot continue.
         _ => Err(error),
     }
@@ -393,7 +393,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // The new version reads its deadline from its own file
     // (CLT-self-update-deadline-names-cause §1).
     let deadline = config.probation_deadline();
-    let startup = crate::update::installer::on_start(&config.state_dir, deadline)?;
+    let (startup, record) = crate::update::installer::on_start(&config.state_dir, deadline)?;
     let (probation, owed_outcome) = match startup {
         crate::update::installer::Startup::Ordinary => (None, None),
         crate::update::installer::Startup::OnProbation(marker) => (Some(*marker), None),
@@ -486,16 +486,23 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
              your packages are signed with."
         );
     }
+    // The start hands on the outcome of the record it read, and holds its retry and its echo
+    // (CLT-self-update-state-one-record §5). The retry is held only while self-update is armed.
+    let retry_delay = config
+        .self_update_package()
+        .and_then(|_| config.rollback_retry());
+    let now = crate::update::installer::unix_now();
+    let held = crate::update::installer::hand_over(&config.state_dir, record, retry_delay, now);
     // A failed self-update's echo outlasts a restart: every start echoes the recorded one from
     // the first report (CLT-self-update-echo-outlasts-restarts §2). Held before an owed outcome
     // is reported, which records the same echo only when none stands.
-    if let Some(aggregate) = crate::update::installer::load_echo(&config.state_dir) {
+    if let Some(aggregate) = held.echo {
         engine.hold_echo(aggregate);
     }
     if let Some(outcome) = &owed_outcome {
         // The install finished in another process; this one owes the Server its terminal status.
-        // Counted here, once, where the outcome is handed on and cleared: the process that rolled
-        // back ended before any destination was in force (CLT-agent-reports-and-measures §15).
+        // Counted here, once, where the outcome is handed on: the process that rolled back ended
+        // before any destination was in force (CLT-agent-reports-and-measures §15).
         if let Some(result) = outcome.failure() {
             crate::telemetry::count_self_update(result);
         }
@@ -507,25 +514,14 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
                 Some(error) => Err(error.clone()),
             },
         );
-        crate::update::installer::clear_outcome(&config.state_dir);
     }
-    // A reported rollback earns one retry, and a start reads the one recorded, so its delay holds
-    // across restarts (CLT-self-update-marker-marks-retry §2, §3). Only while self-update is armed.
-    if config.self_update_package().is_some() {
-        let delay = config.rollback_retry();
-        let now = crate::update::installer::unix_now();
-        let retry = crate::update::installer::retry_at_start(
-            &config.state_dir,
-            owed_outcome.as_ref(),
-            delay,
-            now,
-        );
-        if let (Some(retry), Some(delay)) = (retry, delay) {
-            let aggregate = hex::decode(&retry.all_packages_hash_hex).unwrap_or_default();
-            if let Some(watch) = engine.hold_retry(aggregate, retry.spent) {
-                let left = retry.left(delay, now);
-                tokio::spawn(crate::update::installer::watch_retry(watch, left));
-            }
+    // A reported rollback earns one retry, and a start holds the one recorded, so its delay holds
+    // across restarts (CLT-self-update-marker-marks-retry §2, §3).
+    if let (Some(retry), Some(delay)) = (held.retry, retry_delay) {
+        let aggregate = hex::decode(&retry.all_packages_hash_hex).unwrap_or_default();
+        if let Some(watch) = engine.hold_retry(aggregate, retry.spent) {
+            let left = retry.left(delay, now);
+            tokio::spawn(crate::update::installer::watch_retry(watch, left));
         }
     }
     // Own telemetry (CLT-agent-reports-and-measures) is owned here rather than by a transport loop, because the
@@ -1135,14 +1131,14 @@ mod tests {
     /// that refuses the file, for ever, and CLT-self-update-commits-with-supervisors's rollback never fires.
     ///
     /// The test binary does not run from an install layout, so the resolution takes the "the new
-    /// version did not take over" path: the marker is cleared and an outcome recorded. What is
-    /// asserted is that the marker was *seen at all*.
+    /// version did not take over" path: the probation is ended and an outcome recorded. What is
+    /// asserted is that the probation was *seen at all*.
     /// Verifies: CLT-self-update-commits-with-supervisors
     #[test]
     fn an_unreadable_configuration_resolves_the_update_in_flight() {
         let dir = tempfile::tempdir().expect("tempdir");
         let state_dir = dir.path().join("state");
-        let marker_file = marker_in_flight(dir.path(), &state_dir);
+        marker_in_flight(dir.path(), &state_dir);
 
         let outcome = unreadable_config(
             &RunSpec {
@@ -1156,7 +1152,7 @@ mod tests {
 
         assert!(outcome.is_err(), "the run still ends on the configuration");
         assert!(
-            !marker_file.exists(),
+            !on_probation(&state_dir),
             "the update in flight was resolved, not stepped over"
         );
     }
@@ -1167,13 +1163,13 @@ mod tests {
     /// CLT-self-update-commits-with-supervisors §9 would never fire.
     ///
     /// As above, the test binary runs from no install layout, so what is asserted is that the
-    /// marker was seen at all.
+    /// probation was seen at all.
     /// Verifies: CLT-self-update-commits-with-supervisors
     #[tokio::test]
     async fn a_start_that_fails_before_probation_resolves_the_update_in_flight() {
         let dir = tempfile::tempdir().expect("tempdir");
         let state_dir = dir.path().join("state");
-        let marker_file = marker_in_flight(dir.path(), &state_dir);
+        marker_in_flight(dir.path(), &state_dir);
         // Loads, and names no client certificate.
         let config_path = dir.path().join("supervisor.toml");
         std::fs::write(&config_path, "").expect("write the configuration");
@@ -1196,7 +1192,7 @@ mod tests {
             "{error}"
         );
         assert!(
-            !marker_file.exists(),
+            !on_probation(&state_dir),
             "the update in flight was resolved, not stepped over"
         );
     }
@@ -1309,8 +1305,8 @@ mod tests {
         assert_eq!(take_up_last_panic(&state, version, || {}), None);
     }
 
-    /// Writes an update marker for a self-update in flight into `state_dir`, and returns its path.
-    fn marker_in_flight(root: &Path, state_dir: &Path) -> PathBuf {
+    /// Writes a self-update record with a probation in flight into `state_dir`.
+    fn marker_in_flight(root: &Path, state_dir: &Path) {
         std::fs::create_dir_all(state_dir).expect("state dir");
         let marker = crate::update::installer::UpdateMarker {
             previous_dir: root.join("previous"),
@@ -1325,16 +1321,26 @@ mod tests {
             unhealthy: Vec::new(),
             rolling_back: None,
             retry: false,
+            from_0_8_8: false,
             trace: None,
         };
-        // `update::installer` owns this file name; the test names it to prove the file was consumed.
-        let marker_file = state_dir.join("update-marker.json");
+        let record = crate::update::installer::SelfUpdateRecord {
+            probation: Some(marker),
+            ..Default::default()
+        };
+        // `update::installer` owns this file name; the test names it to write the probation.
         std::fs::write(
-            &marker_file,
-            serde_json::to_vec(&marker).expect("serialize"),
+            state_dir.join("self-update.json"),
+            serde_json::to_vec(&record).expect("serialize"),
         )
-        .expect("write the marker");
-        marker_file
+        .expect("write the record");
+    }
+
+    /// Whether the self-update record in `state_dir` still holds a probation.
+    fn on_probation(state_dir: &Path) -> bool {
+        crate::update::installer::load_record(state_dir)
+            .probation
+            .is_some()
     }
 
     /// With nothing configured, the line says so in both halves rather than leaving an operator to

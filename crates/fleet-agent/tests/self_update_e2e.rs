@@ -208,6 +208,15 @@ fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
     agents.iter().find(|a| a.service_instance_name == name)
 }
 
+/// Whether the self-update record in `state_dir`, `self-update.json`, holds a probation. A
+/// record that does not parse holds none, as the Client reads it.
+fn on_probation(state_dir: &Path) -> bool {
+    std::fs::read(state_dir.join("self-update.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .is_some_and(|record| record.get("probation").is_some())
+}
+
 fn config_toml(addr: std::net::SocketAddr, state_dir: &Path) -> String {
     format!(
         concat!(
@@ -330,16 +339,15 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
         "the version it replaced is kept, so a rollback has a target"
     );
     // A version on probation reports `Installed` when it is offered its version again, before
-    // its commit, and the commit removes the marker. So the marker is waited for, not asserted
-    // right after `Installed` (a Windows CI run saw it still there). Ticket 03 of the revision of
-    // 2026-11-30 changes what a run on probation reports.
-    let marker = state_dir.join("update-marker.json");
+    // its commit, and the commit ends the probation. So the end is waited for, not asserted
+    // right after `Installed` (a Windows CI run saw the probation still there). Ticket 03 of the
+    // revision of 2026-11-30 changes what a run on probation reports.
     common::wait_until_within(
         SLOW_DEADLINE,
-        "the in-flight marker to be cleared once the new version has settled",
+        "the probation to leave the self-update record once the new version has settled",
         || {
             service.tend();
-            (!marker.exists()).then_some(())
+            (!on_probation(&state_dir)).then_some(())
         },
     )
     .await;
@@ -349,7 +357,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
 /// restart, the new version leaves on every start on probation, and once it has used up its
 /// attempts it points `current` back and exits for the restart again. The version that comes up
 /// is the one that ran before, and it tells the Server the update failed.
-/// Verifies: CLT-self-update-commits-with-supervisors
+/// Verifies: CLT-self-update-commits-with-supervisors, CLT-self-update-state-one-record
 #[tokio::test]
 async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed() {
     let _serial = one_at_a_time().await;
@@ -421,10 +429,7 @@ async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed(
         previous,
         "current points back at the version that ran before the update"
     );
-    assert!(
-        !state_dir.join("update-marker.json").exists(),
-        "no longer on probation"
-    );
+    assert!(!on_probation(&state_dir), "no longer on probation");
 
     // The failure is acknowledged, so the Server offers the version no more: over several
     // heartbeats nothing is installed again, and the status stays what it was.
@@ -438,10 +443,7 @@ async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed(
         service.exits, settled,
         "the version rolled back to installed the failed one again"
     );
-    assert!(
-        !state_dir.join("update-marker.json").exists(),
-        "no update is in flight again"
-    );
+    assert!(!on_probation(&state_dir), "no update is in flight again");
     let snapshot = state.snapshot();
     let package = view(&snapshot, "self-updating-client")
         .and_then(|agent| agent.packages.iter().find(|p| p.name == "supervisor"))
@@ -569,10 +571,7 @@ async fn a_new_version_that_never_reaches_the_server_rolls_back_at_its_deadline(
         previous,
         "current points back at the version that ran before the update"
     );
-    assert!(
-        !state_dir.join("update-marker.json").exists(),
-        "no longer on probation"
-    );
+    assert!(!on_probation(&state_dir), "no longer on probation");
 }
 
 /// CLT-self-update-commits-with-supervisors: exiting for the self-update restart is a *graceful* shutdown — the Managed Processes

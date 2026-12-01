@@ -1351,9 +1351,8 @@ pub(crate) mod updating {
         fn spend_retry(&mut self) -> bool {
             true
         }
-        fn end_retry(&mut self) {}
+        fn offered(&mut self, _: &[u8]) {}
         fn record_echo(&mut self, _: &[u8]) {}
-        fn end_echo(&mut self) {}
     }
 
     /// The Client's own Agent, taking self-updates, beside `supervisors` Supervisors that take
@@ -1857,9 +1856,8 @@ mod tests {
         fn spend_retry(&mut self) -> bool {
             true
         }
-        fn end_retry(&mut self) {}
+        fn offered(&mut self, _: &[u8]) {}
         fn record_echo(&mut self, _: &[u8]) {}
-        fn end_echo(&mut self) {}
     }
 
     /// The Engine and the counters of an [`OnProbation`] updater.
@@ -2887,19 +2885,33 @@ mod tests {
             error: Some("the new version 2.0.0 did not stay up after 3 attempts".to_string()),
             rolled_back: true,
             retry: false,
+            switched_at: Some(1_000),
         };
         engine.report_self_update_outcome(
             b"abcd".to_vec(),
             aggregate.to_vec(),
             Err(outcome.error.clone().expect("an error")),
         );
-        crate::update::installer::retry_at_start(
+        let mut record = crate::update::installer::load_record(state);
+        record.outcome = Some(outcome);
+        crate::update::installer::hand_over(
             state,
-            Some(&outcome),
+            record,
             Some(std::time::Duration::from_secs(21_600)),
             now,
         )
+        .retry
         .expect("a rollback records a retry")
+    }
+
+    /// The retry the self-update record in `state` holds.
+    fn recorded_retry(state: &std::path::Path) -> Option<crate::update::installer::UpdateRetry> {
+        crate::update::installer::load_record(state).retry
+    }
+
+    /// The echo the self-update record in `state` holds.
+    fn recorded_echo(state: &std::path::Path) -> Option<Vec<u8>> {
+        crate::update::installer::load_record(state).echoed()
     }
 
     /// The `server_provided_all_packages_hash` of the Client Agent's next report.
@@ -2967,7 +2979,7 @@ mod tests {
             .await
             .expect("the delay passes");
         assert!(
-            crate::update::installer::load_retry(dir.path()).is_some_and(|retry| retry.spent),
+            recorded_retry(dir.path()).is_some_and(|retry| retry.spent),
             "the retry is spent"
         );
         let reports = engine.owed_reports();
@@ -2983,7 +2995,7 @@ mod tests {
 
         // A restart reads the spent retry, and echoes nothing for it.
         let (mut restarted, _) = self_updating(dir.path(), None);
-        let spent = crate::update::installer::load_retry(dir.path()).expect("the retry");
+        let spent = recorded_retry(dir.path()).expect("the retry");
         assert!(restarted.hold_retry(b"agg".to_vec(), spent.spent).is_none());
         restarted.force_full_all();
         assert!(echoed(&restarted.poll_reports()[0]).is_empty());
@@ -3016,12 +3028,12 @@ mod tests {
 
         engine.handle(&offer_of(&uid, b"agg"));
         assert!(
-            crate::update::installer::load_retry(dir.path()).is_some(),
+            recorded_retry(dir.path()).is_some(),
             "the retried offer leaves it"
         );
         engine.handle(&offer_of(&uid, b"other"));
         assert!(
-            crate::update::installer::load_retry(dir.path()).is_none(),
+            recorded_retry(dir.path()).is_none(),
             "another offer removes it"
         );
 
@@ -3040,6 +3052,7 @@ mod tests {
             unhealthy: Vec::new(),
             rolling_back: None,
             retry: false,
+            from_0_8_8: false,
             trace: None,
         };
         let spent = crate::update::installer::UpdateRetry {
@@ -3047,8 +3060,16 @@ mod tests {
             rolled_back_at: 1_000,
             spent: true,
         };
-        let json = serde_json::to_vec(&spent).expect("serializes");
-        std::fs::write(committing.path().join("update-retry.json"), json).expect("spent");
+        let record = crate::update::installer::SelfUpdateRecord {
+            probation: Some(marker.clone()),
+            retry: Some(spent),
+            ..Default::default()
+        };
+        std::fs::write(
+            committing.path().join("self-update.json"),
+            serde_json::to_vec(&record).expect("serializes"),
+        )
+        .expect("spent");
         let (mut engine, uid) = self_updating(committing.path(), Some(marker));
         assert!(engine.hold_retry(b"agg".to_vec(), true).is_none());
         engine.handle(&ServerToAgent {
@@ -3056,7 +3077,7 @@ mod tests {
             ..Default::default()
         });
         assert!(
-            crate::update::installer::load_retry(committing.path()).is_none(),
+            recorded_retry(committing.path()).is_none(),
             "a commit removes it"
         );
     }
@@ -3065,7 +3086,7 @@ mod tests {
     /// would: its first report echoes the aggregate, so the Server does not offer that set again.
     fn restarted_echoing(state: &std::path::Path) -> Vec<u8> {
         let (mut restarted, _) = self_updating(state, None);
-        if let Some(aggregate) = crate::update::installer::load_echo(state) {
+        if let Some(aggregate) = recorded_echo(state) {
             restarted.hold_echo(aggregate);
         }
         restarted.force_full_all();
@@ -3153,32 +3174,28 @@ mod tests {
             Err("the new version 2.0.0 did not take over".to_string()),
         );
         let (mut restarted, uid) = self_updating(dir.path(), None);
-        restarted.hold_echo(crate::update::installer::load_echo(dir.path()).expect("the echo"));
+        restarted.hold_echo(recorded_echo(dir.path()).expect("the echo"));
 
         restarted.handle(&offer_of(&uid, b"agg"));
         assert_eq!(
-            crate::update::installer::load_echo(dir.path()),
+            recorded_echo(dir.path()),
             Some(b"agg".to_vec()),
             "the echoed offer leaves it"
         );
         restarted.handle(&offer_of(&uid, b"other"));
-        assert_eq!(
-            crate::update::installer::load_echo(dir.path()),
-            None,
-            "another offer removes it"
-        );
+        assert_eq!(recorded_echo(dir.path()), None, "another offer removes it");
         assert!(restarted_echoing(dir.path()).is_empty());
     }
 
-    /// When the delay of a retry has passed, the recorded echo is removed before the retry is
-    /// spent: a spend that cannot be recorded still finds it gone, and keeps the echo in the run.
-    /// A second rollback of the retried offer records it again.
+    /// When the delay of a retry has passed, the write that records the retry spent drops the
+    /// recorded echo. A spend that cannot be recorded changes nothing: the echo stays in the run
+    /// and in the record. A second rollback of the retried offer records it again.
     /// Verifies: CLT-self-update-echo-outlasts-restarts
     #[tokio::test(start_paused = true)]
     async fn the_retry_removes_the_recorded_echo_before_it_withdraws_it() {
         const DELAY: std::time::Duration = std::time::Duration::from_secs(21_600);
         let watched = |engine: &mut Engine, state: &std::path::Path| {
-            let retry = crate::update::installer::load_retry(state).expect("the retry");
+            let retry = recorded_retry(state).expect("the retry");
             let watch = engine
                 .hold_retry(b"agg".to_vec(), retry.spent)
                 .expect("an unspent retry is watched");
@@ -3188,12 +3205,18 @@ mod tests {
             ));
         };
 
-        // The retry cannot be recorded spent: the echo stays in the run, the record is gone.
+        // The retry cannot be recorded spent: the echo stays in the run and in the record.
         let unspendable = tempfile::tempdir().expect("tempdir");
         let (mut engine, _) = self_updating(unspendable.path(), None);
         rolled_back(&mut engine, unspendable.path(), b"agg", 1_000);
         watched(&mut engine, unspendable.path());
-        std::fs::remove_file(unspendable.path().join("update-retry.json")).expect("unspendable");
+        let mut record = crate::update::installer::load_record(unspendable.path());
+        record.retry = None;
+        std::fs::write(
+            unspendable.path().join("self-update.json"),
+            serde_json::to_vec(&record).expect("serializes"),
+        )
+        .expect("unspendable");
         tokio::time::timeout(DELAY * 2, engine.changed())
             .await
             .expect("the delay passes");
@@ -3202,17 +3225,14 @@ mod tests {
             b"agg",
             "nothing withdrawn"
         );
-        assert_eq!(
-            crate::update::installer::load_echo(unspendable.path()),
-            None
-        );
+        assert_eq!(recorded_echo(unspendable.path()), Some(b"agg".to_vec()));
 
-        // The retry is spent: the record is gone, and the echo is withdrawn.
+        // The retry is spent: the recorded echo is gone, and the echo is withdrawn.
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut engine, _) = self_updating(dir.path(), None);
         rolled_back(&mut engine, dir.path(), b"agg", 1_000);
         assert_eq!(
-            crate::update::installer::load_echo(dir.path()),
+            recorded_echo(dir.path()),
             Some(b"agg".to_vec()),
             "the rollback records it"
         );
@@ -3221,7 +3241,7 @@ mod tests {
             .await
             .expect("the delay passes");
         assert!(echoed(&engine.owed_reports()[0]).is_empty(), "withdrawn");
-        assert_eq!(crate::update::installer::load_echo(dir.path()), None);
+        assert_eq!(recorded_echo(dir.path()), None);
         assert!(restarted_echoing(dir.path()).is_empty());
 
         // The retried offer rolls back again: the record is written again, for good.
@@ -3229,7 +3249,7 @@ mod tests {
         let final_retry = rolled_back(&mut again, dir.path(), b"agg", 30_000);
         assert!(final_retry.spent, "no second retry");
         assert_eq!(
-            crate::update::installer::load_echo(dir.path()),
+            recorded_echo(dir.path()),
             Some(b"agg".to_vec()),
             "the second rollback records it again"
         );

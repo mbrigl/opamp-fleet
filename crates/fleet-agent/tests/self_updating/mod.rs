@@ -162,7 +162,7 @@ pub fn next_client() -> &'static (PathBuf, String) {
 /// The line of the Client's run that resolves the update in flight, which [`failing_client`] puts
 /// its exit behind.
 const ON_START: &str =
-    "let startup = crate::update::installer::on_start(&config.state_dir, deadline)?;";
+    "let (startup, record) = crate::update::installer::on_start(&config.state_dir, deadline)?;";
 
 /// A Client built as [`FAILING_VERSION`] that does not stay up: it answers the self-check as any
 /// Client does, so the running one installs it, and on every start on probation it exits with

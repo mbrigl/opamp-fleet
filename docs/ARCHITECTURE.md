@@ -610,8 +610,12 @@ nowhere and the test does not exempt it.
   ([CLT-self-update-waits-for-probation](adr/CLT-self-update-waits-for-probation.md)).
   `SelfUpdate` also holds the one retry of a rolled-back offer
   ([CLT-self-update-marker-marks-retry](adr/CLT-self-update-marker-marks-retry.md)), and the
-  echo of a failed one, which `update-echo.json` carries across restarts
+  echo of a failed one
   ([CLT-self-update-echo-outlasts-restarts](adr/CLT-self-update-echo-outlasts-restarts.md)).
+  `update::installer` keeps the probation, the owed outcome, the retry and the echo in one
+  record, `self-update.json` in the state directory. Each step replaces it whole by one atomic
+  write, and a start reads it once
+  ([CLT-self-update-state-one-record](adr/CLT-self-update-state-one-record.md)).
 
 ## How it runs
 
@@ -760,9 +764,9 @@ reports; an
 installation an older Server wrote is moved there once by `server migrate`. The Client keeps its
 state
 under `state_dir`: the issued certificate and key, the connection settings the Server offered,
-the floors and high-water marks, `audit/`, `logs/`, `last-panic.json`, the `update-*.json` records
-of a self-update, a Gateway's `gateway-packages/`, and per Supervisor a directory with `config/`
-and `program/`, and, once its kind or its Plugin
+the floors and high-water marks, `audit/`, `logs/`, `last-panic.json`, `self-update.json`, the
+record of a self-update, a Gateway's `gateway-packages/`, and per Supervisor a directory with
+`config/` and `program/`, and, once its kind or its Plugin
 first needs them, `data/`, which the Managed Process writes into, and `state/`, the Plugin's own
 and the Client's alone
 ([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). An installed
