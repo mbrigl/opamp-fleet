@@ -404,7 +404,7 @@ mod tests {
     /// A secret moved into the buffer is locked where it lies. At drop its bytes are wiped while
     /// the page is still locked, and the region is handed on to be unlocked after. That the page
     /// is unlocked then is `tests/locked_pages.rs`'s, a process no other locked buffer shares.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked, Q-1
+    /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
     fn a_locked_buffer_is_locked_while_held_and_unlocked_after_the_wipe() {
         let mut buffer = Locked::new(SecretKind::ArchiveKey, vec![0xA5_u8; 100]);

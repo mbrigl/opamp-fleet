@@ -24,7 +24,7 @@ fn core_limits(limits: &str) -> Option<(String, String)> {
 /// The Client, started the way a service manager starts it, is not dumpable and has a soft core
 /// limit of zero, with the hard limit it was started with: the marks come before anything else,
 /// whatever the subcommand (SEC-client-out-of-core-dumps §1 to §3).
-/// Verifies: SEC-client-out-of-core-dumps, Q-1
+/// Verifies: SEC-client-out-of-core-dumps
 #[cfg(target_os = "linux")]
 #[test]
 fn the_client_process_is_not_dumpable_and_has_no_core_limit() {
@@ -103,7 +103,7 @@ const CHILD: &str = "FLEET_PROCESS_MARKS_CHILD";
 
 /// A process of the Client on macOS has a soft core limit of zero, with the hard limit it was
 /// started with (SEC-client-out-of-core-dumps §1 and §3). The child sets the marks as `main` does.
-/// Verifies: SEC-client-out-of-core-dumps, Q-1
+/// Verifies: SEC-client-out-of-core-dumps
 #[cfg(target_os = "macos")]
 #[test]
 fn the_client_has_no_core_limit() {
