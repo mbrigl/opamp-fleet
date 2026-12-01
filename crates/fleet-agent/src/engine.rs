@@ -171,14 +171,14 @@ pub struct Engine {
     /// adds at runtime starts its Managed Process the same way (CLT-accounts-network-and-sysusers §18).
     plugins: Option<Arc<dyn PluginRegistry>>,
     /// A verified self-update waiting for the probation of this version, and for the Supervisors'
-    /// installs and applies, to end (CLT-self-update-waits-for-probation §2,
+    /// installs and applies, to end (CLT-self-update-probation-reports-installing §2,
     /// CLT-self-update-waits-for-installs §2, CLT-self-update-waits-for-applies §2). The Engine
     /// discards its artifact if the run ends first (CLT-self-update-waits-for-installs §5).
     held_self_update: Option<HeldSelfUpdate>,
 }
 
 /// A verified self-update the Engine holds while this version is on probation, or a Supervisor
-/// installs or applies (CLT-self-update-waits-for-probation §2,
+/// installs or applies (CLT-self-update-probation-reports-installing §2,
 /// CLT-self-update-waits-for-installs §2, CLT-self-update-waits-for-applies §2).
 struct HeldSelfUpdate {
     staged: std::path::PathBuf,
@@ -622,13 +622,13 @@ impl Engine {
     }
 
     /// Starts the watch on the deadline of this version on probation
-    /// (CLT-self-update-deadline-names-cause §4). The run times it beside the transport.
+    /// (CLT-self-update-deadline-server-fallback §4). The run times it beside the transport.
     pub fn watch_probation(&mut self) -> crate::update::ProbationWatch {
         self.self_update.watch_probation()
     }
 
     /// Rolls this version on probation back once its watch has passed the deadline
-    /// (CLT-self-update-deadline-names-cause §4). Returns whether it did.
+    /// (CLT-self-update-deadline-server-fallback §4). Returns whether it did.
     pub fn roll_back_past_deadline(&mut self) -> bool {
         self.self_update.roll_back_past_deadline()
     }
@@ -642,10 +642,10 @@ impl Engine {
 
     /// Installs the held self-update once this version is off probation and no Supervisor is
     /// installing or applying, or names in the Client's own Agent's status what it waits for
-    /// (CLT-self-update-waits-for-probation §2, §3, CLT-self-update-waits-for-installs §2, §3,
-    /// CLT-self-update-waits-for-applies §2, §3). Nothing installs while a version is on
+    /// (CLT-self-update-probation-reports-installing §2, §3, CLT-self-update-waits-for-installs §2,
+    /// §3, CLT-self-update-waits-for-applies §2, §3). Nothing installs while a version is on
     /// probation, so its marker stays the one it commits or rolls back
-    /// (CLT-self-update-waits-for-probation §5).
+    /// (CLT-self-update-probation-reports-installing §5).
     ///
     /// The transport calls it after each reply, before it asks whether the run ends for an update:
     /// only there can a staged self-update end the run. A Supervisor's outcome, of an install or of
@@ -674,7 +674,7 @@ impl Engine {
 
     /// Whether a held self-update still waits, naming in the Client's own Agent's status the
     /// probation or the Supervisor it waits for, or no longer naming one
-    /// (CLT-self-update-waits-for-probation §2, CLT-self-update-waits-for-installs §2,
+    /// (CLT-self-update-probation-reports-installing §2, CLT-self-update-waits-for-installs §2,
     /// CLT-self-update-waits-for-applies §2). `false` without a held self-update.
     fn name_held_wait(&mut self) -> bool {
         if self.held_self_update.is_none() {
@@ -694,7 +694,8 @@ impl Engine {
         };
         let name = |agent: &SupervisedAgent| agent.block_name.clone().unwrap_or_default();
         // The probation of the running version is named before an install, and an install before
-        // an apply (CLT-self-update-waits-for-probation §2, CLT-self-update-waits-for-applies §2).
+        // an apply (CLT-self-update-probation-reports-installing §2,
+        // CLT-self-update-waits-for-applies §2).
         let waiting_for = if self.self_update.on_probation() {
             Some(("probation", fleet_core::version::current().to_string()))
         } else {
@@ -794,12 +795,12 @@ impl Engine {
 
     /// Commits this version on probation once the Server has answered and the Supervisors it
     /// names are back (CLT-self-update-commits-via-record §9). Until then the marker records
-    /// those still down (CLT-self-update-deadline-names-cause §5).
+    /// those still down (CLT-self-update-deadline-server-fallback §5).
     fn commit_when_supervisors_back(&mut self) {
         let down = self.named_supervisors_down();
         self.self_update.supervisors_changed(&down);
         // The commit releases a self-update held for the probation; it installs after the next
-        // reply (CLT-self-update-waits-for-probation §3).
+        // reply (CLT-self-update-probation-reports-installing §3).
         self.name_held_wait();
     }
 
@@ -1376,8 +1377,8 @@ pub(crate) mod updating {
     }
 
     /// [`updating`], with the self-update armed by `arm` before the Server first replies, as a
-    /// run arms it and watches a probation (CLT-self-update-waits-for-probation). `installs` counts
-    /// nothing here.
+    /// run arms it and watches a probation (CLT-self-update-probation-reports-installing).
+    /// `installs` counts nothing here.
     pub(crate) fn updating_armed(supervisors: usize, arm: impl FnOnce(&mut Engine)) -> Updating {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut own = AgentState::new(
@@ -1963,8 +1964,8 @@ mod tests {
 
     /// After a reply, the marker records the named Supervisors still down, as the Engine sees
     /// them, and stops recording once the deadline has passed
-    /// (CLT-self-update-deadline-names-cause §5).
-    /// Verifies: CLT-self-update-deadline-names-cause
+    /// (CLT-self-update-deadline-server-fallback §5).
+    /// Verifies: CLT-self-update-deadline-server-fallback
     #[test]
     fn the_marker_records_the_named_supervisors_still_down_after_a_reply() {
         let mut probation = on_probation(3, &["otelcol-0", "otelcol-1", "otelcol-2"]);
@@ -1995,7 +1996,7 @@ mod tests {
 
     /// A reply alone commits nothing while a Supervisor the marker names is down; when it never
     /// recovers, the deadline rolls the version back (CLT-self-update-commits-via-record §9,
-    /// CLT-self-update-deadline-names-cause §4).
+    /// CLT-self-update-deadline-server-fallback §4).
     /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn a_reply_alone_does_not_commit_while_a_named_supervisor_is_down() {
@@ -2060,8 +2061,8 @@ mod tests {
     /// A graceful stop is no fact about a version on probation: a Health event the stop drains
     /// after a reply neither commits nor records the named Supervisors as back, and a reply to a
     /// goodbye commits nothing either (CLT-self-update-commits-via-record §9,
-    /// CLT-self-update-deadline-names-cause §5).
-    /// Verifies: CLT-self-update-commits-via-record, CLT-self-update-deadline-names-cause
+    /// CLT-self-update-deadline-server-fallback §5).
+    /// Verifies: CLT-self-update-commits-via-record, CLT-self-update-deadline-server-fallback
     #[tokio::test]
     async fn a_graceful_stop_on_probation_neither_commits_nor_records() {
         let mut probation = on_probation(1, &["otelcol-0"]);
@@ -2150,7 +2151,7 @@ mod tests {
 
     /// An [`updating`] Engine whose Client Agent was offered a self-update, armed with an
     /// [`OnProbation`] updater whose marker names `named`; and that updater's counters
-    /// (CLT-self-update-waits-for-probation).
+    /// (CLT-self-update-probation-reports-installing).
     struct HeldOnProbation {
         updating: super::updating::Updating,
         healthy: Arc<Mutex<Vec<String>>>,
@@ -2250,8 +2251,8 @@ mod tests {
 
     /// A self-update verified while this version is on probation, after a reply, is not
     /// installed. The Client's own Agent stays `Installing` and names the probation of the version
-    /// it runs (CLT-self-update-waits-for-probation §1, §2).
-    /// Verifies: CLT-self-update-waits-for-probation
+    /// it runs (CLT-self-update-probation-reports-installing §1, §2).
+    /// Verifies: CLT-self-update-probation-reports-installing
     #[test]
     fn a_self_update_offered_on_probation_waits_and_names_it() {
         let (mut held, _watch) = held_on_probation(1, &["otelcol-0"], true);
@@ -2273,8 +2274,8 @@ mod tests {
     }
 
     /// A run that watches no probation deadline, one that found no marker, installs a verified
-    /// self-update at once (CLT-self-update-waits-for-probation §1).
-    /// Verifies: CLT-self-update-waits-for-probation
+    /// self-update at once (CLT-self-update-probation-reports-installing §1).
+    /// Verifies: CLT-self-update-probation-reports-installing
     #[test]
     fn an_ordinary_run_holds_no_self_update_for_a_probation() {
         let (mut held, _) = held_on_probation(1, &[], false);
@@ -2285,8 +2286,8 @@ mod tests {
     }
 
     /// The probation is named before a Supervisor's install and apply. Once the version commits,
-    /// the install is named, then the apply (CLT-self-update-waits-for-probation §2, §3).
-    /// Verifies: CLT-self-update-waits-for-probation
+    /// the install is named, then the apply (CLT-self-update-probation-reports-installing §2, §3).
+    /// Verifies: CLT-self-update-probation-reports-installing
     #[test]
     fn a_probation_is_named_before_an_install_or_an_apply() {
         let (mut held, _watch) = held_on_probation(1, &["otelcol-0"], true);
@@ -2306,8 +2307,8 @@ mod tests {
 
     /// The commit of the version on probation stops naming it, and the self-update installs after
     /// the next reply. An install that still runs keeps it held
-    /// (CLT-self-update-waits-for-probation §3).
-    /// Verifies: CLT-self-update-waits-for-probation
+    /// (CLT-self-update-probation-reports-installing §3).
+    /// Verifies: CLT-self-update-probation-reports-installing
     #[test]
     fn the_commit_of_a_probation_releases_a_held_self_update() {
         let (mut held, _watch) = held_on_probation(1, &["otelcol-0"], true);
@@ -2340,8 +2341,8 @@ mod tests {
     }
 
     /// A probation that rolls back at its deadline ends the run with the held self-update
-    /// uninstalled. The run deletes its artifact (CLT-self-update-waits-for-probation §4).
-    /// Verifies: CLT-self-update-waits-for-probation
+    /// uninstalled. The run deletes its artifact (CLT-self-update-probation-reports-installing §4).
+    /// Verifies: CLT-self-update-probation-reports-installing
     #[test]
     fn a_probation_that_rolls_back_installs_no_held_self_update() {
         let (mut held, watch) = held_on_probation(1, &["otelcol-0"], true);
@@ -2371,8 +2372,8 @@ mod tests {
     /// While a version is on probation, a held self-update writes no marker and moves no
     /// `current`, though a second offer replaces the first. The probation's marker records and
     /// commits as before, and the new marker is written only after it
-    /// (CLT-self-update-waits-for-probation §5).
-    /// Verifies: CLT-self-update-waits-for-probation
+    /// (CLT-self-update-probation-reports-installing §5).
+    /// Verifies: CLT-self-update-probation-reports-installing
     #[test]
     fn a_self_update_held_on_probation_leaves_the_marker_alone() {
         let (mut held, _watch) = held_on_probation(2, &["otelcol-0"], true);

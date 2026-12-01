@@ -53,13 +53,13 @@ pub trait SelfUpdater: Send {
 
     /// Records in the marker of a version on probation that the Server has replied, once
     /// `replied` says so, and the named Supervisors `unhealthy` that are not healthy again
-    /// (CLT-self-update-deadline-names-cause §5). Nothing otherwise.
+    /// (CLT-self-update-deadline-server-fallback §5). Nothing otherwise.
     fn record_probation(&mut self, replied: bool, unhealthy: &[String]);
 
     /// Rolls this process back if it is a version on probation whose deadline passed before a
     /// reply committed it: `current` points at the previous version, and the outcome it reports
-    /// names the cause the marker records (CLT-self-update-deadline-names-cause §4, §5). Nothing
-    /// otherwise.
+    /// names the cause the marker records (CLT-self-update-deadline-server-fallback §4, §5).
+    /// Nothing otherwise.
     fn roll_back_probation(&mut self);
 
     /// Deletes a verified artifact the Engine will not install: a self-update held when the run
@@ -141,8 +141,8 @@ impl RetryWatch {
 }
 
 /// Where a version on probation stands against its deadline
-/// (CLT-self-update-deadline-names-cause §4). A reply and the deadline race for the one move out
-/// of `Watching`; the loser does nothing.
+/// (CLT-self-update-deadline-server-fallback §4). A reply and the deadline race for the one move
+/// out of `Watching`; the loser does nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Probation {
     Watching,
@@ -164,7 +164,7 @@ fn settle(probation: &Mutex<Probation>, to: Probation) -> bool {
 }
 
 /// The deadline of a version on probation, as the run's timer reports it
-/// (CLT-self-update-deadline-names-cause §4). [`SelfUpdate::watch_probation`] hands it out; the
+/// (CLT-self-update-deadline-server-fallback §4). [`SelfUpdate::watch_probation`] hands it out; the
 /// clock that decides when the deadline is reached is the adapter's
 /// ([`installer::watch_deadline`]).
 pub struct ProbationWatch {
@@ -191,7 +191,7 @@ impl SelfUpdate {
     /// to commit (CLT-self-update-commits-via-record §9). `unhealthy` decides the second:
     /// the Supervisors the marker names, and the set still holds, that do not report healthy.
     /// Without a commit, the marker records the reply and `unhealthy`
-    /// (CLT-self-update-deadline-names-cause §5).
+    /// (CLT-self-update-deadline-server-fallback §5).
     pub fn server_answered(&mut self, unhealthy: &[String]) {
         self.server_answered = true;
         self.commit_once(unhealthy.is_empty());
@@ -201,7 +201,8 @@ impl SelfUpdate {
     /// A named Supervisor's health changed, or the set changed: `unhealthy` names the
     /// Supervisors the marker names, and the set still holds, that do not report healthy now.
     /// Commits once the Server has answered too (CLT-self-update-commits-via-record §9).
-    /// Without a commit, the marker records `unhealthy` (CLT-self-update-deadline-names-cause §5).
+    /// Without a commit, the marker records `unhealthy` (CLT-self-update-deadline-server-fallback
+    /// §5).
     pub fn supervisors_changed(&mut self, unhealthy: &[String]) {
         if self.server_answered {
             self.commit_once(unhealthy.is_empty());
@@ -212,15 +213,15 @@ impl SelfUpdate {
     /// The run's shutdown starts: no later fact commits this version or records anything into its
     /// marker. A Supervisor the shutdown stops is not one that left the set, and a reply to a
     /// goodbye is not the Server speaking to a version that keeps running
-    /// (CLT-self-update-commits-via-record §9, CLT-self-update-deadline-names-cause §5).
+    /// (CLT-self-update-commits-via-record §9, CLT-self-update-deadline-server-fallback §5).
     pub fn stop(&mut self) {
         self.settled = true;
     }
 
     /// Hands the updater what the marker of a version on probation records: whether the Server
-    /// has answered, and the named Supervisors `unhealthy` (CLT-self-update-deadline-names-cause
-    /// §5). Nothing once the probation is settled: what the run stops after the deadline is not
-    /// why it rolled back.
+    /// has answered, and the named Supervisors `unhealthy`
+    /// (CLT-self-update-deadline-server-fallback §5). Nothing once the probation is settled: what
+    /// the run stops after the deadline is not why it rolled back.
     fn record(&mut self, unhealthy: &[String]) {
         let watching = self.probation.as_ref().is_none_or(|probation| {
             *probation
@@ -254,7 +255,7 @@ impl SelfUpdate {
         }
         self.settled = true;
         // A deadline that passed first has the version rolled back; a commit after it commits
-        // nothing (CLT-self-update-deadline-names-cause §4).
+        // nothing (CLT-self-update-deadline-server-fallback §4).
         if self
             .probation
             .as_ref()
@@ -364,9 +365,9 @@ impl SelfUpdate {
     }
 
     /// Starts the watch on the deadline of a version on probation
-    /// (CLT-self-update-deadline-names-cause §4). A commit and the returned watch race to settle
-    /// it. When the watch passes first, [`roll_back_past_deadline`](Self::roll_back_past_deadline)
-    /// rolls back.
+    /// (CLT-self-update-deadline-server-fallback §4). A commit and the returned watch race to
+    /// settle it. When the watch passes first,
+    /// [`roll_back_past_deadline`](Self::roll_back_past_deadline) rolls back.
     pub fn watch_probation(&mut self) -> ProbationWatch {
         let probation = Arc::new(Mutex::new(Probation::Watching));
         self.probation = Some(Arc::clone(&probation));
@@ -374,9 +375,9 @@ impl SelfUpdate {
     }
 
     /// Whether this run is on probation and holds a verified self-update for it
-    /// (CLT-self-update-waits-for-probation §1, §4). True from the start of the watch on its
-    /// deadline until the version commits. A deadline that passed first stays true: the rollback
-    /// ends the run, and a held self-update installs nothing. False in an ordinary run.
+    /// (CLT-self-update-probation-reports-installing §1, §4). True from the start of the watch on
+    /// its deadline until the version commits. A deadline that passed first stays true: the
+    /// rollback ends the run, and a held self-update installs nothing. False in an ordinary run.
     #[must_use]
     pub fn on_probation(&self) -> bool {
         self.probation.as_ref().is_some_and(|probation| {
@@ -537,7 +538,7 @@ mod tests {
     /// The marker records the reply and the named Supervisors that are down, as they change,
     /// until the deadline passes. What changes after it, as the run stops the Supervisors, is not
     /// recorded. A commit records nothing.
-    /// Verifies: CLT-self-update-deadline-names-cause
+    /// Verifies: CLT-self-update-deadline-server-fallback
     #[test]
     fn the_marker_records_the_reply_and_the_supervisors_down_until_the_deadline() {
         let down = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();
@@ -569,7 +570,7 @@ mod tests {
     /// A version on probation that no reply reaches rolls back when its deadline passes: the
     /// watch passes, the updater points `current` back, and the run ends. A reply after it commits
     /// nothing.
-    /// Verifies: CLT-self-update-deadline-names-cause
+    /// Verifies: CLT-self-update-deadline-server-fallback
     #[test]
     fn a_run_on_probation_without_a_reply_rolls_back_at_the_deadline() {
         let (mut update, commits, rollbacks) = armed_counting(|| Ok(SelfInstall::Staged));
@@ -594,7 +595,7 @@ mod tests {
 
     /// A reply before the deadline commits the version as before, and the watch has ended: the
     /// deadline that comes later rolls nothing back.
-    /// Verifies: CLT-self-update-deadline-names-cause
+    /// Verifies: CLT-self-update-deadline-server-fallback
     #[test]
     fn a_reply_before_the_deadline_commits_and_ends_the_watch() {
         let (mut update, commits, rollbacks) = armed_counting(|| Ok(SelfInstall::Staged));

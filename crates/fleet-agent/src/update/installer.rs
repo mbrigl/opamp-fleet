@@ -15,7 +15,7 @@
 //! previous process left, counts the attempt, and either lets the run proceed on probation — until
 //! [`commit`] declares the new version good — or gives up and points `current` back. A run on
 //! probation that no reply commits within the deadline from the switch gives up the same way
-//! (CLT-self-update-deadline-names-cause).
+//! (CLT-self-update-deadline-server-fallback).
 //!
 //! **Once more.** A rollback that the previous version reports leaves an [`UpdateRetry`] in the
 //! self-update record. After `[packages] rollback_retry_secs` the run withdraws the echo of that
@@ -91,8 +91,8 @@ pub struct UpdateMarker {
     /// How many times a process has started and found this marker.
     pub attempts: u32,
     /// When the installing run moved `current`, in Unix seconds: the probation deadline counts
-    /// from here across every restart (CLT-self-update-deadline-names-cause §2). Absent in a marker
-    /// an older Client wrote; the first start that finds it so writes its own time.
+    /// from here across every restart (CLT-self-update-deadline-server-fallback §2). Absent in a
+    /// marker an older Client wrote; the first start that finds it so writes its own time.
     #[serde(default)]
     pub switched_at: Option<u64>,
     /// The `[[supervisor]]` blocks whose Agent reported healthy at the switch: each must report
@@ -102,16 +102,16 @@ pub struct UpdateMarker {
     #[serde(default)]
     pub supervisors: Vec<String>,
     /// Whether the Server has replied to a run of this version on probation
-    /// (CLT-self-update-deadline-names-cause §5). Absent in a marker an older Client wrote.
+    /// (CLT-self-update-deadline-server-fallback §5). Absent in a marker an older Client wrote.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub replied: bool,
     /// The named Supervisors that were not healthy again when the run last looked: once the
-    /// deadline has passed, those it rolled back for (CLT-self-update-deadline-names-cause §5).
+    /// deadline has passed, those it rolled back for (CLT-self-update-deadline-server-fallback §5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unhealthy: Vec<String>,
     /// Why this version is rolled back, written before `current` moves back: a start after a crash
     /// in between still reports the rollback and its cause, and the retry it earns
-    /// (CLT-self-update-deadline-names-cause §5, CLT-self-update-retry-in-record §2). Absent
+    /// (CLT-self-update-deadline-server-fallback §5, CLT-self-update-retry-in-record §2). Absent
     /// until a rollback is decided.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rolling_back: Option<String>,
@@ -174,8 +174,8 @@ impl UpdateMarker {
     }
 
     /// How long is left at `now` until the deadline `deadline` from the switch passes; zero once it
-    /// has (CLT-self-update-deadline-names-cause §4). A marker without a switch time has the whole
-    /// deadline left. A clock stepped back gives no more than the whole deadline.
+    /// has (CLT-self-update-deadline-server-fallback §4). A marker without a switch time has the
+    /// whole deadline left. A clock stepped back gives no more than the whole deadline.
     #[must_use]
     pub fn deadline_left(&self, deadline: Duration, now: u64) -> Duration {
         let Some(switched_at) = self.switched_at else {
@@ -195,9 +195,9 @@ pub fn unix_now() -> u64 {
 }
 
 /// Why a version on probation rolled back at its deadline, as the previous version reports it
-/// (CLT-self-update-deadline-names-cause §5): the Supervisors the marker records once a reply has
-/// come, the Server otherwise. A reply with no Supervisor recorded down names the Server too: the
-/// run that rolled back had no reply of its own.
+/// (CLT-self-update-deadline-server-fallback §5): the Supervisors the marker records once a reply
+/// has come, the Server otherwise. A reply with no Supervisor recorded down names the Server too:
+/// the run that rolled back had no reply of its own.
 fn past_deadline(marker: &UpdateMarker, deadline: Duration) -> String {
     let secs = deadline.as_secs();
     if marker.replied && !marker.unhealthy.is_empty() {
@@ -499,7 +499,7 @@ fn record_end(
 /// The [`SelfUpdater`] on this host (CLT-self-update-commits-via-record): the state directory the record lives in, the key
 /// that opens an encrypted archive, the marker this process commits if it is itself a freshly
 /// installed version, the deadline that marker has to be committed within
-/// (CLT-self-update-deadline-names-cause), and the floors its own Agent type is held to
+/// (CLT-self-update-deadline-server-fallback), and the floors its own Agent type is held to
 /// (PKG-versions-high-water-mark-floor §21).
 pub struct Installer {
     state_dir: PathBuf,
@@ -991,7 +991,7 @@ fn probe(binary: &Path, expected_version: &str) -> Result<(), String> {
 /// What this process should do about an update in flight — called once, before the daemon body.
 /// What this process should do about an update in flight — called once, before the daemon body —
 /// and the self-update record as the start leaves it. `deadline` is how long a version on
-/// probation has from the switch (CLT-self-update-deadline-names-cause §1).
+/// probation has from the switch (CLT-self-update-deadline-server-fallback §1).
 ///
 /// The start reads the record once: [`hand_over`] takes the outcome, the retry and the echo from
 /// the record returned here (CLT-self-update-state-one-record §5).
@@ -1147,7 +1147,7 @@ fn on_start_as(
     }
 
     // A marker an older Client wrote names no switch: the deadline counts from this start
-    // (CLT-self-update-deadline-names-cause §2), and the write below keeps it for the next one.
+    // (CLT-self-update-deadline-server-fallback §2), and the write below keeps it for the next one.
     marker.switched_at.get_or_insert(now);
 
     if marker.attempts > MAX_ATTEMPTS {
@@ -1162,7 +1162,7 @@ fn on_start_as(
         ));
     }
     // A start past the deadline rolls back as a start past its attempts does
-    // (CLT-self-update-deadline-names-cause §3).
+    // (CLT-self-update-deadline-server-fallback §3).
     if marker.deadline_left(deadline, now).is_zero() {
         let reason = past_deadline(&marker, deadline);
         roll_back(state_dir, exe, record, &marker, reason)?;
@@ -1279,8 +1279,8 @@ fn store_outcome_of_0_8_8(
 }
 
 /// Waits out what is `left` of the deadline of this run on probation, and resolves when it passes
-/// before a reply committed the version (CLT-self-update-deadline-names-cause §4). Once a reply has
-/// committed it, it never resolves: the watch has ended.
+/// before a reply committed the version (CLT-self-update-deadline-server-fallback §4). Once a reply
+/// has committed it, it never resolves: the watch has ended.
 pub async fn watch_deadline(watch: super::ProbationWatch, left: Duration) {
     tokio::time::sleep(left).await;
     if !watch.pass() {
@@ -1289,8 +1289,8 @@ pub async fn watch_deadline(watch: super::ProbationWatch, left: Duration) {
 }
 
 /// Records in the probation of a run that the Server replied, once `replied` says so, and the
-/// named Supervisors `unhealthy` (CLT-self-update-deadline-names-cause §5). A reply stays recorded
-/// across restarts. One write records it, and only when what it records changes
+/// named Supervisors `unhealthy` (CLT-self-update-deadline-server-fallback §5). A reply stays
+/// recorded across restarts. One write records it, and only when what it records changes
 /// (CLT-self-update-state-one-record §4).
 ///
 /// # Errors
@@ -1312,7 +1312,8 @@ fn record_probation(
 
 /// Rolls a run on probation back whose deadline passed before a reply committed it: `current`
 /// points at the previous version, and the outcome names the deadline
-/// (CLT-self-update-deadline-names-cause §4, §5). The run then ends with the update's exit code.
+/// (CLT-self-update-deadline-server-fallback §4, §5). The run then ends with the update's exit
+/// code.
 ///
 /// # Errors
 /// Returns an error when this executable is not in an install layout or the pointer cannot be
@@ -2271,7 +2272,7 @@ mod tests {
 
     /// A start that finds the deadline from the switch passed points `current` back and exits, as a
     /// start past its attempts does, though the version has used one attempt only.
-    /// Verifies: CLT-self-update-deadline-names-cause
+    /// Verifies: CLT-self-update-deadline-server-fallback
     #[test]
     fn a_start_past_the_deadline_points_current_back() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2304,7 +2305,7 @@ mod tests {
 
     /// A marker an older Client wrote names no switch. The first start writes its own time into
     /// it, and the deadline counts from there on every later start.
-    /// Verifies: CLT-self-update-deadline-names-cause
+    /// Verifies: CLT-self-update-deadline-server-fallback
     #[test]
     fn a_marker_without_a_switch_time_gets_one_on_start() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2339,7 +2340,7 @@ mod tests {
     /// A run rolled back at its deadline without a reply leaves the previous version an outcome
     /// that names the Server and the deadline, failed and counted as a rollback. The Supervisors
     /// down do not change that.
-    /// Verifies: CLT-self-update-deadline-names-cause
+    /// Verifies: CLT-self-update-deadline-server-fallback
     #[test]
     fn the_outcome_of_a_deadline_rollback_names_the_deadline() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2390,9 +2391,9 @@ mod tests {
 
     /// A rollback records its cause in the probation before `current` moves. A run that stops in
     /// between leaves the previous version the rollback to report, with its cause and the retry it
-    /// earns (CLT-self-update-deadline-names-cause §5, CLT-self-update-retry-in-record §2,
+    /// earns (CLT-self-update-deadline-server-fallback §5, CLT-self-update-retry-in-record §2,
     /// finding 4 of the self-update review).
-    /// Verifies: CLT-self-update-deadline-names-cause, CLT-self-update-retry-in-record, CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-deadline-server-fallback, CLT-self-update-retry-in-record, CLT-self-update-state-one-record
     #[cfg(unix)]
     #[test]
     fn a_rollback_cut_short_after_the_pointer_moved_still_reports_its_cause() {
@@ -2438,8 +2439,8 @@ mod tests {
 
     /// A rollback cut short before `current` moved is done again by the next start of the new
     /// version, with the recorded cause, though that start is within the deadline and its
-    /// attempts (CLT-self-update-deadline-names-cause §5).
-    /// Verifies: CLT-self-update-deadline-names-cause
+    /// attempts (CLT-self-update-deadline-server-fallback §5).
+    /// Verifies: CLT-self-update-deadline-server-fallback
     #[cfg(unix)]
     #[test]
     fn a_rollback_cut_short_before_the_pointer_moved_is_done_again() {
@@ -2521,8 +2522,8 @@ mod tests {
     /// A start reports an outcome the end of a probation left, once: the hand-over drops it, and
     /// the next start is an ordinary one. This holds for the commit and for the rollback, whose
     /// previous version reports the rollback, not a switch that did not take over
-    /// (CLT-self-update-commits-via-record §9, CLT-self-update-deadline-names-cause §5).
-    /// Verifies: CLT-self-update-commits-via-record, CLT-self-update-deadline-names-cause
+    /// (CLT-self-update-commits-via-record §9, CLT-self-update-deadline-server-fallback §5).
+    /// Verifies: CLT-self-update-commits-via-record, CLT-self-update-deadline-server-fallback
     #[test]
     fn a_marker_left_beside_its_outcome_is_reported_once() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2565,7 +2566,7 @@ mod tests {
     /// A run on probation that had a reply records it in the marker, with the named Supervisors
     /// still down. A rollback at the deadline then names those Supervisors, in the run and on a
     /// start past the deadline, and so does the audit record.
-    /// Verifies: CLT-self-update-deadline-names-cause
+    /// Verifies: CLT-self-update-deadline-server-fallback
     #[test]
     fn a_deadline_rollback_after_a_reply_names_the_supervisors() {
         let names = ["otelcol-0".to_string(), "otelcol-2".to_string()];
@@ -2626,7 +2627,7 @@ mod tests {
 
     /// The run's timer resolves when what is left of the deadline has run out, not before, and
     /// never after a reply has committed the version. Under a paused clock.
-    /// Verifies: CLT-self-update-deadline-names-cause
+    /// Verifies: CLT-self-update-deadline-server-fallback
     #[tokio::test(start_paused = true)]
     async fn the_watch_passes_when_the_deadline_runs_out() {
         let mut update = super::super::SelfUpdate::default();

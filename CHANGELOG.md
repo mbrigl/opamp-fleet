@@ -20,8 +20,8 @@ carries a date once its tag exists.
 ### Added
 
 - **A new Client version that never reaches the Server rolls back**
-  ([CLT-self-update-deadline-names-cause](docs/adr/CLT-self-update-deadline-names-cause.md)). A
-  self-updated Client that stayed up without a reply used to stay on probation for as long as it
+  ([CLT-self-update-deadline-server-fallback](docs/adr/CLT-self-update-deadline-server-fallback.md)).
+  A self-updated Client that stayed up without a reply used to stay on probation for as long as it
   ran, off the fleet until someone logged in. Now it has 30 minutes from the switch. Without a
   reply by then it points `current` back and exits, and the previous version reports the package
   failed with `did not reach the Server within <n> s`, counted as `rolled_back`. A version that
@@ -232,8 +232,8 @@ carries a date once its tag exists.
   package `InstallFailed` with the recorded error and acknowledges the offer. An offer of another
   package set, or a successful install, removes the file. **What to do:** nothing.
 - **A Client version offered during a probation waits for it**
-  ([CLT-self-update-waits-for-probation](docs/adr/CLT-self-update-waits-for-probation.md)). A
-  version on probation waits for its Supervisors after the Server's reply. A second version
+  ([CLT-self-update-probation-reports-installing](docs/adr/CLT-self-update-probation-reports-installing.md)).
+  A version on probation waits for its Supervisors after the Server's reply. A second version
   offered in that window was installed at once. Its marker replaced the probation's, so a rollback
   went to the version that never committed. Now the Client holds the second version. Its package
   stays `Installing` with `waiting for the probation of <version>`. Once the running version

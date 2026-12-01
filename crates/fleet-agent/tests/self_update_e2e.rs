@@ -475,7 +475,7 @@ const PROBATION_DEADLINE_SECS: u64 = 20;
 /// the new version. No reply commits that version, so its run shuts down at the deadline, points
 /// `current` back and exits for the restart. The Server is back for the version that comes up,
 /// which reports the update failed and names the deadline.
-/// Verifies: CLT-self-update-deadline-names-cause
+/// Verifies: CLT-self-update-deadline-server-fallback
 #[tokio::test]
 async fn a_new_version_that_never_reaches_the_server_rolls_back_at_its_deadline() {
     let _serial = one_at_a_time().await;
@@ -900,11 +900,11 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
 /// names stays down, and the first version stays on probation after the Server's reply. The Server
 /// then offers a second version, which waits. The program comes back with a restart the Server
 /// commands. The first version commits, and only then does the second install
-/// (CLT-self-update-waits-for-probation §2, §3).
+/// (CLT-self-update-probation-reports-installing §2, §3).
 ///
 /// The order is read from the Client's log, which one process writes at a time, in the order things
 /// happen.
-/// Verifies: CLT-self-update-waits-for-probation
+/// Verifies: CLT-self-update-probation-reports-installing
 #[tokio::test]
 async fn a_version_offered_on_probation_installs_after_the_commit() {
     let _serial = one_at_a_time().await;

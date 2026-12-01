@@ -152,7 +152,7 @@ pub const NEXT_VERSION: &str = "9.9.11";
 
 /// A Client built as [`NEXT_VERSION`], as [`newer_client`] is built: a second version to offer a
 /// host that runs the newer one, while that one is still on probation
-/// (CLT-self-update-waits-for-probation).
+/// (CLT-self-update-probation-reports-installing).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn next_client() -> &'static (PathBuf, String) {
     static NEXT: std::sync::OnceLock<(PathBuf, String)> = std::sync::OnceLock::new();

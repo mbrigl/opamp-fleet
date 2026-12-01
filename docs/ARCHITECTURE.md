@@ -597,17 +597,17 @@ nowhere and the test does not exempt it.
   due. `update::installer` implements the port on the version directories and holds the start-up
   check of the process that follows an install. The run watches the probation deadline beside
   the transport. A deadline that passes before the commit rolls the version back
-  ([CLT-self-update-deadline-names-cause](adr/CLT-self-update-deadline-names-cause.md)). The commit
-  needs the Server's reply and the Supervisors the marker names healthy again; the Engine tells
-  `SelfUpdate` when they are. Until then the marker records the reply and the Supervisors still
-  down, and a deadline rollback names that cause.
+  ([CLT-self-update-deadline-server-fallback](adr/CLT-self-update-deadline-server-fallback.md)). The
+  commit needs the Server's reply and the Supervisors the marker names healthy again; the Engine
+  tells `SelfUpdate` when they are. Until then the marker records the reply and the Supervisors
+  still down, and a deadline rollback names that cause.
   The Engine holds a verified self-update while a Supervisor installs, and the transport
   installs it after the reply that follows the last outcome
   ([CLT-self-update-waits-for-installs](adr/CLT-self-update-waits-for-installs.md)). A
   Supervisor whose remote configuration is `APPLYING` holds it the same way
   ([CLT-self-update-waits-for-applies](adr/CLT-self-update-waits-for-applies.md)). So does a
   version on probation until it commits; `SelfUpdate` tells the Engine whether it is
-  ([CLT-self-update-waits-for-probation](adr/CLT-self-update-waits-for-probation.md)).
+  ([CLT-self-update-probation-reports-installing](adr/CLT-self-update-probation-reports-installing.md)).
   `SelfUpdate` also holds the one retry of a rolled-back offer
   ([CLT-self-update-retry-in-record](adr/CLT-self-update-retry-in-record.md)), and the
   echo of a failed one
