@@ -49,7 +49,7 @@ hands off.
 ## Read first
 
 - Touches: `crates/fleet-agent/src/packages.rs`, `crates/fleet-agent/src/gateway/cache.rs`,
-  `docs/manual/client.md`
+  `docs/manual/client-packages.md`, `docs/manual/client-gateway.md`
 - ADRs: PKG-download-resumes-within-its-attempt,
   [PKG-signed-packages-and-delivery §47](../../adr/PKG-signed-packages-and-delivery.md).
 - The proposed successor

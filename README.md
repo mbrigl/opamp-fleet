@@ -133,8 +133,9 @@ restarted by the manager, a stop that stays stopped, uninstall, and an install t
 
 What still needs a human, per platform:
 
-- starting at **boot**, the service's [log](docs/manual/client.md#where-the-services-logs-are), and
-  the Agent in the fleet UI;
+- starting at **boot**, the service's
+  [log](docs/manual/client-logging-audit.md#where-the-services-logs-are), and the Agent in the
+  fleet UI;
 - an **SELinux-enforcing host**: the `.rpm` install must start, and a service dying with
   `status=203/EXEC` and an AVC denial is the failure CLT-installed-service-capped-log §12 prevents;
 - each wrapped kind under the packaged account `opamp-fleet` and under `--run-as root`: it starts,
@@ -148,7 +149,7 @@ Deployment, and the Agent reporting it applied. From there:
 
 - [Setting up a fleet](docs/manual/setup.md) — the certificates, both configurations, enrolment;
 - [Rollout walkthrough](docs/manual/rollout.md) — an artifact built, signed, uploaded, rolled out;
-- [Running the Client as an OS service](docs/manual/client.md#running-it-as-an-os-service);
+- [Running the Client as an OS service](docs/manual/client-install.md#running-it-as-an-os-service);
 - [Several Server instances](docs/manual/server.md#several-instances) on PostgreSQL and S3, with
   the records moved by `server migrate-to-postgres` and the artifacts by `server blobs-to-s3`;
 - [the REST API](docs/manual/server.md#the-rest-api), whose contract is the OpenAPI document at

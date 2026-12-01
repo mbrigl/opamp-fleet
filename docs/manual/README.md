@@ -9,7 +9,7 @@ is one machine, the Clients are all the others — so each half can be read on i
 | **[Setting up a fleet](setup.md)** | go from nothing to a running fleet, in order: the three certificate authorities and the files they make, the Server's and the Client's configuration, enrolling a host, and living with the certificates afterwards |
 | **[A host's life](lifecycle.md)** | follow one managed host from start to finish, in the UI: issuing its bootstrap certificate, installing the Client, enrolling it, renewal, and the updates of its agents and of the Client itself |
 | **[Server](server.md)** | run the control plane: the two listeners, Configurations, packages and the deployments that aim them, the REST API, authentication, enrolment, TLS |
-| **[Client](client.md)** | run a managed host, end to end: how it is built, installing and uninstalling the OS service, the process account its Managed Processes may run under, its log, panics and audit record, the on-disk layout and every key, Supervisors for Collectors and Foreign Agents, package updates, the self-update from probation to rollback, and Gateway Mode |
+| **[Client](client.md)** | run a managed host, from the start page with its diagram and defaults to one page per topic: [installing and removing](client-install.md), [native packages and scripts](client-install-packages.md), the [process account](client-process-account.md), [connecting and enrolment](client-connection.md), [Supervisors](client-supervisors.md), [package updates](client-packages.md), the [self-update](client-self-update.md), [Gateway Mode](client-gateway.md), [logs, audit and telemetry](client-logging-audit.md), the [configuration reference](client-config-reference.md) and [troubleshooting](client-troubleshooting.md) |
 | **[Rollout walkthrough](rollout.md)** | both ends at once, end to end: build an artifact, sign it, upload it, aim it, and watch a Foreign Agent be installed and configured entirely from the Server |
 | **[Command-line tools](tools.md)** | get software into the fleet: fetch a known agent's release and hand it to the Server, or build, hash, and sign an artifact out of any program |
 | **[Upgrading](upgrade.md)** | take a fleet to this release: [from 0.8.8](upgrade.md#from-088-to-089), with what an operator notices and what to do, or [from 0.5](upgrade.md#from-05), in order: the Clients' files, the Server and its records, then the Clients' own update |
@@ -130,8 +130,8 @@ development set of them.
 
 For a deployment that crosses a network, with certificates of your own, follow
 [Setting up a fleet](setup.md). From here, [Server](server.md) covers targeting a subset of the
-fleet and distributing software, and [Client](client.md) covers putting a real Collector or a
-Foreign Agent under management.
+fleet and distributing software, and [Supervisors](client-supervisors.md) covers putting a real
+Collector or a Foreign Agent under management.
 
 ## Concepts both halves use
 
