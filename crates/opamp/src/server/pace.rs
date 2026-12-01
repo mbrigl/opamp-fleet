@@ -577,8 +577,9 @@ impl Writes {
         cx: &mut Context<'_>,
     ) -> std::io::Result<()> {
         self.waker.register(cx.waker());
+        let mut at = Instant::now();
         loop {
-            let due = self.judge(Instant::now()).map_err(|()| {
+            let due = self.judge(at).map_err(|()| {
                 std::io::Error::new(
                     std::io::ErrorKind::TimedOut,
                     "the peer took what was written to it below its pace",
@@ -595,6 +596,8 @@ impl Writes {
             if sleep.as_mut().poll(cx).is_pending() {
                 return Ok(());
             }
+            // Judged at its end at the earliest, so each turn ends a window and the loop ends.
+            at = Instant::now().max(due);
         }
     }
 }
