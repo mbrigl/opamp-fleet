@@ -1,6 +1,6 @@
 # CLT-self-update-echo-in-record: The echo of a failed self-update outlasts a restart in the self-update record
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-01
 - **Deciders:** Markus Brigl
 - **Applies to:** the echo of `all_packages_hash` for the Client's own Agent in `crates/fleet-agent/src/engine.rs` and `crates/fleet-agent/src/supervisor/agent.rs`, the self-update outcome and the echo in the self-update record `self-update.json` in `crates/fleet-agent/src/update/installer.rs`, and every document that tells an operator what a Client does after a failed self-update

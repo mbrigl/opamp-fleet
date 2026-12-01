@@ -1,6 +1,6 @@
 # CLT-self-update-state-one-record: The self-update keeps its state in one record, replaced whole by every write
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-01
 - **Deciders:** Markus Brigl
 - **Applies to:** the self-update record `self-update.json` in the state directory and its reads and writes in `crates/fleet-agent/src/update/installer.rs` and `crates/fleet-agent/src/update/mod.rs`, the start of a run in `crates/fleet-agent/src/service/runtime.rs`, the audit entries that end a self-update, and every document that tells an operator what the state directory holds about a self-update
@@ -260,8 +260,8 @@ window writes the record as one step leaves it and calls `on_start_as`, the star
 [`crates/fleet-agent/src/update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs).
 
 - [`crates/fleet-agent/src/update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs):
-  - `the_self_update_record_is_owner_only` (clause 1), in place of
-    `the_marker_and_the_outcome_are_owner_only`;
+  - `the_self_update_record_is_owner_only` (clause 1), in place of the test that kept the
+    marker and the outcome to the Client's account;
   - `a_write_cut_short_before_the_rename_leaves_the_record_as_it_was` (clause 2). A temporary
     file stands beside the record, and the start reads the record;
   - `a_rollback_cut_short_after_the_pointer_moved_still_reports_its_cause` (clause 4,

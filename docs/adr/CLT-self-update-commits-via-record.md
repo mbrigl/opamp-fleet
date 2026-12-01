@@ -1,6 +1,6 @@
 # CLT-self-update-commits-via-record: The Client updates itself from a signed package of its own Agent type, its progress in the self-update record
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-01
 - **Deciders:** Markus Brigl
 - **Applies to:** crates/fleet-agent/src/update/ (mod.rs and installer.rs) and the self-update record `self-update.json`, the Client Agent in crates/fleet-agent/src/supervisor/, the `self_update` key of `[packages]` and its parsing in crates/fleet-agent/src/config.rs, the refusal of a `[self_update]` section, the self-update flags of `service install`, the questionnaire's handling of the consent in crates/fleet-agent/src/config_init.rs, the MSI `SELFUPDATE` property, and the startup notice on a missing `[packages] verification_key`
