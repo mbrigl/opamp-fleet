@@ -54,7 +54,16 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
 - the tests of the macOS purge's wait in `crates/fleet-agent/src/service/manager.rs`;
 - `a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed` and
   `a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed` in
-  `crates/opamp/tests/server_listen.rs`.
+  `crates/opamp/tests/server_listen.rs`;
+- three tests ticket 16 added to `crates/opamp/tests/server_listen.rs`, each citing
+  SEC-tls13-bounded-input-capped-waits:
+  - `a_peer_silent_in_the_tls_handshake_is_hung_up_on`. The record's *Enforcement* says that
+    no test waits out the handshake deadline of
+    [SEC-tls13-bounded-input-capped-waits §16](../../adr/SEC-tls13-bounded-input-capped-waits.md).
+    This one does;
+  - `a_websocket_session_holds_its_place_of_the_cap`;
+  - `an_http2_peer_is_offered_a_hundred_streams_at_most`. The record's *Enforcement* says that
+    the workspace has no HTTP/2 client. This test writes the frames by hand.
 
 **Criteria the records do not cite.** On 2026-11-30 the human added a sentence to Q-2. Tests now
 carry `Verifies: Q-2` beside the marker of their record, and ticket 16 marks more. Every record
@@ -62,7 +71,23 @@ whose tests carry `Verifies: Q-2` at normalization time is restated. It names Q-
 and lists the marker in its *Enforcement*. Among them:
 
 - SEC-tls13-bounded-input-capped-waits;
-- CLT-gateway-bounds-answered-downstreams.
+- CLT-gateway-bounds-answered-downstreams;
+- CLT-modes-and-gateway;
+- API-silent-websocket-is-ended;
+- SEC-admission-by-client-certificate;
+- SEC-append-only-audit-record;
+- SEC-bootstrap-certificates-and-enrolment;
+- SRV-fleet-record-agents-hosts;
+- SRV-instance-opens-chosen-planes;
+- SRV-state-stores-contract-pair;
+- PKG-signed-packages-and-delivery.
+
+Ticket 16 marked some tests with Q-2 alone, since no record decides their cap. The normalization
+names their caps in the record that holds the code, or leaves them to Q-2:
+
+- `the_plain_http_peers_remembered_as_recorded_are_bounded` in
+  `crates/fleet-server/src/agent_cases.rs`;
+- `a_new_agent_past_the_ceiling_is_refused` in `crates/fleet-server/src/fleet/session.rs`.
 
 The human decided on 2026-11-30 that the normalization runs after the tickets that supersede the
 records it merges.
