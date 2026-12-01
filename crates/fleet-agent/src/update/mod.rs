@@ -1,4 +1,4 @@
-//! The Client updating itself (CLT-self-update-commits-with-supervisors): the decisions, apart from the host that carries them out.
+//! The Client updating itself (CLT-self-update-commits-via-record): the decisions, apart from the host that carries them out.
 //!
 //! The Client's own Agent accepts a package like any Supervisor's, but nothing outlives the
 //! process that installs it. So the install is split across a restart. Before it, the
@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 /// be some other program; this is what only this program answers.
 pub const SELF_CHECK_TOKEN: &str = "supervisor self-check ok version=";
 
-/// The exit code that asks the service manager for a restart (CLT-self-update-commits-with-supervisors). Non-zero on purpose:
+/// The exit code that asks the service manager for a restart (CLT-self-update-commits-via-record). Non-zero on purpose:
 /// "restart on failure" is what all three managers offer, and there is no "restart on success".
 pub const EXIT_RESTART_FOR_UPDATE: i32 = 10;
 
@@ -27,7 +27,7 @@ pub const EXIT_RESTART_FOR_UPDATE: i32 = 10;
 pub trait SelfUpdater: Send {
     /// Installs the verified artifact `staged` as `version`, the package `hash` of the offer whose
     /// aggregate is `all_packages_hash`. The marker names `healthy`, the Supervisors whose Agent
-    /// reported healthy at the switch (CLT-self-update-commits-with-supervisors §7). The staged
+    /// reported healthy at the switch (CLT-self-update-commits-via-record §7). The staged
     /// file has served its purpose whatever the outcome, and is gone afterwards.
     ///
     /// # Errors
@@ -43,7 +43,7 @@ pub trait SelfUpdater: Send {
     ) -> Result<SelfInstall, String>;
 
     /// The Supervisors that must report healthy again before this process commits, as the marker
-    /// of a version on probation names them (CLT-self-update-commits-with-supervisors §9). None
+    /// of a version on probation names them (CLT-self-update-commits-via-record §9). None
     /// otherwise, and none in a marker an older Client wrote.
     fn named_supervisors(&self) -> &[String];
 
@@ -68,18 +68,18 @@ pub trait SelfUpdater: Send {
     fn discard(&self, staged: &Path);
 
     /// Marks the recorded retry of a rolled-back offer spent and drops the recorded echo, in one
-    /// write, and says whether it is recorded so now (CLT-self-update-marker-marks-retry §4,
+    /// write, and says whether it is recorded so now (CLT-self-update-retry-in-record §4,
     /// CLT-self-update-state-one-record §4). The echo is withdrawn only then: a retry that is not
     /// recorded spent would be withdrawn again after a restart.
     fn spend_retry(&mut self) -> bool;
 
     /// An offer whose aggregate is `aggregate` reached the Client Agent. Drops the recorded retry
     /// and the recorded echo that name another aggregate, in one write
-    /// (CLT-self-update-marker-marks-retry §6, CLT-self-update-echo-outlasts-restarts §3).
+    /// (CLT-self-update-retry-in-record §6, CLT-self-update-echo-in-record §3).
     fn offered(&mut self, aggregate: &[u8]);
 
     /// Records that the Client Agent echoes `aggregate`, the aggregate of a self-update that
-    /// failed, so every start echoes it (CLT-self-update-echo-outlasts-restarts §1).
+    /// failed, so every start echoes it (CLT-self-update-echo-in-record §1).
     fn record_echo(&mut self, aggregate: &[u8]);
 }
 
@@ -100,7 +100,7 @@ pub enum SelfInstall {
 pub struct SelfUpdate {
     updater: Option<Box<dyn SelfUpdater>>,
     /// Set once the Server has answered at all. Reaching the Server is the first fact a new
-    /// version needs to commit (CLT-self-update-commits-with-supervisors §9).
+    /// version needs to commit (CLT-self-update-commits-via-record §9).
     server_answered: bool,
     /// Set once this run has committed, has found its probation settled by the deadline, or has
     /// started to stop: no later fact commits or records anything.
@@ -110,14 +110,14 @@ pub struct SelfUpdate {
     restart: bool,
     /// Where the deadline of a version on probation stands, shared with its [`ProbationWatch`].
     probation: Option<Arc<Mutex<Probation>>>,
-    /// The retry recorded for a rolled-back offer (CLT-self-update-marker-marks-retry).
+    /// The retry recorded for a rolled-back offer (CLT-self-update-retry-in-record).
     retry: Option<Retry>,
     /// The aggregate of a failed self-update the Client Agent echoes, as recorded
-    /// (CLT-self-update-echo-outlasts-restarts).
+    /// (CLT-self-update-echo-in-record).
     echo: Option<Vec<u8>>,
 }
 
-/// The retry of a rolled-back offer as the run holds it (CLT-self-update-marker-marks-retry §3,
+/// The retry of a rolled-back offer as the run holds it (CLT-self-update-retry-in-record §3,
 /// §4).
 struct Retry {
     /// The aggregate of the offer that rolled back.
@@ -126,7 +126,7 @@ struct Retry {
     due: Option<tokio::sync::oneshot::Receiver<()>>,
 }
 
-/// The delay of a retry, as the run's timer reports it (CLT-self-update-marker-marks-retry §4).
+/// The delay of a retry, as the run's timer reports it (CLT-self-update-retry-in-record §4).
 /// [`SelfUpdate::hold_retry`] hands it out; the clock that decides when the delay has passed is the
 /// adapter's ([`installer::watch_retry`]).
 pub struct RetryWatch {
@@ -188,7 +188,7 @@ impl SelfUpdate {
     }
 
     /// The Server answered this process: the first of the two facts a version on probation needs
-    /// to commit (CLT-self-update-commits-with-supervisors §9). `unhealthy` decides the second:
+    /// to commit (CLT-self-update-commits-via-record §9). `unhealthy` decides the second:
     /// the Supervisors the marker names, and the set still holds, that do not report healthy.
     /// Without a commit, the marker records the reply and `unhealthy`
     /// (CLT-self-update-deadline-names-cause §5).
@@ -200,7 +200,7 @@ impl SelfUpdate {
 
     /// A named Supervisor's health changed, or the set changed: `unhealthy` names the
     /// Supervisors the marker names, and the set still holds, that do not report healthy now.
-    /// Commits once the Server has answered too (CLT-self-update-commits-with-supervisors §9).
+    /// Commits once the Server has answered too (CLT-self-update-commits-via-record §9).
     /// Without a commit, the marker records `unhealthy` (CLT-self-update-deadline-names-cause §5).
     pub fn supervisors_changed(&mut self, unhealthy: &[String]) {
         if self.server_answered {
@@ -212,7 +212,7 @@ impl SelfUpdate {
     /// The run's shutdown starts: no later fact commits this version or records anything into its
     /// marker. A Supervisor the shutdown stops is not one that left the set, and a reply to a
     /// goodbye is not the Server speaking to a version that keeps running
-    /// (CLT-self-update-commits-with-supervisors §9, CLT-self-update-deadline-names-cause §5).
+    /// (CLT-self-update-commits-via-record §9, CLT-self-update-deadline-names-cause §5).
     pub fn stop(&mut self) {
         self.settled = true;
     }
@@ -237,7 +237,7 @@ impl SelfUpdate {
     }
 
     /// The Supervisors the marker of this version on probation names; none when unarmed or not on
-    /// probation (CLT-self-update-commits-with-supervisors §9).
+    /// probation (CLT-self-update-commits-via-record §9).
     #[must_use]
     pub fn named_supervisors(&self) -> &[String] {
         self.updater
@@ -268,7 +268,7 @@ impl SelfUpdate {
     }
 
     /// Holds the retry recorded for the rolled-back offer whose aggregate is `aggregate`
-    /// (CLT-self-update-marker-marks-retry §3). An unspent retry returns the watch on its delay.
+    /// (CLT-self-update-retry-in-record §3). An unspent retry returns the watch on its delay.
     /// Nothing while unarmed: only the self-update records a retry.
     pub fn hold_retry(&mut self, aggregate: Vec<u8>, spent: bool) -> Option<RetryWatch> {
         self.updater.as_ref()?;
@@ -283,7 +283,7 @@ impl SelfUpdate {
     }
 
     /// Resolves once when the delay of an unspent retry has passed; never otherwise
-    /// (CLT-self-update-marker-marks-retry §4). Safe to drop and call again.
+    /// (CLT-self-update-retry-in-record §4). Safe to drop and call again.
     pub async fn retry_due(&mut self) {
         let Some(due) = self.retry.as_mut().and_then(|retry| retry.due.as_mut()) else {
             return std::future::pending().await;
@@ -298,10 +298,10 @@ impl SelfUpdate {
     }
 
     /// Spends the retry whose delay has passed, and returns the aggregate whose echo the Client
-    /// Agent withdraws (CLT-self-update-marker-marks-retry §4).
+    /// Agent withdraws (CLT-self-update-retry-in-record §4).
     ///
     /// - One write records the retry spent and drops the recorded echo
-    ///   (CLT-self-update-echo-outlasts-restarts §4).
+    ///   (CLT-self-update-echo-in-record §4).
     /// - When that write fails, nothing is returned, and the Client Agent goes on echoing for the
     ///   rest of the run. The record keeps the retry unspent and the echo, so the next start holds
     ///   the retry and echoes the aggregate again.
@@ -313,7 +313,7 @@ impl SelfUpdate {
     }
 
     /// Holds the echo recorded for a failed self-update whose aggregate is `aggregate`
-    /// (CLT-self-update-echo-outlasts-restarts §2). Returns whether it is held: nothing while
+    /// (CLT-self-update-echo-in-record §2). Returns whether it is held: nothing while
     /// unarmed, since only the self-update records an echo.
     pub fn hold_echo(&mut self, aggregate: Vec<u8>) -> bool {
         if self.updater.is_none() || aggregate.is_empty() {
@@ -325,7 +325,7 @@ impl SelfUpdate {
 
     /// The Client Agent reports a terminal failure of the self-update offered under `aggregate`,
     /// or a refusal of that offer. The echo is recorded before the report
-    /// (CLT-self-update-echo-outlasts-restarts §1); once only, while it stands.
+    /// (CLT-self-update-echo-in-record §1); once only, while it stands.
     pub fn failed(&mut self, aggregate: &[u8]) {
         let Some(updater) = self.updater.as_mut() else {
             return;
@@ -338,8 +338,8 @@ impl SelfUpdate {
     }
 
     /// An offer whose aggregate is `aggregate` reached the Client Agent. One of another aggregate
-    /// than the recorded echo's drops the echo (CLT-self-update-echo-outlasts-restarts §3), and
-    /// one of another aggregate than the retry's ends the retry (CLT-self-update-marker-marks-retry
+    /// than the recorded echo's drops the echo (CLT-self-update-echo-in-record §3), and
+    /// one of another aggregate than the retry's ends the retry (CLT-self-update-retry-in-record
     /// §6). One write drops both (CLT-self-update-state-one-record §4).
     pub fn offered(&mut self, aggregate: &[u8]) {
         let ends_echo = self

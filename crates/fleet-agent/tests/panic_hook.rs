@@ -100,8 +100,8 @@ fn a_panic_in_a_spawned_task_is_logged_and_ends_the_process_with_101() {
 
 /// A Client on probation after a self-update that panics ends without committing the new
 /// version, and the next start counts the run as a failed attempt: the marker's attempts go up
-/// with each run that panics (CLT-panic-ends-the-client §3, CLT-self-update-commits-with-supervisors §9).
-/// Verifies: CLT-panic-ends-the-client, CLT-self-update-commits-with-supervisors
+/// with each run that panics (CLT-panic-ends-the-client §3, CLT-self-update-commits-via-record §9).
+/// Verifies: CLT-panic-ends-the-client, CLT-self-update-commits-via-record
 #[test]
 fn a_panic_on_probation_counts_as_a_failed_attempt() {
     // Beside this test binary, so that the new version's program is a hard link to it.

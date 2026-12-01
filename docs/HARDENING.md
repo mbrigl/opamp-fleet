@@ -409,7 +409,7 @@ floor's signature) and
 [SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)
 (its stores' TLS without
 aws-lc-rs), and touch
-[CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md),
+[CLT-self-update-commits-via-record](adr/CLT-self-update-commits-via-record.md),
 whose self-update rests on the package signature.
 
 ## The channels that put code on the host
@@ -444,7 +444,7 @@ change at the next start. Where a process account
 is registered (CLT-accounts-network-and-sysusers), such a command runs under it, and it cannot write
 `supervisor.toml`. A signed Client
 build can still replace the program that reads them where `[packages] self_update` consents
-(CLT-self-update-commits-with-supervisors).
+(CLT-self-update-commits-via-record).
 
 It **cannot**: write outside a Supervisor's `config/` (entry names are sanitized), or store there an
 entry Windows cannot hold or two entries in one file (such an offer is refused); name a program

@@ -31,7 +31,7 @@ carries a date once its tag exists.
   startup. A Server outage longer than the deadline during a rollout rolls the updated hosts back.
   Each tries the version once more after the retry delay below; offer it again to retry sooner.
 - **A rolled-back Client version is tried once more after six hours**
-  ([CLT-self-update-marker-marks-retry](docs/adr/CLT-self-update-marker-marks-retry.md)). A
+  ([CLT-self-update-retry-in-record](docs/adr/CLT-self-update-retry-in-record.md)). A
   rollback used to hold the host on the previous version until the operator offered the new one
   again, even when the cause had passed, such as a Server outage longer than the probation
   deadline. Now the
@@ -136,7 +136,7 @@ carries a date once its tag exists.
   release's `.deb`, `.rpm` or `.msi`, or `install.sh` or `install.ps1`, which download without a
   pace floor.
 - **A new Client version commits only once its Supervisors run again**
-  ([CLT-self-update-commits-with-supervisors](docs/adr/CLT-self-update-commits-with-supervisors.md)).
+  ([CLT-self-update-commits-via-record](docs/adr/CLT-self-update-commits-via-record.md)).
   A self-updated Client used to commit on the Server's first reply. A version that reached the
   Server but broke the start of the supervised programs stayed. Now the update marker names the
   Supervisors that were healthy at the switch. The new version commits once the Server has
@@ -216,7 +216,7 @@ carries a date once its tag exists.
 ### Fixed
 
 - **A failed Client update is not installed again after a restart**
-  ([CLT-self-update-echo-outlasts-restarts](docs/adr/CLT-self-update-echo-outlasts-restarts.md)).
+  ([CLT-self-update-echo-in-record](docs/adr/CLT-self-update-echo-in-record.md)).
   The Client acknowledged the offer of a failed self-update only until its next restart. After
   any restart the Server offered it again, and the host installed and rolled back once more. Now
   the Client records the offer in `self-update.json` in `state_dir` before it reports the failure.

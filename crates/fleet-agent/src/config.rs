@@ -67,7 +67,7 @@ pub struct ClientConfig {
     /// Package verification (PKG-signed-packages-and-delivery); absent means unsigned packages are accepted on their
     /// content hash alone.
     pub packages: Option<PackagesConfig>,
-    /// A `[self_update]` section, which CLT-self-update-commits-with-supervisors replaced with `[packages] self_update`. Read only
+    /// A `[self_update]` section, which CLT-self-update-commits-via-record replaced with `[packages] self_update`. Read only
     /// so that [`checked`](Self::checked) can refuse it, whatever it holds, naming the key that
     /// replaces it.
     #[serde(default, rename = "self_update")]
@@ -540,12 +540,12 @@ fn take_integer(table: &mut toml::Table, key: &str) -> Result<Option<i64>, Strin
 pub(crate) const SECRET_KEYS: &[&str] = &["bearer_token", "password", "archive_key"];
 
 /// The `[packages]` block (PKG-signed-packages-and-delivery): how downloaded package artifacts are verified, and whether
-/// this Client takes its own (CLT-self-update-commits-with-supervisors). Where they come from is not configurable: always this
+/// this Client takes its own (CLT-self-update-commits-via-record). Where they come from is not configurable: always this
 /// Client's own Server origin (PKG-signed-packages-and-delivery).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackagesConfig {
-    /// Consent for the Server to replace *this Client's* binary (CLT-self-update-commits-with-supervisors). **Absent means
+    /// Consent for the Server to replace *this Client's* binary (CLT-self-update-commits-via-record). **Absent means
     /// consent**: a Client the fleet cannot update has to be updated by hand on every host, which
     /// is the state fleet management exists to end. `false` withdraws it; the Supervisors' Agents
     /// still take their packages.
@@ -558,7 +558,7 @@ pub struct PackagesConfig {
     pub self_update: bool,
     /// Hex-encoded Ed25519 public key. Every offered package MUST carry a valid signature against
     /// it; without it this Client takes no packages at all, its own self-update included
-    /// (PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors).
+    /// (PKG-signed-packages-and-delivery, CLT-self-update-commits-via-record).
     pub verification_key: Option<String>,
     /// `allowed_sources`, which PKG-signed-packages-and-delivery removed: a package is downloaded only from this Client's
     /// own Server origin. Read only so that [`ClientConfig::checked`] can refuse it by name — a
@@ -578,7 +578,7 @@ pub struct PackagesConfig {
     #[serde(default = "default_probation_deadline_secs")]
     pub probation_deadline_secs: u64,
     /// How long after a rollback this Client asks the Server once more for the offer that rolled
-    /// back (CLT-self-update-marker-marks-retry §1). Zero turns the retry off.
+    /// back (CLT-self-update-retry-in-record §1). Zero turns the retry off.
     #[serde(default = "default_rollback_retry_secs")]
     pub rollback_retry_secs: u64,
 }
@@ -1174,7 +1174,7 @@ impl Default for ClientConfig {
 impl ClientConfig {
     /// The package this Client consents to be replaced by — its own Agent type, the one name that
     /// can legitimately carry it — or `None` when `[packages] self_update = false` withdraws the
-    /// consent (CLT-self-update-commits-with-supervisors). An absent key or section is consent.
+    /// consent (CLT-self-update-commits-via-record). An absent key or section is consent.
     #[must_use]
     pub fn self_update_package(&self) -> Option<&'static str> {
         self.packages
@@ -1198,7 +1198,7 @@ impl ClientConfig {
     }
 
     /// How long after a rollback the Client asks the Server once more for the offer that rolled
-    /// back (CLT-self-update-marker-marks-retry §1): `[packages] rollback_retry_secs`, six hours
+    /// back (CLT-self-update-retry-in-record §1): `[packages] rollback_retry_secs`, six hours
     /// when the key or the section is absent. `None` when the key is `0`, which turns the retry
     /// off.
     #[must_use]
@@ -1238,7 +1238,7 @@ impl ClientConfig {
                 .map_err(|e| format!("{}: {e}", path.display()))?;
         }
         // Ignoring the old section would turn a written `enabled = false` into consent the moment
-        // a key is set; it is refused, whatever it holds, naming its replacement (CLT-self-update-commits-with-supervisors).
+        // a key is set; it is refused, whatever it holds, naming its replacement (CLT-self-update-commits-via-record).
         if config.leftover_self_update.is_some() {
             return Err(format!(
                 "{}: [self_update] is no longer read — the consent is `self_update` in [packages] \
@@ -1410,7 +1410,7 @@ impl ClientConfig {
     /// `None` for the Client's own Agent. Inside that Supervisor's own directory, so that the
     /// install which follows is a rename within one filesystem instead of a copy across two
     /// (CLT-plugins-act-through-the-core); the Client's own Agent stages under `state_dir`, beside the versions a
-    /// self-update writes (CLT-self-update-commits-with-supervisors). Keyed by name rather than by Engine index because the Agent
+    /// self-update writes (CLT-self-update-commits-via-record). Keyed by name rather than by Engine index because the Agent
     /// set can change at runtime (CLT-plugins-act-through-the-core), which is exactly when an index stops naming a block.
     #[must_use]
     pub fn staging_dir_for(&self, supervisor: Option<&str>) -> PathBuf {
@@ -1733,9 +1733,9 @@ mod tests {
         );
     }
 
-    /// CLT-self-update-commits-with-supervisors: the consent stands unless `[packages] self_update = false` withdraws it, and it
+    /// CLT-self-update-commits-via-record: the consent stands unless `[packages] self_update = false` withdraws it, and it
     /// is narrowed to the Client's own Agent type, which no key can change.
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn self_update_consent_stands_by_default_and_is_narrowed_to_the_agent_type() {
         let default = ClientConfig::default();
@@ -1775,7 +1775,7 @@ mod tests {
 
     /// A `[self_update]` section fails the load whatever it holds, naming the key that replaced
     /// it: ignored, a written `enabled = false` would become consent once a key is set.
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn a_self_update_section_fails_the_load_naming_the_packages_key() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1946,7 +1946,7 @@ mod tests {
     /// A rolled-back self-update is retried after six hours by default. A delay of zero loads, and
     /// turns the retry off: a reported rollback writes no retry, so its aggregate is echoed for
     /// good.
-    /// Verifies: CLT-self-update-marker-marks-retry
+    /// Verifies: CLT-self-update-retry-in-record
     #[test]
     fn a_rollback_retry_of_zero_turns_the_retry_off() {
         let dir = tempfile::tempdir().expect("tempdir");

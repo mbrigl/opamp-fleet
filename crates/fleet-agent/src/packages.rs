@@ -1660,7 +1660,7 @@ mod tests {
     /// There is no unsigned posture: no key, or no signature, is refused before anything is
     /// downloaded, and a signature that does not verify refuses the artifact. The Client's own
     /// update takes the same path.
-    /// Verifies: PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors
+    /// Verifies: PKG-signed-packages-and-delivery, CLT-self-update-commits-via-record
     #[test]
     fn signature_policy_is_enforced() {
         let (keypair, public) = keypair();

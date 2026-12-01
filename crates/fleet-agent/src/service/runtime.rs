@@ -51,7 +51,7 @@ pub struct AgentsChannel {
 pub enum Exit {
     /// The operator stopped it. A clean exit, and the service manager leaves it stopped.
     Normal,
-    /// A self-update switched to a new version (CLT-self-update-commits-with-supervisors). The process must exit *non-zero* so
+    /// A self-update switched to a new version (CLT-self-update-commits-via-record). The process must exit *non-zero* so
     /// the manager's restart-on-failure brings the new version up: none of the three managers
     /// offers "restart on success", and issuing the restart from inside the unit deadlocks.
     RestartForUpdate,
@@ -162,7 +162,7 @@ pub fn run_foreground(spec: RunSpec) -> Result<(), String> {
     if exit == Exit::RestartForUpdate {
         // Not an error, but it has to look like one: systemd's `Restart=on-failure` and launchd's
         // `KeepAlive{SuccessfulExit:false}` are the only "bring it back" either offers, and a
-        // clean exit is precisely what tells them not to (CLT-installed-service-capped-log, CLT-self-update-commits-with-supervisors).
+        // clean exit is precisely what tells them not to (CLT-installed-service-capped-log, CLT-self-update-commits-via-record).
         tracing::info!("exiting so the service manager starts the newly installed version");
         std::process::exit(crate::update::EXIT_RESTART_FOR_UPDATE);
     }
@@ -224,7 +224,7 @@ fn start_log_file(config: &crate::config::ClientConfig) {
 ///
 /// **The version is the point of the first line.** It rides in every report to the Server and names
 /// the directory this binary runs from (CLT-accounts-network-and-sysusers), and logged here it lets the file a self-update
-/// leaves behind (CLT-self-update-commits-with-supervisors, CLT-installed-service-capped-log) be attributed to the version that wrote it, which is the
+/// leaves behind (CLT-self-update-commits-via-record, CLT-installed-service-capped-log) be attributed to the version that wrote it, which is the
 /// situation that file exists for. The rest of the line is what an operator otherwise has to
 /// reconstruct from the command line of a service they did not start.
 ///
@@ -278,7 +278,7 @@ fn tls_posture(config: &ClientConfig) -> (String, String) {
 }
 
 /// What a run does when its configuration cannot be read: resolve the update in flight anyway, so
-/// the failure counts (CLT-self-update-commits-with-supervisors).
+/// the failure counts (CLT-self-update-commits-via-record).
 ///
 /// Returns `RestartForUpdate` when that resolution rolled the Client back — the pointer now names
 /// the version that *could* read this file, and the manager must start it — and otherwise hands the
@@ -300,7 +300,7 @@ fn unreadable_config(spec: &RunSpec, error: String) -> Result<Exit, String> {
 ///
 /// A start that fails before `on_start` would otherwise leave without counting the attempt: the
 /// manager restarts the version that fails, for ever, and the rollback of
-/// CLT-self-update-commits-with-supervisors §9 never fires. So the failure is a failed attempt like any other.
+/// CLT-self-update-commits-via-record §9 never fires. So the failure is a failed attempt like any other.
 fn ended_before_probation(
     state_dir: &Path,
     deadline: std::time::Duration,
@@ -366,7 +366,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     let mut config = match load_effective_config(&spec) {
         Ok(config) => config,
         // A version that cannot read this host's file is a failed update like any other, and one
-        // the probation of CLT-self-update-commits-with-supervisors would not see on its own: the load happens before `on_start`,
+        // the probation of CLT-self-update-commits-via-record would not see on its own: the load happens before `on_start`,
         // so the process would leave before the attempt was counted, the manager would restart it,
         // and the host would stay on a version that never reaches the Server to say so.
         Err(error) => return unreadable_config(&spec, error),
@@ -388,7 +388,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         tracing::warn!(config = %spec.config_path.display(), "{notice}");
     }
 
-    // Resolve any self-update in flight before anything else runs (CLT-self-update-commits-with-supervisors): this process may be
+    // Resolve any self-update in flight before anything else runs (CLT-self-update-commits-via-record): this process may be
     // a freshly installed version on probation, or the previous one brought back after a rollback.
     // The new version reads its deadline from its own file
     // (CLT-self-update-deadline-names-cause §1).
@@ -476,7 +476,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             let _ = deadline_passed.send(());
         });
     }
-    // There is no unsigned posture (PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors): without `[packages] verification_key` no
+    // There is no unsigned posture (PKG-signed-packages-and-delivery, CLT-self-update-commits-via-record): without `[packages] verification_key` no
     // Agent of this Client takes packages, its own self-update included. Said once at startup, since
     // the Server only sees an Agent that declares no package capability.
     if config.package_key().is_none() {
@@ -494,7 +494,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     let now = crate::update::installer::unix_now();
     let held = crate::update::installer::hand_over(&config.state_dir, record, retry_delay, now);
     // A failed self-update's echo outlasts a restart: every start echoes the recorded one from
-    // the first report (CLT-self-update-echo-outlasts-restarts §2). Held before an owed outcome
+    // the first report (CLT-self-update-echo-in-record §2). Held before an owed outcome
     // is reported, which records the same echo only when none stands.
     if let Some(aggregate) = held.echo {
         engine.hold_echo(aggregate);
@@ -516,7 +516,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         );
     }
     // A reported rollback earns one retry, and a start holds the one recorded, so its delay holds
-    // across restarts (CLT-self-update-marker-marks-retry §2, §3).
+    // across restarts (CLT-self-update-retry-in-record §2, §3).
     if let (Some(retry), Some(delay)) = (held.retry, retry_delay) {
         let aggregate = hex::decode(&retry.all_packages_hash_hex).unwrap_or_default();
         if let Some(watch) = engine.hold_retry(aggregate, retry.spent) {
@@ -1128,12 +1128,12 @@ mod tests {
 
     /// A configuration this version cannot read is a failed update attempt, and the marker has to
     /// be resolved rather than stepped over — otherwise the service manager restarts the version
-    /// that refuses the file, for ever, and CLT-self-update-commits-with-supervisors's rollback never fires.
+    /// that refuses the file, for ever, and CLT-self-update-commits-via-record's rollback never fires.
     ///
     /// The test binary does not run from an install layout, so the resolution takes the "the new
     /// version did not take over" path: the probation is ended and an outcome recorded. What is
     /// asserted is that the probation was *seen at all*.
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn an_unreadable_configuration_resolves_the_update_in_flight() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1160,11 +1160,11 @@ mod tests {
     /// A start that loads its configuration and then fails before the marker is resolved is a
     /// failed update attempt too: here the missing client certificate of `check_admission`. Without
     /// the resolution the manager would restart the failing version for ever, and the rollback of
-    /// CLT-self-update-commits-with-supervisors §9 would never fire.
+    /// CLT-self-update-commits-via-record §9 would never fire.
     ///
     /// As above, the test binary runs from no install layout, so what is asserted is that the
     /// probation was seen at all.
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[tokio::test]
     async fn a_start_that_fails_before_probation_resolves_the_update_in_flight() {
         let dir = tempfile::tempdir().expect("tempdir");

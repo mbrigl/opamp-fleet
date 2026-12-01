@@ -651,7 +651,7 @@ impl InstallTarget {
     }
 
     /// Keeps the backup and records when it may be deleted (PKG-signed-packages-and-delivery). Persisted, so the deadline
-    /// survives a Client restart the way the self-update outcome marker does (CLT-self-update-commits-with-supervisors).
+    /// survives a Client restart the way the self-update outcome marker does (CLT-self-update-commits-via-record).
     ///
     /// The marker is the Client's alone, `0600`, though it stands in `program/`, which the process
     /// account's group reads (CLT-accounts-network-and-sysusers §21).

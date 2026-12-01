@@ -221,7 +221,7 @@ pub struct Answers {
     /// The hex Ed25519 key packages are verified against (PKG-signed-packages-and-delivery); `None` takes no package until
     /// one is set.
     pub verification_key: Option<String>,
-    /// `[packages] self_update` (CLT-self-update-commits-with-supervisors): whether the Server may replace this Client's own
+    /// `[packages] self_update` (CLT-self-update-commits-via-record): whether the Server may replace this Client's own
     /// binary. The questionnaire does not ask — a new file says `true`, and the verification key
     /// decides whether that takes effect; only `--no-self-update` and the MSI's checkbox write
     /// `false`. A new file says which of the two it is; an edited file keeps what it says.
@@ -753,7 +753,7 @@ pub fn ask(
             name: name.trim().to_string(),
             ca_file,
             verification_key,
-            // Not asked (CLT-self-update-commits-with-supervisors): the key above decides whether the consent takes effect, and an
+            // Not asked (CLT-self-update-commits-via-record): the key above decides whether the consent takes effect, and an
             // edited file keeps the consent it states.
             self_update: current.self_update_package().is_some(),
         },
@@ -1052,7 +1052,7 @@ mod tests {
     use fleet_util::password::read_password_file;
 
     /// The baseline: everything optional declined, except the self-update consent, which since
-    /// CLT-self-update-commits-with-supervisors is what declining nothing means.
+    /// CLT-self-update-commits-via-record is what declining nothing means.
     fn answers() -> Answers {
         Answers {
             endpoint: "wss://fleet.example.com/v1/opamp".to_string(),
@@ -1241,14 +1241,14 @@ mod tests {
 
         let loaded = ClientConfig::load(&path).expect("the written file loads");
         assert_eq!(loaded.endpoint, "wss://fleet.example.com/v1/opamp");
-        // The self-update consent the installer passed is written, standing by default (CLT-self-update-commits-with-supervisors).
+        // The self-update consent the installer passed is written, standing by default (CLT-self-update-commits-via-record).
         assert_eq!(loaded.self_update_package(), Some("supervisor"));
     }
 
     /// The withdrawal has a non-interactive twin too (`--no-self-update`, the MSI's cleared
     /// checkbox): it writes `[packages] self_update = false` rather than omitting the key, because
     /// an omitted key is the consent.
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn an_installer_can_withhold_the_self_update_consent() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1329,10 +1329,10 @@ mod tests {
     }
 
     /// A declined section is absent rather than empty — a bare `[tls]` would say nothing.
-    /// `[packages]` is the one exception and it is the point of CLT-self-update-commits-with-supervisors: an absent `self_update`
+    /// `[packages]` is the one exception and it is the point of CLT-self-update-commits-via-record: an absent `self_update`
     /// *means* consent, so both answers are written out, `self_update = true` or `= false`, with the
     /// verification key or a commented line for it. A reader of the file can tell which it is.
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn declined_sections_are_absent_rather_than_empty_and_the_consent_is_always_written() {
         let rendered = render(&answers());

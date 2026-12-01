@@ -1,5 +1,5 @@
 //! What the Client's runtime wires in at its start, decided through the real binary: the echo of a
-//! failed self-update loaded from the state directory (CLT-self-update-echo-outlasts-restarts),
+//! failed self-update loaded from the state directory (CLT-self-update-echo-in-record),
 //! and the audit record handed to the Agents (SEC-client-audit-record-chained). The seams have
 //! tests of their own; these fail when the runtime stops calling them.
 //!
@@ -124,8 +124,8 @@ fn echoed(report: &AgentToServer) -> Option<Vec<u8>> {
 }
 
 /// A Client that starts with the echo of a failed self-update in its state directory echoes it
-/// in its first report (CLT-self-update-echo-outlasts-restarts §2).
-/// Verifies: CLT-self-update-echo-outlasts-restarts
+/// in its first report (CLT-self-update-echo-in-record §2).
+/// Verifies: CLT-self-update-echo-in-record
 #[tokio::test(flavor = "multi_thread")]
 async fn the_client_echoes_the_recorded_failure_from_its_first_report() {
     let dir = tempfile::tempdir().expect("tempdir");

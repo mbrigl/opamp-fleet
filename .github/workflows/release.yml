@@ -10,7 +10,7 @@ name: Release
 # version as any build does; this workflow decides the number and types the tag.
 #
 # The artifacts are packed by this project's own `opamp-fleetctl package pack`, so each Client archive
-# is also a valid package artifact for a fleet self-update (PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors) — the file an operator
+# is also a valid package artifact for a fleet self-update (PKG-signed-packages-and-delivery, CLT-self-update-commits-via-record) — the file an operator
 # downloads is the file they hand the Server. The operator tool's archives are not packages of the
 # fleet: they are downloaded, never uploaded (OPS-operator-program-fleetctl §4).
 #
@@ -993,7 +993,7 @@ jobs:
           ## Updating a fleet
 
           Hand the \`${{ env.ARTIFACT }}_*.tar.gz\` artifacts to a Server under its release number for a
-          Client self-update (CLT-self-update-commits-with-supervisors, OPS-cargo-decides-product-version) — the commit this build carries,
+          Client self-update (CLT-self-update-commits-via-record, OPS-cargo-decides-product-version) — the commit this build carries,
           \`${{ needs.version.outputs.full }}\`, is provenance and is not compared.
 
           Upload **all** of them into **one** Package, identified by the Agent type \`supervisor\` and

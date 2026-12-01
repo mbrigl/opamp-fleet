@@ -21,7 +21,7 @@ use crate::supervisor::ports::{
 };
 use crate::update::{SelfInstall, SelfUpdate, SelfUpdater};
 
-/// The Engine index of the Client's own Agent (CLT-self-update-commits-with-supervisors). It is built first, so a Supervisor's
+/// The Engine index of the Client's own Agent (CLT-self-update-commits-via-record). It is built first, so a Supervisor's
 /// index is its block's position plus this.
 pub const SELF_AGENT_INDEX: usize = 0;
 
@@ -144,7 +144,7 @@ pub struct Engine {
     /// Packages awaiting the transport's download and verification (PKG-signed-packages-and-delivery), each tagged with
     /// the owning Agent's index so the verified artifact routes back to the right Supervisor.
     pending_package_downloads: Vec<(usize, PackageDownload)>,
-    /// How the Client updates *itself* (CLT-self-update-commits-with-supervisors). Unarmed when `[packages] self_update = false`, in
+    /// How the Client updates *itself* (CLT-self-update-commits-via-record). Unarmed when `[packages] self_update = false`, in
     /// which case the self-Agent accepts no packages anyway.
     self_update: SelfUpdate,
     /// The sampling targets, shared with the own-telemetry sampler (CLT-agent-reports-and-measures), which runs beside
@@ -201,7 +201,7 @@ impl Drop for Engine {
 
 impl Engine {
     /// An Engine over Agents without Managed Processes. The Client always builds its self-Agent
-    /// *and* its Supervisors through [`with_processes`](Self::with_processes) (CLT-self-update-commits-with-supervisors), so this
+    /// *and* its Supervisors through [`with_processes`](Self::with_processes) (CLT-self-update-commits-via-record), so this
     /// is the tests' constructor — the shape it stands for does not occur in production.
     #[cfg(test)]
     #[must_use]
@@ -254,7 +254,7 @@ impl Engine {
         engine
     }
 
-    /// Arms self-update (CLT-self-update-commits-with-supervisors) with what installs a new version and commits this one if it is
+    /// Arms self-update (CLT-self-update-commits-via-record) with what installs a new version and commits this one if it is
     /// itself freshly installed.
     /// Gives the Engine the high-water marks its Supervisors share (PKG-versions-high-water-mark-floor §8).
     pub fn set_high_water(&mut self, marks: Arc<dyn HighWaterMarks>) {
@@ -330,7 +330,7 @@ impl Engine {
         self.self_update.arm(updater);
     }
 
-    /// Reports a self-update that finished in a previous process (CLT-self-update-commits-with-supervisors): the install
+    /// Reports a self-update that finished in a previous process (CLT-self-update-commits-via-record): the install
     /// necessarily completes across a restart, so the terminal status is owed by whichever
     /// version came up — the new one saying `Installed`, or the old one saying why it is back.
     /// `result` is the version now running, or why the install failed.
@@ -351,7 +351,7 @@ impl Engine {
     }
 
     /// Holds the echo recorded for a failed self-update whose aggregate is `aggregate`
-    /// (CLT-self-update-echo-outlasts-restarts §2). The Client Agent echoes it from this start
+    /// (CLT-self-update-echo-in-record §2). The Client Agent echoes it from this start
     /// on, until an offer of another aggregate arrives. Nothing while self-update is unarmed.
     pub fn hold_echo(&mut self, aggregate: Vec<u8>) {
         if !self.self_update.hold_echo(aggregate.clone()) {
@@ -363,7 +363,7 @@ impl Engine {
     }
 
     /// The Client Agent reports its own package failed or refused: the echo of the offer is
-    /// recorded before the report (CLT-self-update-echo-outlasts-restarts §1).
+    /// recorded before the report (CLT-self-update-echo-in-record §1).
     fn self_update_failed(&mut self) {
         if let Some(agent) = self.agents.get(SELF_AGENT_INDEX) {
             let aggregate = agent.state.offered_all_packages_hash().to_vec();
@@ -380,7 +380,7 @@ impl Engine {
     }
 
     /// Holds the retry recorded for the rolled-back offer whose aggregate is `aggregate`
-    /// (CLT-self-update-marker-marks-retry §3). An unspent retry keeps the Client Agent echoing
+    /// (CLT-self-update-retry-in-record §3). An unspent retry keeps the Client Agent echoing
     /// that aggregate from this start on, so the delay holds across restarts, and returns the watch
     /// on its delay. A spent one only waits for an offer of another aggregate. Nothing while
     /// self-update is unarmed.
@@ -397,7 +397,7 @@ impl Engine {
     }
 
     /// The delay of a retry has passed: the retry is spent, then the Client Agent stops echoing the
-    /// rolled-back aggregate and owes the report that says so (CLT-self-update-marker-marks-retry
+    /// rolled-back aggregate and owes the report that says so (CLT-self-update-retry-in-record
     /// §4).
     fn withdraw_echo(&mut self) {
         let Some(aggregate) = self.self_update.spend_retry() else {
@@ -554,7 +554,7 @@ impl Engine {
     }
 
     /// Hands a downloaded, verified artifact to the owning Agent's Supervisor to apply (PKG-signed-packages-and-delivery),
-    /// or — for the Client's own Agent — installs it as a new version of the Client (CLT-self-update-commits-with-supervisors).
+    /// or — for the Client's own Agent — installs it as a new version of the Client (CLT-self-update-commits-via-record).
     /// The Supervisor's `PackageApplied` event closes the lifecycle. A missing adapter, or one not
     /// accepting commands, fails the install (reported, not silent).
     ///
@@ -634,7 +634,7 @@ impl Engine {
     }
 
     /// Whether a self-update has moved the `current` pointer and the run must therefore end, so
-    /// the service manager restarts into the new version (CLT-self-update-commits-with-supervisors).
+    /// the service manager restarts into the new version (CLT-self-update-commits-via-record).
     #[must_use]
     pub fn restart_for_update(&self) -> bool {
         self.self_update.restart_requested()
@@ -730,7 +730,7 @@ impl Engine {
         waiting_for.is_some()
     }
 
-    /// Installs a verified artifact as a new version of *this Client* (CLT-self-update-commits-with-supervisors).
+    /// Installs a verified artifact as a new version of *this Client* (CLT-self-update-commits-via-record).
     ///
     /// Unlike a Supervisor's install, the outcome cannot be reported from here on success: this
     /// process is about to stop being the one that runs. Only the failure is terminal now — and it
@@ -741,7 +741,7 @@ impl Engine {
         };
         let all_packages_hash = agent.state.offered_all_packages_hash().to_vec();
         // The marker names the Supervisors that run now; the new version commits once they run
-        // again (CLT-self-update-commits-with-supervisors §7).
+        // again (CLT-self-update-commits-via-record §7).
         let healthy: Vec<String> = self
             .live_supervisors()
             .filter(|agent| agent.state.process_healthy())
@@ -778,7 +778,7 @@ impl Engine {
 
     /// The Supervisors the marker of this version on probation names that do not report healthy.
     /// A named Supervisor that has left the set no longer counts, and one the marker does not name
-    /// never counts (CLT-self-update-commits-with-supervisors §9). None means all are back.
+    /// never counts (CLT-self-update-commits-via-record §9). None means all are back.
     fn named_supervisors_down(&self) -> Vec<String> {
         self.self_update
             .named_supervisors()
@@ -793,7 +793,7 @@ impl Engine {
     }
 
     /// Commits this version on probation once the Server has answered and the Supervisors it
-    /// names are back (CLT-self-update-commits-with-supervisors §9). Until then the marker records
+    /// names are back (CLT-self-update-commits-via-record §9). Until then the marker records
     /// those still down (CLT-self-update-deadline-names-cause §5).
     fn commit_when_supervisors_back(&mut self) {
         let down = self.named_supervisors_down();
@@ -900,10 +900,10 @@ impl Engine {
             return Handled::default();
         };
         // The Server answered, so this version connected and is being spoken to: the first fact a
-        // freshly installed one needs to commit (CLT-self-update-commits-with-supervisors §9).
+        // freshly installed one needs to commit (CLT-self-update-commits-via-record §9).
         let down = self.named_supervisors_down();
         self.self_update.server_answered(&down);
-        // An offer of another aggregate ends a retry (CLT-self-update-marker-marks-retry §6).
+        // An offer of another aggregate ends a retry (CLT-self-update-retry-in-record §6).
         if let Some(offer) = reply
             .packages_available
             .as_ref()
@@ -917,7 +917,7 @@ impl Engine {
             agent.owes_report = true;
         }
         // A refused offer of the Client's own package echoes as a failure does
-        // (CLT-self-update-echo-outlasts-restarts §1). The report is built after this.
+        // (CLT-self-update-echo-in-record §1). The report is built after this.
         if handled.refused_offer && index == SELF_AGENT_INDEX {
             self.self_update_failed();
         }
@@ -1124,7 +1124,7 @@ impl Engine {
         }
         // A retired Supervisor installs nothing more, so a held self-update may proceed
         // (CLT-self-update-waits-for-installs §3). Nor does it hold a commit any longer
-        // (CLT-self-update-commits-with-supervisors §9).
+        // (CLT-self-update-commits-via-record §9).
         self.name_held_wait();
         self.commit_when_supervisors_back();
         self.refresh_sampling();
@@ -1144,7 +1144,7 @@ impl Engine {
     /// Resolves when a Managed Process changed some Agent's state, so the transport can push a
     /// report without waiting for a poll. With no adapters (the self-Agent) it never resolves.
     /// The delay of a retry passing changes the Client Agent's report too
-    /// (CLT-self-update-marker-marks-retry §4).
+    /// (CLT-self-update-retry-in-record §4).
     pub async fn changed(&mut self) {
         let event = tokio::select! {
             event = self.events.recv() => event,
@@ -1216,7 +1216,7 @@ impl Engine {
             ProcessEvent::Health(health) => {
                 agent.state.set_process_health(health);
                 // A named Supervisor healthy again may be the last fact a commit waits for
-                // (CLT-self-update-commits-with-supervisors §9).
+                // (CLT-self-update-commits-via-record §9).
                 commit = true;
             }
             ProcessEvent::EffectiveConfig(config) => {
@@ -1265,7 +1265,7 @@ impl Engine {
     pub async fn shutdown_processes(&mut self) {
         // What the stop drains is no fact about this version on probation: a Supervisor whose
         // command handle the stop took would count as gone from the set, and so would every one
-        // the marker names (CLT-self-update-commits-with-supervisors §9).
+        // the marker names (CLT-self-update-commits-via-record §9).
         self.self_update.stop();
         let mut stopping = Vec::new();
         for agent in &mut self.agents {
@@ -1807,7 +1807,7 @@ mod tests {
 
     /// A `SelfUpdater` of a version on probation whose marker names `named`: it counts the
     /// commits and the rollbacks, and records the Supervisors an install named healthy
-    /// (CLT-self-update-commits-with-supervisors).
+    /// (CLT-self-update-commits-via-record).
     struct OnProbation {
         named: Vec<String>,
         healthy: Arc<Mutex<Vec<String>>>,
@@ -1994,9 +1994,9 @@ mod tests {
     }
 
     /// A reply alone commits nothing while a Supervisor the marker names is down; when it never
-    /// recovers, the deadline rolls the version back (CLT-self-update-commits-with-supervisors §9,
+    /// recovers, the deadline rolls the version back (CLT-self-update-commits-via-record §9,
     /// CLT-self-update-deadline-names-cause §4).
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn a_reply_alone_does_not_commit_while_a_named_supervisor_is_down() {
         let mut probation = on_probation(2, &["otelcol-0", "otelcol-1"]);
@@ -2023,8 +2023,8 @@ mod tests {
 
     /// The commit follows the reply once every named Supervisor reports healthy again, whichever
     /// comes last. A named Supervisor that left the set no longer counts
-    /// (CLT-self-update-commits-with-supervisors §9).
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// (CLT-self-update-commits-via-record §9).
+    /// Verifies: CLT-self-update-commits-via-record
     #[tokio::test]
     async fn the_commit_follows_once_every_named_supervisor_is_healthy() {
         let mut probation = on_probation(2, &["otelcol-0", "otelcol-1"]);
@@ -2059,9 +2059,9 @@ mod tests {
 
     /// A graceful stop is no fact about a version on probation: a Health event the stop drains
     /// after a reply neither commits nor records the named Supervisors as back, and a reply to a
-    /// goodbye commits nothing either (CLT-self-update-commits-with-supervisors §9,
+    /// goodbye commits nothing either (CLT-self-update-commits-via-record §9,
     /// CLT-self-update-deadline-names-cause §5).
-    /// Verifies: CLT-self-update-commits-with-supervisors, CLT-self-update-deadline-names-cause
+    /// Verifies: CLT-self-update-commits-via-record, CLT-self-update-deadline-names-cause
     #[tokio::test]
     async fn a_graceful_stop_on_probation_neither_commits_nor_records() {
         let mut probation = on_probation(1, &["otelcol-0"]);
@@ -2118,8 +2118,8 @@ mod tests {
 
     /// A switch names only the Supervisors healthy at it, so one already down is not named, and a
     /// Supervisor the marker does not name never holds the commit
-    /// (CLT-self-update-commits-with-supervisors §7, §9).
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// (CLT-self-update-commits-via-record §7, §9).
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn a_supervisor_not_named_in_the_marker_never_holds_the_commit() {
         let mut switching = on_probation(2, &[]);
@@ -2953,7 +2953,7 @@ mod tests {
     /// The Client Agent echoes a rolled-back aggregate until the delay has passed. Then the retry
     /// is recorded spent, and the next report withdraws the echo. Only once: nothing withdraws it
     /// again, and a restart after it echoes nothing. Under a paused clock.
-    /// Verifies: CLT-self-update-marker-marks-retry
+    /// Verifies: CLT-self-update-retry-in-record
     #[tokio::test(start_paused = true)]
     async fn the_echo_is_withdrawn_once_after_the_delay() {
         const DELAY: std::time::Duration = std::time::Duration::from_secs(21_600);
@@ -3003,7 +3003,7 @@ mod tests {
 
     /// A start that finds an unspent retry echoes its aggregate from the first report, so the
     /// delay holds across a restart.
-    /// Verifies: CLT-self-update-marker-marks-retry
+    /// Verifies: CLT-self-update-retry-in-record
     #[test]
     fn a_start_with_an_unspent_retry_echoes_its_aggregate() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3018,7 +3018,7 @@ mod tests {
 
     /// An offer of the retried aggregate leaves the retry standing; an offer of another aggregate
     /// removes it, and so does a committed self-update.
-    /// Verifies: CLT-self-update-marker-marks-retry
+    /// Verifies: CLT-self-update-retry-in-record
     #[test]
     fn an_offer_of_another_aggregate_removes_the_retry() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3096,7 +3096,7 @@ mod tests {
     /// A start that finds the echo of a failed self-update echoes its aggregate from the first
     /// report. A refused signature, a failed check, a refused offer and a reported failure each
     /// record it; none earns a retry here. An installed outcome records nothing.
-    /// Verifies: CLT-self-update-echo-outlasts-restarts
+    /// Verifies: CLT-self-update-echo-in-record
     #[test]
     fn a_start_with_a_recorded_echo_echoes_it_in_the_first_report() {
         let refused = tempfile::tempdir().expect("tempdir");
@@ -3163,7 +3163,7 @@ mod tests {
 
     /// An offer of the echoed aggregate leaves the recorded echo; an offer of another aggregate
     /// removes it, and a restart then echoes nothing.
-    /// Verifies: CLT-self-update-echo-outlasts-restarts
+    /// Verifies: CLT-self-update-echo-in-record
     #[test]
     fn an_offer_of_another_aggregate_removes_the_recorded_echo() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3190,7 +3190,7 @@ mod tests {
     /// When the delay of a retry has passed, the write that records the retry spent drops the
     /// recorded echo. A spend that cannot be recorded changes nothing: the echo stays in the run
     /// and in the record. A second rollback of the retried offer records it again.
-    /// Verifies: CLT-self-update-echo-outlasts-restarts
+    /// Verifies: CLT-self-update-echo-in-record
     #[tokio::test(start_paused = true)]
     async fn the_retry_removes_the_recorded_echo_before_it_withdraws_it() {
         const DELAY: std::time::Duration = std::time::Duration::from_secs(21_600);

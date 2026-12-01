@@ -55,7 +55,7 @@ than anywhere else, and none beats one that has stopped being true.
   against its hash and the operator's signature
   ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)).
 - **The service manager** starts the Client and restarts it after a self-update
-  ([CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md)).
+  ([CLT-self-update-commits-via-record](adr/CLT-self-update-commits-via-record.md)).
   Where a process account is registered, it also runs the second service, which starts the Managed
   Processes under that account (CLT-accounts-network-and-sysusers).
 - **Upstream**, the opamp-spec release named as the Protocol Baseline in
@@ -590,7 +590,7 @@ nowhere and the test does not exempt it.
   ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)). The adapters that
   take a decision write its entry; a core module hands its decision to the adapter that calls it.
 - **Client self-update** — `update` is the Client updating itself
-  ([CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md)).
+  ([CLT-self-update-commits-via-record](adr/CLT-self-update-commits-via-record.md)).
   It owns the port
   `SelfUpdater` and
   `SelfUpdate`, the state the Engine keeps about it: armed or not, probation committed, restart
@@ -609,9 +609,9 @@ nowhere and the test does not exempt it.
   version on probation until it commits; `SelfUpdate` tells the Engine whether it is
   ([CLT-self-update-waits-for-probation](adr/CLT-self-update-waits-for-probation.md)).
   `SelfUpdate` also holds the one retry of a rolled-back offer
-  ([CLT-self-update-marker-marks-retry](adr/CLT-self-update-marker-marks-retry.md)), and the
+  ([CLT-self-update-retry-in-record](adr/CLT-self-update-retry-in-record.md)), and the
   echo of a failed one
-  ([CLT-self-update-echo-outlasts-restarts](adr/CLT-self-update-echo-outlasts-restarts.md)).
+  ([CLT-self-update-echo-in-record](adr/CLT-self-update-echo-in-record.md)).
   `update::installer` keeps the probation, the owed outcome, the retry and the echo in one
   record, `self-update.json` in the state directory. Each step replaces it whole by one atomic
   write, and a start reads it once

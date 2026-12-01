@@ -166,7 +166,7 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
 ///    minute before an offer is decided — and a queued download below its floor is refused
 ///    (PKG-versions-high-water-mark-floor §17). Offered packages are downloaded and verified (PKG-signed-packages-and-delivery).
 /// 4. **The self-update restart, before anything is applied after it.** The `Installing` the
-///    package step just owed is the last thing this version says (CLT-self-update-commits-with-supervisors). It ends the run, so
+///    package step just owed is the last thing this version says (CLT-self-update-commits-via-record). It ends the run, so
 ///    `AfterReply::End` means exactly this.
 /// 5. The self-Agent's Supervisor set (CLT-server-manages-set-and-logging), whose retired Agents' goodbyes go out with it.
 ///
@@ -321,7 +321,7 @@ pub async fn process_package_downloads<S: ReportSink>(
             Ok(staged) => {
                 engine.apply_package(index, staged, version, hash, &span);
                 if engine.restart_for_update() {
-                    // A self-update moved the `current` pointer (CLT-self-update-commits-with-supervisors). Whatever else was
+                    // A self-update moved the `current` pointer (CLT-self-update-commits-via-record). Whatever else was
                     // queued is moot: this process is about to be replaced, and the caller ends
                     // the run once the owed `Installing` has gone out.
                     break;
@@ -562,7 +562,7 @@ pub async fn run(
         match opamp::client::connection::run(&connection, &mut session, shutdown).await? {
             Ended::Stopped => RunOutcome::Shutdown,
             Ended::Reconnect => RunOutcome::Reconfigured,
-            // The only end the Client asks for is the self-update restart (CLT-self-update-commits-with-supervisors).
+            // The only end the Client asks for is the self-update restart (CLT-self-update-commits-via-record).
             Ended::End => RunOutcome::RestartForUpdate,
         },
     )
@@ -577,7 +577,7 @@ pub enum RunOutcome {
     /// effective configuration and reconnects — possibly on the other transport.
     Reconfigured,
     /// A self-update installed a new version of the Client and moved the `current` pointer
-    /// (CLT-self-update-commits-with-supervisors). The run ends here and the process exits asking for a restart; what comes back
+    /// (CLT-self-update-commits-via-record). The run ends here and the process exits asking for a restart; what comes back
     /// up is the new version, which reports the outcome.
     RestartForUpdate,
 }

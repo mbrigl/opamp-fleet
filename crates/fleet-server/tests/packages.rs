@@ -829,7 +829,7 @@ fn failed(uid: &InstanceUid, sequence: u64, echo: Vec<u8>) -> AgentToServer {
 /// A Client echoes the aggregate of a rolled-back 2.0.0. The operator assigns 2.0.0 again, by the
 /// channel and by a new rollout act. The act moves no assignment, the aggregate is the same, and
 /// the Server offers nothing.
-/// Verifies: CLT-self-update-marker-marks-retry
+/// Verifies: CLT-self-update-retry-in-record
 #[tokio::test]
 async fn the_same_version_assigned_again_is_not_offered_past_its_echo() {
     let (server, _scratch) = spawn_with_packages().await;
@@ -866,7 +866,7 @@ async fn the_same_version_assigned_again_is_not_offered_past_its_echo() {
 
 /// A Client echoes the aggregate of a rolled-back 2.0.0. The operator assigns 2.0.1, and the
 /// Server offers it past the echo: a new version has a new aggregate.
-/// Verifies: CLT-self-update-marker-marks-retry
+/// Verifies: CLT-self-update-retry-in-record
 #[tokio::test]
 async fn a_new_version_is_offered_past_the_echo_of_a_rolled_back_one() {
     let (server, _scratch) = spawn_with_packages().await;
@@ -895,7 +895,7 @@ async fn a_new_version_is_offered_past_the_echo_of_a_rolled_back_one() {
 /// the Server offers it nothing more. Once the Client withdraws the echo, the Server offers the
 /// same set again: its gate compares the reported aggregate with the one it assigns, and a failed
 /// install moves no assignment.
-/// Verifies: CLT-self-update-marker-marks-retry
+/// Verifies: CLT-self-update-retry-in-record
 #[tokio::test]
 async fn a_withdrawn_echo_is_offered_the_set_again() {
     let (server, _scratch) = spawn_with_packages().await;
