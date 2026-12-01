@@ -1490,10 +1490,8 @@ fn spawn_writing_over(window: Duration) -> Writing {
     spawn_writing_on(bind(), window)
 }
 
-/// [`spawn_writing_over`], on a listener whose connections have a send buffer of `bytes`: a
-/// buffer the system does not grow, so a write waits once that much is unsent on every system.
-/// Windows grows a send buffer while the peer reads nothing, so a write that waited once may go
-/// through later, and a test that needs it to keep waiting fixes the size.
+/// [`spawn_writing_over`], on a listener whose connections have a send buffer of `bytes`, so a
+/// short flood fills it and a write waits at once.
 fn spawn_writing_sending(window: Duration, bytes: u32) -> Writing {
     let socket = tokio::net::TcpSocket::new_v4().expect("socket");
     socket.set_send_buffer_size(bytes).expect("send buffer");
@@ -1796,11 +1794,22 @@ async fn flood_pings(socket: &mut TcpStream) {
 /// reads, ends below the floor: the drain has no deadline, and `serve` returns all the same. The
 /// window is two seconds, so the shutdown reaches the session before the floor could, and the
 /// session races its waiting close frame against its cut before it ends.
+///
+/// Not on Windows: there the system tunes both ends' buffers up while the peer reads nothing, and
+/// they took the pongs and the close frame whole, with a fixed send buffer too (CI runs 46736609321
+/// and 46744450021). Bytes the kernel holds wait in no write of the listener, so the floor rightly
+/// judges nothing. A flood past those buffers, 32 MiB, took longer than a window on a loaded
+/// host, so the floor cut the session before its close frame. The WebSocket floor is still
+/// decided on Windows by `a_websocket_peer_that_reads_nothing_is_cut_below_the_floor` and
+/// `each_cut_is_told_to_the_application_with_the_peer`.
 /// Verifies: SEC-writes-held-to-pace-floor, Q-2
 #[tokio::test]
+#[cfg_attr(
+    windows,
+    ignore = "Windows tunes its socket buffers up until they hold the pongs and the close frame"
+)]
 async fn a_close_frame_its_peer_does_not_take_ends_the_session_below_the_floor() {
-    // A fixed send buffer: Windows would otherwise grow it until the pongs and the close frame
-    // went through to a peer that reads nothing (CI run 46736609321).
+    // A fixed send buffer, which accepted connections inherit, so the pongs fill it at once.
     let writing = spawn_writing_sending(Duration::from_secs(2), 32 * 1024);
     let mut socket = reluctant(writing.port).await;
     upgrade_raw(&mut socket).await;
