@@ -1455,7 +1455,7 @@ mod tests {
     /// A new `instance_uid` past the record ceiling is refused `Unavailable` and leaves no record,
     /// so a peer minting fresh self-asserted UIDs (SEC-admission-by-client-certificate) cannot grow the fleet — and its
     /// in-memory map and per-Agent disk mirror — without bound. Agents already known keep reporting.
-    /// Verifies: Q-2
+    /// Verifies: SRV-fleet-record-agents-hosts, Q-2
     #[test]
     fn a_new_agent_past_the_ceiling_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir").keep();

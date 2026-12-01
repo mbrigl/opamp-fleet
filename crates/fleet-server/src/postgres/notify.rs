@@ -716,7 +716,7 @@ mod tests {
     /// once: a commit that landed before the call failed and one that lands after it are both read.
     /// The same notification of an earlier call of its own, or of another instance's call that
     /// bears the same mark, is not taken for it.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-instance-opens-chosen-planes, Q-2
     #[test]
     fn the_notifications_of_a_call_whose_answer_was_lost_are_handed_on_and_heard_once_more() {
         let unsure = Unsure::default();

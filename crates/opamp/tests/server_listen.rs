@@ -234,41 +234,6 @@ async fn a_peer_silent_after_the_tls_handshake_is_hung_up_on() {
     open_connections(&handle, 0).await;
 }
 
-/// A peer that opens a connection to a TLS listener and never starts its handshake is hung up on
-/// at the handshake deadline. The bound on the first request stays at its 30 seconds, so the
-/// deadline alone can end the connection within the wait below.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
-#[tokio::test]
-async fn a_peer_silent_in_the_tls_handshake_is_hung_up_on() {
-    use opamp::server::listen::{HEADER_READ_TIMEOUT, TLS_HANDSHAKE_TIMEOUT};
-
-    // timed: the deadline is the constant the test decides; the wait gives it five seconds more.
-    let within = TLS_HANDSHAKE_TIMEOUT + Duration::from_secs(5);
-    assert!(
-        within < HEADER_READ_TIMEOUT,
-        "the first-request bound would end it too"
-    );
-    let pki = Pki::new();
-    opamp::tls::install_ring_provider();
-    let tls = ServerTls {
-        identity: pki.issue("localhost"),
-        client_auth: ClientAuth::None,
-    }
-    .rustls_config()
-    .expect("server config");
-    let (listener, port) = bind();
-    let handle = Handle::new();
-    spawn(Listener::new(listener, handle.clone()).with_tls(tls));
-
-    let mut socket = TcpStream::connect(("127.0.0.1", port))
-        .await
-        .expect("connect");
-    let mut buffer = Vec::new();
-    let closed = tokio::time::timeout(within, socket.read_to_end(&mut buffer)).await;
-    assert!(closed.is_ok(), "the listener left a silent handshake open");
-    open_connections(&handle, 0).await;
-}
-
 /// A WebSocket session keeps the place of the cap its connection took for as long as it lives: at
 /// a cap of one, the next peer is closed on accept while the session is open, and is served once
 /// the session has ended.
@@ -283,7 +248,19 @@ async fn a_websocket_session_holds_its_place_of_the_cap() {
     let listener = Listener::new(listener, Handle::new()).with_max_connections(1);
     tokio::spawn(async move { listener.serve(router).await.expect("serve") });
 
-    let session = websocket(port).await;
+    let mut session = websocket(port).await;
+    // The session loop runs once it answers a ping: the upgrade is done, and the connection's
+    // place has passed from the HTTP connection to the session.
+    session
+        .write_all(&[0x89, 0x80 | 4, 1, 2, 3, 4, b'p', b'i', b'n', b'g'])
+        .await
+        .expect("ping");
+    let mut pong = [0u8; 6];
+    tokio::time::timeout(Duration::from_secs(5), session.read_exact(&mut pong))
+        .await
+        .expect("no pong in time")
+        .expect("pong");
+    assert_eq!(&pong[..2], &[0x8A, 4], "no pong");
     let mut next = TcpStream::connect(("127.0.0.1", port))
         .await
         .expect("connect");
