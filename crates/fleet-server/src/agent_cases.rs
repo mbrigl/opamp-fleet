@@ -1475,6 +1475,22 @@ fn proves_the_handshake(csr_pem: &str, handshake: &Requester) -> Result<(), Stri
 mod tests {
     use super::*;
 
+    /// The plain-HTTP peers remembered as recorded stay within their bound however many addresses
+    /// a peer polls from. The bound is on memory, which no interface shows, so the table is looked
+    /// at directly.
+    /// Verifies: Q-2
+    #[test]
+    fn the_plain_http_peers_remembered_as_recorded_are_bounded() {
+        let admission = Admission::open();
+        for n in 0..=u32::try_from(ADMITTED_MAX).expect("fits") {
+            admission.recorded(Some(std::net::Ipv4Addr::from(0x0a00_0000 + n).into()), None);
+            assert!(
+                admission.admitted.lock().expect("admitted lock").len() <= ADMITTED_MAX,
+                "past the bound after {n}"
+            );
+        }
+    }
+
     /// The list's body keeps the bytes it had before its shape moved to `fleet-core`, so an
     /// instance of an earlier release beside this one answers the same `ETag` for the same list.
     /// Verifies: SEC-admission-by-client-certificate, SRV-state-stores-contract-pair

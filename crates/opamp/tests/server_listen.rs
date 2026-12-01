@@ -140,7 +140,7 @@ async fn a_connection_that_never_finishes_its_headers_is_hung_up_on() {
 /// freed: with a cap of one, a request after it is served. hyper's reading of the first bytes,
 /// which tells HTTP/1 from HTTP/2, has no timer of its own, and the header-read bound starts only
 /// after it.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
 #[tokio::test]
 async fn a_peer_silent_before_its_first_request_is_hung_up_on() {
     opamp::tls::install_ring_provider();
@@ -232,6 +232,153 @@ async fn a_peer_silent_after_the_tls_handshake_is_hung_up_on() {
     let closed = client.await.expect("the client");
     assert!(closed, "the listener left a silent TLS connection open");
     open_connections(&handle, 0).await;
+}
+
+/// A peer that opens a connection to a TLS listener and never starts its handshake is hung up on
+/// at the handshake deadline. The bound on the first request stays at its 30 seconds, so the
+/// deadline alone can end the connection within the wait below.
+/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+#[tokio::test]
+async fn a_peer_silent_in_the_tls_handshake_is_hung_up_on() {
+    use opamp::server::listen::{HEADER_READ_TIMEOUT, TLS_HANDSHAKE_TIMEOUT};
+
+    // timed: the deadline is the constant the test decides; the wait gives it five seconds more.
+    let within = TLS_HANDSHAKE_TIMEOUT + Duration::from_secs(5);
+    assert!(
+        within < HEADER_READ_TIMEOUT,
+        "the first-request bound would end it too"
+    );
+    let pki = Pki::new();
+    opamp::tls::install_ring_provider();
+    let tls = ServerTls {
+        identity: pki.issue("localhost"),
+        client_auth: ClientAuth::None,
+    }
+    .rustls_config()
+    .expect("server config");
+    let (listener, port) = bind();
+    let handle = Handle::new();
+    spawn(Listener::new(listener, handle.clone()).with_tls(tls));
+
+    let mut socket = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("connect");
+    let mut buffer = Vec::new();
+    let closed = tokio::time::timeout(within, socket.read_to_end(&mut buffer)).await;
+    assert!(closed.is_ok(), "the listener left a silent handshake open");
+    open_connections(&handle, 0).await;
+}
+
+/// A WebSocket session keeps the place of the cap its connection took for as long as it lives: at
+/// a cap of one, the next peer is closed on accept while the session is open, and is served once
+/// the session has ended.
+/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+#[tokio::test]
+async fn a_websocket_session_holds_its_place_of_the_cap() {
+    let (listener, port) = bind();
+    let router = opamp::server::router(
+        std::sync::Arc::new(Silent),
+        opamp::server::Settings::new(1 << 20),
+    );
+    let listener = Listener::new(listener, Handle::new()).with_max_connections(1);
+    tokio::spawn(async move { listener.serve(router).await.expect("serve") });
+
+    let session = websocket(port).await;
+    let mut next = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("connect");
+    let mut buffer = Vec::new();
+    let closed = tokio::time::timeout(Duration::from_secs(5), next.read_to_end(&mut buffer)).await;
+    assert!(
+        closed.is_ok(),
+        "a peer past the cap was held while a session filled it"
+    );
+
+    drop(session);
+    let served = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if upgrades(port).await {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    assert!(
+        served.is_ok(),
+        "the ended session kept its place of the cap"
+    );
+}
+
+/// Whether a raw connection to the OpAMP endpoint is upgraded to a WebSocket.
+async fn upgrades(port: u16) -> bool {
+    let Ok(mut socket) = TcpStream::connect(("127.0.0.1", port)).await else {
+        return false;
+    };
+    let request = b"GET /v1/opamp HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\n\
+                    Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+                    Sec-WebSocket-Version: 13\r\n\r\n";
+    if socket.write_all(request).await.is_err() {
+        return false;
+    }
+    let mut buffer = vec![0u8; 1024];
+    match socket.read(&mut buffer).await {
+        Ok(read) => buffer[..read].starts_with(b"HTTP/1.1 101"),
+        Err(_) => false,
+    }
+}
+
+/// An HTTP/2 peer is told it may have 100 streams open at once: the listener's own SETTINGS frame
+/// carries `SETTINGS_MAX_CONCURRENT_STREAMS` (RFC 9113, section 6.5.2) at that value. The frames
+/// are written by hand, since the workspace has no HTTP/2 client.
+/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+#[tokio::test]
+async fn an_http2_peer_is_offered_a_hundred_streams_at_most() {
+    const SETTINGS: u8 = 0x4;
+    const ACK: u8 = 0x1;
+    const MAX_CONCURRENT_STREAMS: u16 = 0x3;
+
+    let (listener, port) = bind();
+    spawn(Listener::new(listener, Handle::new()));
+    let mut socket = TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("connect");
+    socket
+        .write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
+        .await
+        .expect("preface");
+    // The client's own SETTINGS frame, empty: a length of 0, its type, no flags, stream 0.
+    socket
+        .write_all(&[0, 0, 0, SETTINGS, 0, 0, 0, 0, 0])
+        .await
+        .expect("settings");
+    let offered = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let mut header = [0u8; 9];
+            socket.read_exact(&mut header).await.expect("frame header");
+            let length =
+                usize::from(header[0]) << 16 | usize::from(header[1]) << 8 | usize::from(header[2]);
+            let mut payload = vec![0u8; length];
+            socket
+                .read_exact(&mut payload)
+                .await
+                .expect("frame payload");
+            if header[3] != SETTINGS || header[4] & ACK != 0 {
+                continue;
+            }
+            break payload.as_chunks::<6>().0.iter().find_map(|setting| {
+                (u16::from_be_bytes([setting[0], setting[1]]) == MAX_CONCURRENT_STREAMS)
+                    .then(|| u32::from_be_bytes([setting[2], setting[3], setting[4], setting[5]]))
+            });
+        }
+    })
+    .await
+    .expect("the listener sent no SETTINGS frame");
+    assert_eq!(offered, Some(100));
+    assert_eq!(
+        offered,
+        Some(opamp::server::listen::H2_MAX_CONCURRENT_STREAMS)
+    );
 }
 
 /// A plain listener puts the peer's address into the request, and no certificate.
@@ -732,7 +879,7 @@ async fn a_body_that_never_arrives_is_answered_408() {
 }
 
 /// A body that keeps arriving, but below the floor, is answered `408` the same way.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
 #[tokio::test]
 async fn a_body_that_trickles_is_answered_408() {
     let port = spawn_paced();
@@ -815,7 +962,7 @@ async fn close_code(socket: &mut TcpStream, within: Duration) -> Option<u16> {
 
 /// A WebSocket message that has begun and trickles below the floor closes its connection with
 /// `1008`.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
 #[tokio::test]
 async fn a_websocket_message_that_trickles_closes_with_1008() {
     let port = spawn_paced();
@@ -1145,7 +1292,7 @@ async fn answer_to(port: u16, request: &[u8]) -> Option<Vec<u8>> {
 /// A plain listener that answers past its cap does so as the Gateway's does: over HTTP/1.1 alone,
 /// so the HTTP/2 preface of prior knowledge is closed on without an answer, and at most
 /// `MAX_ANSWERED_PAST_THE_CAP` at once, past which a connection is closed on accept.
-/// Verifies: CLT-gateway-bounds-answered-downstreams
+/// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
 #[tokio::test]
 async fn a_plain_listener_answers_past_its_cap_over_http1_within_its_budget() {
     let (listener, port) = bind();

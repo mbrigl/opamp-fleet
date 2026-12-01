@@ -2014,7 +2014,7 @@ mod tests {
     /// nothing of them stays with the old. The digest goes with neither, so the record is written
     /// whole under the new identity, and a pending re-key of the old one is left to the caller,
     /// which knows whether this re-key is the one it names.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-instance-opens-chosen-planes, Q-2
     #[test]
     fn what_is_kept_of_an_agent_moves_whole_with_a_rekey() {
         let (old, new, pending) = (
@@ -2169,7 +2169,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-instance-opens-chosen-planes, Q-2
     #[test]
     fn a_forgotten_agent_leaves_nothing_behind_on_files() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2190,7 +2190,7 @@ mod tests {
         a_forgotten_agent_leaves_nothing_behind(&state, [&hooks.0, &hooks.1, &hooks.2], false);
     }
 
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-instance-opens-chosen-planes, Q-2
     #[test]
     fn a_forgotten_agent_leaves_nothing_behind_on_postgres() {
         let Some(test) = crate::postgres::testing::TestDatabase::named() else {

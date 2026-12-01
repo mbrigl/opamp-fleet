@@ -1264,7 +1264,7 @@ mod tests {
 
     /// Behind the message being handled, the connection is read until eight more wait; then not
     /// again until one is handled, so a ping after the eighth is answered only after a reply.
-    /// Verifies: API-silent-websocket-is-ended
+    /// Verifies: API-silent-websocket-is-ended, Q-2
     #[tokio::test]
     async fn a_connection_with_eight_messages_waiting_is_read_no_further_until_one_is_handled() {
         let (handler, mut client, _read, _served) = gated().await;
@@ -1304,7 +1304,7 @@ mod tests {
 
     /// Messages waiting behind the one handled hold no more bytes than the message limit: once
     /// they reach it the connection is read no further until one is handled.
-    /// Verifies: API-silent-websocket-is-ended
+    /// Verifies: API-silent-websocket-is-ended, Q-2
     #[tokio::test]
     async fn a_connection_with_the_limit_in_bytes_waiting_is_read_no_further_until_one_is_handled()
     {

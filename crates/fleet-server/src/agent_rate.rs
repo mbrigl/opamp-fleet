@@ -494,7 +494,7 @@ mod tests {
         assert_eq!(rate.admit(&host("edge"), false, None), Err(Bucket::Host));
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
     #[test]
     fn a_full_table_evicts_the_bucket_used_least_recently() {
         let (rate, _) = rate(2, 16);
@@ -515,7 +515,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
     #[test]
     fn both_tables_are_bounded() {
         let (rate, clock) = rate(4, 8);

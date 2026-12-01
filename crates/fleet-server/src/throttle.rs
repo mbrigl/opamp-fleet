@@ -242,7 +242,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-by-client-certificate, Q-2
     #[test]
     fn the_table_is_bounded_and_drops_the_oldest() {
         let (throttle, clock) = throttle(2);

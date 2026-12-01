@@ -2264,7 +2264,7 @@ mod tests {
 
     /// A host holds a bounded number of valid certificates, an Agent is spoken for by the host
     /// that first reported it alone, a re-key keeps its host, and a Gateway speaks for any Agent.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-by-client-certificate, Q-2
     #[test]
     fn a_host_is_bounded_and_speaks_only_for_its_own_agents() {
         let store = Memory::default();
@@ -3207,7 +3207,7 @@ mod tests {
         assert!(reopened.list().is_empty());
     }
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-by-client-certificate, Q-2
     #[test]
     fn the_list_and_the_register_are_bounded() {
         let store = Memory::default();
@@ -4092,7 +4092,7 @@ mod tests {
     /// A Host's bound counts the bindings this instance is writing: a report of another Agent
     /// of a Host one short of its bound, made while the last binding is written, is refused, and
     /// so it is after a reload swapped in meanwhile, which carries the count over.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-by-client-certificate, Q-2
     #[test]
     fn a_binding_being_written_counts_against_the_hosts_bound() {
         let (revocations, store, hooked) = hooked_register();

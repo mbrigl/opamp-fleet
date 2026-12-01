@@ -2475,7 +2475,7 @@ mod tests {
 
     /// A refusal of the rate limit never waits for its entry: one that finds the channel full is
     /// counted, and the next entry written says so in `unrecorded_before`.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-append-only-audit-record
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-append-only-audit-record, Q-2
     #[test]
     fn a_throttle_refusal_that_finds_the_channel_full_is_counted_unrecorded() {
         let memory = Memory::default();
@@ -2622,7 +2622,7 @@ mod tests {
 
     /// A flood of refusals — from one peer, and from as many peers as the channel holds entries —
     /// never leaves an admission without room for its record, even while the writer is stalled.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-append-only-audit-record, Q-2
     #[test]
     fn a_flood_of_refusals_leaves_room_for_every_other_record() {
         let memory = Memory::default();
@@ -2678,7 +2678,7 @@ mod tests {
     /// While the writer is stalled, the refusals it has yet to account for are counted for a
     /// bounded number of events and peers; a refusal of one more is unrecorded, not remembered.
     /// The bound is on memory, which no interface shows, so the table is looked at directly.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-append-only-audit-record, Q-2
     #[test]
     fn a_stalled_writer_counts_refusals_for_a_bounded_number_of_peers() {
         let memory = Memory::default();

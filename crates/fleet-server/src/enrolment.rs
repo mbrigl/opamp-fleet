@@ -1904,7 +1904,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-by-client-certificate, Q-2
     #[test]
     fn the_queue_is_bounded() {
         let (enrolment, _) = enrolment();
@@ -1929,7 +1929,7 @@ pub(crate) mod tests {
     /// The requests of one bootstrap certificate hold at most their share of the queue; a re-sent
     /// one joins its entry all the same, another certificate's is still queued, and the first
     /// refusal of a certificate in a window is the one marked for the audit.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-bootstrap-certificates-and-enrolment, Q-2
     #[test]
     fn one_bootstrap_certificate_holds_at_most_its_share() {
         let (enrolment, _) = enrolment();

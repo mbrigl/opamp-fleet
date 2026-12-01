@@ -2719,7 +2719,7 @@ fn staged_uploads(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 
 /// An upload that stops arriving is answered `408` and leaves nothing staged behind: the floor
 /// on every body holds on the Operator plane's longest route too (SEC-tls13-bounded-input-capped-waits §18).
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
 #[tokio::test]
 async fn an_upload_that_stops_is_answered_408_and_leaves_nothing_staged() {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -2874,7 +2874,7 @@ async fn two_uploads_of_one_entry_at_once_do_not_share_a_staging_file() {
 /// An upload still arriving counts against the store's ceiling, so uploads sent at once cannot
 /// pass it together; and one cut off mid-body — here by the listener shutting down, which drops
 /// the request — leaves nothing staged behind.
-/// Verifies: PKG-signed-packages-and-delivery
+/// Verifies: PKG-signed-packages-and-delivery, Q-2
 #[tokio::test]
 async fn an_upload_in_progress_counts_against_the_ceiling_and_a_cancelled_one_leaves_nothing() {
     use tokio::io::AsyncWriteExt as _;
