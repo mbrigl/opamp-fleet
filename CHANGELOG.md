@@ -246,7 +246,8 @@ carries a date once its tag exists.
   went to the version that never committed. Now the Client holds the second version. Its package
   stays `Installing` with `waiting for the probation of <version>`. Once the running version
   commits, the held one installs after the Server's next reply. A rollback installs nothing that
-  was held. **What to do:** nothing.
+  was held. When the Server goes back to offering the version on probation, the held one is
+  dropped and its artifact deleted. **What to do:** nothing.
 - **A Gateway counts every answer of its download route**
   ([CLT-gateway-counts-every-download-answer](docs/adr/CLT-gateway-counts-every-download-answer.md)).
   A cached artifact whose size the Gateway could not read was answered `200` with no length. It

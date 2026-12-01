@@ -74,6 +74,10 @@ pub struct Handled {
     /// echo the Client Agent records for its own package (CLT-self-update-echo-in-record
     /// §1).
     pub refused_offer: bool,
+    /// The Server went back to offering the version on probation: the Client's own Agent no
+    /// longer installs the other version it took before, and the Engine drops what it holds of
+    /// it: the package hash of that version (CLT-self-update-probation-reports-installing §7).
+    pub dropped_self_update: Option<Vec<u8>>,
 }
 
 /// The Agent type the Client's own Agent presents as `service.name` (CLT-agent-reports-and-measures, CLT-installed-service-capped-log): the role

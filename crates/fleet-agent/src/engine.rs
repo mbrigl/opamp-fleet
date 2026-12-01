@@ -175,6 +175,10 @@ pub struct Engine {
     /// CLT-self-update-waits-for-installs §2, CLT-self-update-waits-for-applies §2). The Engine
     /// discards its artifact if the run ends first (CLT-self-update-waits-for-installs §5).
     held_self_update: Option<HeldSelfUpdate>,
+    /// The package hash of a self-update that an offer of the version on probation dropped: its
+    /// download, should it still end, installs and reports nothing
+    /// (CLT-self-update-probation-reports-installing §7).
+    dropped_self_update: Option<Vec<u8>>,
 }
 
 /// A verified self-update the Engine holds while this version is on probation, or a Supervisor
@@ -247,6 +251,7 @@ impl Engine {
             audit: None,
             plugins: None,
             held_self_update: None,
+            dropped_self_update: None,
         };
         // The Client's own Agent samples this process, and that is true from the start — only a
         // Managed Process's pid has to wait for the process to exist.
@@ -567,6 +572,13 @@ impl Engine {
         span: &tracing::Span,
     ) {
         if index == SELF_AGENT_INDEX {
+            // A download its offer no longer asks for installs nothing: the Server went back to
+            // offering the version on probation (CLT-self-update-probation-reports-installing §7).
+            if self.dropped_self_update.as_deref() == Some(hash.as_slice()) {
+                self.self_update.discard(&staged);
+                info!(%version, "a self-update no longer offered arrived; nothing is installed");
+                return;
+            }
             // A second self-update replaces a held one, whose artifact is discarded.
             if let Some(earlier) = self.held_self_update.take() {
                 self.self_update.discard(&earlier.staged);
@@ -835,6 +847,11 @@ impl Engine {
     /// `InstallFailed` — a rejected package is a report, not a silence.
     pub fn package_download_failed(&mut self, index: usize, hash: Vec<u8>, error: String) {
         if index == SELF_AGENT_INDEX {
+            // A self-update its offer no longer asks for fails unreported
+            // (CLT-self-update-probation-reports-installing §7).
+            if self.dropped_self_update.as_deref() == Some(hash.as_slice()) {
+                return;
+            }
             self.self_update_failed();
         }
         if let Some(agent) = self.agents.get_mut(index) {
@@ -952,6 +969,22 @@ impl Engine {
         if handled.refused_offer && index == SELF_AGENT_INDEX {
             self.self_update_failed();
         }
+        // An offer of the version on probation drops a self-update held for the probation, as a
+        // rollback does, and one still to download (CLT-self-update-probation-reports-installing
+        // §4, §7).
+        if let Some(dropped) = handled
+            .dropped_self_update
+            .take()
+            .filter(|_| index == SELF_AGENT_INDEX)
+        {
+            self.dropped_self_update = Some(dropped);
+            if let Some(held) = self.held_self_update.take() {
+                self.self_update.discard(&held.staged);
+                info!(version = %held.version, "a held self-update is dropped; nothing was installed");
+            }
+            self.pending_package_downloads
+                .retain(|(owner, _)| *owner != SELF_AGENT_INDEX);
+        }
         let agent = &mut self.agents[index];
         // The connection-scoped part of the reply moves to the Engine's single pending slot;
         // whichever Agent's reply carried it last wins — they are all the same offer.
@@ -961,6 +994,10 @@ impl Engine {
         // A package offer is per Agent (each Supervisor has its own binary): queue it with the
         // owning Agent's index so the transport can route the verified artifact back.
         if let Some(download) = handled.package_download.take() {
+            // An offer taken again is no longer one that was dropped.
+            if index == SELF_AGENT_INDEX {
+                self.dropped_self_update = None;
+            }
             self.pending_package_downloads.push((index, download));
         }
         // A stored configuration awaiting application goes to the process adapter; its
@@ -2652,6 +2689,106 @@ mod tests {
         assert_eq!(package.error_message, on_probation_until());
         assert!(echoed.is_empty(), "nothing echoed: {echoed:?}");
         assert!(probation.engine.take_package_downloads().is_empty());
+    }
+
+    /// An offer of the version on probation drops a self-update of another version held for the
+    /// probation, and deletes its artifact. The package reports the probation's deadline again,
+    /// and after the commit nothing installs. A download of the dropped version that ends late
+    /// installs nothing either (CLT-self-update-probation-reports-installing §7).
+    /// Verifies: CLT-self-update-probation-reports-installing
+    #[test]
+    fn an_offer_of_the_version_on_probation_drops_a_held_self_update() {
+        let (mut held, _watch) = held_on_probation(1, &["otelcol-0"], true);
+        held.reply();
+        let staged = held.updating.verified(SELF_AGENT_INDEX);
+        assert_eq!(
+            held.waiting_for(),
+            probation_named(),
+            "held for the probation"
+        );
+
+        let uid = held.updating.engine.agents[SELF_AGENT_INDEX]
+            .state
+            .uid()
+            .as_bytes()
+            .to_vec();
+        held.updating.engine.handle(&ServerToAgent {
+            instance_uid: uid,
+            packages_available: Some(opamp::proto::PackagesAvailable {
+                packages: [(
+                    crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string(),
+                    opamp::proto::PackageAvailable {
+                        version: fleet_core::version::current().to_string(),
+                        file: Some(opamp::proto::DownloadableFile {
+                            download_url: "https://example.invalid/self".to_string(),
+                            content_hash: vec![1; 32],
+                            signature: vec![2; 64],
+                            ..Default::default()
+                        }),
+                        hash: b"pkg-self".to_vec(),
+                        ..Default::default()
+                    },
+                )]
+                .into(),
+                all_packages_hash: b"agg-self".to_vec(),
+            }),
+            ..Default::default()
+        });
+        assert!(!staged.exists(), "the held artifact is deleted");
+        let status = held.updating.own_status();
+        assert_eq!(
+            status.status,
+            opamp::proto::PackageStatusEnum::Installing as i32,
+            "{status:?}"
+        );
+        assert_eq!(status.error_message, on_probation_until());
+
+        // A download of the dropped version that ends now installs nothing.
+        let late = held.updating.verified(SELF_AGENT_INDEX);
+        assert!(!late.exists(), "the late artifact is deleted");
+
+        held.health(0, true);
+        assert_eq!(held.commits(), 1);
+        held.reply();
+        assert_eq!(held.installs(), 0, "nothing installs after the commit");
+        assert!(!held.updating.engine.restart_for_update());
+        assert_eq!(
+            held.updating.own_status().status,
+            opamp::proto::PackageStatusEnum::Installed as i32
+        );
+
+        // Offered again, the dropped version is an offer like any other, and installs.
+        let uid = held.updating.engine.agents[SELF_AGENT_INDEX]
+            .state
+            .uid()
+            .as_bytes()
+            .to_vec();
+        held.updating.engine.handle(&ServerToAgent {
+            instance_uid: uid,
+            packages_available: Some(opamp::proto::PackagesAvailable {
+                packages: [(
+                    crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string(),
+                    opamp::proto::PackageAvailable {
+                        version: "2.0.0".to_string(),
+                        file: Some(opamp::proto::DownloadableFile {
+                            download_url: "https://example.invalid/a".to_string(),
+                            content_hash: vec![1; 32],
+                            signature: vec![2; 64],
+                            ..Default::default()
+                        }),
+                        hash: b"pkg-0".to_vec(),
+                        ..Default::default()
+                    },
+                )]
+                .into(),
+                all_packages_hash: b"agg-0".to_vec(),
+            }),
+            ..Default::default()
+        });
+        assert_eq!(held.updating.engine.take_package_downloads().len(), 1);
+        held.updating.verified(SELF_AGENT_INDEX);
+        held.reply();
+        assert_eq!(held.installs(), 1, "the offer taken again installs");
     }
 
     fn engine_of_two(dir: &std::path::Path) -> Engine {

@@ -672,6 +672,18 @@ impl Local {
                 // The version on probation itself: `Installing` until the commit, which echoes
                 // the aggregate. Nothing is downloaded (CLT-self-update-probation-reports-installing
                 // §7, §8).
+                // A self-update of another version that this run took before is no longer
+                // offered: it is dropped, and the package reports the probation again.
+                if let Some(dropped) = self.installing.take() {
+                    self.downloading = None;
+                    self.package_error.clear();
+                    handled.dropped_self_update = Some(dropped.hash.clone());
+                    info!(
+                        version = %dropped.version,
+                        "the Server offers the version on probation again; dropping the \
+                         self-update it offered before"
+                    );
+                }
                 if earlier.as_deref() != Some(offer.all_packages_hash.as_slice()) {
                     info!(
                         version = %available.version,
