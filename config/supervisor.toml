@@ -16,6 +16,10 @@ endpoint = "wss://127.0.0.1:4320/v1/opamp"
 # a display name, not an identifier — give this one a name of yours: it is what tells Clients apart.
 name = "Supervisor Agent"
 
+# The deployment's service.namespace, reported by every Agent this Client presents. Unset, as here,
+# it is not reported at all.
+# service_namespace = "telemetry"
+
 # Poll interval of the plain-HTTP transport, in seconds (the protocol's default: 30).
 poll_interval_secs = 30
 
@@ -27,6 +31,10 @@ heartbeat_interval_secs = 30
 # Supervisor Endpoint included. The protocol requires the limit and recommends this default; a
 # message past it is never sent, and an oversized one from the Server is refused.
 max_message_size_bytes = 67108864
+
+# The largest package or self-update artifact the Client downloads, the Server's own limit by
+# default (1 GiB). A larger download fails before it fills the disk. 0 fails startup.
+# max_artifact_size_bytes = 1073741824
 
 # Where the Client persists its instance_uid, the received remote configuration, and any
 # Server-offered connection settings. Persisted connection settings override
@@ -106,6 +114,9 @@ state_dir = "client-state"
 # [gateway]
 # listen = "0.0.0.0:4320"
 # upstream_connections = 10
+# max_carried_agents = 10000         # instance_uids one host behind it may bind, the default; past
+#                                    # it a new one replaces that host's least recently reported
+#                                    # binding without a connection or an offer; 0 fails startup
 # max_connections = 10000            # downstream connections held at once, the default; past it
 #                                    # a peer is answered 503 with Retry-After; 0 fails startup
 # package_cache_bytes = 10737418240  # 10 GiB, the default; 0 fails startup
@@ -187,6 +198,11 @@ state_dir = "client-state"
 #                          # Server this long after the switch rolls back. 0 fails startup.
 # rollback_retry_secs = 21600        # the default; this long after a rollback the Client asks the
 #                          # Server once more for the version that rolled back. 0 turns it off.
+
+# How long the version a successful package update of a Supervisor supersedes is kept before it is
+# deleted: the fallback window. A [[supervisor]] block of an unwrapped kind may override it.
+# [updates]
+# retain_previous_secs = 86400       # one day, the default; 0 deletes it on success
 
 # ── Supervisor Mode ────────────────────────────────────────
 # Each [[supervisor]] block runs one Supervisor managing one local process; each appears to the

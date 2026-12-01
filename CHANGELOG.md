@@ -31,14 +31,13 @@ carries a date once its tag exists.
   `did not reach the Server within <n> s` too. A restart does not reset the deadline. The new key
   `[packages] probation_deadline_secs` changes it; `0` fails startup. A Server outage longer than
   the deadline during a rollout rolls the updated hosts back. Each tries the version once more
-  after the retry delay below; offer it again to retry sooner.
+  after the retry delay below. To retry sooner, offer a new version.
 - **A rolled-back Client version is tried once more after six hours**
   ([CLT-self-update-retry-in-record](docs/adr/CLT-self-update-retry-in-record.md)). A
-  rollback used to hold the host on the previous version until the operator offered the new one
-  again, even when the cause had passed, such as a Server outage longer than the probation
-  deadline. Now the
-  previous version records the retry in `self-update.json` in `state_dir`. After the delay it asks
-  the Server for its offer once more, and the Server offers what the rollout assigns. A second
+  rollback used to hold the host on the previous version until the operator offered a newer one,
+  even when the cause had passed, such as a Server outage longer than the probation deadline. Now
+  the previous version records the retry in `self-update.json` in `state_dir`. After the delay it
+  asks the Server for its offer once more, and the Server offers what the rollout assigns. A second
   rollback of the same offer is final, even when another offer arrived during its probation. A
   refused signature, check or self-check earns no retry.
   The new key `[packages] rollback_retry_secs` sets the delay, 21 600 seconds by default; `0` turns
@@ -78,7 +77,7 @@ carries a date once its tag exists.
   two.
 - **`service uninstall --purge` removes an install for good**
   ([CLT-uninstall-purges-guarded-roots](docs/adr/CLT-uninstall-purges-guarded-roots.md)). An install
-  from the archive, the install script or by hand has no package to purge. Removing it used to
+  from the archive or by hand has no package to purge. Removing it used to
   mean finding the layout, the configuration, the state and the log by hand. Now `--purge`
   deregisters the services, then removes the layout root and the data root. It asks nothing. It
   removes nothing outside the two roots and names what it left there. It follows no link. It names

@@ -889,12 +889,15 @@ pub struct GatewayConfig {
     /// and never beyond, so a Gateway in front of three Agents holds three connections.
     #[serde(default = "default_upstream_connections")]
     pub upstream_connections: usize,
-    /// The most distinct Agents a single downstream connection may carry. It bounds the routing
-    /// state one peer can make this Gateway hold: a misbehaving or hostile downstream Client
-    /// streaming reports under endless fabricated `instance_uid`s would otherwise grow the registry
-    /// and pool maps without limit. Generous for a nested Gateway carrying a real sub-fleet; a
-    /// report for a *new* Agent past the cap is dropped, the ones already carried keep working. `0`
-    /// is refused at load.
+    /// The most `instance_uid`s one downstream host may bind, over all its connections
+    /// (CLT-modes-and-gateway §15). It bounds the routing state one host can make this Gateway
+    /// hold: a misbehaving or hostile downstream Client streaming reports under endless fabricated
+    /// `instance_uid`s would otherwise grow the bindings and pool maps without limit. Generous for
+    /// a nested Gateway carrying a real sub-fleet. Past the cap, a report for a *new* Agent takes
+    /// the place of that host's least recently reported binding with neither a route nor an offer;
+    /// without one it is dropped and logged. One downstream connection also carries no more
+    /// Agents than this (CLT-modes-and-gateway §4); past it a report for a new Agent is dropped.
+    /// `0` is refused at load.
     #[serde(default = "default_max_carried_agents")]
     pub max_carried_agents: usize,
     /// The most downstream connections this Gateway holds at once, counted from the accept until
