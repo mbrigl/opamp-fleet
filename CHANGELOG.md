@@ -263,6 +263,10 @@ carries a date once its tag exists.
 - **Two Server messages read as one sentence again.** The startup error on a `[telemetry_offer]`
   section and the line `server migrate` prints for an untyped Configuration held a gap of
   many spaces mid-sentence. Now each reads without it. **What to do:** nothing.
+- **A Server instance on PostgreSQL holds what it hears of other instances in one place.** It
+  queued each notice of another instance's commit while it read the database again. A busy fleet
+  and a long read let that queue grow without a bound. Now each notice is merged at once into
+  what the next read covers, so it holds at most the fleet. **What to do:** nothing.
 
 ### Security
 
