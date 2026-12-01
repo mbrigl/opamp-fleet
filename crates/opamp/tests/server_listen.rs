@@ -1393,6 +1393,21 @@ fn writing_router(loud: std::sync::Arc<Loud>) -> Router {
             get(|| async { axum::body::Bytes::from(vec![b'x'; LARGE]) }),
         )
         .route(
+            "/drip",
+            get(|| async {
+                // Many chunks of 512 bytes, each after a wait on the source that ends at once: a
+                // peer that takes a kilobyte takes two, so every window holds such waits.
+                let chunks = futures_util::stream::unfold(0u32, |sent| async move {
+                    if sent == 1 << 16 {
+                        return None;
+                    }
+                    tokio::task::yield_now().await;
+                    Some((Ok::<_, std::io::Error>(vec![b'd'; 512]), sent + 1))
+                });
+                axum::body::Body::from_stream(chunks)
+            }),
+        )
+        .route(
             "/source",
             get(|| async {
                 let chunks = futures_util::stream::unfold(0u8, |sent| async move {
@@ -1441,16 +1456,9 @@ struct Writing {
 }
 
 fn spawn_writing() -> Writing {
-    // Linux wakes a writer only once a third of the socket's send buffer has drained, and on the
-    // loopback that buffer grows to megabytes: the floor's measure is only as fine as that. A
-    // small send buffer, which accepted connections inherit, keeps it finer than the floor.
-    let socket = tokio::net::TcpSocket::new_v4().expect("socket");
-    socket.set_send_buffer_size(32 * 1024).expect("send buffer");
-    socket
-        .bind(SocketAddr::from(([127, 0, 0, 1], 0)))
-        .expect("bind");
-    let listener = socket.listen(64).expect("listen").into_std().expect("std");
-    let port = listener.local_addr().expect("addr").port();
+    // The socket's own buffers, as a deployment has them: the listener wakes its writers at the
+    // floor (`TCP_NOTSENT_LOWAT`), so what the peer takes reaches the floor's measure.
+    let (listener, port) = bind();
     let handle = Handle::new();
     let (listener, told) = held_to_the_write_floor(listener, handle.clone());
     let loud = std::sync::Arc::new(Loud::default());
@@ -1614,8 +1622,10 @@ async fn read_whole(socket: &mut TcpStream, path: &str) -> Vec<u8> {
 }
 
 /// A peer that takes a large response at twice the floor, a little at a time, is not cut over
-/// the many windows it spans.
+/// the many windows it spans, with the socket's buffers as the system sizes them. Only where the
+/// listener can wake its writers at the floor: elsewhere the system's wake is coarser.
 /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+#[cfg(any(target_os = "linux", target_os = "android"))]
 #[tokio::test]
 async fn a_response_its_peer_takes_at_the_floor_is_not_cut() {
     let writing = spawn_writing();
@@ -1640,7 +1650,8 @@ async fn a_response_its_peer_takes_at_the_floor_is_not_cut() {
 }
 
 /// A response whose body waits on its own source for several windows, with less than the floor
-/// written before, is not cut: the floor judges the peer, not the handler.
+/// written before, is not cut: the window's clock pauses while the body waits on its source, so
+/// the floor judges the peer, not the handler.
 /// Verifies: SEC-writes-held-to-pace-floor, Q-2
 #[tokio::test]
 async fn a_response_that_waits_on_its_own_source_is_not_cut() {
@@ -1723,7 +1734,7 @@ async fn upgrade_raw(socket: &mut TcpStream) {
 }
 
 /// Pings enough to fill every buffer between the session and a peer that reads none of its pongs,
-/// on a listener whose send buffer is small: far less than a window's work. The write floor may
+/// on a listener that wakes its writers at the floor: far less than a window's work. The write floor may
 /// already have cut the connection under its pongs; that ends the flood.
 async fn flood_pings(socket: &mut TcpStream) {
     let pings: Vec<u8> = std::iter::repeat_n(full_ping(), (512 * 1024) / 131)
@@ -1858,4 +1869,92 @@ async fn each_cut_is_told_to_the_application_with_the_peer() {
     assert_eq!(*peer, Some(local));
     assert_eq!(certificate.as_ref(), Some(&presented));
     assert_eq!(*write, opamp::server::listen::StalledWrite::WebSocket);
+}
+
+/// A body that waits on its source for a moment before every chunk is still judged by the time it
+/// waits for its peer. An HTTP/2 peer that opens its stream's window far below the floor, a
+/// kilobyte at a time, is cut, though the body waits on its source in every window.
+/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+#[tokio::test]
+async fn a_body_that_waits_on_its_source_before_each_chunk_is_judged_by_its_peer_time() {
+    const WINDOW_UPDATE: u8 = 0x8;
+    let writing = spawn_writing();
+    let socket = TcpStream::connect(("127.0.0.1", writing.port))
+        .await
+        .expect("connect");
+    let (mut reader, mut writer) = socket.into_split();
+    let mut opening = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".to_vec();
+    let mut no_window = h2::INITIAL_WINDOW_SIZE.to_be_bytes().to_vec();
+    no_window.extend_from_slice(&0u32.to_be_bytes());
+    opening.extend(h2::frame(h2::SETTINGS, 0, 0, &no_window));
+    opening.extend(h2::frame(
+        h2::HEADERS,
+        h2::END_STREAM_AND_HEADERS,
+        1,
+        &h2::get("/drip"),
+    ));
+    writer.write_all(&opening).await.expect("request");
+
+    // The reader hands the answers to SETTINGS and PING to the writer, which also opens the
+    // stream's window by a kilobyte four times a window: a sixteenth of the floor.
+    let (answers, mut to_send) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+    let data = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let received = data.clone();
+    let reading = tokio::spawn(async move {
+        loop {
+            let mut header = [0u8; 9];
+            if reader.read_exact(&mut header).await.is_err() {
+                return;
+            }
+            let length =
+                usize::from(header[0]) << 16 | usize::from(header[1]) << 8 | usize::from(header[2]);
+            let mut payload = vec![0u8; length];
+            if reader.read_exact(&mut payload).await.is_err() {
+                return;
+            }
+            let answer = match header[3] {
+                h2::SETTINGS if header[4] & h2::ACK == 0 => {
+                    h2::frame(h2::SETTINGS, h2::ACK, 0, &[])
+                }
+                h2::PING if header[4] & h2::ACK == 0 => h2::frame(h2::PING, h2::ACK, 0, &payload),
+                h2::DATA => {
+                    received.fetch_add(length, std::sync::atomic::Ordering::SeqCst);
+                    continue;
+                }
+                _ => continue,
+            };
+            let _ = answers.send(answer);
+        }
+    });
+    tokio::spawn(async move {
+        let mut opening = tokio::time::interval(WRITE_WINDOW / 4);
+        loop {
+            let frame = tokio::select! {
+                answer = to_send.recv() => match answer {
+                    Some(answer) => answer,
+                    None => return,
+                },
+                // The stream's window and the connection's, so neither closes for good.
+                _ = opening.tick() => {
+                    let mut both = h2::frame(WINDOW_UPDATE, 0, 1, &1024u32.to_be_bytes());
+                    both.extend(h2::frame(WINDOW_UPDATE, 0, 0, &1024u32.to_be_bytes()));
+                    both
+                }
+            };
+            if writer.write_all(&frame).await.is_err() {
+                return;
+            }
+        }
+    });
+    tokio::time::timeout(Duration::from_secs(30), reading)
+        .await
+        .expect("the slow peer's connection was kept")
+        .expect("the reader");
+    assert!(
+        data.load(std::sync::atomic::Ordering::SeqCst) > 0,
+        "the peer took nothing: the window never opened"
+    );
+    let told = writing.told.lock().unwrap();
+    assert_eq!(told.len(), 1, "one cut");
+    assert_eq!(told[0].2, opamp::server::listen::StalledWrite::Response);
 }
