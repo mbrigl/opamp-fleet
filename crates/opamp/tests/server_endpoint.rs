@@ -372,7 +372,7 @@ async fn a_websocket_carries_replies_and_pushes() {
 
 /// A session blocked in a send to a peer that reads nothing ends once its outbound side cuts it:
 /// the message in flight is reported unsent, and the connection closes.
-/// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
+/// Verifies: CLT-gateway-bounds-answered-downstreams, SEC-writes-held-to-pace-floor, Q-2
 #[tokio::test]
 async fn a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut() {
     const LARGE: usize = 1 << 20;
@@ -436,6 +436,183 @@ async fn a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is
     let unsent = handler.unsent.lock().unwrap();
     assert_eq!(unsent.len(), 1, "the message in flight is reported unsent");
     assert_eq!(unsent[0].instance_uid, b"pushed");
+}
+
+/// The close frames the endpoint sends of its own accord.
+#[derive(Clone, Copy, Debug)]
+enum Close {
+    /// `1001`, at a shutdown.
+    Away,
+    /// `1008`, for a message below its pace.
+    Policy,
+    /// `1009`, for a message past the limit.
+    Size,
+}
+
+/// The window of the read floor in the `1008` case: long enough that the peer can time its pings
+/// within it.
+const POLICY_WINDOW: Duration = Duration::from_secs(1);
+
+/// A connection to `addr` whose receive buffer is small, upgraded on the OpAMP endpoint by hand.
+async fn reluctant_websocket(addr: SocketAddr) -> tokio::net::TcpStream {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let socket = tokio::net::TcpSocket::new_v4().expect("socket");
+    socket.set_recv_buffer_size(4096).expect("receive buffer");
+    let mut socket = socket.connect(addr).await.expect("connect");
+    socket
+        .write_all(
+            b"GET /v1/opamp HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\n\
+              Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+              Sec-WebSocket-Version: 13\r\n\r\n",
+        )
+        .await
+        .expect("upgrade");
+    let mut answer = Vec::new();
+    while !answer.ends_with(b"\r\n\r\n") {
+        let mut byte = [0u8; 1];
+        socket.read_exact(&mut byte).await.expect("read");
+        answer.push(byte[0]);
+    }
+    assert!(answer.starts_with(b"HTTP/1.1 101"), "no upgrade");
+    socket
+}
+
+/// Pings enough to fill every buffer between the session and a peer that reads none of its pongs:
+/// the session's next send waits for the peer.
+async fn flood_pings(socket: &mut tokio::net::TcpStream) {
+    use tokio::io::AsyncWriteExt as _;
+    // Masked Pings carrying 125 bytes each, 8 MiB of them.
+    let mut ping = vec![0x89, 0x80 | 125, 1, 2, 3, 4];
+    ping.extend(std::iter::repeat_n(5u8, 125));
+    let pings: Vec<u8> = std::iter::repeat_n(ping, (8 << 20) / 131)
+        .flatten()
+        .collect();
+    socket.write_all(&pings).await.expect("pings");
+}
+
+/// An endpoint served for one close case.
+struct Served {
+    addr: SocketAddr,
+    handler: Arc<Echo>,
+    handle: opamp::server::listen::Handle,
+    /// How many connections the listener cut below the write floor.
+    stalled: Arc<Mutex<usize>>,
+}
+
+/// Serves [`Echo`] on a listener, its floor over `window` when one is stated, and counts the
+/// connections it cut below the write floor.
+fn listen(window: Option<Duration>) -> Served {
+    let handler = Arc::new(Echo::default());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let handle = opamp::server::listen::Handle::new();
+    let stalled = Arc::new(Mutex::new(0));
+    let counted = stalled.clone();
+    let mut listener = opamp::server::listen::Listener::new(listener, handle.clone())
+        .telling_stalled_writes(move |_, _, _| *counted.lock().unwrap() += 1);
+    if let Some(window) = window {
+        listener = listener.with_pace(window, 1024);
+    }
+    tokio::spawn(listener.serve(opamp::server::router(handler.clone(), Settings::new(LIMIT))));
+    Served {
+        addr,
+        handler,
+        handle,
+        stalled,
+    }
+}
+
+/// One close frame the endpoint sends of its own accord waits behind pongs its peer never reads,
+/// until the outbound side cuts the connection; then the session ends.
+async fn a_blocked_close_ends_when_cut(close: Close) {
+    use tokio::io::AsyncWriteExt as _;
+    let Served {
+        addr,
+        handler,
+        handle,
+        stalled,
+    } = match close {
+        // A shutdown asks the sessions of a listener to close, and its write floor is the one
+        // of the record: a minute, which this case never reaches.
+        Close::Away => listen(None),
+        // The read floor is the listener's, and its write floor is as short.
+        Close::Policy => listen(Some(POLICY_WINDOW)),
+        // No listener: neither floor holds.
+        Close::Size => {
+            let (addr, handler) = serve(Settings::new(LIMIT)).await;
+            Served {
+                addr,
+                handler,
+                handle: opamp::server::listen::Handle::new(),
+                stalled: Arc::default(),
+            }
+        }
+    };
+    let mut socket = reluctant_websocket(addr).await;
+    let upgraded = tokio::time::Instant::now();
+    match close {
+        Close::Away => {
+            flood_pings(&mut socket).await;
+            handle.graceful_shutdown(None);
+        }
+        Close::Policy => {
+            // The first fragment of a message, masked and whole, and no fragment after it: a
+            // message in flight that is still in flight at the read floor's second check, two
+            // windows on. The pings come between the checks, so the write floor, which ends a
+            // connection a whole window after its writes first wait, is not reached before the
+            // `1008` waits.
+            socket
+                .write_all(&[0x02, 0x83, 1, 2, 3, 4, 9, 9, 9])
+                .await
+                .expect("first fragment");
+            // timed: the pings are placed between the read floor's two checks.
+            tokio::time::sleep_until(upgraded + POLICY_WINDOW * 5 / 4).await;
+            flood_pings(&mut socket).await;
+        }
+        Close::Size => {
+            flood_pings(&mut socket).await;
+            // A masked binary frame announcing a megabyte, past the limit.
+            socket
+                .write_all(&[0x82, 0xFF, 0, 0, 0, 0, 0, 0x10, 0, 0, 1, 2, 3, 4])
+                .await
+                .expect("frame header");
+        }
+    }
+    tokio::time::timeout(Duration::from_secs(30), handler.waiting.notified())
+        .await
+        .unwrap_or_else(|_| panic!("{close:?}: the close frame never waited for the peer"));
+    assert!(
+        handler.closed.lock().unwrap().is_empty(),
+        "{close:?}: closed"
+    );
+
+    handler.cutters.lock().unwrap()[0]
+        .send(true)
+        .expect("the session holds its cut");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while handler.closed.lock().unwrap().is_empty() {
+            // timed: the poll's own pace while the cut session ends.
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{close:?}: the cut session was kept"));
+    assert_eq!(
+        *stalled.lock().unwrap(),
+        0,
+        "{close:?}: the write floor ended the session, not the cut"
+    );
+    drop(socket);
+}
+
+/// Each close frame the endpoint sends of its own accord, `1001`, `1008` and `1009`, races the
+/// application's cut: one its peer does not take ends nothing once the connection is cut.
+/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_close_frame_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut() {
+    for close in [Close::Away, Close::Policy, Close::Size] {
+        a_blocked_close_ends_when_cut(close).await;
+    }
 }
 
 // Verifies: DEV-six-crates-tokio-axum-zeroize
