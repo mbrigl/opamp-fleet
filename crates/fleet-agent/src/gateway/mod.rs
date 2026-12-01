@@ -295,11 +295,12 @@ pub async fn run_on_timed(
     });
     let bindings = cache.clone();
     let rate = Arc::new(rate::HostRate::new(gateway.rate_limit));
-    // Its totals are reported from now on (CLT-gateway-and-download-measures).
+    // Its cache's size and bound are reported from now on (CLT-gateway-cache-size-measured), and
+    // so are its totals (CLT-gateway-and-download-measures). The cache first: an export that
+    // carries the totals carries the cache too.
     let counts = &crate::telemetry::GATEWAY;
-    counts.arm();
-    // So are its cache's size and bound (CLT-gateway-cache-size-measured).
     counts.watch_cache(&cache);
+    counts.arm();
     let downloads = Arc::new(cache::Downloads {
         cache,
         revocations: revocations.clone(),
