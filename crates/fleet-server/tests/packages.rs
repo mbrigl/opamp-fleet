@@ -895,7 +895,7 @@ async fn a_new_version_is_offered_past_the_echo_of_a_rolled_back_one() {
 /// the Server offers it nothing more. Once the Client withdraws the echo, the Server offers the
 /// same set again: its gate compares the reported aggregate with the one it assigns, and a failed
 /// install moves no assignment.
-/// Verifies: CLT-self-update-retries-once
+/// Verifies: CLT-self-update-marker-marks-retry
 #[tokio::test]
 async fn a_withdrawn_echo_is_offered_the_set_again() {
     let (server, _scratch) = spawn_with_packages().await;

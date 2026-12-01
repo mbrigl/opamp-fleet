@@ -288,7 +288,7 @@ impl AgentState {
 
     /// Echoes the aggregate of an offer an earlier process of this Client took and rolled back,
     /// from this start on: a retry recorded for it holds its delay across restarts
-    /// (CLT-self-update-retries-once §3).
+    /// (CLT-self-update-marker-marks-retry §3).
     pub fn echo_earlier(&mut self, all_packages_hash: Vec<u8>) {
         if self.local.echoed_all_packages_hash == all_packages_hash {
             return;
@@ -299,7 +299,7 @@ impl AgentState {
     }
 
     /// Stops echoing `all_packages_hash`, so the Server offers its set again
-    /// (CLT-self-update-retries-once §4). The echo becomes none: an offer installed in this
+    /// (CLT-self-update-marker-marks-retry §4). The echo becomes none: an offer installed in this
     /// process since the rollback would have been of another aggregate, and would have ended the
     /// retry. Returns whether the echo was that aggregate and is withdrawn.
     pub fn withdraw_echo(&mut self, all_packages_hash: &[u8]) -> bool {

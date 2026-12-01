@@ -68,12 +68,12 @@ pub trait SelfUpdater: Send {
     fn discard(&self, staged: &Path);
 
     /// Marks the recorded retry of a rolled-back offer spent, and says whether it is recorded so
-    /// now (CLT-self-update-retries-once §4). The echo is withdrawn only then: a retry that is not
-    /// recorded spent would be withdrawn again after a restart.
+    /// now (CLT-self-update-marker-marks-retry §4). The echo is withdrawn only then: a retry that
+    /// is not recorded spent would be withdrawn again after a restart.
     fn spend_retry(&mut self) -> bool;
 
     /// Removes the recorded retry: an offer of another aggregate arrived
-    /// (CLT-self-update-retries-once §6).
+    /// (CLT-self-update-marker-marks-retry §6).
     fn end_retry(&mut self);
 
     /// Records that the Client Agent echoes `aggregate`, the aggregate of a self-update that
@@ -112,14 +112,15 @@ pub struct SelfUpdate {
     restart: bool,
     /// Where the deadline of a version on probation stands, shared with its [`ProbationWatch`].
     probation: Option<Arc<Mutex<Probation>>>,
-    /// The retry recorded for a rolled-back offer (CLT-self-update-retries-once).
+    /// The retry recorded for a rolled-back offer (CLT-self-update-marker-marks-retry).
     retry: Option<Retry>,
     /// The aggregate of a failed self-update the Client Agent echoes, as recorded
     /// (CLT-self-update-echo-outlasts-restarts).
     echo: Option<Vec<u8>>,
 }
 
-/// The retry of a rolled-back offer as the run holds it (CLT-self-update-retries-once §3, §4).
+/// The retry of a rolled-back offer as the run holds it (CLT-self-update-marker-marks-retry §3,
+/// §4).
 struct Retry {
     /// The aggregate of the offer that rolled back.
     aggregate: Vec<u8>,
@@ -127,7 +128,7 @@ struct Retry {
     due: Option<tokio::sync::oneshot::Receiver<()>>,
 }
 
-/// The delay of a retry, as the run's timer reports it (CLT-self-update-retries-once §4).
+/// The delay of a retry, as the run's timer reports it (CLT-self-update-marker-marks-retry §4).
 /// [`SelfUpdate::hold_retry`] hands it out; the clock that decides when the delay has passed is the
 /// adapter's ([`installer::watch_retry`]).
 pub struct RetryWatch {
@@ -269,8 +270,8 @@ impl SelfUpdate {
     }
 
     /// Holds the retry recorded for the rolled-back offer whose aggregate is `aggregate`
-    /// (CLT-self-update-retries-once §3). An unspent retry returns the watch on its delay. Nothing
-    /// while unarmed: only the self-update records a retry.
+    /// (CLT-self-update-marker-marks-retry §3). An unspent retry returns the watch on its delay.
+    /// Nothing while unarmed: only the self-update records a retry.
     pub fn hold_retry(&mut self, aggregate: Vec<u8>, spent: bool) -> Option<RetryWatch> {
         self.updater.as_ref()?;
         let (watch, due) = if spent {
@@ -284,7 +285,7 @@ impl SelfUpdate {
     }
 
     /// Resolves once when the delay of an unspent retry has passed; never otherwise
-    /// (CLT-self-update-retries-once §4). Safe to drop and call again.
+    /// (CLT-self-update-marker-marks-retry §4). Safe to drop and call again.
     pub async fn retry_due(&mut self) {
         let Some(due) = self.retry.as_mut().and_then(|retry| retry.due.as_mut()) else {
             return std::future::pending().await;
@@ -299,7 +300,7 @@ impl SelfUpdate {
     }
 
     /// Spends the retry whose delay has passed, and returns the aggregate whose echo the Client
-    /// Agent withdraws (CLT-self-update-retries-once §4).
+    /// Agent withdraws (CLT-self-update-marker-marks-retry §4).
     ///
     /// - The recorded echo goes first (CLT-self-update-echo-outlasts-restarts §4).
     /// - The retry is recorded spent next. When that fails, nothing is returned, and the Client
@@ -341,7 +342,8 @@ impl SelfUpdate {
 
     /// An offer whose aggregate is `aggregate` reached the Client Agent. One of another aggregate
     /// than the recorded echo's removes the echo (CLT-self-update-echo-outlasts-restarts §3), and
-    /// one of another aggregate than the retry's ends the retry (CLT-self-update-retries-once §6).
+    /// one of another aggregate than the retry's ends the retry (CLT-self-update-marker-marks-retry
+    /// §6).
     pub fn offered(&mut self, aggregate: &[u8]) {
         if self
             .echo

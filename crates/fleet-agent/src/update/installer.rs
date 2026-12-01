@@ -20,7 +20,7 @@
 //! **Once more.** A rollback that the previous version reports leaves an [`UpdateRetry`] in the
 //! state directory. After `[packages] rollback_retry_secs` the run withdraws the echo of that offer
 //! once, through [`watch_retry`], so the Server offers it one more time
-//! (CLT-self-update-retries-once).
+//! (CLT-self-update-marker-marks-retry).
 //!
 //! The probe and the counter cover different failures and neither covers both. A binary that
 //! cannot exec at all never reaches [`on_start`] to count anything, which is why it is proved
@@ -90,10 +90,10 @@ pub struct UpdateMarker {
     /// deadline has passed, those it rolled back for (CLT-self-update-deadline-names-cause §5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unhealthy: Vec<String>,
-    /// Why this version is rolled back, written before `current` moves back: a start after a
-    /// crash in between still reports the rollback and its cause, and the retry it earns
-    /// (CLT-self-update-deadline-names-cause §5, CLT-self-update-retries-once §2). Absent until a
-    /// rollback is decided.
+    /// Why this version is rolled back, written before `current` moves back: a start after a crash
+    /// in between still reports the rollback and its cause, and the retry it earns
+    /// (CLT-self-update-deadline-names-cause §5, CLT-self-update-marker-marks-retry §2). Absent
+    /// until a rollback is decided.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rolling_back: Option<String>,
     /// Whether this run is the retry of an offer that rolled back once: a rollback of it is final
@@ -976,7 +976,7 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) {
     let _committing = span.enter();
     crate::telemetry::succeeded(&span);
     finish(state_dir, marker, None, false);
-    // A committed self-update ends any retry (CLT-self-update-retries-once §6), and any echo
+    // A committed self-update ends any retry (CLT-self-update-marker-marks-retry §6), and any echo
     // (CLT-self-update-echo-outlasts-restarts §3).
     clear_retry(state_dir);
     clear_echo(state_dir);
@@ -1041,11 +1041,11 @@ pub fn clear_outcome(state_dir: &Path) {
 }
 
 /// The file that records the one retry a rollback earns, in the state directory
-/// (CLT-self-update-retries-once §3).
+/// (CLT-self-update-marker-marks-retry §3).
 const RETRY_FILE: &str = "update-retry.json";
 
-/// The one retry a rolled-back self-update earns (CLT-self-update-retries-once §3): the offer it
-/// rolled back, when, and whether the echo of that offer has been withdrawn already.
+/// The one retry a rolled-back self-update earns (CLT-self-update-marker-marks-retry §3): the offer
+/// it rolled back, when, and whether the echo of that offer has been withdrawn already.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateRetry {
     /// The aggregate of the offer that rolled back (`all_packages_hash`), hex-encoded.
@@ -1067,8 +1067,9 @@ impl UpdateRetry {
 }
 
 /// The retry that stands at a start, once the outcome this start reports, if any, is taken into
-/// account (CLT-self-update-retries-once §1 to §3). `delay` is `[packages] rollback_retry_secs`;
-/// `None` turns the retry off, and nothing is written or read.
+/// account (CLT-self-update-marker-marks-retry §1 to §3).
+/// `delay` is `[packages] rollback_retry_secs`; `None` turns the retry off, and nothing is written
+/// or read.
 ///
 /// - A rollback (`rolled_back`) of an offer with no retry recorded writes one, unspent, at `now`.
 /// - A rollback of the retry is final, and writes nothing: the outcome says it was the retry, or
@@ -1117,7 +1118,7 @@ pub fn retry_at_start(
 }
 
 /// Waits out what is `left` of the delay of a retry, then tells the run it is due
-/// (CLT-self-update-retries-once §4).
+/// (CLT-self-update-marker-marks-retry §4).
 pub async fn watch_retry(watch: RetryWatch, left: Duration) {
     tokio::time::sleep(left).await;
     watch.due();
@@ -1128,7 +1129,7 @@ fn retry_path(state_dir: &Path) -> PathBuf {
 }
 
 /// The recorded retry, if any. One that cannot be read is dropped: no retry is the behaviour
-/// before CLT-self-update-retries-once, and the safe one.
+/// before CLT-self-update-marker-marks-retry, and the safe one.
 #[must_use]
 pub fn load_retry(state_dir: &Path) -> Option<UpdateRetry> {
     let text = std::fs::read_to_string(retry_path(state_dir)).ok()?;
@@ -1174,7 +1175,7 @@ fn spend_retry(state_dir: &Path) -> bool {
 }
 
 /// Removes the recorded retry: another offer arrived, or a self-update committed
-/// (CLT-self-update-retries-once §6).
+/// (CLT-self-update-marker-marks-retry §6).
 pub fn clear_retry(state_dir: &Path) {
     let _ = std::fs::remove_file(retry_path(state_dir));
 }
@@ -1818,8 +1819,8 @@ mod tests {
 
     /// A rollback records its cause in the marker before `current` moves. A run that stops in
     /// between leaves the previous version the rollback to report, with its cause and the retry it
-    /// earns (CLT-self-update-deadline-names-cause §5, CLT-self-update-retries-once §2).
-    /// Verifies: CLT-self-update-deadline-names-cause, CLT-self-update-retries-once
+    /// earns (CLT-self-update-deadline-names-cause §5, CLT-self-update-marker-marks-retry §2).
+    /// Verifies: CLT-self-update-deadline-names-cause, CLT-self-update-marker-marks-retry
     #[cfg(unix)]
     #[test]
     fn a_rollback_cut_short_after_the_pointer_moved_still_reports_its_cause() {
@@ -2027,7 +2028,7 @@ mod tests {
     /// Only a rollback earns a retry. The previous version reporting a rollback past its attempts
     /// records one, unspent, naming the offer's aggregate and the time. An update that did not
     /// take over, and an install the check refuses, record none.
-    /// Verifies: CLT-self-update-retries-once
+    /// Verifies: CLT-self-update-marker-marks-retry
     #[test]
     fn a_rollback_writes_a_retry_and_a_failed_probe_does_not() {
         const DELAY: Option<Duration> = Some(Duration::from_secs(21_600));
@@ -2132,7 +2133,7 @@ mod tests {
 
     /// The retried offer rolling back again is final: the spent retry stays as it was, and no new
     /// one is written for that aggregate. A rollback of another offer earns its own.
-    /// Verifies: CLT-self-update-retries-once
+    /// Verifies: CLT-self-update-marker-marks-retry
     #[test]
     fn a_second_rollback_of_the_same_offer_writes_no_retry() {
         const DELAY: Option<Duration> = Some(Duration::from_secs(21_600));

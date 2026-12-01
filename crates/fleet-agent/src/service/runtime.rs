@@ -510,7 +510,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         crate::update::installer::clear_outcome(&config.state_dir);
     }
     // A reported rollback earns one retry, and a start reads the one recorded, so its delay holds
-    // across restarts (CLT-self-update-retries-once §2, §3). Only while self-update is armed.
+    // across restarts (CLT-self-update-marker-marks-retry §2, §3). Only while self-update is armed.
     if config.self_update_package().is_some() {
         let delay = config.rollback_retry();
         let now = crate::update::installer::unix_now();

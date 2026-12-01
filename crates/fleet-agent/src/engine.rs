@@ -380,9 +380,9 @@ impl Engine {
     }
 
     /// Holds the retry recorded for the rolled-back offer whose aggregate is `aggregate`
-    /// (CLT-self-update-retries-once §3). An unspent retry keeps the Client Agent echoing that
-    /// aggregate from this start on, so the delay holds across restarts, and returns the watch on
-    /// its delay. A spent one only waits for an offer of another aggregate. Nothing while
+    /// (CLT-self-update-marker-marks-retry §3). An unspent retry keeps the Client Agent echoing
+    /// that aggregate from this start on, so the delay holds across restarts, and returns the watch
+    /// on its delay. A spent one only waits for an offer of another aggregate. Nothing while
     /// self-update is unarmed.
     pub fn hold_retry(
         &mut self,
@@ -397,7 +397,8 @@ impl Engine {
     }
 
     /// The delay of a retry has passed: the retry is spent, then the Client Agent stops echoing the
-    /// rolled-back aggregate and owes the report that says so (CLT-self-update-retries-once §4).
+    /// rolled-back aggregate and owes the report that says so (CLT-self-update-marker-marks-retry
+    /// §4).
     fn withdraw_echo(&mut self) {
         let Some(aggregate) = self.self_update.spend_retry() else {
             return;
@@ -902,7 +903,7 @@ impl Engine {
         // freshly installed one needs to commit (CLT-self-update-commits-with-supervisors §9).
         let down = self.named_supervisors_down();
         self.self_update.server_answered(&down);
-        // An offer of another aggregate ends a retry (CLT-self-update-retries-once §6).
+        // An offer of another aggregate ends a retry (CLT-self-update-marker-marks-retry §6).
         if let Some(offer) = reply
             .packages_available
             .as_ref()
@@ -1143,7 +1144,7 @@ impl Engine {
     /// Resolves when a Managed Process changed some Agent's state, so the transport can push a
     /// report without waiting for a poll. With no adapters (the self-Agent) it never resolves.
     /// The delay of a retry passing changes the Client Agent's report too
-    /// (CLT-self-update-retries-once §4).
+    /// (CLT-self-update-marker-marks-retry §4).
     pub async fn changed(&mut self) {
         let event = tokio::select! {
             event = self.events.recv() => event,
@@ -2940,7 +2941,7 @@ mod tests {
     /// The Client Agent echoes a rolled-back aggregate until the delay has passed. Then the retry
     /// is recorded spent, and the next report withdraws the echo. Only once: nothing withdraws it
     /// again, and a restart after it echoes nothing. Under a paused clock.
-    /// Verifies: CLT-self-update-retries-once
+    /// Verifies: CLT-self-update-marker-marks-retry
     #[tokio::test(start_paused = true)]
     async fn the_echo_is_withdrawn_once_after_the_delay() {
         const DELAY: std::time::Duration = std::time::Duration::from_secs(21_600);
@@ -2990,7 +2991,7 @@ mod tests {
 
     /// A start that finds an unspent retry echoes its aggregate from the first report, so the
     /// delay holds across a restart.
-    /// Verifies: CLT-self-update-retries-once
+    /// Verifies: CLT-self-update-marker-marks-retry
     #[test]
     fn a_start_with_an_unspent_retry_echoes_its_aggregate() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3005,7 +3006,7 @@ mod tests {
 
     /// An offer of the retried aggregate leaves the retry standing; an offer of another aggregate
     /// removes it, and so does a committed self-update.
-    /// Verifies: CLT-self-update-retries-once
+    /// Verifies: CLT-self-update-marker-marks-retry
     #[test]
     fn an_offer_of_another_aggregate_removes_the_retry() {
         let dir = tempfile::tempdir().expect("tempdir");

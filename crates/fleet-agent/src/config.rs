@@ -578,7 +578,7 @@ pub struct PackagesConfig {
     #[serde(default = "default_probation_deadline_secs")]
     pub probation_deadline_secs: u64,
     /// How long after a rollback this Client asks the Server once more for the offer that rolled
-    /// back (CLT-self-update-retries-once §1). Zero turns the retry off.
+    /// back (CLT-self-update-marker-marks-retry §1). Zero turns the retry off.
     #[serde(default = "default_rollback_retry_secs")]
     pub rollback_retry_secs: u64,
 }
@@ -1198,8 +1198,9 @@ impl ClientConfig {
     }
 
     /// How long after a rollback the Client asks the Server once more for the offer that rolled
-    /// back (CLT-self-update-retries-once §1): `[packages] rollback_retry_secs`, six hours when
-    /// the key or the section is absent. `None` when the key is `0`, which turns the retry off.
+    /// back (CLT-self-update-marker-marks-retry §1): `[packages] rollback_retry_secs`, six hours
+    /// when the key or the section is absent. `None` when the key is `0`, which turns the retry
+    /// off.
     #[must_use]
     pub fn rollback_retry(&self) -> Option<std::time::Duration> {
         let secs = self
@@ -1945,7 +1946,7 @@ mod tests {
     /// A rolled-back self-update is retried after six hours by default. A delay of zero loads, and
     /// turns the retry off: a reported rollback writes no retry, so its aggregate is echoed for
     /// good.
-    /// Verifies: CLT-self-update-retries-once
+    /// Verifies: CLT-self-update-marker-marks-retry
     #[test]
     fn a_rollback_retry_of_zero_turns_the_retry_off() {
         let dir = tempfile::tempdir().expect("tempdir");

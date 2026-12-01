@@ -31,9 +31,10 @@ carries a date once its tag exists.
   startup. A Server outage longer than the deadline during a rollout rolls the updated hosts back.
   Each tries the version once more after the retry delay below; offer it again to retry sooner.
 - **A rolled-back Client version is tried once more after six hours**
-  ([CLT-self-update-retries-once](docs/adr/CLT-self-update-retries-once.md)). A rollback used to
-  hold the host on the previous version until the operator offered the new one again, even when
-  the cause had passed, such as a Server outage longer than the probation deadline. Now the
+  ([CLT-self-update-marker-marks-retry](docs/adr/CLT-self-update-marker-marks-retry.md)). A
+  rollback used to hold the host on the previous version until the operator offered the new one
+  again, even when the cause had passed, such as a Server outage longer than the probation
+  deadline. Now the
   previous version records the retry in `update-retry.json` in `state_dir`. After the delay it asks
   the Server for its offer once more, and the Server offers what the rollout assigns. A second
   rollback of the same offer is final, even when another offer arrived during its probation. A

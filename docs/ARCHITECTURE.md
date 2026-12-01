@@ -609,8 +609,8 @@ nowhere and the test does not exempt it.
   version on probation until it commits; `SelfUpdate` tells the Engine whether it is
   ([CLT-self-update-waits-for-probation](adr/CLT-self-update-waits-for-probation.md)).
   `SelfUpdate` also holds the one retry of a rolled-back offer
-  ([CLT-self-update-retries-once](adr/CLT-self-update-retries-once.md)), and the echo of a failed
-  one, which `update-echo.json` carries across restarts
+  ([CLT-self-update-marker-marks-retry](adr/CLT-self-update-marker-marks-retry.md)), and the
+  echo of a failed one, which `update-echo.json` carries across restarts
   ([CLT-self-update-echo-outlasts-restarts](adr/CLT-self-update-echo-outlasts-restarts.md)).
 
 ## How it runs
