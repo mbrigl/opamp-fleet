@@ -1,6 +1,6 @@
 # CLT-self-update-probation-reports-installing: A version on probation reports its own package `Installing` and holds a self-update until it commits
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
 - **Applies to:** the held self-update and the report of the Client's own package in `crates/fleet-agent/src/engine.rs`, the answer to an offer the Client already has in `crates/fleet-agent/src/supervisor/agent/packages.rs`, the probation state of the self-update in `crates/fleet-agent/src/update/mod.rs`, the update marker in `crates/fleet-agent/src/update/installer.rs`, and every document that tells an operator when a Client updates itself or what it reports on probation
