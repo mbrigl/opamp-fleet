@@ -288,7 +288,7 @@ impl StalledWrite {
 
 /// What a listener tells the application of each connection it cut because its peer took what was
 /// written below the floor: the peer's address, the certificate it presented, and what fell below
-/// ([`Listener::telling_stalled_writes`]).
+/// ([`Listener::telling_stalled_writes`]). It runs on the connection's task and must not block.
 pub type WriteCut =
     Arc<dyn Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>, StalledWrite) + Send + Sync>;
 
@@ -395,8 +395,11 @@ impl Listener {
     /// its own source is not judged. A connection below the floor ends, every HTTP/2 stream on it
     /// included, and a WebSocket session on it sends no close frame. Every listener holds that
     /// floor and logs each cut; `cut` is told of each with the peer's address, the certificate it
-    /// presented, and what fell below (SEC-writes-held-to-pace-floor §1, §2, §5). It runs on the
-    /// connection's task, so it must not block.
+    /// presented, and what fell below (SEC-writes-held-to-pace-floor §1, §2, §5).
+    ///
+    /// `cut` runs on the task that polls the connection, inside its read or write. It must not
+    /// block and must not wait for anything: an application that records the cut hands it to a
+    /// task of its own, and the connection ends without waiting for the record.
     #[must_use]
     pub fn telling_stalled_writes(
         mut self,
@@ -632,6 +635,7 @@ impl Slots {
     /// when it is to be closed. One closed past the budget is refused here, on its accept.
     fn take(&self, stream: TcpStream, peer: Option<SocketAddr>) -> Taken {
         if take_one(&self.held, self.max) {
+            wake_writers_finely(&stream, self.pace.1);
             let writes = Writes::new(self.pace(), peer, self.write_cut.clone());
             return Taken::Held(Counted {
                 stream,
@@ -669,6 +673,24 @@ impl Slots {
             min_bytes: self.pace.1,
         }
     }
+}
+
+/// Sets `TCP_NOTSENT_LOWAT` to the floor, `MIN_PACE_BYTES` unless a test drives it short
+/// (SEC-writes-held-to-pace-floor §6). Without it Linux wakes a blocked writer only once a third of
+/// the send buffer has drained, which on a fast connection grows to megabytes: coarser than the
+/// floor, so a peer that keeps it would be cut. With it a writer is woken once less than half the
+/// threshold waits unsent. It bounds what waits unsent, not what is in flight, so the throughput
+/// stays. A socket that refuses it is logged and kept, as on every system without the option.
+fn wake_writers_finely(stream: &TcpStream, floor: u64) {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        let lowat = u32::try_from(floor).unwrap_or(u32::MAX);
+        if let Err(e) = socket2::SockRef::from(stream).set_tcp_notsent_lowat(lowat) {
+            tracing::debug!(error = %e, "cannot set TCP_NOTSENT_LOWAT on an accepted connection");
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    let _ = (stream, floor);
 }
 
 /// Takes one place of `count` when it holds fewer than `max`.
@@ -993,6 +1015,35 @@ mod tests {
         // It never holds more than a second's worth.
         let much_later = later + Duration::from_secs(60);
         assert_eq!((0..300).filter(|_| bucket.take(much_later)).count(), 200);
+    }
+
+    /// Each connection a listener holds is woken for writing at the floor: `TCP_NOTSENT_LOWAT`
+    /// is set to `MIN_PACE_BYTES`, so the floor sees what the peer takes.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[tokio::test]
+    async fn a_held_connection_is_woken_for_writing_at_the_floor() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let address = listener.local_addr().expect("address");
+        let _client = TcpStream::connect(address).await.expect("connect");
+        let (accepted, peer) = listener.accept().await.expect("accept");
+        let slots = Slots::new(
+            1,
+            (PACE_WINDOW, MIN_PACE_BYTES),
+            None,
+            None,
+            None,
+            HEADER_READ_TIMEOUT,
+        );
+        let Taken::Held(counted) = slots.take(accepted, Some(peer)) else {
+            panic!("the connection was not held");
+        };
+        let lowat = socket2::SockRef::from(&counted.stream)
+            .tcp_notsent_lowat()
+            .expect("read the option");
+        assert_eq!(u64::from(lowat), MIN_PACE_BYTES);
     }
 
     /// A listener built without the seam carries the keep-alive bounds the record states: a ping

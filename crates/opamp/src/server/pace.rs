@@ -329,8 +329,9 @@ impl Messages {
 /// - each response body: a frame it yielded that hyper has not yet taken, which is where a frame
 ///   held for HTTP/2 flow control waits.
 ///
-/// Each has windows of its own, from its first waiting byte. A window in which a response body
-/// waited on its own source is not judged. One below the floor cuts the whole connection.
+/// Each has windows of its own. A window's clock runs only while bytes wait for the peer: it
+/// pauses while the socket takes what it is offered, and while a body waits on its own source.
+/// One window below the floor cuts the whole connection.
 pub(crate) struct Writes {
     pace: Pace,
     peer: Option<SocketAddr>,
@@ -338,9 +339,12 @@ pub(crate) struct Writes {
     told: Option<WriteCut>,
     /// The connection serves a WebSocket session now, not responses.
     upgraded: AtomicBool,
-    /// The task that polls the connection, woken when a body opens a window, so the stream wrapper
+    /// The task that polls the connection, woken when a body's clock starts, so the stream wrapper
     /// times it.
     waker: AtomicWaker,
+    /// Some clock runs, or the connection is cut: what the stream wrapper reads before it takes
+    /// the lock, so a connection where nothing waits costs it no more than this load.
+    attention: AtomicBool,
     state: Mutex<WritesState>,
 }
 
@@ -349,53 +353,72 @@ struct WritesState {
     /// The connection fell below the floor; every later read and write fails.
     cut: bool,
     socket: Window,
-    /// The last write the socket was offered waits: it did not take it.
-    blocked: bool,
     bodies: HashMap<u64, BodyWait>,
     next_body: u64,
 }
 
-/// One window of the floor.
+impl WritesState {
+    fn attention(&self) -> bool {
+        self.cut
+            || self.socket.running.is_some()
+            || self
+                .bodies
+                .values()
+                .any(|body| body.window.running.is_some())
+    }
+}
+
+/// One window of the floor, measured in the time bytes waited for the peer.
 #[derive(Default)]
 struct Window {
-    /// When it began; `None` while nothing waits.
-    since: Option<Instant>,
+    /// The time the window ran before its clock last started.
+    elapsed: Duration,
+    /// When its clock last started; `None` while it is paused.
+    running: Option<Instant>,
     /// What the peer took within it.
     taken: u64,
-    /// A response body waited on its own source within it, so it is not judged.
-    sourced: bool,
 }
 
 impl Window {
-    fn open(&mut self, now: Instant, sourced: bool) {
-        if self.since.is_none() {
-            self.since = Some(now);
-            self.taken = 0;
-            self.sourced = sourced;
-        }
-    }
-
-    fn due(&self, pace: Pace) -> Option<Instant> {
-        self.since.map(|since| since + pace.window)
-    }
-
-    /// Judges the window once it has passed by `now`: `false` when bytes wait and the peer took
-    /// less than the floor of them. A judged window is followed by the next one while bytes wait;
-    /// `on_source` says whether a body waits on its source as it begins.
-    fn judge(&mut self, now: Instant, pace: Pace, waits: bool, on_source: bool) -> bool {
-        let Some(since) = self.since else {
-            return true;
-        };
-        if now < since + pace.window {
-            return true;
-        }
-        if waits && !self.sourced && self.taken < pace.min_bytes {
+    /// Bytes wait for the peer from `now`.
+    fn run(&mut self, now: Instant) -> bool {
+        if self.running.is_some() {
             return false;
         }
-        self.since = None;
-        if waits {
-            self.open(now, on_source);
+        self.running = Some(now);
+        true
+    }
+
+    /// Nothing waits for the peer from `now`, or what waits waits on its source.
+    fn pause(&mut self, now: Instant) {
+        if let Some(since) = self.running.take() {
+            self.elapsed += now.saturating_duration_since(since);
         }
+    }
+
+    /// When the window ends, if its clock runs.
+    fn due(&self, pace: Pace) -> Option<Instant> {
+        self.running
+            .map(|since| since + pace.window.saturating_sub(self.elapsed))
+    }
+
+    /// Judges the window once its clock has run a whole window by `now`: `false` when the peer
+    /// took less than the floor in it. A judged window is followed by the next, its clock running.
+    fn judge(&mut self, now: Instant, pace: Pace) -> bool {
+        let Some(since) = self.running else {
+            return true;
+        };
+        if self.elapsed + now.saturating_duration_since(since) < pace.window {
+            return true;
+        }
+        if self.taken < pace.min_bytes {
+            return false;
+        }
+        *self = Window {
+            elapsed: Duration::ZERO,
+            running: Some(now),
+            taken: 0,
+        };
         true
     }
 }
@@ -406,8 +429,6 @@ struct BodyWait {
     window: Window,
     /// The bytes of the frame it yielded last, until hyper asks for the next.
     held: u64,
-    /// Its last poll waited on its source.
-    on_source: bool,
 }
 
 /// What a response body's poll came to.
@@ -427,6 +448,7 @@ impl Writes {
             told,
             upgraded: AtomicBool::new(false),
             waker: AtomicWaker::new(),
+            attention: AtomicBool::new(false),
             state: Mutex::default(),
         }
     }
@@ -443,20 +465,24 @@ impl Writes {
         self.upgraded.store(true, Ordering::Release);
     }
 
-    fn state(&self) -> std::sync::MutexGuard<'_, WritesState> {
-        self.state
+    /// Changes the state and keeps [`Writes::attention`] true to it.
+    fn change<T>(&self, change: impl FnOnce(&mut WritesState) -> T) -> T {
+        let mut state = self
+            .state
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let changed = change(&mut state);
+        self.attention.store(state.attention(), Ordering::Release);
+        changed
     }
 
-    /// What one write to the socket came to.
+    /// What one write to the socket came to: bytes it took, or bytes that wait.
     pub(crate) fn wrote(&self, written: &Poll<std::io::Result<usize>>) {
         match written {
-            Poll::Ready(Ok(taken)) => {
-                let mut state = self.state();
+            Poll::Ready(Ok(taken)) => self.change(|state| {
                 state.socket.taken += *taken as u64;
-                state.blocked = false;
-            }
+                state.socket.pause(Instant::now());
+            }),
             Poll::Pending => self.blocked(),
             Poll::Ready(Err(_)) => {}
         }
@@ -465,90 +491,81 @@ impl Writes {
     /// What one flush of the socket came to.
     pub(crate) fn flushed(&self, flushed: &Poll<std::io::Result<()>>) {
         match flushed {
-            Poll::Ready(Ok(())) => self.state().blocked = false,
+            Poll::Ready(Ok(())) => self.change(|state| state.socket.pause(Instant::now())),
             Poll::Pending => self.blocked(),
             Poll::Ready(Err(_)) => {}
         }
     }
 
     fn blocked(&self) {
-        let mut state = self.state();
-        state.blocked = true;
-        let on_source = state.bodies.values().any(|body| body.on_source);
-        state.socket.open(Instant::now(), on_source);
+        self.change(|state| state.socket.run(Instant::now()));
     }
 
     fn body(&self) -> u64 {
-        let mut state = self.state();
-        let id = state.next_body;
-        state.next_body += 1;
-        state.bodies.insert(id, BodyWait::default());
-        id
+        self.change(|state| {
+            let id = state.next_body;
+            state.next_body += 1;
+            state.bodies.insert(id, BodyWait::default());
+            id
+        })
     }
 
     /// Hyper asked body `id` for its next frame, and this is what it got: what the body held
-    /// before is taken.
+    /// before is taken. A frame starts the body's clock, and a wait on its source pauses it.
     fn polled(&self, id: u64, polled: &Polled) {
-        let mut guard = self.state();
-        let state = &mut *guard;
-        let Some(body) = state.bodies.get_mut(&id) else {
-            return;
-        };
-        body.window.taken += std::mem::take(&mut body.held);
-        let mut opened = false;
-        match *polled {
-            Polled::Data(bytes) => {
-                body.on_source = false;
-                body.held = bytes;
-                if bytes > 0 && body.window.since.is_none() {
-                    body.window.open(Instant::now(), false);
-                    opened = true;
+        let started = self.change(|state| {
+            let Some(body) = state.bodies.get_mut(&id) else {
+                return false;
+            };
+            body.window.taken += std::mem::take(&mut body.held);
+            let now = Instant::now();
+            match *polled {
+                Polled::Data(bytes) => {
+                    body.held = bytes;
+                    bytes > 0 && body.window.run(now)
+                }
+                Polled::Source => {
+                    body.window.pause(now);
+                    false
                 }
             }
-            Polled::Source => {
-                body.on_source = true;
-                body.window.sourced = true;
-                state.socket.sourced = true;
-            }
-        }
-        drop(guard);
-        if opened {
+        });
+        if started {
             self.waker.wake();
         }
     }
 
     /// Body `id` has ended: nothing of it waits any more.
     fn ended(&self, id: u64) {
-        self.state().bodies.remove(&id);
+        self.change(|state| state.bodies.remove(&id));
     }
 
-    /// Judges every window that has passed by `now`. `Err` once the connection fell below the
-    /// floor; else when the next window ends, if one is open.
+    /// Judges every window whose clock has run out by `now`. `Err` once the connection fell below
+    /// the floor; else when the next window ends, if a clock runs.
     fn judge(&self, now: Instant) -> Result<Option<Instant>, ()> {
-        let mut guard = self.state();
-        let state = &mut *guard;
-        if state.cut {
-            return Err(());
-        }
         let pace = self.pace;
-        let on_source = state.bodies.values().any(|body| body.on_source);
-        let blocked = state.blocked;
-        let mut kept = state.socket.judge(now, pace, blocked, on_source);
-        for body in state.bodies.values_mut() {
-            // A body waits from its first frame until it ends, unless it waits on its source.
-            kept &= body.window.judge(now, pace, true, body.on_source);
-        }
-        if !kept {
-            state.cut = true;
-            drop(guard);
-            self.tell();
-            return Err(());
-        }
-        let due = std::iter::once(state.socket.due(pace))
-            .chain(state.bodies.values().map(|body| body.window.due(pace)))
-            .flatten()
-            .min();
-        Ok(due)
+        let judged = self.change(|state| {
+            if state.cut {
+                return Err(false);
+            }
+            let mut kept = state.socket.judge(now, pace);
+            for body in state.bodies.values_mut() {
+                kept &= body.window.judge(now, pace);
+            }
+            if !kept {
+                state.cut = true;
+                return Err(true);
+            }
+            Ok(std::iter::once(state.socket.due(pace))
+                .chain(state.bodies.values().map(|body| body.window.due(pace)))
+                .flatten()
+                .min())
+        });
+        judged.map_err(|first| {
+            if first {
+                self.tell();
+            }
+        })
     }
 
     /// Logs the cut and tells the application (SEC-writes-held-to-pace-floor §5).
@@ -577,6 +594,10 @@ impl Writes {
         cx: &mut Context<'_>,
     ) -> std::io::Result<()> {
         self.waker.register(cx.waker());
+        if !self.attention.load(Ordering::Acquire) {
+            *timer = None;
+            return Ok(());
+        }
         let mut at = Instant::now();
         loop {
             let due = self.judge(at).map_err(|()| {

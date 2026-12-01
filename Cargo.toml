@@ -191,6 +191,10 @@ hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 # The upgrade `opamp` takes a WebSocket over with, so it reads the frames itself (DEV-six-crates-tokio-axum-zeroize). Already
 # in the tree as axum's own dependency, with these features.
 hyper = { version = "1", default-features = false, features = ["server", "http1"] }
+# `TCP_NOTSENT_LOWAT` on each accepted socket, so a writer is woken as finely as the write floor
+# judges (SEC-writes-held-to-pace-floor). Already in the tree as tokio's and axum-server's own
+# dependency, with `all`, which carries the option; `opamp` forbids the unsafe code `libc` needs.
+socket2 = { version = "0.6", features = ["all"] }
 # Code-first OpenAPI for the REST API (SRV-configurations-compose-one-map): the document is derived from the registered
 # routes and schemas at compile time, so contract and behaviour cannot drift.
 utoipa = "6"
