@@ -209,11 +209,15 @@ New tests with the same marker:
   probation fixture:
   - `an_offer_of_the_version_on_probation_reports_installing_until_its_deadline` (clause 7);
   - `an_offer_of_the_version_on_probation_echoes_nothing_and_downloads_nothing` (clause 7);
-  - `the_commit_reports_installed_and_echoes_the_offers_aggregate` (clause 8).
+  - `the_commit_reports_installed_and_echoes_the_offers_aggregate` (clause 8);
+  - `an_offer_on_probation_that_rolls_back_is_never_installed_or_echoed` (clauses 7, 9).
 - [`crates/fleet-agent/src/update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs):
-  `a_rollback_after_an_offer_on_probation_reports_the_failure_and_its_echo` (clause 9).
+  - `a_rollback_after_an_offer_on_probation_reports_the_failure_and_its_echo` (clause 9);
+  - `the_deadline_of_a_probation_is_its_switch_plus_the_deadline_in_utc` (clause 7).
 - The end-to-end test
   [`crates/fleet-agent/tests/self_update_e2e.rs`](../../crates/fleet-agent/tests/self_update_e2e.rs):
   `a_version_offered_again_on_probation_reports_installing_until_the_commit` (clauses 7, 8). A
-  real Server keeps offering the version on probation while it waits for a named Supervisor. The
-  Server's record shows `Installing` and no echo until the commit, then `Installed`.
+  real Server offers the version on probation again while it waits for a named Supervisor. The
+  Server's view shows `Installing` with the deadline until the commit, then `Installed`. The
+  Server's view does not show the echo, so the Engine's tests above decide that nothing is echoed
+  until the commit.
