@@ -437,7 +437,7 @@ async fn an_absolute_url_on_another_origin_is_refused_without_a_request() {
 
 /// There is no unsigned posture: an offer carrying no signature, and any offer to a Client holding
 /// no verification key, is refused before a request reaches the source, naming what is missing.
-/// Verifies: PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors
+/// Verifies: PKG-signed-packages-and-delivery, CLT-self-update-commits-via-record
 #[tokio::test]
 async fn an_unsigned_offer_or_an_unkeyed_client_fetches_nothing() {
     let (source, hits) = counted_source().await;

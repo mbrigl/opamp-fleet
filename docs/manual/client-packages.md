@@ -14,7 +14,8 @@ rollback. The Client's own update uses the same download and adds its own steps:
 | Offered | a package for the Agent type it reports, from the Deployment that claims it |
 | Downloads from | its own Server origin, or the Gateway it reports through; nowhere else |
 | Largest artifact | `max_artifact_size_bytes`, default 1 GiB |
-| Breaks off | resumes by range, up to 5 times, within 30 minutes of the first request |
+| Breaks off | resumes by range, up to 5 times; the waits and requests stop at 30 minutes, the bodies not counted |
+| Pace floor | 64 KiB/s on average after a body's first minute; a slower body fails the download |
 | Never goes back | below the installed version, the type's high-water mark, or the signed floor |
 | Health gate | the new version lives `apply_grace_secs` (default 3 s), else it is rolled back |
 | Keeps the old version | `retain_previous_secs`, default one day; `0` deletes on success |
@@ -60,11 +61,12 @@ flowchart TD
     Q --> A{"answer"}
     A -- "redirect on own origin, at most 5" --> Q
     A -- "redirect elsewhere" --> F
-    A -- "429 or 503 with Retry-After" --> W{"30 min since<br/>first request?"}
+    A -- "429 or 503 with Retry-After" --> W{"30 min of asking<br/>used?"}
     W -- "no: wait 1–60 s" --> Q
     W -- "yes" --> F
     A -- "200 or 206" --> B["stream the body to packages/"]
     B --> E{"body complete?"}
+    B -- "below 64 KiB/s on average<br/>after the body's first minute" --> F
     E -- "broke off, fewer than 5 resumes" --> R["back off 1–60 s<br/>Range: bytes=held-"] --> Q
     E -- "broke off, 5 resumes used" --> F
     E -- "yes" --> H{"hash and signature hold?"}
@@ -79,9 +81,11 @@ flowchart TD
 | A redirect | followed up to 5 times while every hop stays on the own origin; a hop off it fails the download, naming the origin |
 | The offer's headers | sent only to the own origin, never logged |
 | `429` or `503` with `Retry-After` from the own origin, a Gateway's included | waited out: the `Retry-After`, at least 1 and at most 60 s; the status stays `Downloading` |
-| The same from any other host, or past 30 minutes | the download fails, `InstallFailed` |
-| The body ends early or a read fails | the bytes stay. The Client asks `Range: bytes=<held>-`, at most 5 times, within the same 30 minutes. Each resume waits a backoff step of 1 to 60 s. |
+| The same from any other host, or past 30 minutes of asking | the download fails, `InstallFailed` |
+| The 30 minutes of asking | count the waits and each request until its answer's first byte, not the body |
+| The body ends early, a read fails, or the body stops for 60 s | the bytes stay. The Client asks `Range: bytes=<held>-`, at most 5 times, within the same 30 minutes. Each resume waits a backoff step of 1 to 60 s. |
 | The answer to a resume | `206` that continues: appended. `200`: the file starts again. Anything else, or a refused request such as a redirect off origin: fails at once with its own reason. |
+| A body slower than 64 KiB/s on average after its first minute | cut, as a [Gateway's fetch](client-gateway.md#the-package-cache) is. The download fails without a resume. A body that keeps the pace runs as long as it needs, past the 30 minutes too. |
 | A shutdown | ends the download |
 | At the end | the hash covers the whole file; a failed download leaves no file |
 

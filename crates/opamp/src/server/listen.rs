@@ -275,6 +275,9 @@ pub struct Listener {
     pace: (Duration, u64),
     max_new_per_sec: Option<u32>,
     past_the_cap: Option<PastTheCap>,
+    /// How often an HTTP/2 connection is pinged, and how long a ping may go unanswered:
+    /// [`H2_KEEP_ALIVE_INTERVAL`] and [`H2_KEEP_ALIVE_TIMEOUT`], shortened only by a test.
+    h2_keep_alive: (Duration, Duration),
 }
 
 impl Listener {
@@ -290,7 +293,16 @@ impl Listener {
             max_connections: DEFAULT_MAX_CONNECTIONS,
             max_new_per_sec: None,
             past_the_cap: None,
+            h2_keep_alive: (H2_KEEP_ALIVE_INTERVAL, H2_KEEP_ALIVE_TIMEOUT),
         }
+    }
+
+    /// Replaces [`H2_KEEP_ALIVE_INTERVAL`] and [`H2_KEEP_ALIVE_TIMEOUT`], for a test to drive them
+    /// short: the bounds are no setting (SEC-tls13-bounded-input-capped-waits §20).
+    #[cfg(test)]
+    fn with_h2_keep_alive(mut self, interval: Duration, timeout: Duration) -> Self {
+        self.h2_keep_alive = (interval, timeout);
+        self
     }
 
     /// Serves TLS with `config`, usually built by [`ServerTls::rustls_config`].
@@ -397,9 +409,13 @@ impl Listener {
             .layer(Extension(sessions.clone()));
         let served = match self.tls {
             None => {
-                bounded(server.acceptor(Plain(slots)), self.header_read_timeout)
-                    .serve(router.into_make_service())
-                    .await
+                bounded(
+                    server.acceptor(Plain(slots)),
+                    self.header_read_timeout,
+                    self.h2_keep_alive,
+                )
+                .serve(router.into_make_service())
+                .await
             }
             Some(config) => {
                 let acceptor = |config: Arc<ServerConfig>| {
@@ -418,6 +434,7 @@ impl Listener {
                         slots,
                     }),
                     self.header_read_timeout,
+                    self.h2_keep_alive,
                 )
                 .serve(router.into_make_service())
                 .await
@@ -451,6 +468,7 @@ impl Listener {
 fn bounded<A>(
     server: Server<SocketAddr, A>,
     header_read_timeout: Duration,
+    (keep_alive_interval, keep_alive_timeout): (Duration, Duration),
 ) -> Server<SocketAddr, A> {
     let mut server = server.first_request_timeout(header_read_timeout);
     let builder = server.http_builder();
@@ -462,8 +480,8 @@ fn bounded<A>(
         .http2()
         .timer(TokioTimer::new())
         .max_concurrent_streams(H2_MAX_CONCURRENT_STREAMS)
-        .keep_alive_interval(H2_KEEP_ALIVE_INTERVAL)
-        .keep_alive_timeout(H2_KEEP_ALIVE_TIMEOUT);
+        .keep_alive_interval(keep_alive_interval)
+        .keep_alive_timeout(keep_alive_timeout);
     server
 }
 
@@ -832,5 +850,90 @@ mod tests {
         // It never holds more than a second's worth.
         let much_later = later + Duration::from_secs(60);
         assert_eq!((0..300).filter(|_| bucket.take(much_later)).count(), 200);
+    }
+
+    /// A listener built without the seam carries the keep-alive bounds the record states: a ping
+    /// every 30 seconds, and 20 seconds for its answer.
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+    #[test]
+    fn a_listener_pings_http2_every_thirty_seconds_and_waits_twenty() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let listener = Listener::new(listener, Handle::new());
+        assert_eq!(
+            listener.h2_keep_alive,
+            (Duration::from_secs(30), Duration::from_secs(20))
+        );
+    }
+
+    /// An HTTP/2 peer that keeps a stream open and answers no ping is dropped once a ping has gone
+    /// unanswered for the keep-alive timeout. The two bounds are driven short; the frames are
+    /// written by hand, since the workspace has no HTTP/2 client.
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+    #[tokio::test]
+    async fn an_http2_peer_that_answers_no_ping_is_dropped() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+        const HEADERS: u8 = 0x1;
+        const SETTINGS: u8 = 0x4;
+        const PING: u8 = 0x6;
+        const ACK: u8 = 0x1;
+        const END_STREAM_AND_HEADERS: u8 = 0x1 | 0x4;
+        // timed: the keep-alive interval and timeout the test drives short, not a wait.
+        let bound = Duration::from_millis(200);
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("address").port();
+        // A request that is never answered keeps its stream open.
+        let router = Router::new().route(
+            "/",
+            axum::routing::get(std::future::pending::<&'static str>),
+        );
+        let listener = Listener::new(listener, Handle::new()).with_h2_keep_alive(bound, bound);
+        tokio::spawn(async move { listener.serve(router).await.expect("serve") });
+
+        let mut socket = TcpStream::connect(("127.0.0.1", port))
+            .await
+            .expect("connect");
+        let frame = |kind: u8, flags: u8, stream: u8, payload: &[u8]| -> Vec<u8> {
+            let length = u32::try_from(payload.len()).expect("fits").to_be_bytes();
+            let mut frame = vec![
+                length[1], length[2], length[3], kind, flags, 0, 0, 0, stream,
+            ];
+            frame.extend_from_slice(payload);
+            frame
+        };
+        // HPACK: `GET`, `http` and `/` from the static table, `:authority` as a literal.
+        let mut request = vec![0x82, 0x86, 0x84, 0x01, 9];
+        request.extend_from_slice(b"localhost");
+        let mut opening = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".to_vec();
+        opening.extend(frame(SETTINGS, 0, 0, &[]));
+        opening.extend(frame(HEADERS, END_STREAM_AND_HEADERS, 1, &request));
+        socket.write_all(&opening).await.expect("request");
+
+        // Every frame is read, its SETTINGS acknowledged, and no PING answered, until the
+        // listener ends the connection.
+        let mut pinged = false;
+        let ended = tokio::time::timeout(Duration::from_secs(10), async {
+            loop {
+                let mut header = [0u8; 9];
+                if socket.read_exact(&mut header).await.is_err() {
+                    return;
+                }
+                let length = usize::from(header[0]) << 16
+                    | usize::from(header[1]) << 8
+                    | usize::from(header[2]);
+                let mut payload = vec![0u8; length];
+                if socket.read_exact(&mut payload).await.is_err() {
+                    return;
+                }
+                if header[3] == SETTINGS && header[4] & ACK == 0 {
+                    let _ = socket.write_all(&frame(SETTINGS, ACK, 0, &[])).await;
+                }
+                pinged |= header[3] == PING && header[4] & ACK == 0;
+            }
+        })
+        .await;
+        assert!(pinged, "the listener sent no ping");
+        assert!(ended.is_ok(), "a peer that answers no ping was kept");
     }
 }

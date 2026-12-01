@@ -295,8 +295,10 @@ jobs:
       - name: Clippy and test
         shell: bash
         run: bash scripts/check-client-platform.sh
-      # CLT-install-script-for-windows: install.ps1, rendered as a release renders it, against a
+      # CLT-install-script-holds-its-msi: install.ps1, rendered as a release renders it, against a
       # dummy .msi. One copy names the dummy's checksum and one a checksum that does not match.
+      # A third names the dummy's checksum and a plain-HTTP base: a run that got past the elevation
+      # check is refused there, before any download.
       - name: Render install.ps1 against a dummy .msi
         shell: bash
         run: |
@@ -311,11 +313,12 @@ jobs:
           for sums in match mismatch; do
             "$render" 0.0.0 https://example.invalid/release "$sums" > "$sums.ps1"
           done
+          "$render" 0.0.0 http://example.invalid/release match > limited.ps1
       # Windows PowerShell 5.1 runs it, the oldest PowerShell it supports. The download is replaced
       # by a function that copies the dummy; a function wins over a cmdlet of the same name. The
       # runner is elevated, and the dummy is no real package: the installing half is msiexec's
       # refusal of the dummy, and the arguments it would get.
-      # Verifies: CLT-install-script-for-windows
+      # Verifies: CLT-install-script-holds-its-msi
       - name: install.ps1 refuses a mismatching .msi and hands a matching one to msiexec
         shell: powershell
         run: |
@@ -337,7 +340,8 @@ jobs:
             Copy-Item -LiteralPath $global:testDummy -Destination $OutFile
           }
           # msiexec, replaced until the last case: it records what it is given, and whether the
-          # package can be written while it runs. The script holds it open, sharing reads only.
+          # package can be written or deleted while it runs. The script holds it open, sharing
+          # reads only.
           function Start-Process {
             param([string]$FilePath, [string[]]$ArgumentList, [switch]$Wait, [switch]$PassThru)
             $global:started = @($FilePath) + $ArgumentList
@@ -349,6 +353,12 @@ jobs:
             } catch {
               $global:writable = $false
             }
+            $global:deletable = $true
+            try {
+              [IO.File]::Delete($package)
+            } catch {
+              $global:deletable = $false
+            }
             [pscustomobject]@{ ExitCode = 0 }
           }
           function Assert-NothingLeft {
@@ -357,15 +367,91 @@ jobs:
             }
           }
 
-          # Another architecture: refused before any download.
+          # What the script writes to [Console]::Error, which runs in this process: the writer is
+          # swapped for one the test reads.
+          function Invoke-Captured {
+            param([string]$Script)
+            $writer = New-Object IO.StringWriter
+            $stderr = [Console]::Error
+            [Console]::SetError($writer)
+            try {
+              & (Join-Path $global:testDir $Script)
+              $global:code = $LASTEXITCODE
+            } finally {
+              [Console]::SetError($stderr)
+            }
+            $writer.ToString()
+          }
+
+          # Another architecture: refused before any download, naming the release's archives.
           $global:fetched = $false
           $global:started = $null
           $arch = $env:PROCESSOR_ARCHITECTURE
           $env:PROCESSOR_ARCHITECTURE = 'ARM64'
-          & (Join-Path $testDir 'match.ps1')
-          $code = $LASTEXITCODE
-          $env:PROCESSOR_ARCHITECTURE = $arch
-          if ($code -eq 0 -or $global:fetched) { throw "ARM64: exit $code" }
+          try {
+            $said = Invoke-Captured 'match.ps1'
+          } finally {
+            $env:PROCESSOR_ARCHITECTURE = $arch
+          }
+          $archives = 'supervisor_0.0.0_<os>_<arch>.tar.gz of https://example.invalid/release'
+          if ($global:code -eq 0 -or $global:fetched -or $null -ne $global:started `
+              -or -not $said.Contains($archives)) {
+            throw "ARM64: exit $global:code, msiexec given $global:started, said: $said"
+          }
+
+          # A mirror over plain HTTP: refused before any download.
+          $global:fetched = $false
+          $global:started = $null
+          $env:OPAMP_FLEET_DOWNLOAD_BASE = 'http://example.invalid'
+          try {
+            & (Join-Path $testDir 'match.ps1')
+            $code = $LASTEXITCODE
+          } finally {
+            Remove-Item -LiteralPath Env:OPAMP_FLEET_DOWNLOAD_BASE
+          }
+          if ($code -eq 0 -or $global:fetched -or $null -ne $global:started) {
+            throw "HTTP mirror: exit $code, msiexec given $global:started"
+          }
+
+          # Without elevation: a throwaway standard user runs limited.ps1 in a process of its own,
+          # which the functions above do not reach. The script must refuse at the elevation check.
+          # Past it, limited.ps1's plain-HTTP base refuses before any download, with another
+          # message, and msiexec starts only after a download. The child's output goes to files.
+          $user = 'installps1-limited'
+          $password = 'Aa1!' + [guid]::NewGuid().ToString('N')
+          $secure = ConvertTo-SecureString $password -AsPlainText -Force
+          $limitedDir = Join-Path $env:SystemDrive 'installps1-limited'
+          New-LocalUser -Name $user -Password $secure -AccountNeverExpires | Out-Null
+          try {
+            # Users (S-1-5-32-545) may log on; a new account may already be in it.
+            Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Path $limitedDir | Out-Null
+            Copy-Item -LiteralPath (Join-Path $testDir 'limited.ps1') -Destination $limitedDir
+            icacls $limitedDir /grant "${user}:(OI)(CI)RX" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "icacls: exit $LASTEXITCODE" }
+            $out = Join-Path $testDir 'limited.out'
+            $err = Join-Path $testDir 'limited.err'
+            $credential = New-Object Management.Automation.PSCredential($user, $secure)
+            $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+            $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                           '-File', (Join-Path $limitedDir 'limited.ps1'))
+            # The cmdlet, by its module's name: the function above would take the call.
+            $child = Microsoft.PowerShell.Management\Start-Process -FilePath $powershell `
+              -ArgumentList $arguments -Credential $credential -WorkingDirectory $limitedDir `
+              -RedirectStandardOutput $out -RedirectStandardError $err -Wait -PassThru
+            # An empty file reads as $null; the string holds both either way.
+            $said = "$(Get-Content -Raw -LiteralPath $out)$(Get-Content -Raw -LiteralPath $err)"
+            Write-Output "without elevation: exit $($child.ExitCode), said: $said"
+            if ($child.ExitCode -eq 0 -or -not $said.Contains('run it as an administrator') `
+                -or $said.Contains('downloading') -or $said.Contains('not HTTPS')) {
+              throw "without elevation: exit $($child.ExitCode), said: $said"
+            }
+          } finally {
+            Remove-LocalUser -Name $user
+            if (Test-Path -LiteralPath $limitedDir) {
+              Remove-Item -LiteralPath $limitedDir -Recurse -Force
+            }
+          }
 
           # A mismatch: downloaded, removed, never handed to msiexec, and a non-zero exit.
           $global:fetched = $false
@@ -389,7 +475,7 @@ jobs:
           }
 
           # A match: msiexec gets the file, /qn, /norestart and the two properties asked for, and
-          # nothing else, and the file cannot be written while msiexec runs.
+          # nothing else, and the file cannot be written or deleted while msiexec runs.
           & (Join-Path $testDir 'match.ps1') -Endpoint $endpoint -NoSelfUpdate
           if ($LASTEXITCODE -ne 0) { throw "match: exit $LASTEXITCODE" }
           $started = $global:started
@@ -400,6 +486,7 @@ jobs:
             throw "msiexec was given: $($started -join ' ')"
           }
           if ($global:writable) { throw 'the .msi could be written while msiexec ran' }
+          if ($global:deletable) { throw 'the .msi could be deleted while msiexec ran' }
           Assert-NothingLeft
 
           # The real msiexec refuses the dummy, and the script exits with msiexec's code. That is

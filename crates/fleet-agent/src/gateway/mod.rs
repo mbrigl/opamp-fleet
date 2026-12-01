@@ -82,8 +82,8 @@ struct Forwarding {
     list_checked: std::sync::atomic::AtomicU64,
     /// The downstream hosts' buckets, which the download route counts in too (CLT-gateway-rate-limits-hosts).
     rate: Arc<rate::HostRate>,
-    /// Where this Gateway counts its connections and refusals (CLT-gateway-and-download-measures):
-    /// the process's totals, or a test's own.
+    /// Where this Gateway counts its connections and refusals
+    /// (CLT-gateway-counts-every-download-answer): the process's totals, or a test's own.
     counts: &'static GatewayCounts,
 }
 
@@ -295,11 +295,12 @@ pub async fn run_on_timed(
     });
     let bindings = cache.clone();
     let rate = Arc::new(rate::HostRate::new(gateway.rate_limit));
-    // Its totals are reported from now on (CLT-gateway-and-download-measures).
+    // Its cache's size and bound are reported from now on (CLT-gateway-cache-size-measured), and
+    // so are its totals (CLT-gateway-counts-every-download-answer). The cache first: an export that
+    // carries the totals carries the cache too.
     let counts = &crate::telemetry::GATEWAY;
-    counts.arm();
-    // So are its cache's size and bound (CLT-gateway-cache-size-measured).
     counts.watch_cache(&cache);
+    counts.arm();
     let downloads = Arc::new(cache::Downloads {
         cache,
         revocations: revocations.clone(),
@@ -506,7 +507,8 @@ struct Downstream {
     /// host it speaks as, or an enrolling peer's address.
     bucket: rate::Key,
     /// Counts this connection as open until it drops, whichever side ends it
-    /// (CLT-gateway-and-download-measures §2). `None` only for a connection a test builds by hand.
+    /// (CLT-gateway-counts-every-download-answer §2). `None` only for a connection a test builds by
+    /// hand.
     _open: Option<OpenConnection>,
 }
 
@@ -1066,7 +1068,7 @@ mod tests {
     }
 
     /// Totals of the test's own, so what one test counts is not another's
-    /// (CLT-gateway-and-download-measures).
+    /// (CLT-gateway-counts-every-download-answer).
     fn own_counts() -> &'static GatewayCounts {
         Box::leak(Box::new(GatewayCounts::new()))
     }
@@ -2072,8 +2074,8 @@ mod tests {
     }
 
     /// A downstream connection counts as open from its admission until it drops, on either
-    /// transport; a refused one never counts (CLT-gateway-and-download-measures §2).
-    /// Verifies: CLT-gateway-and-download-measures
+    /// transport; a refused one never counts (CLT-gateway-counts-every-download-answer §2).
+    /// Verifies: CLT-gateway-counts-every-download-answer
     #[tokio::test]
     async fn a_downstream_connection_is_counted_while_it_is_open() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2101,8 +2103,8 @@ mod tests {
 
     /// Each refusal is counted once, under its own reason: past the rate limit, a revoked
     /// certificate, another host's Agent, and an enrolling peer's message that is no enrolment
-    /// request (CLT-gateway-and-download-measures §3).
-    /// Verifies: CLT-gateway-and-download-measures
+    /// request (CLT-gateway-counts-every-download-answer §3).
+    /// Verifies: CLT-gateway-counts-every-download-answer
     #[tokio::test]
     async fn each_refusal_is_counted_once_by_its_reason() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2825,12 +2827,13 @@ mod tests {
     }
 
     /// An upstream on one WebSocket that answers every report once and, to the first report of
-    /// `flooded`, also sends `flood` messages of `size` bytes each, without waiting for the rest.
-    /// Beside its address, what is notified once the last of them is queued to be sent.
+    /// `flooded`, also sends messages of `size` bytes each, without waiting for the rest, until
+    /// `enough` says so. Beside its address, what is notified once the last of them is queued to
+    /// be sent.
     async fn flooding_upstream(
         flooded: InstanceUid,
-        flood: usize,
         size: usize,
+        enough: impl Fn() -> bool + Send + Sync + 'static,
     ) -> (std::net::SocketAddr, Arc<tokio::sync::Notify>) {
         use futures_util::{SinkExt, StreamExt};
         use tokio_tungstenite::tungstenite::Message;
@@ -2840,9 +2843,11 @@ mod tests {
         let addr = listener.local_addr().expect("addr");
         let done = Arc::new(tokio::sync::Notify::new());
         let flood_done = done.clone();
+        let enough = Arc::new(enough);
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let flood_done = flood_done.clone();
+                let enough = enough.clone();
                 let Ok(socket) = tokio_tungstenite::accept_async(stream).await else {
                     continue;
                 };
@@ -2869,9 +2874,9 @@ mod tests {
                         {
                             started = true;
                             let (tx, uid) = (tx.clone(), report.instance_uid.clone());
-                            let flood_done = flood_done.clone();
+                            let (flood_done, enough) = (flood_done.clone(), enough.clone());
                             tokio::spawn(async move {
-                                for _ in 0..flood {
+                                while !enough() {
                                     let message = ServerToAgent {
                                         instance_uid: uid.clone(),
                                         custom_message: Some(opamp::proto::CustomMessage {
@@ -2964,8 +2969,8 @@ mod tests {
             .0
     }
 
-    /// Sends `uid`'s report over `peer` and waits up to five seconds for a reply to it, passing
-    /// over the flood.
+    /// Sends `uid`'s report over `peer` and waits for a reply to it, passing over the flood, up to
+    /// a bound only a lost reply reaches.
     async fn round_trip(peer: &mut Peer, uid: InstanceUid) -> bool {
         use futures_util::{SinkExt, StreamExt};
         use tokio_tungstenite::tungstenite::Message;
@@ -2973,7 +2978,7 @@ mod tests {
         peer.send(Message::Binary(framed.into()))
             .await
             .expect("send");
-        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::time::timeout(std::time::Duration::from_secs(30), async {
             while let Some(Ok(message)) = peer.next().await {
                 let Message::Binary(data) = message else {
                     continue;
@@ -2995,16 +3000,29 @@ mod tests {
     /// while the Server floods it; the other keeps receiving its replies. The slow peer's queue
     /// fills: its connection ends, though it still reads nothing, and the refusal is counted
     /// under `slow_reader`. Reconnected, it is carried again.
-    /// Verifies: CLT-gateway-bounds-answered-downstreams
+    ///
+    /// The flood ends at the cut, within milliseconds, and a round trip may take 30 s. So "keeps
+    /// receiving" means eventually, not promptly: a Gateway that held the other Agents for
+    /// seconds before it cut the slow peer would pass, and the quick peer's round trips may all
+    /// land after the cut. What the flood sends past the cut is the few messages in flight.
+    /// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
     #[tokio::test]
     async fn a_slow_downstream_is_disconnected_and_the_others_keep_receiving() {
         let (slow_uid, quick_uid) = (InstanceUid::default(), InstanceUid::default());
-        // More than the slow peer's socket buffers and its queue of 64 hold together.
-        let (upstream, flooded) = flooding_upstream(slow_uid, 1000, 64 << 10).await;
+        // The flood fills the slow peer's socket buffers and its queue of 64, whatever the kernel
+        // buffers, and ends with the cut its full queue brings.
+        let counted: Arc<std::sync::OnceLock<&'static GatewayCounts>> = Arc::default();
+        let cut = counted.clone();
+        let (upstream, flooded) = flooding_upstream(slow_uid, 64 << 10, move || {
+            cut.get()
+                .is_some_and(|counts| counts.refusals(Refusal::SlowReader) > 0)
+        })
+        .await;
         let dir = tempfile::tempdir().expect("tempdir");
         let forwarding =
             forwarding_keyed(dir.path(), upstream, "", "upstream_connections = 1\n").await;
         let counts = forwarding.counts;
+        assert!(counted.set(counts).is_ok(), "set once");
         let gateway = serving(forwarding).await;
         let mut quick = websocket_peer(gateway, "edge-quick").await;
         assert!(round_trip(&mut quick, quick_uid).await);
@@ -3015,22 +3033,23 @@ mod tests {
         for _ in 0..5 {
             assert!(
                 round_trip(&mut quick, quick_uid).await,
-                "the other Agent hears back while the slow peer's queue fills"
+                "the other Agent hears back while the slow peer reads nothing"
             );
         }
+        // The flood ends once the full queue has cut the slow peer.
+        tokio::time::timeout(std::time::Duration::from_secs(30), flooded.notified())
+            .await
+            .expect("the slow peer's queue fills and is cut");
         let ended = tokio::time::timeout(std::time::Duration::from_secs(30), async {
             while counts.connections() > 1 {
-                // timed: the poll's own pace while the slow peer's connection ends.
+                // timed: the poll's own pace while the slow peer's cut session ends.
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await;
             }
         })
         .await;
         assert!(ended.is_ok(), "the slow peer's connection ends unread");
         assert_eq!(counts.refusals(Refusal::SlowReader), 1, "counted once");
-        // The rest of the flood goes nowhere: the reply queued behind it comes after it.
-        tokio::time::timeout(std::time::Duration::from_secs(30), flooded.notified())
-            .await
-            .expect("the flood is sent");
+        // What the flood sent past the cut goes nowhere: the reply queued behind it comes after it.
         assert!(
             round_trip(&mut quick, quick_uid).await,
             "the other Agent is still carried"

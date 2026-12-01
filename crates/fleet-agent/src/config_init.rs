@@ -221,7 +221,7 @@ pub struct Answers {
     /// The hex Ed25519 key packages are verified against (PKG-signed-packages-and-delivery); `None` takes no package until
     /// one is set.
     pub verification_key: Option<String>,
-    /// `[packages] self_update` (CLT-self-update-commits-with-supervisors): whether the Server may replace this Client's own
+    /// `[packages] self_update` (CLT-self-update-commits-via-record): whether the Server may replace this Client's own
     /// binary. The questionnaire does not ask — a new file says `true`, and the verification key
     /// decides whether that takes effect; only `--no-self-update` and the MSI's checkbox write
     /// `false`. A new file says which of the two it is; an edited file keeps what it says.
@@ -753,7 +753,7 @@ pub fn ask(
             name: name.trim().to_string(),
             ca_file,
             verification_key,
-            // Not asked (CLT-self-update-commits-with-supervisors): the key above decides whether the consent takes effect, and an
+            // Not asked (CLT-self-update-commits-via-record): the key above decides whether the consent takes effect, and an
             // edited file keeps the consent it states.
             self_update: current.self_update_package().is_some(),
         },
@@ -990,13 +990,17 @@ pub fn render(answers: &Answers) -> String {
 /// one would be setting a key the section does not have and the load would refuse the file. The
 /// commented *tables* at the end of `render` are safe wherever they stand, being tables themselves.
 fn commented_top_level_keys() -> &'static str {
-    "\n# Not asked, because these are right on a fresh host. Uncomment to change:\n\
-     # poll_interval_secs = 30          # plain-HTTP polling only; WebSocket is pushed\n\
-     # heartbeat_interval_secs = 30     # 0 disables heartbeats\n\
-     # max_message_size_bytes = 67108864\n\
-     # state_dir = \"/absolute/path\"     # an absolute path here is what the service unit\n\
-     #                                  # carries; otherwise the install root's state/ is used\n\
-     # supervisor_dir = \"/opt/opamp-fleet/supervisors\"\n"
+    // Raw, as the aligned comments hold runs of spaces, which a string literal holds only when
+    // raw (`crates/fleet-core/tests/string_literals.rs`).
+    r#"
+# Not asked, because these are right on a fresh host. Uncomment to change:
+# poll_interval_secs = 30          # plain-HTTP polling only; WebSocket is pushed
+# heartbeat_interval_secs = 30     # 0 disables heartbeats
+# max_message_size_bytes = 67108864
+# state_dir = "/absolute/path"     # an absolute path here is what the service unit
+#                                  # carries; otherwise the install root's state/ is used
+# supervisor_dir = "/opt/opamp-fleet/supervisors"
+"#
 }
 
 /// Create the file, never replacing one that is there, and never wider than its owner on Unix.
@@ -1048,7 +1052,7 @@ mod tests {
     use fleet_util::password::read_password_file;
 
     /// The baseline: everything optional declined, except the self-update consent, which since
-    /// CLT-self-update-commits-with-supervisors is what declining nothing means.
+    /// CLT-self-update-commits-via-record is what declining nothing means.
     fn answers() -> Answers {
         Answers {
             endpoint: "wss://fleet.example.com/v1/opamp".to_string(),
@@ -1057,6 +1061,26 @@ mod tests {
             verification_key: None,
             self_update: true,
         }
+    }
+
+    /// The commented top-level keys keep their bytes, their aligned comments included, however
+    /// the literal that writes them is spelled.
+    #[test]
+    fn the_commented_top_level_keys_keep_their_columns() {
+        let expected = [
+            "",
+            "# Not asked, because these are right on a fresh host. Uncomment to change:",
+            r"# poll_interval_secs = 30          # plain-HTTP polling only; WebSocket is pushed",
+            r"# heartbeat_interval_secs = 30     # 0 disables heartbeats",
+            "# max_message_size_bytes = 67108864",
+            r#"# state_dir = "/absolute/path"     # an absolute path here is what the service unit"#,
+            r"#                                  # carries; otherwise the install root's state/ is used",
+            r#"# supervisor_dir = "/opt/opamp-fleet/supervisors""#,
+            "",
+        ]
+        .join("\n");
+        assert_eq!(commented_top_level_keys(), expected);
+        assert!(render(&answers()).contains(&expected));
     }
 
     /// What the questionnaire writes names no client identity — the bootstrap pair is enrolled
@@ -1217,14 +1241,14 @@ mod tests {
 
         let loaded = ClientConfig::load(&path).expect("the written file loads");
         assert_eq!(loaded.endpoint, "wss://fleet.example.com/v1/opamp");
-        // The self-update consent the installer passed is written, standing by default (CLT-self-update-commits-with-supervisors).
+        // The self-update consent the installer passed is written, standing by default (CLT-self-update-commits-via-record).
         assert_eq!(loaded.self_update_package(), Some("supervisor"));
     }
 
     /// The withdrawal has a non-interactive twin too (`--no-self-update`, the MSI's cleared
     /// checkbox): it writes `[packages] self_update = false` rather than omitting the key, because
     /// an omitted key is the consent.
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn an_installer_can_withhold_the_self_update_consent() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1305,10 +1329,10 @@ mod tests {
     }
 
     /// A declined section is absent rather than empty — a bare `[tls]` would say nothing.
-    /// `[packages]` is the one exception and it is the point of CLT-self-update-commits-with-supervisors: an absent `self_update`
+    /// `[packages]` is the one exception and it is the point of CLT-self-update-commits-via-record: an absent `self_update`
     /// *means* consent, so both answers are written out, `self_update = true` or `= false`, with the
     /// verification key or a commented line for it. A reader of the file can tell which it is.
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn declined_sections_are_absent_rather_than_empty_and_the_consent_is_always_written() {
         let rendered = render(&answers());

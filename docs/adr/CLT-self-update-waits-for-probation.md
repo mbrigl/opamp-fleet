@@ -1,6 +1,6 @@
 # CLT-self-update-waits-for-probation: A self-update waits while the running version is on probation
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by CLT-self-update-probation-reports-installing
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
 - **Applies to:** the held self-update in `crates/fleet-agent/src/engine.rs`, the probation state of the self-update in `crates/fleet-agent/src/update/mod.rs`, the update marker in `crates/fleet-agent/src/update/installer.rs`, and every document that tells an operator when a Client updates itself

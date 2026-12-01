@@ -457,6 +457,34 @@ fn append(state_dir: &Path, limits: Limits, entry: Option<Entry>) -> io::Result<
     Ok(())
 }
 
+/// The last whole entry of the record in `state_dir` whose event starts with `prefix`, searched
+/// from the end of the newest file back. None when the record holds none, or cannot be read.
+#[must_use]
+pub fn last_entry(state_dir: &Path, prefix: &str) -> Option<Value> {
+    let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = HeldDir::open(state_dir)
+        .and_then(|held| held.open_dir(DIR))
+        .ok()?;
+    for n in files_in(&dir).ok()?.into_iter().rev() {
+        let (bytes, from_start) = tail_of_file(&dir, n).ok()?;
+        let found = lines_of(&bytes, from_start)
+            .into_iter()
+            .rev()
+            .find_map(|line| {
+                let entry: Value = serde_json::from_slice(line).ok()?;
+                entry
+                    .get("event")?
+                    .as_str()?
+                    .starts_with(prefix)
+                    .then_some(entry)
+            });
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
 /// What [`verify`] found in a record that holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Verified {

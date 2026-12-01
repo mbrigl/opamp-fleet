@@ -11,10 +11,11 @@ This ticket is its list. The notes come from the PR of #252, its spec, and the d
 2026-11-30.
 
 **Merges.** Seven accepted records decide one self-update's life:
-CLT-self-update-commits-with-supervisors, CLT-self-update-deadline-names-cause,
-CLT-self-update-retries-once, CLT-self-update-echo-outlasts-restarts,
+CLT-self-update-commits-via-record, CLT-self-update-deadline-server-fallback,
+CLT-self-update-retry-in-record, CLT-self-update-echo-in-record,
 CLT-self-update-waits-for-installs, CLT-self-update-waits-for-applies and
-CLT-self-update-waits-for-probation. Their set reads as one sentence: a self-update waits for the
+CLT-self-update-probation-reports-installing. Each succeeds a record this list named before, which
+the ADR index maps. Their set reads as one sentence: a self-update waits for the
 Supervisors and for any probation, and commits once the Server replied and its Supervisors run
 again. Otherwise it rolls back at a deadline that names its cause, is retried once, and echoes its
 failure across restarts. Two defects arose between them: a second offer that overwrote the marker
@@ -29,7 +30,10 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
 - SEC-tls13-bounded-input-capped-waits names "the Client's downloader honouring `Retry-After`" as
   a follow-up. The download already waits out a `429` or `503` with `Retry-After`.
 - API-silent-websocket-is-ended names a bound on a blocked send as a follow-up.
-  CLT-gateway-bounds-answered-downstreams settles it for the Gateway.
+  CLT-gateway-bounds-answered-downstreams settles it for the Gateway alone. The Server's side is
+  open, and ticket 19 of this plan,
+  `19-a-websocket-send-to-a-peer-that-reads-nothing-is-bounded.md`,
+  takes it. Until that ticket lands, the normalization keeps the follow-up for the Server.
 
 **Text that disagrees with its own record or with the tree.**
 
@@ -40,7 +44,8 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
   reads this as a decision, it takes a successor instead.
 - CLT-gateway-and-download-measures lists four refusal reasons.
   CLT-gateway-bounds-answered-downstreams adds `connection_cap` and `slow_reader`. The successor
-  CLT-gateway-counts-every-download-answer, proposed on 2026-11-30, settles it if accepted.
+  CLT-gateway-counts-every-download-answer, accepted on 2026-11-30, settles it: its table points
+  to the reasons the other record adds.
 - 86 records write "clause N" where a linked `§N` is the form.
 - Two records name `Role: toolchain`: DEV-six-crates-tokio-axum, superseded, and its successor.
   The normalization deletes the superseded one.
@@ -52,7 +57,38 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
 - the tests of the macOS purge's wait in `crates/fleet-agent/src/service/manager.rs`;
 - `a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed` and
   `a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed` in
-  `crates/opamp/tests/server_listen.rs`.
+  `crates/opamp/tests/server_listen.rs`;
+- tests ticket 16 added to `crates/opamp/tests/server_listen.rs`, each citing
+  SEC-tls13-bounded-input-capped-waits:
+  - `a_websocket_session_holds_its_place_of_the_cap`;
+  - `an_http2_peer_is_offered_a_hundred_streams_at_most`. The record's *Enforcement* says that
+    the workspace has no HTTP/2 client. This test writes the frames by hand;
+- `an_http2_peer_that_answers_no_ping_is_dropped` in `crates/opamp/src/server/listen.rs`, which
+  ticket 18 added. It decides the keep-alive of
+  [SEC-tls13-bounded-input-capped-waits §20](../../adr/SEC-tls13-bounded-input-capped-waits.md),
+  which that record's *Enforcement* counts as not mechanically decidable.
+
+**Criteria the records do not cite.** On 2026-11-30 the human added a sentence to Q-2. Tests now
+carry `Verifies: Q-2` beside the marker of their record, and ticket 16 marks more. Every record
+whose tests carry `Verifies: Q-2` at normalization time is restated. It names Q-2 in its *Context*
+and lists the marker in its *Enforcement*. Among them:
+
+- SEC-tls13-bounded-input-capped-waits;
+- CLT-gateway-bounds-answered-downstreams;
+- CLT-modes-and-gateway;
+- API-silent-websocket-is-ended;
+- SEC-admission-by-client-certificate;
+- SEC-append-only-audit-record;
+- SEC-bootstrap-certificates-and-enrolment;
+- SRV-fleet-record-agents-hosts;
+- SRV-instance-opens-chosen-planes;
+- SRV-state-stores-contract-pair;
+- PKG-signed-packages-and-delivery.
+
+Ticket 16 marked one test with Q-2 alone, since no record decides its cap. The normalization
+names the cap in the record that holds the code, or leaves it to Q-2:
+`the_plain_http_peers_remembered_as_recorded_are_bounded` in
+`crates/fleet-server/src/agent_cases.rs`.
 
 The human decided on 2026-11-30 that the normalization runs after the tickets that supersede the
 records it merges.

@@ -20,23 +20,26 @@ carries a date once its tag exists.
 ### Added
 
 - **A new Client version that never reaches the Server rolls back**
-  ([CLT-self-update-deadline-names-cause](docs/adr/CLT-self-update-deadline-names-cause.md)). A
-  self-updated Client that stayed up without a reply used to stay on probation for as long as it
+  ([CLT-self-update-deadline-server-fallback](docs/adr/CLT-self-update-deadline-server-fallback.md)).
+  A self-updated Client that stayed up without a reply used to stay on probation for as long as it
   ran, off the fleet until someone logged in. Now it has 30 minutes from the switch. Without a
   reply by then it points `current` back and exits, and the previous version reports the package
   failed with `did not reach the Server within <n> s`, counted as `rolled_back`. A version that
   reached the Server, but whose Supervisors did not recover, reports
-  `its Supervisors <names> were not healthy again within <n> s` instead. A restart does not
-  reset the deadline. The new key `[packages] probation_deadline_secs` changes it; `0` fails
-  startup. A Server outage longer than the deadline during a rollout rolls the updated hosts back.
-  Each tries the version once more after the retry delay below; offer it again to retry sooner.
+  `its Supervisors <names> were not healthy again within <n> s` instead. A version that reached
+  the Server in an earlier run, with no named Supervisor down, reports
+  `did not reach the Server within <n> s` too. A restart does not reset the deadline. The new key
+  `[packages] probation_deadline_secs` changes it; `0` fails startup. A Server outage longer than
+  the deadline during a rollout rolls the updated hosts back. Each tries the version once more
+  after the retry delay below. To retry sooner, offer a new version.
 - **A rolled-back Client version is tried once more after six hours**
-  ([CLT-self-update-retries-once](docs/adr/CLT-self-update-retries-once.md)). A rollback used to
-  hold the host on the previous version until the operator offered the new one again, even when
-  the cause had passed, such as a Server outage longer than the probation deadline. Now the
-  previous version records the retry in `update-retry.json` in `state_dir`. After the delay it asks
-  the Server for its offer once more, and the Server offers what the rollout assigns. A second
-  rollback of the same offer is final. A refused signature, check or self-check earns no retry.
+  ([CLT-self-update-retry-in-record](docs/adr/CLT-self-update-retry-in-record.md)). A
+  rollback used to hold the host on the previous version until the operator offered a newer one,
+  even when the cause had passed, such as a Server outage longer than the probation deadline. Now
+  the previous version records the retry in `self-update.json` in `state_dir`. After the delay it
+  asks the Server for its offer once more, and the Server offers what the rollout assigns. A second
+  rollback of the same offer is final, even when another offer arrived during its probation. A
+  refused signature, check or self-check earns no retry.
   The new key `[packages] rollback_retry_secs` sets the delay, 21 600 seconds by default; `0` turns
   the retry off. The previous version keeps the retry, so a rollback to 0.8.8 or older earns none.
   Such a version also loses the cause where a crash cuts the rollback short. It then reports an
@@ -74,7 +77,7 @@ carries a date once its tag exists.
   two.
 - **`service uninstall --purge` removes an install for good**
   ([CLT-uninstall-purges-guarded-roots](docs/adr/CLT-uninstall-purges-guarded-roots.md)). An install
-  from the archive, the install script or by hand has no package to purge. Removing it used to
+  from the archive or by hand has no package to purge. Removing it used to
   mean finding the layout, the configuration, the state and the log by hand. Now `--purge`
   deregisters the services, then removes the layout root and the data root. It asks nothing. It
   removes nothing outside the two roots and names what it left there. It follows no link. It names
@@ -99,7 +102,7 @@ carries a date once its tag exists.
   leaves the others. A failed change is a warning that names the entry. A shell opened before the
   install sees the entry once it is opened anew.
 - **Each release ships `install.ps1`, which checks and installs its `.msi`**
-  ([CLT-install-script-for-windows](docs/adr/CLT-install-script-for-windows.md)). A Windows host
+  ([CLT-install-script-holds-its-msi](docs/adr/CLT-install-script-holds-its-msi.md)). A Windows host
   without winget had no one-step install. An operator downloaded the `.msi`, checked it by hand or
   not at all, and typed the `msiexec` line. Now the release writes its version and the `.msi`'s
   SHA-256 into `install.ps1`. Run elevated, the script downloads the `.msi` and checks it. A file
@@ -123,14 +126,39 @@ carries a date once its tag exists.
 
 ### Changed
 
+- **A Client's download slower than 64 KiB/s fails**
+  ([PKG-resume-bound-counts-waits](docs/adr/PKG-resume-bound-counts-waits.md)). A Client's
+  download used to have only the read timeout of 60 seconds. A body that trickled just inside it
+  could run for hours. Now each answer's body must average 64 KiB/s after its first minute, as a
+  Gateway's fetch must. A slower body fails the download without a resume, and the error names
+  the source. This holds for every package, the Client's own self-update included. Nothing is
+  configured. **What to do:** check that each host reaches its Server or Gateway at 64 KiB/s or
+  more. A host on a slower link fails its next self-update. It can still be updated by hand: the
+  release's `.deb`, `.rpm` or `.msi`, or `install.sh` or `install.ps1`, which download without a
+  pace floor.
 - **A new Client version commits only once its Supervisors run again**
-  ([CLT-self-update-commits-with-supervisors](docs/adr/CLT-self-update-commits-with-supervisors.md)).
+  ([CLT-self-update-commits-via-record](docs/adr/CLT-self-update-commits-via-record.md)).
   A self-updated Client used to commit on the Server's first reply. A version that reached the
   Server but broke the start of the supervised programs stayed. Now the update marker names the
   Supervisors that were healthy at the switch. The new version commits once the Server has
   replied and each of them still in the set is healthy again. Until then its package stays
-  `Installing`. A version that does not commit within `[packages] probation_deadline_secs` rolls
-  back. A Supervisor already down at the switch holds nothing. Nothing is configured.
+  `Installing` with `on probation until <time>`, the deadline in UTC
+  ([CLT-self-update-probation-reports-installing](docs/adr/CLT-self-update-probation-reports-installing.md)).
+  It used to report `Installed` before its commit, so a rollout that waits for `Installed` moved
+  past a host that could still roll back. The Client now acknowledges the Server's repeated offer
+  only at the commit, and then reports `Installed`. A version that does not commit within
+  `[packages] probation_deadline_secs` rolls back. A Supervisor already down at the switch holds
+  nothing. Nothing is configured. **What to do:** nothing. `Installed` for a Client's own package
+  now means the new version has committed.
+- **The Client keeps a self-update's state in one file, `self-update.json`**
+  ([CLT-self-update-state-one-record](docs/adr/CLT-self-update-state-one-record.md)). The Client
+  kept a self-update's progress in several files in `state_dir`, each written on its own. A crash
+  between two writes could leave them out of step. Now the probation, the outcome owed to the
+  Server, the retry and the echo live in `self-update.json`. Each step replaces the file whole,
+  through a temporary file and a rename. A file that does not parse is logged as a warning and
+  removed. A Client updated from 0.8.8 reads the `update-marker.json` of 0.8.8 once. A rollback to
+  0.8.8 leaves that version `update-outcome.json`, so it still reports the failure. **What to
+  do:** nothing.
 - **The Client's log file is capped by size as well as by days**
   ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). The log
   used to be bounded by days alone. A Client in an error loop logs on every attempt and could fill
@@ -162,7 +190,7 @@ carries a date once its tag exists.
   During probation after a self-update, such a run counts as a failed attempt. A Client that
   restarts with exit code 101 has hit a bug; the log line names the place to report.
 - **A broken package download resumes by range**
-  ([PKG-download-resumes-within-its-attempt](docs/adr/PKG-download-resumes-within-its-attempt.md)).
+  ([PKG-resume-bound-counts-waits](docs/adr/PKG-resume-bound-counts-waits.md)).
   A download whose connection broke off used to fail and start from the first byte next time. On
   a link that drops every few minutes, a large artifact never arrived. Now the Client keeps the
   bytes it holds and asks for the rest with `Range: bytes=<n>-`, up to 5 times in one download.
@@ -172,6 +200,8 @@ carries a date once its tag exists.
   Gateway's answer such a range with `206` and the rest, and a start past the end with `416`. The
   hash still covers the whole file, and a failed download still leaves no file. Each resume is
   one more request against the host's rate. Nothing is configured.
+  The 30 minutes of asking count the waits and each request until its answer's first byte. The
+  body does not count, so a slow download that breaks after 30 minutes of transfer still resumes.
 - **The Client's service waits for the network, and the packages declare its account**
   ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)). At boot
   the Client could start before the network was up. Its first connections failed, and its backoff
@@ -193,12 +223,12 @@ carries a date once its tag exists.
 ### Fixed
 
 - **A failed Client update is not installed again after a restart**
-  ([CLT-self-update-echo-outlasts-restarts](docs/adr/CLT-self-update-echo-outlasts-restarts.md)).
+  ([CLT-self-update-echo-in-record](docs/adr/CLT-self-update-echo-in-record.md)).
   The Client acknowledged the offer of a failed self-update only until its next restart. After
   any restart the Server offered it again, and the host installed and rolled back once more. Now
-  the Client records the offer in `update-echo.json` in `state_dir` before it reports the failure.
+  the Client records the offer in `self-update.json` in `state_dir` before it reports the failure.
   Every start acknowledges it, until the Server offers another version or an update commits. The
-  retry after a rollback removes the file first, and a second rollback writes it again. **What to
+  retry after a rollback drops it, and a second rollback records it again. **What to
   do:** nothing. The fix lies in the version that reports the failure.
 - **A failed Supervisor package is not installed again after a restart**
   ([CLT-supervisor-echo-outlasts-restarts](docs/adr/CLT-supervisor-echo-outlasts-restarts.md)).
@@ -209,13 +239,25 @@ carries a date once its tag exists.
   package `InstallFailed` with the recorded error and acknowledges the offer. An offer of another
   package set, or a successful install, removes the file. **What to do:** nothing.
 - **A Client version offered during a probation waits for it**
-  ([CLT-self-update-waits-for-probation](docs/adr/CLT-self-update-waits-for-probation.md)). A
-  version on probation waits for its Supervisors after the Server's reply. A second version
+  ([CLT-self-update-probation-reports-installing](docs/adr/CLT-self-update-probation-reports-installing.md)).
+  A version on probation waits for its Supervisors after the Server's reply. A second version
   offered in that window was installed at once. Its marker replaced the probation's, so a rollback
   went to the version that never committed. Now the Client holds the second version. Its package
   stays `Installing` with `waiting for the probation of <version>`. Once the running version
   commits, the held one installs after the Server's next reply. A rollback installs nothing that
-  was held. **What to do:** nothing.
+  was held. When the Server goes back to offering the version on probation, the held one is
+  dropped and its artifact deleted. **What to do:** nothing.
+- **A Gateway counts every answer of its download route**
+  ([CLT-gateway-counts-every-download-answer](docs/adr/CLT-gateway-counts-every-download-answer.md)).
+  A cached artifact whose size the Gateway could not read was answered `200` with no length. It
+  was counted as `served` in `opamp_fleet.gateway.downloads`. Now it is answered `404` and counted
+  as `refused`. Such an artifact, and one the Gateway cannot open, is logged as a warning with the
+  host, the path and the error. A `416` for a range past the artifact's end counts as `refused`
+  too, and a `206` with the rest of an artifact as `served`. Every answer to an admitted request
+  within the host's rate limit now counts once. **What to do:** nothing.
+- **Two Server messages read as one sentence again.** The startup error on a `[telemetry_offer]`
+  section and the line `server migrate` prints for an untyped Configuration held a gap of
+  many spaces mid-sentence. Now each reads without it. **What to do:** nothing.
 
 ### Security
 

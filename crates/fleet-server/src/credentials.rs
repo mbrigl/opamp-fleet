@@ -388,7 +388,7 @@ mod tests {
         );
     }
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-by-client-certificate, Q-2
     #[test]
     fn a_basic_verification_is_remembered_and_bounded() {
         let users = BTreeMap::from([("ops".to_string(), hash_basic("s3cret").expect("hash"))]);
@@ -432,7 +432,7 @@ mod tests {
 
     /// Password hashes run off the async workers and at most a few at once; past that a request
     /// is answered busy rather than queued behind them.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-by-client-certificate, Q-2
     #[tokio::test]
     async fn password_hashes_are_bounded_and_off_the_async_workers() {
         let users = BTreeMap::from([("ops".to_string(), hash_basic("s3cret").expect("hash"))]);
@@ -476,7 +476,7 @@ mod tests {
 
     /// One address holds at most one password hash at a time: wrong passwords sent at once from
     /// it wait for each other, and an operator at another address still finds a slot.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-by-client-certificate, Q-2
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn one_address_holds_one_password_hash_at_a_time() {
         let users = BTreeMap::from([("ops".to_string(), hash_basic("s3cret").expect("hash"))]);

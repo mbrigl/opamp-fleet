@@ -249,7 +249,7 @@ Only a normalization renumbers them
    configuration that would do any of these is refused at startup, naming the setting.
 2. **Q-2** — **Untrusted input is bounded and fuzzed.** Every parser that reads bytes from the
    network or from a downloaded artifact enforces its size limit before it allocates, and has a fuzz
-   target that runs in CI.
+   target that runs in CI. Every wait, connection count and queue that a peer can grow is capped.
 3. **Q-3** — **The supply chain is checked before it is merged.** No change merges while a
    dependency carries a known vulnerability, an unapproved licence, or a source outside the
    registry, or while the TLS stack accepts a protocol version below 1.3.

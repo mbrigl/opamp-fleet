@@ -67,7 +67,7 @@ pub struct ClientConfig {
     /// Package verification (PKG-signed-packages-and-delivery); absent means unsigned packages are accepted on their
     /// content hash alone.
     pub packages: Option<PackagesConfig>,
-    /// A `[self_update]` section, which CLT-self-update-commits-with-supervisors replaced with `[packages] self_update`. Read only
+    /// A `[self_update]` section, which CLT-self-update-commits-via-record replaced with `[packages] self_update`. Read only
     /// so that [`checked`](Self::checked) can refuse it, whatever it holds, naming the key that
     /// replaces it.
     #[serde(default, rename = "self_update")]
@@ -540,12 +540,12 @@ fn take_integer(table: &mut toml::Table, key: &str) -> Result<Option<i64>, Strin
 pub(crate) const SECRET_KEYS: &[&str] = &["bearer_token", "password", "archive_key"];
 
 /// The `[packages]` block (PKG-signed-packages-and-delivery): how downloaded package artifacts are verified, and whether
-/// this Client takes its own (CLT-self-update-commits-with-supervisors). Where they come from is not configurable: always this
+/// this Client takes its own (CLT-self-update-commits-via-record). Where they come from is not configurable: always this
 /// Client's own Server origin (PKG-signed-packages-and-delivery).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackagesConfig {
-    /// Consent for the Server to replace *this Client's* binary (CLT-self-update-commits-with-supervisors). **Absent means
+    /// Consent for the Server to replace *this Client's* binary (CLT-self-update-commits-via-record). **Absent means
     /// consent**: a Client the fleet cannot update has to be updated by hand on every host, which
     /// is the state fleet management exists to end. `false` withdraws it; the Supervisors' Agents
     /// still take their packages.
@@ -558,7 +558,7 @@ pub struct PackagesConfig {
     pub self_update: bool,
     /// Hex-encoded Ed25519 public key. Every offered package MUST carry a valid signature against
     /// it; without it this Client takes no packages at all, its own self-update included
-    /// (PKG-signed-packages-and-delivery, CLT-self-update-commits-with-supervisors).
+    /// (PKG-signed-packages-and-delivery, CLT-self-update-commits-via-record).
     pub verification_key: Option<String>,
     /// `allowed_sources`, which PKG-signed-packages-and-delivery removed: a package is downloaded only from this Client's
     /// own Server origin. Read only so that [`ClientConfig::checked`] can refuse it by name — a
@@ -573,12 +573,12 @@ pub struct PackagesConfig {
     #[serde(default, deserialize_with = "secret")]
     pub archive_key: Option<crate::locked::Locked<String>>,
     /// How long a new version of this Client has, from the switch, to be committed by a reply
-    /// before it rolls back (CLT-self-update-deadline-names-cause). The new version reads it from
-    /// its own file. Zero would roll every update back at once, so it fails startup.
+    /// before it rolls back (CLT-self-update-deadline-server-fallback). The new version reads it
+    /// from its own file. Zero would roll every update back at once, so it fails startup.
     #[serde(default = "default_probation_deadline_secs")]
     pub probation_deadline_secs: u64,
     /// How long after a rollback this Client asks the Server once more for the offer that rolled
-    /// back (CLT-self-update-retries-once §1). Zero turns the retry off.
+    /// back (CLT-self-update-retry-in-record §1). Zero turns the retry off.
     #[serde(default = "default_rollback_retry_secs")]
     pub rollback_retry_secs: u64,
 }
@@ -889,12 +889,15 @@ pub struct GatewayConfig {
     /// and never beyond, so a Gateway in front of three Agents holds three connections.
     #[serde(default = "default_upstream_connections")]
     pub upstream_connections: usize,
-    /// The most distinct Agents a single downstream connection may carry. It bounds the routing
-    /// state one peer can make this Gateway hold: a misbehaving or hostile downstream Client
-    /// streaming reports under endless fabricated `instance_uid`s would otherwise grow the registry
-    /// and pool maps without limit. Generous for a nested Gateway carrying a real sub-fleet; a
-    /// report for a *new* Agent past the cap is dropped, the ones already carried keep working. `0`
-    /// is refused at load.
+    /// The most `instance_uid`s one downstream host may bind, over all its connections
+    /// (CLT-modes-and-gateway §15). It bounds the routing state one host can make this Gateway
+    /// hold: a misbehaving or hostile downstream Client streaming reports under endless fabricated
+    /// `instance_uid`s would otherwise grow the bindings and pool maps without limit. Generous for
+    /// a nested Gateway carrying a real sub-fleet. Past the cap, a report for a *new* Agent takes
+    /// the place of that host's least recently reported binding with neither a route nor an offer;
+    /// without one it is dropped and logged. One downstream connection also carries no more
+    /// Agents than this (CLT-modes-and-gateway §4); past it a report for a new Agent is dropped.
+    /// `0` is refused at load.
     #[serde(default = "default_max_carried_agents")]
     pub max_carried_agents: usize,
     /// The most downstream connections this Gateway holds at once, counted from the accept until
@@ -1174,7 +1177,7 @@ impl Default for ClientConfig {
 impl ClientConfig {
     /// The package this Client consents to be replaced by — its own Agent type, the one name that
     /// can legitimately carry it — or `None` when `[packages] self_update = false` withdraws the
-    /// consent (CLT-self-update-commits-with-supervisors). An absent key or section is consent.
+    /// consent (CLT-self-update-commits-via-record). An absent key or section is consent.
     #[must_use]
     pub fn self_update_package(&self) -> Option<&'static str> {
         self.packages
@@ -1184,8 +1187,8 @@ impl ClientConfig {
     }
 
     /// How long a version on probation has from the switch to be committed
-    /// (CLT-self-update-deadline-names-cause §1): `[packages] probation_deadline_secs`, 30 minutes
-    /// when the key or the section is absent.
+    /// (CLT-self-update-deadline-server-fallback §1): `[packages] probation_deadline_secs`, 30
+    /// minutes when the key or the section is absent.
     #[must_use]
     pub fn probation_deadline(&self) -> std::time::Duration {
         std::time::Duration::from_secs(
@@ -1198,8 +1201,9 @@ impl ClientConfig {
     }
 
     /// How long after a rollback the Client asks the Server once more for the offer that rolled
-    /// back (CLT-self-update-retries-once §1): `[packages] rollback_retry_secs`, six hours when
-    /// the key or the section is absent. `None` when the key is `0`, which turns the retry off.
+    /// back (CLT-self-update-retry-in-record §1): `[packages] rollback_retry_secs`, six hours
+    /// when the key or the section is absent. `None` when the key is `0`, which turns the retry
+    /// off.
     #[must_use]
     pub fn rollback_retry(&self) -> Option<std::time::Duration> {
         let secs = self
@@ -1237,7 +1241,7 @@ impl ClientConfig {
                 .map_err(|e| format!("{}: {e}", path.display()))?;
         }
         // Ignoring the old section would turn a written `enabled = false` into consent the moment
-        // a key is set; it is refused, whatever it holds, naming its replacement (CLT-self-update-commits-with-supervisors).
+        // a key is set; it is refused, whatever it holds, naming its replacement (CLT-self-update-commits-via-record).
         if config.leftover_self_update.is_some() {
             return Err(format!(
                 "{}: [self_update] is no longer read — the consent is `self_update` in [packages] \
@@ -1259,7 +1263,7 @@ impl ClientConfig {
             ));
         }
         // A deadline of zero would roll every update back at its first start
-        // (CLT-self-update-deadline-names-cause §1).
+        // (CLT-self-update-deadline-server-fallback §1).
         if config
             .packages
             .as_ref()
@@ -1409,7 +1413,7 @@ impl ClientConfig {
     /// `None` for the Client's own Agent. Inside that Supervisor's own directory, so that the
     /// install which follows is a rename within one filesystem instead of a copy across two
     /// (CLT-plugins-act-through-the-core); the Client's own Agent stages under `state_dir`, beside the versions a
-    /// self-update writes (CLT-self-update-commits-with-supervisors). Keyed by name rather than by Engine index because the Agent
+    /// self-update writes (CLT-self-update-commits-via-record). Keyed by name rather than by Engine index because the Agent
     /// set can change at runtime (CLT-plugins-act-through-the-core), which is exactly when an index stops naming a block.
     #[must_use]
     pub fn staging_dir_for(&self, supervisor: Option<&str>) -> PathBuf {
@@ -1732,9 +1736,9 @@ mod tests {
         );
     }
 
-    /// CLT-self-update-commits-with-supervisors: the consent stands unless `[packages] self_update = false` withdraws it, and it
+    /// CLT-self-update-commits-via-record: the consent stands unless `[packages] self_update = false` withdraws it, and it
     /// is narrowed to the Client's own Agent type, which no key can change.
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn self_update_consent_stands_by_default_and_is_narrowed_to_the_agent_type() {
         let default = ClientConfig::default();
@@ -1774,7 +1778,7 @@ mod tests {
 
     /// A `[self_update]` section fails the load whatever it holds, naming the key that replaced
     /// it: ignored, a written `enabled = false` would become consent once a key is set.
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn a_self_update_section_fails_the_load_naming_the_packages_key() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1910,7 +1914,7 @@ mod tests {
 
     /// A version on probation has 30 minutes from the switch by default, and a deadline of zero,
     /// which would roll every update back at once, fails startup naming the key.
-    /// Verifies: CLT-self-update-deadline-names-cause
+    /// Verifies: CLT-self-update-deadline-server-fallback
     #[test]
     fn a_probation_deadline_of_zero_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1945,7 +1949,7 @@ mod tests {
     /// A rolled-back self-update is retried after six hours by default. A delay of zero loads, and
     /// turns the retry off: a reported rollback writes no retry, so its aggregate is echoed for
     /// good.
-    /// Verifies: CLT-self-update-retries-once
+    /// Verifies: CLT-self-update-retry-in-record
     #[test]
     fn a_rollback_retry_of_zero_turns_the_retry_off() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1958,6 +1962,8 @@ mod tests {
             all_packages_hash_hex: "ef01".to_string(),
             error: Some("the new version 2.0.0 did not stay up after 3 attempts".to_string()),
             rolled_back: true,
+            retry: false,
+            switched_at: Some(1_000),
         };
 
         std::fs::write(&path, "endpoint = \"wss://s/v1/opamp\"\n[packages]\n").expect("write");
@@ -1974,16 +1980,18 @@ mod tests {
         .expect("write");
         let config = ClientConfig::load(&path).expect("zero is not refused");
         assert_eq!(config.rollback_retry(), None, "zero turns the retry off");
-        let retry = crate::update::installer::retry_at_start(
-            &state,
-            Some(&rollback),
-            config.rollback_retry(),
-            1_000,
-        );
-        assert_eq!(retry, None);
+        let record = crate::update::installer::SelfUpdateRecord {
+            outcome: Some(rollback),
+            ..Default::default()
+        };
+        let held =
+            crate::update::installer::hand_over(&state, record, config.rollback_retry(), 1_000);
+        assert_eq!(held.retry, None);
         assert!(
-            crate::update::installer::load_retry(&state).is_none(),
-            "no retry file is written"
+            crate::update::installer::load_record(&state)
+                .retry
+                .is_none(),
+            "no retry is recorded"
         );
     }
 

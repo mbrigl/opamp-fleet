@@ -1,6 +1,6 @@
 # CLT-self-update-probation-reports-installing: A version on probation reports its own package `Installing` and holds a self-update until it commits
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
 - **Applies to:** the held self-update and the report of the Client's own package in `crates/fleet-agent/src/engine.rs`, the answer to an offer the Client already has in `crates/fleet-agent/src/supervisor/agent/packages.rs`, the probation state of the self-update in `crates/fleet-agent/src/update/mod.rs`, the update marker in `crates/fleet-agent/src/update/installer.rs`, and every document that tells an operator when a Client updates itself or what it reports on probation
@@ -22,23 +22,25 @@ open. Verified in code:
 - The Client's own Agent answers that offer as one it already has (`already_has` in
   `crates/fleet-agent/src/supervisor/agent/packages.rs`). It echoes the aggregate and reports the
   package `Installed`.
-- Before [CLT-self-update-commits-with-supervisors §9](CLT-self-update-commits-with-supervisors.md)
+- Before
+  [CLT-self-update-commits-with-supervisors §9](CLT-self-update-commits-with-supervisors.md)
   waited for the Supervisors, the same reply committed the version. Now the commit can wait until
   the probation deadline, and the version can still roll back.
 
 A rollout that gates its waves on `Installed` then advances past a host that has not met the
 commit's bar. The operator sees `Installed`, and then `InstallFailed` from the previous version.
 The answer also departs from
-[CLT-self-update-commits-with-supervisors §10](CLT-self-update-commits-with-supervisors.md): the
+[CLT-self-update-commits-via-record §10](CLT-self-update-commits-via-record.md): the
 echo there follows a terminal status, and a probation is not one.
 
 The human chose: a version on probation reports its own package `Installing` and names the
 probation's deadline. It echoes the aggregate only at the commit. `Installed` then means the
 version passed the commit's bar.
 
-The rest of this section is the predecessor's context, unchanged.
+The rest of this section is the predecessor's context. Its words are unchanged. Where it cites a
+rule in force, it names the record that now holds that rule.
 
-[CLT-self-update-commits-with-supervisors §9](CLT-self-update-commits-with-supervisors.md) lets a
+[CLT-self-update-commits-via-record §9](CLT-self-update-commits-via-record.md) lets a
 new Client version run on probation until it commits. Under the earlier rule of
 [CLT-self-update-signed-package](CLT-self-update-signed-package.md), the first reply of the Server
 committed it. The Engine records that reply before it routes an offer, so no offer reached a run
@@ -47,19 +49,19 @@ on probation.
 The commit now needs two facts: the Server has replied, and every Supervisor the marker names is
 healthy again. A run can therefore have a reply and still be on probation. The wait for the second
 fact is bounded by the probation deadline
-([CLT-self-update-deadline-names-cause §4](CLT-self-update-deadline-names-cause.md)), 30 minutes
-by default. An offer of another Client version can arrive in that window. A rollout that ships a
-hotfix for a release that broke Collectors does exactly that.
+([CLT-self-update-deadline-server-fallback §4](CLT-self-update-deadline-server-fallback.md)), 30
+minutes by default. An offer of another Client version can arrive in that window. A rollout that
+ships a hotfix for a release that broke Collectors does exactly that.
 
 The Engine installs such an offer today with no guard, verified in code:
 
 - The install writes a new marker over the marker of the probation
-  ([CLT-self-update-commits-with-supervisors §7](CLT-self-update-commits-with-supervisors.md)).
+  ([CLT-self-update-commits-via-record §7](CLT-self-update-commits-via-record.md)).
   Its previous version is the version on probation, which never committed.
 - A rollback of the new version therefore returns to an unverified version. The version that
   reached the Server before is no longer a rollback target.
 - The outcome of the first offer is never reported, so
-  [CLT-self-update-commits-with-supervisors §10](CLT-self-update-commits-with-supervisors.md) loses
+  [CLT-self-update-commits-via-record §10](CLT-self-update-commits-via-record.md) loses
   it.
 - The run's in-memory probation still acts on the old marker. A later commit or record of it can
   delete or overwrite the new marker.
@@ -80,10 +82,10 @@ We will hold a verified self-update while the running version is on probation, a
 version `Installing` until it commits.
 
 1. **A run is on probation** from the start that counts its attempt
-   ([CLT-self-update-commits-with-supervisors §9](CLT-self-update-commits-with-supervisors.md))
+   ([CLT-self-update-commits-via-record §9](CLT-self-update-commits-via-record.md))
    until its probation settles.
    - The probation settles when the Client commits the version, or rolls it back at the deadline
-     ([CLT-self-update-deadline-names-cause §4](CLT-self-update-deadline-names-cause.md)).
+     ([CLT-self-update-deadline-server-fallback §4](CLT-self-update-deadline-server-fallback.md)).
    - An ordinary run, one that found no marker, holds nothing for a probation.
 2. **The held self-update names the wait.**
    - The Client's own Agent stays `Installing`.
@@ -118,12 +120,12 @@ version `Installing` until it commits.
 8. **The commit reports `Installed`.**
    - When the Client commits the version, its own Agent reports the package `Installed`.
    - It then echoes the offer's aggregate, as
-     [CLT-self-update-commits-with-supervisors §10](CLT-self-update-commits-with-supervisors.md)
+     [CLT-self-update-commits-via-record §10](CLT-self-update-commits-via-record.md)
      decides for a terminal status.
    - `Installed` therefore means that the version has met the commit's bar.
 9. **A rollback reports the failure as before.** The previous version reports the package failed
    and echoes the aggregate, as
-   [CLT-self-update-echo-outlasts-restarts](CLT-self-update-echo-outlasts-restarts.md) decides.
+   [CLT-self-update-echo-in-record](CLT-self-update-echo-in-record.md) decides.
 
 **Out of scope:**
 
@@ -142,7 +144,7 @@ None.
   it for that reason.
 - **Refusing the offer with an "on probation" failure.** The Client would report `InstallFailed`
   and echo the offer's aggregate
-  ([CLT-self-update-echo-outlasts-restarts](CLT-self-update-echo-outlasts-restarts.md)). The echo
+  ([CLT-self-update-echo-in-record](CLT-self-update-echo-in-record.md)). The echo
   stops the Server from offering it again, so the hotfix never arrives without an operator.
 - **Letting a new install drop the old probation.** The new marker would name the version on
   probation as its previous version. A broken host could then roll back to a version that never
@@ -152,18 +154,18 @@ None.
 
 ## Sources / Prior art
 
-- [CLT-self-update-commits-with-supervisors §7](CLT-self-update-commits-with-supervisors.md),
-  [CLT-self-update-commits-with-supervisors §9](CLT-self-update-commits-with-supervisors.md) and
-  [CLT-self-update-commits-with-supervisors §10](CLT-self-update-commits-with-supervisors.md), the
+- [CLT-self-update-commits-via-record §7](CLT-self-update-commits-via-record.md),
+  [CLT-self-update-commits-via-record §9](CLT-self-update-commits-via-record.md) and
+  [CLT-self-update-commits-via-record §10](CLT-self-update-commits-via-record.md), the
   marker, the commit and the outcome.
-- [CLT-self-update-deadline-names-cause](CLT-self-update-deadline-names-cause.md), the deadline
-  that bounds the wait.
+- [CLT-self-update-deadline-server-fallback](CLT-self-update-deadline-server-fallback.md), the
+  deadline that bounds the wait.
 - [CLT-self-update-waits-for-installs](CLT-self-update-waits-for-installs.md) and
   [CLT-self-update-waits-for-applies](CLT-self-update-waits-for-applies.md), the shape of a held
   self-update.
-- [CLT-self-update-retries-once](CLT-self-update-retries-once.md), the retry a refusal would
+- [CLT-self-update-retry-in-record](CLT-self-update-retry-in-record.md), the retry a refusal would
   forgo.
-- [CLT-self-update-echo-outlasts-restarts](CLT-self-update-echo-outlasts-restarts.md), the echo
+- [CLT-self-update-echo-in-record](CLT-self-update-echo-in-record.md), the echo
   of a rollback.
 - The review of the self-update path on the branch `feat/client-bounds`, which traced the marker
   overwrite in `crates/fleet-agent/src/engine.rs` and `crates/fleet-agent/src/update/installer.rs`.
@@ -207,11 +209,15 @@ New tests with the same marker:
   probation fixture:
   - `an_offer_of_the_version_on_probation_reports_installing_until_its_deadline` (clause 7);
   - `an_offer_of_the_version_on_probation_echoes_nothing_and_downloads_nothing` (clause 7);
-  - `the_commit_reports_installed_and_echoes_the_offers_aggregate` (clause 8).
+  - `the_commit_reports_installed_and_echoes_the_offers_aggregate` (clause 8);
+  - `an_offer_on_probation_that_rolls_back_is_never_installed_or_echoed` (clauses 7, 9).
 - [`crates/fleet-agent/src/update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs):
-  `a_rollback_after_an_offer_on_probation_reports_the_failure_and_its_echo` (clause 9).
+  - `a_rollback_after_an_offer_on_probation_reports_the_failure_and_its_echo` (clause 9);
+  - `the_deadline_of_a_probation_is_its_switch_plus_the_deadline_in_utc` (clause 7).
 - The end-to-end test
   [`crates/fleet-agent/tests/self_update_e2e.rs`](../../crates/fleet-agent/tests/self_update_e2e.rs):
   `a_version_offered_again_on_probation_reports_installing_until_the_commit` (clauses 7, 8). A
-  real Server keeps offering the version on probation while it waits for a named Supervisor. The
-  Server's record shows `Installing` and no echo until the commit, then `Installed`.
+  real Server offers the version on probation again while it waits for a named Supervisor. The
+  Server's view shows `Installing` with the deadline until the commit, then `Installed`. The
+  Server's view does not show the echo, so the Engine's tests above decide that nothing is echoed
+  until the commit.

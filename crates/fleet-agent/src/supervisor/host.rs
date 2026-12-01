@@ -902,6 +902,8 @@ mod tests {
     struct Recording {
         log: Arc<Mutex<Vec<String>>>,
         gate: Arc<Notify>,
+        /// Told once a restart has begun.
+        begun: Arc<Notify>,
     }
 
     impl Instance for Recording {
@@ -917,6 +919,7 @@ mod tests {
                 match input {
                     Input::Restart => {
                         push("restart begins");
+                        self.begun.notify_one();
                         self.gate.notified().await;
                         push("restart ends");
                     }
@@ -938,16 +941,23 @@ mod tests {
         }
     }
 
-    fn recording() -> (Recording, Arc<Mutex<Vec<String>>>, Arc<Notify>) {
+    /// What a [`Recording`] has handled, in order.
+    type Log = Arc<Mutex<Vec<String>>>;
+
+    /// A recording instance, its log, its gate, and what tells that a restart has begun.
+    fn recording() -> (Recording, Log, Arc<Notify>, Arc<Notify>) {
         let log = Arc::new(Mutex::new(Vec::new()));
         let gate = Arc::new(Notify::new());
+        let begun = Arc::new(Notify::new());
         (
             Recording {
                 log: Arc::clone(&log),
                 gate: Arc::clone(&gate),
+                begun: Arc::clone(&begun),
             },
             log,
             gate,
+            begun,
         )
     }
 
@@ -956,7 +966,7 @@ mod tests {
     /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn the_handler_is_never_called_twice_at_once() {
-        let (instance, log, gate) = recording();
+        let (instance, log, gate, begun) = recording();
         let (_stop, shutdown) = shutdown_channel();
         let (to_instance, inputs) = mpsc::channel(4);
         let driven = tokio::spawn(drive(
@@ -968,6 +978,9 @@ mod tests {
         ));
         to_instance.send(Input::Restart).await.expect("send");
         to_instance.send(Input::Uninstall).await.expect("send");
+        tokio::time::timeout(Duration::from_secs(30), begun.notified())
+            .await
+            .expect("the restart is handled");
         // timed: the uninstall must not be handled; nothing signals what does not happen.
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(
@@ -991,7 +1004,7 @@ mod tests {
     /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn a_shutdown_cancels_the_handler_in_progress() {
-        let (instance, log, _gate) = recording();
+        let (instance, log, _gate, _begun) = recording();
         let (stop, shutdown) = shutdown_channel();
         let (to_instance, inputs) = mpsc::channel(4);
         let driven = tokio::spawn(drive(

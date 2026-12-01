@@ -3,7 +3,10 @@
 //! The program under test is this test binary, run again as a child: [`panicking_client`] sets up
 //! what `main` sets up first, the panic hook and the log file, on the daemon's runtime, and panics
 //! in a spawned task. A Client that carried on would leave the child running until it gave up and
-//! ended with a success code.
+//! ended with a success code. One test runs the Client binary itself, so that `main` installing
+//! the hook is decided too.
+
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -97,8 +100,8 @@ fn a_panic_in_a_spawned_task_is_logged_and_ends_the_process_with_101() {
 
 /// A Client on probation after a self-update that panics ends without committing the new
 /// version, and the next start counts the run as a failed attempt: the marker's attempts go up
-/// with each run that panics (CLT-panic-ends-the-client §3, CLT-self-update-commits-with-supervisors §9).
-/// Verifies: CLT-panic-ends-the-client, CLT-self-update-commits-with-supervisors
+/// with each run that panics (CLT-panic-ends-the-client §3, CLT-self-update-commits-via-record §9).
+/// Verifies: CLT-panic-ends-the-client, CLT-self-update-commits-via-record
 #[test]
 fn a_panic_on_probation_counts_as_a_failed_attempt() {
     // Beside this test binary, so that the new version's program is a hard link to it.
@@ -112,25 +115,27 @@ fn a_panic_on_probation_counts_as_a_failed_attempt() {
         .expect("link the new version");
     let state = root.path().join("state");
     std::fs::create_dir_all(&state).expect("state");
-    let marker = state.join("update-marker.json");
+    let record = state.join("self-update.json");
     std::fs::write(
-        &marker,
+        &record,
         serde_json::json!({
-            "previous_dir": previous_dir,
-            "new_dir": new_dir,
-            "version": fleet_core::version::current(),
-            "package_hash_hex": "abcd",
-            "all_packages_hash_hex": "ef01",
-            "attempts": 0,
+            "probation": {
+                "previous_dir": previous_dir,
+                "new_dir": new_dir,
+                "version": fleet_core::version::current(),
+                "package_hash_hex": "abcd",
+                "all_packages_hash_hex": "ef01",
+                "attempts": 0,
+            }
         })
         .to_string(),
     )
-    .expect("write the marker");
+    .expect("write the self-update record");
     let attempts = || -> u64 {
-        let marker: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&marker).expect("the marker stays"))
-                .expect("a marker");
-        marker["attempts"].as_u64().expect("attempts")
+        let record: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&record).expect("the record stays"))
+                .expect("a record");
+        record["probation"]["attempts"].as_u64().expect("attempts")
     };
 
     for attempt in 1..=2 {
@@ -201,6 +206,69 @@ fn a_panic_leaves_a_record_in_the_state_directory() {
     assert_eq!(output.status.code(), Some(101), "{output:?}");
 }
 
+/// The Client binary itself installs the hook: a panic on its main thread, once the run knows its
+/// state directory, leaves its record there. The panic is the program's own: its last line of
+/// stderr goes to a pipe nobody reads, and printing it panics. Without the hook the process ends
+/// with 101 all the same, and leaves no record (CLT-panic-ends-the-client §1,
+/// CLT-panic-reported-after-restart §1).
+/// Verifies: CLT-panic-ends-the-client, CLT-panic-reported-after-restart
+#[test]
+fn the_client_binary_records_a_panic_of_its_own() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = dir.path().join("state");
+    std::fs::create_dir_all(&state).expect("state");
+    let config = dir.path().join("supervisor.toml");
+    // No `[tls]`: the run names its state directory, then ends with an error to print.
+    std::fs::write(
+        &config,
+        format!(
+            "endpoint = \"ws://127.0.0.1:1/v1/opamp\"\nstate_dir = {:?}\n",
+            state.to_string_lossy()
+        ),
+    )
+    .expect("write the configuration");
+    // The reading end is gone before the Client starts, so its first write to stderr fails.
+    let (reader, writer) = std::io::pipe().expect("a pipe");
+    drop(reader);
+    // Stdout goes nowhere and stderr into the broken pipe: nothing is left to read, and so
+    // nothing the wait below could block on.
+    let mut client = Command::new(env!("CARGO_BIN_EXE_supervisor"))
+        .arg("run")
+        .arg("--config")
+        .arg(&config)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(writer)
+        .spawn()
+        .expect("start the Client");
+    let deadline = std::time::Instant::now() + common::WAIT_DEADLINE;
+    let status = loop {
+        if let Some(status) = client.try_wait().expect("wait for the Client") {
+            break status;
+        }
+        if std::time::Instant::now() > deadline {
+            let _ = client.kill();
+            let _ = client.wait();
+            panic!("the Client did not end within {:?}", common::WAIT_DEADLINE);
+        }
+        // timed: the waiter's poll of a child that announces its end by no event to await.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert_eq!(status.code(), Some(101), "{status:?}");
+
+    let record = std::fs::read(state.join(fleet_agent::logging::LAST_PANIC_FILE))
+        .expect("the hook records the panic");
+    let record: serde_json::Value = serde_json::from_slice(&record).expect("a record");
+    assert_eq!(record["thread"], "main", "{record}");
+    // The rest of the message is std's wording, which a toolchain may change.
+    assert!(
+        record["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("stderr")),
+        "{record}"
+    );
+}
+
 /// Not a test of its own: the child the tests above run. Without [`CHILD`] it does nothing.
 ///
 /// It sets up what `main` sets up first, the panic hook and then the log file, and, given a state
@@ -232,7 +300,7 @@ fn panicking_client() {
         );
         if !matches!(
             startup,
-            Ok(fleet_agent::update::installer::Startup::OnProbation(_))
+            Ok((fleet_agent::update::installer::Startup::OnProbation(_), _))
         ) {
             // Not a panic: the hook would end this child with 101 for it too.
             eprintln!("the child did not start on probation: {startup:?}");

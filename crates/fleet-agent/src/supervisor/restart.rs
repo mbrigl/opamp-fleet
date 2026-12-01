@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 /// How many times in a row a Managed Process may fail to stay up before the Runner stops restarting
 /// it and holds until something changes — a new configuration, a new package, or a restart (PKG-signed-packages-and-delivery).
-/// It is the self-update's give-up (three attempts, CLT-self-update-commits-with-supervisors), so the two update paths behave alike.
+/// It is the self-update's give-up (three attempts, CLT-self-update-commits-via-record), so the two update paths behave alike.
 /// A restart loop is a denial of service against the fleet's own Server; this bounds it.
 pub const MAX_CRASH_RESTARTS: usize = 3;
 

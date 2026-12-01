@@ -8,8 +8,9 @@
 # file, a directory, a path that does not exist, or no line at all — and the cases change one
 # path on a branch and assert which self-tests ran. The checks themselves run in every case.
 #
-# One case runs scripts/check-rust.sh with a stub cargo, for the variables its workspace test run
-# keeps away from the tests: check-all.sh runs the tests those variables name in other steps.
+# Cases run scripts/check-rust.sh with a stub cargo, for the variables its workspace test run
+# keeps away from the tests: check-all.sh runs the tests those variables name in other steps. They
+# also hold the structural tests before the workspace's build, and a failing one ending the run.
 #
 # Inputs: scripts/check-all.sh scripts/check-rust.sh scripts/lib/
 #
@@ -371,6 +372,14 @@ rust="$work/rust"
 mkdir -p "$rust/scripts/lib" "$rust/bin"
 cp "$ROOT/scripts/check-rust.sh" "$rust/scripts/check-rust.sh"
 cp "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/root.sh" "$rust/scripts/lib/"
+# A workspace whose members are listed out of the alphabet's order, each with a structural test, and
+# beside them a test that names the mark below its first line and one that names none.
+mkdir -p "$rust/crates/a/tests" "$rust/crates/b/tests"
+printf '[workspace]\nmembers = ["crates/b", "crates/a"]\n' > "$rust/Cargo.toml"
+printf '//! Structural: reads a source.\n' > "$rust/crates/a/tests/marked_a.rs"
+printf '//! Structural: reads a source.\n' > "$rust/crates/b/tests/marked_b.rs"
+printf '//! A test.\n//! Structural: no.\n' > "$rust/crates/a/tests/later.rs"
+printf '//! A test.\n' > "$rust/crates/b/tests/plain.rs"
 cat > "$rust/bin/cargo" <<'STUB'
 #!/bin/sh
 [ "$*" = "test --workspace --locked" ] || exit 0
@@ -388,6 +397,34 @@ check "the workspace's test run sees no store's variable and not FLEET_G20_STACK
   test "${out/LEAKED/}" = "$out"
 check "the workspace's test run keeps every other variable" grep -qxF "OTHER KEPT" <<< "$out"
 [[ "$out" == *LEAKED* ]] && grep -F LEAKED <<< "$out" | sed 's/^/    /' >&2
+
+# The tests marked structural run before the workspace's build, in the order of the members and
+# with the workspace's features, and the first that fails ends the run: a change they refuse fails
+# without the workspace's build. A test not marked on its first line does not run there.
+cat > "$rust/bin/cargo" <<'STUB'
+#!/bin/sh
+echo "$*" >> "$CARGO_CALLS"
+[ "$*" = "$CARGO_FAILS" ] && exit 101
+exit 0
+STUB
+calls="$work/cargo-calls"
+: > "$calls"
+env -i PATH="$rust/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" CARGO_FAILS=none \
+  bash "$rust/scripts/check-rust.sh" > /dev/null 2>&1; rc=$?
+check "check-rust.sh passes with the structural tests and a stub cargo" test "$rc" -eq 0
+first="$(head -3 "$calls" | tr '\n' ';')"
+want="test --workspace --locked --test marked_b;"
+want+="test --workspace --locked --test marked_a;build --workspace --locked;"
+check "check-rust.sh runs the marked tests first, by member, then the workspace's build" \
+  test "$first" = "$want"
+[[ "$first" == "$want" ]] || sed 's/^/    ran: /' "$calls" | head -5 >&2
+: > "$calls"
+env -i PATH="$rust/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
+  CARGO_FAILS="test --workspace --locked --test marked_b" \
+  bash "$rust/scripts/check-rust.sh" > /dev/null 2>&1; rc=$?
+check "a structural test that fails ends check-rust.sh" test "$rc" -ne 0
+check "a structural test that fails ends the run before the workspace's build" \
+  test "$(tail -1 "$calls")" = "test --workspace --locked --test marked_b"
 
 d="$(repo jobs-zero)"
 CHECK_ALL_JOBS=0 expect_exit "CHECK_ALL_JOBS=0 exits 2" 2 "$d"

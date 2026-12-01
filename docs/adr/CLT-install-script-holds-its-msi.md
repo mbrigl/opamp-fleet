@@ -1,6 +1,6 @@
 # CLT-install-script-holds-its-msi: Each release ships `install.ps1`, which holds its checked `.msi` and installs it without a restart
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
 - **Applies to:** the `packaging/install/install.ps1` template and its render `packaging/install/render-ps1.sh`, its tests in `crates/fleet-tools/tests/install_script_windows.rs` and in the Windows job of `.github/workflows/checks.yml`, the release workflow that renders and attaches it, and every document that tells an operator how to install the Client on Windows

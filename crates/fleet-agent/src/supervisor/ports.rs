@@ -139,8 +139,8 @@ pub enum Measure {
         took: Duration,
     },
     /// A package download, from its first request to its verified artifact or its failure, and the
-    /// bytes it received (CLT-gateway-and-download-measures §5). Measured by the transport that runs
-    /// the download, not by an adapter, and handed on the same way.
+    /// bytes it received (CLT-gateway-counts-every-download-answer §5). Measured by the
+    /// transport that runs the download, not by an adapter, and handed on the same way.
     Downloaded {
         ok: bool,
         took: Duration,

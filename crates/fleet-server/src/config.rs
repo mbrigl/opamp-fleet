@@ -1162,7 +1162,8 @@ impl TelemetryOfferConfig {
         ];
         if endpoints.iter().all(|(_, value)| value.is_none()) {
             return Err(
-                "a [telemetry_offer] section needs at least one of metrics_endpoint,                  traces_endpoint, or logs_endpoint"
+                "a [telemetry_offer] section needs at least one of metrics_endpoint, \
+                 traces_endpoint, or logs_endpoint"
                     .to_string(),
             );
         }
@@ -1170,7 +1171,8 @@ impl TelemetryOfferConfig {
             if let Some(endpoint) = value.as_ref().filter(|endpoint| !endpoint.is_empty()) {
                 if !endpoint.starts_with("http://") && !endpoint.starts_with("https://") {
                     return Err(format!(
-                        "[telemetry_offer] {key} must be a full OTLP/HTTP URL with path, e.g.                          https://collector.example:4318/v1/metrics"
+                        "[telemetry_offer] {key} must be a full OTLP/HTTP URL with path, e.g. \
+                         https://collector.example:4318/v1/metrics"
                     ));
                 }
             }

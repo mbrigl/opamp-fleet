@@ -1,3 +1,5 @@
+//! Structural: reads the sources that use the PKCS#11 primitives.
+//!
 //! The PKCS#11 primitives are written once, in `fleet_core::pkcs11`, as DEV-six-crates-tokio-axum-zeroize §16 has
 //! code both an end and the operator tool would implement identically live, and clause 18 has a
 //! measurement that finds one written twice move it there. The Server's token adapter, the

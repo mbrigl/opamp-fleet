@@ -289,10 +289,7 @@ account's group ([On Linux](client-process-account.md#on-linux)).
 | `package-high-water.json` | the highest version installed per Agent type | see [the high-water mark](client-packages.md#a-supervisor-never-goes-back) |
 | `package-floors.json` | the highest signed floor per Agent type | see [A signed floor](client-packages.md#a-signed-floor) |
 | `packages/` | staging for the Client's own update | during a download |
-| `update-marker.json` | a version on probation: switch time, Supervisors it waits for, attempts | from the switch to the commit or rollback |
-| `update-outcome.json` | a self-update outcome the Server has not heard | until it is reported |
-| `update-echo.json` | the last failed self-update offer | until another version is offered or one commits |
-| `update-retry.json` | the one retry a rollback earns | from the rollback to the retry |
+| `self-update.json` | the self-update record: a version on probation, the outcome the Server has not heard yet, the one retry a rollback earns, and the last failed offer | while any of the four stands |
 | `last-panic.json` | the last panic of the running version | until a run of another version |
 | `audit/` | the audit record, `audit.<n>.jsonl` | always, up to 100 MiB |
 | `logs/` | the service's log | written by the service, up to 1 GiB |
@@ -303,6 +300,11 @@ Where each is explained: [self-update](client-self-update.md),
 [log](client-logging-audit.md#where-the-services-logs-are),
 [panic](client-logging-audit.md#when-the-client-panics),
 [audit record](client-logging-audit.md#the-audit-record).
+
+A version before 0.8.9 keeps `update-marker.json` and `update-outcome.json` instead
+([Going back to a version before 0.8.9](client-self-update.md#going-back-to-a-version-before-089)).
+A build of 0.8.9 from before its release may have left `update-retry.json` or `update-echo.json`.
+No release reads either, and both may be removed.
 
 ### One directory per Agent
 

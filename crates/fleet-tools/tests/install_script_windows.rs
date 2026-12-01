@@ -1,4 +1,4 @@
-//! The Windows install script of a release (CLT-install-script-for-windows), read as the release
+//! The Windows install script of a release (CLT-install-script-holds-its-msi), read as the release
 //! renders it.
 //!
 //! PowerShell is not on every machine that runs this suite, so these tests read the rendered text.
@@ -47,8 +47,8 @@ fn rendered() -> (String, String) {
 }
 
 /// The release run writes its version, its URL and the `.msi`'s SHA-256 into the script, and a
-/// release without the `.msi`'s checksum renders nothing (CLT-install-script-for-windows §1).
-// Verifies: CLT-install-script-for-windows
+/// release without the `.msi`'s checksum renders nothing (CLT-install-script-holds-its-msi §1).
+// Verifies: CLT-install-script-holds-its-msi
 #[test]
 fn the_rendered_script_names_the_release_and_its_checksum() {
     let (script, msi) = rendered();
@@ -84,8 +84,8 @@ fn the_rendered_script_names_the_release_and_its_checksum() {
 
 /// At the top level the script only binds its parameters, assigns string literals and defines one
 /// function, which its last line calls. A script cut off anywhere earlier runs nothing
-/// (CLT-install-script-for-windows §5).
-// Verifies: CLT-install-script-for-windows
+/// (CLT-install-script-holds-its-msi §5).
+// Verifies: CLT-install-script-holds-its-msi
 #[test]
 fn the_body_is_one_function_called_on_the_last_line() {
     let (script, _) = rendered();

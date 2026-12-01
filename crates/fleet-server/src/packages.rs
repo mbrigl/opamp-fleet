@@ -730,7 +730,7 @@ impl PackageStore {
     }
 
     /// The bytes of the artifact `sha256` names from offset `from` on, as a stream
-    /// (PKG-download-resumes-within-its-attempt §5).
+    /// (PKG-resume-bound-counts-waits §5).
     ///
     /// # Errors
     /// Returns an error when the blob is not stored or cannot be read.

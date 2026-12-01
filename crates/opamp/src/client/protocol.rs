@@ -521,7 +521,7 @@ mod tests {
 
     /// An `Unavailable` whose `retry_info` names a day makes the Client wait the cap of 300
     /// seconds, not the day: the wait it yields is floored at the backoff step and capped.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
     #[test]
     fn an_unavailable_of_a_day_waits_the_cap() {
         let mut agent = protocol();

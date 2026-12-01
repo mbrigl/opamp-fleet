@@ -1,3 +1,5 @@
+//! Structural: reads the operator tool's manifest and the workspace's graph.
+//!
 //! The operator tool depends on neither end (DEV-six-crates-tokio-axum-zeroize §22).
 //!
 //! What it shares with the Client is in `fleet-util`, so its `[dependencies]`, in every target

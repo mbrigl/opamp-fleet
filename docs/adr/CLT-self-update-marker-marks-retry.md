@@ -1,6 +1,6 @@
 # CLT-self-update-marker-marks-retry: A rolled-back self-update is tried once more after a delay, and its marker says which run is the retry
 
-- **Status:** 🟡 proposed
+- **Status:** ⚪ superseded by CLT-self-update-retry-in-record
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
 - **Applies to:** the self-update outcome, the update marker and the echo of `all_packages_hash` in `crates/fleet-agent/src/update/installer.rs`, `crates/fleet-agent/src/update/mod.rs`, `crates/fleet-agent/src/engine.rs` and `crates/fleet-agent/src/supervisor/agent/packages.rs`, the `[packages] rollback_retry_secs` key and its check in `crates/fleet-agent/src/config.rs`, the Server's offer gate `packages_offer` in `crates/fleet-server/src/fleet/delivery.rs` and the aggregate `aggregate_hash` in `crates/fleet-server/src/packages.rs` as far as they decide whether a set is offered again, and every document that tells an operator what a Client does after a rollback

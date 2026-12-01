@@ -55,7 +55,7 @@ than anywhere else, and none beats one that has stopped being true.
   against its hash and the operator's signature
   ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)).
 - **The service manager** starts the Client and restarts it after a self-update
-  ([CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md)).
+  ([CLT-self-update-commits-via-record](adr/CLT-self-update-commits-via-record.md)).
   Where a process account is registered, it also runs the second service, which starts the Managed
   Processes under that account (CLT-accounts-network-and-sysusers).
 - **Upstream**, the opamp-spec release named as the Protocol Baseline in
@@ -590,28 +590,32 @@ nowhere and the test does not exempt it.
   ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)). The adapters that
   take a decision write its entry; a core module hands its decision to the adapter that calls it.
 - **Client self-update** — `update` is the Client updating itself
-  ([CLT-self-update-commits-with-supervisors](adr/CLT-self-update-commits-with-supervisors.md)).
+  ([CLT-self-update-commits-via-record](adr/CLT-self-update-commits-via-record.md)).
   It owns the port
   `SelfUpdater` and
   `SelfUpdate`, the state the Engine keeps about it: armed or not, probation committed, restart
   due. `update::installer` implements the port on the version directories and holds the start-up
   check of the process that follows an install. The run watches the probation deadline beside
   the transport. A deadline that passes before the commit rolls the version back
-  ([CLT-self-update-deadline-names-cause](adr/CLT-self-update-deadline-names-cause.md)). The commit
-  needs the Server's reply and the Supervisors the marker names healthy again; the Engine tells
-  `SelfUpdate` when they are. Until then the marker records the reply and the Supervisors still
-  down, and a deadline rollback names that cause.
+  ([CLT-self-update-deadline-server-fallback](adr/CLT-self-update-deadline-server-fallback.md)). The
+  commit needs the Server's reply and the Supervisors the marker names healthy again; the Engine
+  tells `SelfUpdate` when they are. Until then the marker records the reply and the Supervisors
+  still down, and a deadline rollback names that cause.
   The Engine holds a verified self-update while a Supervisor installs, and the transport
   installs it after the reply that follows the last outcome
   ([CLT-self-update-waits-for-installs](adr/CLT-self-update-waits-for-installs.md)). A
   Supervisor whose remote configuration is `APPLYING` holds it the same way
   ([CLT-self-update-waits-for-applies](adr/CLT-self-update-waits-for-applies.md)). So does a
   version on probation until it commits; `SelfUpdate` tells the Engine whether it is
-  ([CLT-self-update-waits-for-probation](adr/CLT-self-update-waits-for-probation.md)).
+  ([CLT-self-update-probation-reports-installing](adr/CLT-self-update-probation-reports-installing.md)).
   `SelfUpdate` also holds the one retry of a rolled-back offer
-  ([CLT-self-update-retries-once](adr/CLT-self-update-retries-once.md)), and the echo of a failed
-  one, which `update-echo.json` carries across restarts
-  ([CLT-self-update-echo-outlasts-restarts](adr/CLT-self-update-echo-outlasts-restarts.md)).
+  ([CLT-self-update-retry-in-record](adr/CLT-self-update-retry-in-record.md)), and the
+  echo of a failed one
+  ([CLT-self-update-echo-in-record](adr/CLT-self-update-echo-in-record.md)).
+  `update::installer` keeps the probation, the owed outcome, the retry and the echo in one
+  record, `self-update.json` in the state directory. Each step replaces it whole by one atomic
+  write, and a start reads it once
+  ([CLT-self-update-state-one-record](adr/CLT-self-update-state-one-record.md)).
 
 ## How it runs
 
@@ -666,9 +670,11 @@ Supervisor swaps the program, keeps the previous one for its grace period and ro
 new one does not stay up. A failed or refused offer is echoed from the Agent's
 `package-echo.json` after a restart too
 ([CLT-supervisor-echo-outlasts-restarts](adr/CLT-supervisor-echo-outlasts-restarts.md)). A broken
-download resumes within its attempt by `Range`, from the Server or a Gateway, by the rule in
-`fleet_core::package`
-([PKG-download-resumes-within-its-attempt](adr/PKG-download-resumes-within-its-attempt.md)).
+download resumes within its attempt by `Range`, from the Server or a Gateway. The routes serve the
+range by the rule in `fleet_core::package`. The Client's download and the Gateway's fetch ask for
+it through one loop in `packages`
+([PKG-resume-bound-counts-waits](adr/PKG-resume-bound-counts-waits.md)). The
+loop counts the waits and the requests against the bound, and holds each body to one pace floor.
 Before anything is downloaded, an offer below the floor the operator
 signed for its Agent type is refused: the Client fetches the floors from its endpoint as they fall
 due and keeps the highest that verifies
@@ -735,8 +741,8 @@ the `.deb`, `.rpm` and `.msi` from `packaging/`, and the Server's image
 ([OPS-releases-glibc-floor-installers](adr/OPS-releases-glibc-floor-installers.md)). It renders
 `install.sh`, `install.ps1` and the winget manifest with the release's checksums
 ([CLT-install-script-and-winget](adr/CLT-install-script-and-winget.md),
-[CLT-install-script-for-windows](adr/CLT-install-script-for-windows.md)). The Linux packages ship
-`sysusers.conf`, which declares the service's account to `systemd-sysusers`
+[CLT-install-script-holds-its-msi](adr/CLT-install-script-holds-its-msi.md)). The Linux packages
+ship `sysusers.conf`, which declares the service's account to `systemd-sysusers`
 ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
 
 **Where state lives.** The Server keeps all of its state under one `data_dir`, one directory per
@@ -758,9 +764,9 @@ reports; an
 installation an older Server wrote is moved there once by `server migrate`. The Client keeps its
 state
 under `state_dir`: the issued certificate and key, the connection settings the Server offered,
-the floors and high-water marks, `audit/`, `logs/`, `last-panic.json`, the `update-*.json` records
-of a self-update, a Gateway's `gateway-packages/`, and per Supervisor a directory with `config/`
-and `program/`, and, once its kind or its Plugin
+the floors and high-water marks, `audit/`, `logs/`, `last-panic.json`, `self-update.json`, the
+record of a self-update, a Gateway's `gateway-packages/`, and per Supervisor a directory with
+`config/` and `program/`, and, once its kind or its Plugin
 first needs them, `data/`, which the Managed Process writes into, and `state/`, the Plugin's own
 and the Client's alone
 ([CLT-plugins-act-through-the-core](adr/CLT-plugins-act-through-the-core.md)). An installed

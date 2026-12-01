@@ -178,7 +178,7 @@ fn under_the_scm(
     let exit_code = match &result {
         Ok(runtime::Exit::Normal) => ServiceExitCode::Win32(0),
         // A self-update is not a failure, but the SCM's recovery actions are the only way to be
-        // restarted, and they run on a failure (CLT-self-update-commits-with-supervisors).
+        // restarted, and they run on a failure (CLT-self-update-commits-via-record).
         Ok(runtime::Exit::RestartForUpdate) => {
             error!("exiting so the SCM starts the newly installed version");
             ServiceExitCode::ServiceSpecific(

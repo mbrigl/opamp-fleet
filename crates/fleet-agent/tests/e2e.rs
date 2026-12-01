@@ -165,7 +165,7 @@ fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
     agents.iter().find(|a| a.service_instance_name == name)
 }
 
-/// What this Client presents: its two Supervisors, plus itself (CLT-self-update-commits-with-supervisors).
+/// What this Client presents: its two Supervisors, plus itself (CLT-self-update-commits-via-record).
 const AGENTS: usize = 3;
 
 /// The stub binary's own file name — what a **bare** program name resolves to inside a Supervisor's
@@ -270,7 +270,7 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
 
     // Both Supervisors appear as their own connected Agents — over the one WebSocket connection
     // this Client maintains (CLT-modes-and-gateway: routed by instance_uid alone) — and so does the Client
-    // itself, which is an Agent (CLT-self-update-commits-with-supervisors) whether or not it supervises anything.
+    // itself, which is an Agent (CLT-self-update-commits-via-record) whether or not it supervises anything.
     let agents = common::wait_until("every agent connected", || {
         let snapshot = state.snapshot();
         (snapshot.len() == AGENTS && snapshot.iter().all(|a| a.connected)).then_some(snapshot)
@@ -280,7 +280,7 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
     assert!(view(&agents, "stub").is_some());
     assert!(
         view(&agents, "Supervisor Agent").is_some(),
-        "the Client is its own Agent (CLT-self-update-commits-with-supervisors)"
+        "the Client is its own Agent (CLT-self-update-commits-via-record)"
     );
     // The two Supervisors run the *same* stub program, so they report the same Agent type — which
     // is what a type is for, and exactly why it cannot double as the name (CLT-agent-reports-and-measures). They stay
@@ -403,7 +403,7 @@ async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
     .await;
 
     // The Client's own Agent reports the Client's version instead — never a Managed Process's,
-    // because it has none (CLT-self-update-commits-with-supervisors makes it visible; OPS-cargo-decides-product-version supplies the version).
+    // because it has none (CLT-self-update-commits-via-record makes it visible; OPS-cargo-decides-product-version supplies the version).
     let snapshot = state.snapshot();
     let client_agent = view(&snapshot, "Supervisor Agent").expect("the client's own agent");
     assert_ne!(client_agent.service_version, "9.9.9");

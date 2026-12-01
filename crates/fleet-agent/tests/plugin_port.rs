@@ -1,3 +1,5 @@
+//! Structural: reads the Plugin port's source.
+//!
 //! The Plugin port is plain data (CLT-plugins-act-through-the-core §2).
 //!
 //! What it decides: no type of `supervisor::port`, nor the struct of another crate it embeds,

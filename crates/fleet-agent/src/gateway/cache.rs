@@ -40,7 +40,7 @@ use crate::config::ClientConfig;
 use crate::gateway::policy::{Bindings, Bound, Change, End, Limits};
 use crate::gateway::revocations::{RevocationList, Verdict};
 use crate::gateway::store::{self, Journal};
-use crate::packages::{Patience, Waits};
+use crate::packages::{Patience, Receiver, Resuming};
 use crate::shutdown::Shutdown;
 use crate::telemetry::{DownloadAnswer, Refusal};
 use fleet_util::nofollow::HeldDir;
@@ -66,19 +66,6 @@ const LINES_PER_MINUTE: u32 = 5;
 
 /// What a request is told to wait while a fetch runs (CLT-modes-and-gateway §15).
 const RETRY_AFTER_SECS: &str = "30";
-
-/// The pace a fetch keeps up after its grace, or it is cut (PKG-signed-packages-and-delivery §41).
-const PACE_FLOOR_BYTES_PER_SEC: u64 = 64 * 1024;
-const PACE_GRACE: Duration = Duration::from_secs(60);
-
-/// Whether a fetch that has received `bytes` in `elapsed` has fallen below the pace floor: after
-/// the grace, at least 64 KiB for every second past it (PKG-signed-packages-and-delivery §41).
-fn below_pace(bytes: u64, elapsed: Duration) -> bool {
-    let Some(past) = elapsed.checked_sub(PACE_GRACE) else {
-        return false;
-    };
-    u128::from(bytes) < past.as_millis() * u128::from(PACE_FLOOR_BYTES_PER_SEC) / 1000
-}
 
 /// One artifact as an offer names it: the path on the Server's route, query included, and the
 /// content hash the offer carries (PKG-signed-packages-and-delivery §43).
@@ -323,6 +310,64 @@ enum Failure {
     Other(String),
 }
 
+impl From<String> for Failure {
+    fn from(e: String) -> Self {
+        Failure::Other(e)
+    }
+}
+
+/// The Gateway's side of a fetch, run by the one resume loop: a slot of its own for each request,
+/// and the reservation its first answer makes (PKG-signed-packages-and-delivery §41 and §45). The
+/// loop keeps the pace floor for both.
+struct Filling<'a> {
+    cache: &'a PackageCache,
+    artifact: &'a Artifact,
+    /// The reservation, once the first answer made it. A restart keeps it.
+    need: Option<u64>,
+}
+
+impl<'a> Receiver for Filling<'a> {
+    type Error = Failure;
+    type Slot = tokio::sync::SemaphorePermit<'a>;
+
+    async fn slot(&self) -> Result<tokio::sync::SemaphorePermit<'a>, String> {
+        self.cache.slots.acquire().await.map_err(|e| e.to_string())
+    }
+
+    fn refused(&self, _url: &str, status: reqwest::StatusCode) -> Failure {
+        Failure::Other(format!(
+            "the Server answered {status} — a Gateway fetches only once its host is marked as one"
+        ))
+    }
+
+    async fn answered(&mut self, size: Option<u64>) -> Result<(), Failure> {
+        if self.need.is_none() {
+            self.need = Some(self.cache.prepare(self.artifact, size).await?);
+        }
+        Ok(())
+    }
+
+    fn received(&mut self, _len: u64, held: u64) -> Result<(), Failure> {
+        // The reservation is the bound: a body longer than its `Content-Length`, or one without,
+        // is cut where it would pass it. Without a reservation nothing is let through: the loop
+        // reserves on each answer first, so only a defect in it reaches that branch.
+        debug_assert!(self.need.is_some(), "a body arrived before its reservation");
+        let Some(need) = self.need else {
+            return Err(Failure::Other(
+                "a body arrived before its reservation".to_string(),
+            ));
+        };
+        if held <= need {
+            return Ok(());
+        }
+        Err(if held > self.cache.limit {
+            Failure::TooLarge(self.cache.limit)
+        } else {
+            Failure::Other("the body is longer than its Content-Length".to_string())
+        })
+    }
+}
+
 /// What the state says to do for a request of an offered artifact.
 enum Decision {
     /// Open this stored copy.
@@ -335,10 +380,13 @@ enum Decision {
 
 /// What a request for an offered artifact gets.
 enum Answer {
-    File(std::fs::File),
+    /// The held copy, opened, and where it lies.
+    File(std::fs::File, PathBuf),
     /// A fetch of it runs, or was just started: ask again later.
     Busy,
     Nothing,
+    /// The held copy at this path cannot be opened, for a reason other than its absence.
+    Unreadable(PathBuf, std::io::Error),
 }
 
 /// Removes `uid`'s current offer, recorded for `host`, whose binding went.
@@ -457,6 +505,9 @@ pub struct PackageCache {
     /// downstream Agent (CLT-modes-and-gateway §16).
     unreadable: Option<String>,
     inner: Mutex<Inner>,
+    /// A test makes the size of every held artifact unreadable to the download route.
+    #[cfg(test)]
+    sizes_unreadable: std::sync::atomic::AtomicBool,
 }
 
 /// What a Gateway reports of its cache: the bytes held, summed as the bound sums them, and the
@@ -642,6 +693,8 @@ impl PackageCache {
                 bindings,
                 ..Inner::default()
             }),
+            #[cfg(test)]
+            sizes_unreadable: std::sync::atomic::AtomicBool::new(false),
         });
         owners().push((cache.dir.clone(), Arc::downgrade(&cache)));
         tokio::spawn(write_store(Arc::downgrade(&cache), cache.wake.clone()));
@@ -910,6 +963,18 @@ impl PackageCache {
         self.inject(|faults| faults.all = true);
     }
 
+    /// The size the download route read, or a failure once a test made sizes unreadable.
+    #[cfg(test)]
+    fn size_as_read(&self, size: std::io::Result<u64>) -> std::io::Result<u64> {
+        if self
+            .sizes_unreadable
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return Err(std::io::Error::other("a test made the size unreadable"));
+        }
+        size
+    }
+
     /// Sets where the bindings' store fails next.
     #[cfg(test)]
     fn inject(&self, set: impl FnOnce(&mut store::Faults)) {
@@ -1039,8 +1104,9 @@ impl PackageCache {
 
     /// What a request for an offered artifact gets (CLT-modes-and-gateway §15): the held file, opened;
     /// `Busy` while a fetch of it runs, or once a request starts the one refetch the current offer
-    /// allows; otherwise `Nothing`. A held copy whose file is gone when it is opened — evicted in
-    /// between, or removed from under the cache — is forgotten, and the request decided again.
+    /// allows; `Unreadable` when the held copy cannot be opened; otherwise `Nothing`. A held copy
+    /// whose file is gone when it is opened — evicted in between, or removed from under the cache
+    /// — is forgotten, and the request decided again.
     async fn request(self: &Arc<Self>, artifact: &Artifact) -> Answer {
         let mut decision = Self::decide(&mut self.inner(), artifact);
         loop {
@@ -1052,8 +1118,9 @@ impl PackageCache {
                     return Answer::Busy;
                 }
                 Decision::Open(copy) => {
-                    match tokio::fs::File::open(self.file(&artifact.hash, copy)).await {
-                        Ok(file) => return Answer::File(file.into_std().await),
+                    let held = self.file(&artifact.hash, copy);
+                    match tokio::fs::File::open(&held).await {
+                        Ok(file) => return Answer::File(file.into_std().await, held),
                         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                             let mut inner = self.inner();
                             if inner.held.get(&artifact.hash).map(|held| held.copy) == Some(copy) {
@@ -1064,7 +1131,7 @@ impl PackageCache {
                                 return Answer::Nothing;
                             }
                         }
-                        Err(_) => return Answer::Nothing,
+                        Err(e) => return Answer::Unreadable(held, e),
                     }
                 }
             }
@@ -1256,10 +1323,8 @@ impl PackageCache {
 
     /// Streams the artifact from the Server into `staged` and checks the hash of the whole file
     /// (PKG-signed-packages-and-delivery §41, §43 and §45). A broken body resumes by range, as a
-    /// Client's download does (PKG-download-resumes-within-its-attempt §6). Returns its length.
+    /// Client's download does (PKG-resume-bound-counts-waits §6). Returns its length.
     async fn download(&self, artifact: &Artifact, staged: &Path) -> Result<u64, Failure> {
-        use tokio::io::AsyncWriteExt as _;
-
         let config = self.config.clone();
         let path = artifact.path.clone();
         // This Gateway's own certificate to its Server's origin, as every Client's download
@@ -1278,150 +1343,23 @@ impl PackageCache {
         // A `429` or `503` with `Retry-After` defers the fetch, as it does a Client's download; the
         // slot is given back while it waits, and taken again before it asks anew. The resumes
         // count against the same bound.
-        let waits = Waits::new(self.knobs.patience);
-        let mut backoff = opamp::client::Backoff::new();
-        let mut resumes = 0u32;
-        // The bytes in the staging file, the artifact's size once an answer named it, and the
-        // reservation once the first answer made it.
-        let (mut held, mut size, mut need) = (0u64, None::<u64>, None::<u64>);
-        let mut file: Option<tokio::fs::File> = None;
-        loop {
-            let range = (held > 0).then_some(held);
-            let sent = loop {
-                let slot = self
-                    .slots
-                    .acquire()
-                    .await
-                    .map_err(|e| Failure::Other(e.to_string()))?;
-                let response =
-                    match crate::packages::send_download(&origin, &identified, &url, &[], range)
-                        .await
-                    {
-                        Ok(response) => response,
-                        Err(e) => break Err(e),
-                    };
-                match waits.asked(&url, &response).map_err(Failure::Other)? {
-                    Some(wait) => {
-                        drop(slot);
-                        tokio::time::sleep(wait).await;
-                    }
-                    None => break Ok((response, slot)),
-                }
-            };
-            let broken = match sent {
-                // A resume request that cannot reach the Server is the same broken link; a
-                // refusal ends the fetch (PKG-download-resumes-within-its-attempt §2).
-                Err(crate::packages::Unsent::Unreached(e)) if resumes > 0 => e,
-                Err(e) => return Err(Failure::Other(e.into())),
-                Ok((mut response, _slot)) => {
-                    let append = match range {
-                        None if response.status().is_success() => false,
-                        None => {
-                            return Err(Failure::Other(format!(
-                                "the Server answered {} — a Gateway fetches only once its host \
-                                 is marked as one",
-                                response.status()
-                            )))
-                        }
-                        Some(held) => match crate::packages::resumed(
-                            response.status(),
-                            response.headers().get(header::CONTENT_RANGE),
-                            held,
-                            size,
-                        )
-                        .map_err(Failure::Other)?
-                        {
-                            crate::packages::Resumed::Append(total) => {
-                                size = Some(total);
-                                true
-                            }
-                            crate::packages::Resumed::Restart => false,
-                        },
-                    };
-                    if !append {
-                        held = 0;
-                        size = response.content_length();
-                    }
-                    let need = match need {
-                        Some(need) => need,
-                        None => *need.insert(self.prepare(artifact, size).await?),
-                    };
-                    let target = match file.take() {
-                        Some(open) if append => open,
-                        _ => tokio::fs::File::create(staged).await.map_err(|e| {
-                            Failure::Other(format!("cannot create {}: {e}", staged.display()))
-                        })?,
-                    };
-                    let target = file.insert(target);
-                    // The pace floor, per request: a fetch that trickles cannot hold a slot and a
-                    // reservation for ever; the read timeout cuts a silent one.
-                    let started = tokio::time::Instant::now();
-                    let mut paced = 0u64;
-                    loop {
-                        let chunk = match response.chunk().await {
-                            Ok(Some(chunk)) => chunk,
-                            Ok(None) if size.is_some_and(|size| held < size) => {
-                                break format!(
-                                    "the download ended after {held} of {} bytes",
-                                    size.unwrap_or(0)
-                                );
-                            }
-                            Ok(None) => {
-                                target.flush().await.map_err(|e| {
-                                    Failure::Other(format!(
-                                        "cannot write {}: {e}",
-                                        staged.display()
-                                    ))
-                                })?;
-                                return self.verify(artifact, staged).await;
-                            }
-                            Err(e) => break format!("cannot read the download: {e}"),
-                        };
-                        held += chunk.len() as u64;
-                        paced += chunk.len() as u64;
-                        // The reservation is the bound: a body longer than its `Content-Length`,
-                        // or one without, is cut where it would pass it.
-                        if held > need {
-                            return Err(if held > self.limit {
-                                Failure::TooLarge(self.limit)
-                            } else {
-                                Failure::Other(
-                                    "the body is longer than its Content-Length".to_string(),
-                                )
-                            });
-                        }
-                        if below_pace(paced, started.elapsed()) {
-                            return Err(Failure::Other(format!(
-                                "the fetch fell below {PACE_FLOOR_BYTES_PER_SEC} bytes per second"
-                            )));
-                        }
-                        target.write_all(&chunk).await.map_err(|e| {
-                            Failure::Other(format!("cannot write {}: {e}", staged.display()))
-                        })?;
-                    }
-                }
-            };
-            if resumes == crate::packages::MAX_RESUMES {
-                return Err(Failure::Other(format!(
-                    "{broken}, after {} resumes",
-                    crate::packages::MAX_RESUMES
-                )));
-            }
-            resumes += 1;
-            if let Some(open) = file.as_mut() {
-                open.flush().await.map_err(|e| {
-                    Failure::Other(format!("cannot write {}: {e}", staged.display()))
-                })?;
-            }
-            let wait = waits
-                .resume_wait(&url, &mut backoff)
-                .map_err(Failure::Other)?;
-            info!(
-                path = %artifact.route_path(), error = %broken, held, resume = resumes,
-                wait_secs = wait.as_secs_f64(), "a fetch broke and resumes"
-            );
-            tokio::time::sleep(wait).await;
+        Resuming {
+            origin: &origin,
+            client: &identified,
+            url: &url,
+            headers: &[],
+            patience: self.knobs.patience,
         }
+        .fetch(
+            staged,
+            &mut Filling {
+                cache: self,
+                artifact,
+                need: None,
+            },
+        )
+        .await?;
+        self.verify(artifact, staged).await
     }
 
     /// Reserves room for a fetch whose first answer named `size`, or the per-artifact limit where
@@ -1452,7 +1390,7 @@ impl PackageCache {
     }
 
     /// The length of the whole staged file, once its SHA-256 is the offered `content_hash`
-    /// (PKG-signed-packages-and-delivery §43, PKG-download-resumes-within-its-attempt §3).
+    /// (PKG-signed-packages-and-delivery §43, PKG-resume-bound-counts-waits §3).
     async fn verify(&self, artifact: &Artifact, staged: &Path) -> Result<u64, Failure> {
         let whole = crate::packages::hash_file(staged)
             .await
@@ -1516,6 +1454,43 @@ impl PackageCache {
             Note::Count => {}
         }
     }
+
+    /// Logs a held artifact the download route cannot read, aggregated per host as its refusals
+    /// are (CLT-gateway-counts-every-download-answer §4).
+    fn log_unreadable_artifact(&self, host: &str, path: &str, held: &Path, why: &str) {
+        let held = held.display();
+        match self.inner().refusals.note(host, Instant::now()) {
+            Note::Log => {
+                warn!(%host, %path, %held, error = %why, "cannot read a cached artifact; answered 404");
+            }
+            Note::LogAfter(more) => {
+                warn!(
+                    %host, %path, %held, error = %why, counted_last_minute = more,
+                    "cannot read a cached artifact; answered 404; more lines of this host were \
+                     counted in the minute before"
+                );
+            }
+            Note::Count => {}
+        }
+    }
+
+    /// Logs a range past an artifact's end, aggregated per host as its refusals are
+    /// (CLT-gateway-counts-every-download-answer §4).
+    fn log_past_the_end(&self, host: &str, path: &str, size: u64) {
+        match self.inner().refusals.note(host, Instant::now()) {
+            Note::Log => {
+                info!(%host, %path, size, "refusing a range past the end of a cached artifact");
+            }
+            Note::LogAfter(more) => {
+                info!(
+                    %host, %path, size, counted_last_minute = more,
+                    "refusing a range past the end of a cached artifact; more lines of this host \
+                     were counted in the minute before"
+                );
+            }
+            Note::Count => {}
+        }
+    }
 }
 
 /// What the downstream download route needs.
@@ -1526,7 +1501,7 @@ pub struct Downloads {
     pub members: crate::gateway::Members,
     /// The downstream hosts' buckets, which every download request takes a token from (CLT-gateway-rate-limits-hosts).
     pub rate: Arc<crate::gateway::rate::HostRate>,
-    /// Where the route counts its answers and refusals (CLT-gateway-and-download-measures).
+    /// Where the route counts its answers and refusals (CLT-gateway-counts-every-download-answer).
     pub counts: &'static crate::telemetry::GatewayCounts,
 }
 
@@ -1581,6 +1556,10 @@ async fn serve(
     axum::extract::State(downloads): axum::extract::State<Arc<Downloads>>,
     request: Request,
 ) -> Response {
+    // The answers before the artifact is looked up count in no download result: the store's
+    // `503`, the stale list's `503` and the unreadable certificate's `401` are out of scope of
+    // CLT-gateway-counts-every-download-answer, and a revoked certificate and the rate limit count
+    // as refusals (its §3).
     // No Agent is carried while the bindings' store cannot be read (CLT-modes-and-gateway §16).
     if downloads.cache.unreadable().is_some() {
         return store_unreadable();
@@ -1643,8 +1622,10 @@ async fn serve(
         downloads.counts.answered(DownloadAnswer::Refused);
         return not_found();
     };
-    let file = match downloads.cache.request(&artifact).await {
-        Answer::File(file) => file,
+    // An offered artifact has a host.
+    let host = host.as_deref().unwrap_or("none");
+    let (file, held) = match downloads.cache.request(&artifact).await {
+        Answer::File(file, held) => (file, held),
         Answer::Busy => {
             downloads.counts.answered(DownloadAnswer::Fetching);
             return busy();
@@ -1653,17 +1634,68 @@ async fn serve(
             downloads.counts.answered(DownloadAnswer::Refused);
             return not_found();
         }
+        Answer::Unreadable(held, e) => {
+            downloads.cache.log_unreadable_artifact(
+                host,
+                request.uri().path(),
+                &held,
+                &e.to_string(),
+            );
+            downloads.counts.answered(DownloadAnswer::Refused);
+            return not_found();
+        }
     };
-    // `served` is counted once bytes go out. A `416`, and a file that cannot be read, fit none of
-    // the results of CLT-gateway-and-download-measures §4, so they are not counted, as a `503`
-    // for a stale revocation list is not.
-    let mut file = tokio::fs::File::from_std(file);
-    let Ok(size) = file.metadata().await.map(|metadata| metadata.len()) else {
-        return not_found();
+    let file = tokio::fs::File::from_std(file);
+    let size = file.metadata().await.map(|metadata| metadata.len());
+    #[cfg(test)]
+    let size = downloads.cache.size_as_read(size);
+    // `served` once the response is built; a `416` and a cached artifact it cannot read are
+    // `refused` (CLT-gateway-counts-every-download-answer §4).
+    match send(file, size, request.headers()).await {
+        Sent::Served(response) => {
+            downloads.counts.answered(DownloadAnswer::Served);
+            response
+        }
+        Sent::PastTheEnd(response, size) => {
+            downloads
+                .cache
+                .log_past_the_end(host, request.uri().path(), size);
+            downloads.counts.answered(DownloadAnswer::Refused);
+            response
+        }
+        Sent::Unreadable(why) => {
+            downloads
+                .cache
+                .log_unreadable_artifact(host, request.uri().path(), &held, &why);
+            downloads.counts.answered(DownloadAnswer::Refused);
+            not_found()
+        }
+    }
+}
+
+/// What [`send`] answers for a held artifact.
+enum Sent {
+    /// Its bytes, whole with `200` or the rest with `206`.
+    Served(Response),
+    /// The `416` to a range that starts at or past its end, and its size.
+    PastTheEnd(Response, u64),
+    /// Its size or position cannot be read, or its response cannot be built: answered `404`.
+    Unreadable(String),
+}
+
+/// The answer that sends a held artifact of `size` bytes, whole or from the one range `headers`
+/// asks for; a `416` to a range past its end; or why it cannot be read.
+async fn send(
+    mut file: tokio::fs::File,
+    size: std::io::Result<u64>,
+    headers: &axum::http::HeaderMap,
+) -> Sent {
+    let size = match size {
+        Ok(size) => size,
+        Err(e) => return Sent::Unreadable(format!("its size: {e}")),
     };
-    // One range, as the Server serves it (PKG-download-resumes-within-its-attempt §6).
-    let ranges = request
-        .headers()
+    // One range, as the Server serves it (PKG-resume-bound-counts-waits §6).
+    let ranges = headers
         .get_all(header::RANGE)
         .iter()
         .map(HeaderValue::as_bytes);
@@ -1672,8 +1704,8 @@ async fn serve(
         fleet_core::package::Ranged::Whole => size,
         fleet_core::package::Ranged::From(start) => {
             use tokio::io::AsyncSeekExt as _;
-            if file.seek(std::io::SeekFrom::Start(start)).await.is_err() {
-                return not_found();
+            if let Err(e) = file.seek(std::io::SeekFrom::Start(start)).await {
+                return Sent::Unreadable(format!("its position {start}: {e}"));
             }
             response = response.status(StatusCode::PARTIAL_CONTENT).header(
                 header::CONTENT_RANGE,
@@ -1682,7 +1714,7 @@ async fn serve(
             size - start
         }
         fleet_core::package::Ranged::PastTheEnd => {
-            return (
+            let response = (
                 StatusCode::RANGE_NOT_SATISFIABLE,
                 [(
                     header::CONTENT_RANGE,
@@ -1690,17 +1722,15 @@ async fn serve(
                 )],
             )
                 .into_response();
+            return Sent::PastTheEnd(response, size);
         }
     };
     match response
         .header(header::CONTENT_LENGTH, length)
         .body(Body::from_stream(read_chunks(file)))
     {
-        Ok(response) => {
-            downloads.counts.answered(DownloadAnswer::Served);
-            response
-        }
-        Err(_) => not_found(),
+        Ok(response) => Sent::Served(response),
+        Err(e) => Sent::Unreadable(format!("its response: {e}")),
     }
 }
 
@@ -1970,7 +2000,7 @@ mod tests {
         }
         gate.add_permits(8);
         until(&cache, "held", |inner| inner.held.contains_key(&one.hash)).await;
-        let Answer::File(file) = cache.request(&one).await else {
+        let Answer::File(file, _) = cache.request(&one).await else {
             panic!("served once held");
         };
         assert_eq!(
@@ -2051,10 +2081,10 @@ mod tests {
     }
 
     /// Each answer of the download route is counted by its result: `fetching` while the artifact
-    /// is fetched, `served` once held, `refused` for what was not offered to the host; a request
-    /// past the rate limit counts as a refusal and as no answer, and a `416` as no answer
-    /// (CLT-gateway-and-download-measures §3 and §4).
-    /// Verifies: CLT-gateway-and-download-measures
+    /// is fetched, `served` once held, `refused` for what was not offered to the host and for a
+    /// range past the end; a request past the rate limit counts as a refusal and as no answer
+    /// (CLT-gateway-counts-every-download-answer §3 and §4).
+    /// Verifies: CLT-gateway-counts-every-download-answer
     #[tokio::test]
     async fn each_download_answer_is_counted_by_its_result() {
         use crate::telemetry::GatewayCounts;
@@ -2109,7 +2139,6 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let response = serve(axum::extract::State(route.clone()), get("9")).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
-        // A range past the end sends nothing, so it is not counted as served.
         let mut past_the_end = get("1");
         past_the_end
             .headers_mut()
@@ -2128,9 +2157,146 @@ mod tests {
                 DownloadAnswer::Refused
             ]
             .map(|answer| counts.answers(answer)),
-            [1, 1, 1]
+            [1, 1, 2]
         );
         assert_eq!(counts.refusals(Refusal::RateLimit), 1);
+    }
+
+    /// A held artifact of `n` bytes asked for from `bytes=n-` is answered `416`, and one whose
+    /// size cannot be read, or whose file cannot be opened, `404`; each counts once as `refused`,
+    /// and none as `served`. The log names each with the host and the path, and the error of an
+    /// unreadable one. Counted on this Gateway's own totals, which no other test raises.
+    /// Verifies: CLT-gateway-counts-every-download-answer
+    #[test]
+    fn a_range_past_the_end_and_an_unreadable_artifact_count_as_refused() {
+        // A current-thread runtime: every task of the test runs on this thread, whose log
+        // `capture_logs` keeps.
+        let ((), log) = crate::test_support::capture_logs(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("runtime")
+                .block_on(range_past_the_end_and_unreadable_artifact());
+        });
+        let lines: Vec<&str> = log.lines().collect();
+        let route = path("1");
+        let route = format!("path={}", route.split('?').next().expect("path"));
+        let line = |what: &str| {
+            lines
+                .iter()
+                .find(|line| line.contains(what))
+                .unwrap_or_else(|| panic!("no line {what:?} in {log}"))
+                .to_string()
+        };
+        let past = line("refusing a range past the end of a cached artifact");
+        assert!(past.contains("INFO") && past.contains("host=h1"), "{past}");
+        assert!(past.contains(&route) && past.contains("size=10"), "{past}");
+        let size = line("its size: a test made the size unreadable");
+        assert!(
+            size.contains("WARN") && size.contains("cannot read a cached artifact"),
+            "{size}"
+        );
+        assert!(size.contains("host=h1") && size.contains(&route), "{size}");
+        // The file that could not be opened: the other unreadable line, naming its own error.
+        #[cfg(unix)]
+        {
+            let open: Vec<&&str> = lines
+                .iter()
+                .filter(|line| line.contains("cannot read a cached artifact"))
+                .filter(|line| !line.contains("its size"))
+                .collect();
+            assert_eq!(open.len(), 1, "{log}");
+            assert!(
+                open[0].contains("WARN") && open[0].contains(&route),
+                "{}",
+                open[0]
+            );
+            assert!(
+                open[0].contains("held=") && open[0].contains("error="),
+                "{}",
+                open[0]
+            );
+        }
+    }
+
+    async fn range_past_the_end_and_unreadable_artifact() {
+        use crate::telemetry::GatewayCounts;
+        let bytes = b"the-binary".to_vec();
+        let gate = Arc::new(tokio::sync::Semaphore::new(8));
+        let (server, _count) = upstream(vec![(path("1"), bytes.clone())], gate).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache = open_cache(config(server, dir.path(), 1 << 20)).await;
+        let one = artifact("1", &bytes);
+        offer_to_new_agent(&cache, &[&one]).await;
+        until(&cache, "held", |inner| inner.held.contains_key(&one.hash)).await;
+        // timed: a staleness bound for the list, not a wait.
+        let revocations = RevocationList::new(Duration::from_secs(300));
+        revocations.replace(HashSet::new(), None);
+        let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
+        let route = Arc::new(Downloads {
+            cache: cache.clone(),
+            revocations,
+            members: crate::gateway::Members::default(),
+            rate: Arc::new(crate::gateway::rate::HostRate::new(Default::default())),
+            counts,
+        });
+        let h1 = certificate_naming("h1");
+        let get = |range: Option<String>| {
+            let mut request = Request::new(Body::empty());
+            *request.uri_mut() = path("1").parse().expect("uri");
+            request.extensions_mut().insert(PeerCertificate(Some(
+                rustls::pki_types::CertificateDer::from(h1.clone()),
+            )));
+            if let Some(range) = range {
+                request
+                    .headers_mut()
+                    .insert(header::RANGE, HeaderValue::from_str(&range).expect("range"));
+            }
+            request
+        };
+        let answers = || {
+            [
+                DownloadAnswer::Served,
+                DownloadAnswer::Fetching,
+                DownloadAnswer::Refused,
+            ]
+            .map(|answer| counts.answers(answer))
+        };
+
+        let past_the_end = Some(format!("bytes={}-", bytes.len()));
+        let response = serve(axum::extract::State(route.clone()), get(past_the_end)).await;
+        assert_eq!(response.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(answers(), [0, 0, 1], "a 416");
+
+        cache
+            .sizes_unreadable
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        let response = serve(axum::extract::State(route.clone()), get(None)).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(answers(), [0, 0, 2], "a size that cannot be read");
+
+        cache
+            .sizes_unreadable
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+        let response = serve(
+            axum::extract::State(route.clone()),
+            get(Some("bytes=4-".into())),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(answers(), [1, 0, 2], "a 206 is served");
+
+        // A held file that cannot be opened, for a reason other than its absence: a link to itself.
+        #[cfg(unix)]
+        {
+            let copy = cache.inner().held.get(&one.hash).expect("held").copy;
+            let held = cache.file(&one.hash, copy);
+            std::fs::remove_file(&held).expect("remove");
+            std::os::unix::fs::symlink(&held, &held).expect("a link to itself");
+            let response = serve(axum::extract::State(route), get(None)).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+            assert_eq!(answers(), [1, 0, 3], "a file that cannot be opened");
+        }
     }
 
     /// What an earlier run left in the cache directory is gone once the Gateway opens it, the
@@ -2387,7 +2553,7 @@ mod tests {
             inner.held.contains_key(&one.hash) && inner.fetching.is_empty()
         })
         .await;
-        assert!(matches!(cache.request(&one).await, Answer::File(_)));
+        assert!(matches!(cache.request(&one).await, Answer::File(..)));
         assert_eq!(fetches(&count, "1"), 2);
     }
 
@@ -2458,6 +2624,7 @@ mod tests {
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_fetch_below_the_pace_floor_is_cut() {
+        use crate::packages::below_pace;
         let kib64 = 64 * 1024;
         assert!(!below_pace(0, Duration::from_secs(59)), "within the grace");
         assert!(!below_pace(0, Duration::from_secs(60)));
@@ -2757,7 +2924,7 @@ mod tests {
     /// The Gateway's fetch ends as a Client's download does: past its five resumes, on a `206`
     /// that does not continue the bytes held, and on a `416`; each time it holds nothing and
     /// leaves no partial file in the cache.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn a_failed_fetch_resume_holds_nothing_and_leaves_no_file() {
         let bytes = resumed_bytes();
@@ -2785,7 +2952,7 @@ mod tests {
     }
 
     /// A `200` to a range restarts the file: the whole artifact is taken again and held.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn a_200_to_a_resume_restarts_the_fetch() {
         let bytes = resumed_bytes();
@@ -2801,7 +2968,7 @@ mod tests {
 
     /// A restart keeps the reservation of the first answer: a `200` longer than the first
     /// `Content-Length` is cut where it passes it, and fails the fetch.
-    /// Verifies: PKG-download-resumes-within-its-attempt, PKG-signed-packages-and-delivery
+    /// Verifies: PKG-resume-bound-counts-waits, PKG-signed-packages-and-delivery
     #[tokio::test]
     async fn a_restart_longer_than_the_first_answer_fails_the_fetch() {
         let bytes = resumed_bytes();
@@ -2824,7 +2991,7 @@ mod tests {
 
     /// A resume answered by a refusal ends the fetch at once with the refusal's own reason, not
     /// as one more broken link: a redirect off the Server's origin, and one past the limit.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn a_refused_fetch_resume_ends_the_fetch_with_its_reason() {
         let bytes = resumed_bytes();
@@ -2851,6 +3018,142 @@ mod tests {
             assert!(!e.contains("resumes"), "{reason}: {e}");
             assert_eq!(ranges.lock().expect("ranges").len(), requests, "{reason}");
         }
+    }
+
+    /// Fetches an artifact of `len` bytes from the slow origin answering by `answers`, with 30 s
+    /// of asking and waits of a second at most. Returns what the fetch ended with and the `Range`
+    /// of each request.
+    async fn fetch_slowly(
+        len: u32,
+        answers: Vec<crate::packages::slow_origin::Slow>,
+    ) -> (Result<u64, Failure>, Vec<Option<String>>) {
+        fetch_slowly_after(Duration::ZERO, len, answers).await
+    }
+
+    /// [`fetch_slowly`], with every slot of the cache held by others for `held` first.
+    async fn fetch_slowly_after(
+        held: Duration,
+        len: u32,
+        answers: Vec<crate::packages::slow_origin::Slow>,
+    ) -> (Result<u64, Failure>, Vec<Option<String>>) {
+        crate::packages::slow_origin::tick();
+        let bytes: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
+        let (server, ranges) = crate::packages::slow_origin::serve(bytes.clone(), answers).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache = PackageCache::open_with(
+            config(server, dir.path(), 1 << 24),
+            shutdown(),
+            Knobs {
+                patience: Patience {
+                    per_wait: Duration::from_secs(1),
+                    total: Duration::from_secs(30),
+                },
+                ..Knobs::default()
+            },
+        )
+        .await
+        .expect("cache");
+        let slots = if held.is_zero() {
+            None
+        } else {
+            let all = u32::try_from(CONCURRENT_FETCHES).expect("a few slots");
+            Some(cache.slots.acquire_many(all).await.expect("every slot"))
+        };
+        let release = async {
+            tokio::time::sleep(held).await;
+            drop(slots);
+        };
+        let (one, staged) = (artifact("1", &bytes), dir.path().join("staged"));
+        let (fetched, ()) = tokio::join!(cache.download(&one, &staged), release);
+        let ranges = ranges.lock().expect("ranges").clone();
+        (fetched, ranges)
+    }
+
+    /// A fetch that waits longer than the bound for a slot of its own, then breaks and resumes,
+    /// completes: the wait for a slot does not count against the bound.
+    /// Verifies: PKG-resume-bound-counts-waits
+    #[tokio::test(start_paused = true)]
+    async fn a_fetch_that_waits_past_the_bound_for_a_slot_still_resumes() {
+        use crate::packages::slow_origin::Slow;
+        // Every slot held for 40 s, past the 30 s bound; then a body that breaks once.
+        let (fetched, ranges) = fetch_slowly_after(
+            Duration::from_secs(40),
+            300_000,
+            vec![Slow::late(Duration::ZERO, 10_000)],
+        )
+        .await;
+        let Ok(len) = fetched else {
+            panic!("the wait for a slot counted against the bound");
+        };
+        assert_eq!(len, 300_000);
+        assert_eq!(ranges, vec![None, Some("bytes=10000-".to_string())]);
+    }
+
+    /// A fetch whose body keeps the pace for longer than the bound and then breaks still resumes,
+    /// and the fetch completes, as a Client's download does.
+    /// Verifies: PKG-resume-bound-counts-waits
+    #[tokio::test(start_paused = true)]
+    async fn a_fetch_that_transfers_past_the_bound_and_breaks_still_resumes() {
+        use crate::packages::slow_origin::Slow;
+        // 70 s of 96 KiB a second: past the 30 s bound and the 60 s grace, above the pace floor.
+        let (fetched, ranges) =
+            fetch_slowly(8_000_000, vec![Slow::paced(96 * 1024, 70 * 96 * 1024)]).await;
+        let Ok(len) = fetched else {
+            panic!("the fetch did not resume past the bound");
+        };
+        assert_eq!(len, 8_000_000);
+        assert_eq!(
+            ranges,
+            vec![None, Some(format!("bytes={}-", 70 * 96 * 1024))]
+        );
+    }
+
+    /// A fetch whose answers' first bytes and backoffs add up past the bound fails before the next
+    /// resume, as a Client's download does.
+    /// Verifies: PKG-resume-bound-counts-waits
+    #[tokio::test(start_paused = true)]
+    async fn a_fetch_whose_waits_and_requests_pass_the_bound_fails() {
+        use crate::packages::slow_origin::Slow;
+        let late = Slow::late(Duration::from_secs(12), 10_000);
+        let (fetched, ranges) = fetch_slowly(300_000, vec![late; 10]).await;
+        let Err(Failure::Other(e)) = fetched else {
+            panic!("a fetch asked past the bound");
+        };
+        assert!(
+            e.contains("broke off for longer than this Client waits"),
+            "{e}"
+        );
+        assert_eq!(
+            ranges.len(),
+            3,
+            "three answers of 12 s pass 30 s: {ranges:?}"
+        );
+    }
+
+    /// A resumed body that stays below the pace floor past its grace is cut, and the fetch fails
+    /// without a further resume: the floor counts from each answer.
+    /// Verifies: PKG-resume-bound-counts-waits
+    #[tokio::test(start_paused = true)]
+    async fn a_fetch_below_the_pace_floor_is_cut_after_a_resume() {
+        use crate::packages::slow_origin::Slow;
+        // 16 KiB a second falls below 64 KiB a second past the grace at about 80 s.
+        let (fetched, ranges) = fetch_slowly(
+            2_000_000,
+            vec![
+                Slow::late(Duration::ZERO, 10_000),
+                Slow::paced(16 * 1024, usize::MAX),
+            ],
+        )
+        .await;
+        let Err(Failure::Other(e)) = fetched else {
+            panic!("a fetch below the pace floor was not cut");
+        };
+        assert!(
+            e.contains("sent the download slower than 64 KiB/s after its first minute"),
+            "{e}"
+        );
+        assert!(!e.contains("resumes"), "{e}");
+        assert_eq!(ranges, vec![None, Some("bytes=10000-".to_string())]);
     }
 
     /// A fetch cannot reserve room that other fetches hold.

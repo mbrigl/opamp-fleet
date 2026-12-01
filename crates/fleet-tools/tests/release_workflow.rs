@@ -1,3 +1,5 @@
+//! Structural: reads the release workflow and the operator tool's manifest.
+//!
 //! The release workflow, read as data (OPS-operator-program-fleetctl §2–§4): which rows build and publish the
 //! operator tool, how its archives are named, packed and checked, and that what selects the
 //! Client's archives never picks up one of the operator tool's. Read as text, step by step — the

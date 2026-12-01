@@ -238,8 +238,8 @@ const CONNECTION_UP: &str = "opamp_fleet.connection.up";
 const CONNECTION_RECONNECTS: &str = "opamp_fleet.connection.reconnects";
 /// A panic of the Client, counted by the run after it (CLT-panic-reported-after-restart §2).
 const PANICS: &str = "opamp_fleet.client.panics";
-/// What a Gateway and a package download count (CLT-gateway-and-download-measures §1), under the
-/// same namespace.
+/// What a Gateway and a package download count (CLT-gateway-counts-every-download-answer §1),
+/// under the same namespace.
 const GATEWAY_CONNECTIONS: &str = "opamp_fleet.gateway.connections";
 const GATEWAY_REFUSALS: &str = "opamp_fleet.gateway.refusals";
 const GATEWAY_DOWNLOADS: &str = "opamp_fleet.gateway.downloads";
@@ -297,7 +297,8 @@ impl UpdateResult {
     }
 }
 
-/// Why a Gateway refused what a downstream peer sent (CLT-gateway-and-download-measures §3).
+/// Why a Gateway refused what a downstream peer sent
+/// (CLT-gateway-counts-every-download-answer §3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
     /// Past the host's rate limit.
@@ -340,14 +341,15 @@ impl Refusal {
     }
 }
 
-/// How a Gateway's download route answered (CLT-gateway-and-download-measures §4).
+/// How a Gateway's download route answered (CLT-gateway-counts-every-download-answer §4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DownloadAnswer {
-    /// A held artifact was sent.
+    /// A held artifact was sent, whole with `200` or its rest with `206`.
     Served,
     /// `503` while the artifact is fetched.
     Fetching,
-    /// `404`: not offered to that host through this Gateway.
+    /// Any other answer: a `404` for what was not offered to that host through this Gateway or
+    /// for a held artifact it cannot read, and a `416` for a range past the artifact's end.
     Refused,
 }
 
@@ -378,7 +380,7 @@ pub trait CacheFill: Send + Sync {
     fn limit_bytes(&self) -> u64;
 }
 
-/// What a Gateway counts (CLT-gateway-and-download-measures), as running totals.
+/// What a Gateway counts (CLT-gateway-counts-every-download-answer), as running totals.
 ///
 /// Plain atomics, not instruments: the Gateway counts on every connection and message whether a
 /// metrics destination is in force or not, and the instruments read the totals when the reader
@@ -439,7 +441,7 @@ impl GatewayCounts {
     }
 
     /// A downstream connection was accepted; it counts until the returned guard drops
-    /// (CLT-gateway-and-download-measures §2).
+    /// (CLT-gateway-counts-every-download-answer §2).
     #[must_use]
     pub fn opened(&'static self) -> OpenConnection {
         self.connections
@@ -447,12 +449,13 @@ impl GatewayCounts {
         OpenConnection(self)
     }
 
-    /// Counts one refusal by its reason (CLT-gateway-and-download-measures §3).
+    /// Counts one refusal by its reason (CLT-gateway-counts-every-download-answer §3).
     pub fn refused(&self, why: Refusal) {
         self.refusals[why as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// Counts one answer of the download route by its result (CLT-gateway-and-download-measures §4).
+    /// Counts one answer of the download route by its result
+    /// (CLT-gateway-counts-every-download-answer §4).
     pub fn answered(&self, answer: DownloadAnswer) {
         self.answers[answer as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
@@ -483,7 +486,7 @@ impl Default for GatewayCounts {
 }
 
 /// One open downstream connection of a Gateway, counted until it drops, whichever side ended it
-/// (CLT-gateway-and-download-measures §2).
+/// (CLT-gateway-counts-every-download-answer §2).
 #[derive(Debug)]
 pub struct OpenConnection(&'static GatewayCounts);
 
@@ -495,7 +498,7 @@ impl Drop for OpenConnection {
     }
 }
 
-/// The Gateway's totals of this process (CLT-gateway-and-download-measures).
+/// The Gateway's totals of this process (CLT-gateway-counts-every-download-answer).
 pub static GATEWAY: GatewayCounts = GatewayCounts::new();
 
 /// Which certificate a kept validity belongs to (CLT-certificate-expiry-measured §2).
@@ -695,7 +698,7 @@ impl Instruments {
 }
 
 /// The Gateway's three instruments, observing `counts` while a Gateway runs
-/// (CLT-gateway-and-download-measures §1).
+/// (CLT-gateway-counts-every-download-answer §1).
 fn gateway_instruments(
     meter: &opentelemetry::metrics::Meter,
     counts: &'static GatewayCounts,
@@ -948,7 +951,7 @@ static COUNTED: Counted = Counted::new();
 
 /// Records what was measured of an Agent: a restart by its cause, an apply by its kind, outcome and
 /// duration (CLT-agent-reports-and-measures §15), or a package download by its outcome, duration
-/// and size (CLT-gateway-and-download-measures §5).
+/// and size (CLT-gateway-counts-every-download-answer §5).
 pub fn record(measured: &crate::engine::Measured) {
     let agent = AgentIds {
         uid: &measured.uid,
@@ -2090,12 +2093,13 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_destination_that_refuses_the_connection_stops_nothing() {
         opamp::tls::install_ring_provider();
-        // A port that was free a moment ago: nothing listens, so every connection is refused.
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        // A port held bound and never listened on, so every connection is refused. It stays held
+        // until the test ends: a port freed again may be bound by a test running alongside, whose
+        // listener would then take this test's exports, and nothing here would refuse them.
+        let held = tokio::net::TcpSocket::new_v4().expect("socket");
+        held.bind("127.0.0.1:0".parse().expect("address"))
+            .expect("bind");
+        let port = held.local_addr().expect("addr").port();
         let telemetry = Telemetry::new();
         let refusing = ConnectionSettingsOffers {
             own_metrics: Some(destination(&format!("http://127.0.0.1:{port}/v1/metrics"))),
@@ -2413,8 +2417,9 @@ mod tests {
 
     /// What a Gateway and a package download count reaches the offered destination under its own
     /// name, with its unit's attributes: the Gateway's totals once a Gateway runs, a download's
-    /// duration and size with the Agent's names (CLT-gateway-and-download-measures §1, §6).
-    /// Verifies: CLT-gateway-and-download-measures
+    /// duration and size with the Agent's names
+    /// (CLT-gateway-counts-every-download-answer §1, §6).
+    /// Verifies: CLT-gateway-counts-every-download-answer
     #[tokio::test]
     async fn gateway_and_download_measures_reach_the_destination_with_their_attributes() {
         let counted = Counted::new();
@@ -2458,8 +2463,9 @@ mod tests {
         }
     }
 
-    /// A Client that runs no Gateway reports none of its totals (CLT-gateway-and-download-measures).
-    /// Verifies: CLT-gateway-and-download-measures
+    /// A Client that runs no Gateway reports none of its totals
+    /// (CLT-gateway-counts-every-download-answer).
+    /// Verifies: CLT-gateway-counts-every-download-answer
     #[tokio::test]
     async fn an_unarmed_gateway_reports_nothing() {
         let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));

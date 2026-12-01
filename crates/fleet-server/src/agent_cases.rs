@@ -310,12 +310,12 @@ pub(crate) enum ArtifactRefused {
     /// The stored artifact cannot be opened.
     Unreadable,
     /// The range starts at or past the end of an artifact of this size
-    /// (PKG-download-resumes-within-its-attempt §5).
+    /// (PKG-resume-bound-counts-waits §5).
     PastTheEnd(u64),
 }
 
 /// The bytes a download serves: the artifact's size, the offset they start at for a range, and
-/// the bytes from there on (PKG-download-resumes-within-its-attempt §5).
+/// the bytes from there on (PKG-resume-bound-counts-waits §5).
 pub(crate) struct ArtifactBytes {
     pub(crate) size: u64,
     pub(crate) start: Option<u64>,
@@ -534,7 +534,7 @@ impl AgentCases {
     }
 
     /// An entry's artifact for a download, from where the range starts. The `Range` header values `range` name the start
-    /// (PKG-download-resumes-within-its-attempt §5): the whole artifact for no range or any other
+    /// (PKG-resume-bound-counts-waits §5): the whole artifact for no range or any other
     /// form, and [`ArtifactRefused::PastTheEnd`] for a start at or past the end. A member certificate fetches
     /// only what is offered to an Agent its host speaks for (PKG-signed-packages-and-delivery §2).
     /// The download guard admitted the certificate and handed over what it proves; a request
@@ -1474,6 +1474,22 @@ fn proves_the_handshake(csr_pem: &str, handshake: &Requester) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The plain-HTTP peers remembered as recorded stay within their bound however many addresses
+    /// a peer polls from. The bound is on memory, which no interface shows, so the table is looked
+    /// at directly.
+    /// Verifies: Q-2
+    #[test]
+    fn the_plain_http_peers_remembered_as_recorded_are_bounded() {
+        let admission = Admission::open();
+        for n in 0..=u32::try_from(ADMITTED_MAX).expect("fits") {
+            admission.recorded(Some(std::net::Ipv4Addr::from(0x0a00_0000 + n).into()), None);
+            assert!(
+                admission.admitted.lock().expect("admitted lock").len() <= ADMITTED_MAX,
+                "past the bound after {n}"
+            );
+        }
+    }
 
     /// The list's body keeps the bytes it had before its shape moved to `fleet-core`, so an
     /// instance of an earlier release beside this one answers the same `ETag` for the same list.

@@ -430,7 +430,7 @@ mod tests {
     /// A full queue drops what comes after it without waiting, counts it, and the count is written
     /// into the record as `audit.export_dropped`; a count the record cannot take is kept for the
     /// next report, and nothing is written while none was dropped.
-    /// Verifies: SEC-append-only-audit-record
+    /// Verifies: SEC-append-only-audit-record, Q-2
     #[test]
     fn a_full_queue_drops_counts_and_writes_the_count_into_the_record() {
         let (sink, _taken) = test_sink();

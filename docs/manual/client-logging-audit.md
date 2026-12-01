@@ -114,10 +114,10 @@ for reading and rotates. The record shows afterwards what the Client decided, in
 | `package.refused` | a package fails its name, signature, content hash, version or floor check |
 | `package.refused` | an Agent refuses an offer before download; `check` is `type`, `version`, `downgrade`, `high_water`, `floor`, `name` or `top_level` |
 | `self_update.staged` | a new Client version is staged and `current` points at it |
-| `self_update.committed` | the new version commits |
-| `self_update.rolled_back` | the new version is rolled back, with the reason |
+| `self_update.committed` | the new version commits; `switched_at` names the switch |
+| `self_update.rolled_back` | the new version is rolled back, with the reason and `switched_at` |
 | `self_update.retried` | the Client asks once more for a rolled-back offer |
-| `self_update.failed` | a self-update fails before or after the switch |
+| `self_update.failed` | a self-update fails before or after the switch; after it, `switched_at` names the switch |
 | `remote_config.refused` | the Client refuses an offered Supervisor set |
 | `remote_config.refused` | a Supervisor refuses an offered configuration, such as for an entry name no host can hold |
 | `supervisor_set.edited` | at start, the blocks in `supervisor.toml` differ from the stored set |
@@ -231,7 +231,7 @@ and sends nothing.
 | `opamp_fleet.package.download.size` | Bytes a download received, per Agent, on success and failure. |
 | `opamp_fleet.gateway.connections` | Downstream connections a [Gateway](client-gateway.md) holds now; a plain-HTTP exchange counts while it runs. Gateway only, as are the next four. |
 | `opamp_fleet.gateway.refusals` | What the Gateway refused a host behind it. `refusal.reason`: `rate_limit`, `revoked`, `foreign_agent` (another host's Agent, or past the host's bindings), `enrolment` (not one enrolment request), `connection_cap`, `slow_reader`. The log names the host. |
-| `opamp_fleet.gateway.downloads` | Answers of its download route. `download.result`: `served`, `fetching` (`503` while fetching) or `refused` (`404`). |
+| `opamp_fleet.gateway.downloads` | Answers of its download route. `download.result`: `served` (`200` with the whole artifact, or `206` with its rest), `fetching` (`503` while fetching) or `refused` (`404`, or `416` for a range past the end; [which answers](client-gateway.md#the-package-cache)). Every answer to a request whose certificate was admitted and that was within the host's rate limit counts once. |
 | `opamp_fleet.gateway.cache.size` | Bytes the package cache holds now, summed at each export. |
 | `opamp_fleet.gateway.cache.limit` | `[gateway] package_cache_bytes`. Alert as the size nears it. |
 | `opamp_fleet.certificate.remaining` | Seconds until the end of a certificate the Client presents, negative once ended. `certificate.role`: `client` (to the Server) or `gateway` (from `[gateway.tls]`). Alert well before `0`. |

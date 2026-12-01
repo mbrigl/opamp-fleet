@@ -1,7 +1,7 @@
 name: Service smoke
 
 # The one thing every other test stands in for: the machine's *real* service manager (CLT-installed-service-capped-log,
-# CLT-self-update-commits-with-supervisors). `crates/fleet-agent/tests/service_smoke.rs` installs the Client as a system service, starts
+# CLT-self-update-commits-via-record). `crates/fleet-agent/tests/service_smoke.rs` installs the Client as a system service, starts
 # it, kills its process, and asserts the manager brings it back — the restart a self-update depends
 # on and that no in-process stand-in can prove. Then the installed service updates itself to a newer
 # Client the test builds, and rolls back a version that does not stay up, the manager restarting it
@@ -54,7 +54,7 @@ jobs:
         # with a `bootstrap.p12` and its password file from `--fleet-files`, against a Server in
         # the test, and the service it registers reaches that Server on the issued certificate; a
         # wrong password fails the install before anything is written. And the self-update
-        # (CLT-self-update-commits-with-supervisors §8, §9): the installed service takes a signed package of a
+        # (CLT-self-update-commits-via-record §8, §9): the installed service takes a signed package of a
         # newer Client, exits with code 10, and the manager starts the new version, which commits;
         # a version that leaves on every start is started again until the Client points `current`
         # back, and the version it went back to reports the update failed.

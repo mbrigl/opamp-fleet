@@ -1,6 +1,6 @@
 # CLT-gateway-and-download-measures: A Client counts what its Gateway does and what its downloads cost
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by CLT-gateway-counts-every-download-answer
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** the counted events in `crates/fleet-agent/src/telemetry.rs`, the downstream connections, refusals and download route of a Gateway in `crates/fleet-agent/src/gateway/mod.rs` and `crates/fleet-agent/src/gateway/cache.rs`, the package download in `crates/fleet-agent/src/packages.rs` and its caller in `crates/fleet-agent/src/transport/mod.rs`, and every document that lists the metrics a Client reports

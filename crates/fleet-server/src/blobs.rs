@@ -21,7 +21,7 @@ pub trait BlobStore: Send + Sync {
     fn put(&self, bytes: &mut dyn Read) -> Result<(String, u64), String>;
 
     /// The bytes of one blob from offset `from` on, as a stream: the whole blob from `0`, the rest
-    /// of it for a download that resumes (PKG-download-resumes-within-its-attempt §5). The caller
+    /// of it for a download that resumes (PKG-resume-bound-counts-waits §5). The caller
     /// passes an offset below the blob's size.
     ///
     /// # Errors

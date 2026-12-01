@@ -71,9 +71,13 @@ pub struct Handled {
     /// has acknowledged `Installing`; the transport owns the download and verification.
     pub package_download: Option<PackageDownload>,
     /// The package offer was refused and its aggregate echoed at once: a terminal failure, whose
-    /// echo the Client Agent records for its own package (CLT-self-update-echo-outlasts-restarts
+    /// echo the Client Agent records for its own package (CLT-self-update-echo-in-record
     /// §1).
     pub refused_offer: bool,
+    /// The Server went back to offering the version on probation: the Client's own Agent no
+    /// longer installs the other version it took before, and the Engine drops what it holds of
+    /// it: the package hash of that version (CLT-self-update-probation-reports-installing §7).
+    pub dropped_self_update: Option<Vec<u8>>,
 }
 
 /// The Agent type the Client's own Agent presents as `service.name` (CLT-agent-reports-and-measures, CLT-installed-service-capped-log): the role
@@ -89,7 +93,7 @@ pub struct Handled {
 /// serve them all. Derive this from the product and the fleet carries N products where it has one.
 ///
 /// The package that carries this Client is named after the type, and the self-update takes no other
-/// name (CLT-self-update-commits-with-supervisors).
+/// name (CLT-self-update-commits-via-record).
 pub const CLIENT_AGENT_TYPE: &str = "supervisor";
 
 pub struct AgentState {
@@ -166,7 +170,7 @@ struct Local {
     /// Whether this Agent's Managed Process is updated from Server-offered packages (PKG-signed-packages-and-delivery).
     /// Which package that is, is the Server's choice — this side only consents.
     accepts_packages: bool,
-    /// The only package name this Agent will install (CLT-self-update-commits-with-supervisors); `None` takes whichever top-level
+    /// The only package name this Agent will install (CLT-self-update-commits-via-record); `None` takes whichever top-level
     /// package the Server offers, which is what a Supervisor does.
     expected_package: Option<String>,
     /// The name of the top-level package the Server last offered. Learned from the offer, not
@@ -227,6 +231,14 @@ struct Local {
     /// What the health says about a panic of an earlier run of this version
     /// (CLT-panic-reported-after-restart §3): empty for every Agent but the Client's own.
     panicked: String,
+    /// While this version of the Client is on probation, the status its own package reports in
+    /// place of `Installed`: `on probation until <time>`
+    /// (CLT-self-update-probation-reports-installing §7). `None` for every Agent but the Client's
+    /// own, and from its commit on.
+    probation: Option<String>,
+    /// The aggregate of an offer of the version on probation, which the commit echoes
+    /// (CLT-self-update-probation-reports-installing §8). An offer of anything else drops it.
+    probation_echo: Option<Vec<u8>>,
 }
 
 impl AgentState {
@@ -330,6 +342,8 @@ impl AgentState {
                 audit: None,
                 below_floor: String::new(),
                 panicked: String::new(),
+                probation: None,
+                probation_echo: None,
             },
             storage: Box::new(storage),
             pending_apply: None,
@@ -422,7 +436,7 @@ impl AgentState {
     }
 
     /// Whether the Managed Process reports healthy now. A Supervisor that has heard nothing yet is
-    /// starting, not healthy (CLT-self-update-commits-with-supervisors §9).
+    /// starting, not healthy (CLT-self-update-commits-via-record §9).
     pub fn process_healthy(&self) -> bool {
         self.local.process_health().healthy
     }
@@ -1600,11 +1614,11 @@ mod tests {
         assert!(!this.take_pending_restart());
     }
 
-    /// CLT-self-update-commits-with-supervisors: the Client's own Agent takes one named package and refuses everything else. A
+    /// CLT-self-update-commits-via-record: the Client's own Agent takes one named package and refuses everything else. A
     /// package with an empty Selector reaches every consenting Agent (PKG-signed-packages-and-delivery), so without this
     /// the first fleet-wide Collector artifact an operator uploads would be written over the
     /// Client and take the host out of reach.
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn the_self_agent_refuses_a_package_not_named_after_its_agent_type() {
         use opamp::proto::{DownloadableFile, PackageAvailable, PackagesAvailable};
@@ -2716,7 +2730,7 @@ mod tests {
     /// A self-update ends in the process after the one that was offered it: the outcome that
     /// process reports echoes the aggregate of the earlier offer, which it never received, so the
     /// Server does not offer a version that was rolled back again.
-    /// Verifies: CLT-self-update-commits-with-supervisors
+    /// Verifies: CLT-self-update-commits-via-record
     #[test]
     fn an_outcome_of_an_earlier_process_echoes_the_offer_it_was_made_on() {
         let dir = tempfile::tempdir().expect("tempdir");

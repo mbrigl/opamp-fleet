@@ -2254,7 +2254,7 @@ mod tests {
     /// The count of the Agents' records follows every row added and removed, whichever call adds
     /// or removes it, and the ceiling is decided from it and not from the rows: a count that says
     /// full refuses a new Agent though fewer rows are stored.
-    /// Verifies: SRV-state-stores-contract-pair, SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-state-stores-contract-pair, SRV-fleet-record-agents-hosts, Q-2
     #[test]
     fn the_count_of_agents_follows_every_addition_and_removal_and_decides_the_ceiling() {
         let Some(test) = TestDatabase::named() else {
@@ -2607,7 +2607,7 @@ mod tests {
 
     /// What the adapter keeps of its commits for the reads in flight does not grow with an Agent's
     /// re-keys or releases while no read is in flight, and leaves with the last read in flight.
-    /// Verifies: SRV-state-stores-contract-pair
+    /// Verifies: SRV-state-stores-contract-pair, Q-2
     #[test]
     fn the_commits_kept_for_reads_in_flight_do_not_grow_without_one() {
         let Some(test) = TestDatabase::named() else {
@@ -2686,7 +2686,7 @@ mod tests {
 
     /// Under reads that always overlap, what is kept of the commits is only what the oldest read
     /// in flight can be decided by: an Agent that re-keys on every report does not grow it.
-    /// Verifies: SRV-state-stores-contract-pair
+    /// Verifies: SRV-state-stores-contract-pair, Q-2
     #[test]
     fn under_overlapping_reads_the_commits_kept_follow_the_oldest_read_in_flight() {
         let Some(test) = TestDatabase::named() else {
