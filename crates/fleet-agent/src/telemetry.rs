@@ -2093,13 +2093,10 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_destination_that_refuses_the_connection_stops_nothing() {
         opamp::tls::install_ring_provider();
-        // A port held bound and never listened on, so every connection is refused. It stays held
-        // until the test ends: a port freed again may be bound by a test running alongside, whose
-        // listener would then take this test's exports, and nothing here would refuse them.
-        let held = tokio::net::TcpSocket::new_v4().expect("socket");
-        held.bind("127.0.0.1:0".parse().expect("address"))
-            .expect("bind");
-        let port = held.local_addr().expect("addr").port();
+        // Port 1, where nothing listens, so every connection is refused at once on every system.
+        // No test binds it: a test's port is drawn from the ephemeral range. A port bound and
+        // never listened on refuses on Linux, but on macOS a connection to it waits instead.
+        let port = 1;
         let telemetry = Telemetry::new();
         let refusing = ConnectionSettingsOffers {
             own_metrics: Some(destination(&format!("http://127.0.0.1:{port}/v1/metrics"))),
