@@ -671,9 +671,17 @@ where
     }
 }
 
+/// How long the endpoint reads on after its close frame, waiting for the peer to end its side.
+const CLOSE_DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// How many bytes the endpoint reads on after its close frame, at most.
+const CLOSE_DRAIN_BYTES: usize = 4 << 20;
+
 /// Sends a close frame, unless the application cuts the connection while it waits for the peer: a
 /// close frame the peer does not take ends nothing once the connection is cut
 /// (SEC-writes-held-to-pace-floor §4).
+///
+/// A close that went out is followed by [`drain_after_close`], which races the cut as well.
 async fn close_or_cut<O: Outbound, S>(
     socket: &mut WebSocketStream<S>,
     frame: Option<CloseFrame>,
@@ -683,9 +691,49 @@ async fn close_or_cut<O: Outbound, S>(
 {
     tokio::select! {
         biased;
-        _ = socket.send(Message::Close(frame)) => {}
+        sent = socket.send(Message::Close(frame)) => {
+            if sent.is_err() {
+                return;
+            }
+        }
+        () = next_cut(outbound) => return,
+    }
+    tokio::select! {
+        biased;
+        () = drain_after_close(socket) => {}
         () = next_cut(outbound) => {}
     }
+}
+
+/// Ends the endpoint's side after its close frame, then reads and discards what the peer still
+/// sends, until the peer ends its side, [`CLOSE_DRAIN_BYTES`] have arrived, or
+/// [`CLOSE_DRAIN_TIME`] has passed.
+///
+/// A socket dropped with unread data in its receive buffer is reset rather than closed, on Windows
+/// at once. The reset can overtake the close frame, which the peer then never reads: a peer whose
+/// oversized message was refused would see a reset instead of `1009`. RFC 6455 §7.1.1 has the
+/// server close the TCP connection only after the closing handshake, or after a time.
+async fn drain_after_close<S>(socket: &mut WebSocketStream<S>)
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let stream = socket.get_mut();
+    let drain = async {
+        if stream.shutdown().await.is_err() {
+            return;
+        }
+        let mut buffer = vec![0u8; 16 * 1024];
+        let mut read = 0usize;
+        while read < CLOSE_DRAIN_BYTES {
+            match stream.read(&mut buffer).await {
+                Ok(0) | Err(_) => return,
+                Ok(n) => read += n,
+            }
+        }
+    };
+    // Past the bound the socket is dropped as it is; the peer has had the time to read the close.
+    let _ = tokio::time::timeout(CLOSE_DRAIN_TIME, drain).await;
 }
 
 /// What became of one message given to [`send_framed`].
@@ -1468,5 +1516,75 @@ mod tests {
         ended(served).await;
         assert_eq!(*handler.unsent.lock().expect("unsent"), [named(b"held")]);
         assert_eq!(*handler.closed.lock().expect("closed"), Some(1));
+    }
+
+    /// A session that refused an oversized message with `1009`: the client's end after it read
+    /// the close, the push sender that keeps the outbound side open, and the session itself.
+    async fn closed_with_1009() -> (DuplexStream, mpsc::Sender<()>, tokio::task::JoinHandle<()>) {
+        let (_handler, _broken, mut client, pushes, served) = session().await;
+        client
+            .send(Message::Binary(vec![0u8; LIMIT + 1].into()))
+            .await
+            .expect("sent to the server");
+        match next_frame(&mut client).await {
+            Err(Message::Close(Some(close))) => assert_eq!(close.code, CloseCode::Size),
+            other => panic!("expected the 1009 close, got {other:?}"),
+        }
+        (client.into_inner(), pushes, served)
+    }
+
+    /// A peer that keeps sending after the endpoint's close, slowly, holds its connection no longer
+    /// than the drain's time.
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-writes-held-to-pace-floor
+    #[tokio::test]
+    async fn a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time() {
+        let (mut client, _pushes, served) = closed_with_1009().await;
+        let since = tokio::time::Instant::now();
+        let trickle = tokio::spawn(async move {
+            use tokio::io::AsyncWriteExt as _;
+            while client.write_all(&[0]).await.is_ok() {
+                // timed: a byte now and then, far below the drain's byte cap.
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        tokio::time::timeout(CLOSE_DRAIN_TIME + Duration::from_secs(1), served)
+            .await
+            .expect("the session ends within the drain's time")
+            .expect("the session");
+        assert!(
+            since.elapsed() >= CLOSE_DRAIN_TIME / 2,
+            "the session read on"
+        );
+        tokio::time::timeout(Duration::from_secs(5), trickle)
+            .await
+            .expect("the dropped socket ends the trickle")
+            .expect("the trickle");
+    }
+
+    /// A peer that floods the endpoint after its close is cut off once the drain's bytes have
+    /// arrived, well before the drain's time.
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-writes-held-to-pace-floor
+    #[tokio::test]
+    async fn a_peer_that_floods_after_the_close_is_dropped_after_the_drain_bytes() {
+        use tokio::io::AsyncWriteExt as _;
+        let (mut client, _pushes, served) = closed_with_1009().await;
+        // Many times the drain's bytes, which the drain's time would take whole if bytes did not
+        // bound it.
+        let flood = 16 * CLOSE_DRAIN_BYTES;
+        let chunk = vec![0u8; 64 * 1024];
+        let mut written = 0usize;
+        while written < flood {
+            match client.write(&chunk).await {
+                Ok(n) => written += n,
+                Err(_) => break,
+            }
+        }
+        ended(served).await;
+        // What the duplex buffers on top of the drain's bytes, and the 1009 message read before.
+        let slack = 2 * 64 * 1024 + LIMIT;
+        assert!(
+            written <= CLOSE_DRAIN_BYTES + slack,
+            "{written} bytes were taken after the close"
+        );
     }
 }

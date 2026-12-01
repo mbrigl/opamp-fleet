@@ -255,6 +255,11 @@ carries a date once its tag exists.
   host, the path and the error. A `416` for a range past the artifact's end counts as `refused`
   too, and a `206` with the rest of an artifact as `served`. Every answer to an admitted request
   within the host's rate limit now counts once. **What to do:** nothing.
+- **A peer whose WebSocket message was too large reads the `1009` close.** The Server, a Gateway
+  and a Supervisor Endpoint closed such a connection while most of the message was still unread.
+  On Windows that reset the connection, and the peer saw the reset instead of the close. Now each
+  ends its side after any close frame it sends. It reads on until the peer closes, for at most one
+  second and 4 MiB. **What to do:** nothing.
 - **Two Server messages read as one sentence again.** The startup error on a `[telemetry_offer]`
   section and the line `server migrate` prints for an untyped Configuration held a gap of
   many spaces mid-sentence. Now each reads without it. **What to do:** nothing.

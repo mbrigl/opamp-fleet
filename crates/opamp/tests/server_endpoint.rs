@@ -643,6 +643,53 @@ async fn an_oversized_websocket_message_is_closed_with_1009() {
     assert_eq!(close.code, CloseCode::Size);
 }
 
+/// The endpoint refuses an oversized message by its frame header, so most of the message is still
+/// unread when it closes. It closes the connection gracefully all the same: the peer reads the
+/// `1009` close and then the end of the stream, not a reset. A socket dropped with unread data is
+/// reset, and on Windows the reset discards the close frame the peer has not read yet.
+/// Verifies: SEC-tls13-bounded-input-capped-waits
+#[tokio::test]
+async fn an_oversized_message_left_unread_is_answered_by_a_graceful_close() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let (addr, handler) = serve(Settings::new(LIMIT)).await;
+    let (socket, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/v1/opamp"))
+        .await
+        .expect("connect");
+    let mut tcp = socket.into_inner();
+    let tokio_tungstenite::MaybeTlsStream::Plain(tcp) = &mut tcp else {
+        panic!("a plain connection");
+    };
+    // One masked binary frame, many times the limit, with a zero mask: its payload goes as it is.
+    let payload = 256 * LIMIT;
+    let mut message = vec![0x82, 0x80 | 127];
+    message.extend_from_slice(&(payload as u64).to_be_bytes());
+    message.extend_from_slice(&[0; 4]);
+    message.resize(message.len() + payload, 0);
+    tcp.write_all(&message).await.expect("the message goes out");
+    tcp.shutdown().await.expect("the client ends its side");
+    let mut received = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(10), tcp.read_to_end(&mut received))
+        .await
+        .expect("the connection ends in time");
+    assert!(
+        read.is_ok(),
+        "the connection ended by {read:?}, after {received:?}"
+    );
+    // A close frame from the server: unmasked, with the code 1009 first in its payload.
+    assert!(
+        received.len() >= 4 && received[0] == 0x88 && received[2..4] == 1009u16.to_be_bytes(),
+        "expected the 1009 close, got {received:?}"
+    );
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while handler.closed.lock().unwrap().is_empty() {
+            // timed: the poll's own pace while the session ends.
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the session ends");
+}
+
 // Verifies: DEV-six-crates-tokio-axum-socket2
 #[tokio::test]
 async fn a_websocket_only_endpoint_on_any_path_serves_no_plain_http() {
