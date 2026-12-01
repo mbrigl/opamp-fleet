@@ -61,6 +61,8 @@ A test then decides the bound the human chose.
 - [`docs/SPECIFICATION.md`](../../SPECIFICATION.md), "Quality Goals", Q-2.
 - ADRs: SEC-tls13-bounded-input-capped-waits, PKG-signed-packages-and-delivery,
   PKG-resume-bound-counts-waits.
+- The proposed record that decides the bound:
+  [SEC-writes-held-to-pace-floor](../../adr/SEC-writes-held-to-pace-floor.md).
 
 ## Blocked by
 

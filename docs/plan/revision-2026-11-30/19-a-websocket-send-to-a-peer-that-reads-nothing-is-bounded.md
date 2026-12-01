@@ -59,6 +59,8 @@ The fix needs a decision no ADR holds. The human chooses among, for example:
 - [`docs/SPECIFICATION.md`](../../SPECIFICATION.md), "Quality Goals", Q-2.
 - ADRs: API-silent-websocket-is-ended, CLT-gateway-bounds-answered-downstreams,
   SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate.
+- The proposed record that decides the bound:
+  [SEC-writes-held-to-pace-floor](../../adr/SEC-writes-held-to-pace-floor.md).
 
 ## Blocked by
 
