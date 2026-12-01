@@ -666,8 +666,9 @@ Supervisor swaps the program, keeps the previous one for its grace period and ro
 new one does not stay up. A failed or refused offer is echoed from the Agent's
 `package-echo.json` after a restart too
 ([CLT-supervisor-echo-outlasts-restarts](adr/CLT-supervisor-echo-outlasts-restarts.md)). A broken
-download resumes within its attempt by `Range`, from the Server or a Gateway, by the rule in
-`fleet_core::package`
+download resumes within its attempt by `Range`, from the Server or a Gateway. The routes serve the
+range by the rule in `fleet_core::package`. The Client's download and the Gateway's fetch ask for
+it through one loop in `packages`
 ([PKG-download-resumes-within-its-attempt](adr/PKG-download-resumes-within-its-attempt.md)).
 Before anything is downloaded, an offer below the floor the operator
 signed for its Agent type is refused: the Client fetches the floors from its endpoint as they fall

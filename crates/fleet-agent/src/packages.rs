@@ -136,14 +136,21 @@ pub async fn download_and_verify_patiently(
     // Stream to disk: peak memory is one chunk, whatever the artifact weighs. A broken body resumes
     // by range within this attempt (PKG-download-resumes-within-its-attempt §1). A failure leaves
     // no half-written file behind for the next attempt to trip over.
+    let mut staging = Staging {
+        dir: staging_dir,
+        progress,
+        max_bytes: config.max_artifact_size_bytes,
+        received: 0,
+        prepared: false,
+    };
     let fetched = Resuming {
         origin: &origin,
         client: &identified,
         url: &url,
         headers: &package.headers,
-        waits: Waits::new(patience),
+        patience,
     }
-    .fetch(staging_dir, &path, progress, config.max_artifact_size_bytes)
+    .fetch(&path, &mut staging)
     .instrument(download.clone())
     .await;
     // The hash is of the whole staging file, resumed bytes included
@@ -307,26 +314,45 @@ pub(crate) async fn send_patiently(
     headers: &[(String, String)],
     patience: Patience,
 ) -> Result<reqwest::Response, String> {
-    send_waiting(origin, client, url, headers, &Waits::new(patience), None)
-        .await
-        .map_err(String::from)
+    let slot = || std::future::ready(Ok::<(), String>(()));
+    send_waiting(
+        origin,
+        client,
+        url,
+        headers,
+        &Waits::new(patience),
+        None,
+        slot,
+    )
+    .await
+    .map(|(response, ())| response)
+    .map_err(String::from)
 }
 
 /// [`send_patiently`] within the bound `waits` keeps for the whole download, its resumes included,
-/// asking for the bytes from `range` on where one is given.
-async fn send_waiting(
+/// asking for the bytes from `range` on where one is given. Each request takes a `slot` first and
+/// returns it with the answer; a wait on `Retry-After` gives it back until the next request.
+async fn send_waiting<S, F>(
     origin: &ServerOrigin,
     client: &reqwest::Client,
     url: &str,
     headers: &[(String, String)],
     waits: &Waits,
     range: Option<u64>,
-) -> Result<reqwest::Response, Unsent> {
+    slot: impl Fn() -> F,
+) -> Result<(reqwest::Response, S), Unsent>
+where
+    F: std::future::Future<Output = Result<S, String>>,
+{
     loop {
+        let held = slot().await.map_err(Unsent::Refused)?;
         let response = send_download(origin, client, url, headers, range).await?;
         match waits.asked(url, &response).map_err(Unsent::Refused)? {
-            Some(wait) => tokio::time::sleep(wait).await,
-            None => return Ok(response),
+            Some(wait) => {
+                drop(held);
+                tokio::time::sleep(wait).await;
+            }
+            None => return Ok((response, held)),
         }
     }
 }
@@ -602,55 +628,102 @@ fn content_range_of(value: &str) -> Option<(u64, u64, u64)> {
     (start <= end && end < total).then_some((start, end, total))
 }
 
+/// The pace a body keeps up after its grace, or it is cut (PKG-signed-packages-and-delivery §41).
+const PACE_FLOOR_BYTES_PER_SEC: u64 = 64 * 1024;
+const PACE_GRACE: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Whether a body that has brought `bytes` in `elapsed` has fallen below the pace floor: after
+/// the grace, at least 64 KiB for every second past it (PKG-signed-packages-and-delivery §41).
+pub(crate) fn below_pace(bytes: u64, elapsed: std::time::Duration) -> bool {
+    let Some(past) = elapsed.checked_sub(PACE_GRACE) else {
+        return false;
+    };
+    u128::from(bytes) < past.as_millis() * u128::from(PACE_FLOOR_BYTES_PER_SEC) / 1000
+}
+
+/// What a download does with its answers besides resuming: the part the Client and the Gateway
+/// each do their own way. [`Resuming::fetch`] runs it, and alone decides when a broken body
+/// resumes and what an answer does to the file (PKG-download-resumes-within-its-attempt §1, §2
+/// and §6).
+pub(crate) trait Receiver {
+    /// What the download fails with.
+    type Error: From<String>;
+    /// What a request holds while it is sent and its body read. It is given back while a
+    /// `Retry-After` is waited out, and before a resume waits.
+    type Slot;
+    /// Whether each answer's body must keep the pace floor ([`below_pace`]).
+    const PACED: bool;
+
+    /// Takes the slot for the next request.
+    fn slot(&self) -> impl std::future::Future<Output = Result<Self::Slot, String>> + Send;
+
+    /// The failure for a first answer that is not a success.
+    fn refused(&self, url: &str, status: reqwest::StatusCode) -> Self::Error;
+
+    /// Takes an answer whose body is to be written: `size` is the artifact's size where an answer
+    /// named it. Runs before the staging file is created or appended to.
+    fn answered(
+        &mut self,
+        size: Option<u64>,
+    ) -> impl std::future::Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Takes a `chunk` of that many bytes before it is written, with the bytes the staging file
+    /// will then hold.
+    ///
+    /// # Errors
+    /// Returns the failure that ends the download here.
+    fn received(&mut self, chunk: u64, held: u64) -> Result<(), Self::Error>;
+}
+
 /// One download attempt from the Client's own Server origin, resumed by range while its body
-/// breaks (PKG-download-resumes-within-its-attempt §1 and §2).
-struct Resuming<'a> {
-    origin: &'a ServerOrigin,
-    client: &'a reqwest::Client,
-    url: &'a str,
-    headers: &'a [(String, String)],
+/// breaks (PKG-download-resumes-within-its-attempt §1 and §2). The Client's download and the
+/// Gateway's fetch both run it, each with its own [`Receiver`].
+pub(crate) struct Resuming<'a> {
+    pub(crate) origin: &'a ServerOrigin,
+    pub(crate) client: &'a reqwest::Client,
+    pub(crate) url: &'a str,
+    pub(crate) headers: &'a [(String, String)],
     /// The bound of PKG-signed-packages-and-delivery §47, which the resumes count against.
-    waits: Waits,
+    pub(crate) patience: Patience,
 }
 
 impl Resuming<'_> {
-    /// Fetches the artifact into `path`, under `staging_dir`, and returns once the whole body is
-    /// in. The caller deletes `path` on a failure.
-    async fn fetch(
+    /// Fetches the artifact into `path` and returns once the whole body is in. The caller deletes
+    /// `path` on a failure.
+    pub(crate) async fn fetch<R: Receiver>(
         &self,
-        staging_dir: &Path,
         path: &Path,
-        progress: &Progress,
-        max_bytes: u64,
-    ) -> Result<(), String> {
+        receiver: &mut R,
+    ) -> Result<(), R::Error> {
         use tokio::io::AsyncWriteExt as _;
 
+        let waits = Waits::new(self.patience);
         let mut backoff = opamp::client::Backoff::new();
         let mut resumes = 0u32;
-        // The bytes in the staging file, the artifact's size once an answer named it, and what
-        // this attempt received in all (CLT-gateway-and-download-measures §5).
-        let (mut held, mut size, mut received) = (0u64, None::<u64>, 0u64);
+        // The bytes in the staging file, and the artifact's size once an answer named it.
+        let (mut held, mut size) = (0u64, None::<u64>);
         let mut file: Option<tokio::fs::File> = None;
         loop {
             let range = (held > 0).then_some(held);
-            let broken = match send_waiting(
+            let sent = send_waiting(
                 self.origin,
                 self.client,
                 self.url,
                 self.headers,
-                &self.waits,
+                &waits,
                 range,
+                || receiver.slot(),
             )
-            .await
-            {
+            .await;
+            let broken = match sent {
                 // A resume request that cannot reach the origin is the same broken link; a
                 // refusal ends the attempt (PKG-download-resumes-within-its-attempt §2).
                 Err(Unsent::Unreached(e)) if resumes > 0 => e,
-                Err(e) => return Err(e.into()),
-                Ok(mut response) => {
+                Err(e) => return Err(String::from(e).into()),
+                Ok((mut response, _slot)) => {
                     let append = match range {
                         None if response.status().is_success() => false,
-                        None => return Err(format!("{} answered {}", self.url, response.status())),
+                        None => return Err(receiver.refused(self.url, response.status())),
                         Some(held) => match resumed(
                             response.status(),
                             response.headers().get(reqwest::header::CONTENT_RANGE),
@@ -668,15 +741,7 @@ impl Resuming<'_> {
                         held = 0;
                         size = response.content_length();
                     }
-                    // What the Server advertises, so a percentage is possible at all, and a body
-                    // that says up front it is too large is refused before a byte is written.
-                    progress.total.store(size.unwrap_or(0), Ordering::Relaxed);
-                    if let Some(e) = over_cap(size.unwrap_or(0), max_bytes) {
-                        return Err(e);
-                    }
-                    if file.is_none() {
-                        prepare_staging(staging_dir)?;
-                    }
+                    receiver.answered(size).await?;
                     let target = match file.take() {
                         Some(open) if append => open,
                         _ => tokio::fs::File::create(path)
@@ -684,6 +749,10 @@ impl Resuming<'_> {
                             .map_err(|e| format!("cannot create {}: {e}", path.display()))?,
                     };
                     let target = file.insert(target);
+                    // The pace floor, per answer: a body that trickles cannot hold the download
+                    // for ever; the read timeout cuts a silent one.
+                    let started = tokio::time::Instant::now();
+                    let mut paced = 0u64;
                     loop {
                         let chunk = match response.chunk().await {
                             Ok(Some(chunk)) => chunk,
@@ -702,14 +771,14 @@ impl Resuming<'_> {
                             }
                             Err(e) => break format!("cannot read the download: {e}"),
                         };
-                        received += chunk.len() as u64;
-                        // Received, whether or not it is kept (CLT-gateway-and-download-measures §5).
-                        progress.downloaded.store(received, Ordering::Relaxed);
                         held += chunk.len() as u64;
-                        // Stop the moment the body crosses the ceiling — a chunked response
-                        // carries no Content-Length, so this running check is what bounds it.
-                        if let Some(e) = over_cap(held, max_bytes) {
-                            return Err(e);
+                        paced += chunk.len() as u64;
+                        receiver.received(chunk.len() as u64, held)?;
+                        if R::PACED && below_pace(paced, started.elapsed()) {
+                            return Err(format!(
+                                "the fetch fell below {PACE_FLOOR_BYTES_PER_SEC} bytes per second"
+                            )
+                            .into());
                         }
                         target
                             .write_all(&chunk)
@@ -719,7 +788,7 @@ impl Resuming<'_> {
                 }
             };
             if resumes == MAX_RESUMES {
-                return Err(format!("{broken}, after {MAX_RESUMES} resumes"));
+                return Err(format!("{broken}, after {MAX_RESUMES} resumes").into());
             }
             resumes += 1;
             if let Some(open) = file.as_mut() {
@@ -727,12 +796,67 @@ impl Resuming<'_> {
                     .await
                     .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
             }
-            let wait = self.waits.resume_wait(self.url, &mut backoff)?;
+            let wait = waits.resume_wait(self.url, &mut backoff)?;
             info!(
                 url = %source_of(self.url), error = %broken, held, resume = resumes,
                 wait_secs = wait.as_secs_f64(), "the download broke and resumes"
             );
             tokio::time::sleep(wait).await;
+        }
+    }
+}
+
+/// The Client's side of a download: the staging directory, made on the first answer, the
+/// progress it reports, and the ceiling on the artifact's size.
+struct Staging<'a> {
+    dir: &'a Path,
+    progress: &'a Progress,
+    max_bytes: u64,
+    /// What this attempt received in all (CLT-gateway-and-download-measures §5).
+    received: u64,
+    prepared: bool,
+}
+
+impl Receiver for Staging<'_> {
+    type Error = String;
+    type Slot = ();
+    const PACED: bool = false;
+
+    async fn slot(&self) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn refused(&self, url: &str, status: reqwest::StatusCode) -> String {
+        format!("{url} answered {status}")
+    }
+
+    async fn answered(&mut self, size: Option<u64>) -> Result<(), String> {
+        // What the Server advertises, so a percentage is possible at all, and a body that says up
+        // front it is too large is refused before a byte is written.
+        self.progress
+            .total
+            .store(size.unwrap_or(0), Ordering::Relaxed);
+        if let Some(e) = over_cap(size.unwrap_or(0), self.max_bytes) {
+            return Err(e);
+        }
+        if !self.prepared {
+            prepare_staging(self.dir)?;
+            self.prepared = true;
+        }
+        Ok(())
+    }
+
+    fn received(&mut self, chunk: u64, held: u64) -> Result<(), String> {
+        self.received += chunk;
+        // Received, whether or not it is kept (CLT-gateway-and-download-measures §5).
+        self.progress
+            .downloaded
+            .store(self.received, Ordering::Relaxed);
+        // Stop the moment the body crosses the ceiling — a chunked response carries no
+        // Content-Length, so this running check is what bounds it.
+        match over_cap(held, self.max_bytes) {
+            Some(e) => Err(e),
+            None => Ok(()),
         }
     }
 }
@@ -1491,6 +1615,8 @@ mod tests {
         Redirect(&'static str),
         /// `503` without a `Retry-After`.
         Unavailable,
+        /// `416`.
+        Unsatisfiable,
     }
 
     /// A loopback origin serving `artifact` at `/file`, answering the requests in turn by
@@ -1550,6 +1676,10 @@ mod tests {
                         Some(format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\n"))
                     }
                     Answer::Unavailable => Some("HTTP/1.1 503 Service Unavailable\r\n".to_string()),
+                    Answer::Unsatisfiable => Some(format!(
+                        "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\n",
+                        artifact.len()
+                    )),
                     _ => None,
                 };
                 if let Some(head) = refusal {
@@ -1742,6 +1872,88 @@ mod tests {
             assert!(!err.contains("resumes"), "{reason}: {err}");
             assert_eq!(ranges.lock().expect("ranges").len(), requests, "{reason}");
             assert_eq!(staged_files(&staging), Vec::<PathBuf>::new());
+        }
+    }
+
+    /// A [`Receiver`] that keeps no rule of its own, and records the sizes its answers named.
+    #[derive(Default)]
+    struct Recorded {
+        sizes: Vec<Option<u64>>,
+    }
+
+    impl Receiver for Recorded {
+        type Error = String;
+        type Slot = ();
+        const PACED: bool = false;
+
+        async fn slot(&self) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn refused(&self, url: &str, status: reqwest::StatusCode) -> String {
+            format!("{url} answered {status}")
+        }
+
+        async fn answered(&mut self, size: Option<u64>) -> Result<(), String> {
+            self.sizes.push(size);
+            Ok(())
+        }
+
+        fn received(&mut self, _chunk: u64, _held: u64) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    /// The one loop that the Client's download and the Gateway's fetch both run ends each answer
+    /// to a resume as decided. A refusal, a `206` that does not continue the bytes held, and a
+    /// `416` end the attempt with their own reason and ask nothing more. A `200` restarts the
+    /// file, which then ends whole.
+    /// Verifies: PKG-download-resumes-within-its-attempt
+    #[tokio::test]
+    async fn the_one_loop_ends_each_answer_to_a_resume_as_decided() {
+        let artifact = resumed_artifact();
+        let size = Some(artifact.len() as u64);
+        for (answer, ended) in [
+            (
+                Answer::Redirect("http://127.0.0.1:1/file"),
+                Err("refusing a download from"),
+            ),
+            (Answer::Misplaced, Err("does not continue")),
+            (Answer::Unsatisfiable, Err("answered 416")),
+            (Answer::Whole, Ok(vec![size, size])),
+        ] {
+            let (server, ranges) =
+                flaky(artifact.clone(), vec![Answer::Cut(100_000), answer]).await;
+            let (origin, client) = origin_for(&format!("ws://{server}/v1/opamp"));
+            let dir = tempfile::tempdir().expect("tempdir");
+            let path = dir.path().join("staged");
+            let mut recorded = Recorded::default();
+            let fetched = Resuming {
+                origin: &origin,
+                client: &client,
+                url: &format!("http://{server}/file"),
+                headers: &[],
+                patience: SHORT,
+            }
+            .fetch(&path, &mut recorded)
+            .await;
+            assert_eq!(
+                *ranges.lock().expect("ranges"),
+                vec![None, Some("bytes=100000-".to_string())],
+                "{ended:?}"
+            );
+            match ended {
+                Err(reason) => {
+                    let err = fetched.expect_err(reason);
+                    assert!(err.contains(reason), "{reason}: {err}");
+                    assert!(!err.contains("resumes"), "{reason}: {err}");
+                }
+                Ok(sizes) => {
+                    fetched.expect("restarted");
+                    assert_eq!(recorded.sizes, sizes);
+                    assert!(std::fs::read(&path).expect("staged") == artifact);
+                }
+            }
         }
     }
 
