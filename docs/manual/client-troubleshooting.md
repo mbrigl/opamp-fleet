@@ -23,12 +23,14 @@ flowchart TD
     Q --> X0["Client will not start"] --> A0["the error names the key:<br/>see Start errors"]
     Q --> X1["restarts with exit 101"] --> A1["a panic: report the place<br/>the ERROR line names"]
     Q --> X2["restarts with exit 10"] --> A2{"supervisor package<br/>status?"}
-    A2 -- "Installed, the new version" --> A2a["switched; on probation until it commits:<br/>look for self_update.committed"]
+    A2 -- "Installing, on probation until …" --> A2a["switched; it commits once the Server<br/>replied and its Supervisors run again"]
+    A2 -- "Installed, the new version" --> A2d["committed:<br/>nothing to do"]
     A2 -- "InstallFailed, did not stay up" --> A2b["rolled back after 3 attempts:<br/>read the new version's log lines"]
     A2 -- "InstallFailed, did not reach the Server<br/>or Supervisors not healthy" --> A2c["rolled back at the deadline:<br/>fix the cause; retry follows"]
     Q --> X3["log file stops growing"] --> A3["disk full or directory unwritable:<br/>stderr says so once"]
     Q --> X4["a package stays Installing"] --> A4{"message?"}
     A4 -- "waiting for …" --> A4a["a probation, install or apply holds it"]
+    A4 -- "on probation until …" --> A4c["a new Client version waits to commit:<br/>see exit 10"]
     A4 -- "names the second service" --> A4b["start opamp-fleet-agents"]
     Q --> X5["local edits to blocks gone"] --> A5["the Server's set won:<br/>set server_manages_set = false"]
     Q --> X6["Gateway answers 503"] --> A6{"to every Client?"}
@@ -40,7 +42,8 @@ flowchart TD
 |---|---|---|
 | The Client will not start | A configuration error. Each is fatal and names the key. | See [Start errors](#start-errors). |
 | It restarts with exit code `101` | It [panicked](client-logging-audit.md#when-the-client-panics). | Report the place the `ERROR` line names. The fleet view shows it after the restart. |
-| It restarts with exit code `10`, package `Installed` at the new version | A self-update switched. The new version is on probation and may still roll back; `Installed` does not mean committed. | Nothing. The audit entry `self_update.committed` marks the commit. |
+| It restarts with exit code `10`, package `Installing`, `on probation until <time>` | A self-update switched. The new version is [on probation](client-self-update.md#probation-commit-or-rollback) until the Server has replied and its Supervisors run again. It may still roll back. | Nothing. The package reports `Installed` at the commit, and the audit record notes `self_update.committed`. |
+| It restarts with exit code `10`, package `Installed` at the new version | The new version has committed. | Nothing. |
 | It restarts with exit code `10`, package `InstallFailed` | A new version [rolled back](client-self-update.md#probation-commit-or-rollback). The message names the cause: `did not stay up`, `did not reach the Server`, or Supervisors not healthy. | Fix it. Raise `probation_deadline_secs` where outages or slow Supervisors are routine. The host tries once more after `rollback_retry_secs`. |
 | The log file stops growing | The log directory is full or unwritable. | Read the one line on stderr: `journalctl -u opamp-fleet` on Linux. On Windows nobody sees it; check the disk. [More](client-logging-audit.md#where-the-services-logs-are). |
 | The `supervisor` package stays `Installing`, `waiting for …` | The update [waits](client-self-update.md#the-waits) for a probation, an install or an apply. | Let the named wait end. A probation ends at the commit or at the deadline. |

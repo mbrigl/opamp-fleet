@@ -42,9 +42,10 @@ stateDiagram-v2
     Downloading --> Verified: hash and signature hold
     Verified --> Held: probation, install or apply under way
     Held --> Verified: nothing holds it any more
+    Held --> Dropped: Server offers the version on probation again
     Verified --> Refused: self-check fails
     Verified --> Staged: self-check passes
-    Staged --> Probation: marker written, current moved, exit 10
+    Staged --> Probation: probation recorded, current moved, exit 10
     Probation --> Committed: Server replied, named Supervisors healthy
     Probation --> RolledBack: 3 attempts used, or deadline passed
     RolledBack --> Waiting: previous version runs after exit 10
@@ -52,21 +53,23 @@ stateDiagram-v2
     RolledBack --> Final: second rollback, or retry off
     Refused --> Final: echo written
     Committed --> [*]
+    Dropped --> [*]
     Final --> [*]: until another version is offered
 ```
 
 | State | Package status | What happens | Audit record |
 |---|---|---|---|
 | Offered | — | The offer is checked before anything is staged ([which offers](#which-offers-it-takes)). | — |
-| Refused | `InstallFailed` | Nothing is staged. The offer goes into `update-echo.json`. | `package.refused` or `self_update.failed` |
+| Refused | `InstallFailed` | Nothing is staged. The offer is recorded as the echo in `self-update.json`. | `package.refused` or `self_update.failed` |
 | Downloading | `Downloading` | Fetched like any package ([the download](client-packages.md#where-a-download-may-come-from)). | — |
 | Verified | `Installing` | The hash and the signature hold. | — |
 | Held | `Installing`, `waiting for …` | The verified artifact waits ([the waits](#the-waits)). | — |
+| Dropped | — | The Server went back to the version on probation ([the waits](#the-waits)). | — |
 | Staged | `Installing` | The new version sits beside the running one, and `self-check` passes. | `self_update.staged` |
-| Probation | `Installed` once the Server offers the version again | `update-marker.json` carries it across restarts. The version may still roll back. | — |
-| Committed | `Installed` | The marker is closed. The commit counts in `opamp_fleet.self_update.results`. | `self_update.committed` |
+| Probation | `Installing`, `on probation until <time>` | `self-update.json` carries it across restarts. The version may still roll back ([probation](#probation-commit-or-rollback)). | — |
+| Committed | `Installed` | The probation leaves the record. The commit counts in `opamp_fleet.self_update.results`. | `self_update.committed` |
 | RolledBack | `InstallFailed`, with the cause | `current` points back, the process exits `10`, the previous version starts. | `self_update.rolled_back` |
-| Waiting | `InstallFailed` | `update-retry.json` counts down `rollback_retry_secs`. | `self_update.retried` when it ends |
+| Waiting | `InstallFailed` | The retry in `self-update.json` counts down `rollback_retry_secs`. | `self_update.retried` when it ends |
 | Final | `InstallFailed` | The echo stays until another version is offered or one commits. | — |
 
 ## Which offers it takes
@@ -100,6 +103,8 @@ applies:
 - A Supervisor removed from the set, or whose supervision ended, holds nothing.
 - The wait for a probation lasts up to `probation_deadline_secs`. A version that rolls back installs
   nothing it held; the Server offers it again as its rollout decides.
+- When the Server goes back to offering the version on probation, the held version is dropped and
+  its artifact deleted. Nothing installs after the commit.
 - A run that ends during a wait installs nothing, and the Server offers it again.
 - A Supervisor's package verified after `current` moved is not installed. The new version installs
   it.
@@ -109,7 +114,8 @@ applies:
 1. The verified artifact is staged as a new version beside the running one.
 2. The Client runs `supervisor self-check` on it. It proves the binary runs on this host and is
    this Client at the offered version.
-3. The Client writes `update-marker.json` in `state_dir` and moves `current`.
+3. The Client records the new version's probation in `self-update.json` in `state_dir`, and moves
+   `current`.
 4. It shuts down as for any stop: Managed Processes stop gracefully, the goodbyes go out.
 5. It exits with code `10` and the service manager starts the new version. The Client never
    restarts itself.
@@ -122,29 +128,31 @@ failed. So `systemctl status` shows `status=10` after a switch or a rollback.
 
 ## Probation: commit or rollback
 
-The marker holds the switch time and each Supervisor healthy at the switch.
+The self-update record holds the switch time and each Supervisor healthy at the switch.
 
 **It commits** once both hold:
 
 - the Server has replied to the new version;
-- each Supervisor the marker names, still in the set, reports healthy again.
+- each Supervisor the record names, still in the set, reports healthy again.
 
 A Supervisor already down at the switch is not named. A named one the Server removes from the set
 no longer counts.
 
-**`Installed` does not mean committed.** A version on probation reports its package `Installed`
-as soon as the Server offers that version again. The commit shows as `self_update.committed` in
-the audit record and as `committed` in `opamp_fleet.self_update.results`.
+**Until the commit its package stays `Installing`**, with the message `on probation until <time>`.
+The time is the deadline below, in UTC. The Server keeps offering the version, and the Client does
+not acknowledge it before the commit. On the commit the package reports `Installed` and acknowledges
+the offer. So `Installed` means the new version has committed. The commit also shows as
+`self_update.committed` in the audit record and as `committed` in `opamp_fleet.self_update.results`.
 
 **It rolls back** to its predecessor:
 
 | Cause | Detail | Reported as |
 |---|---|---|
 | it does not stay up | Each start is an attempt; a run that ends in a [panic](client-logging-audit.md#when-the-client-panics) fails one. After three attempts it rolls back. | `the new version <version> did not stay up after 3 attempts` |
-| no reply by the deadline | `probation_deadline_secs` from the switch. A restart does not reset it. | `did not reach the Server within <n> s` |
+| no reply by the deadline | `probation_deadline_secs` from the switch. A restart does not reset it. A reply that came in an earlier run, with no named Supervisor still down, is reported the same way. | `did not reach the Server within <n> s` |
 | Supervisors still down at the deadline | A reply came, but named Supervisors are not healthy. | `its Supervisors <names> were not healthy again within <n> s` |
 
-- The marker records the reply, the Supervisors still down, and the rollback before `current`
+- The record notes the reply, the Supervisors still down, and the rollback before `current`
   moves back. The cause survives a restart and a crash during the rollback.
 - Each rollback counts in `opamp_fleet.self_update.results` with `update.outcome` `rolled_back`.
   The `reason` of the audit entry carries the same text.
@@ -153,19 +161,20 @@ the audit record and as `committed` in `opamp_fleet.self_update.results`.
 
 ## After a failure: the echo and the one retry
 
-**The echo.** On a failure or a refusal, the Client writes the offer to `update-echo.json` before
+**The echo.** On a failure or a refusal, the Client records the offer in `self-update.json` before
 it reports. Every start tells the Server the offer is answered, so it is not offered again. This
 holds for a rollback, a refused signature or check, and an update that did not take over.
 
-**The retry.** After a rollback the previous version also writes `update-retry.json`.
+**The retry.** After a rollback the previous version also records the retry in `self-update.json`.
 
-- After `rollback_retry_secs`, counted from the rollback across restarts, the Client removes the
+- After `rollback_retry_secs`, counted from the rollback across restarts, the Client drops the
   echo and asks for its offer once more. It installs what the rollout assigns.
-- A second rollback of the same offer is final. The host stays on the previous version until the
+- A second rollback of the same offer is final, even when another offer arrived during its
+  probation. It records the echo again, and the host stays on the previous version until the
   Server offers another.
 - Only a rollback earns the retry. A refused signature or check, or a failed `self-check`, fails
   the same way again.
-- An offer of another version, or a committed update, removes both files.
+- An offer of another version, or a committed update, drops the echo and the retry.
 - `rollback_retry_secs = 0` turns the retry off.
 
 The Server does not offer the same bytes to a host that echoes them, even in a new rollout. To try
@@ -173,16 +182,20 @@ sooner, offer a new version.
 
 ## Going back to a version before 0.8.9
 
-The retry, the echo across restarts, and the recorded cause belong to the *previous* version. A
-version before 0.8.9 has none of them. A rollback to it:
+The retry and the echo across restarts belong to the *previous* version. A version before 0.8.9
+has neither. A rollback to it:
 
 - earns no retry;
-- forgets the failed offer at its next restart, and installs the new version once more;
-- reports an update that did not take over without the cause, where a crash cut the rollback short.
+- forgets the failed offer at its next restart, and installs the new version once more.
 
-A version before 0.8.9 that installs this one writes a marker without a switch time or Supervisors.
-The new version then commits at the Server's first reply, and its deadline counts from its first
-start.
+That version still hears of the rollback, with its cause. The Client leaves it
+`update-outcome.json` before it moves `current` back, and then removes `self-update.json`. A crash
+between the two leaves `self-update.json`, which that version neither reads nor removes. Before
+the next update of such a host by a package or by `service install`, remove `self-update.json`.
+
+A version before 0.8.9 that installs this one writes `update-marker.json`, without a switch time
+and without Supervisors. The new version reads it once into `self-update.json` and removes it. It
+then commits at the Server's first reply, and its deadline counts from its first start.
 
 A version before 0.8.9 refuses keys it does not know, such as `probation_deadline_secs`. Remove them
 before taking a host back by hand. With a process account, see

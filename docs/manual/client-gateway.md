@@ -170,8 +170,10 @@ revocation list.
 - An offer relayed over a certificate without a host serves nobody and is not fetched.
 - Ranges: `bytes=<n>-` gets `206` with the rest, a start at or past the end `416`, any other form
   `200` with the whole artifact.
-- Everything else gets `404`, the same whatever the reason. The log names the host, the serial and
-  the path: five per host and minute, the rest counted.
+- Everything else gets `404`, the same whatever the reason. A cached artifact the Gateway cannot
+  read gets it too, and is logged as a warning with its error.
+- The log names the host, the serial and the path of each `404` and `416`: five per host and
+  minute, the rest counted.
 
 **Where, and how much.**
 
@@ -263,7 +265,7 @@ These come beside the Client's own metrics, where the Server offers a metrics de
 |---|---|
 | `opamp_fleet.gateway.connections` | the count nearing `max_connections` |
 | `opamp_fleet.gateway.refusals` | `connection_cap`, `slow_reader`, and a host's refusals |
-| `opamp_fleet.gateway.downloads` | `refused` answers of the cache |
+| `opamp_fleet.gateway.downloads` | `refused` answers of the cache: a host asking for what it was not offered, a range past the end, or a cached artifact it cannot read |
 | `opamp_fleet.gateway.cache.size`, `.limit` | the size nearing the limit |
 | `opamp_fleet.certificate.remaining`, `certificate.role` `gateway` | the `[gateway.tls]` certificate nearing its end; nothing renews it |
 
