@@ -372,7 +372,7 @@ async fn a_websocket_carries_replies_and_pushes() {
 
 /// A session blocked in a send to a peer that reads nothing ends once its outbound side cuts it:
 /// the message in flight is reported unsent, and the connection closes.
-/// Verifies: CLT-gateway-bounds-answered-downstreams
+/// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
 #[tokio::test]
 async fn a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut() {
     const LARGE: usize = 1 << 20;

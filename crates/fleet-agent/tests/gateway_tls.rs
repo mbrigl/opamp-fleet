@@ -788,7 +788,7 @@ async fn a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after() {
 
 /// Once one of the two connections a Gateway with `max_connections = 2` holds closes, a new peer
 /// is admitted.
-/// Verifies: CLT-gateway-bounds-answered-downstreams
+/// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
 #[tokio::test]
 async fn a_closed_connection_makes_room_for_a_new_one() {
     let pki = Pki::new();
@@ -986,7 +986,7 @@ async fn fill_the_answered_budget(full: &Full) -> Filled {
 /// Past the cap, an answered connection holds its place in the budget from its accept until it
 /// closes: a peer that completed its handshake and peers stalled before theirs fill the budget,
 /// and the place one of them leaves when it closes is taken again.
-/// Verifies: CLT-gateway-bounds-answered-downstreams
+/// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
 #[tokio::test]
 async fn an_answered_connection_holds_its_place_until_it_closes() {
     let full = spawn_full_gateway().await;
@@ -1019,7 +1019,7 @@ async fn an_answered_connection_holds_its_place_until_it_closes() {
 /// With the budget of answered connections full, a new connection is closed before its handshake,
 /// with no answer. The Gateway refuses it by its address, as it logs and counts a refusal under
 /// `connection_cap`.
-/// Verifies: CLT-gateway-bounds-answered-downstreams
+/// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
 #[tokio::test]
 async fn a_connection_past_the_budget_is_closed_before_the_handshake() {
     let log = common::log::captured_log();
