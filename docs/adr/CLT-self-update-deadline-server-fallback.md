@@ -36,7 +36,7 @@ This record restates
 [CLT-self-update-probation-deadline](CLT-self-update-probation-deadline.md) and changes what the
 outcome of a deadline rollback says (clause 5). That record names one cause: the version did not
 reach the Server. Since
-[CLT-self-update-commits-with-supervisors §9](CLT-self-update-commits-with-supervisors.md), a
+[CLT-self-update-commits-via-record §9](CLT-self-update-commits-via-record.md), a
 commit also waits for the Supervisors that were healthy at the switch. A version that reached the
 Server, but whose Supervisors did not recover, then rolls back with a text that blames the Server.
 An operator looks for the fault in the wrong place. The human chose two texts, one per cause.
@@ -81,7 +81,7 @@ We will roll a Client version on probation back when no reply has committed it w
 3. **A start past the deadline rolls back.**
    - When a start finds the deadline passed, the Client must point `current` back and exit, as a
      start past its attempts does
-     ([CLT-self-update-signed-package §9](CLT-self-update-signed-package.md)).
+     ([CLT-self-update-commits-via-record §9](CLT-self-update-commits-via-record.md)).
 4. **A run on probation that reaches the deadline rolls back.**
    - The run must watch the deadline from the switch the marker records.
    - When the deadline passes before a reply has committed the version, the run must point
@@ -100,7 +100,7 @@ We will roll a Client version on probation back when no reply has committed it w
 **Out of scope:**
 
 - the bar of the commit, which
-  [CLT-self-update-commits-with-supervisors](CLT-self-update-commits-with-supervisors.md) decides;
+  [CLT-self-update-commits-via-record](CLT-self-update-commits-via-record.md) decides;
 - the number of attempts;
 - whether the Server offers the same version again after a failure;
 - a deadline on a Supervisor's install.
@@ -132,8 +132,8 @@ None.
 
 ## Sources / Prior art
 
-- [CLT-self-update-signed-package §7](CLT-self-update-signed-package.md) to
-  [CLT-self-update-signed-package §10](CLT-self-update-signed-package.md).
+- [CLT-self-update-commits-via-record §7](CLT-self-update-commits-via-record.md) to
+  [CLT-self-update-commits-via-record §10](CLT-self-update-commits-via-record.md).
 - Kubernetes Deployment, `progressDeadlineSeconds`: a rollout that makes no progress within the
   deadline is marked failed:
   <https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#progress-deadline-seconds>.
@@ -149,11 +149,12 @@ None.
 - Negative / trade-offs: a Server outage longer than the deadline, during a rollout, rolls the
   updated hosts back. They then run the previous version, which works, and report the update
   failed. The retry of
-  [CLT-self-update-retries-once](CLT-self-update-retries-once.md) offers the version once more
-  after its delay. To get it sooner, the operator offers a new version. The deadline uses the wall
-  clock across restarts, so a large clock step on the host moves it.
-- Follow-ups: none. [CLT-self-update-retries-once](CLT-self-update-retries-once.md) decides the
-  retry of a rolled-back version.
+  [CLT-self-update-retry-in-record](CLT-self-update-retry-in-record.md) offers the version once
+  more after its delay. To get it sooner, the operator offers a new version. The deadline uses the
+  wall clock across restarts, so a large clock step on the host moves it.
+- Follow-ups: none.
+  [CLT-self-update-retry-in-record](CLT-self-update-retry-in-record.md) decides the retry of a
+  rolled-back version.
 
 ## Enforcement
 
