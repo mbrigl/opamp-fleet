@@ -92,6 +92,11 @@ Gateway ends that peer's connection and drops the message. Other Agents on the s
 theirs. The peer reconnects with backoff and sends a full status report, so the Server resends what
 it missed. Each end is logged and counted under `slow_reader`. A plain-HTTP reply is not affected.
 
+**A peer that stops reading.** While bytes wait for a downstream peer, it must take 64 KiB of them
+in each minute, or all that waits. This holds for a reply, a download from the cache, and a
+WebSocket session's messages. Below that the Gateway ends the connection and logs a warning with
+the peer's address. A WebSocket session ends there without a close frame. No measure counts it yet.
+
 ## Enrolment through a Gateway
 
 Give the Gateway the public certificate of the Server's bootstrap CA, the file its

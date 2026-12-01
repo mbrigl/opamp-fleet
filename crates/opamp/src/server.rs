@@ -323,6 +323,7 @@ async fn upgrade<H: Handler>(
         Err(refusal) => return refusal.into_response(),
     };
     let floor = request.extensions().get::<pace::Pace>().copied();
+    let writes = request.extensions().get::<pace::WriteFloor>().cloned();
     let Some(on_upgrade) = request
         .extensions_mut()
         .remove::<hyper::upgrade::OnUpgrade>()
@@ -342,7 +343,14 @@ async fn upgrade<H: Handler>(
         let sessions = sessions.clone();
         async move {
             let upgraded = match on_upgrade.await {
-                Ok(upgraded) => upgraded,
+                Ok(upgraded) => {
+                    // What waits for the peer from here is the session's
+                    // (SEC-writes-held-to-pace-floor §5).
+                    if let Some(pace::WriteFloor(writes)) = &writes {
+                        writes.upgraded();
+                    }
+                    upgraded
+                }
                 Err(e) => {
                     warn!(error = %e, "a WebSocket upgrade failed");
                     endpoint.handler.on_closed(connection);
@@ -435,12 +443,11 @@ async fn serve_socket<H: Handler, S>(
             () = next_closing(&mut sessions), if idle => {
                 // The listener is shutting down: the peer is told so, and reconnects to whatever
                 // serves this endpoint next.
-                let _ = socket
-                    .send(Message::Close(Some(CloseFrame {
-                        code: CloseCode::Away,
-                        reason: "the server is shutting down".into(),
-                    })))
-                    .await;
+                let away = CloseFrame {
+                    code: CloseCode::Away,
+                    reason: "the server is shutting down".into(),
+                };
+                close_or_cut(&mut socket, Some(away), &mut outbound).await;
                 break;
             }
             (handled, reply) = next_handled(&mut handling) => {
@@ -457,7 +464,7 @@ async fn serve_socket<H: Handler, S>(
                     Some(Incoming::Data(data)) => data,
                     Some(Incoming::Failed) => {
                         connection = Some(current);
-                        let _ = socket.send(too_big_close()).await;
+                        close_or_cut(&mut socket, Some(too_big_close()), &mut outbound).await;
                         break;
                     }
                     Some(Incoming::Closed) | None => {
@@ -478,7 +485,7 @@ async fn serve_socket<H: Handler, S>(
                     Err(e @ FrameError::TooLarge(..)) => {
                         connection = Some(current);
                         warn!(error = %e, "closing the WebSocket: the peer sent an oversized message");
-                        let _ = socket.send(too_big_close()).await;
+                        close_or_cut(&mut socket, Some(too_big_close()), &mut outbound).await;
                         break;
                     }
                     Err(e) => {
@@ -524,12 +531,7 @@ async fn serve_socket<H: Handler, S>(
                         code: CloseCode::from(closing.code),
                         reason: closing.reason.into(),
                     });
-                    // A close frame the peer does not take ends nothing once the connection is cut.
-                    tokio::select! {
-                        biased;
-                        _ = socket.send(Message::Close(frame)) => {}
-                        () = next_cut(&mut outbound) => {}
-                    }
+                    close_or_cut(&mut socket, frame, &mut outbound).await;
                     break;
                 };
                 let mut gone = false;
@@ -561,12 +563,11 @@ async fn serve_socket<H: Handler, S>(
                 }
                 if messages.check(now) {
                     warn!("closing the WebSocket: a message fell below its pace");
-                    let _ = socket
-                        .send(Message::Close(Some(CloseFrame {
-                            code: CloseCode::Policy,
-                            reason: "message below its pace".into(),
-                        })))
-                        .await;
+                    let policy = CloseFrame {
+                        code: CloseCode::Policy,
+                        reason: "message below its pace".into(),
+                    };
+                    close_or_cut(&mut socket, Some(policy), &mut outbound).await;
                     break;
                 }
             }
@@ -670,6 +671,23 @@ where
     }
 }
 
+/// Sends a close frame, unless the application cuts the connection while it waits for the peer: a
+/// close frame the peer does not take ends nothing once the connection is cut
+/// (SEC-writes-held-to-pace-floor §4).
+async fn close_or_cut<O: Outbound, S>(
+    socket: &mut WebSocketStream<S>,
+    frame: Option<CloseFrame>,
+    outbound: &mut Option<O>,
+) where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    tokio::select! {
+        biased;
+        _ = socket.send(Message::Close(frame)) => {}
+        () = next_cut(outbound) => {}
+    }
+}
+
 /// What became of one message given to [`send_framed`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sending {
@@ -704,11 +722,11 @@ where
 }
 
 /// The close the specification names for a message past the size limit: 1009, Message Too Big.
-fn too_big_close() -> Message {
-    Message::Close(Some(CloseFrame {
+fn too_big_close() -> CloseFrame {
+    CloseFrame {
         code: CloseCode::Size,
         reason: frame::TOO_BIG_CLOSE_REASON.into(),
-    }))
+    }
 }
 
 /// One plain-HTTP exchange: protobuf `AgentToServer` in (gzip accepted — a MUST), protobuf

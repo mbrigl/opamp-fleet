@@ -91,9 +91,12 @@ Six crates in one workspace
   cap on the connections it holds and the new ones it takes a second, a deadline on the TLS
   handshake, one timeout on the time to a connection's first request and on an HTTP/1 request's
   headers, and HTTP/2's bounds on streams and pings — and `server::pace`, the floor every body
-  and WebSocket message it serves is held to. A connection past the rate, or past the cap where
-  the listener answers, gets one `503` with a spread `Retry-After` over HTTP/1.1 alone, and is
-  closed. Past a budget of 64 such answers, it is closed on accept
+  and WebSocket message it serves is held to. The same floor holds what it writes: the stream
+  wrapper of each connection times its waiting bytes and ends a connection below the floor
+  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). A connection past
+  the rate, or past the cap where the listener answers, gets one `503` with a spread
+  `Retry-After` over HTTP/1.1 alone, and is closed. Past a budget of 64 such answers, it is
+  closed on accept
   ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)).
   The server side takes a WebSocket over through
   hyper's upgrade and reads its frames with `tokio-tungstenite`, the library the client side

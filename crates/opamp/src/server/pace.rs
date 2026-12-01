@@ -10,10 +10,17 @@
 //! A message is judged by its data frames, read as they arrive (DEV-six-crates-tokio-axum-zeroize §5): a Ping between
 //! two fragments of a message is not progress on it, and a peer that only pings has no message in
 //! flight.
+//!
+//! What a listener writes is held to the same floor (SEC-writes-held-to-pace-floor §1): while bytes
+//! wait for the peer, it must take [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or the
+//! connection ends ([`Writes`]).
 
+use std::collections::HashMap;
+use std::future::Future as _;
+use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -22,8 +29,15 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use futures_util::task::AtomicWaker;
 use futures_util::StreamExt as _;
+use hyper::body::{Frame, SizeHint};
+use rustls::pki_types::CertificateDer;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::time::Instant;
+use tracing::warn;
+
+use super::listen::{StalledWrite, WriteCut};
 
 /// The window a body or a message must make progress within.
 pub const PACE_WINDOW: Duration = Duration::from_secs(60);
@@ -302,6 +316,388 @@ impl Messages {
             in_flight: false,
             ..now
         };
+    }
+}
+
+/// The bytes of one connection that wait for its peer, judged against the floor
+/// (SEC-writes-held-to-pace-floor §1, §2). The listener's stream wrapper judges them from outside
+/// hyper's poll: a body hyper does not poll cannot judge itself.
+///
+/// Two things wait for a peer:
+/// - the socket: a write of the connection the socket did not take, which is where an HTTP/1.1
+///   response and a WebSocket's messages and close frames wait;
+/// - each response body: a frame it yielded that hyper has not yet taken, which is where a frame
+///   held for HTTP/2 flow control waits.
+///
+/// Each has windows of its own, from its first waiting byte. A window in which a response body
+/// waited on its own source is not judged. One below the floor cuts the whole connection.
+pub(crate) struct Writes {
+    pace: Pace,
+    peer: Option<SocketAddr>,
+    certificate: OnceLock<CertificateDer<'static>>,
+    told: Option<WriteCut>,
+    /// The connection serves a WebSocket session now, not responses.
+    upgraded: AtomicBool,
+    /// The task that polls the connection, woken when a body opens a window, so the stream wrapper
+    /// times it.
+    waker: AtomicWaker,
+    state: Mutex<WritesState>,
+}
+
+#[derive(Default)]
+struct WritesState {
+    /// The connection fell below the floor; every later read and write fails.
+    cut: bool,
+    socket: Window,
+    /// The last write the socket was offered waits: it did not take it.
+    blocked: bool,
+    bodies: HashMap<u64, BodyWait>,
+    next_body: u64,
+}
+
+/// One window of the floor.
+#[derive(Default)]
+struct Window {
+    /// When it began; `None` while nothing waits.
+    since: Option<Instant>,
+    /// What the peer took within it.
+    taken: u64,
+    /// A response body waited on its own source within it, so it is not judged.
+    sourced: bool,
+}
+
+impl Window {
+    fn open(&mut self, now: Instant, sourced: bool) {
+        if self.since.is_none() {
+            self.since = Some(now);
+            self.taken = 0;
+            self.sourced = sourced;
+        }
+    }
+
+    fn due(&self, pace: Pace) -> Option<Instant> {
+        self.since.map(|since| since + pace.window)
+    }
+
+    /// Judges the window once it has passed by `now`: `false` when bytes wait and the peer took
+    /// less than the floor of them. A judged window is followed by the next one while bytes wait;
+    /// `on_source` says whether a body waits on its source as it begins.
+    fn judge(&mut self, now: Instant, pace: Pace, waits: bool, on_source: bool) -> bool {
+        let Some(since) = self.since else {
+            return true;
+        };
+        if now < since + pace.window {
+            return true;
+        }
+        if waits && !self.sourced && self.taken < pace.min_bytes {
+            return false;
+        }
+        self.since = None;
+        if waits {
+            self.open(now, on_source);
+        }
+        true
+    }
+}
+
+/// What one response body holds.
+#[derive(Default)]
+struct BodyWait {
+    window: Window,
+    /// The bytes of the frame it yielded last, until hyper asks for the next.
+    held: u64,
+    /// Its last poll waited on its source.
+    on_source: bool,
+}
+
+/// What a response body's poll came to.
+enum Polled {
+    /// A data frame of these bytes, now held by hyper.
+    Data(u64),
+    /// Its source has nothing yet.
+    Source,
+}
+
+impl Writes {
+    pub(crate) fn new(pace: Pace, peer: Option<SocketAddr>, told: Option<WriteCut>) -> Self {
+        Writes {
+            pace,
+            peer,
+            certificate: OnceLock::new(),
+            told,
+            upgraded: AtomicBool::new(false),
+            waker: AtomicWaker::new(),
+            state: Mutex::default(),
+        }
+    }
+
+    /// The certificate the peer presented, once the handshake is done.
+    pub(crate) fn presented(&self, certificate: Option<&CertificateDer<'static>>) {
+        if let Some(certificate) = certificate {
+            let _ = self.certificate.set(certificate.clone());
+        }
+    }
+
+    /// The connection was upgraded: what waits from here is a WebSocket session's.
+    pub(crate) fn upgraded(&self) {
+        self.upgraded.store(true, Ordering::Release);
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, WritesState> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// What one write to the socket came to.
+    pub(crate) fn wrote(&self, written: &Poll<std::io::Result<usize>>) {
+        match written {
+            Poll::Ready(Ok(taken)) => {
+                let mut state = self.state();
+                state.socket.taken += *taken as u64;
+                state.blocked = false;
+            }
+            Poll::Pending => self.blocked(),
+            Poll::Ready(Err(_)) => {}
+        }
+    }
+
+    /// What one flush of the socket came to.
+    pub(crate) fn flushed(&self, flushed: &Poll<std::io::Result<()>>) {
+        match flushed {
+            Poll::Ready(Ok(())) => self.state().blocked = false,
+            Poll::Pending => self.blocked(),
+            Poll::Ready(Err(_)) => {}
+        }
+    }
+
+    fn blocked(&self) {
+        let mut state = self.state();
+        state.blocked = true;
+        let on_source = state.bodies.values().any(|body| body.on_source);
+        state.socket.open(Instant::now(), on_source);
+    }
+
+    fn body(&self) -> u64 {
+        let mut state = self.state();
+        let id = state.next_body;
+        state.next_body += 1;
+        state.bodies.insert(id, BodyWait::default());
+        id
+    }
+
+    /// Hyper asked body `id` for its next frame, and this is what it got: what the body held
+    /// before is taken.
+    fn polled(&self, id: u64, polled: &Polled) {
+        let mut guard = self.state();
+        let state = &mut *guard;
+        let Some(body) = state.bodies.get_mut(&id) else {
+            return;
+        };
+        body.window.taken += std::mem::take(&mut body.held);
+        let mut opened = false;
+        match *polled {
+            Polled::Data(bytes) => {
+                body.on_source = false;
+                body.held = bytes;
+                if bytes > 0 && body.window.since.is_none() {
+                    body.window.open(Instant::now(), false);
+                    opened = true;
+                }
+            }
+            Polled::Source => {
+                body.on_source = true;
+                body.window.sourced = true;
+                state.socket.sourced = true;
+            }
+        }
+        drop(guard);
+        if opened {
+            self.waker.wake();
+        }
+    }
+
+    /// Body `id` has ended: nothing of it waits any more.
+    fn ended(&self, id: u64) {
+        self.state().bodies.remove(&id);
+    }
+
+    /// Judges every window that has passed by `now`. `Err` once the connection fell below the
+    /// floor; else when the next window ends, if one is open.
+    fn judge(&self, now: Instant) -> Result<Option<Instant>, ()> {
+        let mut guard = self.state();
+        let state = &mut *guard;
+        if state.cut {
+            return Err(());
+        }
+        let pace = self.pace;
+        let on_source = state.bodies.values().any(|body| body.on_source);
+        let blocked = state.blocked;
+        let mut kept = state.socket.judge(now, pace, blocked, on_source);
+        for body in state.bodies.values_mut() {
+            // A body waits from its first frame until it ends, unless it waits on its source.
+            kept &= body.window.judge(now, pace, true, body.on_source);
+        }
+        if !kept {
+            state.cut = true;
+            drop(guard);
+            self.tell();
+            return Err(());
+        }
+        let due = std::iter::once(state.socket.due(pace))
+            .chain(state.bodies.values().map(|body| body.window.due(pace)))
+            .flatten()
+            .min();
+        Ok(due)
+    }
+
+    /// Logs the cut and tells the application (SEC-writes-held-to-pace-floor §5).
+    fn tell(&self) {
+        let write = if self.upgraded.load(Ordering::Acquire) {
+            StalledWrite::WebSocket
+        } else {
+            StalledWrite::Response
+        };
+        warn!(
+            peer = ?self.peer,
+            write = write.as_str(),
+            "cutting the connection: a write fell below its pace"
+        );
+        if let Some(told) = &self.told {
+            told(self.peer, self.certificate.get(), write);
+        }
+    }
+
+    /// Times the connection's windows on the task that polls it, and fails once it fell below
+    /// the floor. The stream wrapper calls it on every poll: a stalled body is never polled, but
+    /// the connection is, by its own timer if by nothing else.
+    pub(crate) fn watch(
+        &self,
+        timer: &mut Option<Pin<Box<tokio::time::Sleep>>>,
+        cx: &mut Context<'_>,
+    ) -> std::io::Result<()> {
+        self.waker.register(cx.waker());
+        loop {
+            let due = self.judge(Instant::now()).map_err(|()| {
+                std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "the peer took what was written to it below its pace",
+                )
+            })?;
+            let Some(due) = due else {
+                *timer = None;
+                return Ok(());
+            };
+            let sleep = timer.get_or_insert_with(|| Box::pin(tokio::time::sleep_until(due)));
+            if sleep.deadline() != due {
+                sleep.as_mut().reset(due);
+            }
+            if sleep.as_mut().poll(cx).is_pending() {
+                return Ok(());
+            }
+        }
+    }
+}
+
+/// A connection's [`Writes`], carried into each of its requests.
+#[derive(Clone)]
+pub(crate) struct WriteFloor(pub(crate) Arc<Writes>);
+
+/// The largest frame a response body hands hyper at once: a quarter of the floor, so what hyper
+/// has taken of a body is known to the floor's measure, and 16 KiB at most, the default frame of
+/// HTTP/2.
+fn slice_of(pace: Pace) -> usize {
+    usize::try_from(pace.min_bytes / 4)
+        .unwrap_or(usize::MAX)
+        .clamp(1, 16 * 1024)
+}
+
+/// Holds every response body to its connection's write floor (SEC-writes-held-to-pace-floor §1).
+pub(crate) async fn responses(request: Request, next: Next) -> Response {
+    let Some(WriteFloor(writes)) = request.extensions().get::<WriteFloor>().cloned() else {
+        return next.run(request).await;
+    };
+    let slice = slice_of(writes.pace);
+    next.run(request).await.map(|inner| {
+        let id = writes.body();
+        Body::new(Watched {
+            inner,
+            rest: Bytes::new(),
+            slice,
+            writes,
+            id,
+        })
+    })
+}
+
+/// A response body, telling its connection's [`Writes`] what it holds and when hyper takes it.
+struct Watched {
+    inner: Body,
+    /// What is left of the inner body's last frame, handed on a slice at a time.
+    rest: Bytes,
+    slice: usize,
+    writes: Arc<Writes>,
+    id: u64,
+}
+
+impl Drop for Watched {
+    fn drop(&mut self) {
+        self.writes.ended(self.id);
+    }
+}
+
+impl hyper::body::Body for Watched {
+    type Data = Bytes;
+    type Error = axum::Error;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+        let this = &mut *self;
+        let mut data = if this.rest.is_empty() {
+            match Pin::new(&mut this.inner).poll_frame(cx) {
+                Poll::Pending => {
+                    this.writes.polled(this.id, &Polled::Source);
+                    return Poll::Pending;
+                }
+                Poll::Ready(Some(Ok(frame))) => match frame.into_data() {
+                    Ok(data) => data,
+                    Err(frame) => {
+                        // Trailers end the body.
+                        this.writes.ended(this.id);
+                        return Poll::Ready(Some(Ok(frame)));
+                    }
+                },
+                Poll::Ready(other) => {
+                    this.writes.ended(this.id);
+                    return Poll::Ready(other);
+                }
+            }
+        } else {
+            std::mem::take(&mut this.rest)
+        };
+        if data.len() > this.slice {
+            this.rest = data.split_off(this.slice);
+        }
+        this.writes
+            .polled(this.id, &Polled::Data(data.len() as u64));
+        Poll::Ready(Some(Ok(Frame::data(data))))
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.rest.is_empty() && self.inner.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        let inner = hyper::body::Body::size_hint(&self.inner);
+        let rest = self.rest.len() as u64;
+        let mut hint = SizeHint::new();
+        hint.set_lower(inner.lower() + rest);
+        if let Some(upper) = inner.upper() {
+            hint.set_upper(upper + rest);
+        }
+        hint
     }
 }
 

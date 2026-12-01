@@ -287,6 +287,15 @@ carries a date once its tag exists.
   receiving. The peer reconnects with its backoff and sends a full status report. Each such end is
   logged with the peer's host and the Agent, and counted in `opamp_fleet.gateway.refusals` with
   `refusal.reason` `slow_reader`. Nothing is configured.
+- **The Server and a Gateway end a connection whose peer stops reading what they write**
+  ([SEC-writes-held-to-pace-floor](docs/adr/SEC-writes-held-to-pace-floor.md)). A peer that
+  stopped reading a response or a WebSocket session's messages used to hold its connection for as
+  long as it stayed open. That includes a download whose HTTP/2 window stays closed. Now, while
+  bytes wait for a peer, it must take 64 KiB of them in each minute, or all that waits. Below that
+  the listener ends the connection, with every HTTP/2 stream on it, and logs a warning with the
+  peer's address. A WebSocket session ends there without a close frame. Time a response waits on
+  its own source does not count. A link slower than about 1 KiB/s cannot take a large download any
+  more. Nothing is configured.
 - **Every process of the Client keeps itself out of core dumps**
   ([SEC-client-out-of-core-dumps](docs/adr/SEC-client-out-of-core-dumps.md)). On Linux the
   service, the second service and every CLI command mark themselves not dumpable at their start,

@@ -37,7 +37,7 @@ use rustls::ServerConfig;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 
-use super::pace::{self, Pace, MIN_PACE_BYTES, PACE_WINDOW};
+use super::pace::{self, Pace, WriteFloor, Writes, MIN_PACE_BYTES, PACE_WINDOW};
 use crate::endpoint::is_loopback_literal;
 use crate::tls::{certificates, private_key, provider, root_store, server_builder, Identity};
 
@@ -265,6 +265,33 @@ impl PeerCertificate {
 pub type PastTheCap =
     Arc<dyn Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>) + Send + Sync>;
 
+/// What fell below the write floor of a connection the listener cut
+/// (SEC-writes-held-to-pace-floor §5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StalledWrite {
+    /// A response: its body, or what of it the socket did not take.
+    Response,
+    /// A WebSocket session's send: a message or a close frame.
+    WebSocket,
+}
+
+impl StalledWrite {
+    /// `response` or `websocket`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            StalledWrite::Response => "response",
+            StalledWrite::WebSocket => "websocket",
+        }
+    }
+}
+
+/// What a listener tells the application of each connection it cut because its peer took what was
+/// written below the floor: the peer's address, the certificate it presented, and what fell below
+/// ([`Listener::telling_stalled_writes`]).
+pub type WriteCut =
+    Arc<dyn Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>, StalledWrite) + Send + Sync>;
+
 /// A bound TCP listener, ready to serve a router.
 pub struct Listener {
     listener: std::net::TcpListener,
@@ -275,6 +302,7 @@ pub struct Listener {
     pace: (Duration, u64),
     max_new_per_sec: Option<u32>,
     past_the_cap: Option<PastTheCap>,
+    write_cut: Option<WriteCut>,
     /// How often an HTTP/2 connection is pinged, and how long a ping may go unanswered:
     /// [`H2_KEEP_ALIVE_INTERVAL`] and [`H2_KEEP_ALIVE_TIMEOUT`], shortened only by a test.
     h2_keep_alive: (Duration, Duration),
@@ -293,6 +321,7 @@ impl Listener {
             max_connections: DEFAULT_MAX_CONNECTIONS,
             max_new_per_sec: None,
             past_the_cap: None,
+            write_cut: None,
             h2_keep_alive: (H2_KEEP_ALIVE_INTERVAL, H2_KEEP_ALIVE_TIMEOUT),
         }
     }
@@ -322,7 +351,9 @@ impl Listener {
     }
 
     /// Sets the floor on the pace of bodies and messages, [`PACE_WINDOW`] and [`MIN_PACE_BYTES`]
-    /// unless stated. For a test to drive it short: the floor is no setting (SEC-tls13-bounded-input-capped-waits §18).
+    /// unless stated, and with it the floor on what the listener writes. For a test to drive them
+    /// short: the floors are no setting (SEC-tls13-bounded-input-capped-waits §18,
+    /// SEC-writes-held-to-pace-floor §1).
     #[doc(hidden)]
     #[must_use]
     pub fn with_pace(mut self, window: Duration, min_bytes: u64) -> Self {
@@ -354,6 +385,27 @@ impl Listener {
         refused: impl Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>) + Send + Sync + 'static,
     ) -> Self {
         self.past_the_cap = Some(Arc::new(refused));
+        self
+    }
+
+    /// Tells the application of each connection cut below the write floor: while bytes wait for
+    /// the peer, it must take [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or all that waits.
+    /// The bytes are a response frame hyper holds, one held for HTTP/2 flow control included, and
+    /// a WebSocket message or close frame being sent. A window in which a response body waits on
+    /// its own source is not judged. A connection below the floor ends, every HTTP/2 stream on it
+    /// included, and a WebSocket session on it sends no close frame. Every listener holds that
+    /// floor and logs each cut; `cut` is told of each with the peer's address, the certificate it
+    /// presented, and what fell below (SEC-writes-held-to-pace-floor §1, §2, §5). It runs on the
+    /// connection's task, so it must not block.
+    #[must_use]
+    pub fn telling_stalled_writes(
+        mut self,
+        cut: impl Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>, StalledWrite)
+            + Send
+            + Sync
+            + 'static,
+    ) -> Self {
+        self.write_cut = Some(Arc::new(cut));
         self
     }
 
@@ -396,6 +448,7 @@ impl Listener {
             self.pace,
             self.max_new_per_sec,
             self.past_the_cap,
+            self.write_cut,
             self.header_read_timeout,
         );
         let sessions = Sessions {
@@ -406,6 +459,7 @@ impl Listener {
         };
         let router = router
             .layer(axum::middleware::from_fn(pace::bodies))
+            .layer(axum::middleware::from_fn(pace::responses))
             .layer(Extension(sessions.clone()));
         let served = match self.tls {
             None => {
@@ -494,6 +548,8 @@ struct Slots {
     new: Option<Arc<std::sync::Mutex<Bucket>>>,
     /// Told of a connection past the cap, which is answered rather than closed; `None` closes it.
     past_the_cap: Option<PastTheCap>,
+    /// Told of a connection cut below the write floor.
+    write_cut: Option<WriteCut>,
     /// The connections answered past the cap, against [`MAX_ANSWERED_PAST_THE_CAP`].
     answered: Arc<AtomicUsize>,
     /// How long an answered connection may take to its one answer.
@@ -547,6 +603,7 @@ impl Slots {
         pace: (Duration, u64),
         max_new_per_sec: Option<u32>,
         past_the_cap: Option<PastTheCap>,
+        write_cut: Option<WriteCut>,
         answer_within: Duration,
     ) -> Self {
         Slots {
@@ -555,6 +612,7 @@ impl Slots {
             pace,
             new: max_new_per_sec.map(|rate| Arc::new(std::sync::Mutex::new(Bucket::new(rate)))),
             past_the_cap,
+            write_cut,
             answered: Arc::new(AtomicUsize::new(0)),
             answer_within,
         }
@@ -574,9 +632,12 @@ impl Slots {
     /// when it is to be closed. One closed past the budget is refused here, on its accept.
     fn take(&self, stream: TcpStream, peer: Option<SocketAddr>) -> Taken {
         if take_one(&self.held, self.max) {
+            let writes = Writes::new(self.pace(), peer, self.write_cut.clone());
             return Taken::Held(Counted {
                 stream,
                 held: self.held.clone(),
+                writes: Some(Arc::new(writes)),
+                timer: None,
             });
         }
         if self.past_the_cap.is_none() {
@@ -586,6 +647,8 @@ impl Slots {
             return Taken::Answered(Counted {
                 stream,
                 held: self.answered.clone(),
+                writes: None,
+                timer: None,
             });
         }
         self.refused(peer, None);
@@ -626,9 +689,58 @@ fn full() -> io::Error {
 
 /// A stream that holds one place of its listener until it is dropped: a slot of the cap, or a
 /// place of the answered budget past it.
+///
+/// It also holds a served connection to the write floor (SEC-writes-held-to-pace-floor §2). hyper
+/// polls the connection's socket whenever its task is woken, and this stream's timer wakes that
+/// task at the end of each window, whatever hyper polls of the bodies. Below the floor every read
+/// and write fails, and hyper ends the connection with every stream on it.
 struct Counted {
     stream: TcpStream,
     held: Arc<AtomicUsize>,
+    /// What waits for the peer; `None` on a connection only answered `503`, which has a bound of
+    /// its own.
+    writes: Option<Arc<Writes>>,
+    timer: Option<Pin<Box<tokio::time::Sleep>>>,
+}
+
+impl Counted {
+    /// The connection's writes, to carry into its requests.
+    fn floor(&self) -> Option<WriteFloor> {
+        self.writes.clone().map(WriteFloor)
+    }
+
+    /// A connection only answered `503`: its writes are not held to the floor.
+    fn answered_only(mut self) -> Self {
+        self.writes = None;
+        self.timer = None;
+        self
+    }
+
+    /// Judges the windows that have passed, and times the next.
+    fn watch(&mut self, cx: &mut Context<'_>) -> io::Result<()> {
+        match &self.writes {
+            Some(writes) => writes.watch(&mut self.timer, cx),
+            None => Ok(()),
+        }
+    }
+
+    fn wrote(
+        &mut self,
+        cx: &mut Context<'_>,
+        written: Poll<io::Result<usize>>,
+    ) -> Poll<io::Result<usize>> {
+        let Some(writes) = &self.writes else {
+            return written;
+        };
+        writes.wrote(&written);
+        // A write that waits may have opened a window: it is timed from here.
+        if written.is_pending() {
+            if let Err(e) = self.watch(cx) {
+                return Poll::Ready(Err(e));
+            }
+        }
+        written
+    }
 }
 
 impl Drop for Counted {
@@ -643,6 +755,9 @@ impl AsyncRead for Counted {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
+        if let Err(e) = self.watch(cx) {
+            return Poll::Ready(Err(e));
+        }
         Pin::new(&mut self.stream).poll_read(cx, buf)
     }
 }
@@ -653,11 +768,22 @@ impl AsyncWrite for Counted {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
-        Pin::new(&mut self.stream).poll_write(cx, buf)
+        if let Err(e) = self.watch(cx) {
+            return Poll::Ready(Err(e));
+        }
+        let written = Pin::new(&mut self.stream).poll_write(cx, buf);
+        self.wrote(cx, written)
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.stream).poll_flush(cx)
+        if let Err(e) = self.watch(cx) {
+            return Poll::Ready(Err(e));
+        }
+        let flushed = Pin::new(&mut self.stream).poll_flush(cx);
+        if let Some(writes) = &self.writes {
+            writes.flushed(&flushed);
+        }
+        flushed
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
@@ -669,7 +795,11 @@ impl AsyncWrite for Counted {
         cx: &mut Context<'_>,
         bufs: &[io::IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
-        Pin::new(&mut self.stream).poll_write_vectored(cx, bufs)
+        if let Err(e) = self.watch(cx) {
+            return Poll::Ready(Err(e));
+        }
+        let written = Pin::new(&mut self.stream).poll_write_vectored(cx, bufs);
+        self.wrote(cx, written)
     }
 
     fn is_write_vectored(&self) -> bool {
@@ -723,10 +853,14 @@ fn with_connection(
     peer: Option<SocketAddr>,
     certificate: Option<CertificateDer<'static>>,
     pace: Pace,
+    floor: Option<WriteFloor>,
 ) -> Router {
-    let service = service
+    let mut service = service
         .layer(Extension(PeerCertificate(certificate)))
         .layer(Extension(pace));
+    if let Some(floor) = floor {
+        service = service.layer(Extension(floor));
+    }
     match peer {
         Some(peer) => service.layer(Extension(ConnectInfo(peer))),
         None => service,
@@ -747,13 +881,15 @@ impl Accept<TcpStream, Router> for Plain {
         match self.0.take(stream, peer) {
             Taken::Held(stream) if !self.0.within_rate() => {
                 let within = self.0.answer_within;
+                let stream = stream.answered_only();
                 Box::pin(async move { Err(answer(stream, within).await) })
             }
             Taken::Held(stream) => {
                 let pace = self.0.pace();
+                let floor = stream.floor();
                 Box::pin(std::future::ready(Ok((
                     stream,
-                    with_connection(service, peer, None, pace),
+                    with_connection(service, peer, None, pace, floor),
                 ))))
             }
             Taken::Answered(stream) => {
@@ -800,7 +936,7 @@ impl Accept<TcpStream, Router> for Tls {
             let (stream, past_the_cap) = match taken {
                 Taken::Held(stream) if within => (stream, false),
                 Taken::Held(stream) => {
-                    let (stream, _) = inner.accept(stream, ()).await?;
+                    let (stream, _) = inner.accept(stream.answered_only(), ()).await?;
                     // Answered here, as past the cap: the server would serve HTTP/2 to a peer
                     // that sends the preface, on a connection that never closes
                     // (SEC-tls13-bounded-input-capped-waits §4).
@@ -820,13 +956,20 @@ impl Accept<TcpStream, Router> for Tls {
                 .1
                 .peer_certificates()
                 .and_then(|chain| chain.first().cloned());
+            let floor = stream.get_ref().0.floor();
+            if let Some(WriteFloor(writes)) = &floor {
+                writes.presented(certificate.as_ref());
+            }
             if past_the_cap {
                 slots.refused(peer, certificate.as_ref());
                 // Answered here, not by the server: it would serve HTTP/2 to a peer that sends the
                 // preface, whatever ALPN chose (CLT-gateway-bounds-answered-downstreams §6).
                 return Err(answer(stream, slots.answer_within).await);
             }
-            Ok((stream, with_connection(service, peer, certificate, pace)))
+            Ok((
+                stream,
+                with_connection(service, peer, certificate, pace, floor),
+            ))
         })
     }
 }
