@@ -191,6 +191,9 @@ struct Setup<'a> {
     /// A second client CA in `client_ca_file`, after the test's own: the old and the new CA of a
     /// move to new CA keys.
     also_trusted: Option<&'a Pki>,
+    /// The Agent plane's pace window and floor, short for a test of the write floor; the
+    /// listener's own when `None`.
+    pace: Option<(std::time::Duration, u64)>,
 }
 
 /// Opens an Agent records' store on a data directory.
@@ -394,9 +397,14 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Agent plane");
     let addr = listener.local_addr().expect("addr");
     let agents = fleet_server::agent_app(state.clone(), admission);
-    tokio::spawn(
-        fleet_server::listen::plane(listener, Some(agent_tls), 64, handle.clone()).serve(agents),
-    );
+    // As the binary serves it, telling the Server of each connection cut below the write floor.
+    let mut agent_plane =
+        fleet_server::listen::plane(listener, Some(agent_tls), 64, handle.clone())
+            .telling_stalled_writes(fleet_server::listen::stalled_writes(state.clone(), "agent"));
+    if let Some((window, min_bytes)) = setup.pace {
+        agent_plane = agent_plane.with_pace(window, min_bytes);
+    }
+    tokio::spawn(agent_plane.serve(agents));
     let operator_listener =
         std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Operator plane");
     let operator_addr = operator_listener.local_addr().expect("addr");
@@ -4480,6 +4488,45 @@ async fn a_malformed_token_is_answered_400_before_the_offer_is_tested() {
     .await;
     let all = entries(dir.path(), "download.admitted", 4).await;
     assert!(named(&all, "download.refused").is_empty(), "{all:#?}");
+}
+
+/// A download its member stops reading ends once its peer takes less than the floor, and leaves
+/// one `write.stalled` entry naming the peer, the plane, the write and the host
+/// (SEC-writes-held-to-pace-floor §5).
+/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+#[tokio::test]
+async fn a_stalled_download_leaves_one_write_stalled_entry_naming_the_peer() {
+    let pki = Pki::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let served = serve(
+        &pki,
+        Setup {
+            audit: Some(audit_in(dir.path())),
+            pace: Some((std::time::Duration::from_millis(500), 64 * 1024)),
+            ..delivery_setup(&pki)
+        },
+    )
+    .await;
+    let host = host_client(&served, &pki, "h1");
+    // Far more than the connection's buffers hold, so the response waits on its peer.
+    let artifact = vec![7u8; 16 * 1024 * 1024];
+    released_to(&served, &host, "1.0.0", &artifact).await;
+    let response = fetch(&served, &host, &artifact_path("1.0.0")).await;
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+
+    let all = entries(dir.path(), "write.stalled", 1).await;
+    let stalled = named(&all, "write.stalled");
+    assert_eq!(stalled.len(), 1, "{all:#?}");
+    let entry = stalled[0];
+    assert_eq!(entry["outcome"], "cut", "{entry:#}");
+    assert_eq!(entry["peer"], "127.0.0.1", "{entry:#}");
+    assert_eq!(entry["plane"], "agent", "{entry:#}");
+    assert_eq!(entry["write"], "response", "{entry:#}");
+    assert_eq!(entry["host"], "h1", "{entry:#}");
+    assert!(
+        response.bytes().await.is_err(),
+        "the download ended with its connection"
+    );
 }
 
 /// A download takes a token from the bucket of the host its certificate names — the bucket its

@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use opamp::server::listen::Handle;
+use opamp::server::listen::{Handle, WriteCut};
 use opamp::uid::InstanceUid;
 use rustls::ServerConfig;
 use tokio::sync::watch;
@@ -1100,6 +1100,9 @@ pub struct Plane {
     pub max_connections: usize,
     /// The new connections it takes a second, where it bounds them: the Agent plane does.
     pub max_new_connections_per_sec: Option<u32>,
+    /// What it is told of each connection its listener cut below the write floor
+    /// (SEC-writes-held-to-pace-floor §5), usually [`crate::listen::stalled_writes`].
+    pub stalled: WriteCut,
 }
 
 /// The planes an instance opens, as the binary builds them: each one it opens, and none other
@@ -1123,6 +1126,7 @@ struct Opened {
     tls: Arc<ServerConfig>,
     max_connections: usize,
     max_new_connections_per_sec: Option<u32>,
+    stalled: WriteCut,
 }
 
 impl Opened {
@@ -1137,7 +1141,11 @@ impl Opened {
         if let Some(rate) = self.max_new_connections_per_sec {
             plane = plane.with_max_new_connections_per_sec(rate);
         }
+        let stalled = self.stalled.clone();
         plane
+            .telling_stalled_writes(move |peer, certificate, write| {
+                stalled(peer, certificate, write);
+            })
             .serve(self.router.clone())
             .await
             .map_err(|e| format!("serving {}: {e}", self.name))
@@ -1178,6 +1186,7 @@ pub async fn serve(
             tls: plane.tls,
             max_connections: plane.max_connections,
             max_new_connections_per_sec: plane.max_new_connections_per_sec,
+            stalled: plane.stalled,
         });
         bound.push(plane.listener);
     }

@@ -2432,43 +2432,45 @@ mod tests {
     /// Verifies: SEC-append-only-audit-record
     #[test]
     fn refusals_beyond_ten_a_second_are_aggregated_with_their_count() {
+        ten_a_second_then_aggregated("admission.refused", "refused");
+    }
+
+    /// A connection cut below the write floor is recorded as a refusal: past ten a second from
+    /// one peer, it is counted into its aggregate (SEC-writes-held-to-pace-floor §5).
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[test]
+    fn cuts_below_the_write_floor_are_aggregated_as_refusals() {
+        ten_a_second_then_aggregated("write.stalled", "cut");
+    }
+
+    /// 25 entries of `event` with `outcome` from one peer within a second: ten are written, and an
+    /// aggregate counts the other 15 once the second has passed.
+    fn ten_a_second_then_aggregated(event: &str, outcome: &str) {
         let memory = Memory::default();
         let clock = clock();
         let audit = AuditLog::start(Box::new(memory.clone()), Limits::default(), clock.clone())
             .expect("start");
         for _ in 0..25 {
-            audit.refusal(
-                Entry::new("admission.refused", "refused")
-                    .peer(Some("192.0.2.1".parse().expect("ip"))),
-            );
+            audit.refusal(Entry::new(event, outcome).peer(Some("192.0.2.1".parse().expect("ip"))));
         }
-        let refused = |memory: &Memory| {
-            memory
-                .lines()
-                .iter()
-                .filter(|l| l.contains("\"admission.refused\""))
-                .count()
-        };
+        let named = format!("\"{event}\"");
+        let aggregated = format!("{event}.aggregated");
+        let refused =
+            |memory: &Memory| memory.lines().iter().filter(|l| l.contains(&named)).count();
         until("the refusals queued were not written", || {
             refused(&memory) >= 10
         });
         // The aggregate is written once its second has passed, by the writer's own tick.
         clock.0.fetch_add(1_000, Ordering::SeqCst);
         until("no aggregate", || {
-            memory
-                .lines()
-                .iter()
-                .any(|l| l.contains("admission.refused.aggregated"))
+            memory.lines().iter().any(|l| l.contains(&aggregated))
         });
         let lines = memory.lines();
-        let written = lines
-            .iter()
-            .filter(|l| l.contains("\"admission.refused\""))
-            .count();
+        let written = lines.iter().filter(|l| l.contains(&named)).count();
         assert_eq!(written, 10);
         let aggregate = lines
             .iter()
-            .find(|l| l.contains("admission.refused.aggregated"))
+            .find(|l| l.contains(&aggregated))
             .expect("an aggregate");
         assert!(aggregate.contains("\"count\":15"), "{aggregate}");
     }

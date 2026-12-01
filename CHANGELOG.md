@@ -300,7 +300,10 @@ carries a date once its tag exists.
   take every thread of the Server's blocking pool. Password checks, uploads and reads of other
   instances' commits then waited. A revoked or expired certificate's WebSocket session now ends
   even while a send to its peer waits, and the end is recorded as `session.ended`. Such a session
-  used to stay open for as long as its connection did.
+  used to stay open for as long as its connection did. The Server records each connection it ends
+  below the floor in the audit record as `write.stalled` with the outcome `cut`. The entry names the
+  peer, the plane and the stalled write, and on the Agent plane the host or the certificate. Past
+  ten a second from one address, these entries are aggregated like every refusal.
 - **Every process of the Client keeps itself out of core dumps**
   ([SEC-client-out-of-core-dumps](docs/adr/SEC-client-out-of-core-dumps.md)). On Linux the
   service, the second service and every CLI command mark themselves not dumpable at their start,

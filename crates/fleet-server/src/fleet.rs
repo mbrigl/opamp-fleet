@@ -1098,6 +1098,40 @@ impl AppState {
         }
     }
 
+    /// Records a connection that `plane` cut because its peer took what was written below the
+    /// write floor, as `write.stalled` with outcome `cut`: the peer address, the plane, and `write`,
+    /// `response` or `websocket`. A member is named by the host its certificate's `presented` facts
+    /// name, or by the certificate's serial and the role of the CA that issued it. The entry is
+    /// handed over without waiting for it to be written, and aggregated as every refusal is
+    /// (SEC-writes-held-to-pace-floor §5).
+    pub fn write_stalled(
+        &self,
+        plane: &str,
+        peer: Option<std::net::IpAddr>,
+        presented: Option<&Facts>,
+        write: &str,
+    ) {
+        let Some(audit) = &self.audit else { return };
+        let entry = Entry::new("write.stalled", "cut")
+            .peer(peer)
+            .with("plane", plane)
+            .with("write", write);
+        let entry = match presented {
+            Some(facts) => match &facts.host {
+                Some(host) => entry.with("host", host.clone()),
+                None => entry.with("serial", facts.id.serial.clone()).with(
+                    "authority",
+                    self.revocations
+                        .as_ref()
+                        .and_then(|revocations| revocations.authority_of(&facts.id.issuer))
+                        .map(|authority| authority.role.clone()),
+                ),
+            },
+            None => entry,
+        };
+        audit.refusal(entry);
+    }
+
     /// Records a refusal; it is refused either way.
     pub(crate) fn audit_refusal(&self, entry: Entry) {
         if let Some(audit) = &self.audit {
