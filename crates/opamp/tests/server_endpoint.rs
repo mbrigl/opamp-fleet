@@ -22,6 +22,9 @@ const LIMIT: usize = 4096;
 
 struct Pushes {
     items: mpsc::Receiver<ServerToAgent>,
+    /// The test's cut. It ends only a send or a close frame that waits for the peer: an idle
+    /// session keeps taking pushes, so the cut meets the next send that waits, and a message is
+    /// always in flight when it lands.
     cut: watch::Receiver<bool>,
     /// Told each time the session waits for the cut, which it does only while a send waits.
     waiting: Arc<Notify>,
@@ -37,12 +40,8 @@ async fn cut_off(cut: &mut watch::Receiver<bool>) {
 impl Outbound for Pushes {
     type Item = ServerToAgent;
 
-    /// Ends the connection once it is cut, as the Gateway's outbound side does.
     async fn next(&mut self) -> Option<ServerToAgent> {
-        tokio::select! {
-            item = self.items.recv() => item,
-            () = cut_off(&mut self.cut) => None,
-        }
+        self.items.recv().await
     }
 
     /// The session asks for the cut only once a send waits for the peer: `send_or_cut` polls the
@@ -402,32 +401,28 @@ async fn a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is
     };
     // The session takes each push off its queue of four as soon as its send goes through. Once
     // the socket's buffers are full, a send waits for the peer, and only then does the session
-    // wait for its cut as well.
+    // wait for its cut as well. A send may wait a moment and still go through, as the system moves
+    // bytes on to the peer's buffer; so the pushes go on after the cut, until the session is gone.
+    // The cut lands on the first send that waits after it, which then never goes through.
     let pushing = async {
-        loop {
-            pusher
-                .send(push.clone())
-                .await
-                .expect("the session takes pushes");
+        while pusher.send(push.clone()).await.is_ok() {}
+        std::future::pending::<()>().await;
+    };
+    let cut_and_closed = async {
+        handler.waiting.notified().await;
+        assert!(handler.closed.lock().unwrap().is_empty(), "not closed yet");
+        handler.cutters.lock().unwrap()[0]
+            .send(true)
+            .expect("the session holds its cut");
+        while handler.closed.lock().unwrap().is_empty() {
+            // timed: the poll's own pace while the cut session ends.
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
     tokio::time::timeout(Duration::from_secs(30), async {
         tokio::select! {
             () = pushing => {}
-            () = handler.waiting.notified() => {}
-        }
-    })
-    .await
-    .expect("the session's send waits for the peer");
-    assert!(handler.closed.lock().unwrap().is_empty(), "not closed yet");
-
-    handler.cutters.lock().unwrap()[0]
-        .send(true)
-        .expect("the session holds its cut");
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while handler.closed.lock().unwrap().is_empty() {
-            // timed: the poll's own pace while the cut session ends.
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            () = cut_and_closed => {}
         }
     })
     .await
