@@ -268,6 +268,7 @@ pub type PastTheCap =
 /// What fell below the write floor of a connection the listener cut
 /// (SEC-writes-held-to-pace-floor §5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StalledWrite {
     /// A response: its body, or what of it the socket did not take.
     Response,
@@ -389,10 +390,12 @@ impl Listener {
     }
 
     /// Tells the application of each connection cut below the write floor: while bytes wait for
-    /// the peer, it must take [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or all that waits.
-    /// The bytes are a response frame hyper holds, one held for HTTP/2 flow control included, and
-    /// a WebSocket message or close frame being sent. A window in which a response body waits on
-    /// its own source is not judged. A connection below the floor ends, every HTTP/2 stream on it
+    /// the peer, it must take [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`] of waiting. A window
+    /// passes only when the peer took that many bytes in it. Its clock runs only while bytes wait,
+    /// so a window with nothing left waiting is not judged. The bytes are a response frame hyper
+    /// holds, one held for HTTP/2 flow control included, and a WebSocket message or close frame
+    /// being sent. A window's clock pauses while a response body waits on its own source. A
+    /// connection below the floor ends, every HTTP/2 stream on it
     /// included, and a WebSocket session on it sends no close frame. Every listener holds that
     /// floor and logs each cut; `cut` is told of each with the peer's address, the certificate it
     /// presented, and what fell below (SEC-writes-held-to-pace-floor §1, §2, §5).
@@ -801,11 +804,7 @@ impl AsyncWrite for Counted {
         if let Err(e) = self.watch(cx) {
             return Poll::Ready(Err(e));
         }
-        let flushed = Pin::new(&mut self.stream).poll_flush(cx);
-        if let Some(writes) = &self.writes {
-            writes.flushed(&flushed);
-        }
-        flushed
+        Pin::new(&mut self.stream).poll_flush(cx)
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {

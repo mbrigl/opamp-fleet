@@ -380,10 +380,14 @@ struct Window {
 }
 
 impl Window {
-    /// Bytes wait for the peer from `now`.
+    /// Bytes wait for the peer from `now`. A window that begins here counts what the peer takes
+    /// from here: what it took before anything waited is not the first window's.
     fn run(&mut self, now: Instant) -> bool {
         if self.running.is_some() {
             return false;
+        }
+        if self.elapsed.is_zero() {
+            self.taken = 0;
         }
         self.running = Some(now);
         true
@@ -488,15 +492,6 @@ impl Writes {
         }
     }
 
-    /// What one flush of the socket came to.
-    pub(crate) fn flushed(&self, flushed: &Poll<std::io::Result<()>>) {
-        match flushed {
-            Poll::Ready(Ok(())) => self.change(|state| state.socket.pause(Instant::now())),
-            Poll::Pending => self.blocked(),
-            Poll::Ready(Err(_)) => {}
-        }
-    }
-
     fn blocked(&self) {
         self.change(|state| state.socket.run(Instant::now()));
     }
@@ -594,8 +589,10 @@ impl Writes {
         cx: &mut Context<'_>,
     ) -> std::io::Result<()> {
         self.waker.register(cx.waker());
+        // The timer is kept while nothing waits, to be reset rather than allocated anew each time
+        // a write waits. Left unpolled, it wakes the task once at most, for a check that finds
+        // nothing.
         if !self.attention.load(Ordering::Acquire) {
-            *timer = None;
             return Ok(());
         }
         let mut at = Instant::now();
@@ -607,7 +604,6 @@ impl Writes {
                 )
             })?;
             let Some(due) = due else {
-                *timer = None;
                 return Ok(());
             };
             let sleep = timer.get_or_insert_with(|| Box::pin(tokio::time::sleep_until(due)));
@@ -728,6 +724,31 @@ impl hyper::body::Body for Watched {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the socket took before any write waited is not credited to the first window: the
+    /// floor counts from the first waiting byte. A connection that took megabytes and then stops
+    /// taking is cut a window after its writes first wait, not two.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[test]
+    fn bytes_taken_before_a_write_waits_do_not_count_for_its_first_window() {
+        let pace = Pace {
+            window: Duration::from_secs(60),
+            min_bytes: 64 * 1024,
+        };
+        let writes = Writes::new(pace, None, None);
+        writes.wrote(&Poll::Ready(Ok(8 << 20)));
+        writes.wrote(&Poll::Pending);
+        let now = Instant::now();
+        assert!(
+            matches!(writes.judge(now), Ok(Some(_))),
+            "the first window runs from the first waiting byte"
+        );
+        assert_eq!(
+            writes.judge(now + pace.window),
+            Err(()),
+            "the bytes taken before anything waited passed the first window"
+        );
+    }
 
     fn fed(frames: &[&[u8]]) -> Progress {
         let mut parser = Parser::default();
