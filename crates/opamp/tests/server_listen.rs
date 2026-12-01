@@ -1722,12 +1722,14 @@ async fn upgrade_raw(socket: &mut TcpStream) {
     assert!(answer.starts_with(b"HTTP/1.1 101"), "no upgrade");
 }
 
-/// Pings enough to fill every buffer between the session and a peer that reads none of its pongs.
+/// Pings enough to fill every buffer between the session and a peer that reads none of its pongs,
+/// on a listener whose send buffer is small: far less than a window's work. The write floor may
+/// already have cut the connection under its pongs; that ends the flood.
 async fn flood_pings(socket: &mut TcpStream) {
-    let pings: Vec<u8> = std::iter::repeat_n(full_ping(), 8 << 20 >> 7)
+    let pings: Vec<u8> = std::iter::repeat_n(full_ping(), (512 * 1024) / 131)
         .flatten()
         .collect();
-    socket.write_all(&pings).await.expect("pings");
+    let _ = socket.write_all(&pings).await;
 }
 
 /// A session told to close at a shutdown, whose close frame waits behind pongs its peer never
@@ -1739,6 +1741,8 @@ async fn a_close_frame_its_peer_does_not_take_ends_the_session_below_the_floor()
     let mut socket = reluctant(writing.port).await;
     upgrade_raw(&mut socket).await;
     flood_pings(&mut socket).await;
+    // timed: the session reads the last pings, and its pongs wait, before the shutdown reaches it.
+    tokio::time::sleep(WRITE_WINDOW / 8).await;
     writing.handle.graceful_shutdown(None);
     tokio::time::timeout(Duration::from_secs(30), writing.serving)
         .await

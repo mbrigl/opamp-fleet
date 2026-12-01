@@ -451,7 +451,7 @@ enum Close {
 
 /// The window of the read floor in the `1008` case: long enough that the peer can time its pings
 /// within it.
-const POLICY_WINDOW: Duration = Duration::from_secs(1);
+const POLICY_WINDOW: Duration = Duration::from_secs(2);
 
 /// A connection to `addr` whose receive buffer is small, upgraded on the OpAMP endpoint by hand.
 async fn reluctant_websocket(addr: SocketAddr) -> tokio::net::TcpStream {
@@ -477,18 +477,20 @@ async fn reluctant_websocket(addr: SocketAddr) -> tokio::net::TcpStream {
     socket
 }
 
-/// Pings enough to fill every buffer between the session and a peer that reads none of its pongs:
-/// the session's next send waits for the peer.
-async fn flood_pings(socket: &mut tokio::net::TcpStream) {
+/// Pings of `bytes` in all, enough to fill every buffer between the session and a peer that
+/// reads none of its pongs: the session's next send waits for the peer.
+async fn flood_pings(socket: &mut tokio::net::TcpStream, bytes: usize) {
     use tokio::io::AsyncWriteExt as _;
-    // Masked Pings carrying 125 bytes each, 8 MiB of them.
+    // Masked Pings carrying 125 bytes each.
     let mut ping = vec![0x89, 0x80 | 125, 1, 2, 3, 4];
     ping.extend(std::iter::repeat_n(5u8, 125));
-    let pings: Vec<u8> = std::iter::repeat_n(ping, (8 << 20) / 131)
-        .flatten()
-        .collect();
+    let pings: Vec<u8> = std::iter::repeat_n(ping, bytes / 131).flatten().collect();
     socket.write_all(&pings).await.expect("pings");
 }
+
+/// What fills the buffers of a listener whose send buffer is small, in far less than a window of
+/// either floor.
+const SMALL_FLOOD: usize = 512 * 1024;
 
 /// An endpoint served for one close case.
 struct Served {
@@ -503,7 +505,13 @@ struct Served {
 /// connections it cut below the write floor.
 fn listen(window: Option<Duration>) -> Served {
     let handler = Arc::new(Echo::default());
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    // A small send buffer, which accepted connections inherit, so a short flood fills it.
+    let socket = tokio::net::TcpSocket::new_v4().expect("socket");
+    socket.set_send_buffer_size(32 * 1024).expect("send buffer");
+    socket
+        .bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+        .expect("bind");
+    let listener = socket.listen(64).expect("listen").into_std().expect("std");
     let addr = listener.local_addr().expect("addr");
     let handle = opamp::server::listen::Handle::new();
     let stalled = Arc::new(Mutex::new(0));
@@ -552,7 +560,9 @@ async fn a_blocked_close_ends_when_cut(close: Close) {
     let upgraded = tokio::time::Instant::now();
     match close {
         Close::Away => {
-            flood_pings(&mut socket).await;
+            // Far more than the listener's receive buffer holds, so the session has read most of
+            // it, and its pongs wait, before the shutdown reaches it. Its write floor is a minute.
+            flood_pings(&mut socket, 8 << 20).await;
             handle.graceful_shutdown(None);
         }
         Close::Policy => {
@@ -566,11 +576,12 @@ async fn a_blocked_close_ends_when_cut(close: Close) {
                 .await
                 .expect("first fragment");
             // timed: the pings are placed between the read floor's two checks.
-            tokio::time::sleep_until(upgraded + POLICY_WINDOW * 5 / 4).await;
-            flood_pings(&mut socket).await;
+            tokio::time::sleep_until(upgraded + POLICY_WINDOW * 3 / 2).await;
+            flood_pings(&mut socket, SMALL_FLOOD).await;
         }
         Close::Size => {
-            flood_pings(&mut socket).await;
+            // No listener bounds the send buffer here, and no floor ends the session.
+            flood_pings(&mut socket, 8 << 20).await;
             // A masked binary frame announcing a megabyte, past the limit.
             socket
                 .write_all(&[0x82, 0xFF, 0, 0, 0, 0, 0, 0x10, 0, 0, 1, 2, 3, 4])
