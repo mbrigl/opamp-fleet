@@ -349,7 +349,9 @@ impl<'a> Receiver for Filling<'a> {
 
     fn received(&mut self, _len: u64, held: u64) -> Result<(), Failure> {
         // The reservation is the bound: a body longer than its `Content-Length`, or one without,
-        // is cut where it would pass it. Without a reservation nothing is let through.
+        // is cut where it would pass it. Without a reservation nothing is let through: the loop
+        // reserves on each answer first, so only a defect in it reaches that branch.
+        debug_assert!(self.need.is_some(), "a body arrived before its reservation");
         let Some(need) = self.need else {
             return Err(Failure::Other(
                 "a body arrived before its reservation".to_string(),
@@ -2858,7 +2860,10 @@ mod tests {
         let Err(Failure::Other(e)) = fetched else {
             panic!("a fetch below the pace floor was not cut");
         };
-        assert!(e.contains("fell below 65536 bytes per second"), "{e}");
+        assert!(
+            e.contains("sent the download slower than 64 KiB/s after its first minute"),
+            "{e}"
+        );
         assert!(!e.contains("resumes"), "{e}");
         assert_eq!(ranges, vec![None, Some("bytes=10000-".to_string())]);
     }

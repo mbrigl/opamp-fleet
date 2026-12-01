@@ -291,7 +291,7 @@ pub(crate) enum Unsent {
     /// The request did not reach the origin, or its connection failed.
     Unreached(String),
     /// The request was refused before it was sent, or its answer ends the download: a redirect
-    /// off the Server's origin or past [`MAX_REDIRECTS`], or a wait past the deadline.
+    /// off the Server's origin or past [`MAX_REDIRECTS`], or a wait past the bound.
     Refused(String),
 }
 
@@ -794,8 +794,10 @@ impl Resuming<'_> {
                         receiver.received(chunk.len() as u64, held)?;
                         if below_pace(paced, started.elapsed()) {
                             return Err(format!(
-                                "the download fell below {PACE_FLOOR_BYTES_PER_SEC} bytes per \
-                                 second"
+                                "{} sent the download slower than {} KiB/s after its first \
+                                 minute",
+                                source_of(self.url),
+                                PACE_FLOOR_BYTES_PER_SEC / 1024
                             )
                             .into());
                         }
@@ -1273,7 +1275,7 @@ mod tests {
     }
 
     /// A `Retry-After: 0` does not make the download ask in a tight loop for ever: the asking ends
-    /// at the deadline, after a bounded number of requests, and each wait is at least a second.
+    /// past the bound, after a bounded number of requests, and each wait is at least a second.
     /// Verifies: PKG-signed-packages-and-delivery
     #[tokio::test]
     async fn a_retry_after_of_zero_does_not_loop_without_bound() {
@@ -2188,7 +2190,10 @@ mod tests {
         let (ended, ranges, files) =
             download_slowly(2_000_000, vec![Slow::paced(16 * 1024, usize::MAX)]).await;
         let err = ended.expect_err("cut for the pace");
-        assert!(err.contains("fell below 65536 bytes per second"), "{err}");
+        assert!(
+            err.contains("sent the download slower than 64 KiB/s after its first minute"),
+            "{err}"
+        );
         assert!(!err.contains("resumes"), "{err}");
         assert_eq!(ranges, vec![None], "no resume was asked");
         assert_eq!(files, Vec::<PathBuf>::new());
