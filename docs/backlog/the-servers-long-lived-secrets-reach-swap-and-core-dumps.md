@@ -1,14 +1,10 @@
 # The Server's long-lived secrets reach swap and core dumps
 
-**Kind:** defect.
+**Kind:** idea.
 
 **Observed.** On 2026-11-30 the human added a sentence to Q-1 of the
-[specification](../SPECIFICATION.md):
-
-> Neither end keeps a long-lived secret where another process of its account, a core dump, or
-> swap reads it.
-
-Both ends are the Server and the Client. Only the Client holds to it.
+[specification](../SPECIFICATION.md). It said that neither end keeps a long-lived secret where
+another process of its account, a core dump, or swap reads it. Only the Client held to it.
 
 - [SEC-client-out-of-core-dumps](../adr/SEC-client-out-of-core-dumps.md) marks the Client's
   processes alone. It names the Server and the operator tool out of scope.
@@ -18,15 +14,14 @@ Both ends are the Server and the Client. Only the Client holds to it.
   page. The Server holds its TLS key, its client-CA and bootstrap-CA keys, and its store
   credentials for as long as it runs.
 
-The specification wins over an ADR
-([NUC-decisions-are-proposed-then-accepted §7](../adr/NUC-decisions-are-proposed-then-accepted.md)).
-So the two records now conflict with Q-1 for the Server end.
+On 2026-12-01 the human narrowed the sentence to the Client:
 
-**Idea.** The human decides later. Two directions are open:
+> The Client keeps no long-lived secret where another process of its account, a core dump, or
+> swap reads it.
 
-- supersede both records, so the Server keeps its long-lived secrets out of core dumps, out of
-  reach of its account's processes, and out of swap;
-- or narrow the sentence to the Client, which changes the specification again.
+So the two records no longer conflict with Q-1. The Server's secrets still reach swap and core
+dumps.
 
-The first needs successors of both records. The operator tool is no end of the protocol, so the
-sentence does not reach it.
+**Idea.** Bringing the Server under Q-1 is a decision the human makes later. It would change the
+specification again and need successors of both records. The successors would keep the Server's
+long-lived secrets out of core dumps, out of reach of its account's processes, and out of swap.

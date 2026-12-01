@@ -246,8 +246,8 @@ Only a normalization renumbers them
 1. **Q-1** — **Secure by default.** Whatever its configuration, neither end sends a credential, a
    configuration or a package unencrypted beyond the loopback, admits an Agent onto the Server or a
    Gateway without a client certificate, or installs a package without a valid signature. A
-   configuration that would do any of these is refused at startup, naming the setting. Neither end
-   keeps a long-lived secret where another process of its account, a core dump, or swap reads it.
+   configuration that would do any of these is refused at startup, naming the setting. The Client
+   keeps no long-lived secret where another process of its account, a core dump, or swap reads it.
 2. **Q-2** — **Untrusted input is bounded and fuzzed.** Every parser that reads bytes from the
    network or from a downloaded artifact enforces its size limit before it allocates, and has a fuzz
    target that runs in CI. Every wait, connection count and queue that a peer can grow is capped.
