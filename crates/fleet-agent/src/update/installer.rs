@@ -353,16 +353,19 @@ impl SelfUpdateRecord {
     }
 }
 
-/// The self-update record in `state_dir`. None, a missing file, and a file that cannot be read
-/// count as an empty record. A record that does not parse is warned about, naming the file and
-/// the error, and removed (CLT-self-update-state-one-record §8).
-#[must_use]
-pub fn load_record(state_dir: &Path) -> SelfUpdateRecord {
-    let Some((dir, bytes)) = read_in(state_dir, RECORD_FILE) else {
-        return SelfUpdateRecord::default();
+/// The self-update record in `state_dir`. A missing file, or a missing state directory, is an
+/// empty record. A record that does not parse is warned about, naming the file and the error, and
+/// removed (CLT-self-update-state-one-record §8).
+///
+/// # Errors
+/// Returns an error when the file is there but cannot be read. It may hold a probation, so nothing
+/// is written over it then.
+fn read_record(state_dir: &Path) -> Result<SelfUpdateRecord, String> {
+    let Some((dir, bytes)) = read_in(state_dir, RECORD_FILE)? else {
+        return Ok(SelfUpdateRecord::default());
     };
     match serde_json::from_slice(&bytes) {
-        Ok(record) => record,
+        Ok(record) => Ok(record),
         Err(e) => {
             warn!(
                 file = %state_dir.join(RECORD_FILE).display(),
@@ -370,24 +373,34 @@ pub fn load_record(state_dir: &Path) -> SelfUpdateRecord {
                 "the self-update record is unreadable; removing it and starting as without one"
             );
             remove_in(&dir, RECORD_FILE);
-            SelfUpdateRecord::default()
+            Ok(SelfUpdateRecord::default())
         }
     }
 }
 
-/// The held state directory and the bytes of its file `name`; none when either is missing. Any
-/// other failure is warned about, and counts as none too.
-fn read_in(state_dir: &Path, name: &str) -> Option<(HeldDir, Vec<u8>)> {
+/// The self-update record in `state_dir`, as a test reads it.
+#[cfg(test)]
+#[must_use]
+pub fn load_record(state_dir: &Path) -> SelfUpdateRecord {
+    read_record(state_dir).expect("the self-update record reads")
+}
+
+/// The held state directory and the bytes of its file `name`; none when either is missing.
+///
+/// # Errors
+/// Returns an error when the file is there but cannot be read.
+fn read_in(state_dir: &Path, name: &str) -> Result<Option<(HeldDir, Vec<u8>)>, String> {
     let read = HeldDir::open(state_dir).and_then(|dir| {
         dir.read(name, RECORD_LIMIT)
             .map(|bytes| (dir, bytes.to_vec()))
     });
     match read {
-        Ok(read) => Some(read),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Ok(read) => Ok(Some(read)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => {
-            warn!(file = %state_dir.join(name).display(), error = %e, "cannot read the file");
-            None
+            let file = state_dir.join(name);
+            warn!(file = %file.display(), error = %e, "cannot read the file; writing nothing over it");
+            Err(format!("cannot read {}: {e}", file.display()))
         }
     }
 }
@@ -430,12 +443,13 @@ fn store_record(state_dir: &Path, record: &SelfUpdateRecord) -> Result<(), Strin
 /// holds now. Nothing is written when `change` changes nothing.
 ///
 /// # Errors
-/// Returns an error when the record cannot be written; the record on disk is then as it was.
+/// Returns an error when the record cannot be read or written; the record on disk is then as it
+/// was.
 fn change_record(
     state_dir: &Path,
     change: impl FnOnce(&mut SelfUpdateRecord),
 ) -> Result<SelfUpdateRecord, String> {
-    let mut record = load_record(state_dir);
+    let mut record = read_record(state_dir)?;
     let before = record.clone();
     change(&mut record);
     if record != before {
@@ -493,6 +507,10 @@ pub struct Installer {
     probation: Option<UpdateMarker>,
     probation_deadline: Duration,
     floors: Option<(String, std::sync::Arc<dyn PackageFloors>)>,
+    /// The probation this process committed while the write that ends it failed. Each later
+    /// call of the port writes it again first, so neither a later install nor a later restart
+    /// finds the committed version on probation.
+    unwritten_commit: std::sync::Mutex<Option<UpdateMarker>>,
 }
 
 impl Installer {
@@ -509,6 +527,21 @@ impl Installer {
             probation,
             probation_deadline,
             floors: None,
+            unwritten_commit: std::sync::Mutex::new(None),
+        }
+    }
+
+    /// Writes the end of a committed probation again, when its first write failed.
+    fn write_commit_again(&self) {
+        let mut unwritten = self
+            .unwritten_commit
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(marker) = unwritten.as_ref() {
+            match write_commit(&self.state_dir, marker) {
+                Ok(()) => *unwritten = None,
+                Err(e) => warn!(error = %e, "cannot record the commit of this Client version yet"),
+            }
         }
     }
 
@@ -534,6 +567,7 @@ impl SelfUpdater for Installer {
         all_packages_hash: &[u8],
         healthy: &[String],
     ) -> Result<SelfInstall, String> {
+        self.write_commit_again();
         let floor = match &self.floors {
             Some((agent_type, floors)) => floors.floor(agent_type),
             None => Ok(None),
@@ -561,7 +595,12 @@ impl SelfUpdater for Installer {
 
     fn commit_probation(&mut self) {
         if let Some(marker) = self.probation.take() {
-            commit(&self.state_dir, &marker);
+            if !commit(&self.state_dir, &marker) {
+                *self
+                    .unwritten_commit
+                    .get_mut()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(marker);
+            }
         }
     }
 
@@ -588,10 +627,12 @@ impl SelfUpdater for Installer {
     }
 
     fn spend_retry(&mut self) -> bool {
+        self.write_commit_again();
         spend_retry(&self.state_dir)
     }
 
     fn offered(&mut self, aggregate: &[u8]) {
+        self.write_commit_again();
         let other = |hex_of: &str| hex::decode(hex_of).ok().as_deref() != Some(aggregate);
         let changed = change_record(&self.state_dir, |record| {
             if record
@@ -615,6 +656,7 @@ impl SelfUpdater for Installer {
     }
 
     fn record_echo(&mut self, aggregate: &[u8]) {
+        self.write_commit_again();
         if let Err(e) = change_record(&self.state_dir, |record| record.echo(aggregate)) {
             warn!(error = %e, "cannot record the echo of the failed self-update; a restart loses it");
         }
@@ -782,6 +824,9 @@ fn stage_and_switch(
     // No status is recorded on it: this process does not learn the outcome. Staging and restarting
     // is all it does, and claiming success here would call an update good before the version it
     // installed has started once. The `info!` below is the event that says where it got to.
+    // A probation that stands refuses the install before anything is staged
+    // (CLT-self-update-state-one-record §4). The switch asks again, where it writes.
+    probation_stands(&read_record(state_dir)?, version)?;
     let update = tracing::info_span!("self.update", version = %version).entered();
     // Held from the staging to the move of `current` (CLT-layout-root-held-on-windows): both go
     // through this one handle, and a root that cannot be held stages nothing.
@@ -827,13 +872,8 @@ fn stage_and_switch(
 /// The record is written *before* the switch: a crash between the two leaves a probation naming a
 /// switch that did not happen, which the next start resolves by pointing at what it names.
 fn switch(state_dir: &Path, held: &HeldLayout, mut marker: UpdateMarker) -> Result<(), String> {
-    let mut record = load_record(state_dir);
-    if let Some(standing) = &record.probation {
-        return Err(format!(
-            "the self-update to {} is still on probation; installing {} waits until it ends",
-            standing.version, marker.version
-        ));
-    }
+    let mut record = read_record(state_dir)?;
+    probation_stands(&record, &marker.version)?;
     marker.retry = record.retry.as_ref().is_some_and(|retry| {
         retry.spent && retry.all_packages_hash_hex == marker.all_packages_hash_hex
     });
@@ -842,6 +882,21 @@ fn switch(state_dir: &Path, held: &HeldLayout, mut marker: UpdateMarker) -> Resu
     record.outcome = None;
     store_record(state_dir, &record)?;
     held.set_current(&new_dir)
+}
+
+/// Refuses the install of `version` while `record` holds a probation: it writes nothing then
+/// (CLT-self-update-state-one-record §4).
+///
+/// # Errors
+/// Returns why, naming the version on probation.
+fn probation_stands(record: &SelfUpdateRecord, version: &str) -> Result<(), String> {
+    match &record.probation {
+        Some(standing) => Err(format!(
+            "the self-update to {} is still on probation; installing {version} waits until it ends",
+            standing.version
+        )),
+        None => Ok(()),
+    }
 }
 
 /// Unpacks the artifact into the version directory `name` as this platform's binary and writes the
@@ -960,9 +1015,14 @@ pub fn on_start(
 
 /// The marker 0.8.8 left in `state_dir`, if any. One that does not parse is warned about and
 /// removed, as 0.8.8 itself does.
-fn marker_of_0_8_8(state_dir: &Path) -> Option<UpdateMarker> {
-    let (dir, bytes) = read_in(state_dir, MARKER_OF_0_8_8)?;
-    match serde_json::from_slice(&bytes) {
+///
+/// # Errors
+/// Returns an error when the marker is there but cannot be read.
+fn marker_of_0_8_8(state_dir: &Path) -> Result<Option<UpdateMarker>, String> {
+    let Some((dir, bytes)) = read_in(state_dir, MARKER_OF_0_8_8)? else {
+        return Ok(None);
+    };
+    Ok(match serde_json::from_slice(&bytes) {
         Ok(marker) => Some(marker),
         Err(e) => {
             warn!(
@@ -973,7 +1033,7 @@ fn marker_of_0_8_8(state_dir: &Path) -> Option<UpdateMarker> {
             remove_in(&dir, MARKER_OF_0_8_8);
             None
         }
-    }
+    })
 }
 
 /// [`on_start`] for the process running `exe` at `running_version`, at `now` in Unix seconds.
@@ -984,12 +1044,25 @@ fn on_start_as(
     deadline: Duration,
     now: u64,
 ) -> Result<(Startup, SelfUpdateRecord), String> {
-    let mut record = load_record(state_dir);
+    // A record that cannot be read may hold a probation: the start then decides and writes
+    // nothing, and ends.
+    let mut record = read_record(state_dir)?;
     // The marker 0.8.8 left is the newer fact: it becomes the probation, whatever the record
     // holds, and goes once the record holds it (CLT-self-update-state-one-record §6).
-    if let Some(mut marker) = marker_of_0_8_8(state_dir) {
+    if let Some(mut marker) = marker_of_0_8_8(state_dir)? {
         marker.from_0_8_8 = true;
-        marker.switched_at.get_or_insert(now);
+        // Read again after a crash before its removal, it is the same probation, switched when
+        // the first start read it.
+        let first_read = record
+            .probation
+            .as_ref()
+            .filter(|earlier| {
+                earlier.from_0_8_8
+                    && earlier.new_dir == marker.new_dir
+                    && earlier.version == marker.version
+            })
+            .and_then(|earlier| earlier.switched_at);
+        marker.switched_at = marker.switched_at.or(first_read).or(Some(now));
         record.probation = Some(marker);
         record.outcome = None;
         store_record(state_dir, &record)?;
@@ -1252,7 +1325,8 @@ pub fn roll_back_past_deadline(
     roll_back(
         state_dir,
         &layout::running_exe()?,
-        load_record(state_dir),
+        // The rollback goes ahead whatever the record says; one that cannot be read is replaced.
+        read_record(state_dir).unwrap_or_default(),
         marker,
         past_deadline(marker, deadline),
     )
@@ -1276,8 +1350,9 @@ fn took_over(running_version: &str, running_dir: Option<&Path>, marker: &UpdateM
 }
 
 /// Declares the version this process runs good: the probation goes, and the Server is owed
-/// `Installed`. Called once the Client is up and has reached the Server.
-pub fn commit(state_dir: &Path, marker: &UpdateMarker) {
+/// `Installed`. Called once the Client is up and has reached the Server. Returns whether the
+/// record says so now; when not, the caller writes it again ([`Installer`]).
+pub fn commit(state_dir: &Path, marker: &UpdateMarker) -> bool {
     // The last phase of an install that began in a process that no longer exists (CLT-agent-reports-and-measures).
     let span = continued(
         marker,
@@ -1300,11 +1375,24 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) {
         marker,
         None,
     );
-    // The write that ends the probation drops any retry (CLT-self-update-retry-in-record §6)
-    // and any echo (CLT-self-update-echo-in-record §3).
-    finish(state_dir, &mut load_record(state_dir), marker, None, false);
+    let written = write_commit(state_dir, marker);
     crate::telemetry::count_self_update(crate::telemetry::UpdateResult::Committed);
     info!(version = %marker.version, "the new Client version committed itself");
+    if let Err(e) = &written {
+        warn!(error = %e, "cannot record the commit yet; the run writes it again");
+    }
+    written.is_ok()
+}
+
+/// The write that ends the committed probation `marker` names. It drops any retry
+/// (CLT-self-update-retry-in-record §6) and any echo (CLT-self-update-echo-in-record §3).
+///
+/// # Errors
+/// Returns an error when the record cannot be read or written.
+fn write_commit(state_dir: &Path, marker: &UpdateMarker) -> Result<(), String> {
+    let mut record = read_record(state_dir)?;
+    ended(&mut record, marker, None, false);
+    store_record(state_dir, &record)
 }
 
 /// Ends the probation `marker` names in `record`, by one write: the probation goes, and the outcome
@@ -1320,6 +1408,21 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) {
 /// the outcome is still this run's to report.
 fn finish(
     state_dir: &Path,
+    record: &mut SelfUpdateRecord,
+    marker: &UpdateMarker,
+    error: Option<String>,
+    rolled_back: bool,
+) -> UpdateOutcome {
+    let outcome = ended(record, marker, error, rolled_back);
+    if let Err(e) = store_record(state_dir, record) {
+        warn!(error = %e, "cannot record the self-update outcome; the Server will not hear it");
+    }
+    outcome
+}
+
+/// `record` as the end of the probation `marker` names leaves it, and the outcome it sets: what
+/// [`finish`] writes.
+fn ended(
     record: &mut SelfUpdateRecord,
     marker: &UpdateMarker,
     error: Option<String>,
@@ -1343,9 +1446,6 @@ fn finish(
     } else {
         record.retry = None;
         record.echo = None;
-    }
-    if let Err(e) = store_record(state_dir, record) {
-        warn!(error = %e, "cannot record the self-update outcome; the Server will not hear it");
     }
     outcome
 }
@@ -1450,7 +1550,13 @@ pub async fn watch_retry(watch: RetryWatch, left: Duration) {
 /// holds it so now (CLT-self-update-state-one-record §4). False when there is none, or the write
 /// fails: the echo then stays recorded, and a restart withdraws it again.
 fn spend_retry(state_dir: &Path) -> bool {
-    let mut record = load_record(state_dir);
+    let mut record = match read_record(state_dir) {
+        Ok(record) => record,
+        Err(e) => {
+            warn!(error = %e, "cannot mark the retry spent; the echo stays");
+            return false;
+        }
+    };
     let Some(retry) = record.retry.as_mut() else {
         return false;
     };
@@ -1715,7 +1821,9 @@ mod tests {
             "attempts": 1,
         });
         std::fs::write(dir.path().join(MARKER_OF_0_8_8), older.to_string()).expect("write");
-        let loaded = marker_of_0_8_8(dir.path()).expect("a marker without a trace still loads");
+        let loaded = marker_of_0_8_8(dir.path())
+            .expect("readable")
+            .expect("a marker without a trace still loads");
         assert_eq!(loaded.trace, None);
         assert_eq!(loaded.version, "9.9.9");
     }
@@ -1896,7 +2004,9 @@ mod tests {
             "attempts": 1,
         });
         std::fs::write(state.join(MARKER_OF_0_8_8), older.to_string()).expect("write");
-        let loaded = marker_of_0_8_8(&state).expect("a marker without Supervisors still loads");
+        let loaded = marker_of_0_8_8(&state)
+            .expect("readable")
+            .expect("a marker without Supervisors still loads");
         assert!(loaded.supervisors.is_empty(), "the reply alone commits it");
     }
 
@@ -2376,7 +2486,12 @@ mod tests {
         };
 
         commit(&state, &marker);
-        assert_eq!(ended(&state).error, None);
+        let outcome = ended(&state);
+        assert_eq!(outcome.error, None);
+        assert_eq!(
+            outcome.switched_at, marker.switched_at,
+            "the outcome names the switch"
+        );
         let startup = start(&state, &exe, "2.0.0", 1_001);
         assert!(
             matches!(&startup, Startup::Outcome(o) if o.error.is_none()),
@@ -3095,8 +3210,9 @@ mod tests {
         let startup = start(&state, &exe, "2.0.0", 7_005);
         assert!(
             matches!(&startup, Startup::OnProbation(m)
-                if m.attempts == 1 && m.from_0_8_8 && m.version == marker.version),
-            "{startup:?}"
+                if m.attempts == 1 && m.from_0_8_8 && m.version == marker.version
+                    && m.switched_at == Some(7_000)),
+            "the same probation, switched when the first start read it: {startup:?}"
         );
         assert!(!state.join(MARKER_OF_0_8_8).exists());
         assert!(
@@ -3133,8 +3249,24 @@ mod tests {
         )
         .expect("the marker of 0.8.8");
         start(&state, &exe, "2.0.0", 7_000);
-
         let past = 7_000 + DEADLINE.as_secs();
+
+        // The outcome of 0.8.8 is written before `current` moves: a rollback whose pointer cannot
+        // move has written it already, with the cause in the record's probation.
+        #[cfg(unix)]
+        {
+            block_current(&layout);
+            assert!(on_start_as(&state, &exe, "2.0.0", DEADLINE, past).is_err());
+            assert!(
+                state.join(OUTCOME_OF_0_8_8).exists(),
+                "written before the pointer moves"
+            );
+            let probation = load_record(&state).probation.expect("the probation stays");
+            assert!(probation.rolling_back.is_some(), "{probation:?}");
+            unblock_current(&layout, &marker.new_dir);
+            std::fs::remove_file(state.join(OUTCOME_OF_0_8_8)).expect("the outcome of 0.8.8");
+        }
+
         let startup = start(&state, &exe, "2.0.0", past);
         assert!(matches!(startup, Startup::RolledBack(_)), "{startup:?}");
         assert_eq!(
@@ -3158,6 +3290,77 @@ mod tests {
                 .as_deref()
                 .is_some_and(|e| e.contains("did not reach the Server within 1800 s")),
             "the cause"
+        );
+    }
+
+    /// A commit whose write fails keeps its effect: the run writes the end of the probation again
+    /// at the next call of the port, here an install. That install then finds no probation, and a
+    /// later start finds the outcome, not a probation it could roll back.
+    /// Verifies: CLT-self-update-state-one-record
+    #[cfg(unix)]
+    #[test]
+    fn a_commit_whose_write_fails_is_written_again_by_the_run() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, _layout, exe) = switched(&dir.path().join("install"), &state);
+        let temporary = state.join(format!("{RECORD_FILE}~"));
+        std::fs::create_dir(&temporary).expect("a blocker");
+        std::fs::write(temporary.join("content"), b"").expect("content");
+
+        let mut installer = Installer::new(state.clone(), None, Some(marker.clone()), DEADLINE);
+        installer.commit_probation();
+        assert!(load_record(&state).probation.is_some(), "the write failed");
+
+        std::fs::remove_dir_all(&temporary).expect("the blocker");
+        let artifact = dir.path().join("artifact");
+        std::fs::write(&artifact, b"client").expect("artifact");
+        let refused = installer.install(&artifact, "0.0.1", b"h", b"agg", &[]);
+        assert!(refused.is_err_and(|e| e.contains("downgrade")));
+        let record = load_record(&state);
+        assert_eq!(record.probation, None);
+        assert!(record.outcome.is_some_and(|o| o.error.is_none()));
+        let startup = start(&state, &exe, "2.0.0", 1_000 + DEADLINE.as_secs());
+        assert!(
+            matches!(&startup, Startup::Outcome(o) if o.error.is_none()),
+            "{startup:?}"
+        );
+    }
+
+    /// A commit cut short after its audit entry and before its write commits again at the next
+    /// start, and writes no second `self_update.committed` for the same switch.
+    /// Verifies: CLT-self-update-state-one-record
+    #[test]
+    fn a_commit_cut_short_after_its_audit_entry_writes_no_second_one() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = dir.path().join("state");
+        let (marker, _layout, _exe) = switched(&dir.path().join("install"), &state);
+        record_end(&state, "self_update.committed", "committed", &marker, None);
+
+        assert!(commit(&state, &marker));
+        let commits = crate::audit::entries(&state)
+            .iter()
+            .filter(|entry| entry["event"] == "self_update.committed")
+            .count();
+        assert_eq!(commits, 1);
+    }
+
+    /// A record that is there but cannot be read may hold a probation: the start decides nothing,
+    /// fails, and writes nothing over it, and so does a step of the run.
+    /// Verifies: CLT-self-update-state-one-record
+    #[test]
+    fn a_record_that_cannot_be_read_is_not_written_over() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        // No regular file: the read fails with something other than "not found".
+        std::fs::create_dir(record_path(dir.path())).expect("a record that cannot be read");
+        std::fs::write(record_path(dir.path()).join("content"), b"").expect("content");
+
+        assert!(on_start_as(dir.path(), Path::new("/nowhere"), "1.0.0", DEADLINE, 1_000).is_err());
+        let mut installer = Installer::new(dir.path().to_path_buf(), None, None, DEADLINE);
+        installer.record_echo(b"agg");
+        assert!(!spend_retry(dir.path()));
+        assert!(
+            record_path(dir.path()).join("content").exists(),
+            "nothing written over it"
         );
     }
 

@@ -430,6 +430,19 @@ async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed(
         "current points back at the version that ran before the update"
     );
     assert!(!on_probation(&state_dir), "no longer on probation");
+    // The self-update record is in use: the write that ended the probation set the echo of the
+    // offer, and no marker of 0.8.8's name is written.
+    let record: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(state_dir.join("self-update.json")).expect("the self-update record"),
+    )
+    .expect("a record");
+    assert!(
+        record["echo"]["all_packages_hash_hex"]
+            .as_str()
+            .is_some_and(|hex| !hex.is_empty()),
+        "the record holds the echo of the failed offer: {record}"
+    );
+    assert!(!state_dir.join("update-marker.json").exists());
 
     // The failure is acknowledged, so the Server offers the version no more: over several
     // heartbeats nothing is installed again, and the status stays what it was.

@@ -3188,8 +3188,10 @@ mod tests {
     }
 
     /// When the delay of a retry has passed, the write that records the retry spent drops the
-    /// recorded echo. A spend that cannot be recorded changes nothing: the echo stays in the run
-    /// and in the record. A second rollback of the retried offer records it again.
+    /// recorded echo, and there is no earlier step. A spend whose write fails changes nothing: the
+    /// retry stays unspent, and the echo stays in the run and in the record. A second rollback of
+    /// the retried offer records it again. The name is the one CLT-self-update-echo-in-record's
+    /// Enforcement gives it.
     /// Verifies: CLT-self-update-echo-in-record
     #[tokio::test(start_paused = true)]
     async fn the_retry_removes_the_recorded_echo_before_it_withdraws_it() {
@@ -3210,16 +3212,17 @@ mod tests {
         let (mut engine, _) = self_updating(unspendable.path(), None);
         rolled_back(&mut engine, unspendable.path(), b"agg", 1_000);
         watched(&mut engine, unspendable.path());
-        let mut record = crate::update::installer::load_record(unspendable.path());
-        record.retry = None;
-        std::fs::write(
-            unspendable.path().join("self-update.json"),
-            serde_json::to_vec(&record).expect("serializes"),
-        )
-        .expect("unspendable");
+        // A directory at the temporary name fails the write that would spend the retry.
+        let blocker = unspendable.path().join("self-update.json~");
+        std::fs::create_dir(&blocker).expect("unspendable");
+        std::fs::write(blocker.join("content"), b"").expect("unspendable");
         tokio::time::timeout(DELAY * 2, engine.changed())
             .await
             .expect("the delay passes");
+        assert!(
+            recorded_retry(unspendable.path()).is_some_and(|retry| !retry.spent),
+            "the retry stays unspent"
+        );
         assert_eq!(
             echoed(&engine.owed_reports()[0]),
             b"agg",
