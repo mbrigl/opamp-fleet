@@ -36,7 +36,7 @@ This record restates
 [CLT-self-update-probation-deadline](CLT-self-update-probation-deadline.md) and changes what the
 outcome of a deadline rollback says (clause 5). That record names one cause: the version did not
 reach the Server. Since
-[CLT-self-update-commits-via-record §9](CLT-self-update-commits-via-record.md), a
+[CLT-self-update-commits-with-supervisors §9](CLT-self-update-commits-with-supervisors.md), a
 commit also waits for the Supervisors that were healthy at the switch. A version that reached the
 Server, but whose Supervisors did not recover, then rolls back with a text that blames the Server.
 An operator looks for the fault in the wrong place. The human chose two texts, one per cause.

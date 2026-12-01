@@ -22,7 +22,8 @@ open. Verified in code:
 - The Client's own Agent answers that offer as one it already has (`already_has` in
   `crates/fleet-agent/src/supervisor/agent/packages.rs`). It echoes the aggregate and reports the
   package `Installed`.
-- Before [CLT-self-update-commits-via-record §9](CLT-self-update-commits-via-record.md)
+- Before
+  [CLT-self-update-commits-with-supervisors §9](CLT-self-update-commits-with-supervisors.md)
   waited for the Supervisors, the same reply committed the version. Now the commit can wait until
   the probation deadline, and the version can still roll back.
 
@@ -36,7 +37,8 @@ The human chose: a version on probation reports its own package `Installing` and
 probation's deadline. It echoes the aggregate only at the commit. `Installed` then means the
 version passed the commit's bar.
 
-The rest of this section is the predecessor's context, unchanged.
+The rest of this section is the predecessor's context. Its words are unchanged. Where it cites a
+rule in force, it names the record that now holds that rule.
 
 [CLT-self-update-commits-via-record §9](CLT-self-update-commits-via-record.md) lets a
 new Client version run on probation until it commits. Under the earlier rule of
@@ -47,9 +49,9 @@ on probation.
 The commit now needs two facts: the Server has replied, and every Supervisor the marker names is
 healthy again. A run can therefore have a reply and still be on probation. The wait for the second
 fact is bounded by the probation deadline
-([CLT-self-update-deadline-names-cause §4](CLT-self-update-deadline-names-cause.md)), 30 minutes
-by default. An offer of another Client version can arrive in that window. A rollout that ships a
-hotfix for a release that broke Collectors does exactly that.
+([CLT-self-update-deadline-server-fallback §4](CLT-self-update-deadline-server-fallback.md)), 30
+minutes by default. An offer of another Client version can arrive in that window. A rollout that
+ships a hotfix for a release that broke Collectors does exactly that.
 
 The Engine installs such an offer today with no guard, verified in code:
 
@@ -83,7 +85,7 @@ version `Installing` until it commits.
    ([CLT-self-update-commits-via-record §9](CLT-self-update-commits-via-record.md))
    until its probation settles.
    - The probation settles when the Client commits the version, or rolls it back at the deadline
-     ([CLT-self-update-deadline-names-cause §4](CLT-self-update-deadline-names-cause.md)).
+     ([CLT-self-update-deadline-server-fallback §4](CLT-self-update-deadline-server-fallback.md)).
    - An ordinary run, one that found no marker, holds nothing for a probation.
 2. **The held self-update names the wait.**
    - The Client's own Agent stays `Installing`.
@@ -156,8 +158,8 @@ None.
   [CLT-self-update-commits-via-record §9](CLT-self-update-commits-via-record.md) and
   [CLT-self-update-commits-via-record §10](CLT-self-update-commits-via-record.md), the
   marker, the commit and the outcome.
-- [CLT-self-update-deadline-names-cause](CLT-self-update-deadline-names-cause.md), the deadline
-  that bounds the wait.
+- [CLT-self-update-deadline-server-fallback](CLT-self-update-deadline-server-fallback.md), the
+  deadline that bounds the wait.
 - [CLT-self-update-waits-for-installs](CLT-self-update-waits-for-installs.md) and
   [CLT-self-update-waits-for-applies](CLT-self-update-waits-for-applies.md), the shape of a held
   self-update.
