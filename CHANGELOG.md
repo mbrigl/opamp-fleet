@@ -125,6 +125,16 @@ carries a date once its tag exists.
 
 ### Changed
 
+- **A Client's download slower than 64 KiB/s fails**
+  ([PKG-resume-bound-counts-waits](docs/adr/PKG-resume-bound-counts-waits.md)). A Client's
+  download used to have only the read timeout of 60 seconds. A body that trickled just inside it
+  could run for hours. Now each answer's body must average 64 KiB/s after its first minute, as a
+  Gateway's fetch must. A slower body fails the download without a resume, and the error names
+  the source. This holds for every package, the Client's own self-update included. Nothing is
+  configured. **What to do:** check that each host reaches its Server or Gateway at 64 KiB/s or
+  more. A host on a slower link fails its next self-update. It can still be updated by hand: the
+  release's `.deb`, `.rpm` or `.msi`, or `install.sh` or `install.ps1`, which download without a
+  pace floor.
 - **A new Client version commits only once its Supervisors run again**
   ([CLT-self-update-commits-with-supervisors](docs/adr/CLT-self-update-commits-with-supervisors.md)).
   A self-updated Client used to commit on the Server's first reply. A version that reached the
@@ -176,9 +186,6 @@ carries a date once its tag exists.
   one more request against the host's rate. Nothing is configured.
   The 30 minutes of asking count the waits and each request until its answer's first byte. The
   body does not count, so a slow download that breaks after 30 minutes of transfer still resumes.
-  A Client's download now keeps the pace floor of a Gateway's fetch: after its first minute,
-  each answer's body must average 64 KiB/s. A slower body fails the download without a resume.
-  A Client on a link below 64 KiB/s now fails its downloads.
 - **The Client's service waits for the network, and the packages declare its account**
   ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)). At boot
   the Client could start before the network was up. Its first connections failed, and its backoff
