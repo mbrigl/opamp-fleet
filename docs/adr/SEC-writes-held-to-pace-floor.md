@@ -1,6 +1,6 @@
 # SEC-writes-held-to-pace-floor: What a listener writes to a peer is held to the pace floor of what it reads, and no wait for a peer holds a thread
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-01
 - **Deciders:** Markus Brigl
 - **Applies to:** every write a listener of `opamp`'s server makes to a peer: the response bodies, the WebSocket sends and close frames of `serve_socket`, and the listener's settings in `crates/opamp/src/server.rs` and `crates/opamp/src/server/`; the package download (`read_chunks`) and the `Outbound` of the Server's `Session` in `crates/fleet-server/src/transport.rs` and `crates/fleet-server/src/agent_cases.rs`; the listeners `crates/fleet-server/src/listen.rs` builds; and the `write.stalled` audit event
