@@ -347,7 +347,7 @@ mod tests {
     /// identity it holds until it is enrolled, `[packages] archive_key` wherever it is passed on,
     /// and the Supervisor Endpoint token from the Endpoint to the Runner.
     /// Were any of them a plain `Zeroizing` buffer again, this would not compile.
-    /// Verifies: SEC-secrets-wiped-client-copies-locked
+    /// Verifies: SEC-secrets-wiped-client-copies-locked, Q-1
     #[test]
     fn the_clients_long_lived_secrets_are_held_locked() {
         use crate::config::HeldBootstrapIdentity;

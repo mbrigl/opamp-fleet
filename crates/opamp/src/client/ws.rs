@@ -712,7 +712,7 @@ mod tests {
     /// A wait the Server names past the cap waits the cap: a refused upgrade with a
     /// `Retry-After` of a day reconnects after 300 seconds, whatever step the backoff stands at,
     /// and the step stays the floor of a shorter one.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
     #[test]
     fn a_named_wait_past_the_cap_waits_the_cap() {
         let day = Some(Duration::from_secs(86_400));

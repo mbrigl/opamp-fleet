@@ -3004,7 +3004,7 @@ mod tests {
     /// receiving" means eventually, not promptly: a Gateway that held the other Agents for
     /// seconds before it cut the slow peer would pass, and the quick peer's round trips may all
     /// land after the cut. What the flood sends past the cut is the few messages in flight.
-    /// Verifies: CLT-gateway-bounds-answered-downstreams
+    /// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
     #[tokio::test]
     async fn a_slow_downstream_is_disconnected_and_the_others_keep_receiving() {
         let (slow_uid, quick_uid) = (InstanceUid::default(), InstanceUid::default());

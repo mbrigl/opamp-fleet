@@ -348,7 +348,7 @@ async fn a_client_offering_only_tls_1_2_is_refused() {
 
 /// A listener at its cap closes the next connection on accept, keeps the ones it holds, and takes
 /// a new one once a held one has gone.
-/// Verifies: SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
 #[tokio::test]
 async fn connections_past_the_cap_are_refused_while_established_ones_keep_working() {
     opamp::tls::install_ring_provider();

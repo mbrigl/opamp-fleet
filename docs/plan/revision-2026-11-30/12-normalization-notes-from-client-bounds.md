@@ -54,6 +54,13 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
   `a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed` in
   `crates/opamp/tests/server_listen.rs`.
 
+**Criteria the records do not cite.** On 2026-11-30 the human added a sentence each to Q-1 and
+Q-2. Their tests carry `Verifies: Q-1` or `Verifies: Q-2`. The restated records name the criterion
+in their *Context* and list the marker in their *Enforcement*:
+
+- Q-1: SEC-client-out-of-core-dumps and SEC-secrets-wiped-client-copies-locked;
+- Q-2: SEC-tls13-bounded-input-capped-waits and CLT-gateway-bounds-answered-downstreams.
+
 The human decided on 2026-11-30 that the normalization runs after the tickets that supersede the
 records it merges.
 
