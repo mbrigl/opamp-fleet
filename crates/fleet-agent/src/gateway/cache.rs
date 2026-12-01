@@ -1442,7 +1442,7 @@ pub struct Downloads {
     pub members: crate::gateway::Members,
     /// The downstream hosts' buckets, which every download request takes a token from (CLT-gateway-rate-limits-hosts).
     pub rate: Arc<crate::gateway::rate::HostRate>,
-    /// Where the route counts its answers and refusals (CLT-gateway-and-download-measures).
+    /// Where the route counts its answers and refusals (CLT-gateway-counts-every-download-answer).
     pub counts: &'static crate::telemetry::GatewayCounts,
 }
 
@@ -1571,8 +1571,8 @@ async fn serve(
         }
     };
     // `served` is counted once bytes go out. A `416`, and a file that cannot be read, fit none of
-    // the results of CLT-gateway-and-download-measures §4, so they are not counted, as a `503`
-    // for a stale revocation list is not.
+    // the results of CLT-gateway-counts-every-download-answer §4, so they are not counted, as a
+    // `503` for a stale revocation list is not.
     let mut file = tokio::fs::File::from_std(file);
     let Ok(size) = file.metadata().await.map(|metadata| metadata.len()) else {
         return not_found();
@@ -1969,8 +1969,8 @@ mod tests {
     /// Each answer of the download route is counted by its result: `fetching` while the artifact
     /// is fetched, `served` once held, `refused` for what was not offered to the host; a request
     /// past the rate limit counts as a refusal and as no answer, and a `416` as no answer
-    /// (CLT-gateway-and-download-measures §3 and §4).
-    /// Verifies: CLT-gateway-and-download-measures
+    /// (CLT-gateway-counts-every-download-answer §3 and §4).
+    /// Verifies: CLT-gateway-counts-every-download-answer
     #[tokio::test]
     async fn each_download_answer_is_counted_by_its_result() {
         use crate::telemetry::GatewayCounts;

@@ -1163,7 +1163,7 @@ impl Engine {
     /// Hands on what was measured of the Agent at `index` with the names it has now, for the sampler
     /// to record (CLT-agent-reports-and-measures §15). It owes the Server nothing. The adapters
     /// measure restarts and applies; the transport measures a package download
-    /// (CLT-gateway-and-download-measures §5).
+    /// (CLT-gateway-counts-every-download-answer §5).
     pub fn measure(&mut self, index: usize, measure: Measure) {
         let Some(agent) = self.agents.get(index).filter(|agent| !agent.retired) else {
             return;

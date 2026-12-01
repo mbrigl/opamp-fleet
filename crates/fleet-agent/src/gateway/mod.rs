@@ -82,8 +82,8 @@ struct Forwarding {
     list_checked: std::sync::atomic::AtomicU64,
     /// The downstream hosts' buckets, which the download route counts in too (CLT-gateway-rate-limits-hosts).
     rate: Arc<rate::HostRate>,
-    /// Where this Gateway counts its connections and refusals (CLT-gateway-and-download-measures):
-    /// the process's totals, or a test's own.
+    /// Where this Gateway counts its connections and refusals
+    /// (CLT-gateway-counts-every-download-answer): the process's totals, or a test's own.
     counts: &'static GatewayCounts,
 }
 
@@ -296,7 +296,7 @@ pub async fn run_on_timed(
     let bindings = cache.clone();
     let rate = Arc::new(rate::HostRate::new(gateway.rate_limit));
     // Its cache's size and bound are reported from now on (CLT-gateway-cache-size-measured), and
-    // so are its totals (CLT-gateway-and-download-measures). The cache first: an export that
+    // so are its totals (CLT-gateway-counts-every-download-answer). The cache first: an export that
     // carries the totals carries the cache too.
     let counts = &crate::telemetry::GATEWAY;
     counts.watch_cache(&cache);
@@ -507,7 +507,8 @@ struct Downstream {
     /// host it speaks as, or an enrolling peer's address.
     bucket: rate::Key,
     /// Counts this connection as open until it drops, whichever side ends it
-    /// (CLT-gateway-and-download-measures §2). `None` only for a connection a test builds by hand.
+    /// (CLT-gateway-counts-every-download-answer §2). `None` only for a connection a test builds by
+    /// hand.
     _open: Option<OpenConnection>,
 }
 
@@ -1067,7 +1068,7 @@ mod tests {
     }
 
     /// Totals of the test's own, so what one test counts is not another's
-    /// (CLT-gateway-and-download-measures).
+    /// (CLT-gateway-counts-every-download-answer).
     fn own_counts() -> &'static GatewayCounts {
         Box::leak(Box::new(GatewayCounts::new()))
     }
@@ -2073,8 +2074,8 @@ mod tests {
     }
 
     /// A downstream connection counts as open from its admission until it drops, on either
-    /// transport; a refused one never counts (CLT-gateway-and-download-measures §2).
-    /// Verifies: CLT-gateway-and-download-measures
+    /// transport; a refused one never counts (CLT-gateway-counts-every-download-answer §2).
+    /// Verifies: CLT-gateway-counts-every-download-answer
     #[tokio::test]
     async fn a_downstream_connection_is_counted_while_it_is_open() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2102,8 +2103,8 @@ mod tests {
 
     /// Each refusal is counted once, under its own reason: past the rate limit, a revoked
     /// certificate, another host's Agent, and an enrolling peer's message that is no enrolment
-    /// request (CLT-gateway-and-download-measures §3).
-    /// Verifies: CLT-gateway-and-download-measures
+    /// request (CLT-gateway-counts-every-download-answer §3).
+    /// Verifies: CLT-gateway-counts-every-download-answer
     #[tokio::test]
     async fn each_refusal_is_counted_once_by_its_reason() {
         let dir = tempfile::tempdir().expect("tempdir");

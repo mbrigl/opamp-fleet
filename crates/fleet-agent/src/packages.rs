@@ -548,7 +548,7 @@ pub struct Progress {
 }
 
 impl Progress {
-    /// The bytes received so far (CLT-gateway-and-download-measures §5).
+    /// The bytes received so far (CLT-gateway-counts-every-download-answer §5).
     #[must_use]
     pub fn downloaded(&self) -> u64 {
         self.downloaded.load(Ordering::Relaxed)
@@ -833,7 +833,7 @@ struct Staging<'a> {
     dir: &'a Path,
     progress: &'a Progress,
     max_bytes: u64,
-    /// What this attempt received in all (CLT-gateway-and-download-measures §5).
+    /// What this attempt received in all (CLT-gateway-counts-every-download-answer §5).
     received: u64,
     prepared: bool,
 }
@@ -868,7 +868,7 @@ impl Receiver for Staging<'_> {
 
     fn received(&mut self, len: u64, held: u64) -> Result<(), String> {
         self.received += len;
-        // Received, whether or not it is kept (CLT-gateway-and-download-measures §5).
+        // Received, whether or not it is kept (CLT-gateway-counts-every-download-answer §5).
         self.progress
             .downloaded
             .store(self.received, Ordering::Relaxed);

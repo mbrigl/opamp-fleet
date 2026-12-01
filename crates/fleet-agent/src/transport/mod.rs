@@ -918,8 +918,8 @@ mod tests {
 
     /// A package download is measured where it runs, on success and on failure: its outcome, its
     /// duration and the bytes it received, with the Agent's names
-    /// (CLT-gateway-and-download-measures §5).
-    /// Verifies: CLT-gateway-and-download-measures
+    /// (CLT-gateway-counts-every-download-answer §5).
+    /// Verifies: CLT-gateway-counts-every-download-answer
     #[tokio::test]
     async fn a_download_is_measured_on_success_and_on_failure() {
         use crate::supervisor::ports::Measure;
