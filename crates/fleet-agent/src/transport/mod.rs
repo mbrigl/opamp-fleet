@@ -1,4 +1,4 @@
-//! The Client's upstream connection (SEC-tls13-bounded-input-capped-waits, DEV-six-crates-tokio-axum-zeroize). The connection itself — the transport,
+//! The Client's upstream connection (SEC-tls13-bounded-input-capped-waits, DEV-six-crates-tokio-axum-socket2). The connection itself — the transport,
 //! its TLS, backoff, heartbeat, framing, limits, throttling, the goodbye — is `opamp::client`'s.
 //! What is the Client's is which material it is built from, in [`connection`], and [`Upstream`]:
 //! the session over the [`Engine`], with the flows that follow a reply.
@@ -155,7 +155,7 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
     }
 }
 
-/// The Client's own flows after a reply, the same for both transports (DEV-six-crates-tokio-axum-zeroize): what the reply
+/// The Client's own flows after a reply, the same for both transports (DEV-six-crates-tokio-axum-socket2): what the reply
 /// left to do, in one order.
 ///
 /// 1. A connection-settings offer (SEC-connection-settings-never-plaintext) — verified OpAMP settings end the

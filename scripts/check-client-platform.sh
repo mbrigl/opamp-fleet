@@ -6,7 +6,7 @@
 # Linux never compiles (CLT-installed-service-capped-log). fleet-tools is linted too: every Client archive carries
 # `opamp-fleetctl`, Windows included (OPS-operator-program-fleetctl). fleet-util is linted and tested with them: its
 # no-follow file operations and unpackers have a Unix and a Windows path, and both the Client and
-# the tool run them (DEV-six-crates-tokio-axum-zeroize). opamp is linted and tested with both of its
+# the tool run them (DEV-six-crates-tokio-axum-socket2). opamp is linted and tested with both of its
 # features: a Gateway serves its downstreams on opamp's listener on every platform, and the
 # listener's write floor wakes its writers differently on each (SEC-writes-held-to-pace-floor).
 # On Linux, scripts/check-rust.sh lints and tests the Client for Linux, so this one lints it for Windows through cargo-xwin, as README.md → "Build,

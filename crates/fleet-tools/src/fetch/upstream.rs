@@ -6,7 +6,7 @@
 //! `fuzz/fuzz_targets/checksum_file.rs`. Their size limit is enforced before this module sees the
 //! bytes, by the bounded reads of the module above.
 //!
-//! `fleet-tools` has no library (DEV-six-crates-tokio-axum-zeroize §22), so the fuzz crate compiles this
+//! `fleet-tools` has no library (DEV-six-crates-tokio-axum-socket2 §22), so the fuzz crate compiles this
 //! file into its targets by its path. That is why this module names nothing of `crate::` and uses
 //! only `std`, `serde_json` and `fleet_core`, which the fuzz crate depends on too. The fuzz
 //! crate's build enforces it: `scripts/check-rust.sh` checks `fuzz/Cargo.toml` on every

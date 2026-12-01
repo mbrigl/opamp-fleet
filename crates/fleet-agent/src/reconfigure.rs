@@ -1011,7 +1011,7 @@ mod tests {
     }
 
     /// A block the startup parser would refuse is refused here, naming the entry — the same
-    /// strictness DEV-six-crates-tokio-axum-zeroize asks of the file.
+    /// strictness DEV-six-crates-tokio-axum-socket2 asks of the file.
     #[test]
     fn a_malformed_block_names_its_entry() {
         let offer = offer_of(&[(

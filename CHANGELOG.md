@@ -329,7 +329,7 @@ carries a date once its tag exists.
   held fails the run with `cannot hold the layout root <root>`, before anything is written beneath
   it. Nothing is to be done before the upgrade.
 - **The private key a connection presents is wiped from memory when it is dropped**
-  ([DEV-six-crates-tokio-axum-zeroize](docs/adr/DEV-six-crates-tokio-axum-zeroize.md)). The key
+  ([DEV-six-crates-tokio-axum-socket2](docs/adr/DEV-six-crates-tokio-axum-socket2.md)). The key
   the Client, the Gateway and the Server hand to the OpAMP layer used to sit in a plain buffer. The
   Client keeps that key for as long as it runs. Now the buffer is overwritten when it is freed, as
   the other secrets already were. Nothing is configured.

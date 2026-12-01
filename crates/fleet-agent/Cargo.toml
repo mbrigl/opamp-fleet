@@ -2,7 +2,7 @@
 name = "fleet-agent"
 description = "OpAMP Fleet Client: the process an operator installs to place a machine under management (CLT-modes-and-gateway)"
 # The test stubs (src/bin/stub_*.rs) are further binaries; `cargo run -p fleet-agent` means this one.
-# The operator tools are not here at all: they are `crates/fleet-tools` (DEV-six-crates-tokio-axum-zeroize).
+# The operator tools are not here at all: they are `crates/fleet-tools` (DEV-six-crates-tokio-axum-socket2).
 default-run = "supervisor"
 version.workspace = true
 edition.workspace = true
@@ -28,7 +28,7 @@ clap.workspace = true
 opamp = { workspace = true, features = ["client", "server"] }
 fleet-core.workspace = true
 # What the Client shares with the operator tool: the unpackers, the reads that follow no link, the
-# password-file reader and the bootstrap identity (DEV-six-crates-tokio-axum-zeroize).
+# password-file reader and the bootstrap identity (DEV-six-crates-tokio-axum-socket2).
 fleet-util.workspace = true
 # CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers: service lifecycle and the content hash in the install layout's manifest.
 service-manager.workspace = true
@@ -71,7 +71,7 @@ async-trait.workspace = true
 # `host.mac` (CLT-agent-reports-and-measures).
 sysinfo = { workspace = true, features = ["network"] }
 # The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway) is `opamp::server`'s, an axum router;
-# its WebSocket upgrade is `opamp`'s own (DEV-six-crates-tokio-axum-zeroize). The HTTP engine under it — hyper, tower,
+# its WebSocket upgrade is `opamp`'s own (DEV-six-crates-tokio-axum-socket2). The HTTP engine under it — hyper, tower,
 # http-body — is already linked through reqwest; this adds the routing layer.
 axum.workspace = true
 # SEC-secrets-wiped-client-copies-locked: the Client's keys, the password and bytes of a
@@ -173,7 +173,7 @@ plist = "1"
 # would let it do.
 rustls.workspace = true
 # Tests build the `.tar.gz` fixtures the Client then installs; the unpackers themselves are
-# `fleet-util`'s (DEV-six-crates-tokio-axum-zeroize).
+# `fleet-util`'s (DEV-six-crates-tokio-axum-socket2).
 flate2.workspace = true
 tar.workspace = true
 # CLT-plugins-act-through-the-core: the end-to-end test runs the real Server in-process against the real Client binary.

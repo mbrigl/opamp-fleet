@@ -1,4 +1,4 @@
-//! The REST API v1 — the Server's integration contract (DEV-six-crates-tokio-axum-zeroize, SRV-configurations-compose-one-map) — and the bundled
+//! The REST API v1 — the Server's integration contract (DEV-six-crates-tokio-axum-socket2, SRV-configurations-compose-one-map) — and the bundled
 //! rudimentary UI. Both belong to the Operator plane and are served on its own listener
 //! (SEC-tls13-bounded-input-capped-waits); the Agent-facing artifact download is the Agent plane's, in
 //! `transport`.
@@ -156,7 +156,7 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
         ))
         // The one route that legitimately carries a program: the framework's 2 MiB default would
         // refuse every real agent binary, so the upload streams past it and the handler bounds it
-        // by `max_package_size_bytes` instead (DEV-six-crates-tokio-axum-zeroize). No other route is unbounded.
+        // by `max_package_size_bytes` instead (DEV-six-crates-tokio-axum-socket2). No other route is unbounded.
         .routes(routes!(put_package_entry, delete_package_entry).layer(DefaultBodyLimit::disable()))
         .routes(routes!(put_entry_signature, delete_entry_signature))
         .routes(routes!(list_package_floors))
@@ -303,7 +303,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
     response
 }
 
-/// The bundled UI: one embedded page, no frontend toolchain (DEV-six-crates-tokio-axum-zeroize).
+/// The bundled UI: one embedded page, no frontend toolchain (DEV-six-crates-tokio-axum-socket2).
 async fn index() -> Html<&'static str> {
     Html(include_str!("../static/index.html"))
 }
