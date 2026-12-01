@@ -1824,7 +1824,14 @@ async fn a_session_blocked_in_a_send_ends_when_its_certificate_is_revoked() {
         peer.ended_within(10).await,
         "the session outlived its revoked certificate"
     );
-    let all = entries(dir.path(), "session.ended", 1).await;
+    // timed: a second entry written a moment later would show.
+    let all = entries_after(
+        dir.path(),
+        "session.ended",
+        1,
+        std::time::Duration::from_millis(500),
+    )
+    .await;
     let ended = named(&all, "session.ended");
     assert_eq!(ended.len(), 1, "{all:#?}");
     assert_eq!(ended[0]["reason"], "revoked");
@@ -1849,7 +1856,8 @@ async fn a_session_blocked_in_a_send_ends_when_its_certificate_expires() {
     let key = KeyPair::generate().expect("key");
     let mut params = CertificateParams::new(vec!["edge-01".to_string()]).expect("params");
     params.not_before = time::OffsetDateTime::now_utc() - time::Duration::minutes(1);
-    params.not_after = time::OffsetDateTime::now_utc() + time::Duration::seconds(8);
+    // Long enough for a slow runner to fill the buffers before it expires.
+    params.not_after = time::OffsetDateTime::now_utc() + time::Duration::seconds(28);
     let not_after = params.not_after;
     let cert = params.signed_by(&key, &pki.issuer()).expect("signed").pem();
     let mut peer =
@@ -1859,12 +1867,22 @@ async fn a_session_blocked_in_a_send_ends_when_its_certificate_expires() {
         time::OffsetDateTime::now_utc() < not_after,
         "the sends waited only once the certificate had expired"
     );
-    // The write floor would end it a minute after its writes first waited.
+    // The write floor would end it a minute after its writes first waited; the expiry comes
+    // sooner, and the session ends with it, give or take a scheduling margin.
+    let until_expiry = (not_after - time::OffsetDateTime::now_utc()).whole_seconds();
     assert!(
-        peer.ended_within(15).await,
+        peer.ended_within(u64::try_from(until_expiry).unwrap_or(0) + 10)
+            .await,
         "the session outlived its expired certificate"
     );
-    let all = entries(dir.path(), "session.ended", 1).await;
+    // timed: a second entry written a moment later would show.
+    let all = entries_after(
+        dir.path(),
+        "session.ended",
+        1,
+        std::time::Duration::from_millis(500),
+    )
+    .await;
     let ended = named(&all, "session.ended");
     assert_eq!(ended.len(), 1, "{all:#?}");
     assert_eq!(ended[0]["reason"], "certificate expired");
@@ -2617,6 +2635,17 @@ fn audit_in(dir: &std::path::Path) -> Arc<dyn fleet_server::audit::Audit> {
 
 /// Every entry written so far, once `count` entries named `until` are among them.
 async fn entries(dir: &std::path::Path, until: &str, count: usize) -> Vec<serde_json::Value> {
+    entries_after(dir, until, count, std::time::Duration::ZERO).await
+}
+
+/// [`entries`], read again `settle` after `count` entries named `until` were found, so an entry
+/// written once more a moment later is counted too.
+async fn entries_after(
+    dir: &std::path::Path,
+    until: &str,
+    count: usize,
+    settle: std::time::Duration,
+) -> Vec<serde_json::Value> {
     // The writer keeps the order the entries were queued in, so once `count` entries named `until`
     // are on disk, everything queued before the last of them is too.
     let read = || -> Vec<serde_json::Value> {
@@ -2638,7 +2667,11 @@ async fn entries(dir: &std::path::Path, until: &str, count: usize) -> Vec<serde_
     loop {
         let all = read();
         if named(&all, until).len() >= count {
-            return all;
+            if settle.is_zero() {
+                return all;
+            }
+            tokio::time::sleep(settle).await;
+            return read();
         }
         assert!(
             std::time::Instant::now() < deadline,
@@ -4514,7 +4547,14 @@ async fn a_stalled_download_leaves_one_write_stalled_entry_naming_the_peer() {
     let response = fetch(&served, &host, &artifact_path("1.0.0")).await;
     assert_eq!(response.status(), reqwest::StatusCode::OK);
 
-    let all = entries(dir.path(), "write.stalled", 1).await;
+    // timed: a second entry written a moment later would show.
+    let all = entries_after(
+        dir.path(),
+        "write.stalled",
+        1,
+        std::time::Duration::from_millis(500),
+    )
+    .await;
     let stalled = named(&all, "write.stalled");
     assert_eq!(stalled.len(), 1, "{all:#?}");
     let entry = stalled[0];

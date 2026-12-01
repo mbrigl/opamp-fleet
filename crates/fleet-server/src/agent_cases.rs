@@ -860,13 +860,17 @@ impl Session {
     }
 
     /// Resolves once what admitted the session is revoked or expires, a send in progress
-    /// included; never for a session without a guard, nor once it has ended, so the close frame
-    /// that says why still goes out (SEC-writes-held-to-pace-floor §4).
+    /// included, and at once when the session has already ended: a close frame that says why goes
+    /// out when the peer takes it at once, and one that waits on the peer is cut. The end is
+    /// recorded once, by whichever of this and [`Session::next_push`] saw it first. Never, for a
+    /// session without a guard that has not ended (SEC-writes-held-to-pace-floor §4).
     pub(crate) async fn cut(&mut self) {
-        let ended = self.ended.lock().expect("ended lock").is_some();
+        if self.ended.lock().expect("ended lock").is_some() {
+            return;
+        }
         match &mut self.guard {
-            Some(guard) if !ended => guard.end().await,
-            _ => std::future::pending().await,
+            Some(guard) => guard.end().await,
+            None => std::future::pending().await,
         }
     }
 }
@@ -1560,5 +1564,82 @@ mod tests {
         let cases = AgentCases::new(state.clone(), Admission::open());
         cases.unsent(&command);
         assert!(state.restart_command_for(&uid, 1).is_some(), "sent again");
+    }
+
+    /// What the audit record was handed, every entry kept.
+    #[derive(Default)]
+    struct Kept(Mutex<Vec<Entry>>);
+
+    impl Audit for Kept {
+        fn record(&self, entry: Entry) -> Result<(), crate::audit::Unavailable> {
+            self.0.lock().expect("kept lock").push(entry);
+            Ok(())
+        }
+
+        fn reserve(&self) -> Result<crate::audit::Permit, crate::audit::Unavailable> {
+            Err(crate::audit::Unavailable)
+        }
+    }
+
+    impl Kept {
+        fn ended(&self) -> usize {
+            self.0
+                .lock()
+                .expect("kept lock")
+                .iter()
+                .filter(|entry| entry.event == "session.ended")
+                .count()
+        }
+    }
+
+    /// A session its guard has already ended is cut at once, so a close frame that waits on a peer
+    /// reading nothing ends with it; and its end is recorded once, not again by the cut
+    /// (SEC-writes-held-to-pace-floor §4).
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[tokio::test]
+    async fn a_session_its_guard_ended_is_cut_at_once_and_its_end_recorded_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let revocations = Arc::new(
+            Revocations::open(
+                Box::new(crate::fs::FsLedgerStore::open(dir.path()).expect("ledger")),
+                Arc::new(crate::clock::SystemClock),
+                Vec::new(),
+            )
+            .expect("revocations"),
+        );
+        let audit = Arc::new(Kept::default());
+        // A certificate that expired already: the guard trips at once.
+        let proofs = Proofs {
+            certificate: Some((
+                CertId {
+                    issuer: "ab".to_string(),
+                    serial: "1f".to_string(),
+                },
+                0,
+            )),
+            ..Proofs::default()
+        };
+        let ended = Arc::new(Mutex::new(None));
+        let (_changes, pushes) = watch::channel(0);
+        let mut session = Session {
+            pushes: Pushes::Desired(pushes),
+            guard: Some(Guard::new(
+                revocations,
+                Some(audit.clone()),
+                proofs,
+                ended.clone(),
+            )),
+            ended: ended.clone(),
+        };
+        assert!(session.next_push().await.is_none(), "the guard ended it");
+        assert_eq!(
+            *ended.lock().expect("ended lock"),
+            Some("certificate expired")
+        );
+        assert_eq!(audit.ended(), 1);
+        tokio::time::timeout(std::time::Duration::from_secs(5), session.cut())
+            .await
+            .expect("an ended session is cut at once");
+        assert_eq!(audit.ended(), 1, "the cut recorded the end again");
     }
 }
