@@ -127,8 +127,11 @@ connection that falls below it.
      `PACE_WINDOW` (60 s), or all that waits.
    - Each window is measured from the end of the one before. What a window takes beyond the floor
      does not carry over.
-   - A window in which a response body waits on its own source is not judged. The source is the
-     store, the disk or the handler, and the floor judges the peer.
+   - A window counts only the time in which bytes wait for the peer. Its clock pauses while a
+     response body waits on its own source, and runs again when the body has a frame. The source
+     is the store, the disk or the handler, and the floor judges the peer.
+   - A body that waits on its source before every chunk is therefore judged by the time it waits
+     for its peer.
    - The floor reuses the two constants of
      [SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md).
    - No constant of its own and no configuration key sets it. `with_pace` drives both floors in a
@@ -172,6 +175,10 @@ connection that falls below it.
    - The entries are aggregated under
      [SEC-append-only-audit-record §4](SEC-append-only-audit-record.md). A cut never waits for its
      entry.
+6. **A blocked writer is woken as finely as the floor judges.**
+   - The listener must set `TCP_NOTSENT_LOWAT` on every connection it holds, to `MIN_PACE_BYTES`.
+   - It sets the option where `socket2` offers it without unsafe code: on Linux.
+   - A socket that refuses the option is logged at debug level and kept.
 
 **Out of scope:**
 
@@ -221,6 +228,11 @@ None.
   [SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md)
   keeps its floor a named constant until an installation needs another value. The write floor
   follows that rule.
+- **Exempting a window in which a body waits on its own source.** It is the simplest rule. A body
+  that reads each chunk on demand waits on its source before every chunk. So every window of it
+  would be exempt, and a peer trickling far below the floor would never be judged.
+- **No `TCP_NOTSENT_LOWAT`.** The floor would then measure what the kernel's send buffer took, not
+  what the peer took. With a buffer of megabytes, a peer above the floor is cut.
 - **Doing nothing.** Six HTTP/2 connections of one member take the blocking pool. A peer that
   reads nothing keeps a revoked certificate's session open.
 
@@ -239,6 +251,12 @@ None.
 - [API-silent-websocket-is-ended](API-silent-websocket-is-ended.md), its follow-up on a blocked
   send; [CLT-gateway-bounds-answered-downstreams](CLT-gateway-bounds-answered-downstreams.md), the
   Gateway's `cut`.
+- Linux, `tcp_notsent_lowat` in `Documentation/networking/ip-sysctl.rst`:
+  <https://docs.kernel.org/networking/ip-sysctl.html>. In `include/net/tcp.h`,
+  `tcp_stream_memory_free` wakes a writer once less than half the threshold waits unsent. In
+  `net/core/stream.c`, `sk_stream_write_space` wakes it only once a third of the send buffer is
+  free.
+- `socket2` 0.6, `Socket::set_tcp_notsent_lowat`, offered on Linux and Android.
 - RFC 9113, section 6.9, HTTP/2 flow control: a receiver controls a stream's window:
   <https://www.rfc-editor.org/rfc/rfc9113#section-6.9>.
 
@@ -258,6 +276,10 @@ None.
   Until then it holds its chunk, hyper's buffer and the kernel's send buffer.
 - Negative / trade-offs: the listener keeps a timer for each response that waits on its peer, since
   hyper does not poll a stalled body.
+- Negative / trade-offs: without `TCP_NOTSENT_LOWAT`, the system wakes a blocked writer only once
+  a third of the send buffer has drained. That buffer grows to megabytes on a fast connection. On
+  Windows and macOS the listener does not set the option. There a peer that takes a little more
+  than the floor may be cut when its connection's send buffer has grown, up to about 20 KiB/s.
 - Negative / trade-offs: a chunk read on demand adds the latency of one read from the store to the
   download.
 - Negative / trade-offs: `opamp`'s listener gains a setting for the cut's callback. It is an
@@ -277,11 +299,16 @@ These tests will carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
     HTTP/1.1 and reads nothing of a large body.
   - `an_http2_stream_whose_window_stays_closed_ends_with_its_connection` (clauses 1, 2). The peer
     answers pings and keeps the stream's window at zero.
-  - `a_response_its_peer_takes_at_the_floor_is_not_cut` (clause 1);
+  - `a_response_its_peer_takes_at_the_floor_is_not_cut` (clauses 1, 6), with the socket's buffers
+    as the system sizes them, on Linux;
   - `a_response_that_waits_on_its_own_source_is_not_cut` (clause 1);
+  - `a_body_that_waits_on_its_source_before_each_chunk_is_judged_by_its_peer_time` (clauses 1,
+    2). The peer opens an HTTP/2 stream's window far below the floor;
   - `a_websocket_peer_that_reads_nothing_is_cut_below_the_floor` (clauses 1, 2);
   - `a_close_frame_its_peer_does_not_take_ends_the_session_below_the_floor` (clauses 1, 2);
   - `each_cut_is_told_to_the_application_with_the_peer` (clause 5).
+- [`crates/opamp/src/server/listen.rs`](../../crates/opamp/src/server/listen.rs):
+  - `a_held_connection_is_woken_for_writing_at_the_floor` (clause 6), on Linux.
 - [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp/tests/server_endpoint.rs):
   - `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 4). The
     test exists and gains this marker.
