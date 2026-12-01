@@ -1,6 +1,6 @@
 # PKG-download-resumes-within-its-attempt: An interrupted package download resumes by range within the same attempt
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by PKG-resume-bound-counts-waits
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** the package download in `crates/fleet-agent/src/packages.rs`, the Gateway's fetch and its download route in `crates/fleet-agent/src/gateway/cache.rs` and `crates/fleet-agent/src/gateway/mod.rs`, the Server's download route in `crates/fleet-server/src/transport.rs`, the blob read in `crates/fleet-server/src/` behind it, and every document that tells an operator how a download behaves on a link that breaks
