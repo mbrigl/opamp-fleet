@@ -459,7 +459,7 @@ impl BlobStore for S3BlobStore {
         let key = self.blob_key(sha256)?;
         let store = self.store.clone();
         // A read from an offset asks the bucket for that range alone: a resumed download fetches
-        // only what it lacks (PKG-download-resumes-within-its-attempt §5).
+        // only what it lacks (PKG-resume-bound-counts-waits §5).
         let options = object_store::GetOptions {
             range: (from > 0).then_some(object_store::GetRange::Offset(from)),
             ..Default::default()
@@ -941,7 +941,7 @@ pub(crate) mod tests {
     }
 
     /// A blob reads from an offset: the rest of it and nothing before, across the parts of an
-    /// upload of several, up to its last byte (PKG-download-resumes-within-its-attempt §5).
+    /// upload of several, up to its last byte (PKG-resume-bound-counts-waits §5).
     fn reads_from_an_offset(store: &dyn BlobStore) {
         let large: Vec<u8> = (0..PART_SIZE + 4321).map(|i| (i % 251) as u8).collect();
         let (sha256, _) = store.put(&mut large.as_slice()).expect("put");
@@ -951,7 +951,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[test]
     fn a_blob_reads_from_an_offset_on_the_filesystem() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -959,7 +959,7 @@ pub(crate) mod tests {
     }
 
     /// Run as the Server's handlers call the port, from inside a runtime's own thread.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test(flavor = "current_thread")]
     async fn a_blob_reads_from_an_offset_on_s3() {
         let Some(config) = named_store() else { return };

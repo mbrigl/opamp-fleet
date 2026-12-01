@@ -7,7 +7,7 @@
 //! no package signature verifies as a floor and no floor as a package.
 //!
 //! Last, the one range the download routes of the Server and of a Gateway serve
-//! (PKG-download-resumes-within-its-attempt §5 and §6): `Range: bytes=<n>-`.
+//! (PKG-resume-bound-counts-waits §5 and §6): `Range: bytes=<n>-`.
 
 /// The bytes an operator signs and a Client verifies for one artifact:
 /// `opamp-fleet-package-v1`, the Agent type, the version and the artifact's SHA-256 in lowercase
@@ -31,7 +31,7 @@ pub fn floor_statement(agent_type: &str, version: &str) -> Vec<u8> {
 }
 
 /// How a download route answers the `Range` headers of a request for an artifact of `size` bytes
-/// (PKG-download-resumes-within-its-attempt §5).
+/// (PKG-resume-bound-counts-waits §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ranged {
     /// `200` and the whole artifact: no range, or a form other than `bytes=<n>-`.

@@ -591,7 +591,7 @@ async fn get_range(
 
 /// A cached artifact is served by range as the Server serves it: `bytes=<n>-` gets `206` and the
 /// rest, a start at or past the end `416`, and any other form `200` and the whole artifact.
-/// Verifies: PKG-download-resumes-within-its-attempt
+/// Verifies: PKG-resume-bound-counts-waits
 #[tokio::test]
 async fn the_gateway_serves_a_range_from_its_cache() {
     let upstream = Arc::new(Upstream::default());
@@ -632,7 +632,7 @@ async fn the_gateway_serves_a_range_from_its_cache() {
 
 /// The Gateway's own fetch resumes a body that breaks part-way with a range, and caches and serves
 /// the whole artifact once its hash matches.
-/// Verifies: PKG-download-resumes-within-its-attempt
+/// Verifies: PKG-resume-bound-counts-waits
 #[tokio::test]
 async fn the_gateways_fetch_resumes() {
     let upstream = Arc::new(Upstream {

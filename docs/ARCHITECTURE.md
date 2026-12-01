@@ -669,7 +669,7 @@ new one does not stay up. A failed or refused offer is echoed from the Agent's
 download resumes within its attempt by `Range`, from the Server or a Gateway. The routes serve the
 range by the rule in `fleet_core::package`. The Client's download and the Gateway's fetch ask for
 it through one loop in `packages`
-([PKG-download-resumes-within-its-attempt](adr/PKG-download-resumes-within-its-attempt.md)). The
+([PKG-resume-bound-counts-waits](adr/PKG-resume-bound-counts-waits.md)). The
 loop counts the waits and the requests against the bound, and holds each body to one pace floor.
 Before anything is downloaded, an offer below the floor the operator
 signed for its Agent type is refused: the Client fetches the floors from its endpoint as they fall

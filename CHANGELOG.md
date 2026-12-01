@@ -162,7 +162,7 @@ carries a date once its tag exists.
   During probation after a self-update, such a run counts as a failed attempt. A Client that
   restarts with exit code 101 has hit a bug; the log line names the place to report.
 - **A broken package download resumes by range**
-  ([PKG-download-resumes-within-its-attempt](docs/adr/PKG-download-resumes-within-its-attempt.md)).
+  ([PKG-resume-bound-counts-waits](docs/adr/PKG-resume-bound-counts-waits.md)).
   A download whose connection broke off used to fail and start from the first byte next time. On
   a link that drops every few minutes, a large artifact never arrived. Now the Client keeps the
   bytes it holds and asks for the rest with `Range: bytes=<n>-`, up to 5 times in one download.

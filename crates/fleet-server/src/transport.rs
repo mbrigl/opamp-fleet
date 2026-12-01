@@ -142,7 +142,7 @@ fn error(status: StatusCode, message: impl Into<String>) -> Response {
 /// `200` with the bytes, `400` for a missing or invalid platform or identity, `404` for a Package
 /// without an uploaded artifact for that platform. A `Range: bytes=<n>-` is answered `206` with
 /// the rest, and one that starts at or past the end `416`; any other range form gets the whole
-/// artifact (PKG-download-resumes-within-its-attempt §5).
+/// artifact (PKG-resume-bound-counts-waits §5).
 async fn download_package(
     State(cases): State<Arc<AgentCases>>,
     Path((agent_type, version)): Path<(String, String)>,
@@ -479,7 +479,7 @@ mod tests {
     /// A `Range: bytes=<n>-` is answered `206` with the rest of the artifact, read from the blob
     /// store at that offset; any other range form, several ranges included, is answered `200` with
     /// the whole artifact.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn a_range_from_an_offset_is_answered_206_with_the_rest() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -518,7 +518,7 @@ mod tests {
     }
 
     /// A range that starts at or past the end is answered `416`, naming the artifact's size.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn a_range_past_the_end_is_416() {
         let dir = tempfile::tempdir().expect("tempdir");

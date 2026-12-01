@@ -1299,7 +1299,7 @@ impl PackageCache {
 
     /// Streams the artifact from the Server into `staged` and checks the hash of the whole file
     /// (PKG-signed-packages-and-delivery §41, §43 and §45). A broken body resumes by range, as a
-    /// Client's download does (PKG-download-resumes-within-its-attempt §6). Returns its length.
+    /// Client's download does (PKG-resume-bound-counts-waits §6). Returns its length.
     async fn download(&self, artifact: &Artifact, staged: &Path) -> Result<u64, Failure> {
         let config = self.config.clone();
         let path = artifact.path.clone();
@@ -1366,7 +1366,7 @@ impl PackageCache {
     }
 
     /// The length of the whole staged file, once its SHA-256 is the offered `content_hash`
-    /// (PKG-signed-packages-and-delivery §43, PKG-download-resumes-within-its-attempt §3).
+    /// (PKG-signed-packages-and-delivery §43, PKG-resume-bound-counts-waits §3).
     async fn verify(&self, artifact: &Artifact, staged: &Path) -> Result<u64, Failure> {
         let whole = crate::packages::hash_file(staged)
             .await
@@ -1575,7 +1575,7 @@ async fn serve(
     let Ok(size) = file.metadata().await.map(|metadata| metadata.len()) else {
         return not_found();
     };
-    // One range, as the Server serves it (PKG-download-resumes-within-its-attempt §6).
+    // One range, as the Server serves it (PKG-resume-bound-counts-waits §6).
     let ranges = request
         .headers()
         .get_all(header::RANGE)
@@ -2672,7 +2672,7 @@ mod tests {
     /// The Gateway's fetch ends as a Client's download does: past its five resumes, on a `206`
     /// that does not continue the bytes held, and on a `416`; each time it holds nothing and
     /// leaves no partial file in the cache.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn a_failed_fetch_resume_holds_nothing_and_leaves_no_file() {
         let bytes = resumed_bytes();
@@ -2700,7 +2700,7 @@ mod tests {
     }
 
     /// A `200` to a range restarts the file: the whole artifact is taken again and held.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn a_200_to_a_resume_restarts_the_fetch() {
         let bytes = resumed_bytes();
@@ -2716,7 +2716,7 @@ mod tests {
 
     /// A restart keeps the reservation of the first answer: a `200` longer than the first
     /// `Content-Length` is cut where it passes it, and fails the fetch.
-    /// Verifies: PKG-download-resumes-within-its-attempt, PKG-signed-packages-and-delivery
+    /// Verifies: PKG-resume-bound-counts-waits, PKG-signed-packages-and-delivery
     #[tokio::test]
     async fn a_restart_longer_than_the_first_answer_fails_the_fetch() {
         let bytes = resumed_bytes();
@@ -2739,7 +2739,7 @@ mod tests {
 
     /// A resume answered by a refusal ends the fetch at once with the refusal's own reason, not
     /// as one more broken link: a redirect off the Server's origin, and one past the limit.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn a_refused_fetch_resume_ends_the_fetch_with_its_reason() {
         let bytes = resumed_bytes();

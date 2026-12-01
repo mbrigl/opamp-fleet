@@ -310,12 +310,12 @@ pub(crate) enum ArtifactRefused {
     /// The stored artifact cannot be opened.
     Unreadable,
     /// The range starts at or past the end of an artifact of this size
-    /// (PKG-download-resumes-within-its-attempt §5).
+    /// (PKG-resume-bound-counts-waits §5).
     PastTheEnd(u64),
 }
 
 /// The bytes a download serves: the artifact's size, the offset they start at for a range, and
-/// the bytes from there on (PKG-download-resumes-within-its-attempt §5).
+/// the bytes from there on (PKG-resume-bound-counts-waits §5).
 pub(crate) struct ArtifactBytes {
     pub(crate) size: u64,
     pub(crate) start: Option<u64>,
@@ -534,7 +534,7 @@ impl AgentCases {
     }
 
     /// An entry's artifact for a download, from where the range starts. The `Range` header values `range` name the start
-    /// (PKG-download-resumes-within-its-attempt §5): the whole artifact for no range or any other
+    /// (PKG-resume-bound-counts-waits §5): the whole artifact for no range or any other
     /// form, and [`ArtifactRefused::PastTheEnd`] for a start at or past the end. A member certificate fetches
     /// only what is offered to an Agent its host speaks for (PKG-signed-packages-and-delivery §2).
     /// The download guard admitted the certificate and handed over what it proves; a request

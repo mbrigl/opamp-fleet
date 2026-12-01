@@ -135,7 +135,7 @@ pub async fn download_and_verify_patiently(
     let download = tracing::info_span!("download", source = %source);
     let path = staging_dir.join(format!("{}.staged", package.name));
     // Stream to disk: peak memory is one chunk, whatever the artifact weighs. A broken body resumes
-    // by range within this attempt (PKG-download-resumes-within-its-attempt §1). A failure leaves
+    // by range within this attempt (PKG-resume-bound-counts-waits §1). A failure leaves
     // no half-written file behind for the next attempt to trip over.
     let mut staging = Staging {
         dir: staging_dir,
@@ -155,7 +155,7 @@ pub async fn download_and_verify_patiently(
     .instrument(download.clone())
     .await;
     // The hash is of the whole staging file, resumed bytes included
-    // (PKG-download-resumes-within-its-attempt §3).
+    // (PKG-resume-bound-counts-waits §3).
     let staged = match fetched {
         Ok(()) => hash_file(&path).await,
         Err(e) => Err(e),
@@ -239,7 +239,7 @@ fn origin_label(url: &reqwest::Url) -> String {
 }
 
 /// Sends the download request, walking every redirect by hand. A `range` asks for the bytes from
-/// that offset on, as `Range: bytes=<offset>-` (PKG-download-resumes-within-its-attempt §1).
+/// that offset on, as `Range: bytes=<offset>-` (PKG-resume-bound-counts-waits §1).
 ///
 /// Each hop is checked against [`ServerOrigin`] before it is requested, so nothing — not the offer,
 /// not a redirect — takes the download to another host or onto plaintext, and nothing is fetched
@@ -285,7 +285,7 @@ pub(crate) async fn send_download(
 
 /// Why a download request brought no answer to read. Only an [`Unsent::Unreached`] request is the
 /// broken link a resume retries; a refusal ends the attempt with its own reason
-/// (PKG-download-resumes-within-its-attempt §2).
+/// (PKG-resume-bound-counts-waits §2).
 #[derive(Debug)]
 pub(crate) enum Unsent {
     /// The request did not reach the origin, or its connection failed.
@@ -428,7 +428,7 @@ impl Waits {
 
     /// The wait before a broken download resumes: the next step of a reconnect's backoff, at most
     /// [`Patience::per_wait`], and none begun that would bring the asking past the bound
-    /// (PKG-download-resumes-within-its-attempt §1, PKG-resume-bound-counts-waits §7).
+    /// (PKG-resume-bound-counts-waits §1 and §7).
     ///
     /// # Errors
     /// Returns the failure once the wait would bring the asking past the bound.
@@ -585,11 +585,11 @@ fn over_cap(len: u64, max_bytes: u64) -> Option<String> {
 }
 
 /// How many times one download attempt resumes a broken body
-/// (PKG-download-resumes-within-its-attempt §1).
+/// (PKG-resume-bound-counts-waits §1).
 pub(crate) const MAX_RESUMES: u32 = 5;
 
 /// What the answer to a resume request lets the download do with the bytes it holds
-/// (PKG-download-resumes-within-its-attempt §2).
+/// (PKG-resume-bound-counts-waits §2).
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Resumed {
     /// A `206` that continues the file: append its body. Carries the artifact's size.
@@ -600,7 +600,7 @@ pub(crate) enum Resumed {
 
 /// Reads the answer to `Range: bytes=<held>-`. Only a `206` whose `Content-Range` starts at `held`
 /// and ends at the artifact's size continues the file; a `200` restarts it; anything else fails
-/// the attempt (PKG-download-resumes-within-its-attempt §2). `size` is the artifact's size where
+/// the attempt (PKG-resume-bound-counts-waits §2). `size` is the artifact's size where
 /// an earlier answer named it.
 ///
 /// # Errors
@@ -662,7 +662,7 @@ pub(crate) fn below_pace(bytes: u64, elapsed: std::time::Duration) -> bool {
 
 /// What a download does with its answers besides resuming: the part the Client and the Gateway
 /// each do their own way. [`Resuming::fetch`] runs it, and alone decides when a broken body
-/// resumes and what an answer does to the file (PKG-download-resumes-within-its-attempt §1, §2
+/// resumes and what an answer does to the file (PKG-resume-bound-counts-waits §1, §2
 /// and §6).
 pub(crate) trait Receiver {
     /// What the download fails with.
@@ -693,7 +693,7 @@ pub(crate) trait Receiver {
 }
 
 /// One download attempt from the Client's own Server origin, resumed by range while its body
-/// breaks (PKG-download-resumes-within-its-attempt §1 and §2). The Client's download and the
+/// breaks (PKG-resume-bound-counts-waits §1 and §2). The Client's download and the
 /// Gateway's fetch both run it, each with its own [`Receiver`].
 pub(crate) struct Resuming<'a> {
     pub(crate) origin: &'a ServerOrigin,
@@ -734,7 +734,7 @@ impl Resuming<'_> {
             .await;
             let broken = match sent {
                 // A resume request that cannot reach the origin is the same broken link; a
-                // refusal ends the attempt (PKG-download-resumes-within-its-attempt §2).
+                // refusal ends the attempt (PKG-resume-bound-counts-waits §2).
                 Err(Unsent::Unreached(e)) if resumes > 0 => e,
                 Err(e) => return Err(String::from(e).into()),
                 Ok((mut response, _slot)) => {
@@ -899,7 +899,7 @@ fn prepare_staging(staging_dir: &Path) -> Result<(), String> {
 }
 
 /// The size and the SHA-256 of the whole file at `path`, read off the async workers
-/// (PKG-download-resumes-within-its-attempt §3).
+/// (PKG-resume-bound-counts-waits §3).
 ///
 /// # Errors
 /// Returns an error when the file cannot be read.
@@ -1906,7 +1906,7 @@ mod tests {
 
     /// A body that breaks part-way keeps the bytes held and asks for the rest with a range; the
     /// rest is appended, and the whole file verifies.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn a_broken_body_resumes_with_a_range_and_verifies() {
         let artifact = resumed_artifact();
@@ -1928,7 +1928,7 @@ mod tests {
 
     /// A `200` to a range is the whole artifact again: the file restarts rather than taking it as
     /// the rest.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn a_200_to_a_range_restarts_the_file() {
         let artifact = resumed_artifact();
@@ -1950,7 +1950,7 @@ mod tests {
 
     /// An attempt whose body breaks again after its five resumes fails and leaves no staging file;
     /// so does one answered by a `206` that does not continue the bytes held.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn an_attempt_that_fails_after_its_resumes_leaves_no_file() {
         let artifact = resumed_artifact();
@@ -1986,7 +1986,7 @@ mod tests {
     /// A resume answered by a refusal ends the attempt at once with the refusal's own reason, not
     /// as one more broken link: a redirect off the Server's origin, a redirect past the limit, a
     /// `503` without a `Retry-After`. No staging file is left.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn a_refused_resume_ends_the_attempt_with_its_reason() {
         let artifact = resumed_artifact();
@@ -2057,7 +2057,7 @@ mod tests {
     /// to a resume as decided. A refusal, a `206` that does not continue the bytes held, and a
     /// `416` end the attempt with their own reason and ask nothing more. A `200` restarts the
     /// file, which then ends whole.
-    /// Verifies: PKG-download-resumes-within-its-attempt
+    /// Verifies: PKG-resume-bound-counts-waits
     #[tokio::test]
     async fn the_one_loop_ends_each_answer_to_a_resume_as_decided() {
         let artifact = resumed_artifact();
