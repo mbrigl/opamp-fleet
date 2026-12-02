@@ -1701,4 +1701,35 @@ mod tests {
             .expect("the client ends its side");
         ended(served).await;
     }
+
+    /// An oversized message is refused when the endpoint decodes it, with `1009`. When that close
+    /// waits for a peer that reads nothing, the cut wins: the session ends, its close unsent.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[tokio::test]
+    async fn a_1009_close_at_decode_its_peer_does_not_take_ends_when_the_connection_is_cut() {
+        use tokio::io::AsyncWriteExt as _;
+        // The socket holds a kilobyte each way, and the pongs to the pings below are twice that.
+        let (client, revoke, waiting, served) = revocable(1024).await;
+        let mut client = client.into_inner();
+        // Masked Pings carrying 125 bytes each.
+        let mut ping = vec![0x89, 0x80 | 125, 1, 2, 3, 4];
+        ping.extend(std::iter::repeat_n(5u8, 125));
+        let mut bytes: Vec<u8> = std::iter::repeat_n(ping, 16).flatten().collect();
+        // A masked binary message past the limit, with a zero mask: no transport limit refuses
+        // it, so the endpoint reads it whole and refuses it when it decodes it.
+        bytes.extend_from_slice(&[0x82, 0x80 | 126]);
+        bytes.extend_from_slice(&u16::try_from(LIMIT + 1).expect("fits").to_be_bytes());
+        bytes.extend_from_slice(&[0; 4]);
+        bytes.resize(bytes.len() + LIMIT + 1, 0);
+        client
+            .write_all(&bytes)
+            .await
+            .expect("the pings and the message go out");
+        tokio::time::timeout(Duration::from_secs(5), waiting.notified())
+            .await
+            .expect("the 1009 close waits for the peer");
+        assert!(!served.is_finished(), "the session ended before its cut");
+        revoke.send(true).expect("the session holds its cut");
+        ended(served).await;
+    }
 }
