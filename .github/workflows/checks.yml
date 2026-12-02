@@ -118,6 +118,12 @@ jobs:
         run: bash scripts/test-check-traceability.sh
       - name: Check that accepted decisions and criteria are verified by tests
         run: bash scripts/check-traceability.sh
+      # This project's own check beside the template's: a test an accepted record names carries
+      # that record's marker.
+      - name: Self-test the named test markers check
+        run: bash scripts/test-check-named-test-markers.sh
+      - name: Check that each test an accepted record names carries its marker
+        run: bash scripts/check-named-test-markers.sh
 
   devcontainer:
     runs-on: ubuntu-latest

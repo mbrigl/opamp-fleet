@@ -214,6 +214,8 @@ run "Readiness script self-test" scripts/test-ready-for-main.sh
 run "Drop script self-test" scripts/test-drop-merged-branch.sh
 run "Traceability self-test" scripts/test-check-traceability.sh
 run "Traceability" scripts/check-traceability.sh
+run "Named test markers self-test" scripts/test-check-named-test-markers.sh
+run "Named test markers" scripts/check-named-test-markers.sh
 run "Dev Container self-test" scripts/test-check-devcontainer.sh
 run "Dev Container" scripts/check-devcontainer.sh
 run "Tests-kept sensor self-test" scripts/test-sensor-tests-kept.sh
