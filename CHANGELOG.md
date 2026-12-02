@@ -123,6 +123,19 @@ carries a date once its tag exists.
   Supervisor. A refusal by the Client's own Agent at offer time is recorded too.
   `supervisor audit verify` walks the chain. It exits 1 naming the first file and line that break
   it. A failed write is a warning, and the decision stands. Nothing to change before the upgrade.
+- **A Windows rollout enrols each host in one step**
+  ([CLT-msi-enrols-in-one-step](docs/adr/CLT-msi-enrols-in-one-step.md)). An Intune, Group
+  Policy or `msiexec /qn` rollout used to leave each host to be enrolled by hand afterwards. Now
+  the `.msi` takes `FLEETFILES`, the directory of the fleet's files, and `BOOTSTRAPPASSWORDFILE`,
+  the file holding a `bootstrap.p12`'s password. With `ENDPOINT` and a bootstrap identity in that
+  directory, the install leaves the opened identity in the state directory, starts the service and
+  returns. The service enrols in the background and logs the request's key fingerprint; approve it
+  as for any host. Once the certificate is stored, the service deletes the identity and starts its
+  Supervisors. `install.ps1` passes them as `-FleetFiles` and `-BootstrapPasswordFile`, and winget
+  as `--custom "ENDPOINT=<URL> FLEETFILES=<dir> BOOTSTRAPPASSWORDFILE=<file>"`. Only paths pass;
+  the password stands in no property, command line or log. `FLEETFILES` without `ENDPOINT`, or
+  `BOOTSTRAPPASSWORDFILE` without `FLEETFILES`, fails the install. `service install --no-wait` is
+  the new flag behind it. An install without `FLEETFILES` behaves as before.
 
 ### Changed
 

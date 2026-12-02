@@ -174,22 +174,36 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-msi-enrols-in-one-step`:
+These tests carry `Verifies: CLT-msi-enrols-in-one-step`:
 
-- In [`msi_exe_command.rs`](../../crates/fleet-agent/tests/msi_exe_command.rs), a test that
-  splits each `service install` command line of `supervisor.wxs` as the C runtime does. It holds
-  `FLEETFILES` values with a trailing backslash and a space, and expects `--fleet-files` whole,
-  with `--no-wait` (clause 1).
-- In [`install_script_windows.rs`](../../crates/fleet-tools/tests/install_script_windows.rs), a test
-  that the rendered script declares `-FleetFiles` and `-BootstrapPasswordFile` (clause 5).
-- The Windows job of [`checks.yml`](../../.github/workflows/checks.yml): `install.ps1` hands
-  `ENDPOINT`, `FLEETFILES` and `BOOTSTRAPPASSWORDFILE` to `msiexec` and no other new property. It
-  refuses a quote, a line break, a relative path, a missing path, and either value without
-  `-Endpoint`, before the download (clauses 2 and 5).
-- In `crates/fleet-agent`, tests that `service install --no-wait` leaves the opened identity and
-  no password in the state directory, and returns. A further test starts a service that is not
-  enrolled. It enrols with that identity against a test Server and deletes it once the
-  certificate is stored (clauses 3 and 4).
+- In [`msi_exe_command.rs`](../../crates/fleet-agent/tests/msi_exe_command.rs) (clause 1):
+  - `each_install_runs_one_service_install_with_the_flags_its_properties_ask_for` evaluates the
+    launch conditions and the condition of each `service install` for every set of `ENDPOINT`,
+    `FLEETFILES` and `BOOTSTRAPPASSWORDFILE`. It splits each command line as the C runtime does,
+    with a `FLEETFILES` that ends in a backslash and holds a space. It expects `--fleet-files`
+    whole, with `--no-wait`, and each flag only where its property is set;
+  - `the_fleet_files_properties_are_secure_and_empty_by_default`.
+- In [`install_script_windows.rs`](../../crates/fleet-tools/tests/install_script_windows.rs),
+  `the_rendered_script_declares_the_fleet_files_and_the_password_file` (clauses 2 and 5).
+- The Windows job of [`checks.yml`](../../.github/workflows/checks.yml), step "install.ps1
+  refuses a mismatching .msi and hands a matching one to msiexec" (clauses 2 and 5).
+  - It asserts that `install.ps1` hands `ENDPOINT`, `FLEETFILES` and `BOOTSTRAPPASSWORDFILE` to
+    `msiexec`, and no other property.
+  - It asserts the refusal of a quote, a control character, a line break, a relative path, a
+    missing path, a path of the other kind, and either value without `-Endpoint`, before the
+    download.
+- In `crates/fleet-agent` (clauses 3 and 4):
+  - `install_leaves_the_enrolment_to_the_service_only_when_told`, in
+    [`cli.rs`](../../crates/fleet-agent/src/cli.rs);
+  - `leaving_writes_the_opened_identity_and_no_password_and_returns`,
+    `a_run_with_no_bootstrap_identity_leaves_nothing`,
+    `a_left_identity_is_taken_up_until_enrolled_and_then_deleted` and
+    `a_left_identity_over_the_bound_is_refused`, in
+    [`enrol.rs`](../../crates/fleet-agent/src/service/enrol.rs);
+  - `a_service_left_a_bootstrap_identity_enrols_with_it_and_deletes_it`, in
+    [`enrolment_e2e.rs`](../../crates/fleet-agent/tests/enrolment_e2e.rs). It starts the Client
+    with a left identity and no client certificate. The Client enrols against a test Server,
+    logs the key fingerprint, and deletes the identity once the certificate is stored.
 
 **Not mechanically decidable:** that no `msiexec` log holds the password follows from clause 2,
 since only paths are passed. The review checks that no property, command line or log line takes

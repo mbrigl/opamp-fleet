@@ -513,7 +513,12 @@ nowhere and the test does not exempt it.
   `--endpoint` hands the enrolment the endpoint and the CA certificates it copied
   (`config_init::Answered`), which stand in for what the file says by then; the answered CA file
   itself is read as the enrolment reads one, and only its certificates are kept. `--endpoint` over a
-  kept file refuses the enrolment where the file names another endpoint. What else runs under the
+  kept file refuses the enrolment where the file names another endpoint. With `--no-wait` the
+  install connects to nothing: `service::enrol::leave` writes the identity it read into the state
+  directory, owner-only, and starts the service. The service's start reads it back once, at most
+  64 KiB (`take_left`), enrols with it through the install's loop before any Supervisor
+  (`with_left`), and deletes it once the certificate is stored
+  ([CLT-msi-enrols-in-one-step](adr/CLT-msi-enrols-in-one-step.md)). What else runs under the
   Client's or the process account — the self-update's and a Supervisor's program staging through
   `install`, the Gateway's package cache, and the second service's purge on Windows, which goes
   by path — works by path in directories that account owns and no other account may write.

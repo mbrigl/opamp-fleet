@@ -8,7 +8,7 @@
 |---|---|---|---|
 | [`.deb`, `.rpm`](#the-deb-and-the-rpm) | Linux, glibc 2.28 or newer | no; an upgrade restarts a running one | no |
 | [`install.sh`](#installsh-one-line-on-linux) | Linux on amd64 and arm64 | no | with `--endpoint` and a bootstrap identity |
-| [`.msi`, `install.ps1`, winget](#on-windows-the-msi-installps1-and-winget) | Windows; `install.ps1` on x64 | no | no |
+| [`.msi`, `install.ps1`, winget](#on-windows-the-msi-installps1-and-winget) | Windows; `install.ps1` on x64 | with `FLEETFILES` and a bootstrap identity | with `ENDPOINT`, `FLEETFILES` and a bootstrap identity, in the background |
 
 Each registers the service through the same `service install` as an install by hand
 ([Installing and removing](client-install.md)). macOS has no package: unpack the archive and run
@@ -90,13 +90,43 @@ C:\> msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
 | `INSTALLFOLDER` | holds the delivered program only; layout, configuration and state go to `%ProgramData%\opamp-fleet` |
 | `ENDPOINT` | written into `supervisor.toml`; a silent install without it writes no configuration |
 | `SELFUPDATE=0` | writes `self_update = false`, as the cleared checkbox does |
+| `FLEETFILES` | the directory of the fleet's files: `server-ca.pem`, `package-signing-key.pub` and the bootstrap identity; needs `ENDPOINT` |
+| `BOOTSTRAPPASSWORDFILE` | the file whose first line is the password of a `bootstrap.p12`; needs `FLEETFILES` |
 
-- The MSI asks for no client identity and starts no service. Name the certificate and key as
-  `[tls] cert_file` and `key_file` in `%ProgramData%\opamp-fleet\supervisor.toml`, then start it.
+- Without `FLEETFILES` the MSI asks for no client identity and starts no service. Name the
+  certificate and key as `[tls] cert_file` and `key_file` in
+  `%ProgramData%\opamp-fleet\supervisor.toml`, then start it.
 - Its `service install` adds `<layout-root>\current` to the machine `Path`, so `supervisor`
   answers for the running version
   ([What the packages add](client-config-reference.md#what-the-packages-add)).
 - It passes no `--process-account`. Register one after it; later upgrades keep it.
+
+**One step to an enrolled host.** Put the fleet's files in a directory on the host: `server-ca.pem`,
+`package-signing-key.pub`, and the bootstrap identity, `bootstrap.p12` or `bootstrap.pem` with
+`bootstrap-key.pem`. For a `bootstrap.p12`, put its password in a file of its own. Then name both
+beside the endpoint:
+
+```console
+C:\> msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
+       ENDPOINT="wss://fleet.example.com/v1/opamp" ^
+       FLEETFILES="C:\fleet" BOOTSTRAPPASSWORDFILE="C:\fleet\bootstrap.pass"
+```
+
+- The MSI writes the configuration, leaves the bootstrap identity it opened in the state
+  directory, starts the service and returns. It does not wait for an approval, so Intune, Group
+  Policy and SCCM report the install done at once.
+- The service enrols in the background. It logs the request's key fingerprint to its log under
+  `%ProgramData%\opamp-fleet\state\logs`. Approve the request by that fingerprint in the
+  Enrolments tab, or through the REST API ([Setting up](setup.md)).
+- Once the issued certificate is stored, the service deletes the identity it was left and starts
+  its Supervisors. The files in `FLEETFILES` stay; removing them is yours.
+- With the bootstrap pair, leave `BOOTSTRAPPASSWORDFILE` out.
+- The password never stands on a command line, in a property or in a log. Only the path of its
+  file is passed.
+- `FLEETFILES` without `ENDPOINT`, or `BOOTSTRAPPASSWORDFILE` without `FLEETFILES`, fails the
+  install before anything is installed.
+- A rejected request leaves the identity in the state directory until the host is enrolled again
+  or the Client is uninstalled.
 
 **`install.ps1`** is the one-step install for a host without winget, such as Windows Server
 before 2025:
@@ -105,17 +135,22 @@ before 2025:
 PS C:\> Invoke-WebRequest -UseBasicParsing -OutFile install.ps1 `
           https://github.com/mbrigl/opamp-fleet/releases/latest/download/install.ps1
 PS C:\> powershell -ExecutionPolicy Bypass -File .\install.ps1 `
-          -Endpoint wss://fleet.example.com:4320/v1/opamp
+          -Endpoint wss://fleet.example.com:4320/v1/opamp `
+          -FleetFiles C:\fleet -BootstrapPasswordFile C:\fleet\bootstrap.pass
 ```
 
 - It downloads the release's `.msi` and checks its SHA-256. A file that differs is removed, and
   nothing is installed.
 - It holds the file open from the check until `msiexec /qn /norestart` returns, and exits with
   `msiexec`'s code.
-- `-Endpoint <URL>` passes `ENDPOINT`; `-NoSelfUpdate` passes `SELFUPDATE=0`. Nothing else is
-  passed or asked.
+- `-Endpoint <URL>` passes `ENDPOINT`; `-NoSelfUpdate` passes `SELFUPDATE=0`.
+  `-FleetFiles <dir>` passes `FLEETFILES` and `-BootstrapPasswordFile <file>` passes
+  `BOOTSTRAPPASSWORDFILE`, for the one step above. Nothing else is passed or asked.
 - An `-Endpoint` with a character no URL holds, such as a quote or a space, is refused before the
   download.
+- `-FleetFiles` and `-BootstrapPasswordFile` each need `-Endpoint`. Each must name an absolute path
+  that exists, a directory and a file, without a quote or a control character. Otherwise the
+  script refuses it before the download.
 - Run it from an elevated PowerShell. It needs Windows PowerShell 5.1. It is not signed, so
   `-ExecutionPolicy Bypass` runs it once.
 - `OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror.
@@ -125,7 +160,12 @@ community repository. Properties pass with `--custom`:
 
 ```console
 C:\> winget install OpAMPFleet.Agent --custom "ENDPOINT=wss://fleet.example.com/v1/opamp"
+C:\> winget install OpAMPFleet.Agent --custom "ENDPOINT=<URL> FLEETFILES=<dir> BOOTSTRAPPASSWORDFILE=<file>"
+C:\> winget install OpAMPFleet.Agent --custom "ENDPOINT=<URL> SELFUPDATE=0"
 ```
+
+The second enrols the host in one step, as the `msiexec` line above does. The manifest sets no
+property itself.
 
 ## Living with a packaged install
 
