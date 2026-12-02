@@ -1679,9 +1679,10 @@ mod tests {
     /// A session ended by a revocation sends its `1008` close, and then reads on, as after any
     /// close of its own. The cut that ended it does not drop the socket at once. A socket dropped
     /// with unread data is reset. A peer that still sends would then read the reset instead of
-    /// the `1008`, on Windows at once.
+    /// the `1008`, on Windows at once. Time is paused, so half the drain's time passes before
+    /// the drain's end, however the tasks are scheduled.
     /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-writes-held-to-pace-floor
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_session_ended_by_a_revocation_reads_on_after_its_1008_close() {
         let (mut client, revoke, _waiting, mut served) = revocable(64 * 1024).await;
         revoke.send(true).expect("the session holds its revocation");
