@@ -286,6 +286,11 @@ workflow "$d" "- uses: actions/checkout@v7" "  with:" "    persist-credentials: 
   "- uses: taiki-e/install-action@v2" "  with:" "    tool: cargo-deny@0.20.3"
 expect fail "two workflows install two cargo-deny" "$d" "checks.yml:12:0.20.3"
 
+d="$(repo deny-workflow-unpinned)"
+workflow "$d" "- uses: actions/checkout@v7" "  with:" "    persist-credentials: false" \
+  "- uses: taiki-e/install-action@v2" "  with:" "    tool: cargo-deny"
+expect fail "a workflow installs cargo-deny at no version" "$d" "checks.yml:12: installs cargo-deny at no version"
+
 d="$(repo deny-container-absent)"
 devcontainer "$d" '"xwin": "cargo install --locked cargo-xwin@0.24.2"'
 expect fail "the Dev Container installs no cargo-deny" "$d" "installs no 'cargo-deny@<version>'"

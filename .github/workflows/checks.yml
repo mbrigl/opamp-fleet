@@ -21,7 +21,8 @@ name: Checks
 # both (OPS-actions-pinned-by-sha), checked by scripts/check-action-refs.sh --resolve, which reads the tags with git
 # ls-remote; and scripts/check-build-hardening.sh: no checkout keeps the token, the release is gated
 # on advisories and built uncached with pinned tools, and the compiler, the release profile's
-# overflow checks and the crates that forbid unsafe code are as that script lists. It also runs
+# overflow checks and the crates that forbid unsafe code are as that script lists, and the Dev
+# Container installs the cargo-deny the workflows pin. It also runs
 # scripts/check-fuzz-targets.sh: the fuzz matrix, fuzz/Cargo.toml and fuzz/seeds/ name one set.
 #
 # The rust job builds, tests, and lints the Cargo workspace with scripts/check-rust.sh, the commands
