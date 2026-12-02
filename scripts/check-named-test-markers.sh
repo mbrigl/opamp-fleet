@@ -130,12 +130,15 @@ FNR == 1 { flush() }
     }
   }
   # The block above the next item.
+  # The depth of an attribute counts its brackets outside string literals, so a bracket in a
+  # message does not hold every later line in the attribute.
+  u = t; gsub(/"([^"\\]|\\.)*"/, "\"\"", u)
   if (depth > 0) {
-    block = block "\n" t; depth += count(t, "\\[") - count(t, "\\]"); next
+    block = block "\n" t; depth += count(u, "\\[") - count(u, "\\]"); next
   }
   if (t ~ /^\/\//) { block = block "\n" t; next }
   if (t ~ /^#\[/) {
-    block = block "\n" t; depth = count(t, "\\[") - count(t, "\\]"); next
+    block = block "\n" t; depth = count(u, "\\[") - count(u, "\\]"); next
   }
   if (match(t, /^(pub(\([a-z]+\))?[ \t]+)?((async|const|unsafe)[ \t]+)*fn[ \t]+[a-z_][a-z0-9_]*/)) {
     name = substr(t, RSTART, RLENGTH); sub(/.*fn[ \t]+/, "", name)

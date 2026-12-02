@@ -111,6 +111,12 @@ printf '/// %s\n#[cfg_attr(\n    windows,\n    ignore = "not here"\n)]\n#[test]\
   "$(mark "$(adr_id 1)")" "$T" > "$d/src/lib.rs"
 expect pass "a marker above a multi-line attribute" "$d"
 
+d="$(repo bracket-in-string)"
+adr "$d" 1 "🟢 accepted" "$T"
+printf '#[should_panic(expected = "index [")]\n#[test]\nfn first_test_of_the_file() {}\n\n#[test]\nfn %s() {}\n' \
+  "$T" > "$d/src/lib.rs"
+expect fail "a bracket inside an attribute's string does not hide a later test" "$d" "[$KEY] @ $(adr_id 1) @ $T @ src/lib.rs:6"
+
 d="$(repo blank-line)"
 adr "$d" 1 "🟢 accepted" "$T"
 printf '/// %s\n\n#[test]\nfn %s() {}\n' "$(mark "$(adr_id 1)")" "$T" > "$d/src/lib.rs"
