@@ -1,6 +1,6 @@
 # DEV-design-revision-light-by-default: A design revision files only what prevents a product defect, and every fourth goes deep
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-02
 - **Deciders:** Markus Brigl
 - **Applies to:** every design revision of this project, the tickets and backlog entries it files, the `Last deep design revision` line of `docs/ARCHITECTURE.md`, and the backlog entry `docs/backlog/process-candidates-of-light-revisions.md`
