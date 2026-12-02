@@ -538,6 +538,8 @@ fn install(
 
     // The fleet's files the operator put beside this program, before it is staged anywhere else,
     // or in the directory `--fleet-files` names (SEC-bootstrap-certificates-and-enrolment §14).
+    // Resolved first, so the `.` the `.msi` appends is gone from every path printed from it
+    // (CLT-msi-enrols-in-one-step §1).
     let beside = match &args.fleet_files {
         Some(dir) => config_init::Beside::in_named_dir(&absolute(dir)?)?,
         None => config_init::Beside::the_program(),

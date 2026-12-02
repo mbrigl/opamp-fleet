@@ -597,3 +597,27 @@ fn the_fleet_files_properties_are_secure_and_empty_by_default() {
         assert_eq!(attribute(&property, "Value"), None, "{id}");
     }
 }
+
+/// What `--fleet-files` receives from the `.msi` names the directory itself: the install resolves
+/// it with `std::path::absolute` before it looks in it or prints a path from it (`main.rs`), and
+/// on Windows that drops the `.` the `.msi` appends, a trailing one included, so every path it
+/// prints reads `C:\fleet\…` (CLT-msi-enrols-in-one-step §1). Only Windows resolves so.
+/// Verifies: CLT-msi-enrols-in-one-step
+#[cfg(windows)]
+#[test]
+fn the_appended_dot_resolves_to_the_directory_itself() {
+    for (formatted, resolved) in [
+        (r"C:\fleet.", r"C:\fleet"),
+        (r"C:\fleet\.", r"C:\fleet"),
+        (
+            r"C:\ProgramData\fleet files\.",
+            r"C:\ProgramData\fleet files",
+        ),
+    ] {
+        assert_eq!(
+            std::path::absolute(formatted).expect("absolute"),
+            Path::new(resolved),
+            "{formatted}"
+        );
+    }
+}
