@@ -311,6 +311,22 @@ commit "$d" "a test that sleeps with its reason"
 flag=(--require)
 expect 0 "--require: a sleep with its reason above passes" "$d" "nothing to report"
 
+d="$(repo require-sleep-named-in-text)"
+mkdir -p "$d/crates/x/tests"
+printf 'fn a() {\n    // the old way, std::thread::sleep(d), was flaky\n    let s = "tokio::time::sleep(";\n}\n' \
+  > "$d/crates/x/tests/a.rs"
+commit "$d" "a test that names a sleep in a comment and a string"
+flag=(--require)
+expect 0 "--require: a sleep named in a comment or a string is no call and passes" "$d" ""
+
+d="$(repo require-literal-summary)"
+mkdir -p "$d/crates/x/tests"
+printf 'fn a() {\n    let lease = Duration::from_secs(30);\n}\n' > "$d/crates/x/tests/a.rs"
+commit "$d" "a test that holds a lease term"
+flag=(--require)
+expect 0 "--require: a pass says that a listed literal is left for review" "$d" \
+  "no sleep added without a reason; 1 Duration literal(s) listed for review"
+
 d="$(repo require-empty-reason)"
 mkdir -p "$d/crates/x/tests"
 printf 'fn a() {\n    // timed:\n    std::thread::sleep(Duration::from_millis(10));\n}\n' \

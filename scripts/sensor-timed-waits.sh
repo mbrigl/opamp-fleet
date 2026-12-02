@@ -90,7 +90,7 @@ timed_candidates() {
     ENVIRON["PART"] == "cfg" { inside = cfg_test(code) }
     ENVIRON["PART"] != "cfg" { inside = 1 }
     inside && !reason {
-      sleep = $0 ~ /(thread::sleep|time::sleep|sleep_until)\(/
+      sleep = code ~ /(thread::sleep|time::sleep|sleep_until)\(/
       literal = code ~ /Duration::(from_[a-z0-9_]+|new)\([ \t]*[0-9]/ \
                 && statement !~ /timeout\(|wait_until(_within)?\(|assert[a-z_]*!/
       if (sleep || literal) printf "%d\t%s\t%s\n", NR, (sleep ? "sleep" : "literal"), $0
@@ -207,5 +207,8 @@ printf '  - %s\n' "${listed_lines[@]}"
 if ((require && sleeps > 0)); then
   echo "Timed waits check: $sleeps sleep(s) added to the tests without a reason fail (DEV-timed-waits-need-reasons)."
   exit 1
+fi
+if ((require)); then
+  echo "Timed waits check passed: no sleep added without a reason; $((${#timed[@]} - sleeps)) Duration literal(s) listed for review (--verbose shows them)."
 fi
 exit 0
