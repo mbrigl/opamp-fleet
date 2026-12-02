@@ -18,10 +18,12 @@ body. The peer answers pings and holds the connection for as long as it likes.
 
 The bound, since the cap of 2026-12-02:
 
-- `crates/opamp/src/server/listen.rs` (`configure`) sets hyper's `max_send_buf_size` to one
+- `crates/opamp/src/server/listen.rs` (`bounded`) sets hyper's `max_send_buf_size` to one
   slice, 16 KiB at the default floor. hyper's default was 400 KiB.
 - hyper hands a frame while less than a slice waits, so about two slices wait per stream.
 - That is about 32 KiB per stream, and about 3.2 MiB per connection at 100 streams.
+- One peer that holds connections up to a listener's default cap, `DEFAULT_MAX_CONNECTIONS` of
+  10 000, can strand about 32 KiB × 100 streams × 10 000 ≈ 31 GiB per listener.
 - The body, its store reader and its thread are freed when the body ends. What stays is the
   queued bytes and the connection's slot.
 
@@ -43,5 +45,7 @@ Why the code cannot close it:
 
 The human decided on 2026-12-02 to cap the queue and to record the rest here.
 
-**When it becomes a ticket.** When a hyper or h2 release gives a signal for a stream's queue after
-its body ended, such as a future that resolves once the last frame is written or reset.
+**Idea.** The human decides later whether this becomes a ticket. A fix becomes possible once a
+hyper or h2 release gives a signal for a stream's queue after its body ended. Such a signal is a
+future that resolves once the last frame is written or reset. The floor could then measure the
+queue to its end.
