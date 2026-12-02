@@ -45,18 +45,16 @@ Four accepted records decide what this ticket changes. Each needs a proposed suc
 - [CLT-install-script-and-winget §9](../../adr/CLT-install-script-and-winget.md) names the
   properties that winget's `--custom` passes.
 
-Open questions for the human, before the successors are written:
+The human answered the open questions on 2026-12-02:
 
-- The enrolment waits for an operator's approval. `msiexec` then holds its install for as long.
-  Intune ends a Win32 app install after a timeout. Does the `.msi` wait, or bound the wait?
-- A directory property resolves with a trailing backslash. Before a closing quote, the C runtime
-  reads it as a literal quote, and the command line breaks. The comment above
-  `RegisterServiceWithEndpoint` in `packaging/windows/supervisor.wxs` describes this. How does
-  `FLEETFILES` reach `--fleet-files` intact?
-- Which characters does `install.ps1` refuse in `-FleetFiles` and `-BootstrapPasswordFile`, as it
-  refuses a quote in `-Endpoint`?
-- Does `FLEETFILES` without `ENDPOINT` fail the install, as `--fleet-files` without `--endpoint`
-  fails `install.sh`?
+- The `.msi` does not wait for the approval. It registers and starts the service, and the service
+  enrols in the background, as on Linux. A rollout reports success at once.
+- The `.msi` passes the directory as `"[FLEETFILES]."`, so no backslash stands before the closing
+  quote. `C:\dir\.` names the same directory.
+- `install.ps1` refuses a quote, a control character or a line break in `-FleetFiles` and
+  `-BootstrapPasswordFile`, as it does in `-Endpoint`. Each must name an absolute path that exists.
+- `FLEETFILES` without `ENDPOINT` fails the install with a clear message, as `--fleet-files`
+  without `--endpoint` fails `install.sh`.
 
 ## Acceptance criteria
 
