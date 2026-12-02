@@ -1270,7 +1270,7 @@ mod tests {
                 .expect("chmod");
         }
         // Port 1, where nothing listens, so it refuses at once on every system. No test binds it:
-        // a test's port is drawn from the ephemeral range, so it cannot be raced.
+        // no test draws port 1, so it cannot be raced.
         let port = 1;
         let config = PostgresConfig {
             host: "127.0.0.1".to_string(),

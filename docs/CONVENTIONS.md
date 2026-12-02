@@ -40,17 +40,17 @@ skimmed. The design revision drops what prevented nothing
   release-workflow test failed on one (a0dc7cd17), and a hand lexer missed test code that a syntax
   tree cuts (d54447ce8). Its first line begins `//! Structural:` and says what it reads, so
   `scripts/check-rust.sh` runs it before the workspace's build, and a refusal fails early. A test
-  file that reads the tree through `env!("CARGO_MANIFEST_DIR")` and decides no such rule carries
+  file that names `"CARGO_MANIFEST_DIR"` to read the tree and decides no such rule carries
   a line `//! Not structural:` with its reason. `check-rust.sh` fails on such a file with neither.
 - **A test runs with the crate it decides** — so that crate's own `cargo test` runs it. The
   at-calls test sat in `fleet-util`, and the Client's tests never ran it (17e0754ef).
 - **A test asks only what every platform its crate's CI runs on gives** — a Client crate's tests
   run on Linux, macOS and Windows. A test refuses a connection at `127.0.0.1:1`, never at a port
-  it freed or bound without listening, and binds only `127.0.0.1` or `::1`. A test that needs
-  another loopback address names it, and the `client-macos` job aliases it to `lo0`. It waits
-  for an event that cannot reverse, never for a first `Pending`, and states the platforms on
-  which a full buffer holds. Each of these passed on Linux and failed on macOS or Windows in
-  #258 (b7b832a21, f9ca7ac9a, e7293c985), or raced under load (97b3f88db, f28bee294).
+  it freed or bound without listening, and binds only `127.0.0.1`, `::1`, or a loopback address
+  the `client-macos` job of `checks.yml` aliases to `lo0`. It waits for an event that cannot
+  reverse, never for a first `Pending`, and states the platforms on which a full buffer holds.
+  Each of these passed on Linux and failed on macOS or Windows in #258 (b7b832a21, f9ca7ac9a,
+  e7293c985), or raced under load (97b3f88db, f28bee294).
 - **A rule two paths apply is one function** — two paths that admit the same input, or derive
   the same value from it, call one function. Two routes, a Gateway and the Server, or a list and
   a view of the same Agent are such paths. A second copy drifts: the path it misses admits what

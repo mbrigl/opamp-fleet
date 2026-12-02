@@ -1982,7 +1982,7 @@ mod tests {
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("chmod");
         }
         // Port 1, where nothing listens, so it refuses at once on every system. No test binds it:
-        // a test's port is drawn from the ephemeral range, so it cannot be raced.
+        // no test draws port 1, so it cannot be raced.
         let port = 1;
         let mut gone = config("127.0.0.1", false);
         gone.port = port;

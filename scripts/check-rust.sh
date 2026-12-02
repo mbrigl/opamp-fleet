@@ -69,7 +69,7 @@ for member in "${members[@]}"; do
     if [[ "$first" == "//! Structural:"* ]]; then
       structural+=("$file")
     elif grep -qF '"CARGO_MANIFEST_DIR"' "$file" \
-      && ! grep -qE '^//! Not structural: *[^ ]' "$file"; then
+      && ! grep -qE '^//! Not structural:[[:space:]]*[^[:space:]]' "$file"; then
       unmarked+=("$file")
     fi
   done
