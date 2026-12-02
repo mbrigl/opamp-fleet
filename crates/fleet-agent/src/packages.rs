@@ -666,7 +666,7 @@ pub(crate) fn below_pace(bytes: u64, elapsed: std::time::Duration) -> bool {
 /// and §6).
 pub(crate) trait Receiver {
     /// What the download fails with.
-    type Error: From<String>;
+    type Error;
     /// What a request holds while it is sent and its body read. It is given back while a
     /// `Retry-After` is waited out, and before a resume waits.
     type Slot;
@@ -676,6 +676,10 @@ pub(crate) trait Receiver {
 
     /// The failure for a first answer that is not a success.
     fn refused(&self, url: &str, status: reqwest::StatusCode) -> Self::Error;
+
+    /// The failure for what the loop itself ends the download with: an origin it cannot reach, an
+    /// answer to a resume it refuses, a file it cannot write, a pace or a bound it keeps.
+    fn failed(&self, why: String) -> Self::Error;
 
     /// Takes an answer whose body is to be written: `size` is the artifact's size where an answer
     /// named it. Runs before the staging file is created or appended to.
@@ -736,7 +740,7 @@ impl Resuming<'_> {
                 // A resume request that cannot reach the origin is the same broken link; a
                 // refusal ends the attempt (PKG-resume-bound-counts-waits §2).
                 Err(Unsent::Unreached(e)) if resumes > 0 => e,
-                Err(e) => return Err(String::from(e).into()),
+                Err(e) => return Err(receiver.failed(String::from(e))),
                 Ok((mut response, _slot)) => {
                     let append = match range {
                         None if response.status().is_success() => false,
@@ -746,7 +750,9 @@ impl Resuming<'_> {
                             response.headers().get(reqwest::header::CONTENT_RANGE),
                             held,
                             size,
-                        )? {
+                        )
+                        .map_err(|e| receiver.failed(e))?
+                        {
                             Resumed::Append(total) => {
                                 size = Some(total);
                                 true
@@ -761,9 +767,9 @@ impl Resuming<'_> {
                     receiver.answered(size).await?;
                     let target = match file.take() {
                         Some(open) if append => open,
-                        _ => tokio::fs::File::create(path)
-                            .await
-                            .map_err(|e| format!("cannot create {}: {e}", path.display()))?,
+                        _ => tokio::fs::File::create(path).await.map_err(|e| {
+                            receiver.failed(format!("cannot create {}: {e}", path.display()))
+                        })?,
                     };
                     let target = file.insert(target);
                     // The pace floor, per answer: a body that trickles cannot hold the download
@@ -781,10 +787,9 @@ impl Resuming<'_> {
                                 );
                             }
                             Ok(None) => {
-                                target
-                                    .flush()
-                                    .await
-                                    .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+                                target.flush().await.map_err(|e| {
+                                    receiver.failed(format!("cannot write {}: {e}", path.display()))
+                                })?;
                                 return Ok(());
                             }
                             Err(e) => break format!("cannot read the download: {e}"),
@@ -793,31 +798,31 @@ impl Resuming<'_> {
                         paced += chunk.len() as u64;
                         receiver.received(chunk.len() as u64, held)?;
                         if below_pace(paced, started.elapsed()) {
-                            return Err(format!(
+                            return Err(receiver.failed(format!(
                                 "{} sent the download slower than {} KiB/s after its first \
                                  minute",
                                 source_of(self.url),
                                 PACE_FLOOR_BYTES_PER_SEC / 1024
-                            )
-                            .into());
+                            )));
                         }
-                        target
-                            .write_all(&chunk)
-                            .await
-                            .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+                        target.write_all(&chunk).await.map_err(|e| {
+                            receiver.failed(format!("cannot write {}: {e}", path.display()))
+                        })?;
                     }
                 }
             };
             if resumes == MAX_RESUMES {
-                return Err(format!("{broken}, after {MAX_RESUMES} resumes").into());
+                return Err(receiver.failed(format!("{broken}, after {MAX_RESUMES} resumes")));
             }
             resumes += 1;
             if let Some(open) = file.as_mut() {
-                open.flush()
-                    .await
-                    .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+                open.flush().await.map_err(|e| {
+                    receiver.failed(format!("cannot write {}: {e}", path.display()))
+                })?;
             }
-            let wait = waits.resume_wait(self.url, &mut backoff)?;
+            let wait = waits
+                .resume_wait(self.url, &mut backoff)
+                .map_err(|e| receiver.failed(e))?;
             info!(
                 url = %source_of(self.url), error = %broken, held, resume = resumes,
                 wait_secs = wait.as_secs_f64(), "the download broke and resumes"
@@ -848,6 +853,10 @@ impl Receiver for Staging<'_> {
 
     fn refused(&self, url: &str, status: reqwest::StatusCode) -> String {
         format!("{url} answered {status}")
+    }
+
+    fn failed(&self, why: String) -> String {
+        why
     }
 
     async fn answered(&mut self, size: Option<u64>) -> Result<(), String> {
@@ -2043,6 +2052,10 @@ mod tests {
 
         fn refused(&self, url: &str, status: reqwest::StatusCode) -> String {
             format!("{url} answered {status}")
+        }
+
+        fn failed(&self, why: String) -> String {
+            why
         }
 
         async fn answered(&mut self, size: Option<u64>) -> Result<(), String> {

@@ -310,12 +310,6 @@ enum Failure {
     Other(String),
 }
 
-impl From<String> for Failure {
-    fn from(e: String) -> Self {
-        Failure::Other(e)
-    }
-}
-
 /// The Gateway's side of a fetch, run by the one resume loop: a slot of its own for each request,
 /// and the reservation its first answer makes (PKG-signed-packages-and-delivery §41 and §45). The
 /// loop keeps the pace floor for both.
@@ -338,6 +332,10 @@ impl<'a> Receiver for Filling<'a> {
         Failure::Other(format!(
             "the Server answered {status} — a Gateway fetches only once its host is marked as one"
         ))
+    }
+
+    fn failed(&self, why: String) -> Failure {
+        Failure::Other(why)
     }
 
     async fn answered(&mut self, size: Option<u64>) -> Result<(), Failure> {
