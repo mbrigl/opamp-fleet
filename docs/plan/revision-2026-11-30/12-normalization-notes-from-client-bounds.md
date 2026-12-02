@@ -20,9 +20,9 @@ Supervisors and for any probation, and commits once the Server replied and its S
 again. Otherwise it rolls back at a deadline that names its cause, is retried once, and echoes its
 failure across restarts. Two defects arose between them: a second offer that overwrote the marker
 (self-update review, finding 2), and a retried offer that earned a second retry
-(ticket 14). The normalization merges them into one record with a new identifier, unless ticket
-`docs/plan/revision-2026-11-30/05-the-self-updates-state-on-disk.md` supersedes them first. The
-same holds for CLT-gateway-and-download-measures, or its successor, into
+(ticket 14). Ticket 05 landed CLT-self-update-state-one-record, which keeps their state in one
+record and supersedes none of them. The normalization merges the eight into one record with a new
+identifier. The same holds for CLT-gateway-and-download-measures, or its successor, into
 CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
 
 **Follow-ups that are settled.**
@@ -56,6 +56,13 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
   [DEV-six-crates-tokio-axum-socket2 §2](../../adr/DEV-six-crates-tokio-axum-socket2.md) says
   the same. The normalization cites the successor.
 - 86 records write "clause N" where a linked `§N` is the form.
+- CLT-self-update-state-one-record's *Enforcement* names
+  `the_end_of_a_probation_leaves_its_outcome_and_no_probation` "in place of"
+  `a_marker_left_beside_its_outcome_is_reported_once`. That test still stands in
+  `crates/fleet-agent/src/update/installer.rs`. The normalization states which of the two the
+  record names (design revision of 2026-12-02).
+- CLT-self-update-commits-via-record opens its *Decision* with one sentence of 58 words. The
+  merge of the self-update records restates it in sentences of 25 words or fewer.
 - Two records name `Role: toolchain`: DEV-six-crates-tokio-axum, superseded, and its successor.
   The normalization deletes the superseded one.
 
@@ -82,6 +89,8 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
   - `a_download_its_peer_does_not_read_holds_no_blocking_thread` in
     `crates/fleet-agent/src/gateway/cache.rs`, which cites PKG-signed-packages-and-delivery and
     Q-2, since the Gateway's route is outside SEC-writes-held-to-pace-floor;
+- `the_client_binary_records_a_panic_of_its_own` in `crates/fleet-agent/tests/panic_hook.rs`,
+  which cites CLT-panic-ends-the-client;
 - `an_http2_peer_that_answers_no_ping_is_dropped` in `crates/opamp/src/server/listen.rs`, which
   ticket 18 added. It decides the keep-alive of
   [SEC-tls13-bounded-input-capped-waits §20](../../adr/SEC-tls13-bounded-input-capped-waits.md),
@@ -126,13 +135,7 @@ records it merges.
 
 ## Blocked by
 
-- docs/plan/revision-2026-11-30/01-install-script-successor-takes-the-markers.md
-- docs/plan/revision-2026-11-30/02-gateway-counts-every-download-answer.md
-- docs/plan/revision-2026-11-30/03-what-a-run-on-probation-reports.md
-- docs/plan/revision-2026-11-30/05-the-self-updates-state-on-disk.md
-- docs/plan/revision-2026-11-30/13-retry-sooner-needs-a-new-version.md
-- docs/plan/revision-2026-11-30/14-a-retried-self-update-is-retried-once.md
-- docs/plan/revision-2026-11-30/15-a-slow-download-resumes-past-thirty-minutes.md
+- None: the tickets it waited for have merged.
 
 ## Mode
 
