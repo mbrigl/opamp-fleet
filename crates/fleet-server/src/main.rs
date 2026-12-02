@@ -1214,7 +1214,6 @@ async fn serve() {
                     tls: agent_tls,
                     max_connections: config.max_connections,
                     max_new_connections_per_sec: Some(config.max_new_connections_per_sec),
-                    stalled: Arc::new(fleet_server::listen::stalled_writes(state.clone(), "agent")),
                 }
             }),
             operator: operators.zip(operator_listener).map(|(router, listener)| {
@@ -1224,13 +1223,11 @@ async fn serve() {
                     tls: operator_tls,
                     max_connections: config.rest.max_connections,
                     max_new_connections_per_sec: None,
-                    stalled: Arc::new(fleet_server::listen::stalled_writes(
-                        state.clone(),
-                        "operator",
-                    )),
                 }
             }),
             drain: std::time::Duration::from_secs(config.drain_secs),
+            state: state.clone(),
+            pace: None,
         },
         lease.as_ref().map(fleet_server::instance::Lease::held),
         lease.as_ref().map(fleet_server::instance::Lease::proof),

@@ -191,7 +191,7 @@ struct Setup<'a> {
     /// A second client CA in `client_ca_file`, after the test's own: the old and the new CA of a
     /// move to new CA keys.
     also_trusted: Option<&'a Pki>,
-    /// The Agent plane's pace window and floor, short for a test of the write floor; the
+    /// The pace window and floor of both planes, short for a test of the write floor; the
     /// listener's own when `None`.
     pace: Option<(std::time::Duration, u64)>,
 }
@@ -393,26 +393,38 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
         )));
     }
 
-    let handle = opamp::server::listen::Handle::new();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Agent plane");
     let addr = listener.local_addr().expect("addr");
-    let agents = fleet_server::agent_app(state.clone(), admission);
-    // As the binary serves it, telling the Server of each connection cut below the write floor.
-    let mut agent_plane =
-        fleet_server::listen::plane(listener, Some(agent_tls), 64, handle.clone())
-            .telling_stalled_writes(fleet_server::listen::stalled_writes(state.clone(), "agent"));
-    if let Some((window, min_bytes)) = setup.pace {
-        agent_plane = agent_plane.with_pace(window, min_bytes);
-    }
-    tokio::spawn(agent_plane.serve(agents));
     let operator_listener =
         std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Operator plane");
     let operator_addr = operator_listener.local_addr().expect("addr");
-    let operators = fleet_server::operator_app(state.clone(), setup.operator_auth);
-    tokio::spawn(
-        fleet_server::listen::plane(operator_listener, Some(operator_tls), 64, handle)
-            .serve(operators),
-    );
+    // As the binary serves them, but with no rate on new connections: each plane tells the
+    // Server of a connection it cut below the write floor under its own name.
+    let planes = fleet_server::instance::Planes {
+        agent: Some(fleet_server::instance::Plane {
+            router: fleet_server::agent_app(state.clone(), admission),
+            listener,
+            tls: agent_tls,
+            max_connections: 64,
+            max_new_connections_per_sec: None,
+        }),
+        operator: Some(fleet_server::instance::Plane {
+            router: fleet_server::operator_app(state.clone(), setup.operator_auth),
+            listener: operator_listener,
+            tls: operator_tls,
+            max_connections: 64,
+            max_new_connections_per_sec: None,
+        }),
+        drain: std::time::Duration::from_secs(1),
+        state: state.clone(),
+        pace: setup.pace,
+    };
+    tokio::spawn(fleet_server::instance::serve(
+        planes,
+        None,
+        None,
+        std::future::pending(),
+    ));
     // The temp dir must outlive the server task; leak it deliberately for the test's lifetime.
     let config_dir = dir.path().to_path_buf();
     std::mem::forget(dir);
@@ -4524,8 +4536,8 @@ async fn a_malformed_token_is_answered_400_before_the_offer_is_tested() {
 }
 
 /// A download its member stops reading ends once its peer takes less than the floor, and leaves
-/// one `write.stalled` entry naming the peer, the plane, the write and the host
-/// (SEC-writes-held-to-pace-floor §5).
+/// one `write.stalled` entry naming the peer, the Agent plane, the write and the host. The
+/// instance opens both planes, as the binary does (SEC-writes-held-to-pace-floor §5).
 /// Verifies: SEC-writes-held-to-pace-floor, Q-2
 #[tokio::test]
 async fn a_stalled_download_leaves_one_write_stalled_entry_naming_the_peer() {
@@ -4567,6 +4579,87 @@ async fn a_stalled_download_leaves_one_write_stalled_entry_naming_the_peer() {
         response.bytes().await.is_err(),
         "the download ended with its connection"
     );
+}
+
+/// A TLS connection to the Operator plane that sends `requests` and reads nothing of the answer.
+/// Its receive buffer is small, so the answer backs up into the listener at once.
+async fn operator_peer_reading_nothing(
+    served: &Served,
+    requests: &[u8],
+) -> rustls::StreamOwned<rustls::ClientConnection, std::net::TcpStream> {
+    let socket = tokio::net::TcpSocket::new_v4().expect("socket");
+    socket.set_recv_buffer_size(4096).expect("receive buffer");
+    let stream = socket
+        .connect(std::net::SocketAddr::from((
+            [127, 0, 0, 1],
+            served.operator_port,
+        )))
+        .await
+        .expect("connect")
+        .into_std()
+        .expect("std");
+    stream.set_nonblocking(false).expect("blocking");
+    let mut roots = rustls::RootCertStore::empty();
+    for certificate in opamp::tls::certificates(served.ca_pem.as_bytes()).expect("CA") {
+        roots.add(certificate).expect("root");
+    }
+    let config = rustls::ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let requests = requests.to_vec();
+    // The handshake and the write block, so they run beside the runtime that serves the plane.
+    tokio::task::spawn_blocking(move || {
+        let connection = rustls::ClientConnection::new(
+            Arc::new(config),
+            "localhost".try_into().expect("server name"),
+        )
+        .expect("client");
+        let mut tls = rustls::StreamOwned::new(connection, stream);
+        std::io::Write::write_all(&mut tls, &requests).expect("requests");
+        std::io::Write::flush(&mut tls).expect("flush");
+        tls
+    })
+    .await
+    .expect("the client")
+}
+
+/// A peer of the Operator plane that reads nothing of a large response is cut below the floor.
+/// The one `write.stalled` entry names the Operator plane, though the instance opens both
+/// (SEC-writes-held-to-pace-floor §5).
+/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+#[tokio::test]
+async fn a_stalled_response_on_the_operator_plane_leaves_one_entry_naming_that_plane() {
+    let pki = Pki::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let served = serve(
+        &pki,
+        Setup {
+            audit: Some(audit_in(dir.path())),
+            pace: Some((std::time::Duration::from_millis(500), 64 * 1024)),
+            ..Setup::default()
+        },
+    )
+    .await;
+    // The API docs' script, about 1 MiB, asked for 16 times on one connection: far more than
+    // the connection's buffers hold, so the answer waits on its peer.
+    let request = "GET /api/v1/docs/redoc.js HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    let _peer = operator_peer_reading_nothing(&served, request.repeat(16).as_bytes()).await;
+
+    // timed: a second entry written a moment later would show.
+    let all = entries_after(
+        dir.path(),
+        "write.stalled",
+        1,
+        std::time::Duration::from_millis(500),
+    )
+    .await;
+    let stalled = named(&all, "write.stalled");
+    assert_eq!(stalled.len(), 1, "{all:#?}");
+    let entry = stalled[0];
+    assert_eq!(entry["outcome"], "cut", "{entry:#}");
+    assert_eq!(entry["peer"], "127.0.0.1", "{entry:#}");
+    assert_eq!(entry["plane"], "operator", "{entry:#}");
+    assert_eq!(entry["write"], "response", "{entry:#}");
 }
 
 /// A download takes a token from the bucket of the host its certificate names — the bucket its

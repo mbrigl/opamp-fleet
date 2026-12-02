@@ -1104,7 +1104,7 @@ impl AppState {
     /// name, or by the certificate's serial and the role of the CA that issued it. The entry is
     /// handed over without waiting for it to be written, and aggregated as every refusal is
     /// (SEC-writes-held-to-pace-floor §5).
-    pub fn write_stalled(
+    pub(crate) fn write_stalled(
         &self,
         plane: &str,
         peer: Option<std::net::IpAddr>,

@@ -340,7 +340,8 @@ nowhere and the test does not exempt it.
   ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)).
   `listen::stalled_writes` records each connection a plane's listener cuts below the write floor
   as `write.stalled` in the audit record
-  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `pki` is
+  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `instance::serve`
+  wires it to each plane under that plane's own name. `pki` is
   `server pki status` and the running Server's warnings before a certificate it depends on ends
   (OPS-operator-program-fleetctl).
 - **Server admission** — `agent_cases::Admission` requires the client certificate on every request

@@ -31,6 +31,7 @@ use crate::changed::Changed;
 use crate::clock::Elapsed;
 use crate::config::{LeaseTimes, OpenPlanes};
 use crate::fleet::AppState;
+use crate::listen::PlaneName;
 use crate::postgres::lease::Terms;
 use crate::postgres::notify::{Heard, Notice};
 use crate::postgres::Database;
@@ -1203,9 +1204,6 @@ pub struct Plane {
     pub max_connections: usize,
     /// The new connections it takes a second, where it bounds them: the Agent plane does.
     pub max_new_connections_per_sec: Option<u32>,
-    /// What it is told of each connection its listener cut below the write floor
-    /// (SEC-writes-held-to-pace-floor §5), usually [`crate::listen::stalled_writes`].
-    pub stalled: WriteCut,
 }
 
 /// The planes an instance opens, as the binary builds them: each one it opens, and none other
@@ -1218,17 +1216,24 @@ pub struct Planes {
     pub operator: Option<Plane>,
     /// What a stop spreads the closing of the WebSocket sessions over.
     pub drain: Duration,
+    /// The state whose audit record each plane tells of a connection it cut below the write
+    /// floor, under the plane's own name (SEC-writes-held-to-pace-floor §5).
+    pub state: Arc<AppState>,
+    /// The pace window and floor every plane holds, where a test drives them short; the binary
+    /// leaves it `None`, and the listener holds its own (SEC-writes-held-to-pace-floor §1).
+    pub pace: Option<(Duration, u64)>,
 }
 
 /// A plane [`serve`] opens: what it serves, gated by the lease, and the address it binds again
 /// after a lost lease.
 struct Opened {
-    name: &'static str,
+    name: PlaneName,
     router: Router,
     address: SocketAddr,
     tls: Arc<ServerConfig>,
     max_connections: usize,
     max_new_connections_per_sec: Option<u32>,
+    pace: Option<(Duration, u64)>,
     stalled: WriteCut,
 }
 
@@ -1244,6 +1249,9 @@ impl Opened {
         if let Some(rate) = self.max_new_connections_per_sec {
             plane = plane.with_max_new_connections_per_sec(rate);
         }
+        if let Some((window, min_bytes)) = self.pace {
+            plane = plane.with_pace(window, min_bytes);
+        }
         let stalled = self.stalled.clone();
         plane
             .telling_stalled_writes(move |peer, certificate, write| {
@@ -1251,7 +1259,7 @@ impl Opened {
             })
             .serve(self.router.clone())
             .await
-            .map_err(|e| format!("serving {}: {e}", self.name))
+            .map_err(|e| format!("serving the {:?} plane: {e}", self.name))
     }
 }
 
@@ -1278,8 +1286,8 @@ pub async fn serve(
     let mut opened = Vec::new();
     let mut bound = Vec::new();
     for (name, plane) in [
-        ("the Agent plane", planes.agent),
-        ("the Operator plane", planes.operator),
+        (PlaneName::Agent, planes.agent),
+        (PlaneName::Operator, planes.operator),
     ] {
         let Some(plane) = plane else { continue };
         opened.push(Opened {
@@ -1289,7 +1297,8 @@ pub async fn serve(
             tls: plane.tls,
             max_connections: plane.max_connections,
             max_new_connections_per_sec: plane.max_new_connections_per_sec,
-            stalled: plane.stalled,
+            pace: planes.pace,
+            stalled: Arc::new(crate::listen::stalled_writes(planes.state.clone(), name)),
         });
         bound.push(plane.listener);
     }

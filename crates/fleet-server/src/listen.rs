@@ -29,18 +29,36 @@ pub fn plane(
     }
 }
 
-/// What a plane tells the Server of each connection its listener cut below the write floor: an
-/// entry `write.stalled` in the audit record, naming `plane`, `agent` or `operator`. It runs on the
-/// connection's task, so it hands the entry over and waits for nothing
-/// (SEC-writes-held-to-pace-floor §5).
-pub fn stalled_writes(
+/// A plane an instance opens, by its own name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlaneName {
+    /// The Agent plane.
+    Agent,
+    /// The Operator plane.
+    Operator,
+}
+
+impl PlaneName {
+    /// `agent` or `operator`, as an entry of the audit record names the plane.
+    pub(crate) fn audited(self) -> &'static str {
+        match self {
+            PlaneName::Agent => "agent",
+            PlaneName::Operator => "operator",
+        }
+    }
+}
+
+/// What `plane` tells the Server of each connection its listener cut below the write floor: an
+/// entry `write.stalled` in the audit record, naming the plane. It runs on the connection's task,
+/// so it hands the entry over and waits for nothing (SEC-writes-held-to-pace-floor §5).
+pub(crate) fn stalled_writes(
     state: Arc<AppState>,
-    plane: &'static str,
+    plane: PlaneName,
 ) -> impl Fn(Option<SocketAddr>, Option<&CertificateDer<'static>>, StalledWrite) + Send + Sync + 'static
 {
     move |peer, certificate, write| {
         state.write_stalled(
-            plane,
+            plane.audited(),
             peer.map(|peer| peer.ip()),
             certificate
                 .and_then(|certificate| crate::ca::facts(certificate.as_ref()).ok())
