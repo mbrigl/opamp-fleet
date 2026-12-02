@@ -1,6 +1,6 @@
 # DEV-timed-waits-need-reasons: A sleep a change adds to a Rust test without its reason fails the checks
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-02
 - **Deciders:** Markus Brigl
 - **Applies to:** `scripts/sensor-timed-waits.sh` and its self-test `scripts/test-sensor-timed-waits.sh`, its runs in `scripts/check-all.sh` and the `checks.yml` workflow, the entry "A test waits for its event, never for a time" of `docs/CONVENTIONS.md`, and every sleep and `Duration` literal a change adds to a Rust test under `crates/`
