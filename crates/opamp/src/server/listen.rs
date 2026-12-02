@@ -457,6 +457,7 @@ impl Listener {
             self.write_cut,
             self.header_read_timeout,
         );
+        let pace = slots.pace();
         let sessions = Sessions {
             shutdown: self.handle.shutdown.subscribe(),
             spread: self.handle.spread.clone(),
@@ -473,6 +474,7 @@ impl Listener {
                     server.acceptor(Plain(slots)),
                     self.header_read_timeout,
                     self.h2_keep_alive,
+                    pace,
                 )
                 .serve(router.into_make_service())
                 .await
@@ -495,6 +497,7 @@ impl Listener {
                     }),
                     self.header_read_timeout,
                     self.h2_keep_alive,
+                    pace,
                 )
                 .serve(router.into_make_service())
                 .await
@@ -528,10 +531,31 @@ impl Listener {
 fn bounded<A>(
     server: Server<SocketAddr, A>,
     header_read_timeout: Duration,
-    (keep_alive_interval, keep_alive_timeout): (Duration, Duration),
+    keep_alive: (Duration, Duration),
+    pace: Pace,
 ) -> Server<SocketAddr, A> {
     let mut server = server.first_request_timeout(header_read_timeout);
-    let builder = server.http_builder();
+    configure(
+        server.http_builder(),
+        header_read_timeout,
+        keep_alive,
+        pace::slice_of(pace),
+    );
+    server
+}
+
+/// The bounds of [`bounded`] that hyper's connection builder carries.
+///
+/// An HTTP/2 stream's queue is capped at one slice: hyper hands h2 a frame only while less than
+/// `slice` waits there, so less than two slices wait at most. That queue is what a
+/// peer can strand behind a SETTINGS frame that lowers its window, after the body ended and left
+/// the floor's measure (SEC-writes-held-to-pace-floor §1). hyper's default is 400 KiB.
+fn configure(
+    builder: &mut hyper_util::server::conn::auto::Builder<hyper_util::rt::TokioExecutor>,
+    header_read_timeout: Duration,
+    (keep_alive_interval, keep_alive_timeout): (Duration, Duration),
+    slice: usize,
+) {
     builder
         .http1()
         .timer(TokioTimer::new())
@@ -540,9 +564,9 @@ fn bounded<A>(
         .http2()
         .timer(TokioTimer::new())
         .max_concurrent_streams(H2_MAX_CONCURRENT_STREAMS)
+        .max_send_buf_size(slice)
         .keep_alive_interval(keep_alive_interval)
         .keep_alive_timeout(keep_alive_timeout);
-    server
 }
 
 /// The connections a listener holds, against its cap, and the new ones it takes a second.
@@ -1043,6 +1067,79 @@ mod tests {
             .tcp_notsent_lowat()
             .expect("read the option");
         assert_eq!(u64::from(lowat), MIN_PACE_BYTES);
+    }
+
+    /// An HTTP/2 stream whose peer opened a wide window and then stopped reading queues about two
+    /// slices in h2, not hyper's default of 400 KiB. The socket is a duplex of fixed size, so what
+    /// the body hands past it is the stream's queue alone, on every platform. Paused time advances
+    /// only once every task waits, so the body is counted when nothing more can be handed.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[tokio::test(start_paused = true)]
+    async fn an_http2_stream_whose_peer_stops_reading_queues_about_two_slices() {
+        use futures_util::{stream, StreamExt as _};
+        use tokio::io::AsyncWriteExt as _;
+
+        const SOCKET: usize = 16 * 1024;
+        const CHUNK: usize = 1024;
+        let slice = pace::slice_of(Pace {
+            window: PACE_WINDOW,
+            min_bytes: MIN_PACE_BYTES,
+        });
+        let (mut peer, served) = tokio::io::duplex(SOCKET);
+        let mut builder =
+            hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new());
+        configure(
+            &mut builder,
+            HEADER_READ_TIMEOUT,
+            (Duration::from_secs(30), Duration::from_secs(20)),
+            slice,
+        );
+        let pulled = Arc::new(AtomicUsize::new(0));
+        let counted = pulled.clone();
+        let service = hyper::service::service_fn(move |_| {
+            let counted = counted.clone();
+            let chunks = stream::iter(0..1024).map(move |_| {
+                counted.fetch_add(CHUNK, Ordering::Relaxed);
+                Ok::<_, io::Error>(axum::body::Bytes::from(vec![0u8; CHUNK]))
+            });
+            async move {
+                Ok::<_, std::convert::Infallible>(hyper::Response::new(
+                    axum::body::Body::from_stream(chunks),
+                ))
+            }
+        });
+        tokio::spawn(async move {
+            let _ = builder
+                .serve_connection(TokioIo::new(served), service)
+                .await;
+        });
+
+        // The preface, a stream window and a connection window of 16 MiB, and one GET; then the
+        // peer reads nothing.
+        let mut frames = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".to_vec();
+        frames.extend_from_slice(&[0, 0, 6, 0x4, 0, 0, 0, 0, 0]);
+        frames.extend_from_slice(&[0, 0x4, 0x01, 0, 0, 0]);
+        frames.extend_from_slice(&[0, 0, 4, 0x8, 0, 0, 0, 0, 0]);
+        frames.extend_from_slice(&[0x01, 0, 0, 0]);
+        // `:method GET`, `:scheme http`, `:path /` from the static table, and `:authority a`.
+        let header_block = [0x82, 0x86, 0x84, 0x41, 1, b'a'];
+        frames.extend_from_slice(&[0, 0, header_block.len() as u8, 0x1, 0x5, 0, 0, 0, 1]);
+        frames.extend_from_slice(&header_block);
+        peer.write_all(&frames).await.expect("write the request");
+
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let pulled = pulled.load(Ordering::Relaxed);
+        assert!(
+            pulled > SOCKET,
+            "the response did not fill the socket: {pulled} bytes"
+        );
+        // The socket, h2's write buffer and one frame chained to it, and the stream's queue.
+        let bound = SOCKET + 2 * 16 * 1024 + 2 * slice;
+        assert!(
+            pulled <= bound,
+            "the body handed {pulled} bytes past a full socket, more than {bound}"
+        );
+        drop(peer);
     }
 
     /// A listener built without the seam carries the keep-alive bounds the record states: a ping

@@ -101,6 +101,8 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
     `crates/opamp/src/server.rs`, with Q-2;
   - `a_body_window_paused_after_its_end_is_judged_without_its_clock` in
     `crates/opamp/src/server/pace.rs`, with Q-2;
+  - `an_http2_stream_whose_peer_stops_reading_queues_about_two_slices` in
+    `crates/opamp/src/server/listen.rs`, with Q-2, from the review's follow-up;
 - `the_client_binary_records_a_panic_of_its_own` in `crates/fleet-agent/tests/panic_hook.rs`,
   which cites CLT-panic-ends-the-client;
 - `an_http2_peer_that_answers_no_ping_is_dropped` in `crates/opamp/src/server/listen.rs`, which

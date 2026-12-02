@@ -636,7 +636,7 @@ pub(crate) struct WriteFloor(pub(crate) Arc<Writes>);
 /// The largest frame a response body hands hyper at once: a quarter of the floor, so what hyper
 /// has taken of a body is known to the floor's measure, and 16 KiB at most, the default frame of
 /// HTTP/2.
-fn slice_of(pace: Pace) -> usize {
+pub(crate) fn slice_of(pace: Pace) -> usize {
     usize::try_from(pace.min_bytes / 4)
         .unwrap_or(usize::MAX)
         .clamp(1, 16 * 1024)
