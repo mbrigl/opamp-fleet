@@ -3,6 +3,9 @@
 //! post-install shows an operator is checked by `cargo test` on every platform. The pre-removal is
 //! also run, on Unix, from a copy whose payload path names a stub that only records its arguments,
 //! so the test touches no installed service.
+//!
+//! Not structural: it runs the maintainer scripts and decides what they show and do, a
+//! behaviour of the packaging, not the code's structure.
 
 use std::path::Path;
 

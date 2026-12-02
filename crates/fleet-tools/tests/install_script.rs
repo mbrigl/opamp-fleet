@@ -6,6 +6,9 @@
 //! test decides which host the script believes it is on. The few real tools the script needs
 //! (`mktemp`, `rm`, `sha256sum`, `cut`, `cat`, and `cp` for the `curl` stub) are linked in beside
 //! them.
+//!
+//! Not structural: it renders the release's install script and runs it under stubs, a
+//! behaviour of the release, not the code's structure.
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt as _;

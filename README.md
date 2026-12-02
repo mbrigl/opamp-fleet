@@ -84,7 +84,9 @@ runs the build, test and lint commands and the first two rows of the table below
 the Client for Linux, Windows and macOS and the Server for Linux. `check-rust.sh` runs the
 structural tests first, each as `cargo test --workspace --test <name>`, then the build, the tests
 and the lints. A structural test is a file of `crates/*/tests/` whose first line begins
-`//! Structural:`. A change those tests refuse thus fails before the workspace's build.
+`//! Structural:`. A change those tests refuse thus fails before the workspace's build. A test
+that reads the tree through `CARGO_MANIFEST_DIR` carries that mark or a `//! Not structural:` line
+with its reason; `check-rust.sh` fails on one with neither.
 
 - **Build:** `cargo build --workspace`
 - **Test:** `cargo test --workspace`

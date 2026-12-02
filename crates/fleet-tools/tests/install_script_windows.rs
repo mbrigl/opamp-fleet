@@ -3,6 +3,9 @@
 //!
 //! PowerShell is not on every machine that runs this suite, so these tests read the rendered text.
 //! The `client-windows` job of `.github/workflows/checks.yml` runs the script.
+//!
+//! Not structural: it renders the release's install script and decides its text, a
+//! behaviour of the release, not the code's structure.
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};

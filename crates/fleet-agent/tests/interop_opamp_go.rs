@@ -17,6 +17,9 @@
 //!
 //! A red run is triaged before it is called a defect: `interop/README.md` names the three
 //! outcomes.
+//!
+//! Not structural: it builds and runs the `opamp-go` puppet under `interop/`, and only the
+//! interop job runs it.
 
 #![cfg(unix)]
 

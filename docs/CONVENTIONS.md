@@ -39,7 +39,9 @@ skimmed. The design revision drops what prevented nothing
   configuration parses it and asserts on items and keys. A word moves into a comment: the
   release-workflow test failed on one (a0dc7cd17), and a hand lexer missed test code that a syntax
   tree cuts (d54447ce8). Its first line begins `//! Structural:` and says what it reads, so
-  `scripts/check-rust.sh` runs it before the workspace's build, and a refusal fails early.
+  `scripts/check-rust.sh` runs it before the workspace's build, and a refusal fails early. A test
+  file that reads the tree through `env!("CARGO_MANIFEST_DIR")` and decides no such rule carries
+  a line `//! Not structural:` with its reason. `check-rust.sh` fails on such a file with neither.
 - **A test runs with the crate it decides** — so that crate's own `cargo test` runs it. The
   at-calls test sat in `fleet-util`, and the Client's tests never ran it (17e0754ef).
 - **A test asks only what every platform its crate's CI runs on gives** — a Client crate's tests
