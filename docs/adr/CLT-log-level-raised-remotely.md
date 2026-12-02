@@ -10,15 +10,15 @@
 The Client logs at the level the environment names, `info` by default. The file has no level key
 ([CLT-installed-service-capped-log §20](CLT-installed-service-capped-log.md)). To see more, a
 person on the host changes the service's environment and restarts it. On a fleet of hosts nobody
-logs in to, a fault that needs `debug` stays unexplained. That record names remote raising as a
-decision of its own.
+logs in to, a fault that needs `debug` stays unexplained.
 
 The Client Agent already takes a remote configuration: the Server's set of `[[supervisor]]`
 blocks, stated for the Agent type `supervisor`
 ([CLT-server-manages-set-and-logging §1](CLT-server-manages-set-and-logging.md)). An operator
 states a Configuration there with the means the Server has. A table beside the blocks reaches the
-Client without a protocol extension. The successor of the Supervisor-set record lets the Client
-read `[logging]` there, and this record decides what it does with it.
+Client without a protocol extension. The Client reads `[logging]` there
+([CLT-server-manages-set-and-logging](CLT-server-manages-set-and-logging.md)), and this record
+decides what it does with it.
 
 A raised level fills a disk when someone forgets it. The human chose a level that falls back by
 itself after a configurable time.
@@ -67,12 +67,14 @@ None.
 - **A command on the host.** No new remote surface, and still a login to every host.
 - **A custom OpAMP message.** The human ruled protocol extensions out.
 - **A level key in the file, changed by the offer.** The offer would then rewrite a part of the
-  file the operator owns, which the Supervisor-set record keeps apart.
+  file the operator owns, which
+  [CLT-server-manages-set-and-logging](CLT-server-manages-set-and-logging.md) keeps apart.
 - **Doing nothing.** A fault on a remote host stays unexplained until someone logs in.
 
 ## Sources / Prior art
 
-- [CLT-installed-service-capped-log §20](CLT-installed-service-capped-log.md), its follow-up.
+- [CLT-installed-service-capped-log §20](CLT-installed-service-capped-log.md), the log and its
+  level.
 - [CLT-server-manages-set-and-logging §1](CLT-server-manages-set-and-logging.md),
   [CLT-server-manages-set-and-logging §28](CLT-server-manages-set-and-logging.md).
 - `tracing-subscriber`, `reload::Layer`, which swaps a filter at run time:
@@ -90,7 +92,7 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-log-level-raised-remotely`:
+These tests carry `Verifies: CLT-log-level-raised-remotely`:
 
 - [`crates/fleet-agent/src/reconfigure.rs`](../../crates/fleet-agent/src/reconfigure.rs):
   - `an_offered_level_is_applied_and_falls_back_after_its_time` (clauses 1 to 3), under a paused

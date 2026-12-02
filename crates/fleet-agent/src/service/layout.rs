@@ -270,7 +270,7 @@ pub fn version_dir_name(full_version: &str) -> String {
 /// returns the link. The service is registered against `<root>/current/supervisor` — the whole
 /// point of the pointer — so on the platforms that return the link, the path is
 /// `<root>/current/supervisor`, whose grandparent is not `versions`, and [`Layout::enclosing`] finds
-/// no layout at all. What depends on that: the self-update (CLT-self-update-commits-via-record) and the torn-pointer repair,
+/// no layout at all. What depends on that: the self-update (CLT-self-update-one-lifecycle) and the torn-pointer repair,
 /// neither of which would ever run.
 ///
 /// The resolution is what makes the two platforms agree. On Windows the pointer is a junction and

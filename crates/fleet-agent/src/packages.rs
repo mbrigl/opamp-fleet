@@ -128,7 +128,7 @@ pub async fn download_and_verify_patiently(
     let identified = download_client(crate::tls::client_tls(config)?)?;
     // A count, never a key and never a value — and the source without whatever authorises reaching
     // it. This line goes to the log file, and through the bridge to the destination the Server named
-    // (CLT-agent-reports-and-measures), which is the same reason the span below carries the redacted form: a pre-signed
+    // (CLT-agent-and-gateway-measures), which is the same reason the span below carries the redacted form: a pre-signed
     // URL puts its signature in the query, and a log line is a poor place to keep one.
     let source = source_of(&url);
     info!(package = %package.name, url = %source, headers = package.headers.len(), "downloading package");
@@ -168,7 +168,7 @@ pub async fn download_and_verify_patiently(
         }
     };
     // The bytes are in; what remains is deciding whether they are the right ones. Its own phase of
-    // the trace (CLT-agent-reports-and-measures), because the hash and the signature are what a package's security rests
+    // the trace (CLT-agent-and-gateway-measures), because the hash and the signature are what a package's security rests
     // on and "it failed to install" must be able to say which of the two.
     drop(download);
     let verify = tracing::info_span!("verify", bytes = staged.len).entered();
@@ -489,7 +489,7 @@ fn with_headers(
 
 /// Where an artifact is being fetched from, without whatever authorises the fetch.
 ///
-/// The span this labels leaves the host for a destination the *Server* named (CLT-agent-reports-and-measures §24), and
+/// The span this labels leaves the host for a destination the *Server* named (CLT-agent-and-gateway-measures §30), and
 /// a download URL is one of the few strings here that can carry a credential in plain sight: a
 /// pre-signed URL puts its signature in the query. The scheme, host and path answer the question a
 /// trace is read for — *which artifact was fetched* — and the query answers none of it.
@@ -548,7 +548,7 @@ pub struct Progress {
 }
 
 impl Progress {
-    /// The bytes received so far (CLT-gateway-counts-every-download-answer §5).
+    /// The bytes received so far (CLT-agent-and-gateway-measures §20).
     #[must_use]
     pub fn downloaded(&self) -> u64 {
         self.downloaded.load(Ordering::Relaxed)
@@ -838,7 +838,7 @@ struct Staging<'a> {
     dir: &'a Path,
     progress: &'a Progress,
     max_bytes: u64,
-    /// What this attempt received in all (CLT-gateway-counts-every-download-answer §5).
+    /// What this attempt received in all (CLT-agent-and-gateway-measures §20).
     received: u64,
     prepared: bool,
 }
@@ -877,7 +877,7 @@ impl Receiver for Staging<'_> {
 
     fn received(&mut self, len: u64, held: u64) -> Result<(), String> {
         self.received += len;
-        // Received, whether or not it is kept (CLT-gateway-counts-every-download-answer §5).
+        // Received, whether or not it is kept (CLT-agent-and-gateway-measures §20).
         self.progress
             .downloaded
             .store(self.received, Ordering::Relaxed);
@@ -1461,8 +1461,8 @@ mod tests {
     }
 
     /// What labels the download span must not carry what authorises the download: the span goes to
-    /// a destination the Server named (CLT-agent-reports-and-measures §24), and a pre-signed URL is a credential.
-    /// Verifies: PKG-signed-packages-and-delivery, CLT-agent-reports-and-measures
+    /// a destination the Server named (CLT-agent-and-gateway-measures §30), and a pre-signed URL is a credential.
+    /// Verifies: PKG-signed-packages-and-delivery, CLT-agent-and-gateway-measures
     #[test]
     fn the_download_source_drops_whatever_authorises_it() {
         assert_eq!(
@@ -1669,7 +1669,7 @@ mod tests {
     /// There is no unsigned posture: no key, or no signature, is refused before anything is
     /// downloaded, and a signature that does not verify refuses the artifact. The Client's own
     /// update takes the same path.
-    /// Verifies: PKG-signed-packages-and-delivery, CLT-self-update-commits-via-record
+    /// Verifies: PKG-signed-packages-and-delivery, CLT-self-update-one-lifecycle
     #[test]
     fn signature_policy_is_enforced() {
         let (keypair, public) = keypair();

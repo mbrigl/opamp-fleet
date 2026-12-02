@@ -331,6 +331,7 @@ jobs:
       # runner is elevated, and the dummy is no real package: the installing half is msiexec's
       # refusal of the dummy, and the arguments it would get.
       # Verifies: CLT-install-script-holds-its-msi
+      # Verifies: CLT-msi-enrols-in-one-step
       - name: install.ps1 refuses a mismatching .msi and hands a matching one to msiexec
         shell: powershell
         run: |
@@ -382,12 +383,12 @@ jobs:
           # What the script writes to [Console]::Error, which runs in this process: the writer is
           # swapped for one the test reads.
           function Invoke-Captured {
-            param([string]$Script)
+            param([string]$Script, [hashtable]$Arguments = @{})
             $writer = New-Object IO.StringWriter
             $stderr = [Console]::Error
             [Console]::SetError($writer)
             try {
-              & (Join-Path $global:testDir $Script)
+              & (Join-Path $global:testDir $Script) @Arguments
               $global:code = $LASTEXITCODE
             } finally {
               [Console]::SetError($stderr)
@@ -485,6 +486,81 @@ jobs:
               throw "endpoint ${bad}: exit $LASTEXITCODE, msiexec given $global:started"
             }
           }
+
+          # CLT-msi-enrols-in-one-step: -FleetFiles and -BootstrapPasswordFile, each refused before
+          # any download, by the check its message names: without -Endpoint, the password file
+          # without -FleetFiles, with a quote, a line break or another control character, as a
+          # relative path that exists from the working directory, or where it names nothing of
+          # its kind.
+          $fleet = Join-Path $testDir 'fleet files'
+          New-Item -ItemType Directory -Path $fleet | Out-Null
+          $passFile = Join-Path $fleet 'bootstrap.pass'
+          Set-Content -LiteralPath $passFile -Value 'not a password of any fleet'
+          $needsEndpoint = 'needs -Endpoint'
+          $quote = 'holds a quote or a control character'
+          $absolute = 'must name an absolute path'
+          $refusals = @(
+            @{ Said = "-FleetFiles $needsEndpoint"; With = @{ FleetFiles = $fleet } },
+            @{ Said = "-BootstrapPasswordFile $needsEndpoint"
+               With = @{ BootstrapPasswordFile = $passFile } },
+            @{ Said = '-BootstrapPasswordFile needs -FleetFiles'
+               With = @{ Endpoint = $endpoint; BootstrapPasswordFile = $passFile } },
+            @{ Said = "-FleetFiles $quote"
+               With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`" ENDPOINT=`"wss://elsewhere" } },
+            @{ Said = "-FleetFiles $quote"; With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`n" } },
+            @{ Said = "-FleetFiles $quote"; With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`tx" } },
+            @{ Said = "-BootstrapPasswordFile $quote"
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet; BootstrapPasswordFile = "$passFile`"" } },
+            @{ Said = "-BootstrapPasswordFile $quote"
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet; BootstrapPasswordFile = "$passFile`r`n" } },
+            @{ Said = "-FleetFiles $absolute"; With = @{ Endpoint = $endpoint; FleetFiles = 'fleet files' } },
+            @{ Said = "-BootstrapPasswordFile $absolute"
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet
+                         BootstrapPasswordFile = 'fleet files\bootstrap.pass' } },
+            @{ Said = '-FleetFiles names no directory'
+               With = @{ Endpoint = $endpoint; FleetFiles = (Join-Path $testDir 'no such directory') } },
+            @{ Said = '-BootstrapPasswordFile names no file'
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet
+                         BootstrapPasswordFile = (Join-Path $fleet 'no such file') } },
+            @{ Said = '-FleetFiles names no directory'
+               With = @{ Endpoint = $endpoint; FleetFiles = $passFile } },
+            @{ Said = '-BootstrapPasswordFile names no file'
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet; BootstrapPasswordFile = $fleet } }
+          )
+          # The relative paths name what exists from here, so only the absolute-path check refuses
+          # them.
+          Push-Location $testDir
+          try {
+            foreach ($refusal in $refusals) {
+              $global:fetched = $false
+              $global:started = $null
+              $said = Invoke-Captured 'match.ps1' $refusal.With
+              if ($global:code -eq 0 -or $global:fetched -or $null -ne $global:started `
+                  -or -not $said.Contains("install.ps1: $($refusal.Said)")) {
+                $named = ($refusal.With.GetEnumerator() |
+                  ForEach-Object { "-$($_.Key) $($_.Value)" }) -join ' '
+                throw "${named}: exit $global:code, msiexec given $global:started, said: $said"
+              }
+            }
+          } finally {
+            Pop-Location
+          }
+
+          # Both, with the directory's trailing backslash: msiexec gets ENDPOINT, FLEETFILES and
+          # BOOTSTRAPPASSWORDFILE, the paths as given, and no other property.
+          & (Join-Path $testDir 'match.ps1') -Endpoint $endpoint -FleetFiles "$fleet\" `
+            -BootstrapPasswordFile $passFile
+          if ($LASTEXITCODE -ne 0) { throw "fleet files: exit $LASTEXITCODE" }
+          $started = $global:started
+          if ($started.Count -ne 8 -or $started[0] -ne 'msiexec.exe' -or $started[1] -ne '/i' `
+              -or $started[2] -notlike "`"$testTemp\*\supervisor_0.0.0_windows_amd64.msi`"" `
+              -or $started[3] -ne '/qn' -or $started[4] -ne '/norestart' `
+              -or $started[5] -ne "ENDPOINT=`"$endpoint`"" `
+              -or $started[6] -ne "FLEETFILES=`"$fleet\`"" `
+              -or $started[7] -ne "BOOTSTRAPPASSWORDFILE=`"$passFile`"") {
+            throw "msiexec was given: $($started -join ' ')"
+          }
+          Assert-NothingLeft
 
           # A match: msiexec gets the file, /qn, /norestart and the two properties asked for, and
           # nothing else, and the file cannot be written or deleted while msiexec runs.

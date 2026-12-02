@@ -4,18 +4,14 @@
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** the OpAMP endpoint and both transports in `crates/fleet-server/src/transport.rs` and `crates/fleet-agent/src/transport/`, TLS in `crates/opamp/src/tls.rs`, `crates/fleet-server/src/tls.rs` and `crates/fleet-agent/src/tls.rs`, the plaintext rule in `crates/opamp/src/client/connection.rs`, the reconnect delays in `crates/opamp/src/client/backoff.rs` and `crates/opamp/src/client/ws.rs`, the wait an `Unavailable` names in `crates/opamp/src/client/protocol.rs`, how every listener binds and serves and how it reads a request body or a WebSocket message in `crates/opamp/src/server/`, the package upload in `crates/fleet-server/src/api.rs`, `crates/fleet-server/src/listen.rs` and `main.rs`, the `rustls` features in `Cargo.toml`, the `listen`, `max_connections`, `max_new_connections_per_sec`, `[rest]`, `[tls]` and `[rest.tls]` keys of `server.toml` and their parsing and startup checks in `crates/fleet-server/src/config.rs`, the certificates `server pki status` lists and the running Server watches in `crates/fleet-server/src/pki.rs`, `config/server.toml`, the message limit in `crates/fleet-server/src/agent_rate.rs`, `on_message` and `on_unreadable` of the Server's handler, the enrolment refusals in `enrol` of `crates/fleet-server/src/agent_cases.rs`, the download guard `admit_download` in `crates/fleet-server/src/transport.rs` and `crates/fleet-server/src/agent_cases.rs`, every `Unavailable` reply in `crates/fleet-server/src/agent_cases.rs`, `crates/fleet-server/src/fleet/session.rs` and `crates/fleet-server/src/fleet/approval.rs`, the `[agent_rate_limit]` section of `server.toml` and its startup warning, the `agent_rate.throttled` audit event, every outbound connection the Server opens, and every document that tells an operator which certificate the Operator plane serves or how a browser or `opamp-fleetctl` trusts it
-- **Supersedes:** [SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md)
 
 ## Context
 
-This record restates
-[SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md) and changes one
-rule of its clause 4. That record has the Client wait whatever a Server names, by `Retry-After` or
-by the `retry_info` of an `Unavailable`. The Client reads both as whole numbers without an upper
-bound. A misconfigured Server, or a Gateway in front of one, that names a day keeps every Client
-that hears it away for a day. The Client cannot tell such a value from a deliberate one, and a
-host that stays away is off the fleet. This record caps a named wait at five minutes, so a Client
-comes back within a bounded time. Every other clause stands as it was, with its number.
+A Server, or a Gateway in front of one, names a wait to a Client by `Retry-After` or by the
+`retry_info` of an `Unavailable`. Both are whole numbers without an upper bound in the protocol. A
+misconfigured Server that names a day would keep every Client that hears it away for a day. The
+Client cannot tell such a value from a deliberate one, and a host that stays away is off the
+fleet. Clause 4 therefore caps a named wait, so a Client comes back within a bounded time.
 
 A Server instance opens the Agent plane, the Operator plane or both, as its `planes` key names
 ([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)). The listeners
@@ -23,8 +19,7 @@ A Server instance opens the Agent plane, the Operator plane or both, as its `pla
 clause 7 and the handshake deadline of clause 16 therefore concern the planes the instance opens.
 Every instance still reads and checks the whole configuration, `[tls]` and `[rest.tls]` included
 ([SRV-instance-opens-chosen-planes §25](SRV-instance-opens-chosen-planes.md)), so the clauses on
-them hold on every instance. A proposed ADR on a branch of its own signs operators in by OIDC
-beside Basic on the Operator plane.
+them hold on every instance.
 
 The Baseline defines two transports: *"Server implementations SHOULD accept both plain HTTP
 connections and WebSocket connections. OpAMP Client implementations may choose to support
@@ -190,8 +185,8 @@ Forces that shape the rate limit:
   [`pool.rs`](../../crates/fleet-agent/src/gateway/pool.rs)). An `Unavailable` reply built
   without an `instance_uid` reaches no Agent, and the Client never waits as told.
 - **A host speaks for at most 256 Agents**
-  ([SEC-bootstrap-certificates-and-enrolment §11](SEC-bootstrap-certificates-and-enrolment.md)), and
-  after a reconnect the Client sends one full report for each of them. At the Baseline's 30 s
+  ([SEC-bootstrap-certificates-and-enrolment §11](SEC-bootstrap-certificates-and-enrolment.md)),
+  and after a reconnect the Client sends one full report for each of them. At the Baseline's 30 s
   heartbeat or poll, 256 Agents send about 8.5 messages a second.
 - **Refusals already have a bounded record.**
   [SEC-append-only-audit-record §4](SEC-append-only-audit-record.md) writes at most ten refusals
@@ -200,13 +195,19 @@ Forces that shape the rate limit:
 
 ## Decision
 
-We will implement both OpAMP transports on both ends over rustls with the `ring` provider and TLS
-1.3 alone, accept plaintext only on LOOPBACK, serve the Server on two TLS listeners split by
-audience (an Agent plane and a loopback-default Operator plane that may serve a certificate of its
-own), of which each instance opens those of the planes it names, build each in one place that
-bounds connection setup, the number of connections, HTTP/2, and the pace of every request body and
-WebSocket message, limit what an admitted peer sends on the Agent plane with token buckets, and
-cap every wait a Server names to a Client.
+We will carry OpAMP over both transports and TLS 1.3 alone, on two planes split by audience, and
+bound the inputs and the named waits the clauses list.
+
+- Both ends implement both OpAMP transports over rustls with the `ring` provider and TLS 1.3
+  alone.
+- Plaintext is accepted only on LOOPBACK.
+- The Server serves two TLS listeners split by audience: an Agent plane and an Operator plane.
+- The Operator plane listens on the loopback by default and may serve a certificate of its own.
+- Each instance opens the planes it names.
+- One place builds each listener. It bounds connection setup, the number of connections, HTTP/2,
+  and the pace of every request body and WebSocket message.
+- Token buckets limit what an admitted peer sends on the Agent plane.
+- The Client caps every wait a Server names to it.
 
 1. **One endpoint, both transports, detected per request.** The Server serves `/v1/opamp` on its
    Agent plane.
@@ -237,7 +238,7 @@ cap every wait a Server names to a Client.
    - an oversized reply is discarded rather than sent.
 
    The shared helpers that implement this live in `crates/opamp`
-   ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)).
+   ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)).
 
 4. **Reconnection belongs to the Client's transport layer, and a fleet comes back spread out.**
    - The first reconnect after an established connection is lost — cut, or closed by a Server
@@ -275,7 +276,8 @@ cap every wait a Server names to a Client.
      else: `TLS13_AES_256_GCM_SHA384`, `TLS13_AES_128_GCM_SHA256` and
      `TLS13_CHACHA20_POLY1305_SHA256`.
    - Every rustls configuration of both ends is built from it with the protocol versions pinned
-     to TLS 1.3 ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)).
+     to TLS 1.3
+     ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)).
    - Each binary installs it process-wide at startup, and every `reqwest` client is built with a
      minimum of TLS 1.3.
    - This covers every connection: OpAMP, the REST API, downloads, mirrors, own telemetry and the
@@ -308,8 +310,9 @@ cap every wait a Server names to a Client.
    so that the plane's own settings live inside it: its authentication
    ([SEC-admission-by-client-certificate §13](SEC-admission-by-client-certificate.md)) and its
    connection cap. Unknown keys are refused as everywhere
-   ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)). The router is split accordingly:
-   `fleet_server::agent_app(state, admission)` and `fleet_server::operator_app(state, auth)`.
+   ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)). The router is
+   split accordingly: `fleet_server::agent_app(state, admission)` and
+   `fleet_server::operator_app(state, auth)`.
 
 8. **The Operator plane is loopback by default.** Its reachability is its first protection; a
    network-open default would export the fleet's full control surface. Reaching it from elsewhere
@@ -364,9 +367,9 @@ cap every wait a Server names to a Client.
 15. **Every plane's server is built in one place, and 30 seconds bound the time to a
     connection's first request and to each HTTP/1 header read.** `listen::plane` serves each
     plane an instance opens on `opamp::server::listen`
-    ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)), which serves plain and TLS
-    through `axum_server`. Its `bounded` sets `HEADER_READ_TIMEOUT`, 30
-    seconds and hyper's own default, in two places on every listener:
+    ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)), which serves
+    plain and TLS through `axum_server`. Its `bounded` sets `HEADER_READ_TIMEOUT`, 30 seconds and
+    hyper's own default, in two places on every listener:
     - as the HTTP/1 `header_read_timeout`, with `hyper_util::rt::TokioTimer` installed on the
       HTTP/1 builder;
     - as `axum_server`'s `first_request_timeout`, which bounds the time to a connection's first
@@ -508,7 +511,8 @@ cap every wait a Server names to a Client.
     | Feeds the failure count | — | No, it is no failure |
     | Recorded as | `download.throttled` | `agent_rate.throttled` with `route` `download` (clause 29) |
 
-    The Client's downloader treats either one as a failed download.
+    How the Client's downloader answers either one is
+    [PKG-signed-packages-and-delivery §47](PKG-signed-packages-and-delivery.md)'s.
 
 27. **Every `Unavailable` reply carries the `instance_uid` of the message it answers.** The Client
     and a Gateway route replies by that field alone and drop a reply without it. The throttled
@@ -565,11 +569,12 @@ cap every wait a Server names to a Client.
 - Which bucket a message or a download is counted in
   ([CLT-modes-and-gateway §26](CLT-modes-and-gateway.md)).
 - The rate of admission attempts.
-- Where the Client's own telemetry goes ([CLT-what-an-agent-reports](CLT-what-an-agent-reports.md)).
+- Where the Client's own telemetry goes
+  ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)).
 - Response compression on plain HTTP.
 - A connection cap on the Client's own listeners. The Gateway endpoint's cap is
-  [CLT-gateway-bounds-downstreams](CLT-gateway-bounds-downstreams.md)'s. The Supervisor Endpoint
-  carries the bounds of `opamp`'s listener and no cap.
+  [CLT-gateway-bounds-answered-downstreams](CLT-gateway-bounds-answered-downstreams.md)'s. The
+  Supervisor Endpoint carries the bounds of `opamp`'s listener and no cap.
 - A rate limit on the Operator plane, guarded by the Operator plane's authentication and the
   failed-admission throttle
   ([SEC-admission-by-client-certificate §19](SEC-admission-by-client-certificate.md)).
@@ -578,7 +583,8 @@ cap every wait a Server names to a Client.
   [CLT-gateway-rate-limits-hosts](CLT-gateway-rate-limits-hosts.md)'s.
 - Limits per message kind, or limits that weigh a message by its cost.
 - The rate of WebSocket upgrades and TLS handshakes.
-- Whether the Client's downloader honours `Retry-After`.
+- How the Client's downloader waits on `Retry-After`
+  ([PKG-signed-packages-and-delivery §47](PKG-signed-packages-and-delivery.md)).
 - Reloading a certificate without a restart.
 - A client certificate for operators on the Operator plane.
 - A certificate from `opamp-fleetctl` for the Operator plane. Its `pki server-cert` makes one from
@@ -594,10 +600,9 @@ None.
 
 ## Alternatives considered
 
-- **Honouring a named wait as named,** the rule of
-  SEC-tls13-bounded-input-chosen-planes. It obeys the Server exactly. A wrong value then keeps a
-  fleet away for as long as it says, and nothing on the host can shorten it. Superseded by the cap
-  of clause 4.
+- **Honouring a named wait as named, without a cap.** It obeys the Server exactly. A wrong value
+  then keeps a fleet away for as long as it says, and nothing on the host can shorten it. Not
+  chosen; clause 4 caps the wait.
 - **A cap of one minute, the backoff's own ceiling.** A Server past its rate names up to 30
   seconds, and its `Unavailable` 30 seconds. One minute leaves room for both. A Server that needs
   longer pauses would get none. Five minutes leaves room for a deliberate pause and still brings a
@@ -681,7 +686,7 @@ None.
   default is a knob nobody turns.
 - **The bound as a shared layer in `crates/opamp`.** It is one framework's builder knob in one
   binary; the Client's outbound transports have no counterpart
-  ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)).
+  ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)).
 - **HTTP/2 bounds and connection caps as `server.toml` keys alike.** A cap depends on the size of
   the fleet, so an operator must be able to raise it. The HTTP/2 numbers depend on the protocol's
   use, which is the same in every installation.
@@ -744,8 +749,8 @@ None.
 - **`0` to switch the limit off.** A limit that one line disables is not a default an operator can
   rely on (Q-1). A fleet that needs more raises the numbers.
 
-- **Every Server instance opens both planes.** Each instance once bound both listeners, served
-  both on `listen::plane` and drained them together. An instance could then not serve one audience
+- **Every Server instance opens both planes.** Each instance would bind both listeners, serve
+  both on `listen::plane` and drain them together. An instance could then not serve one audience
   alone, and the Operator plane could not stay usable while the Agents of a lost Agent-plane
   instance reconnect (G-20). The planes an instance opens are its own
   ([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)).
@@ -923,8 +928,9 @@ None.
   what [CLT-modes-and-gateway](CLT-modes-and-gateway.md) accepts behind a Gateway, where such a peer
   takes over the neighbour's route. The Gateway's aggregate, which every Agent behind that Gateway
   shares, bounds a peer that cycles uids.
-- Negative / trade-offs: an over-limit download fails that download attempt on the Client, which
-  does not honour `Retry-After` there.
+- Negative / trade-offs: an over-limit download waits on the Client before it asks again
+  ([PKG-signed-packages-and-delivery §47](PKG-signed-packages-and-delivery.md)), so a member over
+  its rate receives its Package later.
 - Negative / trade-offs: a throttled `agent_disconnect` is not processed. Over a WebSocket the
   record is marked disconnected when the socket closes. Over plain HTTP it stays connected until
   it goes stale.
@@ -938,7 +944,6 @@ None.
   - measuring the HTTP/2 bounds against a real fleet;
   - reducing clauses 15 and 16 to the framework's defaults once axum installs the timer;
   - rate limits weighted by message kind;
-  - the Client's downloader honouring `Retry-After`;
   - the running Server's daily expiry check reads the file, not the certificate it serves, so a
     file replaced without a restart silences the warning while the old certificate is still
     served; this holds for `[tls]` and `[rest.tls]` alike, and is a fix within the expiry rule of
@@ -948,7 +953,8 @@ None.
 
 ## Enforcement
 
-The tests named below carry `Verifies: SEC-tls13-bounded-input-capped-waits`.
+The tests named below carry `Verifies: SEC-tls13-bounded-input-capped-waits`. Those that also
+carry `Verifies: Q-2` are listed at the end.
 
 The transports and the message size limit (clauses 1 to 3):
 
@@ -964,20 +970,41 @@ The transports and the message size limit (clauses 1 to 3):
   `scheme_selects_the_transport`, `rejects_an_unknown_scheme_and_unknown_keys` (clause 2);
   [`crates/fleet-agent/tests/http_transport_e2e.rs`](../../crates/fleet-agent/tests/http_transport_e2e.rs):
   `a_configuration_rollout_reaches_a_polling_client` (clause 2).
+- [`crates/opamp/src/websocket.rs`](../../crates/opamp/src/websocket.rs):
+  `every_websocket_reads_into_a_small_buffer_under_the_configured_limit` (clause 3). Both ends
+  build their WebSocket configuration there, with the configured limit.
+- [`crates/opamp/tests/client_connection.rs`](../../crates/opamp/tests/client_connection.rs):
+  `a_websocket_message_larger_than_the_read_buffer_arrives_whole` (clause 3).
+- [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp/tests/server_endpoint.rs):
+  `an_oversized_message_left_unread_is_answered_by_a_graceful_close` (clause 3). The peer reads
+  the `1009` close, not a reset.
+-
+  [`crates/fleet-agent/tests/interop_opamp_go.rs`](../../crates/fleet-agent/tests/interop_opamp_go.rs),
+  in the interop job: `opamp_go_client_against_our_tls_and_admission`, on `wss` and `https`, and
+  `our_client_against_opamp_go_server_requiring_a_client_certificate` (clauses 1, 5).
 
-Reconnection and the bound on new connections (clause 4):
+Reconnection, the cap on a named wait, and the bound on new connections (clause 4):
 
 - [`crates/opamp/src/client/backoff.rs`](../../crates/opamp/src/client/backoff.rs):
   `backoff_doubles_and_caps_within_its_jittered_bounds`,
-  `two_backoffs_do_not_produce_the_same_ladder` and
-  `the_first_reconnect_after_a_lost_connection_is_drawn_over_thirty_seconds`;
+  `two_backoffs_do_not_produce_the_same_ladder`,
+  `the_first_reconnect_after_a_lost_connection_is_drawn_over_thirty_seconds` and
+  `a_named_wait_is_floored_at_the_next_step`;
 - [`crates/opamp/src/client/ws.rs`](../../crates/opamp/src/client/ws.rs):
-  `a_refused_upgrade_waits_its_retry_after_or_the_next_step`, and
-  `a_named_wait_past_the_cap_waits_the_cap`, which will carry the marker for the cap;
+  `a_refused_upgrade_waits_its_retry_after_or_the_next_step`,
+  `a_named_wait_past_the_cap_waits_the_cap`,
+  `an_honoured_unavailable_waits_the_named_wait_and_draws_nothing_on_top` and
+  `consecutive_unavailables_grow_along_the_backoff_until_a_reply_is_handled`;
+- [`crates/opamp/src/client/http.rs`](../../crates/opamp/src/client/http.rs):
+  `refusals_that_name_no_wait_are_polled_at_growing_intervals`;
 - [`crates/opamp/src/client/protocol.rs`](../../crates/opamp/src/client/protocol.rs):
-  `an_unavailable_of_a_day_waits_the_cap`, which will carry the marker for the cap;
+  `an_unavailable_of_a_day_waits_the_cap`;
 - [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
   `new_connections_past_the_rate_are_answered_503_with_a_spread_retry_after`, at a rate of 20;
+  `a_tls_connection_past_the_rate_is_answered_503_over_http_1_1`;
+  `a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed` and
+  `a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed`: a connection past
+  the rate that speaks HTTP/2 anyway gets no answer and is closed;
 - [`crates/opamp/src/server/listen.rs`](../../crates/opamp/src/server/listen.rs):
   `the_bucket_takes_its_rate_and_refills_at_it`, the rate of 200 a second without a listener;
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
@@ -992,17 +1019,13 @@ TLS 1.3 alone and plaintext on LOOPBACK alone (clauses 2, 5 and 6):
   build in the Dev Container, which has no cmake.
   [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs)
   exercises the rustls stack on both ends.
-
-These tests carry `Verifies: SEC-tls13-bounded-input-capped-waits`:
-
 - [`crates/opamp/src/tls.rs`](../../crates/opamp/src/tls.rs):
   `the_provider_offers_tls_1_3_suites_alone` (clause 5);
   [`crates/opamp/src/endpoint.rs`](../../crates/opamp/src/endpoint.rs):
   `only_the_loopback_literals_are_loopback` (clause 6).
 - [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
   `a_client_offering_only_tls_1_2_is_refused` (clause 5),
-  `a_plaintext_listener_off_the_loopback_is_refused` (clause 6),
-  `connections_past_the_cap_are_refused_while_established_ones_keep_working` (clause 19).
+  `a_plaintext_listener_off_the_loopback_is_refused` (clause 6).
 - [`crates/opamp/tests/client_connection.rs`](../../crates/opamp/tests/client_connection.rs):
   `a_tls12_only_server_fails_the_handshake` (clause 5).
 - [`crates/opamp/src/client/connection.rs`](../../crates/opamp/src/client/connection.rs):
@@ -1013,28 +1036,58 @@ These tests carry `Verifies: SEC-tls13-bounded-input-capped-waits`:
   `a_plaintext_endpoint_off_the_loopback_is_refused_at_startup` (clause 2).
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
   `the_agent_plane_defaults_to_the_loopback`, `a_server_without_tls_is_refused_at_startup`
-  (clauses 7, 9), `the_operator_plane_requires_authentication_off_the_loopback` (clause 8),
-  `max_connections_defaults_per_plane_and_zero_is_refused` (clause 19).
+  (clauses 7, 9), `the_operator_plane_requires_authentication_off_the_loopback` (clause 8).
+- [`crates/fleet-tools/src/fetch.rs`](../../crates/fleet-tools/src/fetch.rs):
+  `a_server_signed_by_the_named_ca_is_trusted_and_only_then` (clause 5). `opamp-fleetctl` trusts
+  the CA its `--cacert` names, and refuses the same Server without it.
+
+The Server's outbound connections (clause 21):
+
 - [SRV-state-stores-contract-pair §17](SRV-state-stores-contract-pair.md) and
   [SRV-state-stores-contract-pair §24](SRV-state-stores-contract-pair.md) name the tests of the
-  store connections of clause 21.
+  store connections.
+- [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
+  `the_audit_export_is_off_unless_named_and_never_plaintext_off_the_loopback`.
+- [`crates/fleet-server/tests/audit_export.rs`](../../crates/fleet-server/tests/audit_export.rs):
+  `without_an_export_section_the_server_opens_no_export_connection`,
+  `a_recorded_decision_reaches_the_export_receiver_as_the_stored_line`,
+  `the_export_sends_no_header_the_environment_names` and
+  `over_https_the_export_trusts_ca_file_and_speaks_tls_1_3_alone`. The Server dials the receiver
+  `[audit.export]` names, and nothing its environment names.
+- [`crates/opamp/src/client/connection.rs`](../../crates/opamp/src/client/connection.rs):
+  `a_probe_of_an_endpoint_that_never_answers_fails_within_the_bound`. The bound on the probe is
+  [API-silent-websocket-is-ended §3](API-silent-websocket-is-ended.md)'s.
 
-The two planes (clauses 7, 8 and 14):
+The two planes (clauses 7, 8, 9 and 14):
 
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
   `the_operator_plane_defaults_to_loopback_and_is_configurable`,
-  `two_planes_on_one_address_are_refused` (clauses 7, 8, 14).
+  `two_planes_on_one_address_are_refused` (clauses 7, 8, 14), and
+  `an_instance_of_one_plane_refuses_what_one_of_both_refuses_with_the_same_message`: an instance
+  of one plane checks `[tls]`, `[rest.tls]` and the Operator plane's authentication as one of both
+  does (clauses 8 to 11).
 - [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   `the_artifact_is_served_where_the_agents_are_and_not_on_the_operator_plane`;
   [`crates/fleet-server/tests/auth.rs`](../../crates/fleet-server/tests/auth.rs):
   `the_rest_api_stays_open_on_its_own_listener_when_the_opamp_endpoint_is_guarded` (clause 7).
+- [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):
+  `a_client_certificate_is_required_in_the_handshake_on_the_agent_plane`. The Operator plane on
+  its own listener serves a browser that presents no certificate (clauses 7, 9).
+- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs), on
+  PostgreSQL: `an_instance_of_one_plane_opens_closes_and_drains_that_plane_alone`. The instance
+  binds that plane's address alone (clause 14). On a stop it closes that listener and ends its
+  sessions with `1001` (clause 17).
+-
+  [`crates/fleet-server/tests/stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs):
+  `an_instance_of_one_plane_serves_that_plane_alone_and_runs_every_other_task`. Each instance
+  listens on its own plane's port alone, and a failed bind names the plane (clause 14).
 
-The Operator plane's own certificate (clauses 9 to 13), each test marked as verifying this ADR:
+The Operator plane's own certificate (clauses 9 to 13):
 
 - [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):
   `the_operator_plane_serves_its_own_certificate_and_the_agent_plane_keeps_the_fleets`. With
   `[rest.tls]`, the Operator plane presents that certificate and the Agent plane presents
-  `[tls]`'s; without it, both present `[tls]`'s (clauses 9, 10).
+  `[tls]`'s. Without it, both present `[tls]`'s (clauses 9, 10).
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
   `rest_tls_takes_a_certificate_and_its_key_and_nothing_else`. A `[rest.tls]` missing `key_file`
   and one carrying `client_ca_file` are refused at startup, naming the key (clause 10).
@@ -1046,7 +1099,8 @@ The Operator plane's own certificate (clauses 9 to 13), each test marked as veri
   `the_operator_planes_certificate_is_watched_once`. `pki::depended_on` lists
   `[rest.tls] cert_file`, and lists a file named in both sections once (clause 13).
 
-Connection setup and the pace floor (clauses 15, 17 and 18):
+Connection setup, the drain, the pace floor, the connection cap and HTTP/2 (clauses 15 and 17 to
+20):
 
 -
   [`crates/fleet-server/tests/connection_setup.rs`](../../crates/fleet-server/tests/connection_setup.rs):
@@ -1066,21 +1120,55 @@ Connection setup and the pace floor (clauses 15, 17 and 18):
   `an_idle_websocket_stays_open`;
   [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   `an_upload_that_stops_is_answered_408_and_leaves_nothing_staged`, on the Operator plane.
-- Clause 17: `a_spread_drain_closes_the_sessions_over_its_window` in
-  [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs).
+- The ends of a session after a close of clause 3 or clause 18, in
+  [`crates/opamp/src/server.rs`](../../crates/opamp/src/server.rs), each also marked
+  `Verifies: SEC-writes-held-to-pace-floor`:
+  `a_session_ended_by_a_revocation_reads_on_after_its_1008_close`,
+  `a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time` and
+  `a_peer_that_floods_after_the_close_is_dropped_after_the_drain_bytes`.
+- Clause 17, in [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+  `a_spread_drain_closes_the_sessions_over_its_window` and
+  `a_drain_cuts_a_stuck_websocket_session_at_its_deadline`;
+  [`crates/fleet-server/tests/ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
+  `a_shutdown_closes_the_websocket_sessions_before_serve_returns`;
+  [`crates/fleet-server/tests/shutdown_signal.rs`](../../crates/fleet-server/tests/shutdown_signal.rs):
+  `sigterm_shuts_the_server_down_gracefully`.
+- Clause 19: in [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs),
+  `connections_past_the_cap_are_refused_while_established_ones_keep_working` and
+  `a_websocket_session_holds_its_place_of_the_cap`;
+  in [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs),
+  `max_connections_defaults_per_plane_and_zero_is_refused`.
+- Clause 20, with the frames written by hand, since the workspace has no HTTP/2 client:
+  - `an_http2_peer_is_offered_a_hundred_streams_at_most` in
+    [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs): the
+    listener's `SETTINGS` frame carries `SETTINGS_MAX_CONCURRENT_STREAMS` of 100;
+  - `an_http2_peer_that_answers_no_ping_is_dropped` in
+    [`crates/opamp/src/server/listen.rs`](../../crates/opamp/src/server/listen.rs), with both
+    keep-alive bounds driven short;
+  - `a_listener_pings_http2_every_thirty_seconds_and_waits_twenty` in the same file: a listener
+    built without the test's seam carries the stated keep-alive bounds.
 
-Tests of the rate limit, each marked `Verifies: SEC-tls13-bounded-input-capped-waits`:
+Tests of the rate limit (clauses 22 to 29):
 
 - `crates/fleet-server/src/agent_rate.rs`:
   - `a_bucket_starts_full_and_refills_at_the_configured_rate` (clause 22);
   - `a_full_table_evicts_the_bucket_used_least_recently` and `both_tables_are_bounded`
     (clause 28).
+- `crates/fleet-core/src/rate.rs`, the buckets and tables the Server and the Gateway share, each
+  also marked `Verifies: CLT-gateway-rate-limits-hosts`:
+  `a_bucket_starts_full_refills_continuously_and_holds_no_more_than_its_burst` (clause 22),
+  `a_full_table_forgets_the_bucket_used_least_recently` and
+  `an_ipv6_peer_is_counted_by_its_64_and_a_mapped_one_as_ipv4` (clause 28).
 - `crates/fleet-server/src/config.rs`:
   - `the_agent_rate_limit_defaults_and_refuses_zero`: the defaults are 10, 300, 500 and 10 000, a
     `0` in any key is refused naming it, and an unknown key is refused (clause 22);
   - `a_limit_below_the_heartbeat_for_256_agents_warns_naming_both_keys`: `messages_per_sec = 5`
-    with `heartbeat_interval_secs = 30` warns, naming both keys, and starts; the defaults do not
+    with `heartbeat_interval_secs = 30` warns, naming both keys, and starts. The defaults do not
     warn (clause 23).
+- `crates/fleet-server/src/postgres/ledger.rs`:
+  `a_hosts_bound_of_agents_is_counted_in_the_database` and
+  `two_instances_binding_to_one_host_at_once_stop_at_the_bound`. They hold the bound of 256 Agents
+  per host that the `burst` of clause 22 rests on, across instances.
 - `crates/fleet-server/tests/ws_transport.rs`:
   `a_session_past_its_burst_is_answered_unavailable_with_retry_info`. A member sends `burst + 1`
   messages, and the last reply carries `Unavailable`, a `retry_info` of exactly 30 s and the
@@ -1090,6 +1178,8 @@ Tests of the rate limit, each marked `Verifies: SEC-tls13-bounded-input-capped-w
 - `crates/fleet-server/tests/http_transport.rs`:
   `a_poller_past_its_burst_is_answered_unavailable_in_the_body`: a `200` carrying the same
   `ServerToAgent`, never a `429` or a `503` (clause 25).
+- `crates/fleet-server/src/fleet/session.rs`: `unavailable_tells_the_agent_when_to_retry`. Every
+  `Unavailable` of this Server carries a `retry_info` (clause 25).
 - `crates/fleet-server/tests/packages.rs`:
   `a_download_past_the_limit_is_answered_429_after_thirty_seconds`. A member over its rate gets
   `429` with `Retry-After: 30`, and its next download is admitted once the bucket refills. The
@@ -1097,6 +1187,7 @@ Tests of the rate limit, each marked `Verifies: SEC-tls13-bounded-input-capped-w
   [SEC-admission-by-client-certificate §19](SEC-admission-by-client-certificate.md) (clauses 24,
   26).
 - `crates/fleet-server/tests/mutual_tls.rs`:
+  - `a_download_costs_a_token_of_the_hosts_bucket` (clause 24);
   - `a_throttled_message_leaves_an_aggregated_refusal_naming_the_host`: beyond ten a second, the
     entries are counted in `agent_rate.throttled.aggregated` (clause 29);
   - `every_unavailable_reply_names_the_agent_it_answers`: each of these carries the message's
@@ -1111,7 +1202,7 @@ Tests of the rate limit, each marked `Verifies: SEC-tls13-bounded-input-capped-w
 - `crates/fleet-agent/tests/gateway_revocation_e2e.rs`:
   `a_throttled_agent_behind_a_gateway_hears_unavailable_and_its_neighbour_does_not`. Two Agents
   ride one folded connection to a marked Gateway, and one floods. It alone receives the
-  `Unavailable`, routed by its `instance_uid`, and the Server keeps processing the other's reports
+  `Unavailable`, routed by its `instance_uid`. The Server keeps processing the other's reports
   (clauses 25, 27, and the bucket rule of
   [CLT-modes-and-gateway §26](CLT-modes-and-gateway.md)).
 
@@ -1129,21 +1220,27 @@ These tests verify the bucket a message is counted in, which
   `two_certificates_of_one_host_share_a_bucket_and_two_hosts_do_not` and
   `a_bootstrap_certificate_shared_by_two_addresses_is_two_buckets`.
 
-Tests that will carry `Verifies: SEC-tls13-bounded-input-capped-waits` decide what changed in
-clauses 14 and 17. An instance test on PostgreSQL in
-[`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs) starts an
-instance with one plane:
+These of the tests above also carry `Verifies: Q-2`:
 
-- It binds that plane's address alone, and a bind failure of it names the plane (clause 14).
-- On `SIGTERM` it closes that listener and ends its sessions over `drain_secs` (clause 17).
+- `a_full_table_evicts_the_bucket_used_least_recently` and `both_tables_are_bounded`;
+- `a_throttle_refusal_that_finds_the_channel_full_is_counted_unrecorded`;
+- `a_connection_that_never_finishes_its_headers_is_hung_up_on` and
+  `a_peer_silent_before_its_first_request_is_hung_up_on`;
+- `an_upload_that_stops_is_answered_408_and_leaves_nothing_staged`,
+  `a_body_that_trickles_is_answered_408` and `a_websocket_message_that_trickles_closes_with_1008`;
+- `an_unavailable_of_a_day_waits_the_cap` and `a_named_wait_past_the_cap_waits_the_cap`;
+- `connections_past_the_cap_are_refused_while_established_ones_keep_working` and
+  `a_websocket_session_holds_its_place_of_the_cap`;
+- `an_http2_peer_is_offered_a_hundred_streams_at_most`,
+  `an_http2_peer_that_answers_no_ping_is_dropped` and
+  `a_listener_pings_http2_every_thirty_seconds_and_waits_twenty`.
 
-**Not mechanically decidable:** clauses 16 and 20, the one place of clause 15, and the one
-`Handle` of clause 17.
+**Not mechanically decidable:** clause 16, the one place of clause 15, and the one `Handle` of
+clause 17.
 
 - Clause 15: review keeps every plane an instance opens on `listen::plane`.
+- Clauses 15 and 20: review checks that every listener goes through `Listener::serve`, so every
+  listener carries the bounds.
 - Clause 16: the 10-second handshake deadline is a named constant in `listen.rs`, and no test
   waits it out.
 - Clause 17: review keeps the listeners an instance opens on one `Handle`.
-- Clause 20: the HTTP/2 stream cap and keep-alive bounds are named constants set in
-  `opamp::server::listen`. The workspace has no HTTP/2 client to drive a peer past them.
-  Review checks that every listener goes through `Listener::serve`.

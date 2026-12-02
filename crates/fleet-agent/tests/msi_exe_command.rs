@@ -34,6 +34,17 @@ use fleet_agent::cli::{self, Command, ServiceAction};
 /// `--root` would be parsed under the conditions that broke it.
 const INSTALLFOLDER: &str = r"C:\Program Files\opamp-fleet\";
 const ENDPOINT: &str = "wss://fleet.example.com/v1/opamp";
+/// A `FLEETFILES` as an operator types it: a space, and a trailing backslash, which before a
+/// closing quote the C runtime reads as a literal quote (CLT-msi-enrols-in-one-step §1).
+const FLEETFILES: &str = r"C:\ProgramData\fleet files\";
+const BOOTSTRAPPASSWORDFILE: &str = r"C:\ProgramData\fleet files\bootstrap.pass";
+/// The custom actions that run `service install`, one per set of flags.
+const REGISTER_ACTIONS: [&str; 4] = [
+    "RegisterServiceWithEndpoint",
+    "RegisterServiceWithFleetFiles",
+    "RegisterServiceWithFleetFilesAndPassword",
+    "RegisterService",
+];
 const PROGRAM: &str = r"C:\Program Files\opamp-fleet\supervisor.exe";
 
 /// Split a command line into arguments by the C runtime's rules ("Parsing C++ command-line
@@ -139,9 +150,16 @@ fn attribute(element: &str, name: &str) -> Option<String> {
 /// the empty string when the consent stands (an unset property formats to nothing), and the flag
 /// itself when the checkbox was cleared or `SELFUPDATE=0` was given.
 fn parse_with(exe_command: &str, self_update_flag: &str) -> cli::Parsed {
+    parse_formatted(exe_command, self_update_flag, FLEETFILES)
+}
+
+/// [`parse_with`], with `[FLEETFILES]` resolved to `fleet_files`.
+fn parse_formatted(exe_command: &str, self_update_flag: &str, fleet_files: &str) -> cli::Parsed {
     let line = format!("\"{PROGRAM}\" {exe_command}")
         .replace("[INSTALLFOLDER]", INSTALLFOLDER)
         .replace("[ENDPOINT]", ENDPOINT)
+        .replace("[FLEETFILES]", fleet_files)
+        .replace("[BOOTSTRAPPASSWORDFILE]", BOOTSTRAPPASSWORDFILE)
         .replace("[SELFUPDATEFLAG]", self_update_flag);
     cli::parse_from(split_as_crt(&line)).unwrap_or_else(|e| panic!("the CLI refuses `{line}`: {e}"))
 }
@@ -242,19 +260,19 @@ fn endpoint_prefill_is_the_development_server_and_interactive_only() {
     assert_eq!(attribute(element, "Sequence").as_deref(), Some("ui"));
 }
 
-/// CLT-self-update-commits-via-record: the consent stands unless the install was told otherwise, and the MSI's answer travels
+/// CLT-self-update-one-lifecycle: the consent stands unless the install was told otherwise, and the MSI's answer travels
 /// as a flag appended to the same command line. Two things have to hold, and the second is the one
 /// that would break silently: the withdrawing line must parse to `--no-self-update`, and the
 /// *consenting* line must be character for character what this package sent before the flag
 /// existed — an unset formatted property resolves to nothing, so no `--` argument may appear.
-/// Verifies: CLT-self-update-commits-via-record
+/// Verifies: CLT-self-update-one-lifecycle
 #[test]
 fn the_self_update_answer_rides_both_register_actions() {
     let commands = exe_commands();
     let flag = self_update_flag();
     assert_eq!(flag, " --no-self-update", "the package's own spelling");
 
-    for id in ["RegisterServiceWithEndpoint", "RegisterService"] {
+    for id in REGISTER_ACTIONS {
         let command = &commands[id];
         assert!(
             command.contains("[SELFUPDATEFLAG]"),
@@ -288,7 +306,7 @@ fn the_self_update_answer_rides_both_register_actions() {
 /// non-empty value, so the withdrawal has to test for the literal `"0"` an administrator types as
 /// well as for the empty property a cleared checkbox leaves. A condition of just `NOT SELFUPDATE`
 /// would honour the checkbox and silently ignore `SELFUPDATE=0`.
-/// Verifies: CLT-self-update-commits-via-record
+/// Verifies: CLT-self-update-one-lifecycle
 #[test]
 fn the_withdrawal_condition_reads_both_spellings_of_off() {
     let condition = attribute(&set_property("SELFUPDATEFLAG"), "Condition")
@@ -304,7 +322,7 @@ fn the_withdrawal_condition_reads_both_spellings_of_off() {
 
     // Default-on for every install path — unlike the endpoint prefill, whose UI-only scope is the
     // point of `endpoint_prefill_is_the_development_server_and_interactive_only`. A silent install
-    // that names nothing must still get a fleet-updatable Client (CLT-self-update-commits-via-record). The default lives on
+    // that names nothing must still get a fleet-updatable Client (CLT-self-update-one-lifecycle). The default lives on
     // the `Property` element, which both sequences see; the flag it feeds is computed in the
     // execute sequence alone, because `InstallInitialize` — the place a SetProperty feeding a
     // deferred action belongs before — exists only there.
@@ -372,7 +390,7 @@ fn the_msi_stops_and_unregisters_only_on_a_real_removal() {
             "{action}"
         );
     }
-    for action in ["RegisterServiceWithEndpoint", "RegisterService"] {
+    for action in REGISTER_ACTIONS {
         let condition = scheduled.get(action).expect(action);
         assert!(
             condition.starts_with("NOT REMOVE AND "),
@@ -416,5 +434,190 @@ fn the_endpoint_dialog_names_the_identity_and_no_credential() {
     let lower = source.to_lowercase();
     for absent in ["credential", "[auth]", "bearer", "password"] {
         assert!(!lower.contains(absent), "EndpointDlg.wxs mentions {absent}");
+    }
+}
+
+/// Whether an MSI condition of this package holds, where `set` says which properties are set:
+/// conjunctions joined by `OR`, atoms joined by `AND` — which binds tighter, as in Windows
+/// Installer — each `NOT <atom>`, `P<>""`, `P=""` or a bare property name.
+fn holds(condition: &str, set: &dyn Fn(&str) -> bool) -> bool {
+    fn atom(atom: &str, set: &dyn Fn(&str) -> bool) -> bool {
+        if let Some(inner) = atom.strip_prefix("NOT ") {
+            return !holds(inner, set);
+        }
+        if let Some(property) = atom.strip_suffix("<>\"\"") {
+            return set(property);
+        }
+        if let Some(property) = atom.strip_suffix("=\"\"") {
+            return !set(property);
+        }
+        assert!(
+            !atom.is_empty() && atom.chars().all(|c| c.is_ascii_uppercase()),
+            "an atom this reading does not know: {atom}"
+        );
+        set(atom)
+    }
+    condition
+        .split(" OR ")
+        .any(|all| all.split(" AND ").all(|a| atom(a.trim(), set)))
+}
+
+/// Each `Launch` condition of the package with its message, entities decoded.
+fn launch_conditions() -> Vec<(String, String)> {
+    package_source()
+        .split("<Launch ")
+        .skip(1)
+        .map(|block| {
+            let element = &block[..block.find("/>").expect("unterminated Launch element")];
+            (
+                attribute(element, "Condition").expect("a Launch without a Condition"),
+                attribute(element, "Message").expect("a Launch without a Message"),
+            )
+        })
+        .collect()
+}
+
+/// CLT-msi-enrols-in-one-step §1, decided over every install the properties can ask for: the
+/// launch conditions refuse `FLEETFILES` without `ENDPOINT` and `BOOTSTRAPPASSWORDFILE` without
+/// `FLEETFILES`, each with a message naming both. Every other install runs exactly one `service
+/// install`, and it carries each flag only where its property is set — `--no-wait` with
+/// `--fleet-files` — and no flag with an empty value. `FLEETFILES` with a trailing backslash and a
+/// space reaches `--fleet-files` whole, past the C runtime's split, as `<dir>\.`, which names the
+/// same directory.
+/// Verifies: CLT-msi-enrols-in-one-step
+#[test]
+fn each_install_runs_one_service_install_with_the_flags_its_properties_ask_for() {
+    let commands = exe_commands();
+    let scheduled = scheduled();
+    let launch = launch_conditions();
+    for (_, message) in &launch {
+        assert!(
+            [
+                "FLEETFILES needs ENDPOINT",
+                "BOOTSTRAPPASSWORDFILE needs FLEETFILES"
+            ]
+            .iter()
+            .any(|named| message.starts_with(named)),
+            "a launch message names the property and the one it needs: {message}"
+        );
+    }
+
+    for case in 0..8u8 {
+        let endpoint = case & 1 != 0;
+        let fleet_files = case & 2 != 0;
+        let password_file = case & 4 != 0;
+        let set = |property: &str| match property {
+            "ENDPOINT" => endpoint,
+            "FLEETFILES" => fleet_files,
+            "BOOTSTRAPPASSWORDFILE" => password_file,
+            "REMOVE" => false,
+            other => panic!("a condition reads {other}"),
+        };
+        let refused: Vec<&String> = launch
+            .iter()
+            .filter(|(condition, _)| !holds(condition, &set))
+            .map(|(_, message)| message)
+            .collect();
+        let should_refuse = (fleet_files && !endpoint) || (password_file && !fleet_files);
+        assert_eq!(
+            !refused.is_empty(),
+            should_refuse,
+            "ENDPOINT {endpoint}, FLEETFILES {fleet_files}, BOOTSTRAPPASSWORDFILE \
+             {password_file}: refused by {refused:?}"
+        );
+        if should_refuse {
+            continue;
+        }
+
+        let running: Vec<&str> = REGISTER_ACTIONS
+            .into_iter()
+            .filter(|action| holds(&scheduled[*action], &set))
+            .collect();
+        assert_eq!(
+            running.len(),
+            1,
+            "ENDPOINT {endpoint}, FLEETFILES {fleet_files}, BOOTSTRAPPASSWORDFILE \
+             {password_file}: {running:?} run"
+        );
+        let command = &commands[running[0]];
+        for (property, is_set) in [
+            ("[ENDPOINT]", endpoint),
+            ("[FLEETFILES]", fleet_files),
+            ("[BOOTSTRAPPASSWORDFILE]", password_file),
+        ] {
+            assert_eq!(
+                command.contains(property),
+                is_set,
+                "{property} in {command}"
+            );
+        }
+
+        for typed in [FLEETFILES, r"C:\fleet"] {
+            let args = install_args(parse_formatted(command, "", typed));
+            assert_eq!(args.endpoint.is_some(), endpoint, "{command}");
+            assert_eq!(
+                args.no_wait, fleet_files,
+                "--no-wait rides with --fleet-files"
+            );
+            assert_eq!(
+                args.fleet_files.as_deref(),
+                fleet_files
+                    .then(|| std::path::PathBuf::from(format!("{typed}.")))
+                    .as_deref(),
+                "--fleet-files whole: {command}"
+            );
+            assert_eq!(
+                args.bootstrap_password_file.as_deref(),
+                password_file.then_some(Path::new(BOOTSTRAPPASSWORDFILE)),
+                "{command}"
+            );
+        }
+    }
+}
+
+/// The two properties of the fleet's files are public and `Secure`, so that a command line sets
+/// them for the execute sequence, and empty by default: no install names fleet files it was not
+/// given (CLT-msi-enrols-in-one-step §1).
+/// Verifies: CLT-msi-enrols-in-one-step
+#[test]
+fn the_fleet_files_properties_are_secure_and_empty_by_default() {
+    let source = package_source();
+    for id in ["FLEETFILES", "BOOTSTRAPPASSWORDFILE"] {
+        let property = source
+            .split("<Property")
+            .skip(1)
+            .map(|block| block[..block.find('>').expect("unterminated Property")].to_string())
+            .find(|element| attribute(element, "Id").as_deref() == Some(id))
+            .unwrap_or_else(|| panic!("no {id} property"));
+        assert_eq!(
+            attribute(&property, "Secure").as_deref(),
+            Some("yes"),
+            "{id}"
+        );
+        assert_eq!(attribute(&property, "Value"), None, "{id}");
+    }
+}
+
+/// What `--fleet-files` receives from the `.msi` names the directory itself: the install resolves
+/// it with `std::path::absolute` before it looks in it or prints a path from it (`main.rs`), and
+/// on Windows that drops the `.` the `.msi` appends, a trailing one included, so every path it
+/// prints reads `C:\fleet\…` (CLT-msi-enrols-in-one-step §1). Only Windows resolves so.
+/// Verifies: CLT-msi-enrols-in-one-step
+#[cfg(windows)]
+#[test]
+fn the_appended_dot_resolves_to_the_directory_itself() {
+    for (formatted, resolved) in [
+        (r"C:\fleet.", r"C:\fleet"),
+        (r"C:\fleet\.", r"C:\fleet"),
+        (
+            r"C:\ProgramData\fleet files\.",
+            r"C:\ProgramData\fleet files",
+        ),
+    ] {
+        assert_eq!(
+            std::path::absolute(formatted).expect("absolute"),
+            Path::new(resolved),
+            "{formatted}"
+        );
     }
 }

@@ -14,7 +14,10 @@ it, and no Agent installs a package without a valid signature. **G-10** asks the
 an Agent's software, the Collector's and the Client's own: the Agent verifies each Package before
 it applies it, reports the outcome, and rolls back on failure. **Q-4** bounds what a host
 receives: the Server, and a Gateway from its package cache, never serve a host an artifact that
-is not released to an Agent that host speaks for.
+is not released to an Agent that host speaks for. **Q-2** asks that every wait, connection count
+and queue a peer can grow is capped, and that a parser of a downloaded artifact enforces its size
+limit before it allocates: the store's ceiling, the Gateway's cache and its downloads, and the
+archive bounds of the Client are such limits.
 
 The Baseline's mechanism is a hash-gated sync. The Agent reports
 `PackageStatuses.server_provided_all_packages_hash`; on a mismatch the Server sends
@@ -26,12 +29,13 @@ signs it and who may fetch it, to the Agent that downloads, verifies, unpacks, s
 and rolls it back. When content reaches an Agent, and the version test it must pass, are
 [SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md)'s; how a Package
 version is written and the floors below which nothing is taken are
-[PKG-versions-high-water-mark-floor](PKG-versions-high-water-mark-floor.md)'s.
+[PKG-versions-high-water-mark-floor](PKG-versions-high-water-mark-floor.md)'s; how a download that
+breaks resumes is [PKG-resume-bound-counts-waits](PKG-resume-bound-counts-waits.md)'s.
 
 The store, and which held artifact can be meant for an Agent:
 
 - **A release is one version across several artifacts.** The release pipeline
-  ([OPS-releases-image-probed-by-plane](OPS-releases-image-probed-by-plane.md)) publishes
+  ([OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md)) publishes
   five platform builds of one version, and upstream projects release more. The store needs an object
   that *is* that release, or "which version is this at" has one answer per platform and a
   half-finished upload looks like a rollout in progress.
@@ -54,7 +58,8 @@ The store, and which held artifact can be meant for an Agent:
   `.tar.gz`, `.deb`, `.rpm` and `.msi`, never a bare binary, with a `checksums.txt` of SHA-256
   values. Some agents release their portable Windows build as a `.zip`.
 - **The Agent type is a fact the Server can read.** Every Agent this Client presents reports its
-  type as `service.name` ([CLT-what-an-agent-reports](CLT-what-an-agent-reports.md)), which the
+  type as `service.name`
+  ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)), which the
   Baseline defines as "a reverse FQDN that uniquely identifies the Agent type".
 
 What identifies a Package and how it is released:
@@ -121,13 +126,13 @@ On the Agent:
 - **A running process cannot reliably replace its own binary,** so the work crosses a process
   boundary. For a Managed Process that boundary exists: the Supervisor owns its process's stop,
   spawn and apply-grace health gate
-  ([CLT-wrappers-act-through-the-core](CLT-wrappers-act-through-the-core.md)). The Client's own
-  binary is the other case ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)).
+  ([CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md)). The Client's own
+  binary is the other case ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
 - **Verification protects the host; the origin bounds what is exposed.** What stands between the
   bytes and an executed program is the content hash and an Ed25519 signature made with a key the
   operator holds (the Baseline's *Code Signing* leaves the method to the Agent). The `ring`
   provider the build carries
-  ([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md)) verifies
+  ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)) verifies
   Ed25519. The transport still decides what a download exposes: the Client's certificate is its
   fleet identity, and an offered header is a credential.
 - **Many agents are more than one file.** Fluent Bit ships an executable plus the shared objects
@@ -139,7 +144,6 @@ On the Agent:
   program directory and the Server re-offers it: a download loop. A predecessor that also fails to
   start must not be respawned forever, and "survived the grace" is a first signal, not a final
   one, so the predecessor is worth keeping for a while.
-
 - **A file name alone does not pick one member.** An archive can hold several entries named
   after the program: a directory of that name and a logrotate file beside it. Taking the first in
   the archive's order lets the archive decide what the host runs.
@@ -156,91 +160,115 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
 
 ### The package store
 
-1. **A Package is one release: one Agent type, one version, fixed at creation.** How a Package is
-   identified and which versions it may carry is
-   [PKG-versions-high-water-mark-floor §1](PKG-versions-high-water-mark-floor.md). Both are stated
-   when the Package is created and never edited; a new version is a **new Package**, never a change
-   to an old one. There is no untyped Package and no moment in which one exists. The store keeps
-   every version openly as its own Package until an operator deletes it: there is no hidden
-   "previous" artifact and no automatic pruning, and the store is not where rollback happens
-   ([SRV-deployments-and-pinned-rollouts §21](SRV-deployments-and-pinned-rollouts.md): rollback is
-   not a rollout). The type is compared **raw** (clause 14); the version orders as
-   [OPS-cargo-decides-product-version](OPS-cargo-decides-product-version.md) orders versions.
+1. **A Package is one release: one Agent type, one version, fixed at creation.**
+   - How a Package is identified and which versions it may carry is
+     [PKG-versions-high-water-mark-floor §1](PKG-versions-high-water-mark-floor.md).
+   - The operator states both when the Package is created, and never edits them. A new version
+     is a **new Package**, never a change to an old one.
+   - There is no untyped Package and no moment in which one exists.
+   - The store keeps every version openly as its own Package until an operator deletes it. There
+     is no hidden "previous" artifact and no automatic pruning.
+   - The store is not where rollback happens
+     ([SRV-deployments-and-pinned-rollouts §21](SRV-deployments-and-pinned-rollouts.md): rollback
+     is not a rollout).
+   - The type is compared **raw** (clause 14). The version orders as
+     [OPS-cargo-decides-product-version](OPS-cargo-decides-product-version.md) orders versions.
 
-2. **A Package holds one entry per Platform, so a duplicate is unrepresentable.** Entries are a map
-   keyed by the canonical `(os, arch)` pair. Writing an entry for a Platform the Package already
-   holds replaces it; deleting the last one leaves an empty Package, kept, because a Package being
-   assembled is a normal state and deleting the Package is its own act. One entry suffices; five
-   platforms are five entries under one identity. When an entry may be written at all is
-   [SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md)'s rule on writes to
-   an assigned Package.
+2. **A Package holds one entry per Platform, so a duplicate is unrepresentable.**
+   - Entries are a map keyed by the canonical `(os, arch)` pair.
+   - Writing an entry for a Platform the Package already holds replaces it.
+   - Deleting the last entry leaves an empty Package, which the store keeps. A Package being
+     assembled is a normal state, and deleting the Package is its own act.
+   - One entry suffices. Five platforms are five entries under one identity.
+   - When an entry may be written at all is
+     [SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md)'s rule on
+     writes to an assigned Package.
 
-3. **An entry is an uploaded artifact, and nothing else.** The body of an entry upload is the
-   artifact. The Server streams it to a staging file, hashes it while streaming, refuses an empty
-   one, and moves it into place. One artifact may be at most `max_package_size_bytes` (default 1
-   GiB, `413` beyond). The whole store may be at most `max_total_package_bytes` (default 16 GiB,
-   `507` when the upload would pass it, checked before streaming and again after). `0` for either is
-   refused at load. Where the bytes are kept is
-   [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md)'s.
-   There is no referenced entry: no `url`, no `sha256` given instead of bytes, and no request
-   headers.
+3. **An entry is an uploaded artifact, and nothing else.**
+   - The body of an entry upload is the artifact.
+   - The Server streams it to a staging file, hashes it while streaming, refuses an empty one,
+     and moves it into place.
+   - One artifact may be at most `max_package_size_bytes`: default 1 GiB, `413` beyond.
+   - The whole store may be at most `max_total_package_bytes`: default 16 GiB. The Server answers
+     `507` when the upload would pass it, checked before streaming and again after.
+   - The Server refuses `0` for either at load.
+   - Where the bytes are kept is
+     [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md)'s.
+   - There is no referenced entry: no `url`, no `sha256` given instead of bytes, and no request
+     headers.
 
 4. **The Server sends no request for a package anywhere.** It probes no source, follows no URL and
    holds no credential for one. What it offers is what it holds.
 
-5. **The Server never creates, packs, repacks, encrypts, decrypts or opens an artifact.** What it
-   is given is finished: built, packed and, if it is to be confidential, encrypted by whoever
-   produced it. Package bodies are opaque bytes: the Server stores, hashes, offers and serves.
-   Unpacking, and the archive key that opens an encrypted `.7z`, belong to the Agent (clauses 53
-   and 54), so the hash an Agent verifies is the one the artifact was published with, and a
-   confidential artifact is unreadable on the Server's disk.
+5. **The Server never creates, packs, repacks, encrypts, decrypts or opens an artifact.**
+   - What it is given is finished: built, packed and, if it is to be confidential, encrypted by
+     whoever produced it.
+   - Package bodies are opaque bytes. The Server stores, hashes, offers and serves them.
+   - Unpacking, and the archive key that opens an encrypted `.7z`, belong to the Agent (clauses
+     53 and 54).
+   - So the hash an Agent verifies is the one the artifact was published with. A confidential
+     artifact is unreadable on the Server's disk.
 
-6. **A Platform is spelled the semantic conventions' way, end to end.** The canonical Platform is
-   an `os.type` value (`linux`, `darwin`, `windows`, …) and a `host.arch` value (`amd64`, `arm64`,
-   …). One table in the shared crate canonicalises **both** sides before they are compared, what
-   is uploaded and what an Agent reports: `macos`, `osx` → `darwin`; `win`, `win32`, `win64` →
-   `windows`; `x86_64`, `x64`, `x86-64` → `amd64`; `aarch64` → `arm64`; `arm`, `armv7` →
-   `arm32`. Anything else is
-   lower-cased and passed through, so a platform the table has never heard of is still served; a
-   canonical token must match `[a-z0-9_]{1,16}`, which keeps it a safe file-name component. The
-   API answers with the canonical pair, so a typo shows in the response. The table is
-   compatibility, not translation; nothing this project produces needs it:
-   - the Client reports `host.arch` as `amd64`/`arm64`/`arm32` and `os.type` as `darwin`, mapping
-     Rust's constants, so a Supervisor and a Collector's `opampextension` report the same string;
-   - the release artifacts carry the same two tokens in their file names (the file-name format is
-     [OPS-releases-image-probed-by-plane](OPS-releases-image-probed-by-plane.md)'s), so the
-     upload of a release is a loop over the Client's archives with `os` and `arch` read straight out
-     of each name.
+6. **A Platform is spelled the semantic conventions' way, end to end.**
+   - The canonical Platform is an `os.type` value (`linux`, `darwin`, `windows`, …) and a
+     `host.arch` value (`amd64`, `arm64`, …).
+   - One table in the shared crate canonicalises **both** sides before they are compared: what
+     is uploaded and what an Agent reports.
+   - The table folds `macos`, `osx` → `darwin`; `win`, `win32`, `win64` → `windows`; `x86_64`,
+     `x64`, `x86-64` → `amd64`; `aarch64` → `arm64`; `arm`, `armv7` → `arm32`.
+   - The table lower-cases anything else and passes it through. So the Server still serves a
+     platform the table has never heard of.
+   - A canonical token must match `[a-z0-9_]{1,16}`, which keeps it a safe file-name component.
+   - The API answers with the canonical pair, so a typo shows in the response.
+   - The table is compatibility, not translation. Nothing this project produces needs it:
+     - the Client reports `host.arch` as `amd64`/`arm64`/`arm32` and `os.type` as `darwin`,
+       mapping Rust's constants. So a Supervisor and a Collector's `opampextension` report the
+       same string.
+     - the release artifacts carry the same two tokens in their file names. The file-name format
+       is [OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md)'s. So the
+       upload of a release is a loop over the Client's archives, with `os` and `arch` read
+       straight out of each name.
 
-7. **A request that names bytes names their Platform; one that names the Package does not.** The
-   entry upload, the entry delete and the artifact download all carry `os` and `arch`; creating,
-   reading or deleting a Package does not. An invalid token is `400`.
+7. **A request that names bytes names their Platform; one that names the Package does not.**
+   - The entry upload, the entry delete and the artifact download all carry `os` and `arch`.
+   - Creating, reading or deleting a Package does not.
+   - The Server answers an invalid token with `400`.
 
-8. **The store opens loudly or not at all.** At startup every Package's metadata is read and every
-   uploaded artifact is re-hashed by streaming. Metadata that cannot be read or parsed, an invalid
-   type, version or Platform, a content hash that is not hex, a stored Package whose name disagrees
-   with the identity its metadata states, or an artifact that no longer matches its recorded hash
-   fails startup naming the file. A corrupt distribution artifact must never ship, and a store that
-   silently drops a Package looks like one that was never given it.
+8. **The store opens loudly or not at all.**
+   - At startup the Server reads every Package's metadata and re-hashes every uploaded artifact
+     by streaming.
+   - Each of the following fails startup, naming the file:
+     - metadata that cannot be read or parsed;
+     - an invalid type, version or Platform;
+     - a content hash that is not hex;
+     - a stored Package whose name disagrees with the identity its metadata states;
+     - an artifact that no longer matches its recorded hash.
+   - A corrupt distribution artifact must never ship. A store that silently drops a Package looks
+     like one that was never given it.
 
-9. **Two names are derived, and they answer different questions.** The **wire name** is the Agent
-   type alone: the `PackagesAvailable` map key, the key an Agent reports its `PackageStatuses`
-   under, and the value the Client compares an offer of its own update against, its compiled-in
-   Agent type ([CLT-self-update-signed-package §2](CLT-self-update-signed-package.md)). It must be
-   stable across versions. The **display name** is `<agent_type> <version>`, used in the UI and
-   the log. Using one name in both places would break the Client's self-update guard on every
-   release or make the fleet view unreadable.
+9. **Two names are derived, and they answer different questions.**
+   - The **wire name** is the Agent type alone. It is the `PackagesAvailable` map key and the key
+     an Agent reports its `PackageStatuses` under.
+   - The wire name is also the value the Client compares an offer of its own update against: its
+     compiled-in Agent type
+     ([CLT-self-update-one-lifecycle §2](CLT-self-update-one-lifecycle.md)).
+   - The wire name must be stable across versions.
+   - The **display name** is `<agent_type> <version>`, used in the UI and the log.
+   - One name in both places would break the Client's self-update guard on every release, or
+     make the fleet view unreadable.
 
-10. **The hashes are fixed constructions, and both are shown.** The per-package hash is SHA-256
-    over the version's length (u64, little-endian), the version, and the entry's content hash; the
-    Platform has no place in it. `all_packages_hash` is SHA-256 over the Agent type's length, the
-    Agent type, and that per-package hash. Each entry in the API carries its `content_hash`, the
-    exact value an Agent verifies against, and its `package_hash`, the value an Agent echoes once
-    in sync.
+10. **The hashes are fixed constructions, and both are shown.**
+    - The per-package hash is SHA-256 over the version's length (u64, little-endian), the version,
+      and the entry's content hash. The Platform has no place in it.
+    - `all_packages_hash` is SHA-256 over the Agent type's length, the Agent type, and that
+      per-package hash.
+    - Each entry in the API carries its `content_hash`, the exact value an Agent verifies against.
+    - Each entry also carries its `package_hash`, the value an Agent echoes once in sync.
 
-11. **Every offered Package is top-level.** `PackageType::Addon` is never emitted. The Client's
-    refusal of an addon offer stays where it is (clause 49): it defends against a foreign Server,
-    not against this one.
+11. **Every offered Package is top-level.**
+    - The Server never emits `PackageType::Addon`.
+    - The Client's refusal of an addon offer stays where it is (clause 49). It defends against a
+      foreign Server, not against this one.
 
 12. **The Package routes.**
     - `GET|PUT|DELETE /api/v1/packages/{agent_type}/{version}`; `PUT` takes no body.
@@ -248,60 +276,66 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     - `PUT|DELETE …/entries/{os}/{arch}/signature` with `{signature}`.
     - `GET /api/v1/packages` lists each Package with its entries, each entry's
       `signature_state`, and the Deployments holding it.
-    - There is no `…/entries/{os}/{arch}/source` route and no Deployment signature route
-      `…/deployments/{name}/signatures/…`; a request to either is answered `404`.
+    - There is no `…/entries/{os}/{arch}/source` route. There is no Deployment signature route
+      `…/deployments/{name}/signatures/…`. The Server answers a request to either with `404`.
     - The download is `GET /api/v1/packages/{agent_type}/{version}/file?os=…&arch=…` on the
       Agent plane.
     - A Package has no Selector route and no rollout route. The OpenAPI document follows.
 
 13. **The Packages tab is one table and one detail form, and it signs.**
-    - One row per Package: Agent type, version, the platforms it holds, the Deployments that hold
-      it, and whether every entry carries a valid signature. Selecting a row makes it the current
-      record and shows the form; while nothing is current the form is not on screen.
+    - One row per Package shows the Agent type, the version, and the platforms it holds. It also
+      shows the Deployments that hold it, and whether every entry carries a valid signature.
+    - Selecting a row makes it the current record and shows the form. While nothing is current
+      the form is not on screen.
     - **Create** opens the form empty, the only moment the identity fields are writable.
-    - The form adds and removes entries in place, each from a file; a file named as a release
+    - The form adds and removes entries in place, each from a file. A file named as a release
       artifact fills the platform and, while creating, the identity.
-    - Each entry shows its hash, size and `signature_state`, with an `invalid` one marked as a
+    - Each entry shows its hash, size and `signature_state`. The form marks an `invalid` one as a
       warning.
     - The signing-file download and import both live here (clauses 21 and 24).
-    - **OK** persists and **Cancel** discards; both conclude the form, and only a failed save keeps
-      it open beside its message. **Delete** stands alone on the left. The form enforces no rule
-      of its own: what it greys out is what the Server answers `409` to.
+    - **OK** persists and **Cancel** discards. Both conclude the form. Only a failed save keeps
+      it open beside its message.
+    - **Delete** stands alone on the left.
+    - The form enforces no rule of its own. What it greys out is what the Server answers `409`
+      to.
 
 ### Fit
 
 14. **Fit is mandatory, comes before everything else, and has no "unknown, so anything goes".** A
-    Package can be meant for an Agent only when
+    Package can be meant for an Agent only when both of the following hold:
     - its **Agent type equals** the `service.name` the Agent reports among its identifying
-      attributes, compared raw, with no canonicalisation table and no prefix or pattern, because
-      there is no authority to canonicalise Agent types against and `otelcol` and
-      `otelcol-contrib` are different binaries; and
-    - it holds an entry for the **Platform** the Agent reports, read from `os.type` and
-      `host.arch`, non-identifying attributes first and an identifying copy as fallback,
-      canonicalised as in clause 6. `os.description` (prose) and `os.version` (a release, not a
-      system) are not read.
+      attributes. The Server compares it raw, with no canonicalisation table and no prefix or
+      pattern. There is no authority to canonicalise Agent types against, and `otelcol` and
+      `otelcol-contrib` are different binaries.
+    - it holds an entry for the **Platform** the Agent reports. The Server reads the Platform from
+      `os.type` and `host.arch`: non-identifying attributes first, an identifying copy as
+      fallback. It canonicalises them as in clause 6. It reads neither `os.description` (prose)
+      nor `os.version` (a release, not a system).
 
     An Agent that reports no type, or no `os.type` or `host.arch`, fits nothing. A per-Agent
-    rollout act refused on fit says which of the three it was. A Label can never supply or override
-    these attributes ([SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md)), so a slip
-    there cannot hand a host an artifact built for another machine.
+    rollout act refused on fit says which of the three it was. A Label can never supply or
+    override these attributes
+    ([SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md)). So a slip there cannot
+    hand a host an artifact built for another machine.
 
-15. **The Platform does not travel on the wire.** All Agents of one type are offered the Package
-    under the same key, each with the download URL and content hash of the entry that fits it (two
-    platforms' artifacts differ in content hash by construction), so the Client's package handling
-    is identical on every target and one `[packages] self_update` consent works across all five
-    release platforms.
+15. **The Platform does not travel on the wire.**
+    - The Server offers all Agents of one type the Package under the same key.
+    - Each offer carries the download URL and content hash of the entry that fits that Agent. Two
+      platforms' artifacts differ in content hash by construction.
+    - So the Client's package handling is identical on every target. One `[packages] self_update`
+      consent works across all five release platforms.
 
-16. **The Server decides which artifact an Agent receives, never a file on the host.** A
-    `[[supervisor]]` block names no package; one carrying `package` fails at startup with a message
-    saying the Server decides. Type fit is also the second, independent guard on the Client's own
-    binary: the Server does not offer a Package of another type to the Client's Agent, whatever it
-    is called, and the Client still refuses an offer outside its `[packages] self_update` consent
-    ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)). One side refuses to
-    send, the other to install.
+16. **The Server decides which artifact an Agent receives, never a file on the host.**
+    - A `[[supervisor]]` block names no package. One carrying `package` fails at startup with a
+      message saying the Server decides.
+    - Type fit is also the second, independent guard on the Client's own binary. The Server does
+      not offer a Package of another type to the Client Agent, whatever it is called.
+    - The Client still refuses an offer outside its `[packages] self_update` consent
+      ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
+    - One side refuses to send, the other to install.
 
-17. **The version test reads the claim under the Agent type**, because that is the key an Agent
-    reports its status under; the version test is otherwise as
+17. **The version test reads the claim under the Agent type.** That is the key an Agent reports its
+    status under. The version test is otherwise as
     [SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md) states it.
 
 ### Signatures
@@ -309,27 +343,30 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
 18. **The signature lives on the entry, and the wire carries no field of its own for it.**
     - `PUT|DELETE /api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}/signature` writes or
       removes the hex Ed25519 signature, as `opamp-fleetctl package sign` prints it.
-    - A signature for an entry that does not exist is `404`, an empty or malformed one `400`.
+    - The Server answers `404` to a signature for an entry that does not exist. It answers `400`
+      to an empty or malformed one.
     - Writing new bytes to an entry removes its signature, because a signature covers the hash.
-    - A signature write on a Package assigned to an Agent is refused (`409`), like any other write
-      to its entries ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md),
-      writes to an assigned Package).
+    - The Server refuses a signature write on a Package assigned to an Agent with `409`. It
+      refuses any other write to its entries the same way
+      ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md), writes to an
+      assigned Package).
     - What an Agent receives in `DownloadableFile.signature` is the signature of the entry for its
-      Platform. An entry without one is no candidate, the Agent is offered nothing for it, and the
+      Platform.
+    - An entry without a signature is no candidate. The Agent is offered nothing for it, and the
       fleet view says the signature is missing.
     - One signature serves every Deployment that holds the Package.
 
 19. **The Server checks a signature when it holds the operator's public key, and only reports.**
-    - `server.toml` may name `[packages] verification_key`: the hex Ed25519 public key, in the
-      format the Client's key of the same name uses. A malformed key fails startup naming it.
+    - `server.toml` may name `[packages] verification_key`. It is the hex Ed25519 public key, in
+      the format the Client's key of the same name uses. A malformed key fails startup naming it.
     - With the key, the Server verifies an entry's signature over
-      `statement(agent_type, version, content_hash)` when the signature is written and when the
-      store is loaded.
+      `statement(agent_type, version, content_hash)`. It verifies when the signature is written and
+      when the store is loaded.
     - Each entry reports `signature_state`: `missing`, `valid`, `invalid`, or `unchecked` when no
       key is set.
-    - An `invalid` signature is stored and shown with a warning; it is never refused. The Client's
-      verification (clause 52) is the one that decides, and a Server without the key verifies
-      no signature and reports each as `unchecked`.
+    - The Server stores an `invalid` signature and shows it with a warning. It never refuses one.
+    - The Client's verification (clause 52) is the one that decides. A Server without the key
+      verifies no signature and reports each as `unchecked`.
 
 ### The signing file
 
@@ -346,109 +383,137 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     }
     ```
 
-    `format` is exactly `opamp-fleet-signing-v1`; a reader refuses any other value rather than
-    guess at it. `agent_type`, `version`, `os` and `arch` are the names the REST API uses for the
-    same values. `sha256` is the entry's `content_hash`, 64 lowercase hex characters. `signature`
-    is absent in the downloaded file and 128 hex characters once signed. The platform is **not**
-    part of what is signed (clause 52); it is in the file so the import knows which entry each
-    signature belongs to.
+    - `format` is exactly `opamp-fleet-signing-v1`. A reader refuses any other value rather than
+      guess at it.
+    - `agent_type`, `version`, `os` and `arch` are the names the REST API uses for the same
+      values.
+    - `sha256` is the entry's `content_hash`, 64 lowercase hex characters.
+    - `signature` is absent in the downloaded file, and 128 hex characters once signed.
+    - The platform is **not** part of what is signed (clause 52). It is in the file so the import
+      knows which entry each signature belongs to.
 
-21. **The download.** The Packages tab offers the file for the selected Package, built in the
-    browser from the `GET /api/v1/packages/{agent_type}/{version}` the page already read. No new
-    route: the file is a projection of an existing response.
+21. **The download.**
+    - The Packages tab offers the file for the selected Package.
+    - The browser builds it from the `GET /api/v1/packages/{agent_type}/{version}` the page
+      already read.
+    - There is no new route: the file is a projection of an existing response.
 
-22. **Signing.** `opamp-fleetctl package sign --key <file> --signing-info <file>` is the second
-    form of `sign`, exclusive with the artifact form. It checks the whole file first (the format,
-    every hash's shape, no platform twice) and signs nothing if any of it fails; then it signs
-    `statement(agent_type, version, sha256)` for every entry and writes the file back with each
-    `signature` filled, to `--out <file>` or in place. An existing `signature` is overwritten:
-    signing again with the same key gives the same value (Ed25519 is deterministic), and with
-    another key the new one is the one meant.
+22. **Signing.**
+    - `opamp-fleetctl package sign --key <file> --signing-info <file>` is the second form of
+      `sign`, exclusive with the artifact form.
+    - It checks the whole file first: the format, every hash's shape, no platform twice. It signs
+      nothing if any of it fails.
+    - It then signs `statement(agent_type, version, sha256)` for every entry. It writes the file
+      back with each `signature` filled, to `--out <file>` or in place.
+    - It overwrites an existing `signature`. Signing again with the same key gives the same value,
+      since Ed25519 is deterministic. With another key, the new one is the one meant.
 
-23. **The hashes are the operator's to check.** `sign --signing-info` verifies nothing against the
-    artifacts or upstream; it prints each entry's platform and hash as it signs, and the manual
-    states the duty: compare the hashes with the checksums upstream published or with
-    `opamp-fleetctl package sha256` over the files before signing. This is the decision's
-    deliberate trade-off (Consequences).
+23. **The hashes are the operator's to check.**
+    - `sign --signing-info` verifies nothing against the artifacts or upstream.
+    - It prints each entry's platform and hash as it signs.
+    - The manual states the duty. The operator compares the hashes before signing, with the
+      checksums upstream published or with `opamp-fleetctl package sha256` over the files.
+    - This is the decision's deliberate trade-off (Consequences).
 
-24. **The import is on the Packages tab.** The tab takes a signed signing file and puts each entry's
-    signature through `PUT /api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}/signature`,
-    one call per entry, and reports per entry what the Server answered, the `signature_state`
-    included. The file format `opamp-fleet-signing-v1` names no Deployment.
+24. **The import is on the Packages tab.**
+    - The tab takes a signed signing file. It puts each entry's signature through
+      `PUT /api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}/signature`, one call per
+      entry.
+    - It reports per entry what the Server answered, the `signature_state` included.
+    - The file format `opamp-fleet-signing-v1` names no Deployment.
 
 ### Deployments and Packages
 
 25. **At most one Package per Agent type.**
-    `PUT /api/v1/deployments/{name}/packages/{type}/{version}` adds a Package; a second one of a
-    type already held is refused (`409`) naming the one held, unless the request says
-    `?replace=true`, which swaps the version the channel holds. Writing the held one again succeeds.
-    A Package the store does not hold is `404`. Two of one type would collide on the wire key *and*
-    fit the same Agent; refusing at the write turns a resolution-time mystery into an error at the
-    moment of the mistake, and, the collision being on the type, which is identity, there is no dead
-    end where every write is refused.
+    - `PUT /api/v1/deployments/{name}/packages/{type}/{version}` adds a Package.
+    - The Server refuses a second one of a type already held with `409`, naming the one held.
+      With `?replace=true` the request instead swaps the version the channel holds.
+    - Writing the held one again succeeds.
+    - The Server answers `404` to a Package the store does not hold.
+    - Two Packages of one type would collide on the wire key *and* fit the same Agent. Refusing at
+      the write turns a resolution-time mystery into an error at the moment of the mistake.
+    - The collision is on the type, which is identity. So there is no dead end where every write
+      is refused.
 
-26. **A Deployment's Selector is never empty, and no pair has a blank half:** `400` at creation and
-    at every edit, with a message naming what to write. An empty Selector is the channel that
-    collides with every other, and a forgotten field would silently become the base for the whole
-    fleet.
+26. **A Deployment's Selector is never empty, and no pair has a blank half.**
+    - The Server answers `400` at creation and at every edit, with a message naming what to
+      write.
+    - An empty Selector is the channel that collides with every other. A forgotten field would
+      silently become the base for the whole fleet.
 
-27. **Channels are a partition by a host property, and there is no "everyone".** The Server
-    prescribes no key and reserves no word. The key an operator picks says what the partition
-    means: `channel` (`stable`, `beta`) for release risk, `region` for where it runs, `tenant` for
-    whose it is; keys compose as further equality pairs. Each names a property of the **host**,
-    arriving from provisioning through the Client's `[attributes]` table or as a Server Label,
-    which moves a host between channels without touching it. An Agent no Deployment claims waits;
-    it is the ordinary state of a fresh enrolment, not an error. The fleet view tells apart an
-    Agent in no Deployment, one whose Deployment holds nothing it can take (no Package for its
-    type or its Platform), one with something waiting, and one in conflict, because the next move
-    differs.
+27. **Channels are a partition by a host property, and there is no "everyone".**
+    - The Server prescribes no key and reserves no word.
+    - The key an operator picks says what the partition means: `channel` (`stable`, `beta`) for
+      release risk, `region` for where it runs, `tenant` for whose it is.
+    - Keys compose as further equality pairs.
+    - Each key names a property of the **host**. It arrives from provisioning through the Client's
+      `[attributes]` table, or as a Server Label, which moves a host between channels without
+      touching it.
+    - An Agent no Deployment claims waits. That is the ordinary state of a fresh enrolment, not an
+      error.
+    - The fleet view tells four cases apart, because the next move differs:
+      - an Agent in no Deployment;
+      - one whose Deployment holds nothing it can take: no Package for its type or its Platform;
+      - one with something waiting;
+      - one in conflict.
 
-28. **An Agent belongs to at most one Deployment; any overlap is a conflict.** Not the most
-    specific, not the newest: none. The Agent's `package_conflict` names every Deployment that
-    claims it, and it is offered nothing new until an operator narrows a Selector. There is no
-    specificity rule anywhere.
+28. **An Agent belongs to at most one Deployment; any overlap is a conflict.**
+    - Not the most specific Deployment wins, not the newest: none does.
+    - The Agent's `package_conflict` names every Deployment that claims it.
+    - The Agent is offered nothing new until an operator narrows a Selector.
+    - There is no specificity rule anywhere.
 
-29. **A conflict takes the candidate away, never a standing assignment.** An Agent already rolled
-    out to keeps its offer: nothing distributes or un-distributes by itself, and creating an
-    overlapping Deployment must not withdraw software from a running host.
+29. **A conflict takes the candidate away, never a standing assignment.**
+    - An Agent already rolled out to keeps its offer. Nothing distributes or un-distributes by
+      itself.
+    - Creating an overlapping Deployment must not withdraw software from a running host.
 
-30. **The per-Agent act refuses to pick a side.** Naming a Deployment while a second one also
-    claims the Agent is `409`, as is naming one that does not claim it. Otherwise the conflict is
-    sidestepped for good, and the per-Agent path becomes the way into a state the bulk act forbids.
+30. **The per-Agent act refuses to pick a side.**
+    - The Server answers `409` to an act that names a Deployment while a second one also claims
+      the Agent.
+    - It answers `409` to an act that names a Deployment that does not claim the Agent.
+    - Otherwise the conflict is sidestepped for good. The per-Agent path would become the way into
+      a state the bulk act forbids.
 
-31. **A Deployment reports three counts.** `claiming_agents`: Agents it claims and no other does;
-    zero is the aim mistake worth hunting. `targeted_agents`: of those, the Agents a rollout would
-    move. `conflicting_agents`: Agents it matches that another Deployment matches too. The UI shows
-    "⚠ n in conflict", the "Roll out (n)" press, "n up to date", or "aims at nobody" accordingly.
+31. **A Deployment reports three counts.**
+    - `claiming_agents`: Agents it claims and no other does. Zero is the aim mistake worth
+      hunting.
+    - `targeted_agents`: of those, the Agents a rollout would move.
+    - `conflicting_agents`: Agents it matches that another Deployment matches too.
+    - The UI shows "⚠ n in conflict", the "Roll out (n)" press, "n up to date", or "aims at
+      nobody" accordingly.
 
-32. **An absent assignment means nothing was rolled out.** An Agent record carrying no assignment
-    fields loads as assigned nothing; the Server never invents a rollout at startup. Records are
-    written in the envelope
-    [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md)
-    holds, and an envelope of another version stops the Server with a message saying that
-    `server migrate` moves a data directory an older Server wrote.
+32. **An absent assignment means nothing was rolled out.**
+    - An Agent record carrying no assignment fields loads as assigned nothing.
+    - The Server never invents a rollout at startup.
+    - Records are written in the envelope
+      [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md) holds.
+    - An envelope of another version stops the Server. The message says that `server migrate`
+      moves a data directory an older Server wrote.
 
 ### The download route
 
-33. **Uploaded artifacts are served on the Agent plane, and offered as a path.** The download
-    route is the one `/api/v1` route on the Agent-plane listener
-    ([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md)), not on the
-    Operator plane and not in the OpenAPI document. It streams the file and never holds it in
-    memory. The offered `download_url` is always a path, which the Client resolves against its own
-    OpAMP endpoint. There is no `advertised_url`: a `server.toml` that names it fails startup,
-    naming the key as removed. A download through another host would be refused by every Client
-    (clause 51).
+33. **Uploaded artifacts are served on the Agent plane, and offered as a path.**
+    - The download route is the one `/api/v1` route on the Agent-plane listener
+      ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
+    - It is not on the Operator plane and not in the OpenAPI document.
+    - It streams the file and never holds it in memory.
+    - The offered `download_url` is always a path. The Client resolves it against its own OpAMP
+      endpoint.
+    - There is no `advertised_url`. A `server.toml` that names it fails startup, naming the key as
+      removed.
+    - Every Client would refuse a download through another host (clause 51).
 
 34. **The package download stays on the Agent plane, outside the credential check, under its
-    `/api/v1` path.** The offered `download_url` is a path the Client resolves against its own
-    endpoint. The download is reached through the same TLS handshake as `/v1/opamp`, so the Client
-    presents its client certificate to its own Server's origin and to no other host. What the
-    handshake requires of that certificate is the admission decision's
-    ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
-    The route is served on
-    that one listener only (the Operator plane answers it `404`), and the OpenAPI document,
-    generated from the Operator plane's routes, does not carry it; the manual documents it as the
-    Agent plane's.
+    `/api/v1` path.**
+    - The offered `download_url` is a path the Client resolves against its own endpoint.
+    - The download is reached through the same TLS handshake as `/v1/opamp`. So the Client
+      presents its client certificate to its own Server's origin and to no other host.
+    - What the handshake requires of that certificate is the admission decision's
+      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+    - The Server serves the route on that one listener only. The Operator plane answers it `404`.
+    - The OpenAPI document is generated from the Operator plane's routes and does not carry it.
+      The manual documents it as the Agent plane's.
 
 35. **"Currently offered" is the offer's own test, shared.** An artifact `(agent_type, version, os,
     arch)` is offered to an Agent when all of the following hold:
@@ -459,55 +524,63 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
       for it;
     - that entry carries a signature.
 
-    The offer and the download decide this from the same parts in `packages.rs`, and a test that
-    runs every combination through both keeps them from disagreeing.
+    The offer and the download decide this from the same parts in `packages.rs`. A test that runs
+    every combination through both keeps them from disagreeing.
 
-36. **An offer stands until the assignment changes, not until it was last sent.** The hash gate
-    suppresses re-sending an offer whose `all_packages_hash` the Agent has echoed
-    ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md)). It does not
-    withdraw the offer, so an Agent retrying after a failed install can fetch again. Neither
-    connection state nor the version test
-    ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md)) enters the test.
-    Matching does not enter it either: a version that waits for an operator's press is no one's
-    offer, and it cannot be fetched until the press releases it.
+36. **An offer stands until the assignment changes, not until it was last sent.**
+    - The hash gate suppresses re-sending an offer whose `all_packages_hash` the Agent has echoed
+      ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md)).
+    - The hash gate does not withdraw the offer. So an Agent retrying after a failed install can
+      fetch again.
+    - Neither connection state nor the version test
+      ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md)) enters the
+      test.
+    - Matching does not enter it either. A version that waits for an operator's press is no one's
+      offer. No host can fetch it until the press releases it.
 
-37. **Every other request for an artifact is answered `404`, as for one that does not exist.** The
-    status, the body and the headers are the same whether the store holds no such artifact or holds
-    an artifact that is not offered to any Agent the requesting host speaks for (what a certificate
-    speaks for is [SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md)'s). The Server
-    decides this before it opens a file. Two answers differ:
-    - a malformed identity or Platform token is `400`, which concerns syntax and reveals nothing
-      about the store;
-    - admission refusals (no member certificate, a bootstrap certificate, a revoked certificate)
-      are `401`
-      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+37. **Every other request for an artifact is answered `404`, as for one that does not exist.**
+    - The status, the body and the headers are the same in two cases. Either the store holds no
+      such artifact, or it holds one not offered to any Agent the requesting host speaks for.
+    - What a certificate speaks for is
+      [SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md)'s.
+    - The Server decides this before it opens a file.
+    - Two answers differ:
+      - a malformed identity or Platform token is `400`, which concerns syntax and reveals nothing
+        about the store;
+      - admission refusals are `401`: no member certificate, a bootstrap certificate, a revoked
+        certificate ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
 
-38. **The handler decides, after it has parsed the request.** `download_package` parses the identity
-    (`PackageId::new`) and the Platform (`query.platform()`), so one parser decides which artifact
-    is meant and a malformed token is answered `400` before any offer is tested. It then reads the
-    host from the presented certificate: from the `PeerCertificate` extension through `ca::facts`,
-    or from the `Proofs` the guard puts into the request. It asks the fleet
-    `Fleet::offers_artifact(host, id, platform)`, which reads the host register
-    (`Revocations::speaks_for`) and the Agent records under the fleet lock. Only after that does it
-    look for the file. `admit_download` keeps only admission
-    ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md))
-    and records
-    `download.admitted`. A request that fails the offered test is recorded as `download.refused`,
-    outcome `refused`, with check `not offered`, the host, the certificate's serial and the
-    requested type, version and Platform. That entry goes through the refusal aggregation of
-    [SEC-append-only-audit-record](SEC-append-only-audit-record.md).
-    It does not count toward the admission throttle
-    ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)):
-    the handshake succeeded,
-    so the refusal is not a guess at a credential, and counting it would throttle every member
-    behind the same address.
+38. **The handler decides, after it has parsed the request.**
+    - `download_package` parses the identity (`PackageId::new`) and the Platform
+      (`query.platform()`). So one parser decides which artifact is meant.
+    - The handler answers a malformed token `400` before it tests any offer.
+    - It then reads the host from the presented certificate. It reads it from the
+      `PeerCertificate` extension through `ca::facts`, or from the `Proofs` the guard puts into
+      the request.
+    - It asks the fleet `Fleet::offers_artifact(host, id, platform)`. That call reads the host
+      register (`Revocations::speaks_for`) and the Agent records under the fleet lock.
+    - Only after that does it look for the file.
+    - `admit_download` keeps only admission
+      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)) and records
+      `download.admitted`.
+    - The Server records a request that fails the offered test as `download.refused`, outcome
+      `refused`, with check `not offered`.
+    - That entry names the host, the certificate's serial, and the requested type, version and
+      Platform.
+    - It goes through the refusal aggregation of
+      [SEC-append-only-audit-record](SEC-append-only-audit-record.md).
+    - It does not count toward the admission throttle
+      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). The
+      handshake succeeded, so the refusal is not a guess at a credential. Counting it would
+      throttle every member behind the same address.
 
-39. **Each download request is counted against the requesting host's rate.** It costs one token
-    from that host's bucket
-    ([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md)). A download
-    names no `instance_uid`, so for a host marked as a Gateway the token comes from the Gateway's
-    aggregate bucket ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). That bucket bounds how
-    often a Gateway's request can scan the fleet's records under the fleet lock.
+39. **Each download request is counted against the requesting host's rate.**
+    - It costs one token from that host's bucket
+      ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
+    - A download names no `instance_uid`. So for a host marked as a Gateway, the token comes from
+      the Gateway's aggregate bucket ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+    - That bucket bounds how often a Gateway's request can scan the fleet's records under the
+      fleet lock.
 
 40. **Configurations: this decision adds no bound.** An Agent receives only its own composed
     map, over OpAMP, from what was released to it. This decision states that bound for the record
@@ -515,246 +588,323 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
 
 ### The Gateway's cache
 
-41. **A Gateway fetches an uploaded artifact once, when it relays its offer.** When the Gateway
-    relays a `ServerToAgent` whose `packages_available` names a file on the Server's download route
-    (clause 42) to an Agent, and records that offer
-    ([CLT-modes-and-gateway](CLT-modes-and-gateway.md), what a host receives downstream), it starts
-    fetching each such artifact that it neither holds nor is fetching, before any downstream peer
-    asks for it. An offer it does not record starts no fetch. The fetch is single-flight per
-    artifact. The Gateway resolves the path against its own endpoint and fetches from its Server's
-    origin with its own client certificate and no offered headers, by the rules every Client's
-    download follows (clause 51). A marked Gateway may fetch what is offered to any Agent
-    ([SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md)), and each request costs one
-    token of its aggregate bucket (clause 39). The message itself is forwarded unchanged and without
-    waiting for the fetch ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). At most four
-    fetches run at a time; further ones wait for a free slot. A `429` or `503` from the Server
-    with `Retry-After` defers the fetch within the bound of clause 47, and a deferred fetch gives
-    its slot back while it waits and takes one again before it asks anew. Once its first 60
-    seconds have passed, a fetch is cut at the first chunk that finds it below an average of
-    64 KiB/s since then; the read timeout of clause 51 still cuts a silent one. A Gateway that
-    shuts down ends its fetches, waiting or not. Any other failure (the Server's refusal, where an
-    unmarked Gateway is answered `404` by clause 37; a network error; a cut; bytes that do not
-    match the hash) is logged and remembered for that artifact. It is fetched again only when it
-    newly appears in an Agent's offer, that is, in a relayed offer to an `instance_uid` whose
-    previous recorded offer did not name it.
+41. **A Gateway fetches an uploaded artifact once, when it relays its offer.**
+    - A Gateway relays to an Agent a `ServerToAgent` whose `packages_available` names a file on
+      the Server's download route (clause 42). It records that offer
+      ([CLT-modes-and-gateway](CLT-modes-and-gateway.md), what a host receives downstream).
+    - It then starts fetching each such artifact that it neither holds nor is fetching, before any
+      downstream peer asks for it.
+    - An offer it does not record starts no fetch.
+    - The fetch is single-flight per artifact.
+    - The Gateway resolves the path against its own endpoint. It fetches from its Server's origin
+      with its own client certificate and no offered headers. It follows the rules every Client's
+      download follows (clause 51).
+    - A marked Gateway may fetch what is offered to any Agent
+      ([SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md)). Each request costs one
+      token of its aggregate bucket (clause 39).
+    - The Gateway forwards the message itself unchanged, without waiting for the fetch
+      ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+    - At most four fetches run at a time. Further ones wait for a free slot.
+    - A `429` or `503` from the Server with `Retry-After` defers the fetch within the bound of
+      clause 47. A deferred fetch gives its slot back while it waits. It takes one again before it
+      asks anew.
+    - A fetch has a grace of 60 seconds. After it, the Gateway cuts the fetch at the first chunk
+      that finds it below an average of 64 KiB/s since then.
+    - The read timeout of clause 51 still cuts a silent fetch.
+    - A Gateway that shuts down ends its fetches, waiting or not.
+    - The Gateway logs any other failure and remembers it for that artifact. Such failures are:
+      - the Server's refusal, where clause 37 answers an unmarked Gateway `404`;
+      - a network error;
+      - a cut;
+      - bytes that do not match the hash.
+    - The Gateway fetches a failed artifact again only when it newly appears in an Agent's offer.
+      That is a relayed offer to an `instance_uid` whose previous recorded offer did not name it.
 
 42. **The Gateway caches every offered artifact the Server hosts.**
     - An offered file is the Server's when its `download_url` is a path beginning
-      `/api/v1/packages/` and naming the route's `/file`. The Server sends nothing else
-      (clause 33), and a downstream Client resolves the path against its own endpoint, the
-      Gateway.
-    - An absolute `download_url`, which only a foreign Server sends, is neither fetched nor
-      served by the Gateway.
+      `/api/v1/packages/` and naming the route's `/file`.
+    - The Server sends nothing else (clause 33). A downstream Client resolves the path against its
+      own endpoint, the Gateway.
+    - The Gateway neither fetches nor serves an absolute `download_url`, which only a foreign
+      Server sends.
 
-43. **The Gateway stores and serves only bytes that match the offer's hash.** An artifact is the
-    offered path, query included, together with the offer's `content_hash`. The fetch streams the
-    body to a staging file in the cache directory and hashes it on the way; peak memory is one
-    chunk. The file is renamed into place only when its SHA-256 equals the offered
-    `content_hash`; otherwise it is deleted, the mismatch is logged, and nothing is served. The
-    Gateway does not check the signature. The downstream Client checks hash and signature itself
-    before it installs (clause 52), so the cache cannot make an Agent install anything the Agent
-    would not install from the Server.
+43. **The Gateway stores and serves only bytes that match the offer's hash.**
+    - An artifact is the offered path, query included, together with the offer's `content_hash`.
+    - The fetch streams the body to a staging file in the cache directory and hashes it on the
+      way. Peak memory is one chunk.
+    - The Gateway renames the file into place only when its SHA-256 equals the offered
+      `content_hash`.
+    - Otherwise it deletes the file and logs the mismatch, and it serves nothing.
+    - The Gateway does not check the signature. The downstream Client checks hash and signature
+      itself before it installs (clause 52).
+    - So the cache cannot make an Agent install anything the Agent would not install from the
+      Server.
 
-44. **The Gateway logs what it refuses; it keeps no audit record.** The audit record is the Server's
-    ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)).
-    A downstream request answered `404` because no offer of that artifact was recorded for the
-    requesting host is logged at `info` with the host (or that the certificate names none), the
-    certificate's serial and the requested path without its query. An offer not recorded because its
-    `instance_uid` is bound to another host is logged at `warn` with both hosts. Both kinds of line
-    are aggregated per host: the first five in a minute are logged one by one, and the rest of that
-    minute are counted into one line when the next minute's first line for that host arrives. The
-    Server records the Gateway's own fetches as it records every download (clause 38).
+44. **The Gateway logs what it refuses; it keeps no audit record.**
+    - The audit record is the Server's
+      ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)).
+    - The Gateway answers a downstream request `404` when no offer of that artifact was recorded
+      for the requesting host. It logs that at `info`.
+    - That line names the host, or that the certificate names none. It names the certificate's
+      serial and the requested path without its query.
+    - An offer goes unrecorded when its `instance_uid` is bound to another host. The Gateway logs
+      that at `warn` with both hosts.
+    - It aggregates both kinds of line per host. It logs the first five in a minute one by one.
+    - It counts the rest of that minute into one line. That line appears when the next minute's
+      first line for that host arrives.
+    - The Server records the Gateway's own fetches as it records every download (clause 38).
 
 45. **The cache is bounded, and an artifact that does not fit is refused.**
-    `[gateway] package_cache_bytes` bounds the bytes the cache holds, stages and is deleting
-    together, default `10737418240` (10 GiB); `0` is refused at load. The cache lives in
-    `<state_dir>/gateway-packages`, mode `0700` on Unix, emptied when the Gateway starts. Every
-    stored copy has a file name of its own, so deleting an old copy never touches a newer copy of
-    the same artifact. Before a fetch stages a byte it reserves the artifact's `Content-Length`,
-    or the per-artifact limit when the Server sends none, against `package_cache_bytes`. To make
-    room the Gateway first deletes artifacts no current offer names, least recently used first,
-    and then offered ones, least recently used first. A file being deleted stays counted until it
-    is gone, and one whose deletion fails stays counted until a later attempt deletes it. A held
-    artifact whose file has disappeared is forgotten. A fetch that cannot reserve room because
-    other fetches hold it fails (clause 41). On a verified rename the reservation becomes the held
-    artifact's size; on failure it is released. A fetch is cut, and nothing stored, once its
-    `Content-Length` or its body exceeds the smaller of `package_cache_bytes` and
-    `max_artifact_size_bytes`; the Gateway logs this once per artifact and does not fetch that
-    artifact again while it runs. Such an artifact is not streamed through: a downstream request
-    for it is answered `404` ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). No file operation
-    runs while the cache's shared state is locked.
+    - `[gateway] package_cache_bytes` bounds the bytes the cache holds, stages and is deleting
+      together. Its default is `10737418240` (10 GiB). The Client refuses `0` at load.
+    - The cache lives in `<state_dir>/gateway-packages`, mode `0700` on Unix. The Gateway empties
+      it when it starts.
+    - Every stored copy has a file name of its own. So deleting an old copy never touches a newer
+      copy of the same artifact.
+    - Before a fetch stages a byte, it reserves room against `package_cache_bytes`. It reserves
+      the artifact's `Content-Length`, or the per-artifact limit when the Server sends none.
+    - To make room, the Gateway first deletes artifacts no current offer names, least recently
+      used first. It then deletes offered ones, least recently used first.
+    - A file being deleted stays counted until it is gone. One whose deletion fails stays counted
+      until a later attempt deletes it.
+    - The Gateway forgets a held artifact whose file has disappeared.
+    - A fetch that cannot reserve room because other fetches hold it fails (clause 41).
+    - On a verified rename the reservation becomes the held artifact's size. On failure the
+      Gateway releases it.
+    - The Gateway cuts a fetch and stores nothing once its `Content-Length` or its body exceeds a
+      limit. The limit is the smaller of `package_cache_bytes` and `max_artifact_size_bytes`.
+    - The Gateway logs that cut once per artifact. It does not fetch that artifact again while it
+      runs.
+    - The Gateway does not stream such an artifact through. It answers a downstream request for
+      it `404` ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+    - No file operation runs while the cache's shared state is locked.
 
-46. **Downstream download requests are not counted by the Gateway.** A downstream request costs a
-    lookup in memory and a read from the cache directory. It reaches the Server only through the
-    fetches of clause 41 and the request-triggered fetch
-    ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)): one per artifact that newly appears in an
-    Agent's offer and is not held, and at most one request-triggered fetch per artifact per
-    relayed offer. Two artifacts that do not fit the cache together therefore cannot evict each
-    other in a loop driven by requests. Each request to the Server costs a token of the Gateway's
-    aggregate bucket (clause 39). As on `/v1/opamp`, the Gateway applies no rate of its own.
+46. **Downstream download requests are not counted by the Gateway.**
+    - A downstream request costs a lookup in memory and a read from the cache directory.
+    - It reaches the Server only through the fetches of clause 41 and the request-triggered fetch
+      ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+    - There is one fetch per artifact that newly appears in an Agent's offer and is not held. There
+      is at most one request-triggered fetch per artifact per relayed offer.
+    - Two artifacts that do not fit the cache together therefore cannot evict each other in a loop
+      driven by requests.
+    - Each request to the Server costs a token of the Gateway's aggregate bucket (clause 39).
+    - As on `/v1/opamp`, the Gateway applies no rate of its own.
 
-47. **A Client waits as its own Server origin asks before it reports a download failed.** A `429`
-    or `503` with a `Retry-After` in seconds, answered by the Client's own Server origin (the
-    Gateway behind one, otherwise the Server, whose rate limit answers `429` with
-    `Retry-After: 30`
-    ([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md)) and whose
-    admission throttle answers `429` with the seconds of back-off left
-    ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md))), is waited out
-    and the download sent again. Each wait is the `Retry-After`, at least 1 second and at most 60
-    seconds. The asking stops 30 minutes after the first request of the download, counting the
-    requests as well as the waits: a wait that would end past that point is not begun. Past it, or
-    for a `429`/`503` without a `Retry-After` in seconds (an HTTP date, none, or an unreadable one),
-    or from any other host, a redirect target off the Server's origin included, the download fails
-    and is reported `InstallFailed` (clause 50). While it waits the status stays `Downloading`.
-    The bound is on asking, not on a transfer that has begun, which keeps no total timeout
-    (clause 51). A Client that shuts down stops waiting and reports nothing for that download.
+47. **A Client waits as its own Server origin asks before it reports a download failed.**
+    - The Client's own Server origin is the Gateway behind one, otherwise the Server.
+    - The Server's rate limit answers `429` with `Retry-After: 30`
+      ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
+    - Its admission throttle answers `429` with the seconds of back-off left
+      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+    - The Client waits out a `429` or `503` from that origin with a `Retry-After` in seconds. It
+      then sends the download again.
+    - Each wait is the `Retry-After`, at least 1 second and at most 60 seconds.
+    - The asking stops 30 minutes after the first request of the download. The bound counts the
+      requests as well as the waits. The Client does not begin a wait that would end past that
+      point.
+    - How a download that resumes counts against the bound is
+      [PKG-resume-bound-counts-waits §7](PKG-resume-bound-counts-waits.md).
+    - The download fails and is reported `InstallFailed` (clause 50) in each of these cases:
+      - past the bound;
+      - for a `429` or `503` without a `Retry-After` in seconds: an HTTP date, none, or an
+        unreadable one;
+      - for a `429` or `503` from any other host, a redirect target off the Server's origin
+        included.
+    - While it waits, the status stays `Downloading`.
+    - The bound is on asking, not on a transfer that has begun, which keeps no total timeout
+      (clause 51).
+    - A Client that shuts down stops waiting and reports nothing for that download.
 
 ### Delivery on the Agent
 
 48. **The Supervisor is the updater, and only a Client holding a verification key takes
-    packages.** With `[packages] verification_key` set, every Supervisor-backed Agent declares
-    `AcceptsPackages` and `ReportsPackageStatuses` (every Managed Process is one this Client
-    installed, [CLT-wrappers-act-through-the-core](CLT-wrappers-act-through-the-core.md)). Without
-    it, no Agent of this Client declares `AcceptsPackages`, neither a Supervisor nor the Client's
-    own Agent ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)), and the Client
-    says so at startup, once, naming `[packages] verification_key` as what to set. A package offered
-    to such an Agent regardless is ignored: nothing is downloaded, and an Agent that declared no
-    package capability reports no package status. A verified artifact travels to the Supervisor as
-    the Port command `ProcessCommand::ApplyPackage { staged, version, hash }`, answered by
-    `ProcessEvent::PackageApplied`, beside `ApplyConfig`/`ConfigApplied`. No further process is
-    spawned for it.
+    packages.**
+    - With `[packages] verification_key` set, every Supervisor-backed Agent declares
+      `AcceptsPackages` and `ReportsPackageStatuses`. Every Managed Process is one this Client
+      installed ([CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md)).
+    - Without the key, no Agent of this Client declares `AcceptsPackages`. That holds for a
+      Supervisor and for the Client Agent
+      ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
+    - The Client then says so at startup, once, naming `[packages] verification_key` as what to
+      set.
+    - Such an Agent ignores a package offered regardless. Nothing is downloaded. An Agent that
+      declared no package capability reports no package status.
+    - A verified artifact travels to the Supervisor as the Port command
+      `ProcessCommand::ApplyPackage { staged, version, hash }`.
+    - `ProcessEvent::PackageApplied` answers it, beside `ApplyConfig`/`ConfigApplied`.
+    - No further process is spawned for it.
 
-49. **One top-level package per Agent; anything else is refused and reported.** An Agent takes the
-    one top-level package of an offer. An offer carrying only addons, or two top-level packages,
-    is refused with a reason in `PackageStatuses.error_message` and nothing is downloaded: the
-    Baseline lets any Server offer addons, and a Supervisor's only use for a package is to *be* the
-    program, so the filter guards against a non-conforming peer writing an addon over the binary.
-    An offer whose per-package hash equals the installed one is acknowledged by echoing the
-    aggregate hash; a repeat of the hash already in flight is ignored.
+49. **One top-level package per Agent; anything else is refused and reported.**
+    - An Agent takes the one top-level package of an offer.
+    - It refuses an offer carrying only addons, or two top-level packages. It gives a reason in
+      `PackageStatuses.error_message`, and nothing is downloaded.
+    - The Baseline lets any Server offer addons. A Supervisor's only use for a package is to *be*
+      the program. So the filter guards against a non-conforming peer writing an addon over the
+      binary.
+    - The Agent acknowledges an offer whose per-package hash equals the installed one by echoing
+      the aggregate hash.
+    - It ignores a repeat of the hash already in flight.
 
-50. **Status follows the Baseline lifecycle, and every outcome ends the offer.** While the bytes
-    arrive the status is `Downloading` with `PackageDownloadDetails` (percent from
-    `Content-Length`, `0` when unknown, and bytes per second); otherwise a taken offer is
-    `Installing`, with `agent_has_version` still the old one; the Supervisor's answer makes it
-    `Installed` or `InstallFailed` with the reason. A failed download or verification is
-    `InstallFailed` too. Success *and* failure echo the offered `all_packages_hash`, so the Server
-    stops re-offering the same bytes: a refusal is a report, not a loop. The installed package
-    (name, version, hash) is persisted in the Agent's state, so a restarted Client reports what it
-    runs and is not offered it again.
+50. **Status follows the Baseline lifecycle, and every outcome ends the offer.**
+    - While the bytes arrive, the status is `Downloading` with `PackageDownloadDetails`. These
+      carry the percent from `Content-Length`, `0` when unknown, and the bytes per second.
+    - Otherwise a taken offer is `Installing`, with `agent_has_version` still the old one.
+    - The Supervisor's answer makes it `Installed`, or `InstallFailed` with the reason.
+    - A failed download or verification is `InstallFailed` too.
+    - Success *and* failure echo the offered `all_packages_hash`. So the Server stops re-offering
+      the same bytes: a refusal is a report, not a loop.
+    - The Client persists the installed package (name, version, hash) in the Agent's state. So a
+      restarted Client reports what it runs and is not offered it again.
 
 51. **The Client downloads only from its own Server origin; the download is streamed, bounded and
     staged inside the Supervisor's own directory.**
-    - A `download_url` that is a path is resolved against the Client's own origin: the scheme,
-      host and port of its OpAMP endpoint, `wss` mapped to `https` (and `ws` to `http`, which the
-      endpoint may only be on the loopback).
-    - An absolute `download_url` is accepted only when its origin is that origin. Any other is
-      refused without a byte fetched, reported `InstallFailed` naming its origin.
-    - A source is `https://`. `http://` is accepted only when its host is the IP literal
-      `127.0.0.1` or `::1`; a host name is never the loopback, `localhost` included. Every
-      download is TLS 1.3, on the Client's TLS trust.
+    - The Client resolves a `download_url` that is a path against its own origin. That origin is
+      the scheme, host and port of its OpAMP endpoint.
+    - The origin maps `wss` to `https`. It maps `ws` to `http`, which the endpoint may only be on
+      the loopback.
+    - The Client accepts an absolute `download_url` only when its origin is that origin. It
+      refuses any other without a byte fetched, and reports it `InstallFailed` naming its origin.
+    - A source is `https://`. The Client accepts `http://` only when its host is the IP literal
+      `127.0.0.1` or `::1`.
+    - A host name is never the loopback, `localhost` included.
+    - Every download is TLS 1.3, on the Client's TLS trust.
     - There is no `[packages] allowed_sources`. A `supervisor.toml` that names it fails startup
-      naming the key, so no operator believes a list is in force that is not.
-    - The offered package name must be 1–64 characters of letters, digits, `.`, `_`, `+`, `-`,
-      checked before anything is resolved or written: the staged file is named after it.
-    - The artifact is streamed to `<supervisor_dir>/packages/<name>.staged` and hashed on the way;
-      peak memory is one chunk. The staging directory is mode `0700` on Unix, so no other
-      local user can swap the file between verification and install. A failure leaves no partial
-      file.
-    - `max_artifact_size_bytes` (top level of `supervisor.toml`, default `1073741824`, `0` fails
-      startup) bounds the download: a `Content-Length` above it is refused before a byte is
-      written, and a chunked body is cut the moment it crosses it.
-    - Connect timeout 30 s and read timeout 60 s, never a total timeout: a large artifact over a
-      slow link legitimately takes minutes.
-    - Redirects are followed up to 5 and only while every hop stays on that origin; a hop off it
-      fails the download, naming the origin it pointed at.
-    - The offer's `headers`, if any, are sent only to that origin; an invalid header fails the
-      download naming its key only. Header values never reach a log or a debug print, and the
-      logged source URL drops its query, fragment and credentials.
-    - The Client presents its client certificate only to the Server's own origin, whose download
-      route is reached through the Agent plane's TLS handshake and stays outside the credential
-      check ([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md),
+      naming the key. So no operator believes a list is in force that is not.
+    - The offered package name must be 1–64 characters of letters, digits, `.`, `_`, `+`, `-`.
+      The Client checks it before anything is resolved or written, since the staged file is named
+      after it.
+    - The Client streams the artifact to `<supervisor_dir>/packages/<name>.staged` and hashes it on
+      the way. Peak memory is one chunk.
+    - The staging directory is mode `0700` on Unix. So no other local user can swap the file
+      between verification and install.
+    - A failure leaves no partial file.
+    - `max_artifact_size_bytes` bounds the download. It sits at the top level of
+      `supervisor.toml`, default `1073741824`, and `0` fails startup.
+    - The Client refuses a `Content-Length` above it before a byte is written. It cuts a chunked
+      body the moment it crosses it.
+    - The connect timeout is 30 s and the read timeout 60 s. There is never a total timeout: a
+      large artifact over a slow link legitimately takes minutes.
+    - The Client follows up to 5 redirects, and only while every hop stays on that origin. A hop
+      off it fails the download, naming the origin it pointed at.
+    - The Client sends the offer's `headers`, if any, only to that origin. An invalid header fails
+      the download, naming its key only.
+    - Header values never reach a log or a debug print. The logged source URL drops its query,
+      fragment and credentials.
+    - The Client presents its client certificate only to the Server's own origin. That origin's
+      download route is reached through the Agent plane's TLS handshake. It stays outside the
+      credential check
+      ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md),
       [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
-      An identity belongs to
-      the Server, not to whoever hosts an artifact.
+    - An identity belongs to the Server, not to whoever hosts an artifact.
 
-52. **Verification decides, and the signature is mandatory.** The SHA-256 of the streamed bytes
-    must equal `content_hash`, always. The Ed25519 signature must then verify against
-    `[packages] verification_key` (hex-encoded Ed25519 public key, decoded at startup; a malformed
-    key fails startup), always. An offer with no signature is refused before anything is
-    downloaded; an invalid signature refuses the artifact. Both checks complete on the staged
-    bytes before the artifact is opened, so an unverified archive is never parsed beyond its hash
-    and signature. There is no unsigned posture: a Client without a key takes no packages
-    (clause 48). The signature covers a statement of what the artifact is, not its bytes:
-    `opamp-fleet-package-v1`, the Agent type (the offered package's name), the version and the
-    artifact's SHA-256 in lowercase hex, one per line, each ended by a newline
-    (`fleet_core::package::statement`). `opamp-fleetctl package sign --agent-type … --version …`
-    makes it. Since the hash is in the statement and checked against the streamed bytes first, the
-    signature still covers the artifact exactly as published, archive and all, and holds for that
-    type and version alone. Where the signature is kept is clause 18. The same download and
-    verification serve the Client's own update
-    ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)).
+52. **Verification decides, and the signature is mandatory.**
+    - The SHA-256 of the streamed bytes must equal `content_hash`, always.
+    - The Ed25519 signature must then verify against `[packages] verification_key`, always. The
+      key is a hex-encoded Ed25519 public key, decoded at startup. A malformed key fails startup.
+    - The Client refuses an offer with no signature before anything is downloaded. An invalid
+      signature refuses the artifact.
+    - Both checks complete on the staged bytes before the artifact is opened. So no unverified
+      archive is parsed beyond its hash and signature.
+    - There is no unsigned posture. A Client without a key takes no packages (clause 48).
+    - The signature covers a statement of what the artifact is, not its bytes. The statement is
+      four lines, each ended by a newline (`fleet_core::package::statement`):
+      - `opamp-fleet-package-v1`;
+      - the Agent type, which is the offered package's name;
+      - the version;
+      - the artifact's SHA-256 in lowercase hex.
+    - `opamp-fleetctl package sign --agent-type … --version …` makes it.
+    - The hash is in the statement and is checked against the streamed bytes first. So the
+      signature still covers the artifact exactly as published, archive and all.
+    - The signature holds for that type and version alone.
+    - Where the signature is kept is clause 18.
+    - The same download and verification serve the Client's own update
+      ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
 
-53. **The Agent opens the artifact; nothing between its author and the host repacks it.** The hash
-    an Agent verifies is therefore the SHA-256 the artifact was published with: integrity runs in
-    one line from the release page to the running program. What an artifact is, is decided by its
-    leading bytes, never by a name: `1f 8b` is a `.tar.gz`; `37 7a bc af 27 1c` is a `.7z`;
-    `PK\x03\x04` or `PK\x05\x06` is a `.zip`; anything else is the program itself. These three
-    containers are the whole set the Client opens, for every kind and for its own update alike. A
-    `.deb`, `.rpm` or `.msi` is not opened.
+53. **The Agent opens the artifact; nothing between its author and the host repacks it.**
+    - The hash an Agent verifies is therefore the SHA-256 the artifact was published with.
+      Integrity runs in one line from the release page to the running program.
+    - The artifact's leading bytes decide what it is, never a name:
+      - `1f 8b` is a `.tar.gz`;
+      - `37 7a bc af 27 1c` is a `.7z`;
+      - `PK\x03\x04` or `PK\x05\x06` is a `.zip`;
+      - anything else is the program itself.
+    - These three containers are the whole set the Client opens, for every kind and for its own
+      update alike.
+    - The Client does not open a `.deb`, `.rpm` or `.msi`.
 
-54. **A `.7z` may be encrypted, and the key lives only on the Agent.** `[packages] archive_key`
-    opens an encrypted `.7z` (AES-256); the Server never learns it, so a confidential artifact is
-    readable only on the host that runs it. It is one secret for the fleet (a single archive
-    serves every Agent) and must never be the `[auth]` credential, which the Server rotates on its
-    own ([SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)) and
-    would leave every archive unopenable. It is masked in the configuration the Client reports. An
-    encrypted archive without the key, or with the wrong one, fails naming the key. A `.zip` is
-    never encrypted: an encrypted zip member refuses the archive and names `.7z` as the way.
+54. **A `.7z` may be encrypted, and the key lives only on the Agent.**
+    - `[packages] archive_key` opens an encrypted `.7z` (AES-256).
+    - The Server never learns the key. So a confidential artifact is readable only on the host
+      that runs it.
+    - It is one secret for the fleet, since a single archive serves every Agent.
+    - It must never be the `[auth]` credential. The Server rotates that credential on its own
+      ([SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)), and
+      every archive would become unopenable.
+    - The Client masks the key in the configuration it reports.
+    - An encrypted archive without the key, or with the wrong one, fails naming the key.
+    - A `.zip` is never encrypted. An encrypted zip member refuses the archive and names `.7z` as
+      the way.
 
-55. **A single-file package installs one member, to a place the Client chose.** Without
-    `program_path`, the artifact is the program or an archive holding it, and one member of it is
-    extracted, wherever the archive keeps it, and nothing else. The member is the one regular file
-    whose *file name* equals the configured program's, or, where the program's kind names its
-    place, whose trailing path components equal that place, matched as clause 56 matches a
-    `program_path`. A directory is never the member. An
-    archive in which the member matches more than once is refused, naming the matches, rather than
-    left to its order. The archive never chooses a path, so a member named `../../etc/cron.d/x`
-    lands where the Client put it like any other. A missing member fails, naming up to eight
-    members the archive does hold. Output is bounded at 2 GiB, and the decompression needed to
-    *reach* the member is bounded by the same budget from the declared sizes before anything
-    inflates, so a bomb ahead of the target is refused rather than skipped through.
+55. **A single-file package installs one member, to a place the Client chose.**
+    - Without `program_path`, the artifact is the program or an archive holding it.
+    - The Client extracts one member of it, wherever the archive keeps it, and nothing else.
+    - The member is the one regular file whose *file name* equals the configured program's.
+    - Where the program's kind names its place, the member is the one whose trailing path
+      components equal that place. They are matched as clause 56 matches a `program_path`.
+    - A directory is never the member.
+    - The Client refuses an archive in which the member matches more than once, naming the
+      matches. It does not leave the choice to the archive's order.
+    - The archive never chooses a path. So a member named `../../etc/cron.d/x` lands where the
+      Client put it, like any other.
+    - A missing member fails, naming up to eight members the archive does hold.
+    - Output is bounded at 2 GiB. The same budget bounds the decompression needed to *reach* the
+      member, from the declared sizes before anything inflates.
+    - So the Client refuses a bomb ahead of the target rather than skipping through it.
 
-56. **A `[[supervisor]]` block's `program_path` makes the package a directory tree.** It is a
-    relative path *inside* the package, e.g. `bin/fluent-bit`; absent, the package is one file. It
-    is validated at startup (non-empty, relative, no `.` or `..`), and it says *where inside*, never
-    *whether*: the program's bare file name stays the consent
-    ([CLT-wrappers-act-through-the-core](CLT-wrappers-act-through-the-core.md)). Being written in
-    the configuration, the spawn path `program/tree/<program_path>` is known before any package
-    exists.
-    - `program_path` matches a member by its **trailing path components**, so `bin/fluent-bit`
-      finds `fluent-bit-3.1.0/bin/fluent-bit` and stays right at the next release. No match fails
-      naming what the archive holds; several matches fail naming them, answered by writing more of
-      the path.
-    - The directory prefix above the match is stripped, and every member below it is extracted
-      keeping its relative path. Members outside that prefix are not unpacked; they are counted in
-      the install line and named at `debug`.
-    - A bare program delivered to a tree Supervisor is placed at `program_path`.
+56. **A `[[supervisor]]` block's `program_path` makes the package a directory tree.**
+    - `program_path` is a relative path *inside* the package, e.g. `bin/fluent-bit`. Absent, the
+      package is one file.
+    - The Client validates it at startup: non-empty, relative, no `.` or `..`.
+    - It says *where inside*, never *whether*. The program's bare file name stays the consent
+      ([CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md)).
+    - It is written in the configuration. So the spawn path `program/tree/<program_path>` is known
+      before any package exists.
+    - `program_path` matches a member by its **trailing path components**. So `bin/fluent-bit`
+      finds `fluent-bit-3.1.0/bin/fluent-bit` and stays right at the next release.
+    - No match fails, naming what the archive holds. Several matches fail, naming them. Writing
+      more of the path answers that.
+    - The Client strips the directory prefix above the match. It extracts every member below it,
+      keeping its relative path.
+    - It does not unpack members outside that prefix. It counts them in the install line and
+      names them at `debug`.
+    - The Client places a bare program delivered to a tree Supervisor at `program_path`.
 
-57. **A tree's paths are sanitized and its size is bounded, or nothing is written.** Every member
-    is checked before the first byte lands. An absolute path, a root or drive prefix, a `..`
-    component, a symbolic or hard link, or a 7z anti-item refuses the **whole** archive: a
-    partially unpacked agent is worse than none. Extraction is bounded at 2 GiB across all members
-    and at 10 000 members, from declared sizes before decompression and again on what is written.
-    - **A kind may name absolute links its tree keeps.** It names each by its exact path in the
-      tree and its exact absolute target. A `.tar.gz` tree may hold such a link, below the
-      directory the program is found in, and the install creates it as that link, setting no mode
-      on it. Every other link refuses the archive: one the kind does not name, one at a named path
-      with another target, a relative one, and one outside the program's directory. So does any
-      member at or beneath a kept link, so nothing is written through it. A zip or 7z tree keeps
-      no link at all, since the repacks that need one are `.tar.gz`
-      ([OPS-operator-program-fleetctl §27](OPS-operator-program-fleetctl.md)).
-      The program is never a kept link. Both ends hold a link against the kind's list
-      by one rule, `fleet_util::tree::is_kept`.
+57. **A tree's paths are sanitized and its size is bounded, or nothing is written.**
+    - The Client checks every member before the first byte lands.
+    - Each of the following refuses the **whole** archive, since a partially unpacked agent is
+      worse than none:
+      - an absolute path;
+      - a root or drive prefix;
+      - a `..` component;
+      - a symbolic or hard link;
+      - a 7z anti-item.
+    - Extraction is bounded at 2 GiB across all members and at 10 000 members. The Client checks
+      the bounds from declared sizes before decompression, and again on what is written.
+    - **A kind may name absolute links its tree keeps.**
+      - The kind names each by its exact path in the tree and its exact absolute target.
+      - A `.tar.gz` tree may hold such a link, below the directory the program is found in.
+      - The install creates it as that link, setting no mode on it.
+      - Every other link refuses the archive:
+        - a link the kind does not name;
+        - one at a named path with another target;
+        - a relative one;
+        - one outside the program's directory.
+      - Any member at or beneath a kept link refuses the archive too, so nothing is written
+        through it.
+      - A zip or 7z tree keeps no link at all. The repacks that need one are `.tar.gz`
+        ([OPS-operator-program-fleetctl §27](OPS-operator-program-fleetctl.md)).
+      - The program is never a kept link.
+      - Both ends hold a link against the kind's list by one rule, `fleet_util::tree::is_kept`.
 
 58. **The swap is a rename, and the apply grace gates it.** On disk, per Supervisor:
 
@@ -763,73 +913,107 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     | single file | `program/<file>` | `program/<file>.rollback` | `program/<file>.staged` |
     | tree | `program/tree/` | `program/tree.rollback/` | `program/.staging/` |
 
-    The artifact is unpacked to the staged name first, beside what runs; a raw artifact is moved
-    there rather than copied when it can be. A kind that declares a preflight proves the staged
-    program runs before anything is stopped
-    ([CLT-wrappers-act-through-the-core](CLT-wrappers-act-through-the-core.md), the preflight). Then
-    the Managed Process is stopped, the live name renamed to the predecessor, the staged name
-    renamed to the live one, so the live name is always the old package or the new one, never a
-    mixture, and the process is spawned and must survive `apply_grace_secs`
-    ([CLT-wrappers-act-through-the-core](CLT-wrappers-act-through-the-core.md)). Surviving is
-    `Installed`, after which the program is asked for its version again. A spawn failing with
-    `ETXTBSY` right after the swap is retried briefly rather than rolled back. When there is nothing
-    to run yet (no Configuration), the package is installed and reported `Installed`; the
-    configuration that arrives starts it.
+    - The Client unpacks the artifact to the staged name first, beside what runs. It moves a raw
+      artifact there rather than copying it, when it can.
+    - A kind that declares a preflight proves the staged program runs before anything is stopped
+      ([CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md), the preflight).
+    - The Supervisor then stops the Managed Process and renames the live name to the predecessor.
+      It renames the staged name to the live one.
+    - So the live name is always the old package or the new one, never a mixture.
+    - The Supervisor then spawns the process, which must survive `apply_grace_secs`
+      ([CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md)).
+    - Surviving is `Installed`. The Supervisor then asks the program for its version again.
+    - A spawn failing with `ETXTBSY` right after the swap is retried briefly rather than rolled
+      back.
+    - When there is nothing to run yet (no Configuration), the package is installed and reported
+      `Installed`. The configuration that arrives starts it.
 
-59. **A failed apply rolls back only to a predecessor.** If the process does not start or exits
-    within the grace and a predecessor exists, the predecessor is renamed back over the live name
-    and respawned. If there is none (a first install), nothing is rolled back: the verified
-    program stays in place and is reported `InstallFailed`. A failure never empties `program/`, so
-    the "installed ≠ offered, re-offer, re-download" loop cannot start.
+59. **A failed apply rolls back only to a predecessor.**
+    - When the process does not start, or exits within the grace, the Supervisor looks for a
+      predecessor. If one exists, the Supervisor renames it back over the live name and respawns
+      it.
+    - If there is none, as on a first install, nothing is rolled back. The verified program stays
+      in place and is reported `InstallFailed`.
+    - A failure never empties `program/`. So the "installed ≠ offered, re-offer, re-download" loop
+      cannot start.
 
-60. **A program that keeps failing to start is held, not looped.** A start counts as failed when
-    the apply fails its grace, or the process exits before it has run `max(apply_grace, 10 s)`.
-    After **three** failed starts in a row the Supervisor stops restarting, reports the Agent
-    unhealthy (`not restarting: the program keeps failing to start`) and waits. A new
-    Configuration, a new package or a restart command is a fresh chance and resets the count; a
-    run that outlasted the floor resets it too. This holds for a failed package, a rolled-back
-    predecessor that will not start either, and a Configuration alike. Three is the self-update's
-    give-up ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)), so the two
-    update paths behave alike.
+60. **A program that keeps failing to start is held, not looped.**
+    - A start counts as failed when the apply fails its grace. It also counts as failed when the
+      process exits before it has run `max(apply_grace, 10 s)`.
+    - After **three** failed starts in a row, the Supervisor stops restarting. It reports the
+      Agent unhealthy (`not restarting: the program keeps failing to start`) and waits.
+    - A new Configuration, a new package or a restart command is a fresh chance and resets the
+      count. A run that outlasted the floor resets it too.
+    - This holds alike for a failed package, a rolled-back predecessor that will not start either,
+      and a Configuration.
+    - Three is the self-update's give-up
+      ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)). So the two update
+      paths behave alike.
 
-61. **The superseded version is kept for a window, then deleted.** After a successful apply the
-    predecessor stays, and a marker beside it (`<predecessor>.until`, Unix seconds) records
-    `now + retain_previous_secs`. A sweep at startup and every 10 minutes deletes a predecessor
-    past its deadline; a marker that will not parse counts as expired, and a predecessor without a
-    marker is left alone. `[updates] retain_previous_secs` sets the window (default `86400`, one
-    day); a `[[supervisor]]` block's `retain_previous_secs` overrides it for that Supervisor;
-    negative values fail startup; `0` deletes the predecessor on success. A Supervisor keeps at
-    most one predecessor: the next update replaces it and its marker. The marker lives in the
-    Supervisor's directory, so the deadline survives a Client restart.
+61. **The superseded version is kept for a window, then deleted.**
+    - After a successful apply the predecessor stays.
+    - A marker beside it, `<predecessor>.until` in Unix seconds, records
+      `now + retain_previous_secs`.
+    - A sweep at startup and every 10 minutes deletes a predecessor past its deadline.
+    - A marker that will not parse counts as expired. The sweep leaves a predecessor without a
+      marker alone.
+    - `[updates] retain_previous_secs` sets the window, default `86400` (one day).
+    - A `[[supervisor]]` block's `retain_previous_secs` overrides it for that Supervisor.
+    - Negative values fail startup. `0` deletes the predecessor on success.
+    - A Supervisor keeps at most one predecessor. The next update replaces it and its marker.
+    - The marker lives in the Supervisor's directory, so the deadline survives a Client restart.
 
-62. **The Client opens `.zip` as a third container beside `.tar.gz` and `.7z`.** It is detected by
-    its leading bytes (clause 53), held to exactly the member and tree rules of clauses 55 to 57,
-    read-only, and unencrypted (clause 54: a confidential artifact is a `.7z`). Like a `.7z` it
-    carries no Unix modes, which costs a Windows tree nothing. It is read through the
-    [`zip`](https://crates.io/crates/zip) crate with `default-features = false` and `deflate`
-    only, so decompression runs on the `flate2`/`miniz_oxide` chain the Client already carries and
-    the build stays pure Rust. An upstream that publishes its Windows build as a zip therefore has
-    it travel byte for byte: the hash an Agent verifies is upstream's own.
+62. **The Client opens `.zip` as a third container beside `.tar.gz` and `.7z`.**
+    - The Client detects it by its leading bytes (clause 53).
+    - It holds a `.zip` to exactly the member and tree rules of clauses 55 to 57.
+    - It reads a `.zip` read-only and unencrypted. A confidential artifact is a `.7z`
+      (clause 54).
+    - Like a `.7z`, a `.zip` carries no Unix modes, which costs a Windows tree nothing.
+    - The Client reads it through the [`zip`](https://crates.io/crates/zip) crate with
+      `default-features = false` and `deflate` only.
+    - So decompression runs on the `flate2`/`miniz_oxide` chain the Client already carries, and
+      the build stays pure Rust.
+    - An upstream that publishes its Windows build as a zip therefore has it travel byte for
+      byte. The hash an Agent verifies is upstream's own.
 
-**Out of scope:** which Package reaches which Agent and when, and the Deployment's own shape and
-rollout ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md)); how a
-Package version is written and the floors below which nothing is taken
-([PKG-versions-high-water-mark-floor](PKG-versions-high-water-mark-floor.md)); where and how the
-Server keeps the bytes
-([SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md));
-what a certificate speaks for ([SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md));
-what a host behind a Gateway receives from it ([CLT-modes-and-gateway](CLT-modes-and-gateway.md));
-verifying upstream sigstore/cosign signatures; a retention policy for superseded Packages;
-inequality in Selectors; refusing an overlapping Selector at write time; addons, and installing
-them, until a Client can install one; a bound finer than the host; roles, permissions and tenancy on
-the Operator plane; keeping the Gateway's cache and the offers it serves across a restart of the
-Gateway, and the Gateway's own Supervisors fetching through the cache; resuming an interrupted
-download with range requests; distributing the archive key or the verification key; keeping more
-than one predecessor; refusing an `invalid` signature on the Server; more than one verification key
-on the Server, or rotating it; signing on the Server or through it; an import or signing route on
-the Server; `sign` writing signatures to a Server itself; a signing file spanning several Packages;
-an external signer (HSM, `openssl`) reading the signing file, for whom the statement of clause 52 is
-documented; a reproducible tree mode for `opamp-fleetctl package pack`.
+**Out of scope:**
+
+- which Package reaches which Agent and when, and the Deployment's own shape and rollout
+  ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md));
+- how a Package version is written and the floors below which nothing is taken
+  ([PKG-versions-high-water-mark-floor](PKG-versions-high-water-mark-floor.md));
+- where and how the Server keeps the bytes
+  ([SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md));
+- what a certificate speaks for
+  ([SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md));
+- what a host behind a Gateway receives from it
+  ([CLT-modes-and-gateway](CLT-modes-and-gateway.md));
+- resuming an interrupted download with range requests
+  ([PKG-resume-bound-counts-waits](PKG-resume-bound-counts-waits.md));
+- verifying upstream sigstore/cosign signatures;
+- a retention policy for superseded Packages;
+- inequality in Selectors;
+- refusing an overlapping Selector at write time;
+- addons, and installing them, until a Client can install one;
+- a bound finer than the host;
+- roles, permissions and tenancy on the Operator plane;
+- keeping the Gateway's cache and the offers it serves across a restart of the Gateway;
+- the Gateway's own Supervisors fetching through the cache;
+- distributing the archive key or the verification key;
+- keeping more than one predecessor;
+- refusing an `invalid` signature on the Server;
+- more than one verification key on the Server, or rotating it;
+- signing on the Server or through it;
+- an import or signing route on the Server;
+- `sign` writing signatures to a Server itself;
+- a signing file spanning several Packages;
+- an external signer (HSM, `openssl`) reading the signing file, for whom the statement of
+  clause 52 is documented;
+- a reproducible tree mode for `opamp-fleetctl package pack`.
+
+## Latitude
+
+None.
 
 ## Alternatives considered
 
@@ -1369,49 +1553,181 @@ documented; a reproducible tree mode for `opamp-fleetctl package pack`.
   satisfies, so that a partition can hold against the host it partitions; sourcing the archive
   key from an OS keystore or a tighter file; rotating the verification key across a fleet, and a
   second verification key on the Server for it; scoping an offered header to a path; a directory
-  mode for the packing tool; range-request resumption for large artifacts; tightening the
-  operator's hash comparison into a check (the first signing-file alternative) once the fleet runs
-  releases this way. `SECURITY.md` (the trust-boundary section) and the manual's download-route
-  rows in `docs/manual/server.md` state the bound, and `docs/manual/client.md` the Gateway's
-  cache.
+  mode for the packing tool; tightening the operator's hash comparison into a check (the first
+  signing-file alternative) once the fleet runs releases this way. `SECURITY.md` (the
+  trust-boundary section) and the manual's download-route rows in `docs/manual/server.md` state
+  the bound, and `docs/manual/client.md` the Gateway's cache.
 
 ## Enforcement
 
-Each test of the download route and the Gateway's cache (clauses 33–47) carries a `Verifies:`
-marker citing this decision ([NUC-decisions-cite-tests §2](NUC-decisions-cite-tests.md)).
+Each test below carries a `Verifies:` marker citing this decision
+([NUC-decisions-cite-tests §2](NUC-decisions-cite-tests.md)).
 
-- `crates/fleet-server/tests/mutual_tls.rs`:
-  `a_client_certificate_is_required_in_the_handshake_on_the_agent_plane` (clause 34: the download
-  on the Agent plane, behind the handshake and outside the credential check).
-- `crates/fleet-server/src/packages.rs` unit tests: `a_set_survives_a_reopen`,
-  `fit_is_mandatory_platform_and_type`, `both_sides_of_the_comparison_are_canonicalised`,
-  `the_offer_carries_a_download_url_naming_the_identity`, `deletion_frees_entries_and_sets`,
+**Q-2.** These tests carry `Verifies: Q-2` beside this record's marker:
+
+- `an_upload_in_progress_counts_against_the_ceiling_and_a_cancelled_one_leaves_nothing` in
+  [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs) (clause 3). An upload still
+  arriving counts against the store's ceiling. An upload cut off mid-body leaves nothing staged.
+- `a_download_its_peer_does_not_read_holds_no_blocking_thread` in
+  [`gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs) (clause 46). A downstream
+  download whose peer stops reading holds no thread of the blocking pool. The Gateway reads each
+  chunk from the held file only when the response asks for it.
+
+**The package store** (clauses 1 to 13):
+
+- [`crates/fleet-server/src/packages.rs`](../../crates/fleet-server/src/packages.rs):
+  `a_set_survives_a_reopen`, `deletion_frees_entries_and_sets`,
   `a_corrupt_artifact_fails_reopen`, `the_store_and_its_metadata_are_owner_only`,
-  `identity_tokens_are_bounded`, `only_the_package_its_ring_holds_is_a_candidate`,
-  `a_store_in_an_older_layout_refuses_to_open_and_names_what_is_in_the_way`.
-- `crates/fleet-core/src/platform.rs`: `folds_the_spellings_this_project_does_not_control`,
+  `identity_tokens_are_bounded` and
+  `a_store_in_an_older_layout_refuses_to_open_and_names_what_is_in_the_way` (clauses 1 to 3, 8);
+  `a_referenced_entry_from_an_older_server_fails_the_open_naming_it` (clauses 3, 8);
+  `a_stored_signature_of_the_wrong_length_fails_the_open_naming_it` (clauses 8, 18);
+  `an_entry_stored_under_an_older_spelling_is_named` (clause 6).
+- [`crates/fleet-server/src/fs/packages.rs`](../../crates/fleet-server/src/fs/packages.rs):
+  `entries_stored_under_an_older_spelling_open_folded` (clauses 6, 8).
+- The PostgreSQL store,
+  [`crates/fleet-server/src/postgres/packages.rs`](../../crates/fleet-server/src/postgres/packages.rs):
+  `rows_stored_under_an_older_spelling_load_folded` (clause 6) and
+  `an_entry_refused_on_postgres_keeps_its_kind` (clauses 3, 12).
+- [`crates/fleet-core/src/platform.rs`](../../crates/fleet-core/src/platform.rs) (clause 6):
+  `folds_the_spellings_this_project_does_not_control`,
   `what_rust_calls_this_machine_folds_onto_a_canonical_token`,
-  `an_unknown_token_passes_through_unchanged`, `a_32_bit_arm_build_is_spelled_arm32` (clause 6:
-  `arm` and `armv7` fold onto `arm32`, `armv6` passes through).
-- `crates/fleet-server/tests/packages.rs`: `an_uploaded_set_is_offered_downloaded_and_gated`,
+  `an_unknown_token_passes_through_unchanged`, `a_token_is_folded_and_held_to_its_shape` and
+  `a_32_bit_arm_build_is_spelled_arm32`. The last shows that `arm` and `armv7` fold onto `arm32`
+  and that `armv6` passes through.
+- [`crates/fleet-tools/src/fetch.rs`](../../crates/fleet-tools/src/fetch.rs):
+  `a_platform_asked_for_folds_through_the_core_table` and
+  `an_asset_platform_folds_through_the_core_table` (clause 6).
+- [`crates/fleet-server/src/listing.rs`](../../crates/fleet-server/src/listing.rs):
+  `the_search_finds_an_agent_under_its_canonical_platform` (clauses 6, 14).
+- [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
+  `an_uploaded_set_is_offered_downloaded_and_gated`,
   `the_artifact_is_served_where_the_agents_are_and_not_on_the_operator_plane`,
   `no_offer_without_the_capability`, `an_entry_needs_its_set_first`,
   `an_artifact_larger_than_the_framework_default_uploads_and_downloads_intact`,
-  `an_artifact_past_the_configured_limit_is_refused`, `the_package_store_has_a_total_size_ceiling`,
+  `an_artifact_past_the_configured_limit_is_refused`,
+  `the_package_store_has_a_total_size_ceiling` and
+  `two_uploads_of_one_entry_at_once_do_not_share_a_staging_file` (clauses 3, 33).
+- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+  `two_entries_added_at_once_on_two_instances_are_both_kept` (clause 2).
+- [`crates/fleet-server/src/api.rs`](../../crates/fleet-server/src/api.rs):
+  `a_package_refusal_is_answered_with_its_status` (clause 12).
+- [`crates/fleet-server/src/fleet/delivery.rs`](../../crates/fleet-server/src/fleet/delivery.rs):
+  `without_package_delivery_every_package_write_is_not_found` (clause 12).
+- [`crates/fleet-server/tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
+  `the_openapi_document_describes_the_contract` (clause 12). The Package and signature routes are
+  in the contract. No Selector or rollout route on a Package is.
+
+**Fit** (clauses 14 to 17):
+
+- [`crates/fleet-server/src/packages.rs`](../../crates/fleet-server/src/packages.rs):
+  `fit_is_mandatory_platform_and_type` and `both_sides_of_the_comparison_are_canonicalised`.
+- [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   `a_set_reaches_only_agents_of_its_type`.
-- `crates/fleet-server/src/labels.rs`: `a_label_never_overrides_what_the_agent_reports`.
-- `crates/fleet-agent/src/config.rs`: `the_retired_package_keys_are_refused`.
-- `crates/fleet-agent/tests/packages_e2e.rs` and `crates/fleet-agent/tests/self_update_e2e.rs` run
-  the real Server and Client against one store across the reported Platform.
-- `crates/fleet-server/src/deployments.rs`:
+- [`crates/fleet-server/src/labels.rs`](../../crates/fleet-server/src/labels.rs):
+  `a_label_never_overrides_what_the_agent_reports`.
+- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+  `the_retired_package_keys_are_refused` (clause 16).
+- [`crates/fleet-agent/src/supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs):
+  `a_package_for_another_type_or_an_older_version_is_refused` (clause 16).
+- [`crates/fleet-agent/tests/packages_e2e.rs`](../../crates/fleet-agent/tests/packages_e2e.rs)
+  and
+  [`crates/fleet-agent/tests/self_update_e2e.rs`](../../crates/fleet-agent/tests/self_update_e2e.rs)
+  run the real Server and Client against one store across the reported Platform.
+
+**Signatures** (clauses 3, 4, 12, 18, 19, 33, 35, 42, 51). These tests show the following:
+
+- A signature is written on an entry and offered to an Agent of that Platform. New bytes uploaded
+  to the entry remove it. The tests: `a_signature_lives_on_its_entry_and_new_bytes_remove_it`,
+  `an_entry_without_a_signature_is_offered_to_nobody` and
+  `an_unsigned_entry_is_not_offered_though_another_is_signed` in
+  [`packages.rs`](../../crates/fleet-server/src/packages.rs);
+  `new_bytes_on_an_entry_remove_its_signature` and
+  `an_entry_carries_its_signature_and_says_its_state` in
+  [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs).
+- A signature write on an assigned Package is `409`, and on a missing entry `404`. The tests:
+  `a_released_package_freezes_its_entries_and_not_the_ring` in
+  [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs);
+  `a_signature_needs_an_entry_and_the_shape_of_one` in
+  [`packages.rs`](../../crates/fleet-server/src/packages.rs).
+- A signature written through an instance whose entry another instance replaced is refused
+  (`a_signature_on_bytes_another_instance_replaced_is_refused_and_signed_anew` in
+  [`packages.rs`](../../crates/fleet-server/src/packages.rs)).
+- One Package held by two Deployments is offered with the same signature through both
+  (`one_package_in_two_deployments_is_offered_with_the_same_signature` in
+  [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs)).
+- A deleted Package leaves every Deployment that held it, and its signatures with it
+  (`a_deleted_package_leaves_every_deployment_with_its_signatures` in
+  [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs);
+  `removing_a_package_takes_it_out_of_the_channel` in
+  [`deployments.rs`](../../crates/fleet-server/src/deployments.rs)).
+- With `[packages] verification_key` set on the Server, a valid signature reports `valid` and a
+  wrong one `invalid`. Both are stored. Without the key the state is `unchecked`. The tests:
+  `with_a_verification_key_the_server_reports_valid_and_invalid_and_stores_both` in
+  [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs);
+  `the_server_checks_a_signature_against_its_key_and_only_reports` in
+  [`packages.rs`](../../crates/fleet-server/src/packages.rs).
+- A malformed `verification_key` in `server.toml` fails startup
+  (`a_malformed_verification_key_fails_startup` in
+  [`config.rs`](../../crates/fleet-server/src/config.rs)).
+- The `…/source` route and the Deployment signature routes answer `404`
+  (`the_source_route_and_the_deployment_signature_routes_are_gone` in
+  [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs)).
+- The offered `download_url` is always a path
+  (`the_offer_carries_a_download_url_naming_the_identity` in
+  [`packages.rs`](../../crates/fleet-server/src/packages.rs)). A `server.toml` naming
+  `advertised_url` fails startup naming the key
+  (`a_leftover_advertised_url_fails_startup_naming_it` in
+  [`config.rs`](../../crates/fleet-server/src/config.rs)).
+- The Client refuses an absolute `download_url` on another origin without fetching
+  (`an_absolute_url_on_another_origin_is_refused_without_a_fetch` in
+  [`packages.rs`](../../crates/fleet-agent/src/packages.rs)). A `supervisor.toml` with
+  `[packages] allowed_sources` fails startup naming the key
+  (`allowed_sources_fails_the_load_naming_the_key_as_removed` in
+  [`config.rs`](../../crates/fleet-agent/src/config.rs)).
+- The Gateway caches an artifact offered as the Server's path
+  (`the_servers_path_is_cached_and_an_absolute_url_is_neither_fetched_nor_served` in
+  [`tests/gateway_package_cache.rs`](../../crates/fleet-agent/tests/gateway_package_cache.rs)).
+- The offer and the download agree on every combination of capability, assignment, type,
+  Platform and signature (`the_download_and_the_offer_test_one_predicate` in
+  [`packages.rs`](../../crates/fleet-server/src/packages.rs)).
+
+**The signing file** (clauses 20 to 24). These tests show the following:
+
+- `opamp-fleetctl` signs a signing file. Each written signature verifies against
+  `fleet_core::package::statement` with the public key, as the Client verifies it
+  (`every_entry_is_signed_as_the_client_verifies_it` in
+  [`signing.rs`](../../crates/fleet-tools/src/signing.rs)).
+- It refuses a file whose `format` is not `opamp-fleet-signing-v1`, whose hash is not 64
+  lowercase hex characters, or that names a platform twice. Nothing is signed then
+  (`a_file_that_is_not_exactly_the_format_is_refused_before_anything_is_signed` in
+  [`signing.rs`](../../crates/fleet-tools/src/signing.rs)).
+- `sign` takes an artifact or a signing file and never both
+  (`sign_takes_an_artifact_or_a_signing_file_and_never_both` in
+  [`main.rs`](../../crates/fleet-tools/src/main.rs)).
+- A Server test reads the bundled UI. The download writes `opamp-fleet-signing-v1` and the fields
+  the API serves. The import calls the signature route. The OpenAPI document still carries those
+  fields (`the_ui_shows_the_sha256_and_carries_the_signing_file_the_api_serves` in
+  [`tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs)).
+
+**Deployments and Packages** (clauses 25 to 32):
+
+- [`crates/fleet-server/src/deployments.rs`](../../crates/fleet-server/src/deployments.rs):
   `two_deployments_matching_one_agent_are_a_conflict_that_names_them`,
-  `a_narrower_selector_does_not_win_over_a_wider_one`, `an_agent_no_ring_claims_is_not_a_conflict`,
-  `a_deployment_must_name_the_ring_it_aims_at`, `a_deployment_holds_one_package_per_agent_type`,
+  `a_narrower_selector_does_not_win_over_a_wider_one`,
+  `an_agent_no_ring_claims_is_not_a_conflict`, `a_deployment_must_name_the_ring_it_aims_at`,
+  `a_deployment_holds_one_package_per_agent_type` and
   `the_selector_stays_editable_and_keeps_what_the_ring_holds`.
-- `crates/fleet-server/src/fs/deployments.rs`: `a_deployment_survives_a_reopen`,
-  `an_unreadable_file_fails_the_open_and_names_it`, `the_store_and_its_files_are_owner_only`.
-- `crates/fleet-server/tests/packages.rs`: `a_selector_aims_a_rollout_at_part_of_the_fleet`,
-  `a_canary_ring_is_a_selector_aim_and_two_acts`,
+- [`crates/fleet-server/src/fs/deployments.rs`](../../crates/fleet-server/src/fs/deployments.rs):
+  `a_deployment_survives_a_reopen`, `an_unreadable_file_fails_the_open_and_names_it` and
+  `the_store_and_its_files_are_owner_only`.
+- The PostgreSQL store,
+  [`crates/fleet-server/src/postgres/deployments.rs`](../../crates/fleet-server/src/postgres/deployments.rs):
+  `two_packages_of_one_type_added_at_once_add_one` (clause 25).
+- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+  `two_members_added_at_once_on_two_instances_are_both_kept` (clause 25).
+- [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
+  `a_selector_aims_a_rollout_at_part_of_the_fleet`, `a_canary_ring_is_a_selector_aim_and_two_acts`,
   `an_agent_two_rings_claim_is_offered_nothing_and_the_view_says_why`,
   `a_label_aims_a_set_at_part_of_the_fleet`, `a_deployment_without_a_selector_is_refused`,
   `a_deployment_holds_one_uploaded_package_per_agent_type`,
@@ -1420,118 +1736,77 @@ marker citing this decision ([NUC-decisions-cite-tests §2](NUC-decisions-cite-t
   `the_per_agent_act_refuses_to_pick_a_side`,
   `a_deployment_that_released_a_package_refuses_to_be_deleted`,
   `a_packages_entry_shows_the_hash_an_agent_verifies_against`,
-  `the_fleet_view_tells_no_ring_apart_from_a_ring_with_nothing_for_this_agent`,
+  `the_fleet_view_tells_no_ring_apart_from_a_ring_with_nothing_for_this_agent` and
   `a_set_says_how_many_agents_it_reaches`.
-- `crates/fleet-server/tests/rest_api.rs`: `the_openapi_document_describes_the_contract` (the
-  Package and signature routes are in the contract, and no Selector or rollout route on a Package
-  is).
-- `crates/fleet-server/src/fleet/rollout.rs`:
-  `a_record_without_assignments_loads_assigned_to_nothing`.
-- The signatures on the entry and the Server's check (clauses 3, 4, 12, 18, 19, 33, 35, 42, 51).
-  Tests that carry `Verifies:` for this decision show each of the following:
-  - A signature is written on an entry and offered to an Agent of that Platform. New bytes
-    uploaded to the entry remove it (`a_signature_lives_on_its_entry_and_new_bytes_remove_it` and
-    `an_entry_without_a_signature_is_offered_to_nobody` in
-    [`packages.rs`](../../crates/fleet-server/src/packages.rs);
-    `new_bytes_on_an_entry_remove_its_signature` in
-    [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs)).
-  - A signature write on an assigned Package is `409`, and on a missing entry `404`
-    (`a_released_package_freezes_its_entries_and_not_the_ring` in
-    [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs);
-    `a_signature_needs_an_entry_and_the_shape_of_one` in
-    [`packages.rs`](../../crates/fleet-server/src/packages.rs)).
-  - One Package held by two Deployments is offered with the same signature through both
-    (`one_package_in_two_deployments_is_offered_with_the_same_signature` in
-    [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs)).
-  - With `[packages] verification_key` set on the Server, a valid signature reports `valid` and a
-    wrong one `invalid`, and both are stored. Without the key the state is `unchecked`
-    (`with_a_verification_key_the_server_reports_valid_and_invalid_and_stores_both` in
-    [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs);
-    `the_server_checks_a_signature_against_its_key_and_only_reports` in
-    [`packages.rs`](../../crates/fleet-server/src/packages.rs)).
-  - A malformed `verification_key` in `server.toml` fails startup
-    (`a_malformed_verification_key_fails_startup` in
-    [`config.rs`](../../crates/fleet-server/src/config.rs)).
-  - The `…/source` route and the Deployment signature routes answer `404`
-    (`the_source_route_and_the_deployment_signature_routes_are_gone` in
-    [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs)).
-  - The offered `download_url` is always a path
-    (`the_offer_carries_a_download_url_naming_the_identity` in
-    [`packages.rs`](../../crates/fleet-server/src/packages.rs)), and a `server.toml` naming
-    `advertised_url` fails startup naming the key
-    (`a_leftover_advertised_url_fails_startup_naming_it` in
-    [`config.rs`](../../crates/fleet-server/src/config.rs)).
-  - The Client refuses an absolute `download_url` on another origin without fetching
-    (`an_absolute_url_on_another_origin_is_refused_without_a_fetch` in
-    [`packages.rs`](../../crates/fleet-agent/src/packages.rs)). A `supervisor.toml` with
-    `[packages] allowed_sources` fails startup naming the key
-    (`allowed_sources_fails_the_load_naming_the_key_as_removed` in
-    [`config.rs`](../../crates/fleet-agent/src/config.rs)).
-  - The Gateway caches an artifact offered as the Server's path
-    (`the_servers_path_is_cached_and_an_absolute_url_is_neither_fetched_nor_served` in
-    [`tests/gateway_package_cache.rs`](../../crates/fleet-agent/tests/gateway_package_cache.rs)).
-  - The offer and the download agree on every combination of capability, assignment, type,
-    Platform and signature (`the_download_and_the_offer_test_one_predicate` in
-    [`packages.rs`](../../crates/fleet-server/src/packages.rs)).
-- The signing file (clauses 20–24). These tests carry `Verifies:` for this decision.
-  - `opamp-fleetctl`'s tests sign a signing file and verify every written signature against
-    `fleet_core::package::statement` with the public key, as the Client does
-    (`every_entry_is_signed_as_the_client_verifies_it` in
-    [`signing.rs`](../../crates/fleet-tools/src/signing.rs)).
-  - They refuse a file whose `format` is not `opamp-fleet-signing-v1`, whose hash is not 64
-    lowercase hex characters, or that names a platform twice. They assert that nothing was signed
-    then (`a_file_that_is_not_exactly_the_format_is_refused_before_anything_is_signed` in
-    [`signing.rs`](../../crates/fleet-tools/src/signing.rs)).
-  - A Server test reads the bundled UI. It asserts that the download writes
-    `opamp-fleet-signing-v1` and the fields the API serves, and that the import calls the signature
-    route. The OpenAPI document must still carry those fields
-    (`the_ui_shows_the_sha256_and_carries_the_signing_file_the_api_serves` in
-    [`tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs)).
 - The signature at rollout:
   `a_rollout_of_a_deployment_with_an_unsigned_package_is_refused_naming_it` and
   `the_per_agent_act_refuses_a_deployment_with_an_unsigned_package` in
-  `crates/fleet-server/tests/packages.rs`.
-- `crates/fleet-server/src/packages.rs`:
-  - `the_download_and_the_offer_test_one_predicate`: for every combination, the offer and the
-    download agree on what is offered (clause 35).
-  - `an_agent_reporting_another_type_is_offered_nothing` (clause 35).
-- `crates/fleet-server/src/revocation.rs`:
-  `a_host_speaks_for_the_agents_bound_to_it_and_a_gateway_for_any` (clause 37).
-- `crates/fleet-server/src/fleet/delivery.rs`:
-  - `an_artifact_is_offered_to_a_host_only_through_an_agent_it_speaks_for` (clauses 35, 37).
-  - `an_offer_still_stands_after_its_hash_is_echoed` (clause 36).
-  - `a_version_waiting_for_its_press_is_offered_to_no_host` (clause 36).
-- `crates/fleet-server/tests/mutual_tls.rs`:
+  [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs).
+- [`crates/fleet-server/src/fleet/rollout.rs`](../../crates/fleet-server/src/fleet/rollout.rs):
+  `a_record_without_assignments_loads_assigned_to_nothing` (clause 32).
+
+**The download route** (clauses 33 to 39):
+
+- [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):
+  - `a_client_certificate_is_required_in_the_handshake_on_the_agent_plane` (clause 34). The
+    download is on the Agent plane, behind the handshake and outside the credential check.
   - `a_host_fetches_the_artifact_offered_to_its_own_agent` (clause 37).
   - `a_host_is_answered_404_for_an_artifact_offered_only_to_another_host` (clause 37).
-  - `an_artifact_not_offered_and_one_not_held_are_answered_alike`, which compares status, body and
-    headers byte for byte (clause 37).
+  - `an_artifact_not_offered_and_one_not_held_are_answered_alike` (clause 37). It compares
+    status, body and headers byte for byte.
   - `a_marked_gateway_fetches_what_is_offered_to_any_agent` (clause 41).
   - `a_certificate_naming_no_host_fetches_nothing` (clause 37).
-  - `a_refused_fetch_leaves_one_download_refused_entry_naming_its_check`, which also checks that
-    the throttle did not count it (clause 38).
+  - `a_refused_fetch_leaves_one_download_refused_entry_naming_its_check` (clause 38). It also
+    checks that the throttle did not count the refusal.
   - `a_malformed_token_is_answered_400_before_the_offer_is_tested` (clause 38).
   - `a_download_costs_a_token_of_the_hosts_bucket` (clause 39).
-- `crates/fleet-server/src/main.rs`:
+- [`crates/fleet-server/src/packages.rs`](../../crates/fleet-server/src/packages.rs):
+  - `the_download_and_the_offer_test_one_predicate` (clause 35). For every combination, the offer
+    and the download agree on what is offered.
+  - `an_agent_reporting_another_type_is_offered_nothing` (clause 35).
+  - `only_the_package_its_ring_holds_is_a_candidate` and
+    `the_offer_carries_a_download_url_naming_the_identity` (clauses 33, 35).
+- [`crates/fleet-server/src/revocation.rs`](../../crates/fleet-server/src/revocation.rs):
+  `a_host_speaks_for_the_agents_bound_to_it_and_a_gateway_for_any` (clause 37).
+- [`crates/fleet-server/src/fleet/delivery.rs`](../../crates/fleet-server/src/fleet/delivery.rs):
+  - `an_artifact_is_offered_to_a_host_only_through_an_agent_it_speaks_for` (clauses 35, 37).
+  - `an_agent_that_accepts_no_packages_is_neither_offered_nor_fetched_for` (clause 35).
+  - `an_offer_still_stands_after_its_hash_is_echoed` (clause 36).
+  - `a_version_waiting_for_its_press_is_offered_to_no_host` (clause 36).
+  - `a_gateways_download_and_an_agent_behind_it_read_the_gateways_agents_and_not_the_fleet`
+    (clauses 38, 39). On PostgreSQL, a Gateway's download reads the Agents of the Gateway's Host,
+    not the whole fleet.
+- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+  `an_agent_carried_by_one_instance_is_read_through_another_that_holds_none_of_it` (clause 37).
+  An instance serves a host the artifact released to it, though another instance carries the
+  Agent.
+- [`crates/fleet-server/src/main.rs`](../../crates/fleet-server/src/main.rs):
   `a_server_without_client_ca_says_uploaded_artifacts_need_a_host`.
-- Tests served over `Admission::open`, where no certificate is presented:
-  `crates/fleet-agent/tests/packages_e2e.rs`; `crates/fleet-agent/tests/http_transport_e2e.rs`,
-  the two Servers it starts.
-- `crates/fleet-server/tests/packages.rs`:
+- [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   - `an_uploaded_set_is_offered_downloaded_and_gated` and
     `an_artifact_larger_than_the_framework_default_uploads_and_downloads_intact` use a member
-    certificate that names the reporting Agent's host, so that they exercise the offered test.
+    certificate that names the reporting Agent's host. So they exercise the offered test.
   - `a_version_waiting_for_its_rollout_cannot_be_fetched` (clause 36).
-- `crates/fleet-agent/tests/gateway_tls.rs`:
-  `the_gateway_serves_no_artifact_it_relayed_no_offer_for`: the Server serves the artifact, and
-  the Gateway, which relayed no offer of it, answers `404`.
-- `crates/fleet-agent/tests/gateway_package_cache.rs`, against an upstream the test controls:
-  - `a_relayed_artifact_is_fetched_once_before_any_request_and_served_to_its_host`: two Agents of
-    one host are offered the same artifact, the Gateway fetches it before any request, requests
-    while it runs are answered `503` with `Retry-After: 30`, and the upstream served one fetch
-    (clause 41).
-  - `another_host_and_a_certificate_naming_no_host_are_answered_as_for_an_artifact_not_held`,
-    which compares status, headers and body byte for byte.
+- Some tests are served over `Admission::open`, where no certificate is presented:
+  [`crates/fleet-agent/tests/packages_e2e.rs`](../../crates/fleet-agent/tests/packages_e2e.rs),
+  and the two Servers that
+  [`crates/fleet-agent/tests/http_transport_e2e.rs`](../../crates/fleet-agent/tests/http_transport_e2e.rs)
+  starts.
+
+**The Gateway's cache** (clauses 41 to 46):
+
+- [`crates/fleet-agent/tests/gateway_tls.rs`](../../crates/fleet-agent/tests/gateway_tls.rs):
+  `the_gateway_serves_no_artifact_it_relayed_no_offer_for`. The Server serves the artifact. The
+  Gateway, which relayed no offer of it, answers `404`.
+- The suite
+  [`crates/fleet-agent/tests/gateway_package_cache.rs`](../../crates/fleet-agent/tests/gateway_package_cache.rs),
+  against an upstream the test controls:
+  - `a_relayed_artifact_is_fetched_once_before_any_request_and_served_to_its_host` (clause 41).
+    Two Agents of one host are offered the same artifact. The Gateway fetches it before any
+    request. Requests while it runs are answered `503` with `Retry-After: 30`. The upstream
+    served one fetch.
+  - `another_host_and_a_certificate_naming_no_host_are_answered_as_for_an_artifact_not_held`. It
+    compares status, headers and body byte for byte.
   - `a_host_reporting_another_hosts_instance_uid_before_the_reply_is_not_served`.
   - `a_later_offer_replaces_what_an_agent_was_offered`.
   - `a_failed_fetch_is_not_repeated_by_requests_or_re_offers_and_is_retried_when_newly_offered`
@@ -1542,15 +1817,15 @@ marker citing this decision ([NUC-decisions-cite-tests §2](NUC-decisions-cite-t
     `a_body_without_content_length_is_cut_at_the_limit` (clause 45).
   - `the_download_route_answers_503_while_the_gateway_holds_no_revocation_list` and
     `a_revoked_certificate_is_refused_on_the_download_route`.
-  - `a_client_behind_a_gateway_installs_from_an_upstream_slower_than_its_read_timeout`: the
-    upstream is held until the Client's own download has been answered `503` by the Gateway, and
-    its download then completes and verifies (clause 47).
-- `crates/fleet-agent/tests/gateway_package_cache.rs`, against the real Server on mutual TLS:
-  `a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_it`: the Gateway fetches
-  with its own certificate what the Server offers an Agent behind it, and the downstream Client's
-  own download code (`download_and_verify`) fetches it from the Gateway and verifies its hash and
-  signature (clauses 41, 43).
-- `crates/fleet-agent/src/gateway/cache.rs`:
+  - `a_client_behind_a_gateway_installs_from_an_upstream_slower_than_its_read_timeout`
+    (clause 47). The upstream is held until the Gateway has answered the Client's own download
+    `503`. The download then completes and verifies.
+- The same suite, against the real Server on mutual TLS:
+  `a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_it` (clauses 41, 43).
+  The Gateway fetches with its own certificate what the Server offers an Agent behind it. The
+  downstream Client's own download code (`download_and_verify`) fetches it from the Gateway. It
+  verifies its hash and signature.
+- [`crates/fleet-agent/src/gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs):
   - `room_is_made_from_artifacts_no_longer_offered_first` (clause 45).
   - `only_a_path_on_the_servers_route_is_cached` (clause 42).
   - `requests_while_fetching_are_answered_busy_and_the_upstream_serves_one` (clause 41).
@@ -1560,6 +1835,8 @@ marker citing this decision ([NUC-decisions-cite-tests §2](NUC-decisions-cite-t
   - `a_file_whose_deletion_fails_stays_counted_until_deleted` and
     `a_held_artifact_whose_file_disappeared_is_forgotten` (clause 45).
   - `a_fetch_cannot_reserve_room_other_fetches_hold` (clause 45).
+  - `a_restart_longer_than_the_first_answer_fails_the_fetch` (clause 45). A restart keeps the
+    reservation of the first answer.
   - `no_more_than_four_fetches_run_at_once` (clause 41).
   - `an_offer_over_a_certificate_naming_no_host_records_nothing_and_fetches_nothing` (clause 41).
   - `an_unfinished_fetch_leaves_no_entry_behind` (clause 41).
@@ -1567,105 +1844,148 @@ marker citing this decision ([NUC-decisions-cite-tests §2](NUC-decisions-cite-t
   - `a_deferred_fetch_gives_its_slot_back_while_it_waits` (clause 41).
   - `a_shutdown_ends_a_fetch_that_waits_out_retry_after` (clause 41).
   - `an_artifact_evicted_between_lookup_and_open_is_fetched_again` (clause 45).
-- `crates/fleet-agent/src/packages.rs`: `a_download_waits_out_retry_after_from_its_server_origin`,
-  `a_download_gives_up_once_its_waits_reach_the_bound`,
-  `a_retry_after_of_zero_does_not_loop_without_bound`, `request_time_counts_against_the_bound` and
-  `an_unusable_retry_after_is_not_waited_out` (clause 47).
-- `crates/fleet-agent/src/transport/mod.rs`: `a_shutdown_stops_a_download_waiting_out_retry_after`
-  (clause 47).
-- `crates/fleet-agent/src/config.rs`: `the_package_cache_defaults_to_ten_gib_and_rejects_zero`
-  (clause 45).
-- [`crates/fleet-core/src/package.rs`](../../crates/fleet-core/src/package.rs):
-  `the_statement_names_type_version_and_hash` (clause 52).
-- [`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs):
-  `a_signature_does_not_carry_over_to_another_type_or_version` (clause 52).
-- Download and verification: `content_hash_mismatch_is_refused`, `signature_policy_is_enforced`,
-  `a_traversing_package_name_is_refused`, `download_refuses_to_stage_a_traversing_name`,
-  `the_cap_triggers_only_past_the_limit`, `the_download_source_drops_whatever_authorises_it`,
-  `a_download_never_debug_prints_its_header_values` in
-  [`packages.rs`](../../crates/fleet-agent/src/packages.rs);
-  `a_body_too_large_by_its_content_length_is_refused`,
-  `a_chunked_body_is_stopped_once_it_crosses_the_ceiling`,
-  `a_download_carries_the_headers_the_offer_named`,
-  `an_unusable_offered_header_fails_the_download_by_name`,
-  `the_staging_directory_is_kept_owner_only` in
-  [`tests/packages_download.rs`](../../crates/fleet-agent/tests/packages_download.rs);
-  `the_artifact_size_limit_defaults_is_configurable_and_rejects_zero` in
-  [`config.rs`](../../crates/fleet-agent/src/config.rs); end to end,
-  `a_signed_package_is_downloaded_verified_swapped_and_reported_installed` in
-  [`tests/packages_e2e.rs`](../../crates/fleet-agent/tests/packages_e2e.rs).
-- Offer and status: `an_addon_package_is_refused_instead_of_overwriting_the_binary`,
-  `a_package_offer_for_the_named_package_is_acknowledged_installing_and_handed_over`,
-  `a_package_offer_hands_its_download_headers_to_the_transport`,
-  `a_failed_package_reports_installed_failed_and_keeps_the_old_version` in
-  [`supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs);
-  `every_supervisor_declares_package_acceptance` in
-  [`supervisor/mod.rs`](../../crates/fleet-agent/src/supervisor/mod.rs);
-  `a_slow_download_is_reported_as_downloading_with_progress` in
-  [`transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs).
-- Containers, single file and tree: in [`archive.rs`](../../crates/fleet-util/src/archive.rs) the
-  detection tests (`detects_gzip_by_its_leading_bytes_and_anything_else_as_raw`,
-  `detects_a_7z_by_its_signature`, `detects_a_zip_by_its_signature_and_an_empty_one_too`),
-  `an_encrypted_7z_opens_with_the_key_and_not_without_it`,
-  `an_escaping_member_path_still_lands_only_where_we_put_it`,
-  `a_bomb_ahead_of_the_target_is_refused_before_it_is_skipped`,
-  `the_same_program_path_finds_the_program_under_any_wrapper`,
-  `members_outside_the_programs_own_directory_are_left_out_and_counted`,
-  `a_member_that_climbs_out_refuses_the_archive_before_writing_anything`,
-  `an_absolute_member_refuses_the_archive`, `a_link_member_refuses_the_archive`,
-  `a_hard_link_member_refuses_the_archive`,
-  `a_link_the_kind_keeps_is_created_as_that_link`,
-  `a_link_the_kind_does_not_keep_refuses_the_archive` (clause 57, with
-  `only_the_named_path_with_the_named_target_is_kept` in `crates/fleet-util/src/tree.rs`),
-  `a_7z_member_that_is_a_link_or_an_anti_item_refuses_the_archive`,
-  `an_archive_of_too_many_members_is_refused`, `a_tree_that_outgrows_the_total_budget_is_refused`,
-  `no_match_and_an_ambiguous_match_are_both_refused_by_name`,
-  `a_member_path_picks_its_file_among_others_of_the_same_name`,
-  `a_member_held_twice_refuses_the_archive_in_every_container` and
-  `a_link_or_an_anti_item_is_no_member_in_a_zip_or_a_7z` (clause 55), with
-  `a_kinds_member_reaches_the_single_file_install` in `crates/fleet-agent/src/supervisor/mod.rs`
-  and `a_member_target_installs_the_file_at_its_kinds_place` in
-  `crates/fleet-agent/src/supervisor/process.rs` (clause 55),
-  `a_tree_keeps_the_modes_the_archive_carried`, `a_hostile_zip_member_refuses_the_archive`; for
-  the zip container (clause 62) further
-  `extracts_the_named_member_from_a_zip_wherever_the_archive_keeps_it`,
-  `a_zip_tree_lands_whole_with_the_wrapper_directory_dropped` and
-  `a_zip_past_the_budget_is_refused`; `a_program_path_must_stay_inside_the_package` and
-  `a_tree_spawns_from_the_path_written_inside_the_package` in
-  [`config.rs`](../../crates/fleet-agent/src/config.rs).
-- Swap, rollback, hold and retention: in
-  [`tests/supervisor_process.rs`](../../crates/fleet-agent/tests/supervisor_process.rs)
-  `apply_package_swaps_the_binary_and_acknowledges_installed`,
-  `a_package_delivered_as_a_tar_gz_is_unpacked_and_installed`,
-  `an_install_with_nothing_to_run_yet_keeps_the_binary_and_succeeds`,
-  `a_package_that_will_not_stay_up_is_rolled_back_and_fails`,
-  `a_first_install_that_will_not_start_is_kept_not_discarded`,
-  `a_program_that_keeps_crashing_is_held_not_looped`,
-  `a_successful_update_keeps_the_previous_version_for_the_window`,
-  `a_tree_package_lands_whole_and_replaces_the_one_before_it`,
-  `a_tree_that_will_not_stay_up_is_rolled_back_whole`,
-  `a_tree_missing_the_configured_program_is_refused_and_changes_nothing`; in
-  [`supervisor/process.rs`](../../crates/fleet-agent/src/supervisor/process.rs)
-  `a_retained_backup_is_swept_only_after_its_deadline`, `a_sweep_leaves_an_unmarked_backup_alone`,
-  `dropping_a_backup_clears_its_marker`;
-  `retention_defaults_globally_and_is_overridable_per_supervisor` in
-  [`config.rs`](../../crates/fleet-agent/src/config.rs).
-- Mandatory signature (clauses 48, 52): `without_a_verification_key_no_agent_takes_packages` in
-  [`supervisor/mod.rs`](../../crates/fleet-agent/src/supervisor/mod.rs), covering the Client's own
-  Agent too; `signature_policy_is_enforced` in
-  [`packages.rs`](../../crates/fleet-agent/src/packages.rs);
-  `an_unsigned_offer_or_an_unkeyed_client_fetches_nothing` in
-  [`tests/packages_download.rs`](../../crates/fleet-agent/tests/packages_download.rs).
+  - `a_download_its_peer_does_not_read_holds_no_blocking_thread` (clause 46, Q-2).
+- [`crates/fleet-agent/src/gateway/policy.rs`](../../crates/fleet-agent/src/gateway/policy.rs):
+  `the_first_reporting_host_keeps_the_binding` (clause 44). A later report from another host
+  leaves the binding of an `instance_uid` where it was.
+- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+  `the_package_cache_defaults_to_ten_gib_and_rejects_zero` (clause 45).
 
-**Not mechanically decidable:** that the Server never opens an artifact (clause 5) is an absence:
-no test can show a code path that does not exist; review of every change touching
-`crates/fleet-server/src/packages.rs` and `crates/fleet-server/src/api.rs` keeps it. That every
-download on the Agent is TLS 1.3 and that the client certificate reaches only the Server's own
-origin are settled by construction in `download_and_verify`, two download clients built on the
-Client's TLS settings, the identified one used only for that origin, and no test stands up a TLS
-source that inspects the handshake, so review of every change to
-[`packages.rs`](../../crates/fleet-agent/src/packages.rs) keeps them. That the Client names the
-missing key at startup is a log line in
-[`service/runtime.rs`](../../crates/fleet-agent/src/service/runtime.rs) that no test reads. That
-the operator compares the hashes before signing (clause 23): the manual states it and the tool
-prints what it signs; no test can decide whether a human looked.
+**Waiting on the Server origin** (clause 47):
+
+- [`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs):
+  `a_download_waits_out_retry_after_from_its_server_origin`,
+  `a_download_gives_up_once_its_waits_reach_the_bound`,
+  `a_retry_after_of_zero_does_not_loop_without_bound`, `request_time_counts_against_the_bound`
+  and `an_unusable_retry_after_is_not_waited_out`.
+- [`crates/fleet-agent/src/transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs):
+  `a_shutdown_stops_a_download_waiting_out_retry_after`.
+
+**Delivery on the Agent** (clauses 48 to 62):
+
+- The statement (clause 52): `the_statement_names_type_version_and_hash` in
+  [`crates/fleet-core/src/package.rs`](../../crates/fleet-core/src/package.rs), and
+  `a_signature_does_not_carry_over_to_another_type_or_version` in
+  [`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs).
+- Download and verification (clauses 51, 52):
+  - In [`packages.rs`](../../crates/fleet-agent/src/packages.rs):
+    `content_hash_mismatch_is_refused`, `signature_policy_is_enforced`,
+    `a_traversing_package_name_is_refused`, `download_refuses_to_stage_a_traversing_name`,
+    `the_cap_triggers_only_past_the_limit`, `the_download_source_drops_whatever_authorises_it`,
+    `a_download_never_debug_prints_its_header_values`,
+    `a_download_goes_only_to_the_servers_own_origin` and
+    `a_redirect_off_the_origin_is_refused_without_a_fetch`.
+  - In [`tests/packages_download.rs`](../../crates/fleet-agent/tests/packages_download.rs):
+    `a_body_too_large_by_its_content_length_is_refused`,
+    `a_chunked_body_is_stopped_once_it_crosses_the_ceiling`,
+    `a_download_carries_the_headers_the_offer_named`,
+    `an_unusable_offered_header_fails_the_download_by_name`,
+    `the_staging_directory_is_kept_owner_only`,
+    `a_download_follows_a_redirect_within_the_servers_origin`,
+    `a_redirect_to_another_origin_is_refused_and_carries_no_header_there`,
+    `an_absolute_url_on_another_origin_is_refused_without_a_request` and
+    `the_client_certificate_goes_to_the_servers_origin_alone`.
+  - In [`config.rs`](../../crates/fleet-agent/src/config.rs):
+    `the_artifact_size_limit_defaults_is_configurable_and_rejects_zero`.
+  - End to end:
+    `a_signed_package_is_downloaded_verified_swapped_and_reported_installed` in
+    [`tests/packages_e2e.rs`](../../crates/fleet-agent/tests/packages_e2e.rs).
+- Offer and status (clauses 48 to 50):
+  - In [`supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs):
+    `an_addon_package_is_refused_instead_of_overwriting_the_binary`,
+    `an_offer_of_two_top_level_packages_is_refused`,
+    `a_package_offer_for_the_named_package_is_acknowledged_installing_and_handed_over`,
+    `a_package_offer_hands_its_download_headers_to_the_transport` and
+    `a_failed_package_reports_installed_failed_and_keeps_the_old_version`.
+  - `every_supervisor_declares_package_acceptance` in
+    [`supervisor/mod.rs`](../../crates/fleet-agent/src/supervisor/mod.rs).
+  - `a_slow_download_is_reported_as_downloading_with_progress` in
+    [`transport/mod.rs`](../../crates/fleet-agent/src/transport/mod.rs).
+- The archive key (clause 54): `an_encrypted_7z_opens_with_the_key_and_not_without_it` in
+  [`archive.rs`](../../crates/fleet-util/src/archive.rs).
+  `redaction_masks_every_spelling_of_a_secret_value` and
+  `redaction_replaces_text_that_does_not_parse_whole` in
+  [`config_file.rs`](../../crates/fleet-agent/src/config_file.rs) show the masking of a secret
+  in the configuration the Client reports.
+- Containers, single file and tree (clauses 53 to 57, 62), in
+  [`archive.rs`](../../crates/fleet-util/src/archive.rs) unless named otherwise:
+  - detection (clause 53): `detects_gzip_by_its_leading_bytes_and_anything_else_as_raw`,
+    `detects_a_7z_by_its_signature` and `detects_a_zip_by_its_signature_and_an_empty_one_too`;
+  - the single member (clause 55): `an_escaping_member_path_still_lands_only_where_we_put_it`,
+    `a_bomb_ahead_of_the_target_is_refused_before_it_is_skipped`,
+    `no_match_and_an_ambiguous_match_are_both_refused_by_name`,
+    `a_member_path_picks_its_file_among_others_of_the_same_name`,
+    `a_member_held_twice_refuses_the_archive_in_every_container` and
+    `a_link_or_an_anti_item_is_no_member_in_a_zip_or_a_7z`; with
+    `a_kinds_member_reaches_the_single_file_install` in
+    [`supervisor/mod.rs`](../../crates/fleet-agent/src/supervisor/mod.rs) and
+    `a_member_target_installs_the_file_at_its_kinds_place` in
+    [`supervisor/process.rs`](../../crates/fleet-agent/src/supervisor/process.rs);
+  - the tree (clause 56): `the_same_program_path_finds_the_program_under_any_wrapper` and
+    `members_outside_the_programs_own_directory_are_left_out_and_counted`; with
+    `a_program_path_must_stay_inside_the_package` and
+    `a_tree_spawns_from_the_path_written_inside_the_package` in
+    [`config.rs`](../../crates/fleet-agent/src/config.rs);
+  - paths, links and bounds (clause 57):
+    `a_member_that_climbs_out_refuses_the_archive_before_writing_anything`,
+    `an_absolute_member_refuses_the_archive`, `a_link_member_refuses_the_archive`,
+    `a_hard_link_member_refuses_the_archive`, `a_link_the_kind_keeps_is_created_as_that_link`,
+    `a_link_the_kind_does_not_keep_refuses_the_archive`,
+    `a_7z_member_that_is_a_link_or_an_anti_item_refuses_the_archive`,
+    `an_archive_of_too_many_members_is_refused`,
+    `a_tree_that_outgrows_the_total_budget_is_refused`,
+    `a_hidden_record_past_the_bound_refuses_the_archive` (clauses 55, 57),
+    `a_tree_keeps_the_modes_the_archive_carried` and `a_hostile_zip_member_refuses_the_archive`;
+    with `only_the_named_path_with_the_named_target_is_kept` in
+    [`crates/fleet-util/src/tree.rs`](../../crates/fleet-util/src/tree.rs);
+  - the zip container (clause 62):
+    `extracts_the_named_member_from_a_zip_wherever_the_archive_keeps_it`,
+    `a_zip_tree_lands_whole_with_the_wrapper_directory_dropped` and
+    `a_zip_past_the_budget_is_refused`.
+- Swap, rollback, hold and retention (clauses 58 to 61):
+  - In [`tests/supervisor_process.rs`](../../crates/fleet-agent/tests/supervisor_process.rs):
+    `apply_package_swaps_the_binary_and_acknowledges_installed`,
+    `a_package_delivered_as_a_tar_gz_is_unpacked_and_installed`,
+    `an_install_with_nothing_to_run_yet_keeps_the_binary_and_succeeds`,
+    `a_package_that_will_not_stay_up_is_rolled_back_and_fails`,
+    `a_first_install_that_will_not_start_is_kept_not_discarded`,
+    `a_program_that_keeps_crashing_is_held_not_looped`,
+    `a_successful_update_keeps_the_previous_version_for_the_window`,
+    `a_tree_package_lands_whole_and_replaces_the_one_before_it`,
+    `a_tree_that_will_not_stay_up_is_rolled_back_whole`,
+    `a_tree_missing_the_configured_program_is_refused_and_changes_nothing`,
+    `a_failed_package_starts_its_predecessor_exactly_once` (clause 59),
+    `a_package_whose_predecessor_cannot_be_put_back_stays_live` (clause 59),
+    `a_failed_package_counts_towards_the_hold_of_a_predecessor_that_fails_too` (clause 60) and
+    `a_retained_predecessor_outlasts_the_retries_while_a_package_waits` (clause 61).
+  - In [`supervisor/process.rs`](../../crates/fleet-agent/src/supervisor/process.rs):
+    `a_retained_backup_is_swept_only_after_its_deadline`,
+    `a_sweep_leaves_an_unmarked_backup_alone`, `dropping_a_backup_clears_its_marker`,
+    `a_package_taken_back_whose_predecessor_cannot_be_put_back_stays_live` (clause 59),
+    `a_predecessor_that_does_not_start_after_a_failed_package_is_not_started_again` (clause 60)
+    and `a_start_retried_while_the_program_is_busy_reports_no_failure_in_between` (clause 58).
+  - `retention_defaults_globally_and_is_overridable_per_supervisor` in
+    [`config.rs`](../../crates/fleet-agent/src/config.rs).
+- Mandatory signature (clauses 48, 52):
+  - `without_a_verification_key_no_agent_takes_packages` in
+    [`supervisor/mod.rs`](../../crates/fleet-agent/src/supervisor/mod.rs), covering the Client
+    Agent too;
+  - `signature_policy_is_enforced` in [`packages.rs`](../../crates/fleet-agent/src/packages.rs);
+  - `an_unsigned_offer_or_an_unkeyed_client_fetches_nothing` in
+    [`tests/packages_download.rs`](../../crates/fleet-agent/tests/packages_download.rs).
+
+**Not mechanically decidable:** each item below is an absence, a construction, or a human act,
+which no test can observe.
+
+- That the Server never opens an artifact (clause 5) is an absence. No test can show a code path
+  that does not exist. Review of every change touching `crates/fleet-server/src/packages.rs` and
+  `crates/fleet-server/src/api.rs` keeps it.
+- That every download on the Agent is TLS 1.3 is settled by construction in
+  `download_and_verify`. So is that the client certificate reaches only the Server's own origin.
+  Two download clients are built on the Client's TLS settings, and the identified one serves only
+  that origin. No test stands up a TLS source that inspects the handshake. Review of every change
+  to [`packages.rs`](../../crates/fleet-agent/src/packages.rs) keeps both.
+- That the Client names the missing key at startup is a log line in
+  [`service/runtime.rs`](../../crates/fleet-agent/src/service/runtime.rs) that no test reads.
+- That the operator compares the hashes before signing (clause 23): the manual states it, and the
+  tool prints what it signs. No test can decide whether a human looked.

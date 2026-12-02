@@ -17,7 +17,8 @@ Forces:
 - The Server ships only a rudimentary UI for basic operation (Non-Goal *Shipping a production UI*
   of [`docs/SPECIFICATION.md`](../SPECIFICATION.md)). That UI is static assets embedded in the
   Server binary, plain HTML, CSS and JS, with **no frontend toolchain**, neither in the Dev
-  Container nor in CI ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)). Redoc is
+  Container nor in CI
+  ([DEV-six-crates-tokio-axum-socket2 §14](DEV-six-crates-tokio-axum-socket2.md)). Redoc is
   vendored as one pre-built file and named in `NOTICE`; that is the precedent.
 - The Operator plane's CSP is `script-src 'self'` plus the hashes of the inline scripts, and no
   `'wasm-unsafe-eval'`. TextMate grammars are written for the Oniguruma regex engine, which usually
@@ -36,28 +37,31 @@ Forces:
 ## Decision
 
 We will colour an Agent's effective configuration in the bundled UI with Shiki 4.5.0 and its
-JavaScript regex engine, vendored as one pre-built file whose version and SHA-256 are pinned and
-checked by a test, and whose colours come from each look's stylesheet.
+JavaScript regex engine. Shiki is vendored as one pre-built file. A test checks its pinned version
+and SHA-256. Its colours come from each look's stylesheet.
 
 1. **One vendored file, built once, never in CI.**
    - `crates/fleet-server/static/shiki.js` is a single browser script built from `shiki@4.5.0`
      with `@shikijs/engine-javascript`, the grammars of clause 3 and Shiki's CSS-variables theme.
-     It exposes one function on `window`. The file starts with a header naming the packages,
-     their versions and the script that built it.
+   - The file exposes one function on `window`.
+   - The file starts with a header naming the packages, their versions and the script that built
+     it.
    - `scripts/vendor-shiki.sh` rebuilds it. A developer runs it on their own machine, and only
-     when the version is to change. CI and the Dev Container need no `node`; the bundled UI keeps
-     no frontend toolchain ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)).
+     when the version is to change.
+   - CI and the Dev Container need no `node`. The bundled UI keeps no frontend toolchain
+     ([DEV-six-crates-tokio-axum-socket2 §14](DEV-six-crates-tokio-axum-socket2.md)).
    - The Server embeds the file and serves it from its own origin as `/shiki.js`, like the
-     stylesheets. The CSP does not change: `script-src 'self'` covers it, and nothing needs
-     WebAssembly or `eval`.
+     stylesheets.
+   - The CSP does not change. `script-src 'self'` covers the file, and nothing needs WebAssembly
+     or `eval`.
 
 2. **The version and the hash are pinned and checked.**
    - The file's SHA-256 and the version are written beside the build script.
    - A test fails when the embedded file's hash differs from the pinned one. The file therefore
      cannot change without the pin changing in the same commit.
-   - `NOTICE` names Shiki and every package and grammar bundled, with their licences. Shiki and its
-     packages are MIT. The YAML and TOML grammars come from TextMate's bundles under TextMate's own
-     permissive notice, the INI grammar from VS Code under MIT.
+   - `NOTICE` names Shiki and every package and grammar bundled, with their licences.
+   - Shiki and its packages are MIT. The YAML and TOML grammars come from TextMate's bundles under
+     TextMate's own permissive notice. The INI grammar comes from VS Code under MIT.
    - The bundle's header carries both licence texts.
 
 3. **The grammar follows the Agent type, and anything else stays plain.** The UI chooses the
@@ -67,19 +71,20 @@ checked by a test, and whose colours come from each look's stylesheet.
    - `fluent-bit` → INI;
    - any other type → no colouring, the text shown plain.
 
-   Only YAML, TOML and INI are bundled. A grammar is added when a supported kind needs it.
+   Only YAML, TOML and INI are bundled. A developer adds a grammar when a supported kind needs it.
 
 4. **The colours are the look's.** The theme emits `var(--shiki-…)` colours. Each of `ui.css`,
    `ui-carbon.css` and `ui-quiet.css` defines them for its light and dark theme. A coloured
    configuration therefore follows the look and the theme the operator chose.
-   - The theme is Shiki's CSS-variables theme with token rules of this project's on top. The
-     CSS-variables theme alone leaves TOML table headers and keys, and everything in INI but its
-     comments, in the foreground colour. The added rules map the TOML and INI scopes for table and
-     section headers, keys, values and operators onto the same `--shiki-token-*` variables. No
-     stylesheet needs a variable of its own for them.
-   - An unquoted INI value, and a `key: value` or Fluent Bit `Name cpu` line, stay in the
-     foreground colour. The bundled INI grammar gives them no scope of their own, and a rule on
-     the whole `source.ini` would colour every line alike.
+   - The theme is Shiki's CSS-variables theme with token rules of this project's on top.
+   - The CSS-variables theme alone leaves some text in the foreground colour: TOML table headers
+     and keys, and everything in INI but its comments.
+   - The added rules map the TOML and INI scopes onto the same `--shiki-token-*` variables. They
+     cover table and section headers, keys, values and operators. No stylesheet needs a variable
+     of its own for them.
+   - An unquoted INI value, a `key: value` line and a Fluent Bit `Name cpu` line stay in the
+     foreground colour. The bundled INI grammar gives them no scope of their own. A rule on the
+     whole `source.ini` would colour every line alike.
 
 5. **Colouring is display only, and it never blocks.**
    - The UI colours the text after the table is drawn, on the cell and in the dialog.
@@ -105,9 +110,9 @@ checked by a test, and whose colours come from each look's stylesheet.
 - **Loading Shiki from a CDN.** It needs no vendoring. It breaks the UI on a host without internet,
   hands the page to a third party, and would need the CSP opened to that origin.
 - **A Node.js toolchain in CI that builds the file on every build.** It keeps the file reproducible
-  at all times. [DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md) rejects this cost for a
-  UI the specification keeps rudimentary (Non-Goal *Shipping a production UI*), and the pinned hash
-  (clause 2) catches an unreviewed change.
+  at all times. [DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md) rejects
+  this cost for a UI the specification keeps rudimentary (Non-Goal *Shipping a production UI*), and
+  the pinned hash (clause 2) catches an unreviewed change.
 - **Colouring on the Server.** Shiki could run there through a JavaScript runtime or a Rust port
   of TextMate (`syntect`). It adds a dependency to the Server binary for a display concern, and
   its colours would not follow the look.
@@ -118,8 +123,9 @@ checked by a test, and whose colours come from each look's stylesheet.
   `@shikijs/engine-javascript` and `@shikijs/langs`. The CSS-variables theme comes from Shiki's
   core, so `@shikijs/themes` is not bundled.
 - Shiki documentation: the JavaScript regex engine and the CSS-variables theme.
-- [DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md) on the bundled UI without a frontend
-  toolchain, and its alternative "A frontend framework and bundler for the UI"; `NOTICE` (Redoc
+- [DEV-six-crates-tokio-axum-socket2 §14](DEV-six-crates-tokio-axum-socket2.md) on the bundled UI
+  without a frontend toolchain, and that record's alternative "A frontend framework and bundler for
+  the UI"; `NOTICE` (Redoc
   vendored as a pre-built file); the Operator plane's CSP in `crates/fleet-server/src/api.rs`.
 
 ## Consequences
@@ -141,8 +147,10 @@ checked by a test, and whose colours come from each look's stylesheet.
 Tests that carry `Verifies: SRV-ui-colours-with-shiki`, in
 [`crates/fleet-server/tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
 
-- `the_ui_serves_the_pinned_shiki_bundle`: the embedded `shiki.js` has the pinned SHA-256, and
-  `GET /shiki.js` answers the file with a JavaScript content type, under the unchanged CSP.
-- `the_ui_colours_an_effective_configuration_by_the_agents_type`: the UI loads `/shiki.js` and
-  maps `otelcol*` to YAML, `supervisor` to TOML, and `fluent-bit` to INI. Each of the three
-  stylesheets defines the CSS-variables theme's colours for light and dark.
+- `the_ui_serves_the_pinned_shiki_bundle`:
+  - the embedded `shiki.js` has the pinned SHA-256;
+  - `GET /shiki.js` answers the file with a JavaScript content type, under the unchanged CSP.
+- `the_ui_colours_an_effective_configuration_by_the_agents_type`:
+  - the UI loads `/shiki.js`;
+  - it maps `otelcol*` to YAML, `supervisor` to TOML, and `fluent-bit` to INI;
+  - each of the three stylesheets defines the CSS-variables theme's colours for light and dark.

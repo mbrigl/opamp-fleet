@@ -558,7 +558,7 @@ mod tests {
     /// A download whose peer reads nothing holds no thread of the blocking pool while it waits:
     /// on a runtime with one blocking thread, a `spawn_blocking` still runs
     /// (SEC-writes-held-to-pace-floor §3).
-    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    /// Verifies: SEC-writes-held-to-pace-floor, PKG-signed-packages-and-delivery, Q-2
     #[test]
     fn a_download_its_peer_does_not_read_holds_no_blocking_thread() {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};

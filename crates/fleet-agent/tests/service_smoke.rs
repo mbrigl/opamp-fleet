@@ -1,5 +1,5 @@
 //! The Client under the machine's **real** service manager — systemd, launchd, or the SCM
-//! (CLT-installed-service-capped-log, CLT-self-update-commits-via-record).
+//! (CLT-installed-service-capped-log, CLT-self-update-one-lifecycle).
 //!
 //! Every other test in this project stands in for the service manager: the self-update end-to-end
 //! test restarts the Client itself, "exactly as systemd would". That is what makes the update loop
@@ -44,7 +44,7 @@ use fleet_agent::service::{ServiceControl, ServiceLevel, ServiceState};
 use fleet_server::fleet::{AgentView, AppState};
 
 /// The operator's name for this Agent — written as `name` in the `supervisor.toml` below and
-/// reported as `service.instance.name` (CLT-agent-reports-and-measures), which is what the fleet view is searched by.
+/// reported as `service.instance.name` (CLT-agent-and-gateway-measures), which is what the fleet view is searched by.
 /// Deliberately not `service.name`: that carries the Agent *type*, which for this Client is always
 /// `supervisor` (CLT-installed-service-capped-log).
 ///
@@ -248,7 +248,7 @@ fn serve(
 /// The kill is the assertion the stand-in service manager cannot make, and the reason this test
 /// exists: `RestartPolicy::OnFailure` is what a self-update relies on to come back at all, and on
 /// Windows it is a set of recovery actions this Client registers itself.
-/// Verifies: CLT-self-update-commits-via-record, CLT-installed-service-capped-log, G-11, CLT-windows-path-through-current
+/// Verifies: CLT-self-update-one-lifecycle, CLT-installed-service-capped-log, G-11, CLT-windows-path-through-current
 #[test]
 #[ignore = "installs a real system service; run with --ignored in the service-smoke job"]
 fn the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_stop() {
@@ -444,7 +444,7 @@ fn own_package_status(state: &AppState) -> Option<(String, String, String)> {
 }
 
 /// The installed service updates itself under the real service manager, and rolls back a version
-/// that does not stay up (CLT-self-update-commits-via-record §8, §9).
+/// that does not stay up (CLT-self-update-one-lifecycle §23, §27).
 ///
 /// The Server offers a signed package of a newer Client. The service installs it and exits with
 /// code 10, and the service manager, not this test, starts the new version, which commits. Then
@@ -452,7 +452,7 @@ fn own_package_status(state: &AppState) -> Option<(String, String, String)> {
 /// it again until it has used up its attempts and points `current` back, and the version that
 /// comes up again reports the update failed. Both versions are built from this commit's sources
 /// (`self_updating`), before the service is installed.
-/// Verifies: CLT-self-update-commits-via-record, CLT-installed-service-capped-log, G-11
+/// Verifies: CLT-self-update-one-lifecycle, CLT-installed-service-capped-log, G-11
 #[test]
 #[ignore = "installs a real system service; run with --ignored in the service-smoke job"]
 fn the_installed_service_updates_itself_in_place_and_rolls_back_a_version_that_does_not_stay_up() {

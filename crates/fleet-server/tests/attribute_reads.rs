@@ -1,7 +1,7 @@
 //! Structural: reads the Server's source.
 //!
 //! The Server reads an Agent's type and version, and a key from both attribute sets, through the
-//! lookups of `opamp::attributes` alone (CLT-agent-reports-and-measures §1 and §4), so the list,
+//! lookups of `opamp::attributes` alone (CLT-agent-and-gateway-measures §1 and §4), so the list,
 //! the filter, the Configurations, the Packages and the Hosts view cannot read them apart again.
 //!
 //! The production code is read as a syntax tree by the reader in `tests/source`. Three things are
@@ -150,7 +150,7 @@ fn below(src: &Path, path: &Path) -> String {
         .join("/")
 }
 
-// Verifies: CLT-agent-reports-and-measures
+// Verifies: CLT-agent-and-gateway-measures
 #[test]
 fn the_server_reads_an_agents_type_version_and_keys_through_the_shared_lookups() {
     let src: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

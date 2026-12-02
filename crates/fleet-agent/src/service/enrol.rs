@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use tokio::sync::mpsc;
 
-use crate::config::ClientConfig;
+use crate::config::{ClientConfig, HeldBootstrapIdentity};
 use crate::config_init::{Answered, Bootstrap, Offered, Written};
 use crate::engine::{Engine, EngineAgent};
 use crate::service::runtime;
@@ -20,6 +20,7 @@ use crate::shutdown::{shutdown_channel, Shutdown};
 use crate::storage::Storage;
 use crate::supervisor::agent::AgentState;
 use crate::transport::{self, RunOutcome};
+use fleet_util::nofollow::HeldDir;
 
 /// The files an enrolment writes into `state_dir`, the directory included — what `service config`
 /// hands to the service's account afterwards, by name rather than by walking a directory that
@@ -98,8 +99,45 @@ pub async fn enrol(
     connect(config, shutdown).await
 }
 
-/// [`enrol`], with what it connects with already in `config`.
-async fn connect(mut config: ClientConfig, mut shutdown: Shutdown) -> Result<(), String> {
+/// [`enrol`], with what it connects with already in `config`: what the install prints around
+/// [`until_issued`].
+async fn connect(config: ClientConfig, shutdown: Shutdown) -> Result<(), String> {
+    let endpoint = config.endpoint.clone();
+    let state_dir = config.state_dir.clone();
+    let issued = until_issued(config, shutdown, |pending| match pending {
+        Some(fingerprint) => println!(
+            "enrolling with {endpoint}: resuming the request with key fingerprint {fingerprint}, \
+             which an operator approves (Ctrl-C stops waiting)"
+        ),
+        None => println!(
+            "enrolling with {endpoint}: an operator approves this host's request by the key \
+             fingerprint logged below (Ctrl-C stops waiting)"
+        ),
+    })
+    .await?;
+    if !issued {
+        return Err(
+            "enrolment stopped before the Server issued a certificate — run the \
+                    questionnaire again to resume it"
+                .to_string(),
+        );
+    }
+    println!(
+        "enrolled: the issued certificate is in {}",
+        state_dir.display()
+    );
+    Ok(())
+}
+
+/// Connects with the bootstrap identity in `config` and keeps the connection until the Server's
+/// certificate is in the state directory: `true` once it is, `false` where `shutdown` ended the
+/// wait first. `announce` is told the key fingerprint of a request an earlier run left in flight,
+/// before anything connects. The one loop the install's enrolment and the service's run.
+async fn until_issued(
+    mut config: ClientConfig,
+    mut shutdown: Shutdown,
+    announce: impl FnOnce(Option<String>),
+) -> Result<bool, String> {
     // A certificate swap a crash cut short is completed before anything reads the state.
     crate::csr::recover(&config.state_dir)?;
     // Read now, so a pair that is no certificate and key is named before anything connects.
@@ -128,18 +166,7 @@ async fn connect(mut config: ClientConfig, mut shutdown: Shutdown) -> Result<(),
     );
     let telemetry = crate::telemetry::Telemetry::new();
 
-    match crate::csr::pending_fingerprint(&config.state_dir) {
-        Some(fingerprint) => println!(
-            "enrolling with {}: resuming the request with key fingerprint {fingerprint}, which an \
-             operator approves (Ctrl-C stops waiting)",
-            config.endpoint
-        ),
-        None => println!(
-            "enrolling with {}: an operator approves this host's request by the key fingerprint \
-             logged below (Ctrl-C stops waiting)",
-            config.endpoint
-        ),
-    }
+    announce(crate::csr::pending_fingerprint(&config.state_dir));
     loop {
         let outcome =
             transport::run(&mut engine, &mut config, &mut shutdown, &telemetry, None).await;
@@ -152,25 +179,173 @@ async fn connect(mut config: ClientConfig, mut shutdown: Shutdown) -> Result<(),
         };
         if config.is_enrolled() {
             telemetry.shutdown();
-            println!(
-                "enrolled: the issued certificate is in {}",
-                config.state_dir.display()
-            );
-            return Ok(());
+            return Ok(true);
         }
         match outcome {
             // Offered connection settings took effect; the request goes on over the new ones.
             RunOutcome::Reconfigured => {}
             RunOutcome::Shutdown | RunOutcome::RestartForUpdate => {
                 telemetry.shutdown();
-                return Err(
-                    "enrolment stopped before the Server issued a certificate — run the \
-                            questionnaire again to resume it"
-                        .to_string(),
-                );
+                return Ok(false);
             }
         }
     }
+}
+
+/// `service install --no-wait` (CLT-msi-enrols-in-one-step §3): where `written` holds a bootstrap
+/// identity to enrol with, reads it as [`run`] reads it — a `bootstrap.p12` was opened under its
+/// password already — and leaves its certificate and key in the state directory, with the access
+/// of the Client's own key, for the service to enrol with when it starts. Never the password, and
+/// nothing connects. Returns whether an identity was left; a run with none leaves nothing.
+///
+/// # Errors
+/// Returns an error when the CA file or the bootstrap identity cannot be read, or when the state
+/// directory cannot be prepared or written.
+pub fn leave(config: &ClientConfig, written: &Written, roots: &[&Path]) -> Result<bool, String> {
+    let Some(config) = prepare(config, written, roots)? else {
+        return Ok(false);
+    };
+    let Some(identity) = &config.bootstrap_identity else {
+        return Ok(false);
+    };
+    // Prepared as the enrolment prepares it, so the service finds the directory it would have.
+    Storage::enrolling(config.state_dir.clone())
+        .map_err(|e| format!("cannot prepare {}: {e}", config.state_dir.display()))?;
+    let dir = crate::csr::held(&config.state_dir)?;
+    // The key first: a cut-short leave leaves no certificate, and the service then finds nothing.
+    // Owner-only, through a temporary name and a rename, never through a link at either name, as
+    // the Client writes its own key (CLT-accounts-network-and-sysusers §15).
+    for (name, contents) in [
+        (crate::tls::LEFT_KEY_FILE, identity.key_pem.as_slice()),
+        (crate::tls::LEFT_CERT_FILE, identity.cert_pem.as_slice()),
+    ] {
+        dir.write(name, contents, 0o600).map_err(|e| {
+            format!(
+                "cannot leave {}: {e}",
+                config.state_dir.join(name).display()
+            )
+        })?;
+    }
+    Ok(true)
+}
+
+/// The bootstrap identity `service install --no-wait` left the service (CLT-msi-enrols-in-one-step
+/// §4), read once into memory and bounded as a `bootstrap.p12` is
+/// (SEC-bootstrap-certificates-and-enrolment §15), where this Client is not enrolled. An enrolled
+/// Client ignores it and deletes it. `None` where nothing was left.
+///
+/// # Errors
+/// Returns an error naming the file left that cannot be read, is over the bound, or holds no
+/// certificate or no key, and when a left identity of an enrolled Client cannot be deleted.
+pub fn take_left(config: &ClientConfig) -> Result<Option<HeldBootstrapIdentity>, String> {
+    let state_dir = &config.state_dir;
+    let dir = match HeldDir::open(state_dir) {
+        Ok(dir) => dir,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("cannot open {}: {e}", state_dir.display())),
+    };
+    if config.is_enrolled() {
+        forget_left(&dir)?;
+        return Ok(None);
+    }
+    let read = |name: &str| {
+        dir.read(name, fleet_core::pkcs12::MAX_FILE_BYTES)
+            .map(|mut bytes| std::mem::take(&mut *bytes))
+    };
+    let cert = match read(crate::tls::LEFT_CERT_FILE) {
+        Ok(cert) => cert,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(format!(
+                "cannot read {}: {e}",
+                state_dir.join(crate::tls::LEFT_CERT_FILE).display()
+            ))
+        }
+    };
+    let key_path = state_dir.join(crate::tls::LEFT_KEY_FILE);
+    let key = read(crate::tls::LEFT_KEY_FILE)
+        .map_err(|e| format!("cannot read {}: {e}", key_path.display()))?;
+    Ok(Some(
+        fleet_util::identity::BootstrapIdentity {
+            cert_pem: crate::tls::certificates_in(
+                &state_dir.join(crate::tls::LEFT_CERT_FILE),
+                cert,
+            )?,
+            key_pem: crate::tls::key_in(&key_path, key)?,
+        }
+        .into(),
+    ))
+}
+
+/// The service's enrolment with the identity [`take_left`] read (CLT-msi-enrols-in-one-step §4):
+/// the request and the wait of the install's, the key fingerprint logged, and the identity left
+/// deleted once the issued certificate is stored. `false` where `shutdown` ended the wait first,
+/// which leaves it.
+///
+/// # Errors
+/// Returns an error when the enrolment cannot run, or the identity left cannot be deleted.
+pub async fn with_left(
+    mut config: ClientConfig,
+    identity: HeldBootstrapIdentity,
+    shutdown: Shutdown,
+) -> Result<bool, String> {
+    config.bootstrap_identity = Some(identity);
+    let state_dir = config.state_dir.clone();
+    let endpoint = config.endpoint.clone();
+    let issued = until_issued(config, shutdown, |pending| match pending {
+        Some(fingerprint) => tracing::info!(
+            %endpoint,
+            key_fingerprint = %fingerprint,
+            "enrolling with the bootstrap identity the install left: the request is in flight, \
+             and an operator approves it by its key fingerprint"
+        ),
+        None => tracing::info!(
+            %endpoint,
+            "enrolling with the bootstrap identity the install left: an operator approves the \
+             request by the key fingerprint logged as it is generated"
+        ),
+    })
+    .await?;
+    if issued {
+        tracing::info!(state_dir = %state_dir.display(), "enrolled: the issued certificate is stored");
+        forget_left(&crate::csr::held(&state_dir)?)?;
+    }
+    Ok(issued)
+}
+
+/// `service uninstall` (CLT-msi-enrols-in-one-step §4): deletes the bootstrap identity an install
+/// left in `state_dir` and keeps everything else there. A link at either name is removed as a
+/// link, its target kept. A state directory that is gone holds nothing to delete; one that is a
+/// link is refused. Returns whether anything was deleted.
+///
+/// # Errors
+/// Returns an error naming the file that cannot be deleted, or the state directory that cannot
+/// be opened.
+pub fn forget_left_in(state_dir: &Path) -> Result<bool, String> {
+    let dir = match HeldDir::open(state_dir) {
+        Ok(dir) => dir,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("cannot open {}: {e}", state_dir.display())),
+    };
+    forget_left(&dir)
+}
+
+/// Deletes the identity an install left in `dir`, what of it is there; whether anything was.
+fn forget_left(dir: &HeldDir) -> Result<bool, String> {
+    let mut deleted = false;
+    for name in [crate::tls::LEFT_CERT_FILE, crate::tls::LEFT_KEY_FILE] {
+        match dir.remove(name) {
+            Ok(()) => deleted = true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(format!(
+                    "cannot delete {}: {e}",
+                    dir.path().join(name).display()
+                ))
+            }
+        }
+    }
+    Ok(deleted)
 }
 
 /// `config` as the enrolment connects with it: what the run answered in place of what the file
@@ -883,5 +1058,220 @@ mod tests {
             prepare_enrolling(&kept, &written, &[account.path()]).expect("the same endpoint");
         assert_eq!(prepared.endpoint, named);
         assert_eq!(prepared.ca_pem.as_deref(), Some(ca.as_bytes()));
+    }
+
+    const PASSWORD: &str = "a password of the operator";
+
+    /// A `bootstrap.p12` sealed as the Server seals one into `dir`, with a password file beside
+    /// it; returns the PEM of its certificate and the password file.
+    fn p12_with_password_file(dir: &Path) -> (String, PathBuf) {
+        let key = rcgen::KeyPair::generate().expect("key");
+        let cert = rcgen::CertificateParams::new(vec!["bootstrap".to_string()])
+            .expect("params")
+            .self_signed(&key)
+            .expect("cert");
+        let file = fleet_core::pkcs12::file::seal(cert.der(), &key.serialize_der(), PASSWORD)
+            .expect("sealed");
+        std::fs::write(dir.join(crate::config_init::BOOTSTRAP_P12_FILE), file).expect("p12");
+        let password_file = dir.join("bootstrap.pass");
+        std::fs::write(&password_file, format!("{PASSWORD}\r\n")).expect("password file");
+        (cert.pem(), password_file)
+    }
+
+    /// Every file in `dir`, by name, with what it holds.
+    fn files_in(dir: &Path) -> Vec<(String, Vec<u8>)> {
+        let mut files: Vec<_> = std::fs::read_dir(dir)
+            .expect("list")
+            .map(|entry| entry.expect("entry"))
+            .filter(|entry| entry.file_type().expect("type").is_file())
+            .map(|entry| {
+                (
+                    entry.file_name().to_string_lossy().into_owned(),
+                    std::fs::read(entry.path()).expect("read"),
+                )
+            })
+            .collect();
+        files.sort();
+        files
+    }
+
+    /// `service install --no-wait` opens a `bootstrap.p12` in the fleet's files under the password
+    /// its file holds, as the waiting install does, and leaves the certificate and the key it
+    /// opened to in the state directory, owner-only. It connects to nothing — the endpoint names a
+    /// port nothing listens on, and it returns. No file it leaves holds the password, and the
+    /// fleet's files stay where they are.
+    /// Verifies: CLT-msi-enrols-in-one-step
+    #[test]
+    fn leaving_writes_the_opened_identity_and_no_password_and_returns() {
+        let account = tempfile::tempdir().expect("account");
+        let fleet = tempfile::tempdir().expect("fleet files");
+        let (cert_pem, password_file) = p12_with_password_file(fleet.path());
+        let (ca, _) = pair();
+        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        std::fs::write(&copy, &ca).expect("ca");
+        let config = config(account.path(), &copy);
+
+        let password = fleet_util::password::read_password_file(
+            &password_file,
+            "--bootstrap-password-file",
+            &[],
+        )
+        .expect("password");
+        let bootstrap = crate::config_init::Beside::in_named_dir(fleet.path())
+            .expect("fleet files")
+            .unasked_enrolment(&config, Some(password.as_str()), &[account.path()])
+            .expect("opened")
+            .expect("an identity to enrol with");
+        let written = enrolling(bootstrap, Written::default());
+
+        assert!(leave(&config, &written, &[account.path()]).expect("left"));
+
+        let state_dir = &config.state_dir;
+        let left = files_in(state_dir);
+        let names: Vec<&str> = left.iter().map(|(name, _)| name.as_str()).collect();
+        assert!(names.contains(&crate::tls::LEFT_CERT_FILE), "{names:?}");
+        assert!(names.contains(&crate::tls::LEFT_KEY_FILE), "{names:?}");
+        assert!(
+            !names.contains(&crate::tls::PENDING_KEY_FILE),
+            "nothing was requested: {names:?}"
+        );
+        let cert = std::fs::read(state_dir.join(crate::tls::LEFT_CERT_FILE)).expect("cert");
+        assert_eq!(
+            opamp::tls::certificates(&cert).expect("a certificate"),
+            opamp::tls::certificates(cert_pem.as_bytes()).expect("the p12's")
+        );
+        let key = std::fs::read(state_dir.join(crate::tls::LEFT_KEY_FILE)).expect("key");
+        opamp::tls::private_key(&key).expect("a key");
+        for (name, contents) in &left {
+            assert!(
+                !contents
+                    .windows(PASSWORD.len())
+                    .any(|window| window == PASSWORD.as_bytes()),
+                "{name} holds the password"
+            );
+        }
+        #[cfg(unix)]
+        for name in [crate::tls::LEFT_CERT_FILE, crate::tls::LEFT_KEY_FILE] {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(state_dir.join(name))
+                .expect("metadata")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "{name}");
+        }
+        assert!(fleet
+            .path()
+            .join(crate::config_init::BOOTSTRAP_P12_FILE)
+            .exists());
+        assert!(password_file.exists());
+    }
+
+    /// A run with no bootstrap identity to enrol with leaves nothing, and the state directory is
+    /// not made for it.
+    /// Verifies: CLT-msi-enrols-in-one-step
+    #[test]
+    fn a_run_with_no_bootstrap_identity_leaves_nothing() {
+        let account = tempfile::tempdir().expect("account");
+        let file = config(account.path(), Path::new("/dev/zero"));
+
+        assert!(!leave(&file, &Written::default(), &[account.path()]).expect("nothing to leave"));
+        assert!(!file.state_dir.exists());
+    }
+
+    /// The service takes up what the install left as the identity it was opened to, and the
+    /// connection presents it while the Client is not enrolled; an enrolled Client deletes it
+    /// unread, and takes up nothing.
+    /// Verifies: CLT-msi-enrols-in-one-step
+    #[test]
+    fn a_left_identity_is_taken_up_until_enrolled_and_then_deleted() {
+        let account = tempfile::tempdir().expect("account");
+        let admin = tempfile::tempdir().expect("admin");
+        let (ca, _) = pair();
+        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        std::fs::write(&copy, &ca).expect("ca");
+        let config = config(account.path(), &copy);
+        let written = enrolling(bootstrap(admin.path()), Written::default());
+        assert!(leave(&config, &written, &[account.path()]).expect("left"));
+        let state_dir = config.state_dir.clone();
+
+        let identity = take_left(&config)
+            .expect("read")
+            .expect("an identity was left");
+        assert_eq!(
+            identity.cert_pem,
+            std::fs::read(admin.path().join("bootstrap.pem")).expect("cert")
+        );
+        let mut presenting = config.clone();
+        presenting.bootstrap_identity = Some(identity);
+        assert!(crate::tls::client_tls(&presenting)
+            .expect("tls")
+            .identity
+            .is_some());
+        assert!(
+            state_dir.join(crate::tls::LEFT_CERT_FILE).exists(),
+            "kept until enrolled"
+        );
+
+        let (issued, issued_key) = pair();
+        std::fs::write(state_dir.join(crate::tls::ISSUED_CERT_FILE), issued).expect("issued");
+        std::fs::write(state_dir.join(crate::tls::ISSUED_KEY_FILE), issued_key).expect("key");
+        assert!(take_left(&config).expect("deleted").is_none());
+        assert!(!state_dir.join(crate::tls::LEFT_CERT_FILE).exists());
+        assert!(!state_dir.join(crate::tls::LEFT_KEY_FILE).exists());
+    }
+
+    /// A left file over the bound of a `bootstrap.p12` is refused, naming it, and not taken up.
+    /// Verifies: CLT-msi-enrols-in-one-step
+    #[test]
+    fn a_left_identity_over_the_bound_is_refused() {
+        let account = tempfile::tempdir().expect("account");
+        let config = config(account.path(), Path::new("/dev/zero"));
+        std::fs::create_dir_all(&config.state_dir).expect("state dir");
+        let (cert, key) = pair();
+        let mut padded = cert.into_bytes();
+        padded.resize(
+            usize::try_from(fleet_core::pkcs12::MAX_FILE_BYTES).expect("bound") + 1,
+            b'\n',
+        );
+        std::fs::write(config.state_dir.join(crate::tls::LEFT_CERT_FILE), padded).expect("cert");
+        std::fs::write(config.state_dir.join(crate::tls::LEFT_KEY_FILE), key).expect("key");
+
+        let refused = take_left(&config).expect_err("over the bound");
+        assert!(refused.contains(crate::tls::LEFT_CERT_FILE), "{refused}");
+    }
+
+    /// `service uninstall` deletes the identity an install left and keeps everything else in the
+    /// state directory. A link at a name of it goes as a link, and what it leads to stays. A state
+    /// directory that is gone holds nothing to delete.
+    /// Verifies: CLT-msi-enrols-in-one-step
+    #[test]
+    fn an_uninstall_deletes_the_left_identity_and_keeps_the_rest() {
+        let account = tempfile::tempdir().expect("account");
+        let admin = tempfile::tempdir().expect("admin");
+        let (ca, _) = pair();
+        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        std::fs::write(&copy, &ca).expect("ca");
+        let config = config(account.path(), &copy);
+        let written = enrolling(bootstrap(admin.path()), Written::default());
+        assert!(leave(&config, &written, &[account.path()]).expect("left"));
+        let state_dir = &config.state_dir;
+        std::fs::write(state_dir.join(crate::storage::UID_FILE), "kept").expect("uid");
+
+        assert!(forget_left_in(state_dir).expect("deleted"));
+        assert!(!state_dir.join(crate::tls::LEFT_CERT_FILE).exists());
+        assert!(!state_dir.join(crate::tls::LEFT_KEY_FILE).exists());
+        assert!(state_dir.join(crate::storage::UID_FILE).exists());
+        assert!(!forget_left_in(state_dir).expect("nothing left"));
+        assert!(!forget_left_in(&account.path().join("gone")).expect("no state directory"));
+
+        #[cfg(unix)]
+        {
+            let target = admin.path().join("bootstrap-key.pem");
+            std::os::unix::fs::symlink(&target, state_dir.join(crate::tls::LEFT_KEY_FILE))
+                .expect("link");
+            assert!(forget_left_in(state_dir).expect("the link deleted"));
+            assert!(std::fs::symlink_metadata(state_dir.join(crate::tls::LEFT_KEY_FILE)).is_err());
+            assert!(target.exists(), "what the link led to stays");
+        }
     }
 }

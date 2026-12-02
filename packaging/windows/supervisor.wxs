@@ -75,7 +75,7 @@
     <Property Id="ENDPOINT" Secure="yes" />
 
     <!--
-      The self-update consent (CLT-self-update-commits-via-record). Unlike ENDPOINT's prefill this default is set in *both*
+      The self-update consent (CLT-self-update-one-lifecycle). Unlike ENDPOINT's prefill this default is set in *both*
       sequences, because default-on is the decision rather than a convenience for the click-through
       path: a silent `/qn` deploy that names nothing gets a fleet-updatable Client, which is the
       point. An administrator withdraws it the same way the dialog's cleared checkbox does:
@@ -121,6 +121,34 @@
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" Secure="yes" />
 
     <!--
+      The fleet's files for a rollout that enrols the host in one step (CLT-msi-enrols-in-one-step).
+      No dialog asks for either; a rollout names them on the command line beside ENDPOINT:
+
+          msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
+            ENDPOINT="wss://fleet.example.com/v1/opamp" ^
+            FLEETFILES="C:\fleet" BOOTSTRAPPASSWORDFILE="C:\fleet\bootstrap.pass"
+
+      FLEETFILES names the directory `service install` takes server-ca.pem, the package
+      verification key and the bootstrap identity from. BOOTSTRAPPASSWORDFILE names the file a
+      bootstrap.p12's password is read from: the password itself is never a property, since a
+      verbose log records every property and every command line. Both are empty by default, and
+      empty means none.
+    -->
+    <Property Id="FLEETFILES" Secure="yes" />
+    <Property Id="BOOTSTRAPPASSWORDFILE" Secure="yes" />
+    <!--
+      Refused before anything is installed, as install.sh refuses its flags without an endpoint: a
+      rollout that names the fleet's files without the Server to enrol with, or a password file
+      without the files it opens, has a typo, and an install that went on would enrol nothing.
+      LaunchConditions runs before the endpoint prefill of the interactive install, so an endpoint
+      has to be named alongside there too.
+    -->
+    <Launch Condition="NOT FLEETFILES OR ENDPOINT"
+            Message="FLEETFILES needs ENDPOINT: name the Server to enrol with as ENDPOINT, or leave FLEETFILES out." />
+    <Launch Condition="NOT BOOTSTRAPPASSWORDFILE OR FLEETFILES"
+            Message="BOOTSTRAPPASSWORDFILE needs FLEETFILES: name the directory of the bootstrap.p12 as FLEETFILES, or leave BOOTSTRAPPASSWORDFILE out." />
+
+    <!--
       One directory the operator configures (CLT-accounts-network-and-sysusers §10), holding the payload this package
       delivers: `supervisor.exe` and nothing else. The layout and the state directory are not here
       — `service install` puts them under `%ProgramData%\opamp-fleet`, for CLT-installed-service-capped-log §12's
@@ -161,10 +189,18 @@
       dynamically" — the Target is a formatted field resolved when the installation script is
       written, so INSTALLFOLDER and ENDPOINT arrive without a CustomActionData round trip.
 
-      Two actions rather than one condition inside a command line, because an empty endpoint flag
-      is not the same request as no endpoint flag at all: the first would be rejected by the
-      loader's own endpoint rule, the second is the ordinary "configure it later" install that
-      only warns.
+      One action per set of flags rather than one condition inside a command line, because an
+      empty flag is not the same request as no flag at all: an empty endpoint would be rejected by
+      the loader's own endpoint rule, while none is the ordinary "configure it later" install that
+      only warns. Four sets: no endpoint; an endpoint; an endpoint with FLEETFILES; and those with
+      BOOTSTRAPPASSWORDFILE too. The launch conditions above rule out every other.
+
+      FLEETFILES rides with `no-wait` (CLT-msi-enrols-in-one-step §3): the install leaves the
+      bootstrap identity it opened to the service, starts it, and returns, and the service enrols
+      in the background. A rollout reports success at once rather than waiting inside msiexec for
+      an operator's approval. The `.` after [FLEETFILES] keeps a trailing backslash from standing
+      before the closing quote, where the C runtime would read the two as a literal quote:
+      `C:\fleet\.` names the same directory as `C:\fleet\`.
 
       The self-update answer needs no third and fourth action, because unlike the endpoint it *has*
       a no-op spelling: `[SELFUPDATEFLAG]` is empty when the consent stands, and a formatted field
@@ -185,6 +221,20 @@
     <CustomAction Id="RegisterServiceWithEndpoint"
                   FileRef="SupervisorExe"
                   ExeCommand="service install --endpoint &quot;[ENDPOINT]&quot;[SELFUPDATEFLAG]"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
+
+    <CustomAction Id="RegisterServiceWithFleetFiles"
+                  FileRef="SupervisorExe"
+                  ExeCommand="service install --endpoint &quot;[ENDPOINT]&quot; --fleet-files &quot;[FLEETFILES].&quot; --no-wait[SELFUPDATEFLAG]"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="check" />
+
+    <CustomAction Id="RegisterServiceWithFleetFilesAndPassword"
+                  FileRef="SupervisorExe"
+                  ExeCommand="service install --endpoint &quot;[ENDPOINT]&quot; --fleet-files &quot;[FLEETFILES].&quot; --bootstrap-password-file &quot;[BOOTSTRAPPASSWORDFILE]&quot; --no-wait[SELFUPDATEFLAG]"
                   Execute="deferred"
                   Impersonate="no"
                   Return="check" />
@@ -230,12 +280,18 @@
         The service is registered and left stopped, exactly as the `.deb` and `.rpm` post-install
         does and for the same reason (CLT-accounts-network-and-sysusers §9): a Client with no configuration
         dials the development default and manages nothing, and an installer must not manufacture
-        that state on every host it touches. An install that was given an ENDPOINT still does not
-        start — the client identity is not in yet (CLT-accounts-network-and-sysusers).
+        that state on every host it touches. An install that was given an ENDPOINT alone still does
+        not start — the client identity is not in yet (CLT-accounts-network-and-sysusers). One given
+        FLEETFILES with a bootstrap identity in it does: `service install` starts the service it
+        left that identity, to enrol with it (CLT-msi-enrols-in-one-step).
       -->
       <Custom Action="RegisterServiceWithEndpoint" After="InstallFiles"
-              Condition="NOT REMOVE AND ENDPOINT&lt;&gt;&quot;&quot;" />
-      <Custom Action="RegisterService" After="RegisterServiceWithEndpoint"
+              Condition="NOT REMOVE AND ENDPOINT&lt;&gt;&quot;&quot; AND FLEETFILES=&quot;&quot;" />
+      <Custom Action="RegisterServiceWithFleetFiles" After="RegisterServiceWithEndpoint"
+              Condition="NOT REMOVE AND ENDPOINT&lt;&gt;&quot;&quot; AND FLEETFILES&lt;&gt;&quot;&quot; AND BOOTSTRAPPASSWORDFILE=&quot;&quot;" />
+      <Custom Action="RegisterServiceWithFleetFilesAndPassword" After="RegisterServiceWithFleetFiles"
+              Condition="NOT REMOVE AND ENDPOINT&lt;&gt;&quot;&quot; AND FLEETFILES&lt;&gt;&quot;&quot; AND BOOTSTRAPPASSWORDFILE&lt;&gt;&quot;&quot;" />
+      <Custom Action="RegisterService" After="RegisterServiceWithFleetFilesAndPassword"
               Condition="NOT REMOVE AND ENDPOINT=&quot;&quot;" />
 
       <!--

@@ -35,13 +35,15 @@ entry file on every Client.
 
 ## Decision
 
-We will compose every Configuration released to an Agent into one `AgentConfigMap` of named
-entries that the Managed Process merges itself, carry each Configuration's role verbatim, and
-make a REST API under `/api/v1`, described by an OpenAPI document generated code-first with
-`utoipa`, the Server's contract.
+We will compose every Configuration released to an Agent into one `AgentConfigMap`, and make a
+REST API under `/api/v1` with a generated OpenAPI document the Server's contract:
 
-1. **The name follows the instance-name grammar** of
-   [CLT-installed-service-and-state](CLT-installed-service-and-state.md):
+- the Managed Process merges the map's named entries itself;
+- each Configuration's role travels verbatim;
+- `utoipa` generates the OpenAPI document code-first.
+
+1. **The name follows the name grammar** of
+   [CLT-installed-service-capped-log §2](CLT-installed-service-capped-log.md):
    - 1 to 32 characters of lowercase letters, digits, and `-`;
    - not starting or ending with `-`;
    - not a Windows device name.
@@ -52,9 +54,10 @@ make a REST API under `/api/v1`, described by an OpenAPI document generated code
 2. **An Agent's Remote configuration is one `AgentConfigMap` whose entries are Configurations.**
    - Each entry is keyed by the Configuration's name. The entries are in name order. Each carries
      the body and the role.
-   - The Server never merges bodies. The Collector plugin passes each configuring entry as its own
-     `--config`, and the Collector merges. Every other kind decides for itself what the named
-     files mean.
+   - The Server never merges bodies.
+   - The Collector plugin passes each configuring entry as its own `--config`, and the Collector
+     merges.
+   - Every other kind decides for itself what the named files mean.
 
 3. **The hash covers what the Agent must do, never whom it reaches.**
    - `config_hash` is SHA-256 over the length-prefixed `(name, body, role)` of every entry in name
@@ -62,47 +65,51 @@ make a REST API under `/api/v1`, described by an OpenAPI document generated code
    - An empty role contributes nothing, so a Configuration without one hashes as if the field did
      not exist.
    - The Selector and the type are never hashed.
-   - The Server makes an offer only to an Agent declaring `AcceptsRemoteConfig`, and only while the
-     hash it reports as last received differs.
+   - The Server makes an offer only to an Agent declaring `AcceptsRemoteConfig`.
+   - It makes the offer only while the hash the Agent reports as last received differs.
 
 4. **Nothing released, nothing offered.**
    - The Server composes an Agent's map from the Configurations an operator's rollout released to
-     it, never from matching alone
-     ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md)). Matching
-     computes the candidates.
+     it ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md)).
+   - The Server never composes the map from matching alone. Matching computes the candidates.
    - An Agent with nothing released to it is offered nothing and keeps running what it runs.
 
 5. **The role travels verbatim; the Server owns no vocabulary.** The `role` of a Configuration goes
    unchanged into `AgentConfigObject.role` of its entry. An Agent that interprets roles itself
-   therefore sees exactly what the operator set. Two readings are this project's:
+   therefore sees exactly what the operator set. This project gives two readings:
    - **empty (the default)**: top-level configuration, which the Managed Process is configured
      with;
    - **`supplementary`**: content the Managed Process reads by path, such as fragments,
      certificates, rule files.
 
-   A kind that defines nothing further treats any other value like `supplementary` and never
-   guesses at it. A kind may give a value a meaning of its own, which that kind's ADR decides.
+   A kind that defines nothing further treats any other value like `supplementary`. It never
+   guesses at the value. A kind may give a value a meaning of its own, which that kind's ADR
+   decides.
 
 6. **On the Client every entry is written, and only unroled entries configure.**
    - Each entry lands in the Supervisor's configuration directory under its name, so a
-     `${file:...}` reference resolves. Only the Client's account writes it. No other account reads
-     it, except the process account where one runs the Supervisor's Managed Process, as
-     [CLT-accounts-service-runs-under §21](CLT-accounts-service-runs-under.md) grants it.
+     `${file:...}` reference resolves.
+   - Only the Client's account writes the entry.
+   - No other account reads it, except the process account where one runs the Supervisor's
+     Managed Process. [CLT-accounts-network-and-sysusers §21](CLT-accounts-network-and-sysusers.md)
+     grants that read.
    - The Client records the role of every roled entry beside them in `.supplementary`, one
      `<name> <role>` per line. It writes that file only while some entry has a role.
-   - A plugin that configures its process from the entries must leave every roled one out. The
-     Collector gets one `--config` per unroled entry, in sorted order.
+   - A plugin that configures its process from the entries must leave every roled one out.
+   - The Collector gets one `--config` per unroled entry, in sorted order.
 
 7. **The REST API is versioned by path and described by a generated document.**
    - Every route lives under `/api/v1`.
-   - The OpenAPI document is generated code-first with `utoipa` and `utoipa-axum`. Handlers and
-     schemas are annotated where they live, and routes are registered once, so document and
-     behaviour cannot drift.
+   - `utoipa` and `utoipa-axum` generate the OpenAPI document code-first.
+   - Handlers and schemas carry their annotations where they live.
+   - The Server registers each route once, so document and behaviour cannot drift.
    - The Server serves the document at `/api/v1/openapi.json`.
-   - The API is served on the Operator plane
-     ([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md)), behind its
-     authentication ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)),
-     beside the rendered docs page ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)).
+   - The Server serves the API on the Operator plane
+     ([SEC-tls13-bounded-input-capped-waits §7](SEC-tls13-bounded-input-capped-waits.md)).
+   - The API sits behind the plane's authentication
+     ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+   - It sits beside the rendered docs page
+     ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)).
 
 **Out of scope:**
 
@@ -158,8 +165,8 @@ make a REST API under `/api/v1`, described by an OpenAPI document generated code
 - Positive: a portal can generate a client from `/api/v1/openapi.json`, and the hash gate works per
   Agent.
 - Positive: a fleet can be given the files its configuration refers to, not only the configuration.
-- Negative / trade-offs: `supplementary` is this project's word, chosen before upstream has one. If
-  the Collector's supervisor settles on different values, operators will have configured the wrong
+- Negative / trade-offs: `supplementary` is this project's word; upstream has none yet. If the
+  Collector's supervisor settles on different values, operators will have configured the wrong
   vocabulary. A field on a public resource can be deprecated but never withdrawn.
 - Negative / trade-offs: two Server dependencies (`utoipa`, `utoipa-axum`), and OpenAPI annotations
   next to every handler and schema.
@@ -168,20 +175,32 @@ make a REST API under `/api/v1`, described by an OpenAPI document generated code
 
 ## Enforcement
 
+Tests that carry `Verifies: SRV-configurations-compose-one-map`:
+
 - [`configs.rs`](../../crates/fleet-server/src/configs.rs) unit tests:
-  `composition_is_name_sorted_and_hash_stable`,
-  `a_role_travels_into_the_composed_entry_and_into_the_hash`,
-  `an_empty_role_leaves_the_hash_where_it_was`, `the_store_round_trips_and_survives_a_reopen`,
-  `the_store_rejects_bad_names_and_empty_bodies`;
-  [`fs/configs.rs`](../../crates/fleet-server/src/fs/configs.rs): `a_role_survives_a_reopen`.
-- [`rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs): `configurations_crud_round_trips`,
-  `a_configuration_carries_an_optional_role`, `invalid_configurations_are_rejected_loudly`,
-  `the_openapi_document_describes_the_contract`, `configurations_survive_a_server_restart`.
+  - `composition_is_name_sorted_and_hash_stable`;
+  - `a_role_travels_into_the_composed_entry_and_into_the_hash`;
+  - `an_empty_role_leaves_the_hash_where_it_was`;
+  - `the_store_round_trips_and_survives_a_reopen`;
+  - `the_store_rejects_bad_names_and_empty_bodies`.
+- [`fs/configs.rs`](../../crates/fleet-server/src/fs/configs.rs): `a_role_survives_a_reopen`.
+- [`fleet/views.rs`](../../crates/fleet-server/src/fleet/views.rs):
+  `the_view_names_the_platform_the_offer_reads`.
+- [`rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
+  - `configurations_crud_round_trips`;
+  - `a_configuration_carries_an_optional_role`;
+  - `invalid_configurations_are_rejected_loudly`;
+  - `the_openapi_document_describes_the_contract`;
+  - `configurations_survive_a_server_restart`;
+  - `every_mutating_operation_of_the_document_names_its_503`;
+  - `the_ui_shows_the_sha256_and_carries_the_signing_file_the_api_serves`;
+  - `the_ui_and_the_enrolment_api_share_their_names`.
 - [`ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
   `a_configuration_role_reaches_the_agent_verbatim`.
-- Client: [`storage.rs`](../../crates/fleet-agent/src/storage.rs) unit tests
-  `a_roled_entry_is_written_but_not_offered_as_configuration`,
-  `an_unknown_role_is_treated_like_supplementary`, `a_roles_value_is_readable_per_entry`,
-  `the_state_and_configuration_are_kept_owner_only`; and
-  [`supervisor.rs`](../../crates/fleet-agent/tests/supervisor.rs)
+- Client, [`storage.rs`](../../crates/fleet-agent/src/storage.rs) unit tests:
+  - `a_roled_entry_is_written_but_not_offered_as_configuration`;
+  - `an_unknown_role_is_treated_like_supplementary`;
+  - `a_roles_value_is_readable_per_entry`;
+  - `the_state_and_configuration_are_kept_owner_only`.
+- Client, [`supervisor.rs`](../../crates/fleet-agent/tests/supervisor.rs):
   `a_collector_supervisor_leaves_supplementary_entries_out_of_its_config_flags`.

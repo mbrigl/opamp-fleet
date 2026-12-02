@@ -14,9 +14,10 @@ code stays, and how far a compromise of its repository reaches.
 Two third-party actions run in the workflows:
 
 - `Swatinem/rust-cache` runs in `checks.yml` (jobs `rust`, `client-windows`, `client-macos`,
-  `s3-store` and `postgres-store`), `ci.yml` (job `release-build`), `interop.yml`, `g20.yml` and
-  `service-smoke.yml`. It restores and saves `target/` and `~/.cargo`. So what it writes is
-  compiled into the next run's test binaries.
+  `s3-store` and `postgres-store`), `ci.yml` (jobs `release-build` and
+  `release-build-glibc-floor`), `interop.yml`, `g20.yml` and `service-smoke.yml`. It restores
+  and saves `target/` and `~/.cargo`. So what it writes is compiled into the next run's test
+  binaries.
 - `taiki-e/install-action` runs in `release.yml` (job `advisories`), `audit.yml` and `fuzz.yml`.
   It downloads and runs prebuilt tools, among them the `cargo-deny` that gates every release. The
   tool versions it resolves and the checksums it verifies come from manifests inside the action's
@@ -105,6 +106,10 @@ both.
 - a lockfile for the project's toolchain;
 - Dependabot for Dev Container Features, which
   [NUC-container-hides-host-daemon](NUC-container-hides-host-daemon.md) leaves as a follow-up.
+
+## Latitude
+
+None.
 
 ## Alternatives considered
 

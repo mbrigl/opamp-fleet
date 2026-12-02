@@ -85,7 +85,7 @@
   // CONTRIBUTING.md → "Git hooks". The development observability stack runs on the host,
   // apart from this container (observability/compose.yaml); this puts its Collector on the
   // container's loopback, 127.0.0.1:4317 and :4318, because the Client sends own telemetry in
-  // plaintext to a loopback IP literal alone (CLT-agent-reports-and-measures), the stack's rustfs on :9100, the S3
+  // plaintext to a loopback IP literal alone (CLT-agent-and-gateway-measures), the stack's rustfs on :9100, the S3
   // store a development Server may use (SRV-state-stores-contract-pair), and its PostgreSQL on :5432, the database it may
   // keep its records in (SRV-state-stores-contract-pair). See observability/README.md.
   "postStartCommand": {

@@ -4,30 +4,8 @@
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
 - **Applies to:** `service uninstall` in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/service/manager.rs`, the stop of the services before a purge, the guard of the roots in `plan_purge`, the removal beneath the roots in `crates/fleet-agent/src/service/layout.rs`, and every document that tells an operator how to remove a Client
-- **Supersedes:** [CLT-uninstall-purges-on-request](CLT-uninstall-purges-on-request.md)
 
 ## Context
-
-This record restates [CLT-uninstall-purges-on-request](CLT-uninstall-purges-on-request.md). It
-changes clause 2, drops from the scope the roots taken "as given", and adds clauses 6 and 7.
-Every other clause stands as it was, with its number.
-
-Two faults came out of the review of the purge:
-
-- **A wrong root is emptied without a question.** The record takes a root named with `--root` or
-  `--data-root` as given, and its Latitude is None. `--root` given alone is the data root too.
-  `--root /opt`, `--root /`, `C:\`, `$HOME`, or a root that is a link to one of these empties the
-  whole tree. Clause 5 asks nothing, so a typo costs the host.
-- **On Linux the roots are removed under a live Client.** Clause 2 says what happens after the
-  deregistration. It does not say that the Client is stopped first. The systemd deregistration
-  disables the unit and removes its file, and it does not stop the unit. The Client then keeps
-  running on its identity and writes state into an emptied data root. launchd's removal and the
-  Windows path stop the Client already.
-
-The human chose a guard before anything is deleted, and decided the stop as a bug fix on every
-platform. The current wording does not imply the stop, so clause 2 now states it.
-
-The rest of this section is the predecessor's context, unchanged.
 
 `service uninstall` deregisters the service and deletes nothing
 ([CLT-installed-service-capped-log §17](CLT-installed-service-capped-log.md)). The state directory
@@ -35,12 +13,23 @@ survives it, so a log that explains a failed start is still there
 ([CLT-installed-service-capped-log §19](CLT-installed-service-capped-log.md)). A package removal
 takes the layout, and a dpkg purge also the data root
 ([CLT-accounts-network-and-sysusers §5](CLT-accounts-network-and-sysusers.md)). An install from the
-archive, the install script or by hand has no package to purge. Removing it for good means finding
-and deleting the layout root, the configuration, the state and the log by hand. The record names
-an offer to remove them as a follow-up.
+archive, the install script or by hand has no package to purge. Without a purge of its own,
+removing it for good means finding and deleting the layout root, the configuration, the state and
+the log by hand.
 
 The default stays right: a reinstall picks up the identity and the configuration. The human chose
 an opt-in flag without a prompt, so a script can use it.
+
+Two forces shape the purge:
+
+- **A wrong root must not be emptied without a question.** `--root` given alone is the data root
+  too. `--root /opt`, `--root /`, `C:\`, `$HOME`, or a root that is a link to one of these would
+  empty the whole tree. Clause 5 asks nothing, so a typo would cost the host. The human chose a
+  guard before anything is deleted.
+- **The roots must not be removed under a live Client.** On Linux the systemd deregistration
+  disables the unit and removes its file, and it does not stop the unit. A Client left running
+  keeps its identity and writes state into an emptied data root. launchd's removal and the Windows
+  path stop the Client on their own. The human decided the stop on every platform.
 
 ## Decision
 
@@ -98,9 +87,9 @@ None.
 
 ## Alternatives considered
 
-- **Leaving the roots "as given" and only documenting the risk.** It keeps the command simple, and
-  the predecessor chose it. The damage of a typo is the whole host, and a guard costs a few
-  checks. The human rejected it.
+- **Taking the roots named with `--root` or `--data-root` as given, and only documenting the
+  risk.** It keeps the command simple. The damage of a typo is the whole host, and a guard costs a
+  few checks. The human rejected it.
 - **Asking on a terminal.** A script would get the old behaviour, a person a question. Two
   behaviours of one command for the same flags. The human chose the flag.
 - **Refusing `--purge` while the service runs.** The operator would stop the service by hand first.
@@ -112,13 +101,13 @@ None.
 ## Sources / Prior art
 
 - [CLT-installed-service-capped-log §17](CLT-installed-service-capped-log.md),
-  [CLT-installed-service-capped-log §19](CLT-installed-service-capped-log.md), its follow-up.
+  [CLT-installed-service-capped-log §19](CLT-installed-service-capped-log.md).
 - [CLT-accounts-network-and-sysusers §5](CLT-accounts-network-and-sysusers.md), the package's remove
   and purge.
 - Debian Policy, `purge` versus `remove`:
   <https://www.debian.org/doc/debian-policy/ch-maintainerscripts.html>.
-- `service-manager` 0.11.0, `src/systemd.rs`, read by the review: `uninstall` runs
-  `systemctl disable` and removes the unit file, and stops nothing.
+- `service-manager` 0.11.0, `src/systemd.rs`: `uninstall` runs `systemctl disable` and removes the
+  unit file, and stops nothing.
 - GNU coreutils, `rm --preserve-root`, which refuses `/` by default:
   <https://www.gnu.org/software/coreutils/manual/html_node/rm-invocation.html>.
 
@@ -135,24 +124,25 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-uninstall-purges-guarded-roots`. The tests of
-CLT-uninstall-purges-on-request move to this marker:
+These tests carry `Verifies: CLT-uninstall-purges-guarded-roots`:
 
-- [`crates/fleet-agent/src/service/manager.rs`](../../crates/fleet-agent/src/service/manager.rs):
+- [`crates/fleet-agent/src/service/manager.rs`](../../crates/fleet-agent/src/service/manager.rs),
+  with a fake manager that records its calls where a test stops or deregisters:
   - `an_uninstall_without_purge_deletes_nothing` (clause 1);
   - `a_purge_removes_both_roots_after_deregistering` (clause 2);
+  - `a_purge_stops_both_services_before_it_deregisters` (clause 2);
+  - `a_purge_whose_stop_fails_deregisters_and_removes_nothing` (clause 2);
+  - `a_purge_waits_for_the_stopped_client_and_fails_where_it_still_runs` (clause 2);
   - `a_purge_leaves_a_configuration_outside_the_roots_and_names_it` (clause 3);
   - `a_purge_does_not_follow_a_link_out_of_a_root` (clause 3);
-  - `a_path_the_purge_cannot_remove_is_named_and_fails_the_command` (clause 4).
-
-New tests with the same marker, in the same file, with a fake manager that records its calls:
-
-- `a_purge_stops_both_services_before_it_deregisters` (clause 2);
-- `a_purge_whose_stop_fails_deregisters_and_removes_nothing` (clause 2);
-- `a_purge_refuses_a_filesystem_root` (clause 6), with a drive root on Windows;
-- `a_purge_refuses_a_root_that_links_to_a_filesystem_root` (clause 6);
-- `a_purge_refuses_the_home_directory` (clause 6);
-- `a_purge_refuses_a_layout_root_without_current_or_versions` (clause 6);
-- `a_purge_refuses_a_data_root_without_a_configuration_or_state` (clause 6);
-- `a_purge_refuses_a_layout_root_the_registration_does_not_name` (clause 6);
-- `a_refused_purge_stops_nothing_and_names_its_reason` (clause 7).
+  - `a_purge_names_what_a_removed_link_led_to` (clause 3);
+  - `a_path_the_purge_cannot_remove_is_named_and_fails_the_command` (clause 4);
+  - `a_purge_refuses_a_filesystem_root` (clause 6), with a drive root on Windows;
+  - `a_purge_refuses_a_root_that_links_to_a_filesystem_root` (clause 6);
+  - `a_purge_refuses_the_home_directory` (clause 6);
+  - `a_purge_refuses_a_layout_root_without_current_or_versions` (clause 6);
+  - `a_purge_refuses_a_data_root_without_a_configuration_or_state` (clause 6);
+  - `a_purge_refuses_a_layout_root_the_registration_does_not_name` (clause 6);
+  - `a_refused_purge_stops_nothing_and_names_its_reason` (clause 7).
+- [`crates/fleet-agent/src/service/layout.rs`](../../crates/fleet-agent/src/service/layout.rs), on
+  Windows: `a_purge_moves_the_running_program_out_of_the_layout_root` (clauses 2 and 4).

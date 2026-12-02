@@ -1,5 +1,5 @@
 //! What a test of the Client's self-update needs besides the Client under test
-//! (CLT-self-update-commits-via-record): the operator's signing key, a Package of the Client's own type
+//! (CLT-self-update-one-lifecycle): the operator's signing key, a Package of the Client's own type
 //! in a ring, and a Client built as a newer version to offer it. The end-to-end self-update test
 //! and the service smoke test share it.
 
@@ -17,7 +17,7 @@ pub fn this_host() -> Platform {
 }
 
 /// The operator's signing key for these tests, and its public half in hex as `[packages]
-/// verification_key` takes it. A Client updates itself only from a signed package (CLT-self-update-commits-via-record).
+/// verification_key` takes it. A Client updates itself only from a signed package (CLT-self-update-one-lifecycle).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn signing_key() -> &'static (ring::signature::Ed25519KeyPair, String) {
     static KEY: std::sync::OnceLock<(ring::signature::Ed25519KeyPair, String)> =
@@ -152,7 +152,7 @@ pub const NEXT_VERSION: &str = "9.9.11";
 
 /// A Client built as [`NEXT_VERSION`], as [`newer_client`] is built: a second version to offer a
 /// host that runs the newer one, while that one is still on probation
-/// (CLT-self-update-probation-reports-installing).
+/// (CLT-self-update-one-lifecycle).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support
 pub fn next_client() -> &'static (PathBuf, String) {
     static NEXT: std::sync::OnceLock<(PathBuf, String)> = std::sync::OnceLock::new();
@@ -167,7 +167,7 @@ const ON_START: &str =
 /// A Client built as [`FAILING_VERSION`] that does not stay up: it answers the self-check as any
 /// Client does, so the running one installs it, and on every start on probation it exits with
 /// code 1 before it reaches the Server. Its service manager starts it again until it has used up
-/// its attempts and points `current` back (CLT-self-update-commits-via-record §9).
+/// its attempts and points `current` back (CLT-self-update-one-lifecycle §27).
 ///
 /// The fault is put into the built sources of the clone, behind the line that resolves the
 /// marker, so the Client itself counts each attempt and rolls back. Nothing of it is in the Client

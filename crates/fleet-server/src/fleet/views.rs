@@ -41,7 +41,7 @@ impl AppState {
                     .unwrap_or_default()
                     .to_string()
             };
-            // The names as the list derives them (CLT-agent-reports-and-measures §1 and §2), so the two cannot
+            // The names as the list derives them (CLT-agent-and-gateway-measures §1 and §2), so the two cannot
             // differ.
             let (service_name, service_instance_name) =
                 crate::listing::names(record.description.as_ref());
@@ -382,12 +382,12 @@ pub struct HostAgentView {
 pub struct AgentView {
     pub instance_uid: String,
     /// The Agent *type* — the Baseline's "reverse FQDN that uniquely identifies the Agent type"
-    /// (CLT-agent-reports-and-measures). For a Supervisor-backed Agent this is the type its Supervisor states, never one
+    /// (CLT-agent-and-gateway-measures). For a Supervisor-backed Agent this is the type its Supervisor states, never one
     /// its Managed Process reports, so every Agent of one configured type reports the same value.
     /// It answers "what is this", never "which one is this": that is
     /// [`service_instance_name`](Self::service_instance_name).
     pub service_name: String,
-    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-agent-reports-and-measures). Empty
+    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-agent-and-gateway-measures). Empty
     /// for a foreign OpAMP client that reports no `service.instance.name`, which is why the UI
     /// falls back through the type to the UID rather than showing a blank row.
     pub service_instance_name: String,
@@ -473,7 +473,7 @@ pub struct AgentView {
     pub package_conflict: Option<String>,
     /// What the Agent said about the *offer* rather than about a package it holds — an offer it
     /// refuses outright has no package status to carry the reason, and the Client's own Agent
-    /// refusing a package it was not configured to take (CLT-self-update-commits-via-record) is exactly that case. Empty
+    /// refusing a package it was not configured to take (CLT-self-update-one-lifecycle) is exactly that case. Empty
     /// when the Agent has nothing to complain about.
     pub package_error: String,
     pub transport: String,
@@ -1321,9 +1321,9 @@ mod tests {
 
     /// The Hosts view shows an Agent's service name and instance name as its listed record does:
     /// the service name only from the identifying attributes, the instance name only from the
-    /// non-identifying ones (CLT-agent-reports-and-measures §1 and §2), so an Agent that reports either in the
+    /// non-identifying ones (CLT-agent-and-gateway-measures §1 and §2), so an Agent that reports either in the
     /// other set shows it in neither view.
-    /// Verifies: CLT-agent-reports-and-measures, SRV-fleet-record-agents-hosts
+    /// Verifies: CLT-agent-and-gateway-measures, SRV-fleet-record-agents-hosts
     #[test]
     fn the_hosts_view_shows_an_agents_names_as_its_listed_record() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -334,7 +334,7 @@ async fn apply(harness: &Harness, hash: &[u8]) {
                 config_hash: hash.to_vec(),
                 ..Default::default()
             },
-            // The apply's span (CLT-agent-reports-and-measures). The core opens a real one; a test drives the Runner
+            // The apply's span (CLT-agent-and-gateway-measures). The core opens a real one; a test drives the Runner
             // directly, so what it hands over is the span it is already running in.
             span: tracing::Span::current(),
         })
@@ -2068,7 +2068,7 @@ async fn a_tree_missing_the_configured_program_is_refused_and_changes_nothing(vi
 }
 both!(a_tree_missing_the_configured_program_is_refused_and_changes_nothing);
 
-// ── The trace an install leaves (CLT-agent-reports-and-measures) ─────────────────────────────────
+// ── The trace an install leaves (CLT-agent-and-gateway-measures) ─────────────────────────────────
 
 /// Every span this test binary's subscriber saw: its id, the parent the registry gave it, and its
 /// name. Enough to answer the one question worth asking of the instrumentation — *what hangs off
@@ -2132,14 +2132,14 @@ fn descendants_of(recorded: &Recorded, root: &tracing::span::Id) -> Vec<String> 
     names
 }
 
-/// CLT-agent-reports-and-measures's central mechanical claim: an install is **one** trace, although it is begun by the
+/// CLT-agent-and-gateway-measures's central mechanical claim: an install is **one** trace, although it is begun by the
 /// task that downloaded the artifact and finished by the Supervisor's own.
 ///
 /// The span travels with the command through the Port; if it did not, each phase would open a trace
 /// of its own and "which phase failed" — the question the dashboard is built around — would have no
 /// span to answer with. Asserted against the real Runner swapping a real program, because the hand
 /// -over is the thing under test and a mock of it would test the mock.
-/// Verifies: CLT-agent-reports-and-measures
+/// Verifies: CLT-agent-and-gateway-measures
 #[tokio::test]
 async fn the_phases_of_an_install_hang_off_the_span_that_came_with_it() {
     let recorded = recorder();

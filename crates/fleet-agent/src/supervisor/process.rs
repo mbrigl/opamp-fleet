@@ -156,7 +156,7 @@ impl Spawner {
     /// program and one momentarily busy are still told apart.
     pub async fn spawn(&self, supervisor: &str, launch: Launch) -> std::io::Result<ManagedChild> {
         // The name is what a program's output is logged under, whoever starts the program
-        // (CLT-agent-reports-and-measures §16).
+        // (CLT-agent-and-gateway-measures §22).
         match self {
             Spawner::Local => spawn_local(supervisor, &launch).map(ManagedChild::Local),
             Spawner::Channel(channel) => channel
@@ -263,7 +263,7 @@ fn local_command(launch: &Launch) -> Command {
 fn spawn_local(supervisor: &str, launch: &Launch) -> std::io::Result<Child> {
     let mut command = local_command(launch);
     // Its output is the Client's to log, line by line under the Supervisor's name, as the second
-    // service's is (CLT-agent-reports-and-measures §16); its input is closed.
+    // service's is (CLT-agent-and-gateway-measures §22); its input is closed.
     command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -286,7 +286,7 @@ fn spawn_local(supervisor: &str, launch: &Launch) -> std::io::Result<Child> {
 }
 
 /// Logs what a program the Client started writes on one of its streams, until the pipe closes
-/// (CLT-agent-reports-and-measures §16). Read at all times, so the program waits on the pipe only
+/// (CLT-agent-and-gateway-measures §22). Read at all times, so the program waits on the pipe only
 /// while the Client's own log does; a long line is logged in pieces.
 async fn log_output(supervisor: String, stream: Stream, pipe: impl tokio::io::AsyncRead + Unpin) {
     let mut lines = Lines::new(pipe);
@@ -651,7 +651,7 @@ impl InstallTarget {
     }
 
     /// Keeps the backup and records when it may be deleted (PKG-signed-packages-and-delivery). Persisted, so the deadline
-    /// survives a Client restart the way the self-update outcome marker does (CLT-self-update-commits-via-record).
+    /// survives a Client restart the way the self-update outcome marker does (CLT-self-update-one-lifecycle).
     ///
     /// The marker is the Client's alone, `0600`, though it stands in `program/`, which the process
     /// account's group reads (CLT-accounts-network-and-sysusers §21).
@@ -816,11 +816,11 @@ pub struct Runner {
     pub events: EventSender,
     pub commands: mpsc::Receiver<ProcessCommand>,
     pub build: Box<dyn Fn() -> Option<ProcessSpec> + Send + Sync>,
-    /// What it measures of the Managed Process (CLT-agent-reports-and-measures §15).
+    /// What it measures of the Managed Process (CLT-agent-and-gateway-measures §15).
     pub measures: Measures,
 }
 
-/// What a Runner measures of its Managed Process (CLT-agent-reports-and-measures §15): whether it
+/// What a Runner measures of its Managed Process (CLT-agent-and-gateway-measures §15): whether it
 /// has started yet and the cause of its next start, and when the apply in flight was handed over.
 ///
 /// The cause is set where the run loop decides what it does, and read where a start succeeds: the
@@ -1027,7 +1027,7 @@ impl Runner {
                         // stopped (CLT-plugins-act-through-the-core): a package that could never have run costs no
                         // downtime, and the reason it could not is the linker's own.
                         //
-                        // The install's trace came with the command (CLT-agent-reports-and-measures): every phase below
+                        // The install's trace came with the command (CLT-agent-and-gateway-measures): every phase below
                         // runs inside it, so the download that started it and the rollback that may
                         // end it are one trace across two tasks.
                         let prepared = self.stage_and_check(&staged).instrument(span.clone()).await;
@@ -1126,7 +1126,7 @@ impl Runner {
     }
 
     /// Reports the answer to an apply, with how long the apply took when it is the answer to the
-    /// one handed over (CLT-agent-reports-and-measures §15).
+    /// one handed over (CLT-agent-and-gateway-measures §15).
     async fn answer(&self, event: ProcessEvent) {
         let took = match &event {
             ProcessEvent::ConfigApplied { hash, result } => self
@@ -1149,7 +1149,7 @@ impl Runner {
 
     /// Unpacks the artifact beside what runs and — when the plugin said how — proves the staged
     /// program starts. Nothing that runs is touched here; that is the whole point (CLT-plugins-act-through-the-core).
-    /// The `stage` phase of an install's trace (CLT-agent-reports-and-measures); the preflight below is its own child.
+    /// The `stage` phase of an install's trace (CLT-agent-and-gateway-measures); the preflight below is its own child.
     ///
     /// Beside the staged package: whether the preflight ran. One that did not reach the second
     /// service proves nothing either way, and the package waits for the service unchecked
@@ -1484,7 +1484,7 @@ impl Runner {
         match (&outcome, has_backup) {
             // Roll back to what ran before, so the next respawn is the old, known one.
             (GraceOutcome::Failed(_), true) => {
-                // A phase of its own in the trace (CLT-agent-reports-and-measures): a rollback is the part of a failed
+                // A phase of its own in the trace (CLT-agent-and-gateway-measures): a rollback is the part of a failed
                 // install an operator most wants timed, and its own failure is the one that leaves
                 // a host with no program at all.
                 let _rollback = tracing::info_span!("rollback").entered();
@@ -1615,7 +1615,7 @@ impl Runner {
     /// `waiting`, and the streak is not counted for it (CLT-accounts-network-and-sysusers §17).
     async fn respawn_or_hold(&self, s: &mut Supervision, shutdown: &mut Shutdown) -> bool {
         // Only ever a respawn after the process ended: a start that follows an apply's start and
-        // its crash is the crash's (CLT-agent-reports-and-measures §15).
+        // its crash is the crash's (CLT-agent-and-gateway-measures §15).
         self.measures.because(RestartCause::Exit);
         let delay = match s.policy.failed() {
             AfterFailure::Retry => s.backoff.advance(),
@@ -2765,8 +2765,8 @@ mod tests {
 
     /// Every line a program the Client started writes is logged under its Supervisor's name, from
     /// both streams, escaped: a program cannot write a line that reads as one of the Client's
-    /// (CLT-agent-reports-and-measures §16).
-    /// Verifies: CLT-agent-reports-and-measures
+    /// (CLT-agent-and-gateway-measures §22).
+    /// Verifies: CLT-agent-and-gateway-measures
     #[cfg(unix)]
     #[test]
     fn what_a_program_the_client_starts_writes_is_logged_under_its_supervisor() {
@@ -2821,8 +2821,8 @@ mod tests {
 
     /// Every start after the first says why it happened: the Restart command, a configuration
     /// applied by restarting, and an exit of the process's own. The first start is no restart
-    /// (CLT-agent-reports-and-measures §15).
-    /// Verifies: CLT-agent-reports-and-measures
+    /// (CLT-agent-and-gateway-measures §15).
+    /// Verifies: CLT-agent-and-gateway-measures
     #[cfg(unix)]
     #[tokio::test]
     async fn a_restart_names_its_cause() {
@@ -2890,8 +2890,8 @@ mod tests {
     }
 
     /// An apply is timed from its hand-over to the Runner to the answer the Runner reports for the
-    /// same hash, and the measure follows the answer (CLT-agent-reports-and-measures §15).
-    /// Verifies: CLT-agent-reports-and-measures
+    /// same hash, and the measure follows the answer (CLT-agent-and-gateway-measures §15).
+    /// Verifies: CLT-agent-and-gateway-measures
     #[cfg(unix)]
     #[tokio::test]
     async fn an_apply_is_timed_from_its_hand_over() {

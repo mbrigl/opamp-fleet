@@ -13,11 +13,11 @@ the host the log says what happened. In the fleet view the Client looks as if it
 G-2 asks that the Server knows the fleet's state. A Client that panics every few hours stays
 invisible until someone reads its log.
 
-That record leaves reporting a panic before the process ends out of scope. Reporting from the hook
-would need the network inside a panicking process. The next run has the network and the time.
+Reporting from the hook would need the network inside a panicking process. The next run has the
+network and the time.
 
 The OpAMP health of an Agent carries a free text, `last_error`, which the fleet view shows. The
-Client Agent already fills it, for a version below its floor. No custom message is needed.
+Client Agent also fills it for a version below its floor. No custom message is needed.
 
 The human chose: the panic shows in `last_error` until the next update, and a counter counts
 panics.
@@ -66,7 +66,7 @@ None.
 
 ## Sources / Prior art
 
-- [CLT-panic-ends-the-client](CLT-panic-ends-the-client.md), its follow-up.
+- [CLT-panic-ends-the-client](CLT-panic-ends-the-client.md), the hook this record extends.
 - OpAMP specification, `ComponentHealth.last_error`: <https://opentelemetry.io/docs/specs/opamp/>.
 - systemd-coredump and Windows Error Reporting keep the last crash for the next session to send.
 
@@ -74,17 +74,21 @@ None.
 
 - Positive: a Client that panics shows it in the fleet view with the place, until a fix arrives.
 - Negative / trade-offs: the first 256 bytes of a panic message reach the Server. A message that
-  formats a secret would carry it. The Client's own code formats none (V). A panic before the
-  run knows its state directory leaves no file.
+  formats a secret would carry it. The Client's own code formats none. A panic before the run knows
+  its state directory leaves no file.
 - Follow-ups: none.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-panic-reported-after-restart`:
+These tests carry `Verifies: CLT-panic-reported-after-restart`:
 
 - the suite
   [`crates/fleet-agent/tests/panic_hook.rs`](../../crates/fleet-agent/tests/panic_hook.rs):
-  `a_panic_leaves_a_record_in_the_state_directory` (clause 1).
+  - `a_panic_leaves_a_record_in_the_state_directory` (clause 1);
+  - `the_client_binary_records_a_panic_of_its_own` (clause 1). It also carries the marker of
+    [CLT-panic-ends-the-client](CLT-panic-ends-the-client.md).
+- [`crates/fleet-agent/src/logging.rs`](../../crates/fleet-agent/src/logging.rs):
+  `an_unreadable_record_of_a_panic_is_removed` (clause 2).
 - [`crates/fleet-agent/src/service/runtime.rs`](../../crates/fleet-agent/src/service/runtime.rs):
   - `a_recorded_panic_is_counted_once` (clause 2);
-  - `a_recorded_panic_shows_in_last_error_until_the_version_changes` (clauses 3, 4).
+  - `a_recorded_panic_shows_in_last_error_until_the_version_changes` (clauses 3 and 4).

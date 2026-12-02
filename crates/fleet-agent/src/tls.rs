@@ -28,6 +28,12 @@ pub const PENDING_CERT_FILE: &str = "client-cert.pending.pem";
 /// The request in flight, re-sent unchanged until it is answered — the enrolment queue knows a
 /// request by its public key (SEC-bootstrap-certificates-and-enrolment §9).
 pub const PENDING_CSR_FILE: &str = "client-csr.pending.pem";
+/// The certificate of the bootstrap identity `service install --no-wait` opened and left the
+/// service to enrol with (CLT-msi-enrols-in-one-step §3), deleted once the issued certificate is
+/// stored.
+pub const LEFT_CERT_FILE: &str = "bootstrap-cert.left.pem";
+/// The private key of [`LEFT_CERT_FILE`], with the access of [`ISSUED_KEY_FILE`].
+pub const LEFT_KEY_FILE: &str = "bootstrap-key.left.pem";
 
 /// The trust and the identity in force.
 ///

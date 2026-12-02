@@ -101,7 +101,7 @@ fn spawn_client(config_path: &Path) -> ClientUnderTest {
     )
 }
 
-/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-agent-reports-and-measures), which is the
+/// Finds an Agent by the operator's name for it — `service.instance.name` (CLT-agent-and-gateway-measures), which is the
 /// `[[supervisor]]` block's `name`. The block below is deliberately named something other than its
 /// program, so looking up by `service.name` would find nothing: that attribute is the Agent type,
 /// and with no `service_name` set it falls back to the program's file name.
@@ -209,7 +209,7 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
 
     // Name and type are the two things this block states separately, and they differ here: the
     // operator called the Supervisor `myagent`, its program is `managed-agent`, and with no
-    // `service_name` set the program's file name is what the Agent reports as its type (CLT-agent-reports-and-measures).
+    // `service_name` set the program's file name is what the Agent reports as its type (CLT-agent-and-gateway-measures).
     let agent = view(&state.snapshot(), "myagent")
         .expect("the agent is found by the operator's name for it")
         .service_name

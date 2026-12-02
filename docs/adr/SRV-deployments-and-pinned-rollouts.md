@@ -74,11 +74,14 @@ Deployment's Selector), G-10 (software as well as configuration) and Q-6 (no dow
 
 ## Decision
 
-We will make the Deployment the one object that is aimed and released — a Selector, at most one
-Package per Agent type, and any number of Configurations — make its rollout the one act that
-distributes and pins per Agent what it released, let a Package become a candidate for an Agent
-only when it moves the Agent forward from the version it runs, and refuse to delete any
-Configuration, Package or Deployment that an assignment pins.
+We will release to Agents by these rules:
+
+- the Deployment is the one object that is aimed and released: a Selector, at most one Package per
+  Agent type, and any number of Configurations;
+- its rollout is the one act that distributes, and it pins per Agent what it released;
+- a Package becomes a candidate for an Agent only when it moves the Agent forward from the version
+  it runs;
+- the Server refuses to delete any Configuration, Package or Deployment that an assignment pins.
 
 1. **Saving only saves.**
    - A Configuration holds one revision, the saved one. Nothing has a draft state or a publication
@@ -265,7 +268,7 @@ Configuration, Package or Deployment that an assignment pins.
     reported.
 
 18. **The Client applies the same rule to an offer it receives.** For the Package that carries the
-    Client itself ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)), *already
+    Client itself ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)), *already
     installed* means the version this process runs is the offered one. It does not mean that a
     recorded package hash matches. A record whose hash equals the offer does not end the offer on a
     host that is not running it.
@@ -289,7 +292,7 @@ Configuration, Package or Deployment that an assignment pins.
     - An operator who wants an Agent back on its predecessor has the Agent's retention window
       ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)). For the Client
       itself, the operator has the pointer move of
-      [CLT-self-update-signed-package](CLT-self-update-signed-package.md).
+      [CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md).
     - Otherwise an operator takes a bad version back by uploading the old content as a new Package
       of a greater version.
     - A deliberate Server-driven downgrade is left undecided. It is a separate act with its own
@@ -338,9 +341,9 @@ Configuration, Package or Deployment that an assignment pins.
 
 25. **A Supervisor reports the version of the Package it installed.**
     - A Supervisor-backed Agent reports the non-identifying attribute `supervisor.package.version`
-      ([CLT-what-an-agent-reports §5](CLT-what-an-agent-reports.md)). It is the version of the
-      Package whose program its Supervisor installed and starts. It comes from the record of the
-      last install that survived its apply grace
+      ([CLT-agent-and-gateway-measures §5](CLT-agent-and-gateway-measures.md)).
+      It is the version of the Package whose program its Supervisor installed and starts. It
+      comes from the record of the last install that survived its apply grace
       ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)), restored when the
       Client starts.
     - The Agent reports none before its first install, and none once that record is dropped
@@ -348,9 +351,9 @@ Configuration, Package or Deployment that an assignment pins.
       install and a rollback leave the record of the predecessor, which is what then runs.
     - The Supervisor alone states it:
       - the fold of a Managed Process's description drops every `supervisor.*` key
-        ([CLT-what-an-agent-reports §8](CLT-what-an-agent-reports.md));
+        ([CLT-agent-and-gateway-measures §8](CLT-agent-and-gateway-measures.md));
       - `[attributes]` refuses one at startup
-        ([CLT-what-an-agent-reports §10](CLT-what-an-agent-reports.md));
+        ([CLT-agent-and-gateway-measures §10](CLT-agent-and-gateway-measures.md));
       - the Server refuses a label in that namespace and ignores one already stored
         ([SRV-fleet-record-agents-hosts §20](SRV-fleet-record-agents-hosts.md)).
 
@@ -446,8 +449,8 @@ Configuration, Package or Deployment that an assignment pins.
   would carry the operator tool's numbering rule, and a program that numbers itself `1.19` would
   still give it nothing to compare.
 - **Report the Package's version as `service.version`.** That is the program's own statement
-  ([CLT-what-an-agent-reports §4](CLT-what-an-agent-reports.md)) and the version the fleet view
-  shows. Overwriting it hides what the program says it is.
+  ([CLT-agent-and-gateway-measures §4](CLT-agent-and-gateway-measures.md))
+  and the version the fleet view shows. Overwriting it hides what the program says it is.
 - **Compare against `agent_has_version` alone.** It cannot reach a Client that reports no package
   version, and it believes a claim the Agent's own program contradicts.
 - **The lower of the two versions, and never move under a claim.** It refuses a Package below a
@@ -564,6 +567,8 @@ Configuration, Package or Deployment that an assignment pins.
 
 ## Enforcement
 
+Every test below carries `Verifies: SRV-deployments-and-pinned-rollouts`.
+
 - [`crates/fleet-server/src/configs.rs`](../../crates/fleet-server/src/configs.rs):
   `a_saved_configuration_reaches_nobody_without_an_assignment`,
   `an_assignment_pins_a_snapshot_and_later_edits_wait`,
@@ -590,7 +595,36 @@ Configuration, Package or Deployment that an assignment pins.
   `nothing_an_assignment_pins_can_be_deleted`,
   `the_per_agent_act_refuses_without_exactly_one_claiming_deployment`,
   `editing_a_deployment_changes_no_offer_until_the_next_press`,
-  `a_record_without_assignments_loads_assigned_to_nothing`.
+  `a_record_without_assignments_loads_assigned_to_nothing`,
+  `a_member_deleted_through_one_instance_is_refused_by_another_that_has_not_taken_it_up`,
+  `an_add_held_while_another_instance_deletes_the_member_leaves_no_deployment_naming_it`;
+  [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs):
+  `forgetting_an_agent_held_nowhere_collects_the_revision_only_it_pinned`.
+- [`crates/fleet-server/src/postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs):
+  `a_forget_answers_what_the_stored_assignment_named`,
+  `stored_assignments_are_held_to_the_write_rules_on_the_filesystem`,
+  `stored_assignments_are_held_to_the_write_rules_on_postgres`,
+  `a_read_that_began_before_a_release_does_not_undo_what_it_pins`,
+  `a_read_that_ends_first_leaves_what_an_older_read_in_flight_is_decided_by`,
+  `two_reads_on_their_own_threads_under_a_commit_keep_what_it_pins`;
+  [`postgres/configs.rs`](../../crates/fleet-server/src/postgres/configs.rs):
+  `a_deletion_waits_for_a_rollout_that_pins_the_configuration_and_is_refused`;
+  [`postgres/packages.rs`](../../crates/fleet-server/src/postgres/packages.rs):
+  `a_deletion_waits_for_a_rollout_that_pins_the_package_and_is_refused`;
+  [`postgres/deployments.rs`](../../crates/fleet-server/src/postgres/deployments.rs):
+  `a_deleted_member_leaves_every_deployment_in_the_transaction_that_deletes_it`,
+  `a_deletion_waits_for_a_rollout_through_the_deployment_and_is_refused`.
+- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs), across
+  instances on PostgreSQL:
+  `two_revisions_rolled_out_at_once_on_two_instances_are_both_kept`,
+  `two_members_added_at_once_on_two_instances_are_both_kept`,
+  `a_rollout_on_one_instance_is_offered_by_the_instance_that_carries_the_agent`,
+  `a_member_deleted_through_one_instance_leaves_the_deployments_the_other_holds`,
+  `a_rollout_counts_only_the_agents_it_released_to`,
+  `a_configuration_pinned_through_one_instance_is_not_deleted_through_another`,
+  `a_package_pinned_through_one_instance_is_not_changed_through_another`,
+  `a_deployment_released_through_on_one_instance_is_not_deleted_through_another`,
+  `a_package_released_away_through_one_instance_is_deleted_through_another`.
 - [`crates/fleet-server/src/packages.rs`](../../crates/fleet-server/src/packages.rs):
   `a_saved_set_reaches_nobody_without_an_assignment`,
   `fits_agent_checks_fit_but_neither_aim_nor_the_ranking`,
@@ -610,7 +644,8 @@ Configuration, Package or Deployment that an assignment pins.
   `a_typed_configuration_reaches_only_agents_of_its_type`,
   `a_pinned_configuration_or_deployment_is_not_deleted`,
   `the_per_agent_act_without_one_claiming_deployment_is_a_conflict`,
-  `the_ui_edits_configurations_as_content_and_deployments_hold_them`.
+  `the_ui_edits_configurations_as_content_and_deployments_hold_them`,
+  `the_openapi_document_describes_the_contract`.
 - [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   `a_set_reaches_an_agent_only_as_an_upgrade`,
   `a_set_waits_until_rolled_out_and_is_immutable_while_assigned`,

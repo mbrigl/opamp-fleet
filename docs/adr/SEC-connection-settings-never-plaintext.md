@@ -53,7 +53,7 @@ unproven, though: a `ws://` or `http://` endpoint has no TLS to verify.
 - That listener can send Supervisor sets and configurations whose language runs commands: an entry
   that runs a program, or whatever the configuration of a `command` kind's program makes it run.
   These run with the rights of the account the Client's service runs under
-  ([CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md)).
+  ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)).
 - One such offer suffices, from a Server that is compromised or misconfigured. The real Server
   cannot undo the move, because the Client never connects to it again and the persisted endpoint
   outranks `supervisor.toml`.
@@ -73,12 +73,16 @@ that produces the gates, including when not to gate.
 
 ## Decision
 
-We will offer connection settings from `server.toml` as one hash-gated message in the Baseline's
-three classes that never moves a Client to a `ws://` or `http://` endpoint, have the Client verify
-by connecting only the OpAMP half, apply the rest in place, persist what it applied and acknowledge
-the whole message once, and make the Client's use of Server capabilities a stated rule: optimistic
-until the Server speaks, outranked by what the Server actually sends, and pessimistic only where a
-message would be an error.
+We will offer connection settings as one hash-gated message that never leads to plaintext, and
+state how Server capabilities bind the Client.
+
+- The Server offers the settings of `server.toml` as one message in the Baseline's three classes.
+- The message never moves a Client to a `ws://` or `http://` endpoint.
+- The Client verifies only the OpAMP half by connecting. It applies the rest in place.
+- The Client persists what it applied and acknowledges the whole message once.
+- The Client's use of Server capabilities is optimistic until the Server speaks.
+- What the Server actually sends outranks its declaration.
+- The Client is pessimistic only where a message would be an error.
 
 1. **The Server's standing offer is `[connection_offer]`, and it carries no credential.**
    - The section names an optional `heartbeat_interval_secs`, an optional `endpoint` (for example
@@ -99,7 +103,7 @@ message would be an error.
    - It includes the message whenever an Agent's reported `last_connection_settings_hash` differs.
    - The OpAMP half goes only to Agents that declare `AcceptsOpAMPConnectionSettings`. Each
      telemetry destination goes only to an Agent that declares the matching signal
-     ([CLT-what-an-agent-reports](CLT-what-an-agent-reports.md)).
+     ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)).
    - With only telemetry to offer, the telemetry is the whole offer, with no `opamp` block.
    - A certificate issued in answer to a CSR
      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)) travels as the
@@ -148,12 +152,12 @@ message would be an error.
      that is down does not make an offer wrong.
    - Before it puts a destination in force, the Client checks what it can decide alone: the
      cleartext rule and the unhonoured fields of
-     [CLT-what-an-agent-reports](CLT-what-an-agent-reports.md). It reports a refusal and never
-     swallows it.
+     [CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md). It reports a refusal
+     and never swallows it.
    - The Client applies a telemetry-only offer in place. Its acknowledgement rides the reports
      already owed, and the transport loop carries on.
    - The headers of a telemetry destination belong to an OTLP receiver, not to admission. They stay
-     as CLT-what-an-agent-reports has them, offered only on member connections
+     as CLT-agent-and-gateway-measures has them, offered only on member connections
      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). Clause 8 does
      not reach them.
 
@@ -172,7 +176,7 @@ message would be an error.
    - The Client refuses `TLSConnectionSettings` on merit. A Server able to command
      `insecure_skip_verify` can switch off the check that proves it is the Server. Trust is an
      operator's file
-     ([SEC-tls13-bounded-input-chosen-planes §5](SEC-tls13-bounded-input-chosen-planes.md)).
+     ([SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md)).
    - `ProxyConnectionSettings` has nothing on this Client to configure. Both fields are of
      Development maturity upstream.
    - The Client refuses offered `headers` on the OpAMP connection on merit too. The Agent plane
@@ -191,7 +195,7 @@ message would be an error.
    - OpAMP fields fold: an offer that omits a field leaves the one in force.
    - The file carries an `opamp` block only when an offer, or the state it folds into, had one.
    - How the telemetry destinations fold is
-     [CLT-what-an-agent-reports](CLT-what-an-agent-reports.md)'s.
+     [CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)'s.
    - At startup the persisted settings override the `endpoint` and the heartbeat and poll intervals
      of `supervisor.toml`. The persisted hash restores the status to report.
    - A persisted `ws://` or `http://` endpoint that differs from the endpoint of `supervisor.toml`
@@ -260,11 +264,11 @@ message would be an error.
   ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
 - Plaintext that an operator writes into `supervisor.toml` themselves. It stays allowed on a
   loopback IP literal
-  ([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md)).
+  ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
 - The audit entries an offer leaves.
 - `AcceptsOtherConnectionSettings`.
 - What own telemetry is, which destinations an offer sets, and how they and their headers fold
-  ([CLT-what-an-agent-reports](CLT-what-an-agent-reports.md)).
+  ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)).
 - `connection_settings_status` in the fleet view and the REST API.
 - An audit of the Server's own use of Agent capabilities under the same rule.
 

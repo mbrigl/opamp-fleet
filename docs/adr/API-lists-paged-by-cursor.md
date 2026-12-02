@@ -22,7 +22,8 @@ and filtered, sorted and counted in the browser, each response would grow with t
 
 The other lists do not grow with it. An operator makes Configurations, Deployments, Packages and
 bootstrap certificates one at a time, and they stay few. The enrolment queue holds at most 1024
-requests ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+requests
+([SEC-bootstrap-certificates-and-enrolment §9](SEC-bootstrap-certificates-and-enrolment.md)).
 
 A fleet is up to about 100 000 Agents (the specification's *Assumptions*), held in PostgreSQL and
 served by several Server instances. At that size a whole array is tens of megabytes every two
@@ -36,8 +37,11 @@ external UIs read these arrays. Paging must not change what such a client receiv
 is small enough to send whole. It must not cut a list short without the client noticing.
 
 This ADR adds to [SRV-fleet-record-agents-hosts](SRV-fleet-record-agents-hosts.md) and changes
-none of its clauses. Its clause 1 says what an Agent's entry is, not how many a response holds. Its
-port gains two reads beside those of its clause 2 (clause 9 here).
+none of its clauses.
+[SRV-fleet-record-agents-hosts §1](SRV-fleet-record-agents-hosts.md) says what an Agent's entry
+is, not how many a response holds. The port of
+[SRV-fleet-record-agents-hosts §2](SRV-fleet-record-agents-hosts.md) gains two reads beside its
+own (clause 9 here).
 
 ## Decision
 
@@ -175,8 +179,8 @@ We will let the four lists that grow with the fleet be read a page at a time:
      match `filter`, with their presence, in the order of clause 5 after the position `cursor`
      names. It returns at most `limit` of them, and the number that match.
    - `filter` holds the filters of clause 6. It also holds one filter for the Server's own reads,
-     which the REST API does not offer. That filter is the Host an Agent last arrived over (that
-     ADR's clause 1).
+     which the REST API does not offer. That filter is the Host an Agent last arrived over
+     ([SRV-fleet-record-agents-hosts §1](SRV-fleet-record-agents-hosts.md)).
      - Through it an instance reads the Agents behind a Gateway. Among them is the Client Agent
        whose Labels an Agent behind it inherits
        ([SRV-instance-opens-chosen-planes §8](SRV-instance-opens-chosen-planes.md)).
@@ -204,14 +208,19 @@ We will let the four lists that grow with the fleet be read a page at a time:
 - streaming an export of the whole fleet;
 - the audit record, which the REST API does not serve.
 
+## Latitude
+
+None.
+
 ## Alternatives considered
 
 - **A paged envelope on the same route** (`{"items": […], "next_cursor": …}`), as Google's API
   guidelines shape it. It is the clearest shape, but it breaks every client that reads the array,
   at any fleet size. Rejected.
 - **A new path, `/api/v2`, for the paged lists.** It follows the path versioning of
-  SRV-configurations-compose-one-map §7. But it doubles the routes and the document for four lists
-  whose entries do not change, and leaves `/api/v1` unbounded. Rejected.
+  [SRV-configurations-compose-one-map §7](SRV-configurations-compose-one-map.md). But it doubles
+  the routes and the document for four lists whose entries do not change, and leaves `/api/v1`
+  unbounded. Rejected.
 - **Always page, with a default `limit`.** A script that reads the array would silently get its
   first page only. Rejected: a bounded whole answer, refused beyond the bound, says so instead.
 - **Offset and limit.** Page numbers are easy to show. But an Agent that connects or changes while

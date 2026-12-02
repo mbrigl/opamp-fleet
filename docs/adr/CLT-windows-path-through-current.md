@@ -10,10 +10,9 @@
 On Linux the command on `PATH` is a symlink through `current`, so the operator's first diagnostic
 command answers for the binary the service runs
 ([CLT-accounts-network-and-sysusers §5](CLT-accounts-network-and-sysusers.md)). On Windows the MSI
-puts `supervisor.exe` into `INSTALLFOLDER`, and nothing adds a directory to `Path`. An operator
-types the full path, and often picks the MSI's copy. After a self-update that copy is the old
-version, while the service runs the new one from `current`. The record of the installed service
-names a `PATH` entry through `current` on Windows as a follow-up.
+puts `supervisor.exe` into `INSTALLFOLDER`, which the MSI does not add to `Path`. An operator who
+types the full path often picks the MSI's copy. After a self-update that copy is the old version,
+while the service runs the new one from `current`.
 
 `current` on Windows is a junction to the running version's directory
 ([CLT-accounts-network-and-sysusers §6](CLT-accounts-network-and-sysusers.md)). A directory entry
@@ -59,7 +58,6 @@ None.
 
 - [CLT-accounts-network-and-sysusers §5](CLT-accounts-network-and-sysusers.md),
   [CLT-accounts-network-and-sysusers §6](CLT-accounts-network-and-sysusers.md).
-- [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md), its follow-up.
 - Microsoft, `WM_SETTINGCHANGE` with `Environment` after a change of the machine environment:
   <https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-settingchange>.
 - Rust security advisory CVE-2024-24576, on argument quoting through `cmd.exe`:
@@ -74,12 +72,15 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-windows-path-through-current`:
+These tests carry `Verifies: CLT-windows-path-through-current`:
 
 - [`crates/fleet-agent/src/service/manager.rs`](../../crates/fleet-agent/src/service/manager.rs):
   - `the_path_gains_current_once` (clause 1);
   - `the_uninstall_removes_only_its_own_path_entry` (clause 2);
   - `a_failed_path_change_is_a_warning` (clause 3).
 
-  They run on the `Path` value as a string. Windows CI runs one install and uninstall against the
-  machine environment.
+  They run on the `Path` value as a string.
+- [`crates/fleet-agent/tests/service_smoke.rs`](../../crates/fleet-agent/tests/service_smoke.rs):
+  `the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_stop`
+  (clauses 1 and 2). The Windows job of the service smoke runs one install and uninstall against
+  the machine environment.

@@ -262,7 +262,7 @@ pub struct DisplayValues {
 }
 
 /// An Agent's service name and instance name, each read only from the attribute set
-/// CLT-agent-reports-and-measures §1 and §2 give it: `service.name` from the identifying
+/// CLT-agent-and-gateway-measures §1 and §2 give it: `service.name` from the identifying
 /// attributes, `service.instance.name` from the non-identifying ones. Empty where it is not
 /// reported there.
 #[must_use]
@@ -386,7 +386,7 @@ pub(crate) fn capability_names(mask: u64) -> Vec<String> {
 }
 
 /// Reported attributes as the API shows them: string values as-is, string arrays (the shape the
-/// conventions give `host.ip` and `host.mac`, CLT-agent-reports-and-measures) joined with a comma, other value kinds in
+/// conventions give `host.ip` and `host.mac`, CLT-agent-and-gateway-measures) joined with a comma, other value kinds in
 /// their debug form — the view is for reading, the wire keeps the typed original.
 fn attr_map(attributes: &[KeyValue]) -> BTreeMap<String, String> {
     fn text(value: &any_value::Value) -> String {
@@ -656,8 +656,8 @@ mod tests {
     use super::*;
 
     /// The view of an array-valued attribute — the shape `host.ip` and `host.mac` arrive in
-    /// (CLT-agent-reports-and-measures): joined for reading, not dumped in debug form.
-    /// Verifies: CLT-agent-reports-and-measures
+    /// (CLT-agent-and-gateway-measures): joined for reading, not dumped in debug form.
+    /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn the_view_joins_a_string_array_attribute() {
         let attrs = vec![
@@ -813,7 +813,7 @@ mod tests {
     }
 
     /// The type of one Agent as each path reads it: the list and its `service_name` filter, the
-    /// fit of a Configuration, and the offer of a Package (CLT-agent-reports-and-measures §1).
+    /// fit of a Configuration, and the offer of a Package (CLT-agent-and-gateway-measures §1).
     fn types_read(identifying: &[(&str, &str)], non_identifying: &[(&str, &str)]) -> [String; 3] {
         let attrs = |pairs: &[(&str, &str)]| -> Vec<opamp::proto::KeyValue> {
             pairs

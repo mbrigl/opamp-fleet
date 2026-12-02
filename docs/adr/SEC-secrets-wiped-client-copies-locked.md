@@ -4,31 +4,8 @@
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
 - **Applies to:** the `zeroize` crate in `Cargo.toml` and in the manifests of `crates/fleet-core/`, `crates/fleet-util/`, `crates/fleet-agent/`, `crates/fleet-server/` and `crates/fleet-tools/`, every value of those crates that holds a private key, a password, the S3 secret access key, a `bootstrap.p12` being read or the Supervisor Endpoint token (among them `BootstrapIdentity` and `pem_block` in `crates/fleet-util/src/identity.rs`, `open` in `crates/fleet-util/src/identity/pkcs12.rs`, `crates/fleet-agent/src/tls.rs`, `crates/fleet-agent/src/csr.rs`, `read_password_file` in `crates/fleet-util/src/password.rs`, the questionnaire in `crates/fleet-agent/src/config_init.rs`, the token in `crates/fleet-agent/src/supervisor/`, `crates/fleet-core/src/pkcs12/file.rs`, `crates/fleet-server/src/ca.rs`, `Password` in `crates/fleet-server/src/bootstrap.rs`, the Basic password in `crates/fleet-server/src/credentials.rs`, the Server's own TLS key, `read_secret_file` in `crates/fleet-server/src/config.rs`, the contents of `[database.postgres] password_file` in `crates/fleet-server/src/postgres/mod.rs` and of `[blobs.s3] secret_access_key_file` in `crates/fleet-server/src/s3.rs`, `[packages] archive_key` in `crates/fleet-agent/src/config.rs` and `crates/fleet-agent/src/config_file.rs`, the text of `supervisor.toml` where `crates/fleet-agent/src/reconfigure.rs` and `crates/fleet-agent/src/config_init.rs` rewrite it, the Gateway's listener key, and the password and key handling of `crates/fleet-tools/src/pki.rs` and `crates/fleet-tools/src/package.rs` with `package pack --archive-key`), and the locked buffer of the Client's long-lived secrets in `crates/fleet-agent/src/locked.rs` with the core modules' leave to name it in `crates/fleet-core/tests/dependency_direction.rs`
-- **Supersedes:** [SEC-secrets-wiped-and-locked](SEC-secrets-wiped-and-locked.md)
 
 ## Context
-
-This record restates [SEC-secrets-wiped-and-locked](SEC-secrets-wiped-and-locked.md) and changes
-clause 5. Building that clause showed two things it got wrong:
-
-- The Client's own code holds its private key for one call. It hands the key to
-  `opamp::tls::Identity`, which keeps the long-lived copy. `opamp` is out of scope, so no buffer of
-  the Client's own holds that key long enough to lock.
-- The locked buffer cannot live in `fleet-util`.
-  [DEV-six-crates-tokio-axum-zeroize §16](DEV-six-crates-tokio-axum-zeroize.md) puts there only
-  what the Client and the operator tool share, and the tool locks nothing (clause 7).
-
-Clause 5 now names the three secrets the Client's code keeps, and the crate the type lives in. It
-also says how buffers that share a page unlock, and that the core modules may name the type. Every
-other clause stands as it was, with its number.
-
-SEC-secrets-wiped-and-locked restated [SEC-secrets-wiped-on-drop](SEC-secrets-wiped-on-drop.md),
-changed its clause 2 and added clauses 5 to 7. SEC-secrets-wiped-on-drop wipes a secret when it is
-dropped and leaves locking its pages against swap out of scope. A page the kernel swaps out lies
-on disk until the swap is overwritten, beyond the reach of any wipe.
-[SEC-client-out-of-core-dumps](SEC-client-out-of-core-dumps.md) keeps the Client's memory out of
-core dumps and names swap as its follow-up. The human chose to lock the buffers of the Client's
-long-lived secrets, and to warn when the lock fails.
 
 The [specification](../SPECIFICATION.md) puts security before convenience and holds that no
 vulnerability can be ruled out (Strategy *Security before convenience*). Both ends hold secrets in
@@ -75,9 +52,20 @@ What the crates around the secrets do, read in the locked sources:
   a `String`. Neither names `zeroize`.
 
 `opamp::tls::Identity` carries the key as PEM into every connection
-([DEV-six-crates-tokio-axum-zeroize §4](DEV-six-crates-tokio-axum-zeroize.md)). Since
-DEV-six-crates-tokio-axum-zeroize the key is a `Zeroizing` buffer there, wiped on drop but not
-locked.
+([DEV-six-crates-tokio-axum-socket2 §4](DEV-six-crates-tokio-axum-socket2.md)). There the key is
+a `Zeroizing` buffer, wiped on drop but not locked.
+
+A wipe does not reach a page the kernel swapped out. That page lies on disk until the swap is
+overwritten. [SEC-client-out-of-core-dumps](SEC-client-out-of-core-dumps.md) keeps the Client's
+memory out of core dumps, not out of swap. The human chose to lock the buffers of the Client's
+long-lived secrets, and to warn when the lock fails. Two facts shape where the lock lives:
+
+- The Client's own code holds its private key for one call. It hands the key to
+  `opamp::tls::Identity`, which keeps the long-lived copy. `opamp` is out of scope, so no buffer of
+  the Client's own holds that key long enough to lock.
+- The locked buffer cannot live in `fleet-util`.
+  [DEV-six-crates-tokio-axum-socket2 §16](DEV-six-crates-tokio-axum-socket2.md) puts there only
+  what the Client and the operator tool share, and the tool locks nothing (clause 7).
 
 ## Decision
 
@@ -93,7 +81,7 @@ here is any of these:
 - the Supervisor Endpoint token.
 
 1. **One dependency, default features.** `[workspace.dependencies]` pins `zeroize` once
-   ([DEV-six-crates-tokio-axum-zeroize §11](DEV-six-crates-tokio-axum-zeroize.md)), with its
+   ([DEV-six-crates-tokio-axum-socket2 §11](DEV-six-crates-tokio-axum-socket2.md)), with its
    default `alloc` feature and no derive. `fleet-core`, `fleet-util`, `fleet-agent`,
    `fleet-server` and `fleet-tools` name it where they hold a secret. It pulls no TLS or crypto
    backend, so the rule of
@@ -135,8 +123,9 @@ here is any of these:
 
 **Out of scope:**
 
-- `opamp`. DEV-six-crates-tokio-axum-zeroize wipes the key `opamp::tls::Identity` carries.
-  Locking it changes the publishable crate's interface again and is its own decision.
+- `opamp`. [DEV-six-crates-tokio-axum-socket2 §4](DEV-six-crates-tokio-axum-socket2.md) wipes
+  the key `opamp::tls::Identity` carries. Locking it changes the publishable crate's interface
+  again and is its own decision.
 - Locking the whole process (`mlockall`), and the copies a library keeps (clause 4).
 - Excluding memory from core dumps, which
   [SEC-client-out-of-core-dumps](SEC-client-out-of-core-dumps.md) decides.
@@ -225,6 +214,12 @@ outgrown copy is left unwiped:
 - `crates/fleet-agent/src/config_file.rs`
   `a_privileged_load_refuses_a_configuration_over_the_bound`: a `supervisor.toml` over its bound is
   refused before it is read into a buffer that would grow.
+
+A test with the same marker holds the `Debug` redaction this record relies on in place of a
+`Secret` type (see *Alternatives considered*):
+
+- `crates/fleet-agent/src/config.rs` `the_archive_key_is_redacted_in_debug`: the configuration's
+  `Debug` never shows `[packages] archive_key`, and still shows whether a key is set.
 
 That `zeroize` overwrites the bytes on drop is the crate's own tested behaviour. A test must not
 read freed memory, since that is undefined behaviour.

@@ -8,8 +8,8 @@
 ## Context
 
 The Client runs its connection, its Engine, its Supervisors, its Gateway and its telemetry as
-tasks of one Tokio runtime. The release profile unwinds on a panic, and no panic hook is set.
-A panic therefore ends the task it happens in:
+tasks of one Tokio runtime. The release profile unwinds on a panic. Without a hook of its own, a
+panic ends only the task it happens in:
 
 - The runtime catches it and hands it to whoever awaits the task's handle, if anyone does.
 - A task nobody awaits ends silently. The Client runs on without it: a Supervisor without its
@@ -20,11 +20,11 @@ A panic therefore ends the task it happens in:
 
 A Client that runs on half-dead is worse than one that restarts. Every service manager the Client
 installs under restarts it after a failure exit
-([CLT-installed-service-and-state](CLT-installed-service-and-state.md)). A restart rebuilds every
+([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)). A restart rebuilds every
 task from the configuration and the state directory. The Server keys no state on the connection.
 During probation the next start counts as an attempt
-([CLT-self-update-signed-package §9](CLT-self-update-signed-package.md)), so a version that
-panics rolls back.
+([CLT-self-update-one-lifecycle §27](CLT-self-update-one-lifecycle.md)),
+so a version that panics rolls back.
 
 The human chose to log a panic and end the process.
 
@@ -86,20 +86,28 @@ None.
   on every platform.
 - Negative / trade-offs: a panic in a minor task restarts the whole Client and its Managed
   Processes. A panic loop is a crash loop, which the service manager's restart delay paces.
-- Follow-ups: whether the restarted Client reports the previous run's panic to the Server.
+- Follow-ups: none. The run after a panic reports it to the Server
+  ([CLT-panic-reported-after-restart](CLT-panic-reported-after-restart.md)).
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-panic-ends-the-client`:
+These tests carry `Verifies: CLT-panic-ends-the-client`, in the suite
+[`crates/fleet-agent/tests/panic_hook.rs`](../../crates/fleet-agent/tests/panic_hook.rs). Its child
+is the test binary run again, or the Client binary.
 
-- `crates/fleet-agent/tests/panic_hook.rs`, a new suite. Its child is the test binary run again.
-  The child installs the hook as `main` does, opens the log file, and panics in a task on the
-  daemon's runtime.
-  - `a_panic_in_a_spawned_task_is_logged_and_ends_the_process_with_101` (clauses 1 to 3). The
-    test asserts exit code 101, and the message, the location and the thread in the log file.
-  - `a_panic_on_probation_counts_as_a_failed_attempt` (clause 3). The child starts as a new
-    version on probation. The test asserts exit code 101 and that each run raises the marker's
-    attempts. It also carries `Verifies: CLT-self-update-signed-package`.
+- `a_panic_in_a_spawned_task_is_logged_and_ends_the_process_with_101` (clauses 1 to 3).
+  - The child installs the hook as `main` does, opens the log file, and panics in a task on the
+    daemon's runtime.
+  - The test asserts exit code 101, and the message, the location and the thread in the log file.
+- `a_panic_on_probation_counts_as_a_failed_attempt` (clause 3).
+  - The child starts as a new version on probation.
+  - The test asserts exit code 101 and that each run raises the marker's attempts.
+  - It also carries the marker of
+    [CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md).
+- `the_client_binary_records_a_panic_of_its_own` (clause 1).
+  - The child is the Client binary, which panics on its main thread.
+  - The test asserts that the Client binary itself installs the hook. It also carries the marker
+    of [CLT-panic-reported-after-restart](CLT-panic-reported-after-restart.md).
 
 **Not mechanically decidable:** clause 4 for code a later change adds. Review checks that no
 code of the Client catches a panic outside a test.

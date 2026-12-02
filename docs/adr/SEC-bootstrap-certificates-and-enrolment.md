@@ -1,9 +1,9 @@
 # SEC-bootstrap-certificates-and-enrolment: Bootstrap certificates as password-protected PKCS#12 files, enrolment by their subject values, and a rejected key refused for good
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-11-07
+- **Date:** 2026-12-02
 - **Deciders:** Markus Brigl
-- **Applies to:** the bootstrap-certificate and enrolment routes of the Operator plane in `crates/fleet-server/src/api.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/bootstrap.rs`, the signing of host certificates in `crates/fleet-server/src/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue and the rejected keys in `crates/fleet-server/src/enrolment.rs`, their filesystem adapter in `crates/fleet-server/src/fs/enrolment.rs`, their PostgreSQL adapter in `crates/fleet-server/src/postgres/enrolment.rs` and its table in the schema, and the queue's answer in `crates/fleet-server/src/agent_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config_init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate, approve an enrolment, or install a Client
+- **Applies to:** the bootstrap-certificate and enrolment routes of the Operator plane in `crates/fleet-server/src/api.rs`, the issuing and recording of bootstrap certificates in `crates/fleet-server/src/bootstrap.rs`, the signing of host certificates in `crates/fleet-server/src/ca.rs`, the approval and renewal paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue and the rejected keys in `crates/fleet-server/src/enrolment.rs`, their filesystem adapter in `crates/fleet-server/src/fs/enrolment.rs`, their PostgreSQL adapter in `crates/fleet-server/src/postgres/enrolment.rs` and its table in the schema, and the queue's answer in `crates/fleet-server/src/agent_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the password rule in `crates/fleet-core/src/pkcs12.rs`, the opening of a `bootstrap.p12` in `crates/fleet-util/src/identity/pkcs12.rs` and the reading of a password file in `crates/fleet-util/src/password.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, `service install`, its flags and the questionnaire in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/config_init.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, the steps `packaging/linux/postinst` prints, the `p12-keystore` crate in `Cargo.toml`, and every document that tells an operator how to issue, hand out, revoke, list or delete a bootstrap certificate, approve an enrolment, or install a Client
 
 ## Context
 
@@ -30,7 +30,7 @@ The forces:
   password". OpenSSL, Windows, macOS Keychain and Java import it. OpenSSL 3 writes it by default
   with AES-256-CBC under PBKDF2 and an HMAC-SHA-256 MAC. `rustls` and `rcgen` read PEM and DER
   only, and OpenSSL is banned from the build (`deny.toml`,
-  [SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md)).
+  [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
 - **The password protects one thing:** the bootstrap key inside `bootstrap.p12`. That key does not
   admit a host. It lets a host file an enrolment request while a window is open, and every request
   waits for an operator. A leaked file is attacked offline, where no rate limit applies. The
@@ -54,7 +54,9 @@ The forces:
 - **A packaged install never lies beside the fleet's files.** The `.deb` and the `.rpm` deliver the
   program under `/usr/libexec/<PRODUCT_NAME>/`, and `std::env::current_exe` resolves symbolic links
   on Linux. Its post-install must not enrol: the enrolment waits for an operator, and `apt` or
-  `dnf` would hold the package database while it waits.
+  `dnf` would hold the package database while it waits. The `.msi` takes the fleet's files and
+  leaves the enrolment to the service, which
+  [CLT-msi-enrols-in-one-step](CLT-msi-enrols-in-one-step.md) decides.
 - **A request's id is its key's fingerprint, and the Client re-sends it until it is answered.** A
   rejection the queue forgets when its window closes lets the same key wait again in the next
   window. A database restored from before an approval no longer knows it, and the host sends the
@@ -155,7 +157,7 @@ find the bootstrap identity beside its program and enrol with it.
 6. **The server CA stays a file of its own.**
    - `server-ca.pem` is the trust anchor. It is written as `[tls] ca_file` and kept for every later
      connection and renewal, while the bootstrap identity serves once and is removed
-     ([CLT-installed-service-and-state](CLT-installed-service-and-state.md)).
+     ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)).
    - It comes from the operator's offline directory, not from the Server it is meant to verify.
    - The Server never puts it into a PKCS#12 file.
 
@@ -303,7 +305,7 @@ find the bootstrap identity beside its program and enrol with it.
     - `time` expresses validity.
     - `x509-parser` reads a certificate's validity for the renewal window.
     - The `ring` backend is the provider
-      [SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md) already
+      [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) already
       installs, so no OpenSSL and no cmake enter the build. `ring` compiles C and assembly in its
       build script, so a C compiler is needed either way. What this keeps is the absence of system
       libraries.
@@ -320,7 +322,7 @@ find the bootstrap identity beside its program and enrol with it.
       the program is staged. It is therefore where the operator ran the program from.
     - `service install --fleet-files <dir>` names the directory the install looks in instead, for
       all of the fleet's files, with or without `--interactive`. Wherever this ADR or
-      [CLT-installed-service-and-state](CLT-installed-service-and-state.md) says "beside the
+      [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md) says "beside the
       program", that directory is meant when the flag is given.
     - A `<dir>` that is not a readable directory fails the install before anything is written,
       naming the flag.
@@ -345,6 +347,10 @@ find the bootstrap identity beside its program and enrol with it.
     - The Client refuses anything else, naming the file.
     - The Client holds the key and the certificate in memory for the enrolment and never writes the
       decrypted key to disk.
+    - The one exception is `service install --no-wait`
+      ([CLT-msi-enrols-in-one-step §3](CLT-msi-enrols-in-one-step.md)). It leaves the opened
+      certificate and key in the state directory for the service to enrol with. The service deletes
+      them once the issued certificate is stored, and `service uninstall` deletes them too.
     - The identity the enrolment then makes and stores is the Client's own (clause 9), as with the
       pair.
 
@@ -393,10 +399,11 @@ find the bootstrap identity beside its program and enrol with it.
     - The copy grants no access to group or others on Unix, and the file names the copy.
     - A copy left by an earlier answer is replaced.
     - The copy is handed over to the service account with the file, as the install hands over the
-      configuration ([CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md)).
+      configuration
+      ([CLT-accounts-network-and-sysusers §1](CLT-accounts-network-and-sysusers.md)).
     - The questionnaire asks nothing about the self-update. The file carries
       `[packages] self_update = true`, and the verification key decides whether that takes effect
-      ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)).
+      ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
     - Everything else is written as commented defaults.
     - No question asks for a credential, and no written file has an `[auth]` section. A leftover
       `[auth]` section is kept and ignored.
@@ -420,7 +427,7 @@ find the bootstrap identity beside its program and enrol with it.
       endpoint at startup. It refuses a `ws://` or `http://` endpoint whose host is not `127.0.0.1`
       or `::1`, naming the setting. `localhost` is no exception.
     - It conflicts with `--interactive` and carries the self-update answer
-      ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)).
+      ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
     - For a `wss://` or `https://` endpoint it copies a `server-ca.pem` beside the program and
       writes it as `[tls] ca_file`, as the questionnaire's answer would be. Beside the program
       means in the directory `--fleet-files` names, when given (clause 14). It writes a
@@ -441,11 +448,13 @@ find the bootstrap identity beside its program and enrol with it.
         endpoint;
       - the Client is not enrolled;
       - a bootstrap identity lies beside the program.
-    - It enrols as the questionnaire does (clause 16). It prints the request's key fingerprint,
-      waits until an operator approves it or the wait is interrupted, and stores the issued
-      certificate. It needs no terminal.
-    - An installer that runs the program from a directory holding a bootstrap identity therefore
-      waits for an approval. One that runs it from where none lies does not.
+    - Without `--no-wait` it enrols as the questionnaire does (clause 16). It prints the request's
+      key fingerprint, waits until an operator approves it or the wait is interrupted, and stores
+      the issued certificate. It needs no terminal.
+    - With `--no-wait` it leaves the enrolment to the service, as
+      [CLT-msi-enrols-in-one-step §3](CLT-msi-enrols-in-one-step.md) decides.
+    - An installer that runs the program without `--no-wait` from a directory holding a bootstrap
+      identity therefore waits for an approval. One that runs it from where none lies does not.
     - **For `bootstrap.p12` the password comes from
       `service install --bootstrap-password-file <path>`:** the file's first line, with a trailing
       `\n` or `\r\n` removed.
@@ -456,15 +465,15 @@ find the bootstrap identity beside its program and enrol with it.
     - The flag names a password, not an identity or a credential.
     - There is no environment variable and no command-line value for the password.
 
-19. **A packaged host enrols in a step after the package.**
+19. **A host installed from a Linux package enrols in a step after the package.**
     - The post-install of the `.deb` and the `.rpm` runs `service install` from the payload path,
       as the install of the Linux packages states
-      ([CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md)). It finds no fleet
-      files and enrols nothing, so `apt` and `dnf` never wait for an approval.
-    - The host is enrolled by the step the post-install prints
-      ([CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md)). That step runs
-      interactively, or as a script that puts the fleet's files in a directory, names it with
-      `--fleet-files`, and runs the non-interactive install of clause 18:
+      ([CLT-accounts-network-and-sysusers §4](CLT-accounts-network-and-sysusers.md)).
+      It finds no fleet files and enrols nothing. So `apt` and `dnf` never wait for an approval.
+    - The step the post-install prints enrols the host
+      ([CLT-accounts-network-and-sysusers §9](CLT-accounts-network-and-sysusers.md)).
+      That step runs interactively, or as a script. The script puts the fleet's files in a
+      directory, names it with `--fleet-files`, and runs the non-interactive install of clause 18:
 
       ```console
       sudo opamp-fleet service install --endpoint wss://<server>/v1/opamp \
@@ -475,6 +484,10 @@ find the bootstrap identity beside its program and enrol with it.
     - That step waits for the operator's approval as clause 18 states. A configuration-management
       tool runs it as a task that may wait.
     - Removing the directory afterwards is the script's.
+    - The `.msi` enrols in its own way.
+      [CLT-msi-enrols-in-one-step §3](CLT-msi-enrols-in-one-step.md) and
+      [CLT-msi-enrols-in-one-step §4](CLT-msi-enrols-in-one-step.md) decide it: the install leaves
+      the bootstrap identity to the service, and the service enrols when it starts.
 
 **Out of scope:**
 
@@ -484,9 +497,8 @@ find the bootstrap identity beside its program and enrol with it.
   password; the operator issues a new certificate.
 - A strength rule for the password beyond its length, and a password the Server generates.
 - Removing `bootstrap.p12` or the password file from the host after enrolment, as
-  [CLT-installed-service-and-state](CLT-installed-service-and-state.md) leaves it for the pair.
+  [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md) leaves it for the pair.
 - Reading a PKCS#12 file made by another tool beyond what clause 15 accepts.
-- A `bootstrap.p12` named in `supervisor.toml`, so that the service enrols with it when it starts.
 - Asking anything in a package's post-install, or preseeding answers through debconf or RPM
   macros.
 - Deleting host certificates or their register entries; deleting a valid, unrevoked bootstrap
@@ -521,7 +533,7 @@ find the bootstrap identity beside its program and enrol with it.
 - **The `p12` crate.** It reads and writes only the legacy schemes (RC2, 3DES, SHA-1 MAC), which
   OpenSSL 3 no longer writes by default.
 - **OpenSSL's PKCS#12 support.** OpenSSL is banned from the build
-  ([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md), `deny.toml`).
+  ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md), `deny.toml`).
 - **The Server keeps the PEM key and hands it out again.** It would hold plaintext keys of every
   valid bootstrap certificate. The kept PKCS#12 file is useless without a password the Server
   never stores.
@@ -552,8 +564,10 @@ find the bootstrap identity beside its program and enrol with it.
 - **The service enrols with a `bootstrap.p12` named in `supervisor.toml`** (`[tls] bootstrap_p12`,
   `bootstrap_password_file`). `apt install` alone would then do. But the password file lies beside
   the configuration, readable by the service account, for as long as nobody removes it, and the
-  password protects nothing the file's mode does not. Enrolling on first start is rejected for the
-  pair as well.
+  password protects nothing the file's mode does not. Enrolling with the pair named in
+  `supervisor.toml` is rejected as well. Where the service enrols when it starts, it does so with
+  an identity the install opened and left in the state directory, never with a password
+  ([CLT-msi-enrols-in-one-step §4](CLT-msi-enrols-in-one-step.md)).
 - **Preseeding the post-install (debconf, RPM macros).** debconf exists for the `.deb` only and
   keeps its answers in its database. The post-install would wait for the approval while it holds
   the package database.
@@ -629,10 +643,12 @@ find the bootstrap identity beside its program and enrol with it.
 - [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md) (admission, the
   Operator plane, revocation), [CLT-modes-and-gateway](CLT-modes-and-gateway.md) (approval through
   a proved bootstrap certificate, renewal, enrolment through a Gateway),
-  [CLT-installed-service-and-state](CLT-installed-service-and-state.md) and
-  [CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md) (the installed service and
-  the Linux packages), [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md) (the
-  record of issued bootstrap certificates),
+  [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md) and
+  [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md) (the installed service
+  and the Linux packages), [CLT-msi-enrols-in-one-step](CLT-msi-enrols-in-one-step.md) (the
+  `.msi` and the service that enrols when it starts),
+  [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md) (the record of issued
+  bootstrap certificates),
   [OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md) (certificate names,
   `pki p12-extract`), [SEC-append-only-audit-record](SEC-append-only-audit-record.md) (the audit
   record).
@@ -828,6 +844,69 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   `an_id_not_queued_is_rejected_and_a_malformed_one_is_refused`;
   [`tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs)
   `an_unknown_request_is_not_approved_and_is_rejected_before_it_arrives`.
+
+Further tests carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
+
+- [`crates/fleet-agent/src/cli.rs`](../../crates/fleet-agent/src/cli.rs):
+  `an_endpoint_and_interactive_are_refused_together` and
+  `install_takes_an_endpoint_without_a_terminal`.
+- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+  `a_leftover_auth_section_is_ignored_with_a_notice`.
+- [`crates/fleet-agent/src/config_init.rs`](../../crates/fleet-agent/src/config_init.rs):
+  `a_bad_endpoint_is_refused_before_anything_is_written`,
+  `a_complete_answer_writes_a_file_the_client_starts_with`,
+  `a_copy_onto_itself_keeps_the_file_and_an_old_copy_is_replaced`,
+  `a_password_file_gives_its_first_line_and_a_p12_path_is_known_by_its_extension`,
+  `a_rendered_file_has_no_auth_section`, `an_endpoint_given_is_written_and_loads`,
+  `an_endpoint_is_validated_by_the_loaders_own_rule`,
+  `installer_answers_alone_fail_validation_and_stay_on_disk`,
+  `the_answered_ca_is_copied_beside_the_configuration`,
+  `the_bootstrap_pair_is_asked_only_before_enrolment`, `the_defaults_are_what_the_file_holds`,
+  `the_server_ca_is_asked_for_where_tls_applies` and
+  `the_suggested_endpoint_is_tls_on_the_loopback`.
+- [`crates/fleet-agent/src/service/enrol.rs`](../../crates/fleet-agent/src/service/enrol.rs):
+  `a_run_with_no_bootstrap_identity_enrols_nothing`.
+- [`crates/fleet-agent/src/tls.rs`](../../crates/fleet-agent/src/tls.rs):
+  `an_opened_bootstrap_p12_is_presented_until_the_client_is_enrolled`.
+- [`crates/fleet-agent/tests/enrolment_e2e.rs`](../../crates/fleet-agent/tests/enrolment_e2e.rs):
+  `a_bootstrap_p12_enrols_and_its_key_is_never_written` and
+  `the_questionnaires_enrolment_stores_the_issued_certificate_and_copies_nothing`.
+- [`crates/fleet-agent/tests/service_smoke.rs`](../../crates/fleet-agent/tests/service_smoke.rs):
+  `a_wrong_bootstrap_password_fails_the_install_before_anything_is_written` and
+  `an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_certificate`.
+- [`crates/fleet-core/src/x509/read.rs`](../../crates/fleet-core/src/x509/read.rs):
+  `a_certificate_is_known_by_its_host_issuer_and_serial`.
+- [`crates/fleet-server/src/bootstrap.rs`](../../crates/fleet-server/src/bootstrap.rs):
+  `a_failed_entry_keeps_no_pkcs12_file`,
+  `every_certificate_keeps_a_pkcs12_file_until_it_ends_or_is_forgotten`,
+  `no_debug_shows_a_password_or_a_key` and `without_the_key_nothing_is_issued`.
+- [`crates/fleet-server/src/ca.rs`](../../crates/fleet-server/src/ca.rs):
+  `a_bootstrap_ca_key_must_be_its_own_and_its_certificates`,
+  `a_bootstrap_certificate_is_a_client_leaf_of_the_named_subject`,
+  `a_bootstrap_subject_is_carried_only_when_well_formed` and
+  `a_password_seals_the_key_with_its_certificate`.
+- [`crates/fleet-server/src/enrolment.rs`](../../crates/fleet-server/src/enrolment.rs):
+  `an_approval_carries_the_bootstrap_values_or_signs_nothing` and
+  `the_default_share_is_a_quarter_of_the_queue`.
+- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+  `a_decision_asked_through_one_instance_while_another_decides_is_answered_409`,
+  `an_enrolment_approved_on_one_instance_is_handed_out_by_the_other` and
+  `the_bound_of_the_enrolment_queue_counts_the_requests_of_every_instance`.
+- [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):
+  `a_renewal_by_its_proof_carries_the_proven_certificates_values`,
+  `an_issued_bootstrap_certificate_enrols_is_listed_and_revoked_by_its_serial` and
+  `issuing_needs_the_key_and_a_request_within_bounds`.
+- [`crates/fleet-server/tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
+  `the_ui_and_the_enrolment_api_share_their_names` and
+  `the_ui_asks_for_a_bootstrap_password_of_8_to_128_characters`.
+- [`crates/fleet-util/src/identity/pkcs12.rs`](../../crates/fleet-util/src/identity/pkcs12.rs):
+  `a_bootstrap_file_opens_under_its_password_alone`.
+- [`crates/fleet-util/src/password.rs`](../../crates/fleet-util/src/password.rs):
+  `a_password_file_gives_its_first_line_and_refuses_the_rest`.
+
+`one_bootstrap_certificate_holds_at_most_its_share` in
+[`enrolment.rs`](../../crates/fleet-server/src/enrolment.rs) also carries `Verifies: Q-2`. It
+bounds the share of the queue one bootstrap certificate holds (clause 9).
 
 **Not mechanically decidable:** review holds the following (clauses 6, 7 and 8):
 

@@ -147,7 +147,7 @@ fn spawn_client(config_path: &Path) -> ClientUnderTest {
 }
 
 /// An Agent by the operator's name for it (`service.instance.name`,
-/// CLT-agent-reports-and-measures).
+/// CLT-agent-and-gateway-measures).
 fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
     agents.iter().find(|a| a.service_instance_name == name)
 }

@@ -7,22 +7,23 @@
 
 ## Context
 
-[SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) bounds what the
-Server reads from a peer. Nothing bounds what it writes. Two places of the Server wait on a peer
-that reads nothing, and no bound ends either wait.
+[SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) bounds what a
+listener reads from a peer. This record bounds what it writes. The specification counts a member
+taken over as a peer the Server bounds, and Q-2 asks that every wait a peer can grow is capped.
+Two places of the Server wait on a peer: a response body and a WebSocket send. A peer that reads
+nothing makes either wait last as long as its connection.
 
-**The package download.** `read_chunks` in `crates/fleet-server/src/transport.rs` streams an
-artifact through a channel of four chunks of 64 KiB. A thread of tokio's blocking pool fills the
-channel and waits in `blocking_send` while the channel is full. hyper takes a chunk only when the
-peer takes bytes. So a member that stops reading its download holds that thread, four chunks and
-an open store reader. The Server's runtime is built with tokio's defaults, so the pool holds 512
-threads. Over HTTP/2 one connection carries 100 streams
+**The package download.** The Server streams an artifact in chunks of 64 KiB. hyper takes a chunk
+only when the peer takes bytes. A download that waits for its peer in a thread of tokio's
+blocking pool holds that thread, the chunks it read ahead, and an open store reader. The Server's
+runtime is built with tokio's defaults, so the pool holds 512 threads. Over HTTP/2 one connection
+carries 100 streams
 ([SEC-tls13-bounded-input-capped-waits §20](SEC-tls13-bounded-input-capped-waits.md)). About six
-connections therefore take the whole pool. Then every other `spawn_blocking` of the process waits:
-the password hashes of the Operator plane, the package uploads, and the reads of other instances'
-commits. Past 512, each new download queues for a thread, and its open reader waits with it.
+connections would therefore take the whole pool. Then every other `spawn_blocking` of the process
+waits: the password hashes of the Operator plane, the package uploads, and the reads of other
+instances' commits.
 
-The bounds in force miss this wait:
+The read bounds miss this wait:
 
 - the pace floor of
   [SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md) judges what
@@ -38,9 +39,6 @@ The bounds in force miss this wait:
   [SEC-tls13-bounded-input-capped-waits §26](SEC-tls13-bounded-input-capped-waits.md) bounds how
   often a member starts a download, not how many it holds at once.
 
-The specification counts a member taken over as a peer the Server bounds. Q-2 asks that every wait
-a peer can grow is capped.
-
 **What hyper does with a body it cannot send.** hyper 1.13 polls a response body only when it has
 room for the next frame:
 
@@ -50,22 +48,21 @@ room for the next frame:
   polls nothing else of the body meanwhile. It watches only for the peer's `RST_STREAM`.
 
 So an error the body would yield never reaches hyper while the peer takes nothing. A bound on a
-stalled response must act from outside hyper's poll. A per-chunk deadline in the thread that fills
-the channel frees that thread. It leaves the chunks in the channel, since their receiver sits in
-the body hyper does not poll.
+stalled response must act from outside hyper's poll. A per-chunk deadline in a thread that fills a
+channel frees that thread. It leaves the chunks in the channel, since their receiver sits in the
+body hyper does not poll.
 
 **A floor alone does not free the pool.** A thread per download that waits on the peer stays held
 for as long as the peer keeps any pace above a floor. At 64 KiB a minute, a download of 100 MiB
-takes about 27 hours. Six connections at that pace hold the pool for a day. A bound on the pace
-limits what a stalled peer holds. Only a download that holds no thread while it waits keeps the
-pool free.
+takes about 27 hours. Six connections at that pace would hold the pool for a day. A bound on the
+pace limits what a stalled peer holds. Only a download that holds no thread while it waits keeps
+the pool free.
 
 **The WebSocket send.** The session loop `serve_socket` in `crates/opamp/src/server.rs` sends each
 reply and each message sent unasked through `send_framed`. It sends four close frames itself:
 `1001` at a shutdown, `1008` below the pace, `1009` past the limit, and an ended outbound side's
-close. A peer that sends reports and reads nothing fills its TCP receive
-window. Each send then waits for as long as the connection stays open. While a send waits, the loop
-polls nothing else:
+close. A peer that sends reports and reads nothing fills its TCP receive window. Each send then
+waits for as long as the connection stays open. While a send waits, the loop polls nothing else:
 
 - the pace check of
   [SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md) stops;
@@ -74,19 +71,17 @@ polls nothing else:
   [SEC-admission-by-client-certificate §33](SEC-admission-by-client-certificate.md)), runs only
   inside `next_push`;
 - `next_closing` stops, so only the drain's cut of
-  [SEC-tls13-bounded-input-capped-waits §17](SEC-tls13-bounded-input-capped-waits.md) ends such a
-  session.
+  [SEC-tls13-bounded-input-capped-waits §17](SEC-tls13-bounded-input-capped-waits.md) would end
+  such a session.
 
-The peer keeps its place of the connection cap and stays counted as connected. A revoked
-certificate's session is never ended.
+Unbounded, such a peer keeps its place of the connection cap and stays counted as connected, and a
+revoked certificate's session is never ended.
 
-`Outbound::cut` exists to end a send from outside. `send_or_cut` races each reply and each message
-sent unasked against it. The close of an ended outbound side races it too. The close frames `1001`,
-`1008` and `1009` do not. The Gateway implements `cut` and ends a downstream peer whose queue fills
-([CLT-gateway-bounds-answered-downstreams §3](CLT-gateway-bounds-answered-downstreams.md)). The
-Server's `Session` does not implement it, so its cut never comes.
-[API-silent-websocket-is-ended](API-silent-websocket-is-ended.md) leaves a bound on a blocked send
-open as a follow-up. This record settles it for the listeners of `opamp`'s server.
+`Outbound::cut` ends a send from outside: `send_or_cut` races a send against it. The Gateway
+implements `cut` and ends a downstream peer whose queue fills
+([CLT-gateway-bounds-answered-downstreams §3](CLT-gateway-bounds-answered-downstreams.md)).
+[API-silent-websocket-is-ended](API-silent-websocket-is-ended.md) ends a peer that falls silent,
+not a send that waits. This record bounds such a send on the listeners of `opamp`'s server.
 
 **A deadline does not fit a send.** The Server's message limit is 64 MiB by default. A deadline
 long enough for such a message over a slow link leaves a stalled send in place for minutes. A
@@ -108,10 +103,9 @@ refusal in its audit record, aggregated by event and peer address
 ([SEC-append-only-audit-record §4](SEC-append-only-audit-record.md)). The Server has no metrics of
 its own. Its audit record is where a refusal is counted.
 
-This record decides no limit that contradicts an accepted clause. The words "nothing has a
-deadline" of
+The words "nothing has a deadline" of
 [SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md)
-stand, since a floor is no deadline. So it is a new record, not a successor.
+stand beside this record, since a floor is no deadline.
 
 ## Decision
 
@@ -187,11 +181,11 @@ connection that falls below it.
 
 - a connection with nothing to write, such as an idle keep-alive connection, which
   [SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md) leaves alone;
-- the Gateway's own download route in `crates/fleet-agent/src/gateway/cache.rs`, which holds a
-  thread per download as the Server's did. Its writes are held to the floor by clause 1, since it
+- how the Gateway's own download route in `crates/fleet-agent/src/gateway/cache.rs` reads its
+  cached file, which clause 3 does not bind. Its writes are held to the floor by clause 1, since it
   is served on `opamp`'s listener;
 - the Gateway's refusal measure for a cut on its endpoint
-  ([CLT-gateway-and-download-measures](CLT-gateway-and-download-measures.md));
+  ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md));
 - recording the read floor's `408` and `1008` in the audit record;
 - the Client's own floor on what it downloads
   ([PKG-resume-bound-counts-waits §8](PKG-resume-bound-counts-waits.md)).
@@ -287,14 +281,13 @@ None.
   download.
 - Negative / trade-offs: `opamp`'s listener gains a setting for the cut's callback. It is an
   addition, not a break, under
-  [DEV-six-crates-tokio-axum-zeroize §2](DEV-six-crates-tokio-axum-zeroize.md).
-- Follow-ups: the Gateway's download route holds a thread per download, as the Server's did. The
-  Gateway's refusal measure has no reason for a write below the floor. The read floor's cuts reach
-  no audit record.
+  [DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md).
+- Follow-ups: the Gateway's refusal measure has no reason for a write below the floor. The read
+  floor's cuts reach no audit record.
 
 ## Enforcement
 
-These tests will carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
+These tests carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
 
 - [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs), against a
   listener whose floor `with_pace` drives short:
@@ -307,23 +300,53 @@ These tests will carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
   - `a_response_that_waits_on_its_own_source_is_not_cut` (clause 1);
   - `a_body_that_waits_on_its_source_before_each_chunk_is_judged_by_its_peer_time` (clauses 1,
     2). The peer opens an HTTP/2 stream's window far below the floor;
+  - `the_last_slice_of_an_http2_body_its_peer_opens_a_byte_at_a_time_is_cut` (clauses 1, 2). A
+    body of one slice is judged as every slice before the last;
   - `a_websocket_peer_that_reads_nothing_is_cut_below_the_floor` (clauses 1, 2);
   - `a_close_frame_its_peer_does_not_take_ends_the_session_below_the_floor` (clauses 1, 2);
   - `each_cut_is_told_to_the_application_with_the_peer` (clause 5).
 - [`crates/opamp/src/server/listen.rs`](../../crates/opamp/src/server/listen.rs):
-  - `a_held_connection_is_woken_for_writing_at_the_floor` (clause 6), on Linux.
+  - `a_held_connection_is_woken_for_writing_at_the_floor` (clause 6), on Linux;
+  - `an_http2_stream_whose_peer_stops_reading_queues_about_two_slices` (clauses 1, 2). A stalled
+    HTTP/2 stream holds less than two slices, not hyper's default of 400 KiB.
 - [`crates/opamp/src/server/pace.rs`](../../crates/opamp/src/server/pace.rs):
-  - `bytes_taken_before_a_write_waits_do_not_count_for_its_first_window` (clause 1).
+  - `bytes_taken_before_a_write_waits_do_not_count_for_its_first_window` (clause 1);
+  - `a_body_window_paused_after_its_end_is_judged_without_its_clock` (clause 1). A window that ran
+    whole is judged on the next turn, though its body then waits on its source.
+- [`crates/opamp/src/server.rs`](../../crates/opamp/src/server.rs):
+  - `a_1009_close_at_decode_its_peer_does_not_take_ends_when_the_connection_is_cut` (clause 4).
 - [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp/tests/server_endpoint.rs):
-  - `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 4). The
-    test exists and gains this marker.
+  - `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 4);
   - `a_close_frame_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut`
     (clause 4), for each of `1001`, `1008` and `1009`.
 - [`crates/fleet-server/src/transport.rs`](../../crates/fleet-server/src/transport.rs):
   - `a_download_its_peer_does_not_read_holds_no_blocking_thread` (clause 3). The runtime has one
     blocking thread, and a `spawn_blocking` still runs while the download waits.
   - `a_download_reads_one_chunk_ahead_of_its_peer_at_most` (clause 3).
+- [`crates/fleet-server/src/agent_cases.rs`](../../crates/fleet-server/src/agent_cases.rs):
+  - `a_session_its_guard_ended_is_cut_at_once_and_its_end_recorded_once` (clause 4).
+- [`crates/fleet-server/src/audit_log.rs`](../../crates/fleet-server/src/audit_log.rs):
+  - `cuts_below_the_write_floor_are_aggregated_as_refusals` (clause 5).
+- [`crates/fleet-server/src/fleet.rs`](../../crates/fleet-server/src/fleet.rs):
+  - `a_stalled_write_names_the_serial_and_the_cas_role_where_no_host_is_named` (clause 5).
 - [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):
   - `a_session_blocked_in_a_send_ends_when_its_certificate_is_revoked` (clause 4);
   - `a_session_blocked_in_a_send_ends_when_its_certificate_expires` (clause 4);
-  - `a_stalled_download_leaves_one_write_stalled_entry_naming_the_peer` (clause 5).
+  - `a_stalled_download_leaves_one_write_stalled_entry_naming_the_peer` (clause 5);
+  - `a_stalled_response_on_the_operator_plane_leaves_one_entry_naming_that_plane` (clause 5). The
+    instance opens both planes, and the one entry names the Operator plane.
+
+`a_download_its_peer_does_not_read_holds_no_blocking_thread` in
+[`crates/fleet-agent/src/gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs) carries
+`Verifies: PKG-signed-packages-and-delivery, Q-2, SEC-writes-held-to-pace-floor`. It decides that
+the Gateway's own download route holds no blocking thread while its peer reads nothing. Clause 3
+does not bind that route (*Out of scope*).
+
+These tests carry `Verifies: SEC-tls13-bounded-input-capped-waits, SEC-writes-held-to-pace-floor`
+and hold the end of a session after a close of clause 4. In
+[`crates/opamp/src/server.rs`](../../crates/opamp/src/server.rs):
+
+- `a_session_ended_by_a_revocation_reads_on_after_its_1008_close`: the session reads on after its
+  close, and the cut does not drop the socket at once;
+- `a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time`;
+- `a_peer_that_floods_after_the_close_is_dropped_after_the_drain_bytes`.

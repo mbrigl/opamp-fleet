@@ -71,11 +71,14 @@ Agent is identified), Q-1 and Q-2.
 
 ## Decision
 
-We will persist each Agent's record behind a storage port, keep connectedness runtime-only and
-derive staleness on read, let an operator forget an Agent that has stopped reporting without
-reaching its host, keep a Host for every client certificate's host id until no certificate naming
-it is valid, and build each Agent's effective description from its Host's subject values, its
-report, its own labels and its Client Agent's labels, in that order of precedence.
+We will hold the fleet record by these rules:
+
+- the Server persists each Agent's record behind a storage port;
+- connectedness is runtime-only, and staleness is derived on read;
+- an operator may forget an Agent that has stopped reporting, without reaching its host;
+- a Host stays for every client certificate's host id until no certificate naming it is valid;
+- each Agent's effective description comes from its Host's subject values, its report, its own
+  labels and its Client Agent's labels, in that order of precedence.
 
 1. **One record per Agent, keyed by Instance UID.** It holds:
    - what the Agent last reported: `sequence_num`, capabilities, description, health, effective
@@ -109,7 +112,7 @@ report, its own labels and its Client Agent's labels, in that order of precedenc
      of, unless the store holds `max_records` already.
      - The count is taken where the records are stored, in the step that creates the record.
      - So the Agent-record ceiling `max_agents` holds for every instance.
-       [SEC-tls13-bounded-input-chosen-planes §19](SEC-tls13-bounded-input-chosen-planes.md) counts
+       [SEC-tls13-bounded-input-capped-waits §19](SEC-tls13-bounded-input-capped-waits.md) counts
        it for the whole fleet.
      - A record stored already is answered as it is stored, and passes no bound.
    - `write_report(uid, &PersistedAgent)`: write the part of a stored record a report decides, as
@@ -195,8 +198,8 @@ report, its own labels and its Client Agent's labels, in that order of precedenc
    - On graceful shutdown every record and every presence is flushed, so an ordinary restart
      restores current values. On PostgreSQL the flush writes:
      - of the Agents this instance heard report, the records whose stored holder is this instance;
-     - of the same Agents, the records whose stored holder is none and whose stored count of takes
-       is still the one this instance was last answered;
+     - of the same Agents, the records with no stored holder whose stored count of takes is still
+       the one this instance was last answered;
      - the presence, in a last batch.
 
      It writes no other record.
@@ -350,7 +353,7 @@ report, its own labels and its Client Agent's labels, in that order of precedenc
 19. **An Agent inherits the labels of its Client Agent.**
     - The Client Agent is the Agent a Client presents for itself, recognised by the
       `supervisor.kind.*` attributes it alone reports
-      ([CLT-wrappers-act-through-the-core](CLT-wrappers-act-through-the-core.md)).
+      ([CLT-plugins-act-through-the-core §24](CLT-plugins-act-through-the-core.md)).
     - Its labels hold for the other Agents of the same Client:
       - on a direct connection, the Agents bound to the same Host;
       - behind a Gateway, the Agents arriving over the same Gateway Host that report the same
@@ -366,9 +369,11 @@ report, its own labels and its Client Agent's labels, in that order of precedenc
     - A label whose key starts with `fleet.` is refused (`400`), naming the key.
     - A label whose key starts with `supervisor.` is refused (`400`) the same way, naming the key.
       That space is a Supervisor's own statement: the kinds its Client carries and the version of
-      the Package it installed
-      ([CLT-what-an-agent-reports §5 and §10](CLT-what-an-agent-reports.md)). A label there would
-      let a Selector match an Agent as if it stated one.
+      the Package it installed. See
+      [CLT-agent-and-gateway-measures §5](CLT-agent-and-gateway-measures.md)
+      and
+      [CLT-agent-and-gateway-measures §10](CLT-agent-and-gateway-measures.md).
+      A label there would let a Selector match an Agent as if it stated one.
     - A label the record already holds in either space is ignored:
       - it enters no effective description (clause 18), so no Selector and no package match reads
         it;
@@ -523,9 +528,11 @@ report, its own labels and its Client Agent's labels, in that order of precedenc
 - **Reserve `fleet.` alone, and match every label the record holds.** A label in the `supervisor.`
   space would then be set like any other and matched where the Agent reports no such key. That
   space is a Supervisor's own statement
-  ([CLT-what-an-agent-reports §5 and §10](CLT-what-an-agent-reports.md)). A label there would
-  let a Selector or a package match take an Agent for one that states a kind or a version it
-  never stated.
+  ([CLT-agent-and-gateway-measures §5](CLT-agent-and-gateway-measures.md)
+  and
+  [CLT-agent-and-gateway-measures §10](CLT-agent-and-gateway-measures.md)).
+  A label there would let a Selector or a package match take an Agent for one that states a kind
+  or a version it never stated.
 
 ## Sources / Prior art
 
@@ -562,9 +569,9 @@ report, its own labels and its Client Agent's labels, in that order of precedenc
   memory and offers no persistence design to follow.
 - On the host a certificate names, renewal, and that a Gateway hides its downstream certificates:
   [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md);
-  [CLT-wrappers-act-through-the-core](CLT-wrappers-act-through-the-core.md) on `supervisor.kind.*`;
-  [CLT-what-an-agent-reports](CLT-what-an-agent-reports.md): `host.name`, `host.id`, `host.ip` and
-  `host.mac` are reported attributes.
+  [CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md) on `supervisor.kind.*`;
+  [CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md): `host.name`, `host.id`,
+  `host.ip` and `host.mac` are reported attributes.
 - The code: `check_report` and `prune` in `crates/fleet-server/src/revocation.rs`, the host minted
   at approval in `crates/fleet-server/src/fleet/approval.rs`, and `forget_agent` in
   `crates/fleet-server/src/fleet/session.rs`.
@@ -607,7 +614,17 @@ report, its own labels and its Client Agent's labels, in that order of precedenc
 
 ## Enforcement
 
-- [`fleet.rs`](../../crates/fleet-server/src/fleet.rs) unit tests:
+Every test below carries `Verifies: SRV-fleet-record-agents-hosts`. Two of them also carry
+`Verifies: Q-2`; they bound the Agent records an untrusted report can create (clause 2):
+
+- [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs)
+  `a_new_agent_past_the_ceiling_is_refused`;
+- [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs)
+  `the_count_of_agents_follows_every_addition_and_removal_and_decides_the_ceiling`.
+
+Staleness, the effective description and label inheritance (clauses 6 to 9, 18 and 19):
+
+- [`fleet.rs`](../../crates/fleet-server/src/fleet.rs):
   `an_agent_that_stopped_reporting_is_stale_while_its_connection_is_up`,
   `an_agent_inside_its_budget_is_not_stale`, `an_agent_that_promised_no_heartbeat_never_goes_stale`,
   `an_offered_heartbeat_interval_sets_the_budget`,
@@ -615,79 +632,166 @@ report, its own labels and its Client Agent's labels, in that order of precedenc
   `a_supervisor_agent_inherits_its_client_agents_labels_below_its_own`,
   `a_stored_label_in_the_supervisors_space_matches_nothing`,
   `behind_a_gateway_agents_sharing_a_host_id_inherit_unless_ambiguous`,
-  `a_client_agent_rekeyed_without_a_description_keeps_its_group_inheriting`;
-  [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs):
-  `a_disconnected_agent_is_forgotten`,
-  `an_agent_that_is_still_reporting_is_refused`, `a_connected_agent_that_went_quiet_is_forgotten`,
+  `a_client_agent_rekeyed_without_a_description_keeps_its_group_inheriting`.
+- [`fleet/placement.rs`](../../crates/fleet-server/src/fleet/placement.rs):
+  `a_group_is_placed_by_its_one_client_agent_and_by_no_other`,
+  `the_agents_of_one_host_are_placed_by_their_group`,
+  `a_fellow_agent_inherits_once_the_notice_of_its_client_agents_binding_arrives`,
+  `a_fellow_agent_behind_a_gateway_inherits_from_a_client_agent_arriving_on_another_instance`.
+- [`labels.rs`](../../crates/fleet-server/src/labels.rs):
+  `a_label_is_matched_like_a_reported_attribute`, `a_label_never_overrides_what_the_agent_reports`,
+  `an_agent_that_reported_nothing_can_still_be_labelled`,
+  `empty_keys_and_values_and_fleet_keys_are_refused`,
+  `a_stored_label_in_the_supervisors_space_is_ignored`,
+  `the_effective_description_takes_each_key_from_the_first_source_that_has_it`.
+
+The record, its port, forgetting and re-keying (clauses 1 to 5, 10 to 14 and 21):
+
+- [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs):
+  `a_disconnected_agent_is_forgotten`, `an_agent_that_is_still_reporting_is_refused`,
+  `a_connected_agent_that_went_quiet_is_forgotten`,
   `a_silent_agent_is_forgotten_although_it_can_never_be_stale`,
   `forgetting_an_agent_that_was_never_known_says_so`,
   `the_fleet_is_restored_disconnected_after_a_restart`,
   `a_restored_agent_is_not_demanded_a_full_report`, `a_heartbeat_writes_nothing`,
   `forgetting_an_agent_removes_its_stored_record`, `a_rekeyed_agent_moves_its_stored_record`,
   `forgetting_an_agent_releases_its_binding`,
-  `forgetting_an_agent_removes_its_labels_and_a_rekey_keeps_them`;
-  [`fleet/rollout.rs`](../../crates/fleet-server/src/fleet/rollout.rs):
-  `a_queued_restart_survives_a_restart`.
+  `forgetting_an_agent_removes_its_labels_and_a_rekey_keeps_them`,
+  `a_report_refused_at_the_ceiling_binds_nothing`,
+  `an_agent_bound_to_a_direct_host_and_arriving_over_a_gateway_is_placed_by_the_gateway`,
+  `a_record_that_does_not_decode_can_be_forgotten`,
+  `a_rekey_whose_move_fails_keeps_the_agent_under_its_identity`,
+  `a_report_that_rekeyed_its_agent_does_not_start_again`,
+  `a_report_holds_the_fleet_lock_across_no_call_to_the_database`,
+  `a_new_agent_forgotten_while_its_report_runs_is_created_anew`,
+  `a_report_whose_agent_leaves_memory_meanwhile_starts_again`.
+- [`fleet/rollout.rs`](../../crates/fleet-server/src/fleet/rollout.rs):
+  `a_queued_restart_survives_a_restart`, `a_restart_is_sent_only_while_the_store_holds_it_queued`.
 - [`agent_store.rs`](../../crates/fleet-server/src/agent_store.rs):
-  `a_heartbeat_does_not_change_the_durable_digest`;
-  [`fs/agents.rs`](../../crates/fleet-server/src/fs/agents.rs): `a_record_survives_the_round_trip`,
+  `a_heartbeat_does_not_change_the_durable_digest`.
+- [`fs/agents.rs`](../../crates/fleet-server/src/fs/agents.rs): `a_record_survives_the_round_trip`,
   `remove_deletes_and_tolerates_absence`, `rekey_moves_the_record`,
   `a_corrupt_record_fails_the_load_by_name`,
   `labels_and_host_live_in_the_record_and_an_older_envelope_is_refused`.
-- [`labels.rs`](../../crates/fleet-server/src/labels.rs) unit tests:
-  `a_label_is_matched_like_a_reported_attribute`, `a_label_never_overrides_what_the_agent_reports`,
-  `an_agent_that_reported_nothing_can_still_be_labelled`,
-  `empty_keys_and_values_and_fleet_keys_are_refused`,
-  `a_stored_label_in_the_supervisors_space_is_ignored`,
-  `the_effective_description_takes_each_key_from_the_first_source_that_has_it`.
-- [`revocation.rs`](../../crates/fleet-server/src/revocation.rs) unit tests:
+- [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs):
+  `the_query_reads_the_stored_presence_and_opening_reads_the_assignments_alone`,
+  `a_label_change_committed_during_a_rekey_moves_with_the_row`,
+  `a_rekey_on_postgres_moves_every_column`, `a_release_on_postgres_writes_the_assignment_alone`,
+  `an_agent_is_read_in_one_snapshot_whatever_commits_while_it_waits`,
+  `a_creation_that_finds_the_agent_reads_it_in_one_snapshot`.
+- [`tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
+  `forgetting_an_agent_that_is_still_reporting_is_refused`,
+  `a_silent_agent_is_forgotten_and_returns_as_a_stranger`,
+  `forgetting_what_is_not_there_is_reported`, `a_label_moves_an_agent_into_a_rollout_ring`,
+  `a_label_may_not_restate_what_the_agent_reports`, `a_label_in_the_fleet_space_is_refused`,
+  `a_label_in_the_supervisors_space_is_refused`, `forgetting_an_agent_removes_its_labels`,
+  `the_ui_lists_hosts_and_marks_inherited_labels`,
+  `a_nul_is_refused_in_a_list_parameter_a_cursor_and_a_label`.
+- [`tests/ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
+  `forgetting_an_agent_ends_its_session`,
+  `a_shutdown_closes_the_websocket_sessions_before_serve_returns`;
+  [`tests/shutdown_signal.rs`](../../crates/fleet-server/tests/shutdown_signal.rs):
+  `sigterm_shuts_the_server_down_gracefully`.
+- [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
+  `a_label_aims_a_set_at_part_of_the_fleet`.
+
+Presence, takes and the shutdown flush on PostgreSQL (clauses 2 to 4, 6 and 8):
+
+- [`fleet/held.rs`](../../crates/fleet-server/src/fleet/held.rs):
+  `presence_is_written_in_batches_and_never_once_per_heartbeat`,
+  `what_is_kept_of_an_agents_presence_follows_its_takes`,
+  `the_first_presence_batch_writes_only_the_agents_carried`,
+  `what_was_written_of_an_agents_presence_leaves_with_it`,
+  `the_shutdown_flush_keeps_a_newer_carriers_record_whose_take_was_not_written`,
+  `a_record_an_older_flush_wrote_over_a_restarted_agent_heals_at_its_next_report`,
+  `a_record_a_stopping_holders_flush_wrote_over_a_restarted_agent_heals_at_its_next_report`,
+  `the_shutdown_flush_keeps_a_newer_carriers_record_after_a_record_created_again`,
+  `a_batch_never_names_its_instance_over_a_live_take_of_a_record_created_again`,
+  `a_rekey_a_read_again_finds_before_the_report_holds_it_keeps_the_agent`.
+- [`instance.rs`](../../crates/fleet-server/src/instance.rs):
+  `stopping_the_presence_batches_waits_for_the_one_being_written`;
+  [`config.rs`](../../crates/fleet-server/src/config.rs):
+  `the_lease_keys_apply_to_postgresql_alone`.
+- [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs):
+  `a_presence_batch_names_the_holder_and_forgetting_decides_from_it`,
+  `a_disconnect_is_written_under_the_take_it_was_carried_by_whatever_the_clocks_say`,
+  `two_presence_batches_over_the_same_agents_in_opposite_orders_both_commit`,
+  `presence_batches_in_pieces_over_the_same_agents_in_opposite_orders_both_commit`,
+  `a_presence_batch_larger_than_a_piece_writes_every_agent`,
+  `a_presence_batch_failing_in_a_later_piece_writes_nothing`,
+  `a_release_and_a_presence_batch_over_the_same_agents_at_once_both_commit`.
+- [`tests/instances.rs`](../../crates/fleet-server/tests/instances.rs), across instances:
+  `labels_set_while_the_listening_connection_was_cut_are_held_once_back`,
+  `a_client_agents_labels_set_while_the_listening_connection_was_cut_are_inherited_once_back`,
+  `labels_set_through_one_instance_stay_and_reach_the_instance_that_carries_the_agent`,
+  `many_creations_at_once_on_many_instances_never_pass_the_ceiling`,
+  `an_agent_forgotten_through_one_instance_has_its_session_ended_by_the_one_that_carries_it`,
+  `an_agent_forgotten_through_one_instance_is_not_written_again_by_another`,
+  `an_agent_rekeyed_at_its_request_keeps_its_stored_record`,
+  `an_agent_rekeyed_through_one_instance_is_dropped_under_its_old_identity_by_another`,
+  `a_rollout_counts_only_the_agents_it_released_to`,
+  `the_shutdown_flush_writes_only_the_agents_this_instance_heard_from`,
+  `the_shutdown_flush_leaves_an_agent_that_moved_to_another_instance_as_that_one_wrote_it`,
+  `the_shutdown_flush_leaves_an_agent_that_moved_away_and_disconnected_as_last_written`,
+  `a_disconnect_is_written_after_an_instance_whose_clock_runs_ahead_held_the_agent`,
+  `a_batch_that_names_its_instance_anew_counts_as_a_take`,
+  `the_goodbye_of_an_agent_forgotten_and_connected_again_is_written`,
+  `the_goodbye_of_an_agent_forgotten_through_another_instance_is_written_where_it_connects_again`,
+  `an_agent_just_connected_is_not_forgotten_through_another_instance`,
+  `an_agent_carried_by_one_instance_is_read_through_another_that_holds_none_of_it`,
+  `an_agent_inherits_the_labels_of_its_client_agent_that_another_instance_carries`,
+  `a_stored_label_in_the_supervisors_space_matches_nothing_in_the_list`,
+  `an_agent_behind_a_gateway_inherits_the_labels_of_its_client_agent_another_instance_carries`.
+
+Hosts and the host register (clauses 15, 16 and 24):
+
+- [`revocation.rs`](../../crates/fleet-server/src/revocation.rs):
   `an_approval_writes_the_host_before_its_first_report`,
   `a_provisioned_certificate_makes_its_host_at_its_first_report`,
   `an_approval_whose_host_cannot_be_written_is_not_refused`,
   `a_host_whose_last_certificate_has_expired_ends_with_its_bindings`,
   `a_host_with_a_valid_presented_certificate_keeps_its_bindings`,
   `a_host_written_before_its_valid_until_takes_the_registers`,
-  `a_hosts_valid_until_only_moves_forward`, `a_released_instance_uid_can_be_bound_by_another_host`;
-  [`fs/revocation.rs`](../../crates/fleet-server/src/fs/revocation.rs):
-  `a_host_file_without_a_valid_until_still_loads`; [`ca.rs`](../../crates/fleet-server/src/ca.rs):
-  `a_certificates_subject_values_are_read_by_attribute`.
-- [`rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
-  `forgetting_an_agent_that_is_still_reporting_is_refused`,
-  `a_silent_agent_is_forgotten_and_returns_as_a_stranger`,
-  `forgetting_what_is_not_there_is_reported`, `a_label_moves_an_agent_into_a_rollout_ring`,
-  `a_label_may_not_restate_what_the_agent_reports`, `a_label_in_the_fleet_space_is_refused`,
-  `a_label_in_the_supervisors_space_is_refused`,
-  `forgetting_an_agent_removes_its_labels`, `the_ui_lists_hosts_and_marks_inherited_labels`;
-  [`mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):
+  `a_hosts_valid_until_only_moves_forward`, `a_released_instance_uid_can_be_bound_by_another_host`.
+- [`fs/revocation.rs`](../../crates/fleet-server/src/fs/revocation.rs):
+  `a_host_file_without_a_valid_until_still_loads`;
+  [`ca.rs`](../../crates/fleet-server/src/ca.rs):
+  `a_certificates_subject_values_are_read_by_attribute`;
+  [`fleet/views.rs`](../../crates/fleet-server/src/fleet/views.rs):
+  `the_hosts_view_shows_an_agents_names_as_its_listed_record`.
+- [`postgres/ledger.rs`](../../crates/fleet-server/src/postgres/ledger.rs):
+  `a_gateway_mark_and_a_binding_at_once_leave_the_gateway_bound_none`,
+  `an_approvals_host_is_written_with_its_register_entry_or_not_at_all`,
+  `a_release_a_rekey_and_a_gateway_mark_hold_for_every_instance`,
+  `a_stale_rekey_binds_nothing_another_instance_released`,
+  `the_bindings_leave_a_gateways_array_behind`, `an_import_binds_nothing_to_a_gateways_host`,
+  `a_stale_instance_does_not_write_a_gateways_mark_back`,
+  `a_stale_instance_binds_nothing_to_a_gateways_host`.
+- [`tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):
   `an_approval_writes_the_host_before_its_first_report`,
-  `the_hosts_list_carries_subject_values_and_the_agents_behind_a_gateway`;
-  [`packages.rs`](../../crates/fleet-server/tests/packages.rs)
-  `a_label_aims_a_set_at_part_of_the_fleet`.
-- The tests [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md) names
-  verify `get` and `query` of clause 2, and clauses 3, 4, 6 and 8 as they stand here.
-  [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs)
-  `the_query_reads_the_stored_presence_and_opening_reads_the_assignments_alone` verifies `query` on
-  PostgreSQL.
-- Clause 2's writes that leave the rest of a record:
-  - [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs)
-    `a_report_written_on_postgres_keeps_what_the_acts_wrote` decides on PostgreSQL that `put` and
-    `write_report` leave the labels, the assignment and a pending restart as they are stored.
-    `put` writes a stored record through the same statement as `write_report`.
-  - [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs)
-    `the_agent_port_contract_holds_on_the_filesystem` and
-    `the_agent_port_contract_holds_on_postgres` decide on both stores that `set_labels` and
-    `set_restart_pending` write what they name alone. They carry the marker of
-    [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md).
-  - [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs)
-    `a_restart_requested_while_a_delivery_clears_one_stays_queued` decides on the filesystem store
-    that a restart requested while another is delivered stays pending. It carries the marker of
-    [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md).
-  - [`tests/instances.rs`](../../crates/fleet-server/tests/instances.rs)
-    `a_restart_requested_through_one_instance_stays_until_the_carrying_instance_sends_it` decides
-    across two instances on PostgreSQL that a request stays queued until the carrying instance
-    sends it. It also decides that one made after the send is queued again.
-  - [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs)
-    `a_restart_requested_through_one_instance_while_another_delivers_one_stays_until_sent` races a
-    request through one instance against a delivery through another. It decides that the request
-    is not lost, whether it comes before or after the delivery's clear. It carries the markers of
-    this ADR and of [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md).
+  `the_hosts_list_carries_subject_values_and_the_agents_behind_a_gateway`.
+
+The writes of clause 2 that leave the rest of a record:
+
+- [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs)
+  `a_report_written_on_postgres_keeps_what_the_acts_wrote` decides on PostgreSQL that `put` and
+  `write_report` leave the labels, the assignment and a pending restart as they are stored.
+  `put` writes a stored record through the same statement as `write_report`.
+- [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs)
+  `the_agent_port_contract_holds_on_the_filesystem` and
+  `the_agent_port_contract_holds_on_postgres` decide on both stores that `set_labels` and
+  `set_restart_pending` write what they name alone.
+- [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs)
+  `a_restart_requested_while_a_delivery_clears_one_stays_queued` decides on the filesystem store
+  that a restart requested during another's delivery stays pending.
+  `a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_next` and
+  `a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_after_a_missed_notification`
+  decide that a request between a delivery's clear and its end is sent.
+- [`tests/instances.rs`](../../crates/fleet-server/tests/instances.rs)
+  `a_restart_requested_through_one_instance_stays_until_the_carrying_instance_sends_it` decides
+  across two instances on PostgreSQL that a request stays queued until the carrying instance
+  sends it. It also decides that a request made after the send is queued again.
+- [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs)
+  `a_restart_requested_through_one_instance_while_another_delivers_one_stays_until_sent` races a
+  request through one instance against a delivery through another. It decides that the request is
+  not lost, whether it comes before or after the delivery's clear.

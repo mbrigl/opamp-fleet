@@ -35,8 +35,8 @@ fn main() {
         );
     }
     // stderr as always, plus two empty slots the OTLP exporters are dropped into once the Server
-    // names a destination: the log bridge for events (CLT-agent-reports-and-measures) and the span layer for traces
-    // (CLT-agent-reports-and-measures). Both have to exist from the start: `tracing` takes one subscriber for the
+    // names a destination: the log bridge for events (CLT-agent-and-gateway-measures) and the span layer for traces
+    // (CLT-agent-and-gateway-measures). Both have to exist from the start: `tracing` takes one subscriber for the
     // process, and it is installed long before any destination is known.
     use tracing_subscriber::layer::SubscriberExt as _;
     use tracing_subscriber::util::SubscriberInitExt as _;
@@ -104,7 +104,7 @@ fn main() {
             action: cli::AuditAction::Verify,
         }) => audit_verify(&cli.config, cli.state_dir.as_deref()),
         // Answer for this executable so a self-update can prove it before pointing at it
-        // (CLT-self-update-commits-via-record). Deliberately does nothing else: it must work on a binary that has no
+        // (CLT-self-update-one-lifecycle). Deliberately does nothing else: it must work on a binary that has no
         // configuration, no state directory, and no Server.
         Some(Command::SelfCheck) => {
             println!(
@@ -204,16 +204,39 @@ fn service_command(
             // Found while the registration still names the configuration and the state directory,
             // and guarded before anything is stopped (CLT-uninstall-purges-guarded-roots §7).
             let purge = manager::plan_purge(args, config_named.then_some(config_path), state_dir)?;
+            // Where a bootstrap identity an install left may lie, found while the registration
+            // still names it (CLT-msi-enrols-in-one-step §4).
+            // One that cannot be found stops no uninstall.
+            let left_in =
+                manager::installed_state_dir(args, config_named.then_some(config_path), state_dir)
+                    .unwrap_or_else(|e| {
+                        println!(
+                            "warning: {e}; a bootstrap identity an install left is not looked for"
+                        );
+                        None
+                    });
             #[cfg(windows)]
             let mut deregister =
                 || uninstall(level, held.as_ref().map(|_| ()).map_err(Clone::clone));
             #[cfg(not(windows))]
             let mut deregister = || uninstall(level);
-            match manager::deregister_then_purge(
+            let purged = manager::deregister_then_purge(
                 &mut || manager::halt_for_purge(level),
                 &mut deregister,
                 purge.as_ref(),
-            )? {
+            )?;
+            // The decrypted key of a bootstrap identity outlives no install: a host whose request
+            // was never approved keeps nothing of it once the service is gone. A purge removed it
+            // with the state directory already.
+            if let Some(state_dir) = &left_in {
+                if enrol::forget_left_in(state_dir)? {
+                    println!(
+                        "deleted the bootstrap identity an install left in {}",
+                        state_dir.display()
+                    );
+                }
+            }
+            match purged {
                 None => println!(
                     "service {} uninstalled (the install layout and state remain)",
                     manager::service_name()
@@ -515,6 +538,8 @@ fn install(
 
     // The fleet's files the operator put beside this program, before it is staged anywhere else,
     // or in the directory `--fleet-files` names (SEC-bootstrap-certificates-and-enrolment §14).
+    // Resolved first, so the `.` the `.msi` appends is gone from every path printed from it
+    // (CLT-msi-enrols-in-one-step §1).
     let beside = match &args.fleet_files {
         Some(dir) => config_init::Beside::in_named_dir(&absolute(dir)?)?,
         None => config_init::Beside::the_program(),
@@ -566,7 +591,7 @@ fn install(
     } else if let Some(endpoint) = &args.endpoint {
         // The same file, from an answer given rather than asked for (SEC-bootstrap-certificates-and-enrolment): this is the branch
         // the MSI's custom action and a `%post` script take. The self-update consent travels with
-        // it — standing unless this install was told to withdraw it (CLT-self-update-commits-via-record) — and so do the CA
+        // it — standing unless this install was told to withdraw it (CLT-self-update-one-lifecycle) — and so do the CA
         // and the verification key beside the program (SEC-bootstrap-certificates-and-enrolment §17).
         let self_update = !args.no_self_update;
         written = config_init::run_with_endpoint(&config_path, endpoint, self_update, &beside)?;
@@ -710,7 +735,7 @@ fn install(
     } else {
         None
     };
-    let finished = (|| -> Result<(PathBuf, bool), String> {
+    let finished = (|| -> Result<(PathBuf, bool, bool), String> {
         // What the process account owns there is its own, and left as it is (CLT-accounts-network-and-sysusers §1).
         #[cfg(windows)]
         let process_sid = process.as_ref().map(|p| p.sid().to_string());
@@ -719,17 +744,35 @@ fn install(
         let created_outside =
             windows_rights::restrict(level, &restrictions, process_sid.as_deref())?;
         if let Some(bootstrap) = unasked {
-            println!("enrolling with {}", bootstrap.describe());
+            if args.no_wait {
+                println!(
+                    "leaving {} to the service to enrol with",
+                    bootstrap.describe()
+                );
+            } else {
+                println!("enrolling with {}", bootstrap.describe());
+            }
             written.bootstrap = Some(bootstrap);
         }
         // Before anything is staged or registered (CLT-installed-service-capped-log §26): an enrolment that is stopped
-        // leaves the answered file and nothing else.
-        enrol::run(&config, &written, &[&data_root, &layout_root])?;
+        // leaves the answered file and nothing else. With `--no-wait` the identity opened is left in
+        // the state directory instead, and the service enrols with it (CLT-msi-enrols-in-one-step §3).
+        let left = if args.no_wait {
+            enrol::leave(&config, &written, &[&data_root, &layout_root])?
+        } else {
+            enrol::run(&config, &written, &[&data_root, &layout_root])?;
+            false
+        };
         // And held to what the Client needs at startup. A packaged install registers the service
         // even so — it has an endpoint and no client identity to write — but never starts it, and
         // the service refuses to run until the file names one (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers). Said loudly
-        // here.
-        if let Err(e) = config.check_admission() {
+        // here. A Client left a bootstrap identity holds one once the service has enrolled.
+        if left {
+            println!(
+                "the service enrols when it starts: an operator approves its request by the key \
+                 fingerprint in the service's log"
+            );
+        } else if let Err(e) = config.check_admission() {
             println!(
                 "warning: {}: {e}. The service is registered, and refuses to start until this is \
                  set (or re-run with --interactive).",
@@ -770,7 +813,7 @@ fn install(
         // The handover (CLT-accounts-network-and-sysusers §1), on every registration that runs under an account — a
         // kept one and root included: both roots belong to it — config and state because the
         // service reads and rewrites them (CLT-plugins-act-through-the-core), the executable layout because the
-        // self-update that stages into it *is* the service (CLT-self-update-commits-via-record). The state directory is
+        // self-update that stages into it *is* the service (CLT-self-update-one-lifecycle). The state directory is
         // created first: the daemon must not need rights on its parent to begin. Where a process
         // account is registered, what it keeps there stays its own (CLT-accounts-network-and-sysusers §1): every
         // package upgrade re-registers.
@@ -804,18 +847,24 @@ fn install(
             process.share_layout(&held_layout.layout().versions_dir())?;
         }
         // What a stop for an account change stopped runs again, under the accounts named now.
+        // A Client left a bootstrap identity starts, to enrol with it (CLT-msi-enrols-in-one-step
+        // §3).
         #[cfg(unix)]
-        if let Some(halted) = halted {
+        if halted.is_some() || left {
+            let mut halted = halted.unwrap_or_default();
+            halted.client |= left;
             manager::resume(level, halted)?;
         }
         // What ran before the stop — before this install's, or an earlier one's that failed —
-        // runs again, now under the registration just made, and is struck from the record.
+        // runs again, now under the registration just made, and is struck from the record. A
+        // Client left a bootstrap identity starts as well.
         #[cfg(windows)]
         {
+            pending.resume.client |= left;
             manager::resume(level, pending.resume)?;
             fleet_agent::service::withdrawal::resumed(&withdrawal, &mut pending)?;
         }
-        Ok((program, dropped))
+        Ok((program, dropped, left))
     })();
     // On Windows an install that fails after the stop says how the services stand — as the SCM
     // reports them now, not as the stop left them: the failure may lie in a resume — and how what
@@ -848,7 +897,7 @@ fn install(
         ),
         _ => e,
     });
-    let (program, dropped) = finished?;
+    let (program, dropped, started) = finished?;
 
     drop(held_layout);
     drop(held_root);
@@ -887,6 +936,13 @@ fn install(
     }
     // Since service-manager 0.10, launchd installs do not auto-start; say the next step instead
     // of pretending.
+    if started {
+        println!(
+            "started {}, which enrols this host",
+            manager::service_name()
+        );
+        return Ok(());
+    }
     let user = if args.scope.user { " --user" } else { "" };
     println!("start it with: supervisor service start{user}");
     Ok(())

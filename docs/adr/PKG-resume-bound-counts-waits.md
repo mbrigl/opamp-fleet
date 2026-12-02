@@ -4,77 +4,58 @@
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
 - **Applies to:** the package download in `crates/fleet-agent/src/packages.rs`, the Gateway's fetch and its download route in `crates/fleet-agent/src/gateway/cache.rs` and `crates/fleet-agent/src/gateway/mod.rs`, the Server's download route in `crates/fleet-server/src/transport.rs`, the blob read in `crates/fleet-server/src/` behind it, and every document that tells an operator how a download behaves on a link that breaks
-- **Supersedes:** [PKG-download-resumes-within-its-attempt](PKG-download-resumes-within-its-attempt.md)
 
 ## Context
-
-This record restates
-[PKG-download-resumes-within-its-attempt](PKG-download-resumes-within-its-attempt.md). It
-changes what clause 1 counts against the bound of
-[PKG-signed-packages-and-delivery §47](PKG-signed-packages-and-delivery.md), and adds clauses 7
-and 8. Every other clause stands as it was, with its number.
-
-Clause 1 counts a resume against that bound. The code sets the deadline once, at the first request
-of the attempt (`Waits::new` in `crates/fleet-agent/src/packages.rs`). `resume_wait` refuses a
-wait that would end past it. The Gateway's fetch in `crates/fleet-agent/src/gateway/cache.rs` does
-the same. So the time spent receiving the body counts too. A slow download that breaks after 30
-minutes of transfer cannot resume, and its bytes are deleted. That defeats the resume on the slow
-links it was made for.
-
-[PKG-signed-packages-and-delivery §47](PKG-signed-packages-and-delivery.md) bounds the asking of a
-download. It counts the requests and the waits, and says that the bound is on asking, not on a
-transfer that has begun. It predates the resume, so it does not say how a download that resumes
-counts. This record narrows how that clause counts for a download that resumes, which its
-predecessor brought into the bound. It does not supersede PKG-signed-packages-and-delivery, and the
-human confirmed that reading on 2026-11-30:
-
-- a download that does not resume counts exactly as before, since no body arrives before its last
-  answer;
-- a download that resumes counts its asking only, as that clause's last sentences say.
-
-Once the body no longer counts, other bounds must keep it finite. Verified in code, the two copies
-differ:
-
-- the read timeout of 60 seconds
-  ([PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md)) ends a transfer
-  that stalls, in both;
-- the Gateway's fetch also has a pace floor
-  ([PKG-signed-packages-and-delivery §41](PKG-signed-packages-and-delivery.md)), which ends one
-  that trickles;
-- a Client's download has no pace floor. A body that trickles just inside the read timeout can take
-  hours;
-- `max_artifact_size_bytes` bounds the bytes, and clause 1 bounds the resumes to 5.
-
-Downloaders such as curl stop when the flow stalls, not after a fixed total time. The human chose
-to count the waits and the requests only. The human also chose to give a Client's download the
-Gateway's pace floor (clause 8). Clause 51 sets no total timeout, and a floor on the pace is
-none: a body that keeps the pace runs as long as it needs.
-
-The rest of this section is the predecessor's context, unchanged.
 
 A Client downloads a package artifact from its own Server origin, streamed to a staging file and
 hashed on the way
 ([PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md)). A Gateway fetches
 the same way into its cache
-([PKG-signed-packages-and-delivery §43](PKG-signed-packages-and-delivery.md)).
-The connection has a read timeout of 60 seconds and no total timeout. An artifact may be up to
-1 GiB.
+([PKG-signed-packages-and-delivery §43](PKG-signed-packages-and-delivery.md)). The connection
+has a read timeout of 60 seconds and no total timeout. An artifact may be up to 1 GiB.
 
-When the connection breaks part-way, the download fails. A failure leaves no partial file
-([PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md)).
-The next attempt starts from the first byte. On a link that drops every few minutes, a large
-artifact never arrives, and the rollout stalls at that site. That record names range-request
-resumption as a follow-up and leaves it out of its scope.
+Without a resume, a connection that breaks part-way fails the download. A failure leaves no
+partial file ([PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md)), so
+the next attempt starts from the first byte. On a link that drops every few minutes, a large
+artifact never arrives, and the rollout stalls at that site.
 
 HTTP has the means: a `Range: bytes=<n>-` request, answered `206 Partial Content` with a
 `Content-Range`. The hash still decides at the end
-([PKG-signed-packages-and-delivery §52](PKG-signed-packages-and-delivery.md)),
-so resumed bytes cannot make a host install anything the whole download would not.
+([PKG-signed-packages-and-delivery §52](PKG-signed-packages-and-delivery.md)), so resumed bytes
+cannot make a host install anything the whole download would not. The partial file lives only
+within one attempt, while the attempt resumes. A reported failure still deletes it, so the rule
+of [PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md) that a failure
+leaves no partial file holds.
 
-This record keeps the rule of
-[PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md)
-that a failure leaves no partial file. The partial file lives only within one attempt, while the
-attempt resumes. A reported failure still deletes it.
+[PKG-signed-packages-and-delivery §47](PKG-signed-packages-and-delivery.md) bounds the asking of
+a download at 30 minutes. It counts the requests and the waits, and says that the bound is on
+asking, not on a transfer that has begun. It does not say how a download that resumes counts.
+Counted from the first request of the attempt, the time spent receiving the body would count
+too. A slow download that breaks after 30 minutes of transfer could then not resume, and its
+bytes would be deleted. That would defeat the resume on the slow links it is made for.
+
+This record narrows how that clause counts for a download that resumes. It does not supersede
+PKG-signed-packages-and-delivery, and the human confirmed that reading on 2026-11-30:
+
+- a download that does not resume counts exactly as that clause says, since no body arrives
+  before its last answer;
+- a download that resumes counts its asking only, as that clause's last sentences say.
+
+Once the body no longer counts, other bounds keep it finite:
+
+- the read timeout of 60 seconds
+  ([PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md)) ends a transfer
+  that stalls;
+- the pace floor of the Gateway's fetch
+  ([PKG-signed-packages-and-delivery §41](PKG-signed-packages-and-delivery.md)) ends one that
+  trickles, and clause 8 gives a Client's download the same floor;
+- `max_artifact_size_bytes` bounds the bytes, and clause 1 bounds the resumes to 5.
+
+Downloaders such as curl stop when the flow stalls, not after a fixed total time. The human chose
+to count the waits and the requests only, and to give a Client's download the Gateway's pace
+floor (clause 8).
+[PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md) sets no total
+timeout, and a floor on the pace is none: a body that keeps the pace runs as long as it needs.
 
 ## Decision
 
@@ -82,7 +63,7 @@ We will resume an interrupted download by range within its attempt, and serve ra
 download routes.
 
 1. **A download attempt resumes after a broken connection.**
-   - When the body ends early or the read fails, the Client keeps the staging file and asks for
+   - When the body ends early or the read fails, the Client keeps the staging file. It asks for
      the rest with `Range: bytes=<bytes held>-`.
    - It resumes at most 5 times in one attempt.
    - A resume waits as the backoff of a reconnect does.
@@ -97,11 +78,11 @@ download routes.
 3. **The hash decides at the end.** The Client hashes the whole staging file, resumed bytes
    included, and verifies it as before.
 4. **A failure leaves no partial file.** An attempt that fails, after its resumes, deletes the
-   staging file, as
-     [PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md) decides.
+   staging file, as [PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md)
+   decides.
 5. **The Server serves one range.**
    - The Server's download route must answer a `Range: bytes=<n>-` with `206` and the rest of the
-     artifact, read from the blob store at that offset.
+     artifact. It reads the rest from the blob store at that offset.
    - It answers any other range form with `200` and the whole artifact.
    - It answers a start at or past the end with `416`.
 6. **The Gateway serves and asks the same way.**
@@ -110,7 +91,8 @@ download routes.
 7. **The bound counts the asking of the attempt.**
    - A request counts from when it is sent until the first byte of its answer arrives.
    - A wait counts whole: a wait on `Retry-After`, and the backoff before a resume.
-   - Nothing else counts: not the receipt of a body, and not a Gateway's wait for a slot of its own.
+   - Nothing else counts: not the receipt of a body, and not a Gateway's wait for a slot of its
+     own.
    - A wait that would end past 30 minutes so counted is not begun, and the attempt fails.
    - The read timeout of
      [PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md) and the pace
@@ -126,8 +108,8 @@ download routes.
      and the staging file goes as clause 4 says.
    - The floor and its grace are one pair of named constants, `PACE_FLOOR_BYTES_PER_SEC` and
      `PACE_GRACE`. Both the Client and the Gateway must read that one pair.
-   - The pair lies today in `crates/fleet-agent/src/gateway/cache.rs`. It moves beside the one
-     resume loop when the Client and the Gateway share it. No configuration key sets it.
+   - The pair lies beside the one resume loop that the Client and the Gateway share, in
+     `crates/fleet-agent/src/packages.rs`. No configuration key sets it.
 
 **Out of scope:**
 
@@ -144,20 +126,26 @@ None.
 
 - **Keeping the partial file across attempts and restarts.** It saves more on a host that
   restarts mid-download. It contradicts
-  [PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md),
-  which keeps no partial file after a failure, and would supersede that record for a rarer case.
+  [PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md), which keeps no
+  partial file after a failure, and would supersede that record for a rarer case.
 - **Resuming in the Client only.** A Server without range support answers `200`, and the resume
   degrades to a restart. The Server and the Gateway are this project's own, so they serve ranges.
 - **Raising the read timeout.** A broken connection is not a slow one. The bytes already held
   are lost either way.
+- **Counting the bound from the first request of the attempt, the body's receipt included.** The
+  deadline is set once and a resume that would wait past it is refused. A slow download that
+  breaks after 30 minutes of transfer cannot resume, and its bytes are deleted. It defeats the
+  resume on the slow links it is made for.
 - **Resetting the deadline on progress.** Each byte received would start the 30 minutes anew. The
   bound would then hang on what the body does, and a few bytes between long waits would renew it.
   The human rejected it. A sum of the asking alone is one number that a test decides.
 - **Raising the bound.** A longer bound moves the failure to a slower link or a larger artifact. It
   also lets a Server that only answers `503` hold a download longer. The human rejected it.
-- **Superseding PKG-signed-packages-and-delivery.** Its clause 47 already bounds asking and not a
-  transfer. This record narrows how it counts for a download that resumes. A successor of that
-  large record would restate dozens of clauses to clarify one sentence. The human rejected it.
+- **Superseding PKG-signed-packages-and-delivery.**
+  [PKG-signed-packages-and-delivery §47](PKG-signed-packages-and-delivery.md) already bounds
+  asking and not a transfer. This record narrows how it counts for a download that resumes. A
+  successor of that large record would restate dozens of clauses to clarify one sentence. The
+  human rejected it.
 - **A Client's download without a pace floor.** The read timeout alone ends only a stall. A body
   that trickles just inside it holds the attempt for hours, once the body no longer counts. The
   human rejected it.
@@ -169,9 +157,8 @@ None.
 
 - [PKG-signed-packages-and-delivery §43](PKG-signed-packages-and-delivery.md),
   [PKG-signed-packages-and-delivery §47](PKG-signed-packages-and-delivery.md),
-  [PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md),
-  [PKG-signed-packages-and-delivery §52](PKG-signed-packages-and-delivery.md),
-  and its follow-up.
+  [PKG-signed-packages-and-delivery §51](PKG-signed-packages-and-delivery.md) and
+  [PKG-signed-packages-and-delivery §52](PKG-signed-packages-and-delivery.md).
 - RFC 9110, HTTP Semantics, section 14, Range Requests:
   <https://www.rfc-editor.org/rfc/rfc9110#section-14>.
 - `object_store`, `GetOptions::range`, the range read of the blob store:
@@ -187,7 +174,7 @@ None.
 - Negative / trade-offs: one attempt has no bound on its total time. A slow link that breaks five
   times takes as long as its transfer takes. The read timeout, the pace floor of clause 8 and the
   size bound keep it finite.
-- Negative / trade-offs: a Client whose link stays below 64 KiB/s now fails its downloads, as a
+- Negative / trade-offs: a Client whose link stays below 64 KiB/s fails its downloads, as a
   Gateway on that link does. At that pace an artifact of 1 GiB takes over four hours.
 - Negative / trade-offs: the Server and the Gateway parse a `Range` header, which is new input
   on the Agent plane. Each resume is one more download request, counted by the Server's rate
@@ -196,14 +183,15 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: PKG-resume-bound-counts-waits`. The tests of
-PKG-download-resumes-within-its-attempt move to this marker:
+These tests carry `Verifies: PKG-resume-bound-counts-waits`:
 
 - [`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs):
   - `a_broken_body_resumes_with_a_range_and_verifies` (clauses 1 to 3);
   - `a_200_to_a_range_restarts_the_file` (clause 2);
   - `an_attempt_that_fails_after_its_resumes_leaves_no_file` (clause 4);
-  - `a_refused_resume_ends_the_attempt_with_its_reason` (clause 2).
+  - `a_refused_resume_ends_the_attempt_with_its_reason` (clause 2);
+  - `the_one_loop_ends_each_answer_to_a_resume_as_decided` (clauses 2, 6). The loop the Client's
+    download and the Gateway's fetch both run ends each answer to a resume as clause 2 says.
 - [`crates/fleet-agent/src/gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs):
   - `a_failed_fetch_resume_holds_nothing_and_leaves_no_file` (clause 6);
   - `a_200_to_a_resume_restarts_the_fetch` (clause 6);
@@ -220,10 +208,7 @@ PKG-download-resumes-within-its-attempt move to this marker:
   [`crates/fleet-agent/tests/gateway_package_cache.rs`](../../crates/fleet-agent/tests/gateway_package_cache.rs):
   `the_gateway_serves_a_range_from_its_cache` and `the_gateways_fetch_resumes` (clause 6).
 
-The one resume loop that the Client and the Gateway are to share may move the unit tests of both
-files into one place. They keep this marker where they go.
-
-New tests with the same marker, each under a paused clock:
+These tests carry the same marker and run under a paused clock:
 
 - [`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs):
   - `a_download_that_transfers_past_the_bound_and_breaks_still_resumes` (clauses 1, 7). The body
@@ -231,13 +216,14 @@ New tests with the same marker, each under a paused clock:
     completes.
   - `waits_and_requests_past_the_bound_end_the_attempt` (clause 7). The answers' first bytes and
     the backoffs add up past 30 minutes. The next resume is not begun, and the attempt fails.
+  - `a_download_below_the_pace_floor_fails_the_attempt_without_a_resume` (clause 8). The body
+    keeps under 64 KiB/s past its grace. The attempt fails with no resume request, and leaves no
+    file.
 - [`crates/fleet-agent/src/gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs):
   - `a_fetch_that_transfers_past_the_bound_and_breaks_still_resumes` (clauses 6, 7);
   - `a_fetch_whose_waits_and_requests_pass_the_bound_fails` (clauses 6, 7);
+  - `a_fetch_that_waits_past_the_bound_for_a_slot_still_resumes` (clauses 6, 7). The wait for a
+    slot of the Gateway's own does not count against the bound;
   - `a_fetch_below_the_pace_floor_is_cut_after_a_resume` (clauses 7, 8).
 
-A new test with the same marker, in
-[`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs), under a paused
-clock: `a_download_below_the_pace_floor_fails_the_attempt_without_a_resume` (clause 8). The body
-keeps under 64 KiB/s past its grace. The attempt fails with no resume request, and leaves no file.
-The one resume loop may move it, with the marker.
+A test that moves with the one resume loop keeps this marker where it goes.

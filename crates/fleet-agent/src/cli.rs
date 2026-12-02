@@ -121,7 +121,7 @@ pub enum Command {
         #[command(subcommand)]
         action: AuditAction,
     },
-    // CLT-self-update-commits-via-record.
+    // CLT-self-update-one-lifecycle.
     /// Prove that this executable is an OpAMP Fleet Client and say which version.
     ///
     /// Run as a child process on a freshly staged binary before the `current` pointer moves to
@@ -347,11 +347,11 @@ pub struct InstallArgs {
     /// file afterwards as `[tls] cert_file` and `key_file`, or run `service config`.
     #[arg(long, value_name = "URL", conflicts_with = "interactive")]
     pub endpoint: Option<String>,
-    // CLT-self-update-commits-via-record.
+    // CLT-self-update-one-lifecycle.
     /// Withdraw the Client's consent to be updated by the Server, in the configuration this
     /// install writes.
     ///
-    /// The consent stands by default (CLT-self-update-commits-via-record): without this flag the written file says
+    /// The consent stands by default (CLT-self-update-one-lifecycle): without this flag the written file says
     /// `[packages] self_update = true` and the fleet can replace this Client like any other
     /// program once a verification key is set. With it, the file says `self_update = false` and
     /// this Client becomes the one program on the host that has to be updated by hand. The other non-interactive half of `--interactive`, for the same
@@ -379,6 +379,16 @@ pub struct InstallArgs {
     /// is no way to give it on the command line or in the environment.
     #[arg(long, value_name = "PATH")]
     pub bootstrap_password_file: Option<PathBuf>,
+    // CLT-msi-enrols-in-one-step.
+    /// Leave the enrolment to the service instead of waiting for an operator's approval.
+    ///
+    /// Where this install would enrol with the bootstrap identity it finds, it opens that identity,
+    /// leaves the certificate and its key in the state directory, starts the service, and returns.
+    /// The service enrols when it starts, logs the request's key fingerprint, and deletes what it
+    /// was left once the issued certificate is stored. The password is never left. Where this
+    /// install would not enrol, the flag changes nothing. The `.msi` passes it with `FLEETFILES`.
+    #[arg(long, conflicts_with = "interactive")]
+    pub no_wait: bool,
     // CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers.
     /// Run the service as this account, and hand this installation's files — both roots — over
     /// to it.
@@ -954,11 +964,11 @@ mod tests {
         assert_eq!(args.endpoint, None);
     }
 
-    /// CLT-self-update-commits-via-record: the withdrawal travels on the same non-interactive path the endpoint does, and
+    /// CLT-self-update-one-lifecycle: the withdrawal travels on the same non-interactive path the endpoint does, and
     /// the consent stands unless the install withdraws it. No flag names the package — it is the
     /// Client's own Agent type — and the withdrawal may not ride `--interactive`, which writes the
     /// consent and leaves its effect to the verification key.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn install_carries_the_self_update_answer_without_a_terminal() {
         let standing = install(&[
@@ -1003,6 +1013,39 @@ mod tests {
                 "{refused:?} must be refused"
             );
         }
+    }
+
+    /// CLT-msi-enrols-in-one-step §3: `--no-wait` rides the non-interactive install, off by
+    /// default, and is refused beside `--interactive`, which waits for the operator by asking.
+    /// Verifies: CLT-msi-enrols-in-one-step
+    #[test]
+    fn install_leaves_the_enrolment_to_the_service_only_when_told() {
+        let waiting = install(&[
+            "client",
+            "service",
+            "install",
+            "--endpoint",
+            "wss://h/v1/opamp",
+        ]);
+        assert!(!waiting.no_wait, "the install waits by default");
+
+        let leaving = install(&[
+            "client",
+            "service",
+            "install",
+            "--endpoint",
+            "wss://h/v1/opamp",
+            "--fleet-files",
+            "dir",
+            "--no-wait",
+        ]);
+        assert!(leaving.no_wait);
+
+        let refused = ["client", "service", "install", "--interactive", "--no-wait"];
+        assert!(
+            super::Cli::try_parse_from(refused).is_err(),
+            "{refused:?} must be refused"
+        );
     }
 
     /// SEC-bootstrap-certificates-and-enrolment §17: a packaged install passes the answer it collected. The endpoint is not

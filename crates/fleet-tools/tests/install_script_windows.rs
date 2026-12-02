@@ -13,6 +13,8 @@ use std::process::{Command, Output};
 
 const VERSION: &str = "1.2.3";
 const BASE: &str = "https://github.com/owner/repo/releases/download/version/1.2.3";
+/// The script's last line, which calls its one function with every parameter.
+const CALL: &str = "Install-OpampFleet -Endpoint $Endpoint -NoSelfUpdate:$NoSelfUpdate -FleetFiles $FleetFiles -BootstrapPasswordFile $BootstrapPasswordFile";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -93,10 +95,7 @@ fn the_rendered_script_names_the_release_and_its_checksum() {
 fn the_body_is_one_function_called_on_the_last_line() {
     let (script, _) = rendered();
     let last = script.lines().rev().find(|l| !l.trim().is_empty());
-    assert_eq!(
-        last,
-        Some("Install-OpampFleet -Endpoint $Endpoint -NoSelfUpdate:$NoSelfUpdate")
-    );
+    assert_eq!(last, Some(CALL));
 
     let mut functions = 0;
     let mut in_param = false;
@@ -119,11 +118,7 @@ fn the_body_is_one_function_called_on_the_last_line() {
         }
     }
     assert_eq!(functions, 1, "one function: {script}");
-    assert_eq!(
-        runs,
-        ["Install-OpampFleet -Endpoint $Endpoint -NoSelfUpdate:$NoSelfUpdate"],
-        "nothing else runs at the top"
-    );
+    assert_eq!(runs, [CALL], "nothing else runs at the top");
 }
 
 /// `$Name = '<text>'`: a single-quoted string, which PowerShell expands nothing in.
@@ -137,4 +132,43 @@ fn is_literal_assignment(line: &str) -> bool {
         && value.starts_with('\'')
         && value.ends_with('\'')
         && !value[1..value.len() - 1].contains('\'')
+}
+
+/// The parameters of the script's top-level `param(...)` block, by name, each with its type.
+fn parameters(script: &str) -> Vec<String> {
+    script
+        .lines()
+        .skip_while(|line| *line != "param(")
+        .skip(1)
+        .take_while(|line| *line != ")")
+        .map(|line| line.trim().trim_end_matches(',').to_string())
+        .collect()
+}
+
+/// The script takes the fleet's files and the password file as paths, `-FleetFiles <dir>` and
+/// `-BootstrapPasswordFile <file>`, beside `-Endpoint` and `-NoSelfUpdate`, and hands each to its
+/// one function; it takes no password (CLT-msi-enrols-in-one-step §2 and §5).
+// Verifies: CLT-msi-enrols-in-one-step
+#[test]
+fn the_rendered_script_declares_the_fleet_files_and_the_password_file() {
+    let (script, _) = rendered();
+    assert_eq!(
+        parameters(&script),
+        [
+            "[string]$Endpoint = ''",
+            "[switch]$NoSelfUpdate",
+            "[string]$FleetFiles = ''",
+            "[string]$BootstrapPasswordFile = ''",
+        ],
+        "{script}"
+    );
+    for passed in [
+        "-FleetFiles $FleetFiles",
+        "-BootstrapPasswordFile $BootstrapPasswordFile",
+    ] {
+        assert!(CALL.contains(passed), "{passed} in {CALL}");
+    }
+    for property in ["FLEETFILES=", "BOOTSTRAPPASSWORDFILE="] {
+        assert!(script.contains(property), "{property} in {script}");
+    }
 }

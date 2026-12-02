@@ -42,7 +42,7 @@ impl AgentState {
     }
 
     /// Whether this Agent's remote configuration status is `APPLYING`: a held self-update waits
-    /// for its outcome (CLT-self-update-waits-for-applies §1).
+    /// for its outcome (CLT-self-update-one-lifecycle §8).
     #[must_use]
     pub fn config_applying(&self) -> bool {
         self.protocol

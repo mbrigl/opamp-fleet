@@ -48,7 +48,7 @@ pub enum ProcessCommand {
     /// a start does (CLT-accounts-network-and-sysusers §17).
     ApplyConfig {
         config: AgentRemoteConfig,
-        /// The span of the apply this command is one half of (CLT-agent-reports-and-measures). The core opens it when the
+        /// The span of the apply this command is one half of (CLT-agent-and-gateway-measures). The core opens it when the
         /// configuration is handed over and the adapter's phases hang off it, so one trace covers
         /// the restart and its health gate rather than ending where the message does.
         span: tracing::Span,
@@ -66,7 +66,7 @@ pub enum ProcessCommand {
         staged: PathBuf,
         version: String,
         hash: Vec<u8>,
-        /// The span of the install (CLT-agent-reports-and-measures), opened where the download started. Carried rather
+        /// The span of the install (CLT-agent-and-gateway-measures), opened where the download started. Carried rather
         /// than reopened here: staging, preflight, swap, gate and rollback happen in the adapter's
         /// task, and a trace that ended at the hand-over would stop one phase before the failures
         /// worth tracing.
@@ -92,7 +92,7 @@ pub enum ProcessEvent {
     /// The process's own description (reported through the Supervisor Endpoint), folded into
     /// the Agent's — its identity (`service.instance.id`) stays the Supervisor's.
     Description(AgentDescription),
-    /// The pid of the running Managed Process, or `None` once it is gone (CLT-agent-reports-and-measures). It is what
+    /// The pid of the running Managed Process, or `None` once it is gone (CLT-agent-and-gateway-measures). It is what
     /// lets this Client sample the process's own CPU and memory from the outside, which is the
     /// only honest reading of "own telemetry" for a process whose configuration it must not touch
     /// (CLT-plugins-act-through-the-core).
@@ -121,12 +121,12 @@ pub enum ProcessEvent {
     /// the retired kind could not undo, which the operator otherwise learns from nothing.
     Uninstalled { result: Result<(), String> },
     /// What the adapter measured of its Managed Process, for the Client's own metrics
-    /// (CLT-agent-reports-and-measures §15). The core hands it on with the Agent's names; it changes
+    /// (CLT-agent-and-gateway-measures §15). The core hands it on with the Agent's names; it changes
     /// nothing the Agent reports.
     Measured(Measure),
 }
 
-/// What an adapter measures of its Managed Process (CLT-agent-reports-and-measures §15). Measured
+/// What an adapter measures of its Managed Process (CLT-agent-and-gateway-measures §15). Measured
 /// where the clock is, in the adapter, and handed on as plain data, since the core reads none.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Measure {
@@ -139,7 +139,7 @@ pub enum Measure {
         took: Duration,
     },
     /// A package download, from its first request to its verified artifact or its failure, and the
-    /// bytes it received (CLT-gateway-counts-every-download-answer §5). Measured by the
+    /// bytes it received (CLT-agent-and-gateway-measures §20). Measured by the
     /// transport that runs the download, not by an adapter, and handed on the same way.
     Downloaded {
         ok: bool,
@@ -148,7 +148,7 @@ pub enum Measure {
     },
 }
 
-/// What was handed to a Supervisor to apply (CLT-agent-reports-and-measures §15).
+/// What was handed to a Supervisor to apply (CLT-agent-and-gateway-measures §15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApplyKind {
     Config,
@@ -166,7 +166,7 @@ impl ApplyKind {
     }
 }
 
-/// Why a Managed Process was started again (CLT-agent-reports-and-measures §15).
+/// Why a Managed Process was started again (CLT-agent-and-gateway-measures §15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RestartCause {
     /// It ended on its own, or went with the second service.
@@ -423,7 +423,7 @@ pub struct OsInfo {
     pub build_id: Option<String>,
 }
 
-/// What the host says about itself — the Baseline's `os.*` and `host.*` (CLT-agent-reports-and-measures) — and the
+/// What the host says about itself — the Baseline's `os.*` and `host.*` (CLT-agent-and-gateway-measures) — and the
 /// time by its clock. Each fact is best effort: what the platform cannot answer is `None` and is
 /// then not reported at all. The platform adapter is [`SystemHost`](crate::host::SystemHost).
 pub trait HostFacts: Send + Sync {

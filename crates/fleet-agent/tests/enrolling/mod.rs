@@ -199,6 +199,44 @@ impl Served {
         }
     }
 
+    /// The real Client with no client certificate in its `supervisor.toml`, over `wss`, and the
+    /// bootstrap pair left in its state directory as `service install --no-wait` leaves it
+    /// (CLT-msi-enrols-in-one-step §3), with `settings` after its top-level keys. What it writes
+    /// to stdout and stderr goes to `output`.
+    #[allow(dead_code)] // each integration-test binary uses a different subset of this support
+    pub fn client_left_an_identity(&self, settings: &str, output: &Path) -> ClientUnderTest {
+        let pki = self.dir.path();
+        let config_path = pki.join("supervisor.toml");
+        std::fs::write(
+            &config_path,
+            format!(
+                "endpoint = \"wss://localhost:{}/v1/opamp\"\nstate_dir = {:?}\n{settings}\n\
+                 [tls]\nca_file = {:?}\n",
+                self.port,
+                self.state_dir.display().to_string(),
+                pki.join("client-ca.pem").display().to_string(),
+            ),
+        )
+        .expect("write");
+        std::fs::create_dir_all(&self.state_dir).expect("state dir");
+        for (from, to) in [
+            ("bootstrap.pem", fleet_agent::tls::LEFT_CERT_FILE),
+            ("bootstrap-key.pem", fleet_agent::tls::LEFT_KEY_FILE),
+        ] {
+            std::fs::copy(pki.join(from), self.state_dir.join(to)).expect("leave");
+        }
+        let log = std::fs::File::create(output).expect("output");
+        ClientUnderTest(
+            Command::new(env!("CARGO_BIN_EXE_supervisor"))
+                .arg("--config")
+                .arg(&config_path)
+                .stdout(log.try_clone().expect("output"))
+                .stderr(log)
+                .spawn()
+                .expect("spawn the client"),
+        )
+    }
+
     /// The real Client on its bootstrap certificate, over `scheme`, with `settings` added to the
     /// top of its `supervisor.toml`.
     #[allow(dead_code)] // each integration-test binary uses a different subset of this support

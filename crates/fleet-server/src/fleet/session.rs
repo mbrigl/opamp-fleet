@@ -1108,7 +1108,7 @@ impl AppState {
         record: &AgentRecord,
         issued: Option<TlsCertificate>,
     ) -> Option<ConnectionSettingsOffers> {
-        // The own-telemetry destinations (CLT-agent-reports-and-measures), offered only for the signals this Agent says
+        // The own-telemetry destinations (CLT-agent-and-gateway-measures), offered only for the signals this Agent says
         // it can report — the protocol's negotiation rule, and an offer for a capability the peer
         // lacks is one nobody will ever act on.
         let telemetry = TelemetryOffer {

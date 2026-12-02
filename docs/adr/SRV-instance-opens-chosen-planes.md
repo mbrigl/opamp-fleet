@@ -3,19 +3,33 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-21
 - **Deciders:** Markus Brigl
-- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/held.rs`, the sessions in `crates/fleet-server/src/transport.rs` and their guard in `crates/fleet-server/src/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/revocation.rs`, the per-instance tables of `crates/fleet-server/src/agent_rate.rs` and `crates/fleet-server/src/throttle.rs`, the package floors in `crates/fleet-server/src/floors.rs` and `crates/fleet-server/src/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/opamp/src/client/ws.rs`, the audit port in `crates/fleet-server/src/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's pages on replication, load balancing and rolling updates, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
+- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/held.rs`, the sessions in `crates/fleet-server/src/transport.rs` and their guard in `crates/fleet-server/src/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/revocation.rs`, the per-instance tables of `crates/fleet-server/src/agent_rate.rs` and `crates/fleet-server/src/throttle.rs`, the package floors in `crates/fleet-server/src/floors.rs` and `crates/fleet-server/src/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/opamp/src/client/ws.rs`, the audit port in `crates/fleet-server/src/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
 
 ## Context
 
-Several Server instances serve one fleet from one PostgreSQL database, and each opens the Agent
-plane, the Operator plane or both. Two ADRs follow the planes an instance opens:
-[SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md) in its clauses
-7 and 14 to 17, and [OPS-releases-image-probed-by-plane](OPS-releases-image-probed-by-plane.md)
-in the documented probe of the Server's image (its clause 17).
+Several Server instances serve one fleet from one PostgreSQL database and one object store. Each
+opens the Agent plane, the Operator plane or both. G-20 sets the bounds:
+
+- A fleet of up to about 100 000 Agents is served on when one of several instances stops without
+  warning.
+- Its Agents connect to the other instances within 90 seconds.
+- A revocation committed on any instance ends its sessions on every instance within 10 seconds.
+- Where the planes run on instances of their own, the Operator plane of an instance that did not
+  stop answers each page of up to 100 Agents and each revocation within 2 seconds while the Agents
+  reconnect.
+
+The Strategy and the Vision have the instances run active-active, sharing state only through
+PostgreSQL and the object store. One process alone is one point of failure and one machine's worth
+of connections.
+
+Q-2 asks that every wait, connection count and queue a peer can grow is capped. On an instance,
+what it keeps of an Agent goes with the Agent's forget or re-key, and the notifications heard while
+a read runs fold to one per Agent. Neither grows with what a peer does. The tests that decide this
+carry `Verifies: Q-2`.
 
 A Server process holds its fleet in memory (`AppState` in `crates/fleet-server/src/fleet.rs`). On
-the filesystem store that is the whole fleet, loaded at startup. On PostgreSQL it is the Agents
-the process carries (clause 8). Three in-process signals tell live sessions that something changed:
+the filesystem store that is the whole fleet, loaded at startup. On PostgreSQL it is the Agents the
+process carries (clause 8). Three in-process signals tell live sessions that something changed:
 
 - the fleet's `push` channel, a `watch::Sender<u64>` bumped by a rollout, a Package or Deployment
   change, or a restart;
@@ -25,32 +39,30 @@ the process carries (clause 8). Three in-process signals tell live sessions that
 - the enrolment queue's `subscribe`, which hands an approved certificate to the connection that
   asked for it.
 
-On the filesystem, `connected` is what one process knows about its own connections and is not
+On the filesystem, `connected` is what one process knows of its own connections, and it is not
 persisted. On PostgreSQL it is persisted with the id of the instance that holds the connection
-([SRV-fleet-record-agents-hosts §3 and §6](SRV-fleet-record-agents-hosts.md)). The rate limits and
-the admission throttle are tables in memory
-([SEC-tls13-bounded-input-chosen-planes §28](SEC-tls13-bounded-input-chosen-planes.md),
-SEC-admission-by-client-certificate §19). Duplicate detection tells two connections of one
-`instance_uid` apart by a connection id that only this process hands out.
+([SRV-fleet-record-agents-hosts §3](SRV-fleet-record-agents-hosts.md),
+[SRV-fleet-record-agents-hosts §6](SRV-fleet-record-agents-hosts.md)). The rate limits and the
+admission throttle are tables in memory
+([SEC-tls13-bounded-input-capped-waits §28](SEC-tls13-bounded-input-capped-waits.md),
+[SEC-admission-by-client-certificate §19](SEC-admission-by-client-certificate.md)). Duplicate
+detection tells two connections of one `instance_uid` apart by a connection id that only this
+process hands out.
 
-One process alone is one point of failure and one machine's worth of connections. G-20 asks that a
-fleet of up to about 100 000 Agents be served on when one of several Server instances stops without
-warning. Its Agents connect to another instance within a bound, and a revocation ends its sessions
-on every instance within another. The Strategy and the Vision have several instances serve one
-fleet on the stores the operator runs, any of them that opens the Agent plane taking over the
-Agents of one that is lost: active-active, sharing state only through PostgreSQL and the object
-store. Three ADRs prepare it:
+This decision stands on four others:
 
 - [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md) puts every store behind the
   ports into one PostgreSQL database, in whose schema every Server is an instance with a lease
-  (its clause 23);
+  ([SRV-state-stores-contract-pair §23](SRV-state-stores-contract-pair.md));
 - [SEC-append-only-audit-record](SEC-append-only-audit-record.md) gives each writing instance its
   own audit chain;
 - [API-lists-paged-by-cursor](API-lists-paged-by-cursor.md) lets the Operator plane read the fleet a
-  page at a time from the database.
+  page at a time from the database;
+- [SRV-two-use-case-layers](SRV-two-use-case-layers.md) has each plane reach state through its own
+  module, so an instance can leave the other module unbuilt.
 
-This ADR turns those into several instances. A CA key the Server holds is a file, which one
-instance alone can hold (clause 2). CA keys every instance can reach are a decision of their own.
+A CA key the Server holds is a file, which one instance alone can hold (clause 2). CA keys every
+instance can reach are a decision of their own.
 
 At a 30-second heartbeat, 10 000 Agents send about 330 messages a second and 100 000 about 3 300.
 Writing `last_seen_ms` on every heartbeat would make the database the bottleneck for messages that
@@ -59,48 +71,38 @@ change nothing else.
 A reader would expect two things this ADR decides against: a routing table that says which instance
 carries which Agent, so an event goes only there; and rate limits shared across instances.
 
-On PostgreSQL several Server instances serve one fleet. An instance that opens both planes serves
-the Agent plane on `4320` and the Operator plane on `4321`
-([SEC-tls13-bounded-input-chosen-planes §7](SEC-tls13-bounded-input-chosen-planes.md)). The two
-planes share an instance's CPU, memory and database pool (`[database] pool_size`); only their
+An instance that opens both planes serves the Agent plane on `4320` and the Operator plane on
+`4321` ([SEC-tls13-bounded-input-capped-waits §7](SEC-tls13-bounded-input-capped-waits.md)). The
+two planes share the instance's CPU, memory and database pool (`[database] pool_size`). Only their
 connection caps are apart
-([SEC-tls13-bounded-input-chosen-planes §19](SEC-tls13-bounded-input-chosen-planes.md)).
+([SEC-tls13-bounded-input-capped-waits §19](SEC-tls13-bounded-input-capped-waits.md)).
+When an instance is lost, the planes compete most. Its Agents reconnect to the rest, and an operator
+may have to act at once, to revoke a certificate or to hold a rollout. A heavy Operator-plane read
+slows the sessions the same way. Instances of one plane each keep the reconnecting fleet off the
+instances an operator acts through, which makes the 2-second bound of G-20 possible.
 
-Goal G-20 asks that a fleet of about 100 000 Agents is served on when an instance is lost. Its
-Agents connect to the others within 90 seconds, and a revocation committed on any instance ends its
-sessions on every instance within 10 seconds. That is the moment the two planes compete most: the
-Agents of the lost instance reconnect to the rest, and an operator may have to act at once, to
-revoke a certificate or to hold a rollout. Every instance that takes the reconnecting Agents also
-serves the operator, through the same pool. A heavy Operator-plane read slows the sessions the same
-way. Where the planes run on instances of their own, G-20 also bounds the Operator plane while the
-Agents reconnect. The Operator plane of an instance that did not stop then answers each page of up
-to 100 Agents and each revocation successfully within 2 seconds. Roles make that bound possible.
-Instances of one plane each keep the reconnecting fleet off the instances an operator acts through.
+The planes meet only through the database. An operator's act on one instance reaches the sessions on
+another by a notification (clause 9) or by the re-read after a missed one (clause 10). The Operator
+plane reads the Agents from the database (clause 13). An instance that opens one plane alone
+therefore needs no new channel between instances.
 
-The planes already meet only through the database. An operator's act on one instance reaches the
-sessions on another by a notification (clause 9) or by the re-read after a missed one (clause 10),
-and the Operator plane reads the Agents from the database (clause 13). An instance that opens one
-plane alone therefore needs no new channel between instances. What it needs is code in which each
-plane reaches state through its own module, so that an instance can leave the other module
-unbuilt; [SRV-two-use-case-layers](SRV-two-use-case-layers.md) decides that split, and this
-decision builds on it.
+A certificate is signed where its request is decided. A renewal's host certificate is signed on the
+Agent plane, on the connection its CSR came over. The certificate of an approved enrolment request
+and a bootstrap certificate are signed through the REST API, on the Operator plane. Where several
+instances run, clause 2 lets none of them hold a CA key in a file. Every instance reads and checks
+`[client_ca]` and `[enrolment]` as an instance that opens both planes does (clause 25). It therefore
+reaches the same CA key, whichever planes it opens. `planes` is set per instance.
 
-A certificate is signed where its request is decided. A renewal's host certificate is signed on
-the Agent plane, on the connection its CSR came over. The certificate of an approved enrolment
-request and a bootstrap certificate are signed through the REST API, on the Operator plane. Where
-several instances run, clause 2 lets none of them hold a CA key in a file. Every instance reads and
-checks `[client_ca]` and `[enrolment]` as an instance that opens both planes does (clause 25). It
-therefore reaches the same CA key, whichever planes it opens. `planes` is set per instance.
-
-Where an instance opens one plane alone, "both planes" stops being true in three places, each
-stated here or in the ADR that governs it by the planes the instance opens:
+Three things follow the planes an instance opens, each stated here or in the ADR that governs it:
 
 - the lease's listeners, which open, close and drain together, and the documented probe
   (clauses 1 and 3);
 - the listeners, their serving, their handshake deadline and their drain
-  ([SEC-tls13-bounded-input-chosen-planes §7, §14–§17](SEC-tls13-bounded-input-chosen-planes.md));
+  ([SEC-tls13-bounded-input-capped-waits §7](SEC-tls13-bounded-input-capped-waits.md),
+  [SEC-tls13-bounded-input-capped-waits §14](SEC-tls13-bounded-input-capped-waits.md) to
+  [SEC-tls13-bounded-input-capped-waits §17](SEC-tls13-bounded-input-capped-waits.md));
 - the image's own statement of the probe
-  ([OPS-releases-image-probed-by-plane §17](OPS-releases-image-probed-by-plane.md)).
+  ([OPS-releases-glibc-floor-installers §17](OPS-releases-glibc-floor-installers.md)).
 
 ## Decision
 
@@ -145,11 +147,12 @@ Operator plane or both, as the `planes` key of its configuration names.
      transaction that writes its entry.
      [SRV-state-stores-contract-pair §14](SRV-state-stores-contract-pair.md) decides it for the
      blob store.
-   - An instance on PostgreSQL and S3 keeps nothing on its own disk (that ADR's clause 1). It reads
-     its configuration, its TLS files and its secret files, all of them read-only. With no CA key
+   - An instance on PostgreSQL and S3 keeps nothing on its own disk
+     ([SRV-state-stores-contract-pair §1](SRV-state-stores-contract-pair.md)). It reads its
+     configuration, its TLS files and its secret files, all of them read-only. With no CA key
      on the Server, any instance can take its place.
    - The Server's image names no data directory, so such an instance runs from it as it stands
-     ([OPS-releases-image-probed-by-plane §16](OPS-releases-image-probed-by-plane.md)).
+     ([OPS-releases-glibc-floor-installers §16](OPS-releases-glibc-floor-installers.md)).
 
 3. **The lease.**
    - Each instance renews its lease every `[database] lease_renew_secs` (default 10). The lease
@@ -174,9 +177,10 @@ Operator plane or both, as the `planes` key of its configuration names.
      new instance id and opens them again.
    - It never serves on a lease it cannot prove, because it cannot learn of a revocation.
    - A closed listener is what a load balancer's or an orchestrator's probe sees. The image's probe
-     is a TCP connection to the Agent plane's port when the instance opens that plane, and to the
-     Operator plane's port otherwise, for liveness and readiness
-     ([OPS-releases-image-probed-by-plane §17](OPS-releases-image-probed-by-plane.md)).
+     serves liveness and readiness
+     ([OPS-releases-glibc-floor-installers §17](OPS-releases-glibc-floor-installers.md)). It is a
+     TCP connection to the Agent plane's port when the instance opens that plane. Otherwise it is
+     one to the Operator plane's port.
      An instance without a lease is then neither live nor ready, so neither an Agent nor an
      operator's request is sent to it.
 
@@ -333,9 +337,10 @@ Operator plane or both, as the `planes` key of its configuration names.
      - A command that reached the Agent although its send failed is sent again and restarts the
        Managed Process twice. The manual says so.
    - **Effective descriptions across instances.**
-     - An effective description (SRV-fleet-record-agents-hosts §18) may need the labels of a Client
-       Agent this instance does not carry, or a Host's subject values. The instance then reads them
-       from the database.
+     - An effective description
+       ([SRV-fleet-record-agents-hosts §18](SRV-fleet-record-agents-hosts.md)) may need the labels
+       of a Client Agent this instance does not carry, or a Host's subject values. The instance
+       then reads them from the database.
      - It finds that Client Agent among the Agents the host register binds to the Host. The
        register binds none to a Gateway's Host. Behind a Gateway the instance therefore finds it by
        a read of the Agents that arrived over that Host, through the port's `query_page` filtered
@@ -471,8 +476,9 @@ Operator plane or both, as the `planes` key of its configuration names.
       - `holder_host`, the host name that instance's lease records.
 
       Both are empty for an Agent whose presence names no instance with a live lease. The Agent's
-      detail shows them, and the list of Agents filters by `holder` (that ADR's clause 6). Each
-      lease records the host name of its instance for this.
+      detail shows them. The list of Agents filters by `holder`
+      ([API-lists-paged-by-cursor §6](API-lists-paged-by-cursor.md)). Each lease records the host
+      name of its instance for this.
 
 14. **Rate limits and the admission throttle stay per instance.** Their buckets live in each
     instance's memory. A host that reconnects to another instance starts there with a full bucket.
@@ -526,10 +532,12 @@ Operator plane or both, as the `planes` key of its configuration names.
       - The release before it holds no lease, and the migrations of that release name that release
         as the oldest version. A Server of the release before is therefore refused.
       - An instance that shares the database neither migrates nor starts while another Server holds
-        the database alone. A Server of 0.7.1 holds it so for its whole run (that ADR's clause 22).
+        the database alone. A Server of 0.7.1 holds it so for its whole run
+        ([SRV-state-stores-contract-pair §22](SRV-state-stores-contract-pair.md)).
       - That upgrade stops every Server of the release before first.
 
-    How an instance applies the migrations it lacks is that ADR's clause 22.
+    [SRV-state-stores-contract-pair §22](SRV-state-stores-contract-pair.md) decides how an instance
+    applies the migrations it lacks.
 
 17. **The database's durability is the operator's.** The manual states synchronous replication as
     an operating requirement: a failover must lose no audit entry and no revocation. Failover
@@ -567,9 +575,12 @@ Operator plane or both, as the `planes` key of its configuration names.
       - queueing, deciding or expiring one enrolment request;
       - opening or closing the window.
       - Each runs in one transaction that carries the notification of clause 9. The notification
-        follows the transaction instead for a binding a report makes. It follows it too for a Host
-        row made or moved forward by a report, an issuance or a prune
-        ([SRV-state-stores-contract-pair §8–§10 and §21](SRV-state-stores-contract-pair.md)).
+        follows the transaction instead for two writes
+        ([SRV-state-stores-contract-pair §8](SRV-state-stores-contract-pair.md) to
+        [SRV-state-stores-contract-pair §10](SRV-state-stores-contract-pair.md),
+        [SRV-state-stores-contract-pair §21](SRV-state-stores-contract-pair.md)):
+        - a binding a report makes;
+        - a Host row that a report, an issuance or a prune makes or moves forward.
       - An approval registers its certificate, writes the Host it mints and decides its request in
         one such transaction
         ([SRV-state-stores-contract-pair §9](SRV-state-stores-contract-pair.md)).
@@ -593,7 +604,8 @@ Operator plane or both, as the `planes` key of its configuration names.
       - A Configuration's revisions, a Package's entries and a Deployment's members are rows of
         their own. An act adds or removes the ones it names. The transaction reckons the revisions
         a Configuration keeps from the rows and from the assignments that pin them
-        ([SRV-state-stores-contract-pair §2 and §21](SRV-state-stores-contract-pair.md)).
+        ([SRV-state-stores-contract-pair §2](SRV-state-stores-contract-pair.md),
+        [SRV-state-stores-contract-pair §21](SRV-state-stores-contract-pair.md)).
     - A Gateway's mark, set or taken away, is written only for a host the database knows, by its
       Host row or a register entry naming it. The transaction that writes the mark decides it, and
       refuses it otherwise, whatever the instance holds in memory
@@ -618,10 +630,10 @@ Operator plane or both, as the `planes` key of its configuration names.
 
 20. **A fleet that loses an instance comes back spread out.** The Agents of a lost instance
     reconnect as
-    [SEC-tls13-bounded-input-chosen-planes §4](SEC-tls13-bounded-input-chosen-planes.md) says,
-    whether its connections were cut, closed as it drains, or ended by a lapsed lease. The first
-    attempt is drawn over `[0, 30 s)`, and each instance is bounded to `max_new_connections_per_sec`
-    new connections a second.
+    [SEC-tls13-bounded-input-capped-waits §4](SEC-tls13-bounded-input-capped-waits.md) says. That
+    holds whether its connections were cut, closed as it drains, or ended by a lapsed lease. The
+    first attempt is drawn over `[0, 30 s)`, and each instance is bounded to
+    `max_new_connections_per_sec` new connections a second.
     - Thirty seconds is a third of G-20's 90 seconds: a lease time and two heartbeat intervals at
       the defaults, which leaves the rest for a lapsed lease and two heartbeats.
     - Of a fleet of 100 000 on three instances, the 33 000 Agents of a lost instance then arrive at
@@ -652,7 +664,7 @@ Operator plane or both, as the `planes` key of its configuration names.
         interval, as they report.
       - The pool opens a replacement connection when a report needs one. The Gateway's own Client
         connection reconnects as
-        [SEC-tls13-bounded-input-chosen-planes §4](SEC-tls13-bounded-input-chosen-planes.md) says.
+        [SEC-tls13-bounded-input-capped-waits §4](SEC-tls13-bounded-input-capped-waits.md) says.
     - Meanwhile the Gateway serves on what it holds:
       - its revocation list, refreshed every 30 seconds from whichever instance its fetch reaches
         and trusted for 300 seconds ([CLT-modes-and-gateway §14](CLT-modes-and-gateway.md));
@@ -668,7 +680,7 @@ Operator plane or both, as the `planes` key of its configuration names.
         ([SEC-admission-by-client-certificate §19](SEC-admission-by-client-certificate.md)), and a
         Gateway's own certificate does not fail;
       - the rate limits key on its host and on each `instance_uid`
-        ([SEC-tls13-bounded-input-chosen-planes §28](SEC-tls13-bounded-input-chosen-planes.md));
+        ([SEC-tls13-bounded-input-capped-waits §28](SEC-tls13-bounded-input-capped-waits.md));
       - the bound on new connections a second counts every connection alike, and a pool of at most
         `upstream_connections` (default 10) is a handful within it.
 
@@ -678,9 +690,10 @@ Operator plane or both, as the `planes` key of its configuration names.
     `"operator"`, by default both.
     - An empty array, an unknown name or a name given twice fails startup, naming the key.
     - The environment sets it as every key, such as `FLEET_SERVER__PLANES='["agent"]'`
-      ([SRV-configuration-toml-and-environment §3 and §4](SRV-configuration-toml-and-environment.md)).
+      ([SRV-configuration-toml-and-environment §3](SRV-configuration-toml-and-environment.md),
+      [SRV-configuration-toml-and-environment §4](SRV-configuration-toml-and-environment.md)).
     - A release that does not know `planes` refuses it as an unknown key
-      ([DEV-six-crates-tokio-axum §23](DEV-six-crates-tokio-axum.md)).
+      ([DEV-six-crates-tokio-axum-socket2 §23](DEV-six-crates-tokio-axum-socket2.md)).
     - The operator must not set `planes` before every instance of the fleet runs a release that
       knows it. Until then every instance opens both planes, also during a rolling update
       (clause 16).
@@ -697,7 +710,7 @@ Operator plane or both, as the `planes` key of its configuration names.
     - Without the Agent plane an instance builds no `AgentCases`. It carries no Agent and writes no
       presence.
     - Without the Operator plane it builds no `OperatorCases`. It takes no act of an operator.
-    - Every other task runs on every instance as today, whichever planes it opens. Among these
+    - Every other task runs on every instance, whichever planes it opens. Among these
       tasks are:
       - its lease, and the takeover of a dead process's lease and chain;
       - its audit chain, with the pruning, the checkpoints and the export of the chains;
@@ -711,10 +724,10 @@ Operator plane or both, as the `planes` key of its configuration names.
     - It requires the same keys and sections, checks the same values, and refuses what such an
       instance refuses.
     - This holds for `[tls]`
-      ([SEC-tls13-bounded-input-chosen-planes §9](SEC-tls13-bounded-input-chosen-planes.md)) and for
+      ([SEC-tls13-bounded-input-capped-waits §9](SEC-tls13-bounded-input-capped-waits.md)) and for
       the files of `[rest.tls]`. It holds for the refusal of an Operator plane off the loopback
       without `[rest.auth]` too
-      ([SEC-tls13-bounded-input-chosen-planes §8](SEC-tls13-bounded-input-chosen-planes.md)).
+      ([SEC-tls13-bounded-input-capped-waits §8](SEC-tls13-bounded-input-capped-waits.md)).
     - In what it reads and checks, a plane the instance does not open changes nothing. The
       instance checks that plane's keys and files as it checks those of a plane it opens.
     - The startup log names the planes the instance opens, and any plane it does not open.
@@ -805,14 +818,15 @@ None.
   identifier, and what changed is read.
 - **Separate programs per plane.** An OpAMP server and a control server isolate the planes as a
   role per instance does, but add a second artifact, image and release path, for no isolation one
-  program cannot give. Rejected, as SRV-two-use-case-layers rejects it.
+  program cannot give. Rejected, as [SRV-two-use-case-layers](SRV-two-use-case-layers.md) rejects
+  it.
 - **A command-line flag**, such as `serve --plane agent`. The role would stand in the start
   command rather than in the configuration, against
   [SRV-configuration-toml-and-environment §1](SRV-configuration-toml-and-environment.md), which
   configures the Server from TOML and its environment, and the startup log of keys would not show
   it. Rejected.
 - **The role read from the listen keys**, a plane opened only when its address is set. It needs no
-  new key, but both addresses have defaults today, and an Operator plane that disappears because a
+  new key, but both addresses have defaults, and an Operator plane that disappears because a
   key is missing is a surprise. Rejected.
 - **Each instance requires and checks only the keys of the planes it opens.** An instance of the
   Agent plane alone would need no Operator-plane certificate or credential. But a table of which
@@ -826,17 +840,14 @@ None.
 - **A health endpoint.** A probe could ask whether the lease is held rather than whether a port is
   open. The closed listener of a lapsed lease already answers that (clause 3), and an endpoint is a
   route more on a plane. Rejected;
-  [OPS-releases-image-probed-by-plane §17](OPS-releases-image-probed-by-plane.md) leaves it to a
+  [OPS-releases-glibc-floor-installers §17](OPS-releases-glibc-floor-installers.md) leaves it to a
   later decision, and that ADR's *Alternatives considered* and *Consequences* defer it too.
-- **No decision.** Every instance keeps serving both planes; the operator sizes the instances for
-  the reconnecting fleet and the console together, and a heavy read or a reconnect storm reaches
-  both. Rejected.
-
-- **Every instance serves both planes.** Each instance once opened the Agent plane and the
-  Operator plane alike, its lease gating, closing and draining both listeners, and the image was
-  probed on `4320`. The planes then compete for one instance's CPU, memory and pool at the moment
-  G-20 asks the Operator plane to stay usable: when the Agents of a lost instance reconnect.
-  Rejected for the `planes` key (clause 22).
+- **Every instance serves both planes.** Its lease would gate, close and drain both listeners,
+  and the image would be probed on `4320` alone. The operator would size the instances for the
+  reconnecting fleet and the console together. The planes would compete for one instance's CPU,
+  memory and pool at the moment G-20 asks the Operator plane to stay usable: when the Agents of a
+  lost instance reconnect. A heavy read or a reconnect storm would reach both. Rejected for the
+  `planes` key (clause 22).
 
 ## Sources / Prior art
 
@@ -851,8 +862,8 @@ None.
   `crates/fleet-server/src/agent_cases.rs`; `subscribe` in `crates/fleet-server/src/revocation.rs`
   and `crates/fleet-server/src/enrolment.rs`.
 - The specification's goal G-20 and its success criteria.
-- The code as it stands: `instance::serve` and `Planes` in `crates/fleet-server/src/instance.rs`,
-  which bind, gate and drain both planes together; `pool_size` in
+- The code: `instance::serve` and `Planes` in `crates/fleet-server/src/instance.rs`, which bind,
+  gate and drain the planes an instance opens; `pool_size` in
   `crates/fleet-server/src/config.rs`; the signing of a CSR in
   `crates/fleet-server/src/fleet/approval.rs` and of a bootstrap certificate in
   `crates/fleet-server/src/bootstrap.rs`.
@@ -908,9 +919,8 @@ None.
   plane it does not open among them (clause 25).
 - Negative / trade-offs: a fleet takes up roles in two steps. Every instance first runs a release
   that knows `planes`, and only then may the operator set it (clause 22).
-- Follow-ups: the operator manual's pages on replication, load balancing and rolling updates; CA
-  keys every instance can reach; a pool of each plane's own, should combined instances need it; a
-  health endpoint.
+- Follow-ups: CA keys every instance can reach; a pool of each plane's own, where combined
+  instances need it; a health endpoint.
 
 ## Enforcement
 
@@ -1177,6 +1187,326 @@ what clauses 1 and 3 say of the planes an instance opens:
   - An instance logs the warning of clause 26 while no live lease serves a plane. It does not log
     it again until one has served it.
   - A lease of a release that records no planes counts as serving both.
+
+**The tests.** Each test below carries `Verifies: SRV-instance-opens-chosen-planes`. Those
+marked Q-2 carry `Verifies: Q-2` besides.
+
+- in `crates/fleet-server/src/agent_cases.rs`:
+  - `a_restart_command_reported_unsent_is_queued_again`;
+- in `crates/fleet-server/src/config.rs`:
+  - `the_new_connection_rate_and_the_drain_are_bounded`;
+  - `an_instance_with_files_of_its_own_must_be_alone`;
+  - `planes_opens_both_by_default_and_refuses_an_empty_unknown_or_repeated_name`;
+  - `planes_from_the_environment_opens_what_the_file_would`;
+  - `an_instance_that_must_be_alone_refuses_planes_without_both`;
+  - `an_instance_of_one_plane_refuses_what_one_of_both_refuses_with_the_same_message`;
+  - `the_lease_keys_apply_to_postgresql_alone`;
+- in `crates/fleet-server/src/enrolment.rs`:
+  - `two_instances_on_one_store_answer_a_request_as_the_store_holds_it`;
+  - `a_decision_on_a_request_another_instance_is_deciding_is_answered_so`;
+- in `crates/fleet-server/src/fleet/held.rs`:
+  - `a_restart_whose_send_failed_is_queued_again_on_files`;
+  - `a_restart_whose_send_failed_is_queued_again_on_postgres`;
+  - `a_kept_put_back_is_dropped_by_a_request_or_a_delivery_meanwhile`;
+  - `a_kept_put_back_goes_with_its_agents_forget`;
+  - `a_request_announced_with_a_missed_notification_drops_a_put_back_its_delivery_left`;
+  - `a_try_found_due_is_not_made_once_a_request_and_its_delivery_dropped_it`;
+  - `a_request_announced_by_another_instance_drops_a_kept_put_back`;
+  - `a_request_announced_by_another_instance_drops_a_kept_put_back_on_postgres`;
+  - `a_put_back_the_store_refuses_is_tried_again_until_it_holds`;
+  - `what_is_kept_of_an_agent_moves_whole_with_a_rekey` (Q-2);
+  - `a_rekey_on_the_same_instance_leaves_nothing_under_the_old_identity_on_files`;
+  - `a_rekey_on_the_same_instance_leaves_nothing_under_the_old_identity_on_postgres`;
+  - `a_forgotten_agent_leaves_nothing_behind_on_files` (Q-2);
+  - `a_forgotten_agent_leaves_nothing_behind_on_postgres` (Q-2);
+  - `a_kept_put_back_follows_a_rekey_the_agent_asks_for_on_files`;
+  - `a_kept_put_back_follows_a_rekey_the_agent_asks_for_on_postgres`;
+  - `a_kept_put_back_follows_a_rekey_read_back_as_moved`;
+  - `a_kept_put_back_tried_before_its_rekey_is_read_back_follows_it`;
+  - `a_kept_put_back_whose_row_another_instance_rekeyed_is_logged`;
+  - `a_kept_put_back_stays_with_its_agent_when_a_duplicate_is_rekeyed`;
+  - `an_instance_on_postgres_loads_no_fleet_and_reads_again_only_what_it_holds`;
+  - `an_agent_on_a_new_connection_of_its_host_is_carried_by_it_and_not_rekeyed`;
+  - `a_goodbye_on_an_older_connection_of_the_host_leaves_the_agent_with_the_newer`;
+  - `a_queued_restart_is_not_sent_on_an_older_connection_of_the_host`;
+  - `an_older_connection_of_the_host_is_not_asked_for_the_component_map`;
+  - `a_gateway_s_agent_moved_to_an_older_connection_is_taken_there_after_an_interval`;
+  - `within_an_interval_an_older_connection_of_a_gateway_does_not_take_the_agent_back`;
+  - `the_offered_heartbeat_interval_decides_when_a_carrier_is_stale`;
+  - `a_carrier_whose_report_waited_an_interval_is_not_stale_once_it_took_the_agent`;
+  - `an_older_connection_takes_the_agent_back_when_the_newer_closes_meanwhile`;
+  - `an_agent_taken_back_here_while_its_holder_is_read_stays_carried`;
+  - `a_record_another_instance_created_is_taken_as_stored_and_never_removed`;
+  - `a_take_up_never_undoes_a_newer_act_of_its_own_instance`;
+  - `a_take_up_reads_again_what_differs_in_one_read`;
+  - `a_catch_up_reads_the_records_once_and_the_holders_once`;
+  - `the_goodbye_of_an_agent_whose_take_lost_its_answer_is_written`;
+  - `a_lost_take_whose_row_was_taken_since_writes_no_goodbye`;
+  - `the_goodbye_of_an_agent_rekeyed_is_written_under_its_new_identity`;
+  - `a_label_whose_answer_was_lost_is_taken_up_once_it_commits`;
+  - `a_floor_whose_answer_was_lost_is_taken_up_once_it_commits`;
+  - `a_revocation_whose_answer_was_lost_is_taken_up_once_it_commits`;
+  - `a_rekey_whose_answer_was_lost_is_read_back_and_stands`;
+  - `a_rekey_whose_read_back_failed_is_read_back_at_the_next_report`;
+  - `a_rekey_whose_read_back_failed_is_taken_up_when_its_commit_lands`;
+  - `a_rekey_whose_read_back_fails_at_its_notification_keeps_the_agent_until_it_holds`;
+  - `a_report_that_finds_the_old_row_gone_keeps_a_rekey_not_known`;
+  - `the_read_back_of_a_take_waits_for_a_take_still_in_flight`;
+  - `a_batch_answered_after_a_newer_take_keeps_that_takes_count`;
+  - `a_batch_names_its_instance_over_no_take_counted_since_its_own`;
+  - `an_agent_disconnected_under_a_lost_lease_is_flushed_at_shutdown`;
+  - `an_agent_taken_again_after_the_batch_read_its_row_is_read_again`;
+  - `a_connect_whose_take_was_not_written_is_named_by_the_next_batch`;
+  - `the_shutdown_flush_writes_an_agent_whose_take_was_not_written`;
+  - `the_shutdown_flush_of_a_lost_take_keeps_a_take_counted_since`;
+  - `the_shutdown_flush_writes_an_agent_created_here_whose_take_was_not_written`;
+  - `a_report_whose_take_was_not_written_takes_no_agent_a_live_instance_holds`;
+  - `a_record_an_older_flush_wrote_over_a_restarted_agent_heals_at_its_next_report`;
+  - `a_record_a_stopping_holders_flush_wrote_over_a_restarted_agent_heals_at_its_next_report`;
+  - `the_shutdown_flush_keeps_a_newer_carriers_record_after_a_record_created_again`;
+  - `a_lost_take_under_an_old_lease_is_named_by_the_batch_under_the_new_one`;
+  - `a_batch_never_names_its_instance_over_a_live_take_of_a_record_created_again`;
+  - `a_batch_that_meets_a_change_of_lease_keeps_the_counts_it_was_answered`;
+  - `an_instance_whose_take_is_overtaken_before_it_holds_the_agent_stops_carrying_it`;
+  - `what_another_instance_commits_to_a_new_agent_while_its_report_runs_is_held`;
+  - `a_new_agents_record_is_held_from_its_creation_but_not_carried_before_its_report_ends`;
+  - `a_new_agents_report_the_register_refuses_leaves_no_record_held_or_stored`;
+  - `a_rekey_a_read_again_finds_before_the_report_holds_it_keeps_the_agent`;
+  - `what_another_server_wrote_is_taken_up_and_places_the_group_again`;
+- in `crates/fleet-server/src/fleet/placement.rs`:
+  - `a_fellow_agent_inherits_once_the_notice_of_its_client_agents_binding_arrives`;
+  - `a_fellow_agent_behind_a_gateway_inherits_from_a_client_agent_arriving_on_another_instance`;
+- in `crates/fleet-server/src/fleet/rollout.rs`:
+  - `a_member_deleted_through_one_instance_is_refused_by_another_that_has_not_taken_it_up`;
+  - `an_add_held_while_another_instance_deletes_the_member_leaves_no_deployment_naming_it`;
+- in `crates/fleet-server/src/fleet/session.rs`:
+  - `an_agent_bound_to_a_direct_host_and_arriving_over_a_gateway_is_placed_by_the_gateway`;
+  - `a_pushed_restart_goes_out_only_on_the_connection_that_carries_the_agent`;
+  - `a_report_that_rekeyed_its_agent_does_not_start_again`;
+  - `a_report_holds_the_fleet_lock_across_no_call_to_the_database`;
+  - `another_agents_report_is_answered_while_one_agents_write_waits`;
+  - `a_new_agent_forgotten_while_its_report_runs_is_created_anew`;
+  - `a_restart_requested_while_a_delivery_clears_one_stays_queued`;
+  - `a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_next`;
+  - `a_restart_requested_between_a_deliverys_clear_and_its_end_is_sent_after_a_missed_notification`;
+  - `a_restart_requested_through_one_instance_while_another_delivers_one_stays_until_sent`;
+  - `a_label_set_while_a_report_reads_the_record_is_not_undone`;
+  - `a_report_whose_agent_leaves_memory_meanwhile_starts_again`;
+  - `a_report_whose_agent_leaves_memory_in_every_round_is_answered_unavailable`;
+- in `crates/fleet-server/src/fleet/views.rs`:
+  - `an_agents_view_and_a_rollout_to_it_read_its_host_and_not_the_fleet`;
+- in `crates/fleet-server/src/instance.rs`:
+  - `a_request_is_answered_503_once_the_leases_clock_has_passed_its_lapse`;
+  - `a_presence_batch_written_late_is_logged_with_how_late`;
+  - `a_presence_batch_written_in_time_logs_no_lateness`;
+  - `a_plane_no_live_lease_serves_is_warned_of_once_until_one_serves_it`;
+  - `each_line_names_the_instance_id_of_the_lease_held`;
+  - `the_logged_id_follows_the_lease`;
+  - `what_is_heard_at_once_is_answered_by_one_read_of_what_it_concerns`;
+  - `a_missed_or_unknown_notification_has_everything_read_again`;
+  - `a_read_that_fails_is_tried_again_until_one_holds`;
+  - `many_notifications_of_one_agent_heard_during_a_read_are_handed_to_the_next_read_once` (Q-2);
+  - `the_reader_waits_for_what_is_heard_and_ends_when_nothing_more_can_be`;
+  - `what_is_heard_while_a_read_fails_is_answered_by_the_read_tried_again`;
+- in `crates/fleet-server/src/main.rs`:
+  - `the_leases_clock_is_the_one_that_counts_a_suspend`;
+- in `crates/fleet-server/src/packages.rs`:
+  - `a_signature_on_bytes_another_instance_replaced_is_refused_and_signed_anew`;
+- in `crates/fleet-server/src/postgres/agents.rs`:
+  - `a_forget_answers_what_the_stored_assignment_named`;
+  - `a_report_written_on_postgres_keeps_what_the_acts_wrote`;
+  - `an_agent_is_read_in_one_snapshot_whatever_commits_while_it_waits`;
+  - `a_creation_that_finds_the_agent_reads_it_in_one_snapshot`;
+  - `two_releases_over_the_same_agents_in_opposite_orders_both_commit`;
+  - `a_presence_batch_names_the_holder_and_forgetting_decides_from_it`;
+  - `a_batch_read_before_another_instance_took_the_agent_does_not_undo_the_take`;
+  - `a_disconnect_is_written_under_the_take_it_was_carried_by_whatever_the_clocks_say`;
+  - `a_client_agent_arriving_over_a_gateway_is_announced_after_its_commit`;
+  - `a_take_that_replaces_another_holder_is_announced_whatever_its_lease`;
+  - `the_eleventh_change_of_holder_within_a_minute_is_a_likely_duplicate`;
+  - `the_records_are_bounded_where_they_are_stored`;
+  - `two_creations_at_once_with_one_place_left_create_one_record`;
+  - `a_release_and_a_presence_batch_over_the_same_agents_at_once_both_commit`;
+- in `crates/fleet-server/src/postgres/audit.rs`:
+  - `a_close_committed_during_audit_verify_is_not_seen_by_it`;
+  - `the_instance_that_takes_over_a_lapsed_lease_closes_its_chain`;
+- in `crates/fleet-server/src/postgres/bootstrap.rs`:
+  - `an_issuance_within_the_bound_holds_on_postgres`;
+  - `two_issuers_at_the_bound_keep_one_certificate_between_them`;
+- in `crates/fleet-server/src/postgres/configs.rs`:
+  - `a_configuration_deleted_between_the_reads_of_load_is_held_whole_or_not_at_all`;
+  - `a_configuration_committed_between_the_reads_of_load_is_read_whole_or_not_at_all`;
+  - `the_configuration_port_contract_holds_on_postgres`;
+  - `a_collection_on_postgres_keeps_what_a_stored_assignment_pins`;
+  - `a_collection_keeps_a_stored_revision_a_rollout_pins_meanwhile`;
+  - `a_deletion_waits_for_a_rollout_that_pins_the_configuration_and_is_refused`;
+- in `crates/fleet-server/src/postgres/deployments.rs`:
+  - `the_deployment_port_contract_holds_on_postgres`;
+  - `a_deployment_committed_between_the_reads_of_load_is_read_whole_or_not_at_all`;
+  - `the_members_move_out_of_the_deployments_columns`;
+  - `two_packages_of_one_type_added_at_once_add_one`;
+  - `a_deleted_member_leaves_every_deployment_in_the_transaction_that_deletes_it`;
+  - `a_deletion_waits_for_a_rollout_through_the_deployment_and_is_refused`;
+- in `crates/fleet-server/src/postgres/enrolment.rs`:
+  - `the_enrolment_acts_hold_on_postgres`;
+  - `two_takers_at_the_queues_bound_take_one_request_between_them`;
+  - `an_enrolment_committed_between_the_reads_of_load_is_read_whole_or_not_at_all`;
+  - `two_approvers_of_one_request_sign_it_once`;
+  - `a_withdrawal_whose_commit_lost_its_answer_is_handed_on`;
+  - `two_instances_approving_one_request_record_one_certificate`;
+  - `a_take_does_not_land_in_a_window_closed_meanwhile`;
+  - `a_decision_on_a_request_another_instance_holds_long_is_answered_deciding`;
+  - `a_rejection_after_a_failed_approval_finds_the_request_waiting`;
+- in `crates/fleet-server/src/postgres/lease.rs`:
+  - `instances_that_share_the_database_each_hold_a_lease`;
+  - `a_lease_records_its_planes_and_reads_the_planes_the_live_leases_serve`;
+  - `an_instance_that_must_be_alone_is_alone`;
+  - `a_lapsed_lease_is_taken_over_and_named`;
+  - `a_take_names_a_lapsed_lease_as_a_takeover_or_as_its_own`;
+- in `crates/fleet-server/src/postgres/ledger.rs`:
+  - `the_register_write_decides_from_the_filesystem`;
+  - `the_register_write_decides_from_postgres`;
+  - `two_writers_at_the_registers_bound_write_one_entry_between_them`;
+  - `a_stale_instance_cannot_register_the_renewal_of_a_revoked_certificate`;
+  - `two_adders_at_the_bound_add_one_entry_between_them`;
+  - `the_bindings_move_out_of_the_hosts_arrays`;
+  - `two_binders_of_one_instance_uid_bind_it_once`;
+  - `two_binders_of_one_host_bind_both_without_a_deadlock`;
+  - `a_hosts_bound_of_agents_is_counted_in_the_database`;
+  - `two_instances_binding_to_one_host_at_once_stop_at_the_bound`;
+  - `a_binding_is_made_with_its_hosts_row`;
+  - `a_stale_instance_cannot_bind_an_agent_another_host_holds`;
+  - `a_binding_another_instance_changes_reaches_an_instance_that_follows`;
+  - `a_binding_and_a_host_a_report_writes_are_announced_after_their_commit`;
+  - `a_notice_after_its_commit_that_fails_is_sent_again_and_the_write_answers_as_made`;
+  - `the_writes_that_narrow_trust_are_heard_although_every_notice_after_a_commit_is_lost`;
+  - `a_renewal_another_instance_registers_is_revoked_with_its_root_on_an_instance_that_follows`;
+  - `an_approval_survives_a_first_report_on_an_instance_that_never_heard_of_it`;
+  - `a_gateway_mark_finds_a_host_another_instance_wrote`;
+  - `a_gateway_mark_of_a_host_the_database_does_not_know_writes_nothing`;
+  - `a_gateway_mark_made_while_its_host_is_forgotten_writes_no_row_back`;
+  - `a_gateway_mark_made_while_its_last_register_entry_is_removed_makes_no_row`;
+- in `crates/fleet-server/src/postgres/mod.rs`:
+  - `an_instance_that_must_be_alone_lets_go_of_its_lock_as_it_is_dropped`;
+  - `a_second_instance_that_must_be_alone_fails_startup_naming_it`;
+  - `an_instance_refuses_its_start_while_a_live_lease_is_older_than_the_schema_it_leaves`;
+  - `a_patch_release_serves_beside_a_lease_of_the_release_its_migrations_name`;
+  - `a_lease_taken_while_a_newer_server_migrates_sees_its_schema_and_is_refused`;
+  - `one_function_builds_the_read_only_snapshot`;
+- in `crates/fleet-server/src/postgres/notify.rs`:
+  - `a_committed_change_is_heard_by_every_other_instance`;
+  - `every_kind_travels_under_its_name_and_reads_back`;
+  - `a_notice_from_this_instance_is_passed_over_and_an_unreadable_one_is_unknown`;
+  - `the_notifications_of_a_call_whose_answer_was_lost_are_handed_on_and_heard_once_more` (Q-2);
+  - `the_notices_to_follow_a_commit_whose_answer_was_lost_are_read_again_and_not_awaited`;
+  - `a_call_that_fails_after_its_commit_has_the_notice_to_follow_it_read_at_once`;
+- in `crates/fleet-server/src/postgres/packages.rs`:
+  - `a_package_committed_between_the_reads_of_load_is_read_whole_or_not_at_all`;
+  - `a_deletion_waits_for_a_rollout_that_pins_the_package_and_is_refused`;
+  - `a_sweep_keeps_a_blob_an_entry_stored_through_another_writer_names`;
+- in `crates/fleet-server/src/postgres/schema.rs`:
+  - `the_migrations_are_numbered_and_this_server_understands_them`;
+- in `crates/fleet-server/src/revocation.rs`:
+  - `a_check_does_not_wait_for_a_reloads_read`;
+  - `a_revocation_made_during_a_reload_holds`;
+  - `a_lift_made_during_a_reload_holds`;
+  - `a_binding_made_during_a_reload_holds`;
+  - `a_valid_until_moved_during_a_reload_holds`;
+  - `a_register_write_made_during_a_reload_holds`;
+  - `a_release_made_during_a_reload_holds`;
+  - `a_rekey_made_during_a_reload_holds`;
+  - `a_gateway_mark_made_during_a_reload_holds`;
+  - `a_reload_that_read_before_a_binding_was_written_does_not_undo_it`;
+  - `a_reload_that_read_before_a_valid_until_was_written_does_not_move_it_back`;
+  - `a_check_does_not_wait_for_a_binding_or_a_host_to_be_written`;
+  - `a_reload_crossed_by_own_acts_ends_after_its_bounded_reads`;
+  - `a_reload_never_swaps_an_older_read_over_a_newer_one`;
+  - `a_reload_after_one_that_panicked_still_swaps`;
+- in `crates/fleet-server/src/s3.rs`:
+  - `the_next_sweep_on_any_instance_deletes_a_released_leases_staging_object_once`;
+  - `two_staging_cleanups_at_once_delete_a_released_leases_staging_object_once`;
+- in `crates/fleet-server/tests/g20.rs`:
+  - `g20_a_killed_instance_s_agents_are_carried_by_the_others_within_the_bounds`;
+  - `g20_a_frozen_instance_s_agents_are_carried_by_the_others_within_the_bounds`;
+  - the topology of one Operator-plane instance:
+    `g20_the_operator_plane_answers_within_2_s_while_a_killed_agent_plane_instance_s_agents_reconnect`;
+  - `g20_three_instances_carry_the_presence_and_notifications_of_100_000_agents`;
+- in `crates/fleet-server/tests/instances.rs`:
+  - `a_revocation_on_one_instance_ends_the_session_on_the_other`;
+  - `an_instance_without_a_lease_closes_its_listeners_until_it_holds_a_new_one`;
+  - `an_instance_of_one_plane_opens_closes_and_drains_that_plane_alone`;
+  - `a_revocation_through_the_operator_plane_instance_ends_the_session_on_the_agent_plane_one`;
+  - `a_new_lease_whose_take_removes_a_lapsed_one_runs_the_staging_cleanup`;
+  - `an_instance_whose_clock_jumps_past_its_lapse_serves_nothing_until_it_holds_a_new_lease`;
+  - `two_revocations_committed_at_once_on_two_instances_are_both_kept`;
+  - `an_instance_with_an_older_floor_in_memory_cannot_lower_the_stored_one`;
+  - `two_revisions_rolled_out_at_once_on_two_instances_are_both_kept`;
+  - `two_entries_added_at_once_on_two_instances_are_both_kept`;
+  - `two_members_added_at_once_on_two_instances_are_both_kept`;
+  - `a_revocation_committed_while_the_listening_connection_was_cut_ends_its_session_once_back`;
+  - `an_assignment_committed_while_the_listening_connection_was_cut_is_held_once_back`;
+  - `a_restart_requested_while_the_listening_connection_was_cut_is_sent_once_back`;
+  - `labels_set_while_the_listening_connection_was_cut_are_held_once_back`;
+  - `a_client_agents_labels_set_while_the_listening_connection_was_cut_are_inherited_once_back`;
+  - `an_agent_taken_while_the_listening_connection_was_cut_is_released_once_back`;
+  - `a_notification_of_an_unknown_kind_has_everything_read_again`;
+  - `an_etag_one_instance_answered_is_answered_304_by_another`;
+  - `a_floor_set_on_one_instance_is_served_by_the_other`;
+  - `an_enrolment_approved_on_one_instance_is_handed_out_by_the_other`;
+  - `a_decision_asked_through_one_instance_while_another_decides_is_answered_409`;
+  - `the_bound_of_the_enrolment_queue_counts_the_requests_of_every_instance`;
+  - `an_instance_reads_nothing_again_for_its_own_notifications`;
+  - `a_rollout_on_one_instance_is_offered_by_the_instance_that_carries_the_agent`;
+  - `a_package_published_on_one_instance_is_listed_by_the_other`;
+  - `a_member_deleted_through_one_instance_leaves_the_deployments_the_other_holds`;
+  - `a_revocation_whose_notification_is_missed_is_caught_at_the_next_renewal`;
+  - `a_binding_whose_notice_after_its_commit_is_lost_is_taken_up_at_the_next_renewal`;
+  - `a_renewal_whose_notification_is_missed_is_refused_once_its_predecessor_is_revoked`;
+  - `a_running_instance_closes_the_chain_of_one_killed_at_its_renewal`;
+  - `labels_set_through_one_instance_stay_and_reach_the_instance_that_carries_the_agent`;
+  - `a_restart_requested_through_one_instance_stays_until_the_carrying_instance_sends_it`;
+  - `the_ceiling_on_agent_records_holds_across_instances`;
+  - `many_creations_at_once_on_many_instances_never_pass_the_ceiling`;
+  - `an_agent_forgotten_through_one_instance_has_its_session_ended_by_the_one_that_carries_it`;
+  - `a_disconnect_is_written_after_an_instance_whose_clock_runs_ahead_held_the_agent`;
+  - `a_batch_that_names_its_instance_anew_counts_as_a_take`;
+  - `an_instance_displaced_by_a_take_that_commits_later_takes_the_agent_back_at_its_next_report`;
+  - `an_agent_whose_connection_moves_is_held_by_the_new_instance_and_no_longer_by_the_old`;
+  - `of_two_instances_that_take_one_agent_at_once_only_the_one_the_row_names_carries_it`;
+  - `an_agent_whose_holder_changes_eleven_times_in_a_minute_is_logged_once_as_a_likely_duplicate`;
+  - `a_peer_whose_first_reports_wait_keeps_its_agents_identities_on_its_new_connection`;
+  - `a_duplicate_on_live_connections_of_different_peers_is_rekeyed`;
+  - `a_gateway_keeps_its_agents_on_one_instance_and_moves_those_of_a_stopped_one_once`;
+  - `a_gateway_whose_instance_stopped_serves_the_list_and_the_floors_the_other_holds`;
+  - `a_configuration_pinned_through_one_instance_is_not_deleted_through_another`;
+  - `a_package_pinned_through_one_instance_is_not_changed_through_another`;
+  - `a_deployment_released_through_on_one_instance_is_not_deleted_through_another`;
+  - `a_package_released_away_through_one_instance_is_deleted_through_another`;
+  - `an_agent_carried_by_one_instance_is_read_through_another_that_holds_none_of_it`;
+  - `an_agent_inherits_the_labels_of_its_client_agent_that_another_instance_carries`;
+  - `an_agents_view_names_its_holder_and_the_list_filters_by_it`;
+  - `an_agent_behind_a_gateway_inherits_the_labels_of_its_client_agent_another_instance_carries`;
+  - `this_release_starts_beside_a_live_lease_of_0_8_0_and_migrates_once`;
+  - `two_versions_serve_side_by_side_and_the_newer_migrates_once`;
+  - `an_instance_whose_lease_lapsed_while_a_newer_server_migrated_stops_at_its_new_lease`;
+- in `crates/fleet-server/tests/mutual_tls.rs`:
+  - `a_handshake_completes_and_a_report_is_answered_while_another_reports_store_call_waits`;
+  - `a_ping_is_answered_on_a_connection_whose_report_waits_for_its_store_call`;
+- in `crates/fleet-server/tests/stateless_instance.rs`:
+  - `a_server_on_postgresql_and_s3_serves_from_a_directory_it_cannot_write`;
+  - `a_bucket_that_fails_startup_leaves_no_lease_behind`;
+  - `an_instance_whose_lease_lapsed_on_a_newer_schema_exits_naming_both_versions`;
+  - `an_instance_of_one_plane_serves_that_plane_alone_and_runs_every_other_task`;
+- in `crates/fleet-server/tests/ws_transport.rs`:
+  - `a_message_is_not_answered_while_the_lease_is_lapsed_by_its_clock`;
+  - `nothing_is_pushed_while_the_lease_is_lapsed_by_its_clock`;
+- in `crates/opamp/src/client/ws.rs`:
+  - `a_connection_from_a_named_address_reaches_the_server_from_it`;
+  - `a_lost_connection_logs_the_delay_it_drew_and_waits_it`;
+  - `a_reconnect_on_verified_settings_waits_for_the_servers_close`;
+  - `a_reconnect_waits_no_longer_than_the_bound_for_a_silent_server`;
+- in `crates/opamp/tests/server_endpoint.rs`:
+  - `a_plain_http_reply_past_the_limit_is_reported_unsent`.
 
 **Not mechanically decidable:** the operator's side of clauses 14, 15 and 17: the balancer's
 affinity and its preservation of the peer's address, the database's synchronous replication and

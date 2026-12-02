@@ -10,33 +10,34 @@
 An Agent proves fleet membership with a client certificate in the TLS handshake and nothing else.
 The Server presents a certificate of its own on both planes
 ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md),
-[SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md)).
+[SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
 That takes three certificate authorities, each with one job:
 
 - the **server CA** signs the Server's certificate and a Gateway's downstream certificate;
-- the **client CA** is the one the Server signs every host's certificate with;
+- the **client CA** signs every host's certificate, and only the Server signs with it;
 - the **bootstrap CA** signs the certificates a new host enrols with
   ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
 
 The Server makes every host certificate itself, with `rcgen`, and issues every bootstrap
 certificate. A host obtains its first host certificate only through an enrolment an operator opens
-and approves. The key of a host's client certificate is made on the host; the bootstrap key is the
+and approves. The key of a host's client certificate is made on the host. The bootstrap key is the
 one key the Server makes, good only to ask for enrolment. Everything before enrolment is the
 operator's: the three CAs, the Server's certificate and a Gateway's certificate.
 
-The certificates are one of three things a fleet needs before it does anything useful; a package
+The certificates are one of three things a fleet needs before it does anything useful. A package
 signing key and signed package artifacts are the others (G-10, Q-1). Packing and signing an
-artifact and fetching a release of a known agent are commands of the same operator program. Unless
-a release carries that program, an operator who wants to roll out a single package needs a
-checkout of this repository and a Rust toolchain.
+artifact and fetching a release of a known agent are commands of the same operator program. An
+operator who rolls out a single package needs that program, and the release carries it, so no
+checkout of this repository and no Rust toolchain are needed.
 
 The forces:
 
 - **G-17** asks for a secured connection and an identified Agent, and **Q-1** for a system that is
   secure whatever its configuration. A fleet whose first step is a hand-written `openssl` command
-  line is secure only as far as that command line is right. A missing `extendedKeyUsage`, a CA key
-  in SEC1 form the Server cannot load, a bootstrap CA that shares its subject with the client CA,
-  or a server certificate that names the wrong host each fail later and elsewhere.
+  line is secure only as far as that command line is right. Each of these fails later and
+  elsewhere: a missing `extendedKeyUsage`, a CA key in SEC1 form the Server cannot load, a
+  bootstrap CA that shares its subject with the client CA, a server certificate that names the
+  wrong host.
 - **The requirements are the project's own and are scattered.** The client CA's key must be
   PKCS#8, because `rcgen` loads nothing else. The bootstrap CA must have a subject of its own, or
   the Server refuses to start. The server certificate needs the loopback among its names, so that
@@ -60,7 +61,7 @@ The forces:
   `pki bootstrap-ca --pkcs11-module`, `pki init --ca-keys-on-token`, the flags of `token-init` and
   `cryptoki`.
 - **A CA lives as long as what replacing it costs justifies.** Replacing the server CA means a new
-  `ca_file` on every host; replacing the client CA means every host enrolling again. Replacing the
+  `ca_file` on every host. Replacing the client CA means every host enrolling again. Replacing the
   bootstrap CA touches only `server.toml` and the bootstrap certificates not yet used. It can be
   replaced every year at little cost, and a key that is online is then replaced on a schedule
   rather than only after a compromise.
@@ -94,9 +95,9 @@ The forces:
   installed with `npm install -g fleetctl` and from its GitHub releases. Two `fleetctl` on one
   `PATH` cannot both be found, and a search for either finds the other.
 - **The release is a contract too.** It is one workflow run from one version
-  ([OPS-releases-image-probed-by-plane](OPS-releases-image-probed-by-plane.md)). Every row
-  of its build matrix already builds the packer for the runner it runs on, Windows included,
-  because the packer packs the Client's archives.
+  ([OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md)). Every row of
+  its build matrix already builds the packer for the runner it runs on, Windows included, because
+  the packer packs the Client's archives.
 - **Some places want a PEM pair while only a `bootstrap.p12` is at hand:** a host whose install is
   fed the pair, a tool that reads PEM only, an operator who wants to see what the file holds. The
   Client's install reads the file with a bounded reader in `fleet-util`, on the PKCS#12 code of
@@ -111,7 +112,7 @@ The forces:
   because that name is one the agent uses: a tree may reach its Perl library through
   `usr/share/perl/5.26`, a link to `5.26.1`. Resolving a link with `std::fs::metadata` and reading
   it with `File::open` follows an absolute target, or a `../..` target, out of the tree into the
-  operator host's own file system. Such a link would do three kinds of harm:
+  operator host's own file system. Such a link does three kinds of harm:
   - it packs the operator's files into an artifact the operator signs and the fleet installs, a
     disclosure a compromised upstream can choose while its download still matches its checksum;
   - it makes the bytes depend on the operator's host, so the repack is not deterministic;
@@ -129,9 +130,9 @@ The forces:
 - **The reading of a certificate's end has a natural home in `fleet-core`.** `fleet-core` carries
   `x509-parser` and `time` for `x509` and `csr`. Each program still reads the file itself, through
   `opamp::tls`, the one reader of a certificate's PEM
-  ([DEV-six-crates-tokio-axum §17](DEV-six-crates-tokio-axum.md)). The core `ending` stays plain
-  date arithmetic without a dependency, as that clause describes it; the reading is its adapter
-  `ending::read`.
+  ([DEV-six-crates-tokio-axum-socket2 §17](DEV-six-crates-tokio-axum-socket2.md)). The core
+  `ending` stays plain date arithmetic without a dependency, as that clause describes it. The
+  reading is its adapter `ending::read`.
 
 This serves **G-17** (the connection is secured and the Agent is identified), **G-10**, and
 **Q-1** (secure by default).
@@ -155,8 +156,9 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 1. **The crate builds exactly this program.**
    - `crates/fleet-tools` has no library and one binary, `opamp-fleetctl`.
    - It keeps the dependency direction of
-     [DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md): it uses the items of the internal
-     crates `fleet-core` and `fleet-util`, and it depends on neither end. Nothing depends on it.
+     [DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md).
+   - It uses the items of the internal crates `fleet-core` and `fleet-util`. It depends on neither
+     end. Nothing depends on it.
    - The program is `src/main.rs`, which parses the command line. Each command tree has one
      module, `src/package.rs` and `src/pki.rs`. The release fetcher behind `package fetch` is
      `src/fetch.rs`.
@@ -164,16 +166,16 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 2. **The release run builds it from the release's version, for four targets.**
    - The targets are `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`,
      `aarch64-apple-darwin` and `x86_64-apple-darwin`.
-   - Each is built in the row of the Client's build matrix for the same target.
+   - The row of the Client's build matrix for the same target builds each.
    - Each row whose target runs on its runner asserts that `opamp-fleetctl --version` reports the
      release version, as the Client's build does.
    - The Windows row builds the program for its runner only as the packer of the Client's archive.
      The release carries no Windows archive of it.
 
 3. **One archive per target, named like the Client's.**
-   - The name is `opamp-fleetctl_<version>_<os>_<arch>.tar.gz`, by the name grammar and the
-     platform tokens of
-     [OPS-releases-image-probed-by-plane](OPS-releases-image-probed-by-plane.md).
+   - The name is `opamp-fleetctl_<version>_<os>_<arch>.tar.gz`. It follows the name grammar and
+     the platform tokens of
+     [OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md).
    - `opamp-fleetctl package pack --format tar.gz` packs it, with the one member `opamp-fleetctl`
      and its executable mode.
    - No `.deb`, `.rpm` or `.msi` carries it.
@@ -184,12 +186,13 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
    - The release notes list the four archives as the operator tool. They say the operator
      downloads them and does not upload them to the Server.
    - Everything that selects the Client's archives must select them by their `supervisor_` stem,
-     never by version and platform alone. That covers the notes' upload loop and
-     `opamp-fleetctl package fetch --agent supervisor`. Otherwise the loop would put an
-     `opamp-fleetctl` archive into the `supervisor` Package as the Entry of its platform.
+     never by version and platform alone.
+   - That covers the notes' upload loop and `opamp-fleetctl package fetch --agent supervisor`.
+     Otherwise the loop would put an `opamp-fleetctl` archive into the `supervisor` Package as the
+     Entry of its platform.
    - An upload made by hand anyway installs nothing. The Client's self-update refuses an artifact
      whose member is not `supervisor`
-     ([CLT-installed-service-and-state](CLT-installed-service-and-state.md)).
+     ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)).
 
 5. **No dependency beyond the issuance crates, the PKCS#12 reader the Client shares, and
    `cryptoki` for a token.**
@@ -197,7 +200,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
      [SEC-bootstrap-certificates-and-enrolment §13](SEC-bootstrap-certificates-and-enrolment.md)
      states for issuance, and `time`.
    - `p12-extract` also reads through `fleet_util::identity::pkcs12::open`, the reader the
-     Client's install uses. It so reads through `fleet_core::pkcs12::file` and `p12-keystore`
+     Client's install uses. That reader reads through `fleet_core::pkcs12::file` and `p12-keystore`
      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
    - `pki token-init` and `pki bootstrap-ca --pkcs11-module` reach a PKCS#11 token through
      `cryptoki`. The Server uses the same wrapper for the same token
@@ -224,18 +227,20 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
      certificates ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md))
      and bootstrap certificates
      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
-   - When a certificate counts as ending (clause 21) is one rule in `fleet-core`, plain date
-     arithmetic.
-   - Reading a certificate's end, with the days it has left and the line `pki status` prints for
-     it, is one function in `fleet-core`. It reads the first certificate each program reads from
-     the file through `opamp::tls`. Both commands and the running Server so read and judge alike.
+   - One rule in `fleet-core`, plain date arithmetic, decides when a certificate counts as ending
+     (clause 21).
+   - One function in `fleet-core` reads a certificate's end, the days it has left, and the line
+     `pki status` prints for it.
+   - That function reads the first certificate each program reads from the file through
+     `opamp::tls`. Both commands and the running Server so read and judge alike.
    - None of the commands makes a host certificate or a bootstrap certificate.
 
 7. **`init` writes two directories, and the split is the point.**
    - `--server-dir` receives what the Server host needs: `server.pem` and `server-key.pem`,
-     `client-ca.pem`, `bootstrap-ca.pem`, and `server.toml.fragment`. The fragment names them in
-     `[tls]`, `[client_ca]` and `[enrolment]`. Beside them stand `client-ca-key.pem` and
-     `bootstrap-ca-key.pem`, named in `key_file` and `bootstrap_ca_key_file`.
+     `client-ca.pem`, `bootstrap-ca.pem`, and `server.toml.fragment`.
+   - The fragment names them in `[tls]`, `[client_ca]` and `[enrolment]`. Beside them stand
+     `client-ca-key.pem` and `bootstrap-ca-key.pem`, named in `key_file` and
+     `bootstrap_ca_key_file`.
    - With `--ca-keys-on-token`, `init` makes neither the client CA nor the bootstrap CA and writes
      none of their four files. Its fragment then names `[tls]` alone. `pki token-init` makes both
      CAs on the Server host (clause 8).
@@ -250,9 +255,11 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
        issues it.
    - A command of the tool must never write a key of the server CA or a package signing key to
      `--server-dir` or to a token.
-   - Each fragment names its files by the directory they are meant to live in. That is
-     `--server-path`, by default the absolute path of `--server-dir`. It is `--host-path`, by
-     default the absolute path of `--offline-dir`.
+   - Each fragment names its files by the directory they are meant to live in.
+     - For the Server's fragment that is `--server-path`, by default the absolute path of
+       `--server-dir`.
+     - For the host's fragment it is `--host-path`, by default the absolute path of
+       `--offline-dir`.
    - The command prints which directory goes where.
 
 8. **`init` runs where the offline keys are to stay, and `token-init` where the token is.**
@@ -264,7 +271,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
      command is `opamp-fleetctl pki token-init --pkcs11-module <path> --token-label <label>
      --pin-file <file> --out <dir>`, run on the Server host.
    - It generates the client CA's key, the bootstrap CA's key and the audit key on the token of
-     [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md), with
+     [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md). Each has
      `CKA_EXTRACTABLE` false and `CKA_SENSITIVE` true.
    - It signs each CA certificate through the token with that CA's own key.
    - It writes `client-ca.pem`, `bootstrap-ca.pem` and `token.toml.fragment` to `--out`. The
@@ -308,10 +315,10 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
     - Without `--pkcs11-module`, it writes `bootstrap-ca.pem` and `bootstrap-ca-key.pem` to
       `<dir>`. The operator copies both to the Server host in place of `[enrolment]`'s files.
     - With `--pkcs11-module`, `--token-label` and `--pin-file`, the command runs on the Server host.
-      It generates the key on the token of
-      [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md) under a new
-      label. It writes `bootstrap-ca.pem` to `<dir>` and prints the label. The operator names that
-      label in `bootstrap_ca_key_label`.
+      - It generates the key under a new label on the token of
+        [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md).
+      - It writes `bootstrap-ca.pem` to `<dir>` and prints the label.
+      - The operator names that label in `bootstrap_ca_key_label`.
     - The command never overwrites a file or a token object.
     - The operator restarts the Server.
     - Bootstrap certificates from the old CA stop passing the handshake. The operator has those
@@ -350,9 +357,9 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
     - A key on the token of
       [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md) is created
       non-extractable. The Server uses it only through `C_Sign` and never reads it.
-    - The secrets left on the Server's host are the PIN file and the TLS listener's key. With
-      SoftHSM2, its token directory is one too: with the PIN, it is a copy of every key on the
-      token.
+    - The secrets left on the Server's host are the PIN file and the TLS listener's key.
+    - With SoftHSM2, its token directory is one too. With the PIN, it is a copy of every key on
+      the token.
 
 17. **The product is a flag, with a default.**
     - `opamp-fleetctl pki init`, `pki token-init` and `pki bootstrap-ca` take `--product <name>`,
@@ -426,9 +433,11 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 24. **`p12-extract` reads what the Client's install reads.**
     - `opamp-fleetctl pki p12-extract <file> --out <dir>` opens `<file>` with
       `fleet_util::identity::pkcs12::open`, the reader the Client's install uses.
-    - It therefore takes exactly the bootstrap PKCS#12 files that
-      [SEC-bootstrap-certificates-and-enrolment §4 and §15](SEC-bootstrap-certificates-and-enrolment.md)
-      describe, by the file's form and by how the Client reads it.
+    - It therefore takes exactly the bootstrap PKCS#12 files that two clauses describe:
+      - [SEC-bootstrap-certificates-and-enrolment §4](SEC-bootstrap-certificates-and-enrolment.md),
+        by the file's form;
+      - [SEC-bootstrap-certificates-and-enrolment §15](SEC-bootstrap-certificates-and-enrolment.md),
+        by how the Client reads it.
     - It refuses the rest, naming why. That covers these:
       - a file over the reader's size bound;
       - a wrong password;
@@ -445,7 +454,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 26. **What `p12-extract` writes.**
     - It writes `<dir>/bootstrap.pem`, the certificate, and `<dir>/bootstrap-key.pem`, the key as
       unencrypted PKCS#8. These are the names of the pair the Client's install finds
-      ([CLT-installed-service-and-state](CLT-installed-service-and-state.md)).
+      ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)).
     - On Unix it writes the key `0600`.
     - It creates `<dir>` when it is missing.
     - It overwrites nothing (clause 15). If either file exists, it writes neither and names the one
@@ -462,15 +471,19 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
       setuid, setgid or sticky bit, reaches the signed artifact.
     - The repack has a fixed member order and zeroed times and ownership.
     - It carries no link but those its kind keeps.
-    - **A link is resolved inside the tree.** Its target is taken relative to the directory holding
-      the link. Every link met on the way is resolved by the same rule. A link that resolves to a
-      file or a directory inside the tree is dereferenced. A linked directory is packed under the
-      linked name too, with its contents.
-    - **A link that leads out of the tree fails the repack.** A link leads out when its target is
-      absolute, or when resolving it climbs above the root of the tree. That holds whether or not
-      anything exists at the path it would name on the operator's host. The repack stops before it
-      writes the artifact. It names every such link by its path in the tree and its target. It
-      reads nothing of the operator's host through the link.
+    - **A link is resolved inside the tree.**
+      - Its target is taken relative to the directory holding the link.
+      - Every link met on the way is resolved by the same rule.
+      - A link that resolves to a file or a directory inside the tree is dereferenced.
+      - A linked directory is packed under the linked name too, with its contents.
+    - **A link that leads out of the tree fails the repack.**
+      - A link leads out when its target is absolute, or when resolving it climbs above the root
+        of the tree.
+      - That holds whether or not anything exists at the path it would name on the operator's
+        host.
+      - The repack stops before it writes the artifact. It names every such link by its path in
+        the tree and its target.
+      - It reads nothing of the operator's host through the link.
     - **A kind may keep an absolute link, which is packed as that link.**
       - The kind names the link by its exact path in the tree and its exact absolute target.
       - The repack keeps only a link at that path whose target is byte for byte that one. It must
@@ -510,7 +523,8 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
       - The repacked program keeps reporting the upstream version.
       - The Server holds the Package against the version of the Package the host's Supervisor
         installed
-        ([SRV-deployments-and-pinned-rollouts §14 and §25](SRV-deployments-and-pinned-rollouts.md)).
+        ([SRV-deployments-and-pinned-rollouts §14](SRV-deployments-and-pinned-rollouts.md),
+        [SRV-deployments-and-pinned-rollouts §25](SRV-deployments-and-pinned-rollouts.md)).
       - A host on an earlier repack is offered the later one. A host on the later one is offered it
         no more. Upstream's next release still replaces it.
       - Build metadata (`2.14.3+r2`) is not the form. Two versions that differ only in it compare
@@ -531,9 +545,9 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
     - The tool verifies against a binary keyring it carries for that upstream, never a keyring of
       the host.
     - **A home of its own.**
-      - The tool writes the keyring and the signature to a directory of the process's own, under
-        the system's temporary directory, with mode `0700`: no other user may read or write it. It
-        is `gpgv`'s home.
+      - The tool writes the keyring and the signature to a directory of the process's own. That
+        directory lies under the system's temporary directory and has mode `0700`.
+      - No other user may read or write it. It is `gpgv`'s home.
       - The tool names every file to `gpgv` by its absolute path, so `gpgv` reads no keyring and no
         option of the user's.
       - The tool removes the directory after the run.
@@ -546,10 +560,11 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
     - **A detached signature also needs a run that `gpgv` calls a success.** The file beside an
       artifact carries the one signature its upstream made. A non-zero exit status refuses it,
       whatever the status lines say.
-    - **A clear-signed text is judged by the status lines alone.** An archive signs its index with
-      several keys at once. A signature by a key the keyring does not hold (`ERRSIG`) decides
-      nothing either way and makes the exit status non-zero. So the tool does not read the exit
-      status there.
+    - **A clear-signed text is judged by the status lines alone.**
+      - An archive signs its index with several keys at once.
+      - A signature by a key the keyring does not hold (`ERRSIG`) decides nothing either way. It
+        makes the exit status non-zero.
+      - So the tool does not read the exit status there.
     - **A clear-signed text is the text the signature covers.** The tool reads what `gpgv` writes
       out as signed. It never reads the file as it came, which may carry more around the signed
       part.
@@ -588,13 +603,13 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 - the operator tool on Windows;
 - native packages, Homebrew, `npm` or any other installer;
 - provenance of the release's files
-  ([OPS-releases-image-probed-by-plane](OPS-releases-image-probed-by-plane.md));
+  ([OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md));
 - commands that drive the running fleet through the Operator plane, beyond the upload
   `package fetch` makes;
 - writing the extracted key encrypted, extracting files other than the bootstrap form, and making
   a PKCS#12 file with the tool;
 - how the Client applies a tar's modes, which
-  [CLT-accounts-service-runs-under §23](CLT-accounts-service-runs-under.md) states;
+  [CLT-accounts-network-and-sysusers §23](CLT-accounts-network-and-sysusers.md) states;
 - a kind's own removal, before packing, of links it knows upstream leaves behind, as an AppImage's
   repack removes `.DirIcon`. Each kind states that where it is decided;
 - hard links, which are files of the tree;
@@ -603,12 +618,16 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
   with a release of the tool;
 - a revocation the carried keyring does not state, which `gpgv` cannot know of.
 
+## Latitude
+
+None.
+
 ## Alternatives considered
 
-- **Keep `openssl` and document it better.** Rejected: the rules stay in prose an operator has to
-  get right by hand, and a system tool whose behaviour differs between versions stays a
-  prerequisite of every fleet. OpenSSL 1.1 cannot open a `bootstrap.p12`, and with OpenSSL 3 the
-  operator has to know the options.
+- **Keep `openssl` and document it better.** The rules stay in prose an operator has to get right
+  by hand, and a system tool whose behaviour differs between versions stays a prerequisite of
+  every fleet. OpenSSL 1.1 cannot open a `bootstrap.p12`, and with OpenSSL 3 the operator has to
+  know the options.
 - **Recommend `step` or `cfssl`.** Either makes certificates well, but each is one more tool to
   install and to learn, and neither knows this project's requirements.
 - **All the commands on the Server binary,** beside `pki status`, `hash-credential` and
@@ -616,9 +635,9 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
   package signing key and the server CA's key are kept away from. The archive writers and the
   release fetcher would be linked into the binary that faces the fleet: attack surface with no use
   in serving, since the Server never creates or opens an artifact
-  ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)). With the operator
-  tool in the release, its one argument, no second binary to obtain, is gone; both share the
-  release's version.
+  ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)). Its one argument, no
+  second binary to obtain, does not hold while the release carries the operator tool at the same
+  version.
 - **Put the commands into the Client binary.** The Client is in the release already, but it lands
   on every host, and every host would then carry the means to make a CA and a signing key.
 - **Two programs, one for packages and one for certificates, both in the release.** It lifts the
@@ -630,10 +649,10 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 - **Name it `opamp-operator` or `opamp-fleet`.** The first says who uses it, but a name ending in
   `-ctl` says it is the command-line tool of a system, which is what an operator looks for. The
   second is the build-time product name the Client's service is registered under
-  ([CLT-installed-service-and-state](CLT-installed-service-and-state.md)), so a program of that
+  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)), so a program of that
   name reads as the Client.
-- **All five targets, Windows included.** Windows would need its own way to keep a key readable by
-  its user alone, a piece of work this decision does not take on.
+- **All five targets, Windows included.** Windows needs its own way to keep a key readable by its
+  user alone, a piece of work this decision does not take on.
 - **Linux only.** Simpler by two builds, but an operator on macOS, a likely operator machine,
   would again need a toolchain, and macOS gives the same file modes as Linux.
 - **Keep the bootstrap CA offline and make bootstrap certificates with `opamp-fleetctl`.** It gives
@@ -647,12 +666,12 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 - **One CA for everything.** It combines the above with the server CA's key online. A copy of the
   Server's key would then impersonate the Server to every host.
 - **Issue a host certificate from the command line,** offline with the client CA's key or through
-  a route of the running Server. Rejected: the specification has a host obtain its certificate
-  only through an approved, time-limited enrolment over the protocol's own means, never through a
-  side channel. A route would also let the operator's credential alone mint a member.
+  a route of the running Server. The specification has a host obtain its certificate only through
+  an approved, time-limited enrolment over the protocol's own means, never through a side channel.
+  A route would also let the operator's credential alone mint a member.
 - **Every CA key the Server uses in a file, a hardware security module out of scope.** No token,
-  no `cryptoki`, one way to set up. Rejected: a key file the Server reads unattended can be copied
-  from the host, a backup or a snapshot, and a copy signs member certificates nobody can tell from
+  no `cryptoki`, one way to set up. But a key file the Server reads unattended can be copied from
+  the host, a backup or a snapshot, and a copy signs member certificates nobody can tell from
   real ones. Several Server instances would each need a copy. A file stays one of the two places
   (clauses 7, 8 and 16); the token is the other.
 - **Encrypt the offline CA keys with a passphrase.** It needs an encryption crate beyond clause 5
@@ -679,11 +698,11 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
   year, a file has to be versioned, validated and documented, and leaf names set apart from the
   CA's can drift from it. An operator with richer requirements makes the certificates in their own
   PKI, which the Server accepts (clause 23).
-- **Each program reads the certificate itself, with only the date rule in `fleet-core`.** It would
-  keep the internal crate free of `x509-parser`, `time` and a PEM reader. But `fleet-core` carries
+- **Each program reads the certificate itself, with only the date rule in `fleet-core`.** It keeps
+  the internal crate free of `x509-parser`, `time` and a PEM reader. But `fleet-core` carries
   those dependencies for `x509` and `csr` anyway, and the reading and the line `pki status` prints
-  would be written twice, verbatim, in `fleet-server` and `fleet-tools`. Rejected for clause 6's
-  one function.
+  would be written twice, verbatim, in `fleet-server` and `fleet-tools`. Clause 6's one function
+  stands instead.
 - **`fleet-tools` depending on `fleet-server` for the rule.** No new code in `fleet-core`, but the
   operator tool would link the Server's library, its router included, for a dozen lines.
 - **`pki status` in one program only.** The Server host does not hold the server CA's certificate,
@@ -692,19 +711,19 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
   nowhere.
 - **Limit every signature of the running Server to its CA's end, and refuse renewals under an ended
   CA.** It belongs with how the Server signs
-  ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)); this decision
+  ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). This decision
   warns instead (clauses 21 and 22).
-- **`p12-extract` opens the file with the Client's own reader, depending on `fleet-agent`.**
-  Rejected: it links the whole Client into the operator program
-  ([DEV-six-crates-tokio-axum §22](DEV-six-crates-tokio-axum.md)). The same reader lives in
-  `fleet-util`, which both use.
+- **`p12-extract` opens the file with the Client's own reader, depending on `fleet-agent`.** It
+  links the whole Client into the operator program
+  ([DEV-six-crates-tokio-axum-socket2 §22](DEV-six-crates-tokio-axum-socket2.md)). The same
+  reader lives in `fleet-util`, which both use.
 - **`p12-extract` writes the key encrypted (PKCS#8 `ENCRYPTED PRIVATE KEY`).** The key stays
   protected at rest. But the Client's install reads the pair in the clear
-  ([CLT-installed-service-and-state](CLT-installed-service-and-state.md)), and neither `rustls`
+  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)), and neither `rustls`
   nor `rcgen` reads an encrypted key. Permissions for the file's user alone are what every other
   key is given ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
-- **`p12-extract` writes the certificate only.** The key never leaves the file. Not chosen: the
-  operator asked for the key, and the PEM pair is a form the Client takes.
+- **`p12-extract` writes the certificate only.** The key never leaves the file. But the operator
+  asked for the key, and the PEM pair is a form the Client takes.
 - **Read any PKCS#12 file (other schemes, several certificates).** More general, but it needs a
   second reader with weaker schemes. The bootstrap file is the only PKCS#12 file this project
   makes.
@@ -712,56 +731,59 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
   for one command. The certificates already live under `pki`.
 - **The password as `--password <value>`.** It would be visible in `ps` and in the shell history.
 - **The repack follows every link, wherever it leads.** Simple, and close to `tar --dereference`.
-  Rejected: it ships the operator's files to the fleet under a signature, and it makes the bytes
-  depend on the operator's host, which breaks the repack's own promise of determinism.
+  But it ships the operator's files to the fleet under a signature, and it makes the bytes depend
+  on the operator's host, which breaks the repack's own promise of determinism.
 - **Drop a link that leads out of the tree, and report it.** Nothing leaks either, the outcome is
-  host-independent if the test is the same one, and a tree with stray links still repacks.
-  Rejected as the default: the artifact then silently differs from the tree upstream built. A line
-  on the operator's terminal, before a signature, is easily missed and never reaches the fleet. An
-  agent that needed the path fails on every host it is rolled out to, rather than on the one host
-  where it was packed. Failing puts the decision before the signature, where the operator is. A
-  kind whose upstream reliably leaves such links removes them by name before packing, a reviewed,
-  per-kind choice rather than a general silence. Dropping is cheaper to the operator; hardening
-  outranks that.
+  host-independent if the test is the same one, and a tree with stray links still repacks. Not
+  the default: the artifact then silently differs from the tree upstream built.
+  - A line on the operator's terminal, before a signature, is easily missed and never reaches the
+    fleet.
+  - An agent that needed the path fails on every host it is rolled out to, rather than on the one
+    host where it was packed.
+  - Failing puts the decision before the signature, where the operator is.
+  - A kind whose upstream reliably leaves such links removes them by name before packing, a
+    reviewed, per-kind choice rather than a general silence.
+
+  Dropping is cheaper to the operator; hardening outranks that.
 - **Fail every link that leads out of the tree.** The strictest rule, and no tree package would
-  carry a link the installing host resolves. Rejected: an AppImage's runtime reaches the host's
-  program loader through an absolute link, so its kind could not be repacked. A link the kind
-  names by its exact path and target is kept, and every other still fails (clause 27).
+  carry a link the installing host resolves. But an AppImage's runtime reaches the host's program
+  loader through an absolute link, so its kind would not repack at all. A link the kind names by
+  its exact path and target is kept, and every other still fails (clause 27).
 - **Pack every out-of-tree link as a link.** Faithful to upstream, but a link whose target nobody
   reviewed names whatever the installing host holds there, and the Client would have to create
-  any link an archive carries. Rejected. Only a link the kind names by path and target is packed
-  as one, a reviewed, per-kind choice the Client holds the archive against.
+  any link an archive carries. Only a link the kind names by path and target is packed as one, a
+  reviewed, per-kind choice the Client holds the archive against.
 - **Keep the file modes upstream set.** Faithful to upstream, and the Client's mask on unpacking
-  takes some bits off. Rejected: a group or world write bit, or a setuid bit, would travel into an
+  takes some bits off. But a group or world write bit, or a setuid bit, would travel into an
   artifact the operator signs, with the Client's mask as the only guard. The repack stores
   normalized modes (clause 27).
 - **Decide by the canonical path on the operator's host** (`canonicalize` the target and compare it
-  with the canonical root). Simple to write, but a target that does not exist cannot be
-  canonicalized. A dangling absolute link would be dropped on one host and refused on another, and
-  the result would again depend on the host. Rejected for the rule; it may still serve inside the
+  with the canonical root). Simple to write, but a target that does not exist has no canonical
+  path. A dangling absolute link would be dropped on one host and refused on another, and the
+  result would again depend on the host. Not the rule; it may still serve inside the
   implementation for targets inside the tree.
 - **Confine the walk with the operating system** (`openat2` with `RESOLVE_BENEATH`, or a chroot).
   Strong where it exists, but Linux-only, and the repack also runs on macOS. Left to the
   implementation as a further guard, not the rule.
-- **One repack per upstream version, under that version.** No numbering to learn. Rejected: a
-  repack that takes newer files from its sources, or is packed by a changed rule, could not be
-  uploaded, since the Server holds one Package per version (clause 28).
+- **One repack per upstream version, under that version.** No numbering to learn. But a repack
+  that takes newer files from its sources, or is packed by a changed rule, would have no version
+  to be uploaded under, since the Server holds one Package per version (clause 28).
 - **Number a later repack `-0.r<n>`, the number fused to the letter (`2.14.4-0.r2`).** One
   identifier fewer, but it is alphanumeric and compared as text. `r10` would order below `r9`, and
-  the tenth repack would have to be refused. Rejected for the numeric identifier of clause 28.
+  the tenth repack would have to be refused. Clause 28 takes the numeric identifier instead.
 - **Number a later repack by build metadata (`2.14.3+r2`).** It keeps the upstream version
   visible. But two versions that differ only in it compare equal, so the Server holds one of them
-  and a host on the first is never offered the second. Rejected.
+  and a host on the first is never offered the second.
 - **Leave an upstream's OpenPGP signature to each kind's fetch.** Each kind would verify in its own
-  way. Rejected: more than one kind's upstream signs with OpenPGP, and one tested verdict verifies
-  them alike (clause 29).
+  way. More than one kind's upstream signs with OpenPGP, and one tested verdict verifies them
+  alike (clause 29).
 - **Verify OpenPGP with a Rust crate (`sequoia-openpgp`, `pgp`).** No program on the fetch host,
   but a large dependency with its own cryptography, for a check the operator runs a few times a
   release, against clause 5's short list. `gpgv` is the verifier `apt` itself uses, and the
-  verdict is read from its machine-readable lines. Rejected.
+  verdict is read from its machine-readable lines.
 - **Trust the host's keyrings (`/usr/share/keyrings`, `apt`'s trusted keys).** No keyring in the
   tool. But what the artifact carries would then depend on files of whichever host fetches it, and
-  on hosts without them nothing verifies. Rejected for the carried keyring.
+  on hosts without them nothing verifies. The tool carries its keyring instead.
 
 ## Sources / Prior art
 
@@ -777,8 +799,8 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 - Kubernetes, `kubeadm init phase certs ca`: the cluster's CAs generated by the setup tool itself,
   skipping files that exist.
   <https://kubernetes.io/docs/reference/setup-tools/kubeadm/kubeadm-init-phase>
-- Kubernetes TLS bootstrapping: a short-lived bootstrap token issued by the control plane, which
-  approves the CSR it carries.
+- Kubernetes TLS bootstrapping: a short-lived bootstrap token issued by the cluster's API server,
+  which approves the CSR it carries.
   <https://kubernetes.io/docs/reference/access-authn-authz/kubelet-tls-bootstrapping/>
 - Kubernetes PKI: the CAs are named for their role (`kubernetes`, `etcd-ca`, `front-proxy-ca`),
   and the kubelet's client signer permits one subject only, `O=system:nodes`,
@@ -821,15 +843,15 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
   client CA and how the Server signs;
   [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md) on the
   bootstrap CA, the crates issuance adds, the `bootstrap.p12` file and its reader;
-  [SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md) on the planes;
+  [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) on the planes;
   [`docs/SPECIFICATION.md`](../SPECIFICATION.md) on how an Agent obtains its certificate and which
   private key the Server may make;
   [PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md) on why a package is
   signed by a key the operator holds and what a tree package may carry;
-  [CLT-installed-service-and-state](CLT-installed-service-and-state.md) on the member a package
+  [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md) on the member a package
   artifact carries;
-  [OPS-releases-image-probed-by-plane](OPS-releases-image-probed-by-plane.md) on the
-  release, its naming and its files.
+  [OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md) on the release,
+  its naming and its files.
 
 ## Consequences
 
@@ -867,7 +889,7 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
   certificate the running Server signs can still outlive its CA; the warnings announce that rather
   than prevent it.
 - Negative / trade-offs: a server certificate's common name is not one of its names, so a public
-  CA could not issue it in this form. It never does, the server CA being the fleet's own.
+  CA would not issue it in this form. None does, the server CA being the fleet's own.
 - Negative / trade-offs: four more builds and four more files per release; the release carries a
   program that makes keys; an operator on Windows still builds from a checkout.
 - Negative / trade-offs: an extracted key lies in the clear on whatever disk `--out` names, as the
@@ -880,14 +902,16 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
 - Negative / trade-offs: a later repack's version names a patch upstream has not released, and the
   operator, not the tool, counts the repacks. A fetch of a kind whose upstream signs with OpenPGP
   needs `gpgv` on the host, and a new upstream key needs a release of the tool.
-- Follow-ups: encrypting the offline keys; replacing a CA without every host enrolling again, and
-  holding two bootstrap CAs while one replaces the other; enforcing a CA's end in the handshake, or
-  limiting the running Server's signatures to it; showing the issuer's O and OU wherever the Server
-  lists certificates; a view of the certificates' ends in the bundled UI; the operator tool on
-  Windows with key files only their user can read; a command tree for the running fleet, if one is
-  ever wanted, under this program's name; whether the Enrolments tab offers the PEM pair, which the
-  tool can make; whether the Client's tree extraction clears group and world write bits regardless
-  of how the artifact was built.
+- Follow-ups:
+  - encrypting the offline keys;
+  - replacing a CA without every host enrolling again, and holding two bootstrap CAs while one
+    replaces the other;
+  - enforcing a CA's end in the handshake, or limiting the running Server's signatures to it;
+  - showing the issuer's O and OU wherever the Server lists certificates;
+  - a view of the certificates' ends in the bundled UI;
+  - the operator tool on Windows with key files only their user can read;
+  - a command tree for the running fleet, if one is ever wanted, under this program's name;
+  - whether the Enrolments tab offers the PEM pair, which the tool can make.
 
 ## Enforcement
 
@@ -895,15 +919,14 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
 
 - `pki init` writes exactly the files of clause 7 into the two directories (clauses 7 and 15):
   - `init_splits_what_the_server_needs_from_what_stays_offline`: the bootstrap CA's key goes into
-    `--server-dir`, no server-CA key and no package signing key go into it, and the fragments name
-    `--server-path` and `--host-path`;
+    `--server-dir`. No server-CA key and no package signing key go into it. The fragments name
+    `--server-path` and `--host-path`.
   - `init_makes_the_package_signing_key_offline_and_names_its_public_half`:
-    `package-signing-key.pk8` and `package-signing-key.pub` go into `--offline-dir` alone, and the
-    key signs a package the Client's verifier accepts under the `verification_key` the fragment
-    names;
+    `package-signing-key.pk8` and `package-signing-key.pub` go into `--offline-dir` alone. The key
+    signs a package the Client's verifier accepts under the `verification_key` the fragment names.
   - `keys_are_owner_only_and_new_directories_private` and
     `keygen_writes_the_key_owner_only_and_never_replaces_one`: keys are `0600`, directories
-    `0700`;
+    `0700`.
   - `a_second_init_refuses_and_writes_nothing`: a second run over the same directories is refused
     without writing anything.
 - `the_bootstrap_ca_lives_a_year_and_the_others_ten`: the bootstrap CA ends 365 days after it
@@ -925,6 +948,15 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
   - `--fleet` is an unknown option;
   - a product or an organization outside its grammar, a wildcard, and an empty `--name` are
     refused.
+- In `crates/fleet-core/src/x509/issue.rs` (clauses 5 and 10):
+  - `a_leaf_is_its_role_alone`: a leaf is `CA:FALSE` with `digitalSignature` and the one extended
+    key usage of its role, whatever its parameters asked for;
+  - `a_serial_is_sixteen_random_positive_bytes`: a serial is 16 bytes, positive, and differs from
+    the one before;
+  - `an_authority_signs_what_its_certificate_verifies_and_a_key_file_is_named_when_refused`: an
+    authority made from a CA's certificate and key signs a leaf that verifies under that CA. A
+    key file that cannot be read or holds no key is refused, naming its file. So is a certificate
+    that cannot serve as a CA.
 - `server_cert_signs_with_the_offline_server_ca` and
   `server_cert_takes_the_cas_organization_and_a_flag_replaces_it`: `pki server-cert` signs with the
   offline CA. A Client that trusts the old `server-ca.pem` accepts the new server certificate. The
@@ -964,7 +996,12 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
   `a_certificate_lives_ten_days_by_default_at_most_ninety_and_never_past_its_ca`: an issuing
   request with `validity_days` of 0 or 91 is answered `400`. A certificate asked to outlive the
   bootstrap CA ends with it (clause 14).
+- `an_ended_ca_issues_nothing` in `crates/fleet-server/src/bootstrap.rs`: a bootstrap CA that has
+  ended issues no bootstrap certificate (clause 14).
 - `bootstrap_ca_makes_a_new_ca_for_the_server`: `pki bootstrap-ca` writes a CA the Server starts on
+  (clause 12).
+- `what_a_replaced_ca_issued_is_forgotten` in `crates/fleet-server/src/bootstrap.rs`: once the
+  bootstrap CA is replaced, the Server no longer lists or stores what the old one issued
   (clause 12).
 - `a_host_certificate_is_named_by_its_ca_not_by_its_request`,
   `a_bootstrap_certificate_is_named_by_its_ca`,
@@ -986,9 +1023,10 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
   - no `opamp-fleetctl_*_windows_*` file and no installer names it.
 - `the_notes_upload_loop_selects_the_clients_archives_alone`: the release notes' upload loop, read
   out of the workflow, selects `supervisor_<version>_*.tar.gz` and matches no `opamp-fleetctl_`
-  archive. `the_supervisor_passes_over_the_operator_tools_archives`: `package fetch --agent
-  supervisor`, given a release that also holds `opamp-fleetctl_1.2.3_linux_amd64.tar.gz`, plans
-  only the `supervisor_` archives (clause 4).
+  archive (clause 4).
+- `the_supervisor_passes_over_the_operator_tools_archives`: `package fetch --agent supervisor` is
+  given a release that also holds `opamp-fleetctl_1.2.3_linux_amd64.tar.gz`. It plans only the
+  `supervisor_` archives (clause 4).
 - `p12_extract_writes_the_certificate_and_its_key_the_key_owner_only`: a `bootstrap.p12` made by
   `fleet_core::pkcs12::file::seal` extracts to a `bootstrap.pem` and a `bootstrap-key.pem` whose
   key matches the certificate. The key is `0600` on Unix (clauses 24 and 26).
@@ -1011,9 +1049,11 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
     depend on the host.
 - `a_link_inside_the_tree_is_packed_under_its_name`,
   `a_linked_directory_is_packed_under_both_names_and_a_cycle_does_not_hang` and
-  `a_link_to_the_root_is_not_followed`: a link inside the tree to a file and to a directory is
-  packed under its name with the contents. A link to a missing member inside the tree is dropped.
-  A link to the root or above inside the tree is not descended into (clause 27).
+  `a_link_to_the_root_is_not_followed` (clause 27):
+  - a link inside the tree to a file and to a directory is packed under its name with the
+    contents;
+  - a link to a missing member inside the tree is dropped;
+  - a link to the root or above inside the tree is not descended into.
 - `a_link_the_kind_keeps_is_packed_as_that_link`: a link the kind names by path and target is
   packed as that link, with mode `0o777` and a zeroed time. The Client installing the tree with
   the same kind creates it (clause 27).
@@ -1026,8 +1066,8 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
 - `only_the_named_path_with_the_named_target_is_kept` in `crates/fleet-util/src/tree.rs` decides
   the shared rule (clause 27).
 - `a_repack_stores_normalized_modes`: a file with any execute bit is stored `0o755`, every other
-  file `0o644`, a directory `0o755`, whatever write, setuid, setgid or sticky bits the tree carried
-  (clause 27).
+  file `0o644`, a directory `0o755`. That holds whatever write, setuid, setgid or sticky bits the
+  tree carried (clause 27).
 - `a_tree_whose_links_multiply_it_stops_at_the_member_cap`,
   `a_member_that_is_neither_file_nor_directory_fails_the_repack` and
   `a_repack_that_fails_while_writing_leaves_no_artifact` hold the member cap and the failure paths
@@ -1036,12 +1076,13 @@ Tests that carry `Verifies: OPS-operator-program-fleetctl`:
   artifacts (clause 27).
 - The tests that
   [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)
-  names verify clauses 5 to 8, 12, 13 and 16 to 18 as they stand here. That includes the keys
-  generated on a token. Among them are `init_with_the_ca_keys_on_the_token_leaves_both_cas_to_it`,
-  `token_init_makes_the_keys_on_the_token_and_writes_none`,
-  `a_new_bootstrap_ca_on_the_token_writes_its_certificate_alone`,
-  `a_token_init_that_fails_partway_leaves_the_token_as_it_was` and
-  `the_server_signs_with_what_token_init_made`.
+  names verify clauses 5 to 8, 12, 13 and 16 to 18 as they stand here. They cover the keys
+  generated on a token. Among them are these:
+  - `init_with_the_ca_keys_on_the_token_leaves_both_cas_to_it`;
+  - `token_init_makes_the_keys_on_the_token_and_writes_none`;
+  - `a_new_bootstrap_ca_on_the_token_writes_its_certificate_alone`;
+  - `a_token_init_that_fails_partway_leaves_the_token_as_it_was`;
+  - `the_server_signs_with_what_token_init_made`.
 - `a_later_repack_orders_between_the_version_and_the_next_release` (clause 28):
   - `--repack 1` keeps the version, and `--repack 2` of `2.14.3` is `2.14.4-0.r.2`;
   - the repacks order above `2.14.3` and below `2.14.4`, with `r.9` below `r.10`;
