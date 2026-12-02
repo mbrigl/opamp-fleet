@@ -526,6 +526,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # macOS configures 127.0.0.1 alone; opamp's named-address test connects from 127.0.0.7.
+      - name: Alias a second loopback address
+        run: sudo ifconfig lo0 alias 127.0.0.7 up
       - name: Clippy and test
         run: bash scripts/check-client-platform.sh
 

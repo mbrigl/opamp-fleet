@@ -1981,11 +1981,9 @@ mod tests {
             use std::os::unix::fs::PermissionsExt as _;
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("chmod");
         }
-        // A port nothing listens on: the listener is bound, its port read, and dropped.
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .expect("a free port")
-            .port();
+        // Port 1, where nothing listens, so it refuses at once on every system. No test binds it:
+        // a test's port is drawn from the ephemeral range, so it cannot be raced.
+        let port = 1;
         let mut gone = config("127.0.0.1", false);
         gone.port = port;
         gone.password_file = path;
