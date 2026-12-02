@@ -6,7 +6,7 @@
 # and on a schedule, since an advisory can appear without one. Without cargo-deny the check says
 # so and skips, except in a CI run (CI=true), where it fails.
 #
-# Needs cargo-deny (cargo install cargo-deny).
+# Needs cargo-deny, which the Dev Container installs at the version CI installs.
 #
 # Usage:
 #     scripts/check-deny.sh [--root <dir>]

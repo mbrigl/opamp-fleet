@@ -86,6 +86,20 @@ workflow() {
   } > "$dir/.github/workflows/checks.yml"
 }
 
+# devcontainer <dir> <line> — write .devcontainer/devcontainer.json with the given line as the one
+# entry of its postCreateCommand.
+devcontainer() {
+  mkdir -p "$1/.devcontainer"
+  {
+    echo "{"
+    echo "  // The container installs cargo-deny@0.19.0 for the supply-chain check."
+    echo "  \"postCreateCommand\": {"
+    echo "    $2"
+    echo "  }"
+    echo "}"
+  } > "$1/.devcontainer/devcontainer.json"
+}
+
 # repo <name> — a fixture that passes the check, printed as its path.
 repo() {
   local dir="$work/$1" crate_root
@@ -94,6 +108,7 @@ repo() {
   workflow "$dir" "- uses: actions/checkout@v7" "  with:" "    persist-credentials: false"
   printf '[toolchain]\nchannel = "1.99.0"\ncomponents = ["rustfmt", "clippy"]\n' > "$dir/rust-toolchain.toml"
   printf '[workspace]\nresolver = "2"\n\n[profile.release]\noverflow-checks = true\n' > "$dir/Cargo.toml"
+  devcontainer "$dir" '"deny": "cargo install --locked cargo-deny@0.20.2"'
   for crate_root in crates/opamp/src/lib.rs crates/fleet-core/src/lib.rs \
                     crates/fleet-server/src/lib.rs crates/fleet-tools/src/main.rs; do
     mkdir -p "$dir/$(dirname "$crate_root")"
@@ -259,6 +274,34 @@ expect fail "the attribute in a comment" "$d" "crates/opamp/src/lib.rs: does not
 d="$(repo crate-root-gone)"
 rm "$d/crates/fleet-tools/src/main.rs"
 expect fail "a named crate root missing" "$d" "crates/fleet-tools/src/main.rs: not found"
+
+# --- 8. one cargo-deny ------------------------------------------------------------------------
+
+d="$(repo deny-container-differs)"
+devcontainer "$d" '"deny": "cargo install --locked cargo-deny@0.19.0"'
+expect fail "the Dev Container installs another cargo-deny" "$d" "devcontainer.json:4:0.19.0"
+
+d="$(repo deny-workflows-differ)"
+workflow "$d" "- uses: actions/checkout@v7" "  with:" "    persist-credentials: false" \
+  "- uses: taiki-e/install-action@v2" "  with:" "    tool: cargo-deny@0.20.3"
+expect fail "two workflows install two cargo-deny" "$d" "checks.yml:12:0.20.3"
+
+d="$(repo deny-container-absent)"
+devcontainer "$d" '"xwin": "cargo install --locked cargo-xwin@0.24.2"'
+expect fail "the Dev Container installs no cargo-deny" "$d" "installs no 'cargo-deny@<version>'"
+
+d="$(repo deny-container-unpinned)"
+devcontainer "$d" '"deny": "cargo install --locked cargo-deny"'
+expect fail "the Dev Container installs cargo-deny at no version" "$d" "installs no 'cargo-deny@<version>'"
+
+d="$(repo deny-no-container)"
+rm -r "$d/.devcontainer"
+expect pass "no Dev Container, the workflows alone" "$d" "1 cargo-deny pins at one version"
+
+d="$(repo deny-in-a-tool-list)"
+sed_in "$d/.github/workflows/release.yml" 's/tool: cargo-deny@0.20.2/tool: cargo-nextest@0.9.1,cargo-deny@0.20.2/'
+devcontainer "$d" '"deny": "cargo install --locked cargo-deny@0.20.3"'
+expect fail "a pin inside a tool list" "$d" "release.yml:12:0.20.2"
 
 # --- summary ----------------------------------------------------------------------------------
 
