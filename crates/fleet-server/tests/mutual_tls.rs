@@ -191,6 +191,9 @@ struct Setup<'a> {
     /// A second client CA in `client_ca_file`, after the test's own: the old and the new CA of a
     /// move to new CA keys.
     also_trusted: Option<&'a Pki>,
+    /// The Agent plane's pace window and floor, short for a test of the write floor; the
+    /// listener's own when `None`.
+    pace: Option<(std::time::Duration, u64)>,
 }
 
 /// Opens an Agent records' store on a data directory.
@@ -394,9 +397,14 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Agent plane");
     let addr = listener.local_addr().expect("addr");
     let agents = fleet_server::agent_app(state.clone(), admission);
-    tokio::spawn(
-        fleet_server::listen::plane(listener, Some(agent_tls), 64, handle.clone()).serve(agents),
-    );
+    // As the binary serves it, telling the Server of each connection cut below the write floor.
+    let mut agent_plane =
+        fleet_server::listen::plane(listener, Some(agent_tls), 64, handle.clone())
+            .telling_stalled_writes(fleet_server::listen::stalled_writes(state.clone(), "agent"));
+    if let Some((window, min_bytes)) = setup.pace {
+        agent_plane = agent_plane.with_pace(window, min_bytes);
+    }
+    tokio::spawn(agent_plane.serve(agents));
     let operator_listener =
         std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Operator plane");
     let operator_addr = operator_listener.local_addr().expect("addr");
@@ -1234,8 +1242,34 @@ async fn websocket(
     key: &str,
     authorization: Option<&str>,
 ) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
-    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     opamp::tls::install_ring_provider();
+    let port = agent_port(served);
+    let tcp = tokio::net::TcpStream::connect(format!("127.0.0.1:{port}"))
+        .await
+        .expect("tcp");
+    websocket_over(served, cert, key, authorization, tcp).await
+}
+
+/// The port of the Agent plane.
+fn agent_port(served: &Served) -> u16 {
+    served
+        .endpoint
+        .rsplit(':')
+        .next()
+        .and_then(|rest| rest.split('/').next())
+        .and_then(|port| port.parse().ok())
+        .expect("port")
+}
+
+/// [`websocket`], over a TCP connection the test opened.
+async fn websocket_over(
+    served: &Served,
+    cert: &str,
+    key: &str,
+    authorization: Option<&str>,
+    tcp: tokio::net::TcpStream,
+) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     let config = opamp::tls::client_builder()
         .with_root_certificates(opamp::tls::root_store(served.ca_pem.as_bytes()).expect("roots"))
         .with_client_auth_cert(
@@ -1253,16 +1287,6 @@ async fn websocket(
             .headers_mut()
             .insert("authorization", authorization.parse().expect("header"));
     }
-    let port = served
-        .endpoint
-        .rsplit(':')
-        .next()
-        .and_then(|rest| rest.split('/').next())
-        .expect("port")
-        .to_string();
-    let tcp = tokio::net::TcpStream::connect(format!("127.0.0.1:{port}"))
-        .await
-        .expect("tcp");
     tokio_tungstenite::client_async_tls_with_config(
         request,
         tcp,
@@ -1688,6 +1712,180 @@ async fn a_session_is_closed_when_its_certificate_expires() {
         closed_with(&mut socket, 10).await,
         (1008, "certificate expired".to_string())
     );
+}
+
+/// A WebSocket to the Agent plane presenting `cert` over a connection whose receive buffer is
+/// small, so the Server's sends wait on it soon once it reads nothing.
+async fn websocket_reading_little(served: &Served, cert: &str, key: &str) -> Socket {
+    opamp::tls::install_ring_provider();
+    let socket = tokio::net::TcpSocket::new_v4().expect("socket");
+    socket.set_recv_buffer_size(4096).expect("receive buffer");
+    let tcp = socket
+        .connect(std::net::SocketAddr::from((
+            [127, 0, 0, 1],
+            agent_port(served),
+        )))
+        .await
+        .expect("tcp");
+    websocket_over(served, cert, key, None, tcp)
+        .await
+        .expect("admitted")
+}
+
+/// A peer that sends reports on `socket` and reads nothing: the Server's replies fill what the
+/// connection holds, and its sends wait. `blocked` resolves once a report of the peer has waited a
+/// second for the Server, which then reads nothing either. The task ends once a send fails: the
+/// Server ended the connection. The half that reads is kept, unread, while the test holds it.
+struct ReadingNothing {
+    sending: tokio::task::JoinHandle<()>,
+    blocked: tokio::sync::oneshot::Receiver<()>,
+    _unread: futures_util::stream::SplitStream<Socket>,
+}
+
+fn reading_nothing(socket: Socket) -> ReadingNothing {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message as Ws;
+    let (mut sink, unread) = socket.split();
+    let (blocked, waited) = tokio::sync::oneshot::channel();
+    let framed =
+        opamp::frame::encode_within(&report(&InstanceUid::default()), usize::MAX).expect("frame");
+    let sending = tokio::spawn(async move {
+        let mut blocked = Some(blocked);
+        loop {
+            let send = sink.send(Ws::Binary(framed.clone().into()));
+            tokio::pin!(send);
+            let sent = tokio::select! {
+                sent = &mut send => sent,
+                // timed: a second without the Server reading is a Server waiting in a send.
+                () = tokio::time::sleep(std::time::Duration::from_secs(1)) => {
+                    if let Some(blocked) = blocked.take() {
+                        let _ = blocked.send(());
+                    }
+                    send.await
+                }
+            };
+            if sent.is_err() {
+                return;
+            }
+        }
+    });
+    ReadingNothing {
+        sending,
+        blocked: waited,
+        _unread: unread,
+    }
+}
+
+impl ReadingNothing {
+    /// Waits until the Server waits in a send to this peer.
+    async fn blocked(&mut self) {
+        tokio::time::timeout(std::time::Duration::from_secs(20), &mut self.blocked)
+            .await
+            .expect("the Server's sends waited on the peer")
+            .expect("the sender is running");
+    }
+
+    /// Whether the Server ended the connection within `secs`.
+    async fn ended_within(self, secs: u64) -> bool {
+        tokio::time::timeout(std::time::Duration::from_secs(secs), self.sending)
+            .await
+            .is_ok()
+    }
+}
+
+/// A session whose Server waits in a send to a peer that reads nothing ends when its certificate
+/// is revoked, long before the write floor would end it, and the end is recorded as
+/// `session.ended` (SEC-writes-held-to-pace-floor §4).
+/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+#[tokio::test]
+async fn a_session_blocked_in_a_send_ends_when_its_certificate_is_revoked() {
+    let pki = Pki::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let served = serve(
+        &pki,
+        Setup {
+            audit: Some(audit_in(dir.path())),
+            ..revocations_setup(&pki)
+        },
+    )
+    .await;
+    let (cert, key) = pki.issue("edge-01");
+    let mut peer = reading_nothing(websocket_reading_little(&served, &cert, &key).await);
+    peer.blocked().await;
+    let serial = cert_id(&cert).serial;
+    served
+        .revocations
+        .as_ref()
+        .expect("armed")
+        .revoke_certificate("client", &serial)
+        .expect("revoke");
+    // The write floor would end it a minute after its writes first waited.
+    assert!(
+        peer.ended_within(10).await,
+        "the session outlived its revoked certificate"
+    );
+    // timed: a second entry written a moment later would show.
+    let all = entries_after(
+        dir.path(),
+        "session.ended",
+        1,
+        std::time::Duration::from_millis(500),
+    )
+    .await;
+    let ended = named(&all, "session.ended");
+    assert_eq!(ended.len(), 1, "{all:#?}");
+    assert_eq!(ended[0]["reason"], "revoked");
+    assert_eq!(ended[0]["serial"], serial.as_str());
+}
+
+/// A session whose Server waits in a send to a peer that reads nothing ends when its certificate
+/// expires, long before the write floor would end it (SEC-writes-held-to-pace-floor §4).
+/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+#[tokio::test]
+async fn a_session_blocked_in_a_send_ends_when_its_certificate_expires() {
+    let pki = Pki::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let served = serve(
+        &pki,
+        Setup {
+            audit: Some(audit_in(dir.path())),
+            ..revocations_setup(&pki)
+        },
+    )
+    .await;
+    let key = KeyPair::generate().expect("key");
+    let mut params = CertificateParams::new(vec!["edge-01".to_string()]).expect("params");
+    params.not_before = time::OffsetDateTime::now_utc() - time::Duration::minutes(1);
+    // Long enough for a slow runner to fill the buffers before it expires.
+    params.not_after = time::OffsetDateTime::now_utc() + time::Duration::seconds(28);
+    let not_after = params.not_after;
+    let cert = params.signed_by(&key, &pki.issuer()).expect("signed").pem();
+    let mut peer =
+        reading_nothing(websocket_reading_little(&served, &cert, &key.serialize_pem()).await);
+    peer.blocked().await;
+    assert!(
+        time::OffsetDateTime::now_utc() < not_after,
+        "the sends waited only once the certificate had expired"
+    );
+    // The write floor would end it a minute after its writes first waited; the expiry comes
+    // sooner, and the session ends with it, give or take a scheduling margin.
+    let until_expiry = (not_after - time::OffsetDateTime::now_utc()).whole_seconds();
+    assert!(
+        peer.ended_within(u64::try_from(until_expiry).unwrap_or(0) + 10)
+            .await,
+        "the session outlived its expired certificate"
+    );
+    // timed: a second entry written a moment later would show.
+    let all = entries_after(
+        dir.path(),
+        "session.ended",
+        1,
+        std::time::Duration::from_millis(500),
+    )
+    .await;
+    let ended = named(&all, "session.ended");
+    assert_eq!(ended.len(), 1, "{all:#?}");
+    assert_eq!(ended[0]["reason"], "certificate expired");
 }
 
 /// A client presenting a certificate that expires in ten seconds, and the instant it expires —
@@ -2437,6 +2635,17 @@ fn audit_in(dir: &std::path::Path) -> Arc<dyn fleet_server::audit::Audit> {
 
 /// Every entry written so far, once `count` entries named `until` are among them.
 async fn entries(dir: &std::path::Path, until: &str, count: usize) -> Vec<serde_json::Value> {
+    entries_after(dir, until, count, std::time::Duration::ZERO).await
+}
+
+/// [`entries`], read again `settle` after `count` entries named `until` were found, so an entry
+/// written once more a moment later is counted too.
+async fn entries_after(
+    dir: &std::path::Path,
+    until: &str,
+    count: usize,
+    settle: std::time::Duration,
+) -> Vec<serde_json::Value> {
     // The writer keeps the order the entries were queued in, so once `count` entries named `until`
     // are on disk, everything queued before the last of them is too.
     let read = || -> Vec<serde_json::Value> {
@@ -2458,7 +2667,11 @@ async fn entries(dir: &std::path::Path, until: &str, count: usize) -> Vec<serde_
     loop {
         let all = read();
         if named(&all, until).len() >= count {
-            return all;
+            if settle.is_zero() {
+                return all;
+            }
+            tokio::time::sleep(settle).await;
+            return read();
         }
         assert!(
             std::time::Instant::now() < deadline,
@@ -4308,6 +4521,52 @@ async fn a_malformed_token_is_answered_400_before_the_offer_is_tested() {
     .await;
     let all = entries(dir.path(), "download.admitted", 4).await;
     assert!(named(&all, "download.refused").is_empty(), "{all:#?}");
+}
+
+/// A download its member stops reading ends once its peer takes less than the floor, and leaves
+/// one `write.stalled` entry naming the peer, the plane, the write and the host
+/// (SEC-writes-held-to-pace-floor §5).
+/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+#[tokio::test]
+async fn a_stalled_download_leaves_one_write_stalled_entry_naming_the_peer() {
+    let pki = Pki::new();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let served = serve(
+        &pki,
+        Setup {
+            audit: Some(audit_in(dir.path())),
+            pace: Some((std::time::Duration::from_millis(500), 64 * 1024)),
+            ..delivery_setup(&pki)
+        },
+    )
+    .await;
+    let host = host_client(&served, &pki, "h1");
+    // Far more than the connection's buffers hold, so the response waits on its peer.
+    let artifact = vec![7u8; 16 * 1024 * 1024];
+    released_to(&served, &host, "1.0.0", &artifact).await;
+    let response = fetch(&served, &host, &artifact_path("1.0.0")).await;
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+
+    // timed: a second entry written a moment later would show.
+    let all = entries_after(
+        dir.path(),
+        "write.stalled",
+        1,
+        std::time::Duration::from_millis(500),
+    )
+    .await;
+    let stalled = named(&all, "write.stalled");
+    assert_eq!(stalled.len(), 1, "{all:#?}");
+    let entry = stalled[0];
+    assert_eq!(entry["outcome"], "cut", "{entry:#}");
+    assert_eq!(entry["peer"], "127.0.0.1", "{entry:#}");
+    assert_eq!(entry["plane"], "agent", "{entry:#}");
+    assert_eq!(entry["write"], "response", "{entry:#}");
+    assert_eq!(entry["host"], "h1", "{entry:#}");
+    assert!(
+        response.bytes().await.is_err(),
+        "the download ended with its connection"
+    );
 }
 
 /// A download takes a token from the bucket of the host its certificate names — the bucket its

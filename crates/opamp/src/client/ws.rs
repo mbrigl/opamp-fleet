@@ -783,8 +783,18 @@ mod tests {
 
     /// A connection opened from a named local address reaches the server from that address
     /// (SRV-instance-opens-chosen-planes §20).
+    ///
+    /// The named address must differ from the one the system would pick, or the test decides
+    /// nothing: it is `127.0.0.7`, a second loopback address. Linux and Windows answer on all of
+    /// `127.0.0.0/8`. macOS configures `127.0.0.1` alone, so binding `127.0.0.7` fails there with
+    /// `EADDRNOTAVAIL`. No portable pair exists: `::1` and `127.0.0.1` are of two families, and a
+    /// connection from one never reaches the other. Any other address depends on the host's interfaces.
     /// Verifies: SRV-instance-opens-chosen-planes
     #[tokio::test]
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "macOS configures no loopback address besides 127.0.0.1"
+    )]
     async fn a_connection_from_a_named_address_reaches_the_server_from_it() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
@@ -1768,13 +1778,10 @@ mod tests {
     /// Verifies: API-silent-websocket-is-ended
     #[tokio::test]
     async fn a_first_address_that_refuses_gives_way_to_the_next() {
-        // A port held bound and never listened on, so it refuses. It stays held until the test
-        // ends: a port freed again may be bound by a test running alongside, whose listener would
-        // then take this test's connection and never see its own.
-        let held = tokio::net::TcpSocket::new_v4().expect("socket");
-        held.bind("127.0.0.1:0".parse().expect("address"))
-            .expect("bind");
-        let refusing = held.local_addr().expect("addr");
+        // Port 1, where nothing listens, so it refuses at once on every system. No test binds it:
+        // a test's port is drawn from the ephemeral range. A port bound and never listened on
+        // refuses on Linux, but on macOS a connection to it waits instead.
+        let refusing: SocketAddr = "127.0.0.1:1".parse().expect("address");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind");

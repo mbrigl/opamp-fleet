@@ -30,10 +30,9 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
 - SEC-tls13-bounded-input-capped-waits names "the Client's downloader honouring `Retry-After`" as
   a follow-up. The download already waits out a `429` or `503` with `Retry-After`.
 - API-silent-websocket-is-ended names a bound on a blocked send as a follow-up.
-  CLT-gateway-bounds-answered-downstreams settles it for the Gateway alone. The Server's side is
-  open, and ticket 19 of this plan,
-  `19-a-websocket-send-to-a-peer-that-reads-nothing-is-bounded.md`,
-  takes it. Until that ticket lands, the normalization keeps the follow-up for the Server.
+  CLT-gateway-bounds-answered-downstreams settles it for the Gateway.
+  [SEC-writes-held-to-pace-floor §4](../../adr/SEC-writes-held-to-pace-floor.md) settles it for
+  the Server, accepted on 2026-12-01.
 
 **Text that disagrees with its own record or with the tree.**
 
@@ -46,6 +45,16 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
   CLT-gateway-bounds-answered-downstreams adds `connection_cap` and `slow_reader`. The successor
   CLT-gateway-counts-every-download-answer, accepted on 2026-11-30, settles it: its table points
   to the reasons the other record adds.
+- SEC-writes-held-to-pace-floor says twice that the Gateway's download route holds a thread per
+  download, as the Server's did: once in *Out of scope*, once in *Follow-ups*. It does not. The
+  route reads its cached file through `tokio::fs::File`, one blocking read per chunk the response
+  asks for. The test `a_download_its_peer_does_not_read_holds_no_blocking_thread` in
+  `crates/fleet-agent/src/gateway/cache.rs` decides it. The normalization drops both statements.
+- SEC-writes-held-to-pace-floor's *Consequences* cite the second clause of
+  DEV-six-crates-tokio-axum-zeroize. That record is superseded by
+  DEV-six-crates-tokio-axum-socket2, whose
+  [DEV-six-crates-tokio-axum-socket2 §2](../../adr/DEV-six-crates-tokio-axum-socket2.md) says
+  the same. The normalization cites the successor.
 - 86 records write "clause N" where a linked `§N` is the form.
 - Two records name `Role: toolchain`: DEV-six-crates-tokio-axum, superseded, and its successor.
   The normalization deletes the superseded one.
@@ -63,6 +72,16 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
   - `a_websocket_session_holds_its_place_of_the_cap`;
   - `an_http2_peer_is_offered_a_hundred_streams_at_most`. The record's *Enforcement* says that
     the workspace has no HTTP/2 client. This test writes the frames by hand;
+- tests ticket 17 and 19 added beside those SEC-writes-held-to-pace-floor names:
+  - `cuts_below_the_write_floor_are_aggregated_as_refusals` in
+    `crates/fleet-server/src/audit_log.rs`;
+  - `a_session_its_guard_ended_is_cut_at_once_and_its_end_recorded_once` in
+    `crates/fleet-server/src/agent_cases.rs`;
+  - `a_stalled_write_names_the_serial_and_the_cas_role_where_no_host_is_named` in
+    `crates/fleet-server/src/fleet.rs`;
+  - `a_download_its_peer_does_not_read_holds_no_blocking_thread` in
+    `crates/fleet-agent/src/gateway/cache.rs`, which cites PKG-signed-packages-and-delivery and
+    Q-2, since the Gateway's route is outside SEC-writes-held-to-pace-floor;
 - `an_http2_peer_that_answers_no_ping_is_dropped` in `crates/opamp/src/server/listen.rs`, which
   ticket 18 added. It decides the keep-alive of
   [SEC-tls13-bounded-input-capped-waits §20](../../adr/SEC-tls13-bounded-input-capped-waits.md),

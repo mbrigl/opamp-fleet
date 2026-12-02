@@ -117,10 +117,11 @@ impl Entry {
         self.with("peer", peer.map(|ip| ip.to_string()))
     }
 
-    /// Whether the entry records a refusal — what the record aggregates past a rate.
+    /// Whether the entry records a refusal — what the record aggregates past a rate. A connection
+    /// cut below the write floor is one (SEC-writes-held-to-pace-floor §5).
     #[must_use]
     pub fn is_refusal(&self) -> bool {
-        matches!(self.outcome.as_str(), "refused" | "throttled")
+        matches!(self.outcome.as_str(), "refused" | "throttled" | "cut")
     }
 }
 

@@ -264,7 +264,7 @@ configures the Server.
 | `planes` | `["agent", "operator"]` | The planes this instance opens: `"agent"`, `"operator"`, or both. An empty array, an unknown name or a name given twice is refused at startup. One plane alone is for an instance of several on one database, and only an instance that may share its database opens one alone: on the filesystem store, with `[blobs] store = "fs"`, or with a CA key in a file, a `planes` without both is refused at startup, naming that key. Set it only once every instance of the fleet runs a release that knows it; see [Planes on instances of their own](#planes-on-instances-of-their-own). |
 | `drain_secs` | `20` | How long a stop spreads the closing of the WebSocket sessions over, from `0` to `300`; `0` closes them all at once. What is still open 2 seconds after it is cut. An orchestrator's stop timeout must be longer, or the fleet's records are not written. |
 | `data_dir` | `"fleet-data"` | Where the Server keeps **all** of its state, one directory per domain: see [Where the Server keeps its state](#where-the-server-keeps-its-state). Created owner-only when missing. `config_dir` and `packages_dir` are gone: a file naming either fails startup and names `server migrate` ([Upgrading to one data directory](#upgrading-to-one-data-directory)). |
-| `max_message_size_bytes` | `67108864` (64 MiB) | The largest OpAMP message accepted or sent, in either direction and on either transport. The protocol requires a limit and recommends this value; a fleet of status reports needs far less. An oversized HTTP request is answered `413`, an oversized WebSocket message closes the connection with `1009`. A request or message that has begun and delivers less than 64 KiB in a minute is answered `408`, or closes its connection with `1008`. |
+| `max_message_size_bytes` | `67108864` (64 MiB) | The largest OpAMP message accepted or sent, in either direction and on either transport. The protocol requires a limit and recommends this value; a fleet of status reports needs far less. An oversized HTTP request is answered `413`, an oversized WebSocket message closes the connection with `1009`. After a close frame of its own the Server reads on until the peer closes, for at most one second. A request or message that has begun and delivers less than 64 KiB in a minute is answered `408`, or closes its connection with `1008`. The same floor holds what the Server writes: a peer with bytes waiting must take 64 KiB of them in each minute of waiting. Time in which nothing waits does not count. Below that its connection ends, without a close frame. The Server logs a warning naming the peer and records the cut in [the audit record](#the-audit-record) as `write.stalled`. |
 | `max_package_size_bytes` | `1073741824` (1 GiB) | The largest artifact the package-upload route accepts. A package is a program, not a message — an `otelcol-contrib` binary is a few hundred megabytes — so this bound is far larger, and it applies to that one route. The upload has no deadline, but like every request body it must deliver 64 KiB in each minute once it has begun, or it is answered `408`. With `[blobs] store = "s3"` it is at most `5368709120` (5 GiB), what one copy in the bucket moves, which places every upload; past it, startup fails naming the key. |
 | `max_total_package_bytes` | `17179869184` (16 GiB) | The total size of all stored artifacts before a new upload is refused `507`. Where `max_package_size_bytes` bounds one artifact, this bounds the whole store, so no caller fills the disk by uploading many artifacts under distinct names. Identical bytes are stored once and counted once. `0` is refused at startup. |
 | `max_agents` | `100000` | The most Agent records the fleet holds at once. A report bearing a **new** `instance_uid` past this ceiling is answered `Unavailable` rather than admitted, so an admitted peer minting fresh self-asserted UIDs cannot exhaust memory and disk; Agents already known keep reporting. With PostgreSQL it bounds the records in the database, counted as each is created, so it holds for all instances together; set it alike on each. The defence against an anonymous flood is [admission](#authentication) by client certificate; this is the backstop behind it. `0` is refused at startup. |
@@ -1926,8 +1926,9 @@ bounds what that costs (see [How often a member may be heard](#how-often-a-membe
 A certificate stays valid until it expires. To shut a host out sooner, revoke its certificate. The
 Server refuses it from then on, on both
 transports and on the package download, and closes at once every WebSocket session it admitted,
-with close code `1008`. No other session is touched, and no restart is needed. The list lives
-in `data_dir/revocations.json` and survives a restart.
+with close code `1008`. No other session is touched, and no restart is needed. A session whose
+peer reads nothing, so that a send to it waits, ends at once as well, without a close frame. The
+list lives in `data_dir/revocations.json` and survives a restart.
 
 Every certificate the client CA signs is in a register, with the certificate the host presented
 when it renewed. Its `key_fingerprint` is the one the request was listed and approved by:
@@ -1973,8 +1974,9 @@ valid. The register holds at most 100 000 certificates and at most 10 000 in one
 and keeps the last 1 000 places for enrolments.
 
 Every WebSocket session also ends when the certificate that admitted it expires, with `1008` and
-the reason `certificate expired`. A Client renews at two thirds of the life and reconnects with
-the new certificate, so a healthy fleet never sees this.
+the reason `certificate expired`, or without a close frame while a send to its peer waits. A
+Client renews at two thirds of the life and reconnects with the new certificate, so a healthy
+fleet never sees this.
 
 Behind a Gateway the Server sees the Gateway's certificate, not the Agent's, so the Gateway refuses
 for it. Every host marked as a Gateway fetches the revoked certificates of the client CA from
@@ -2040,6 +2042,11 @@ what was dropped or lost as `unrecorded_before`. A certificate
 request in that time is answered `Unavailable` with a time to retry, and the
 Agent asks again. Refusals past ten a second from one address are counted into one line, not
 dropped.
+A connection the Server ended because its peer took what was written below the floor counts as
+such a refusal. It is recorded as `write.stalled` with the outcome `cut`. The entry names the
+peer's address, the `plane`, and as `write` whether a `response` or a `websocket` send stalled. On
+the Agent plane it names the `host`, or the certificate's `serial` and the CA's role as
+`authority`.
 Every signature made with a key on the [token](#ca-keys-on-a-pkcs11-token) writes
 `pkcs11.signed`, beside the entry of the decision that asked for it: the key's `key_label`, the
 certificate's `issuer` and `serial`, and the `use_case` — `renewal`, `enrolment_approval`,
@@ -3182,6 +3189,9 @@ Each plane is bounded before a request is parsed:
   in that time is hung up on, and its place under the cap is freed.
 - **HTTP/2** allows 100 concurrent streams per connection. A keep-alive ping goes out every 30
   seconds, and a peer that leaves one unanswered for 20 seconds is dropped.
+- **A package download** holds a thread of the Server only while it reads the next 64 KiB from
+  the blob store. It reads that chunk when the peer's connection can take it. A download whose peer
+  reads nothing therefore holds no thread and at most one chunk.
 
 Only the caps and the rate are keys, because they depend on the size of the fleet. The other bounds
 are the same in every deployment.

@@ -808,6 +808,11 @@ impl Instance {
             fleet_server::instance::Following::default()
         };
         let state_kept = state.clone();
+        let stalled_agent: opamp::server::listen::WriteCut =
+            Arc::new(fleet_server::listen::stalled_writes(state.clone(), "agent"));
+        let stalled_operator: opamp::server::listen::WriteCut = Arc::new(
+            fleet_server::listen::stalled_writes(state.clone(), "operator"),
+        );
         let agent_listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let operator_listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let agent = agent_listener.local_addr().expect("addr");
@@ -828,6 +833,7 @@ impl Instance {
                             tls: material.agent.rustls_config().expect("agent plane"),
                             max_connections: 64,
                             max_new_connections_per_sec: Some(200),
+                            stalled: stalled_agent,
                         }
                     }),
                     operator: operators.zip(operator_listener).map(|(router, listener)| {
@@ -837,6 +843,7 @@ impl Instance {
                             tls: material.operator.rustls_config().expect("operator plane"),
                             max_connections: 64,
                             max_new_connections_per_sec: None,
+                            stalled: stalled_operator,
                         }
                     }),
                     drain: Duration::from_secs(1),

@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use opamp::server::listen::Handle;
+use opamp::server::listen::{Handle, WriteCut};
 use opamp::uid::InstanceUid;
 use rustls::ServerConfig;
 use tokio::sync::watch;
@@ -647,7 +647,7 @@ pub fn follow(
     state: Arc<AppState>,
     renewals: Option<watch::Receiver<Option<u64>>>,
 ) -> Following {
-    let (heard, hearing) = tokio::sync::mpsc::unbounded_channel();
+    let (heard, hearing) = Hearing::new();
     if let (Some(mut renewals), Some(revocations)) = (renewals, state.revocations().cloned()) {
         let heard = heard.clone();
         tokio::spawn(async move {
@@ -663,18 +663,11 @@ pub fn follow(
                 }
                 // The ledger at every renewal: the Hosts and their bindings carry no version, and
                 // their notice after a commit may never have been sent.
-                if heard
-                    .send(Heard::Notified(Notice::new(Changed::Revocation, "")))
-                    .is_err()
-                {
-                    return;
-                }
+                heard.hear(&Heard::Notified(Notice::new(Changed::Revocation, "")));
             }
         });
     }
-    database.listen(move |what| {
-        let _ = heard.send(what);
-    });
+    database.listen(move |what| heard.hear(&what));
     let following = Following::default();
     let counted = following.clone();
     let read = move |due: Due| {
@@ -1045,23 +1038,133 @@ impl Due {
     }
 }
 
+/// What is heard and not yet read, folded into one [`Due`] as each notice is heard: what waits
+/// for a read is then bounded by the fleet, however many notices arrive while a read runs (Q-2).
+#[derive(Default)]
+struct Unread {
+    pending: std::sync::Mutex<Pending>,
+    /// Wakes the one reader, once something is heard or nothing more can be.
+    wake: tokio::sync::Notify,
+}
+
+#[derive(Default)]
+struct Pending {
+    /// Everything heard since the reader last took it, `None` where nothing was.
+    due: Option<Due>,
+    /// How many [`Hears`] are left: once none is, nothing more can be heard.
+    hearers: usize,
+}
+
+impl Unread {
+    /// What is pending, after a panic under the lock too: the fold under it cannot panic.
+    fn pending(&self) -> std::sync::MutexGuard<'_, Pending> {
+        self.pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// One end that hears for [`take_up`]: each notice heard is folded at once into what the next
+/// read is due.
+struct Hears(Arc<Unread>);
+
+impl Hears {
+    fn hear(&self, what: &Heard) {
+        let due = Due::of(what);
+        {
+            let mut pending = self.0.pending();
+            pending.due = Some(match pending.due.take() {
+                Some(held) => held.and(due),
+                None => due,
+            });
+        }
+        self.0.wake.notify_one();
+    }
+
+    /// What waits for the next read, left where it is: for a test of what is held.
+    #[cfg(test)]
+    fn held(&self) -> Option<Due> {
+        self.0.pending().due.clone()
+    }
+}
+
+impl Clone for Hears {
+    fn clone(&self) -> Self {
+        self.0.pending().hearers += 1;
+        Hears(self.0.clone())
+    }
+}
+
+impl Drop for Hears {
+    fn drop(&mut self) {
+        self.0.pending().hearers -= 1;
+        self.0.wake.notify_one();
+    }
+}
+
+/// The end [`take_up`] reads what is heard from.
+struct Hearing(Arc<Unread>);
+
+impl Hearing {
+    fn new() -> (Hears, Hearing) {
+        let unread = Arc::new(Unread::default());
+        unread.pending().hearers = 1;
+        (Hears(unread.clone()), Hearing(unread))
+    }
+
+    /// Everything heard since it was last taken, `None` where nothing was.
+    fn take(&self) -> Option<Due> {
+        self.0.pending().due.take()
+    }
+
+    /// Waits for what is heard, and takes everything heard by then; `None` once nothing is left
+    /// and nothing more can be heard.
+    async fn next(&self) -> Option<Due> {
+        loop {
+            {
+                let mut pending = self.0.pending();
+                if let Some(due) = pending.due.take() {
+                    return Some(due);
+                }
+                if pending.hearers == 0 {
+                    return None;
+                }
+            }
+            // A wake sent since the check is kept for this wait, as there is one reader.
+            self.0.wake.notified().await;
+        }
+    }
+}
+
+/// What a closed channel held, heard as [`follow`] hears it: for the tests that hand
+/// [`take_up`] a channel whose senders are all dropped.
+#[cfg(test)]
+impl From<tokio::sync::mpsc::UnboundedReceiver<Heard>> for Hearing {
+    fn from(mut channel: tokio::sync::mpsc::UnboundedReceiver<Heard>) -> Self {
+        let (hears, hearing) = Hearing::new();
+        loop {
+            match channel.try_recv() {
+                Ok(what) => hears.hear(&what),
+                Err(tokio::sync::mpsc::error::TryRecvError::Empty) => {
+                    panic!("hand take_up a closed channel: a sender is still held")
+                }
+                Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => break,
+            }
+        }
+        hearing
+    }
+}
+
 /// Answers what is heard with `read`, until nothing more can be heard: everything heard by the
 /// time a read starts is answered by that one read, and a read that fails is tried again after
 /// `first`, each wait doubled up to `longest`, together with what was heard meanwhile.
-async fn take_up<R>(
-    mut hearing: tokio::sync::mpsc::UnboundedReceiver<Heard>,
-    read: R,
-    first: Duration,
-    longest: Duration,
-) where
+async fn take_up<R>(hearing: impl Into<Hearing>, read: R, first: Duration, longest: Duration)
+where
     R: Fn(Due) -> Result<(), String> + Clone + Send + 'static,
 {
-    while let Some(what) = hearing.recv().await {
-        let mut due = Due::of(&what);
-        // Everything heard by now is answered by the one read.
-        while let Ok(more) = hearing.try_recv() {
-            due = due.and(Due::of(&more));
-        }
+    let hearing = hearing.into();
+    // Everything heard by now is answered by the one read.
+    while let Some(mut due) = hearing.next().await {
         let mut wait = first;
         loop {
             let (read, reading) = (read.clone(), due.clone());
@@ -1073,8 +1176,8 @@ async fn take_up<R>(
             tokio::time::sleep(wait).await;
             wait = (wait * 2).min(longest);
             // What was heard while waiting is answered by the read tried again.
-            while let Ok(more) = hearing.try_recv() {
-                due = due.and(Due::of(&more));
+            if let Some(more) = hearing.take() {
+                due = due.and(more);
             }
         }
     }
@@ -1100,6 +1203,9 @@ pub struct Plane {
     pub max_connections: usize,
     /// The new connections it takes a second, where it bounds them: the Agent plane does.
     pub max_new_connections_per_sec: Option<u32>,
+    /// What it is told of each connection its listener cut below the write floor
+    /// (SEC-writes-held-to-pace-floor §5), usually [`crate::listen::stalled_writes`].
+    pub stalled: WriteCut,
 }
 
 /// The planes an instance opens, as the binary builds them: each one it opens, and none other
@@ -1123,6 +1229,7 @@ struct Opened {
     tls: Arc<ServerConfig>,
     max_connections: usize,
     max_new_connections_per_sec: Option<u32>,
+    stalled: WriteCut,
 }
 
 impl Opened {
@@ -1137,7 +1244,11 @@ impl Opened {
         if let Some(rate) = self.max_new_connections_per_sec {
             plane = plane.with_max_new_connections_per_sec(rate);
         }
+        let stalled = self.stalled.clone();
         plane
+            .telling_stalled_writes(move |peer, certificate, write| {
+                stalled(peer, certificate, write);
+            })
             .serve(self.router.clone())
             .await
             .map_err(|e| format!("serving {}: {e}", self.name))
@@ -1178,6 +1289,7 @@ pub async fn serve(
             tls: plane.tls,
             max_connections: plane.max_connections,
             max_new_connections_per_sec: plane.max_new_connections_per_sec,
+            stalled: plane.stalled,
         });
         bound.push(plane.listener);
     }
@@ -1403,7 +1515,9 @@ mod tests {
 
     use opamp::uid::InstanceUid;
 
-    use super::{gated, take_up, Agents, Due, Heard, LoggedId, NamesInstance, Proof, NO_LEASE};
+    use super::{
+        gated, take_up, Agents, Due, Heard, Hearing, LoggedId, NamesInstance, Proof, NO_LEASE,
+    };
     use crate::changed::Changed;
     use crate::postgres::notify::Notice;
 
@@ -2043,6 +2157,184 @@ mod tests {
         assert!(
             started.elapsed() >= Duration::from_millis(10 + 20 + 25),
             "each wait doubles, up to the longest"
+        );
+    }
+
+    /// What is heard while a read runs is folded as it is heard: many notifications of one Agent
+    /// wait for the next read as that Agent once, and the next read answers everything heard
+    /// (SRV-instance-opens-chosen-planes §9).
+    /// Verifies: SRV-instance-opens-chosen-planes, Q-2
+    #[tokio::test]
+    async fn many_notifications_of_one_agent_heard_during_a_read_are_handed_to_the_next_read_once()
+    {
+        let (hears, hearing) = Hearing::new();
+        let (reads, mut starts, release, read) = held_reader(0);
+        let taking = tokio::spawn(take_up(
+            hearing,
+            read,
+            Duration::from_millis(1),
+            Duration::from_millis(4),
+        ));
+        hears.hear(&notified(Changed::Floor));
+        starts.recv().await.expect("the first read starts");
+        let one = InstanceUid([1; 16]);
+        for _ in 0..10_000 {
+            hears.hear(&Heard::Notified(Notice::new(
+                Changed::Assignment,
+                &one.to_string(),
+            )));
+        }
+        hears.hear(&notified(Changed::Revocation));
+        let due = Due {
+            ledger: true,
+            agents: Agents::Named(HashSet::from([one])),
+            ..Due::default()
+        };
+        assert_eq!(
+            hears.held(),
+            Some(due.clone()),
+            "what waits while the read runs is the Agent once"
+        );
+        release.send(()).expect("release");
+        starts.recv().await.expect("the next read starts");
+        release.send(()).expect("release");
+        drop(hears);
+        taking.await.expect("take up");
+        assert_eq!(
+            *reads.lock().expect("reads"),
+            vec![
+                Due {
+                    floors: true,
+                    ..Due::default()
+                },
+                due
+            ],
+            "the next read is handed the Agent once, with everything else heard"
+        );
+    }
+
+    /// Says that a held read started.
+    type Starts = tokio::sync::mpsc::UnboundedReceiver<()>;
+
+    /// Releases a held read.
+    type Release = std::sync::mpsc::Sender<()>;
+
+    /// A reader each read of which is held until it is released: it records what the read was due,
+    /// says it started, waits for its release, and fails if it is among the first `failing`.
+    fn held_reader(
+        failing: usize,
+    ) -> (
+        Reads,
+        Starts,
+        Release,
+        impl Fn(Due) -> Result<(), String> + Clone,
+    ) {
+        let (started, starts) = tokio::sync::mpsc::unbounded_channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let released = Arc::new(Mutex::new(released));
+        let reads: Reads = Arc::new(Mutex::new(Vec::new()));
+        let recorded = reads.clone();
+        let read = move |due| {
+            let count = {
+                let mut reads = recorded.lock().expect("reads");
+                reads.push(due);
+                reads.len()
+            };
+            started.send(()).expect("started");
+            released.lock().expect("released").recv().expect("release");
+            if count <= failing {
+                Err("the database is away".to_string())
+            } else {
+                Ok(())
+            }
+        };
+        (reads, starts, release, read)
+    }
+
+    /// The reader waits for what is heard and wakes for it, and ends once the last end that hears
+    /// is dropped while it waits
+    /// (SRV-instance-opens-chosen-planes §9).
+    /// Verifies: SRV-instance-opens-chosen-planes
+    #[tokio::test]
+    async fn the_reader_waits_for_what_is_heard_and_ends_when_nothing_more_can_be() {
+        let within = Duration::from_secs(5);
+        let (hears, hearing) = Hearing::new();
+        let (reads, read) = reader(0);
+        let (started, mut starts) = tokio::sync::mpsc::unbounded_channel();
+        let read = move |due| {
+            let done = read(due);
+            started.send(()).expect("started");
+            done
+        };
+        let taking = tokio::spawn(take_up(
+            hearing,
+            read,
+            Duration::from_millis(1),
+            Duration::from_millis(4),
+        ));
+        // The reader runs until it waits, as nothing is heard yet.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(reads.lock().expect("reads").is_empty(), "nothing is read");
+        hears.hear(&notified(Changed::Floor));
+        tokio::time::timeout(within, starts.recv())
+            .await
+            .expect("a read starts once something is heard")
+            .expect("started");
+        // The reader finishes the read and waits again.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!taking.is_finished(), "the reader waits while one hears");
+        drop(hears);
+        tokio::time::timeout(within, taking)
+            .await
+            .expect("the reader ends once nothing more can be heard")
+            .expect("take up");
+        assert_eq!(
+            *reads.lock().expect("reads"),
+            vec![Due {
+                floors: true,
+                ..Due::default()
+            }]
+        );
+    }
+
+    /// What is heard while a read that fails runs is answered by the read tried again
+    /// (SRV-instance-opens-chosen-planes §9).
+    /// Verifies: SRV-instance-opens-chosen-planes
+    #[tokio::test]
+    async fn what_is_heard_while_a_read_fails_is_answered_by_the_read_tried_again() {
+        let (hears, hearing) = Hearing::new();
+        let (reads, mut starts, release, read) = held_reader(1);
+        let taking = tokio::spawn(take_up(
+            hearing,
+            read,
+            Duration::from_millis(1),
+            Duration::from_millis(4),
+        ));
+        hears.hear(&notified(Changed::Host));
+        starts.recv().await.expect("the first read starts");
+        hears.hear(&notified(Changed::Floor));
+        release.send(()).expect("release");
+        starts.recv().await.expect("the read is tried again");
+        release.send(()).expect("release");
+        // A read of its own for what the retry missed is released too, to be seen.
+        release.send(()).expect("release");
+        drop(hears);
+        taking.await.expect("take up");
+        let host = Due {
+            ledger: true,
+            hosts: BTreeSet::from(["id".to_string()]),
+            ..Due::default()
+        };
+        assert_eq!(
+            *reads.lock().expect("reads"),
+            vec![
+                host.clone(),
+                Due {
+                    floors: true,
+                    ..host
+                }
+            ],
+            "the read tried again carries what was heard while the first failed"
         );
     }
 }

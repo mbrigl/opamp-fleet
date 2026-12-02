@@ -11,7 +11,7 @@ use crate::supervisor::port::{
     parse_settings, Entry, Instance, Manifest, Plugin, Probe, Process, Spec, Value,
 };
 
-/// The block's plugin-specific keys, parsed strictly — a typo fails startup, per DEV-six-crates-tokio-axum-zeroize.
+/// The block's plugin-specific keys, parsed strictly — a typo fails startup, per DEV-six-crates-tokio-axum-socket2.
 ///
 /// `command` is not among them: the core takes it out and resolves it
 /// (CLT-plugins-act-through-the-core §27), and starts what it resolved.

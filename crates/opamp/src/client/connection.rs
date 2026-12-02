@@ -1,4 +1,4 @@
-//! One upstream connection, described once and built here (DEV-six-crates-tokio-axum-zeroize).
+//! One upstream connection, described once and built here (DEV-six-crates-tokio-axum-socket2).
 //!
 //! The application says *what* to connect with: the endpoint, the credential, the trust anchors and
 //! the identity, the limit and the intervals. Everything else is built in this module: the rustls
@@ -65,7 +65,7 @@ pub struct ClientTls {
 impl ClientTls {
     /// The rustls configuration for `wss://`, always built here — never the transport's default,
     /// which would take whatever provider the process happens to have, TLS 1.2 included
-    /// (DEV-six-crates-tokio-axum-zeroize). Nothing configured means the web roots and no client certificate. Always
+    /// (DEV-six-crates-tokio-axum-socket2). Nothing configured means the web roots and no client certificate. Always
     /// `Some`; the `Option` keeps the callers' shape.
     ///
     /// # Errors
@@ -125,7 +125,7 @@ impl ClientTls {
         };
         // reqwest's rustls backend takes key and certificate as one PEM buffer, key first. The
         // buffer holds the key, so it is wiped on drop and sized up front: a reallocation would
-        // free a copy of the key unwiped (DEV-six-crates-tokio-axum-zeroize §4).
+        // free a copy of the key unwiped (DEV-six-crates-tokio-axum-socket2 §4).
         let key = &identity.key_pem;
         let mut pem =
             zeroize::Zeroizing::new(Vec::with_capacity(key.len() + 1 + identity.cert_pem.len()));
@@ -370,7 +370,7 @@ mod tests {
         }
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum-zeroize
+    /// Verifies: DEV-six-crates-tokio-axum-socket2
     #[test]
     fn the_scheme_picks_the_transport_and_anything_else_is_refused() {
         assert_eq!(Scheme::of("wss://h/v1/opamp"), Ok(Scheme::WebSocket));
@@ -381,7 +381,7 @@ mod tests {
         assert!(Scheme::of("h/v1/opamp").is_err());
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum-zeroize, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: DEV-six-crates-tokio-axum-socket2, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn plaintext_is_refused_off_the_loopback_literals() {
         let allowed = |endpoint| connection(endpoint, Some("Bearer t")).scheme();
@@ -410,7 +410,7 @@ mod tests {
             .is_err());
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum-zeroize, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: DEV-six-crates-tokio-axum-socket2, SEC-tls13-bounded-input-capped-waits
     /// The probe of an offered endpoint that accepts the TCP connection and never answers fails
     /// once the bound has passed, rather than holding the session that asked for it
     /// (API-silent-websocket-is-ended §3).
@@ -454,6 +454,8 @@ mod tests {
         assert!(error.starts_with("refusing"), "{error}");
     }
 
+    /// The credential header is marked sensitive, and one that is no header value is refused.
+    /// Verifies: DEV-six-crates-tokio-axum-socket2
     #[test]
     fn the_credential_header_is_sensitive() {
         let headers = connection("ws://h/v1/opamp", Some("Bearer t"))
@@ -474,7 +476,7 @@ mod tests {
         assert!(!shown.contains("secret"), "{shown}");
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum-zeroize
+    /// Verifies: DEV-six-crates-tokio-axum-socket2
     #[test]
     fn no_tls_material_still_offers_tls_1_3_alone() {
         let config = ClientTls::default()

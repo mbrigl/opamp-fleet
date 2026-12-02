@@ -255,9 +255,18 @@ carries a date once its tag exists.
   host, the path and the error. A `416` for a range past the artifact's end counts as `refused`
   too, and a `206` with the rest of an artifact as `served`. Every answer to an admitted request
   within the host's rate limit now counts once. **What to do:** nothing.
+- **A peer whose WebSocket message was too large reads the `1009` close.** The Server, a Gateway
+  and a Supervisor Endpoint closed such a connection while most of the message was still unread.
+  On Windows that reset the connection, and the peer saw the reset instead of the close. Now each
+  ends its side after any close frame it sends. It reads on until the peer closes, for at most one
+  second and 4 MiB. **What to do:** nothing.
 - **Two Server messages read as one sentence again.** The startup error on a `[telemetry_offer]`
   section and the line `server migrate` prints for an untyped Configuration held a gap of
   many spaces mid-sentence. Now each reads without it. **What to do:** nothing.
+- **A Server instance on PostgreSQL holds what it hears of other instances in one place.** It
+  queued each notice of another instance's commit while it read the database again. A busy fleet
+  and a long read let that queue grow without a bound. Now each notice is merged at once into
+  what the next read covers, so it holds at most the fleet. **What to do:** nothing.
 
 ### Security
 
@@ -287,6 +296,23 @@ carries a date once its tag exists.
   receiving. The peer reconnects with its backoff and sends a full status report. Each such end is
   logged with the peer's host and the Agent, and counted in `opamp_fleet.gateway.refusals` with
   `refusal.reason` `slow_reader`. Nothing is configured.
+- **The Server and a Gateway end a connection whose peer stops reading what they write**
+  ([SEC-writes-held-to-pace-floor](docs/adr/SEC-writes-held-to-pace-floor.md)). A peer that
+  stopped reading a response or a WebSocket session's messages used to hold its connection for as
+  long as it stayed open. That includes a download whose HTTP/2 window stays closed. Now, while
+  bytes wait for a peer, it must take 64 KiB of them in each minute of waiting. Time in which
+  nothing waits does not count, nor does time a response waits on its own source. Below that the
+  listener ends the connection, with every HTTP/2 stream on it, and logs a warning with the peer's
+  address. A WebSocket session ends there without a close frame. A link slower than about 1 KiB/s
+  cannot take a large download any more. Nothing is configured. A Server's download holds a thread
+  only while it reads the next 64 KiB from the store. A member that held downloads open used to
+  take every thread of the Server's blocking pool. Password checks, uploads and reads of other
+  instances' commits then waited. A revoked or expired certificate's WebSocket session now ends
+  even while a send to its peer waits, and the end is recorded as `session.ended`. Such a session
+  used to stay open for as long as its connection did. The Server records each connection it ends
+  below the floor in the audit record as `write.stalled` with the outcome `cut`. The entry names the
+  peer, the plane and the stalled write, and on the Agent plane the host or the certificate. Past
+  ten a second from one address, these entries are aggregated like every refusal.
 - **Every process of the Client keeps itself out of core dumps**
   ([SEC-client-out-of-core-dumps](docs/adr/SEC-client-out-of-core-dumps.md)). On Linux the
   service, the second service and every CLI command mark themselves not dumpable at their start,
@@ -312,7 +338,7 @@ carries a date once its tag exists.
   held fails the run with `cannot hold the layout root <root>`, before anything is written beneath
   it. Nothing is to be done before the upgrade.
 - **The private key a connection presents is wiped from memory when it is dropped**
-  ([DEV-six-crates-tokio-axum-zeroize](docs/adr/DEV-six-crates-tokio-axum-zeroize.md)). The key
+  ([DEV-six-crates-tokio-axum-socket2](docs/adr/DEV-six-crates-tokio-axum-socket2.md)). The key
   the Client, the Gateway and the Server hand to the OpAMP layer used to sit in a plain buffer. The
   Client keeps that key for as long as it runs. Now the buffer is overwritten when it is freed, as
   the other secrets already were. Nothing is configured.

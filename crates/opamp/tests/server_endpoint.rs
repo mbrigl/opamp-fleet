@@ -22,6 +22,9 @@ const LIMIT: usize = 4096;
 
 struct Pushes {
     items: mpsc::Receiver<ServerToAgent>,
+    /// The test's cut. It ends only a send or a close frame that waits for the peer: an idle
+    /// session keeps taking pushes, so the cut meets the next send that waits, and a message is
+    /// always in flight when it lands.
     cut: watch::Receiver<bool>,
     /// Told each time the session waits for the cut, which it does only while a send waits.
     waiting: Arc<Notify>,
@@ -37,12 +40,8 @@ async fn cut_off(cut: &mut watch::Receiver<bool>) {
 impl Outbound for Pushes {
     type Item = ServerToAgent;
 
-    /// Ends the connection once it is cut, as the Gateway's outbound side does.
     async fn next(&mut self) -> Option<ServerToAgent> {
-        tokio::select! {
-            item = self.items.recv() => item,
-            () = cut_off(&mut self.cut) => None,
-        }
+        self.items.recv().await
     }
 
     /// The session asks for the cut only once a send waits for the peer: `send_or_cut` polls the
@@ -208,7 +207,7 @@ fn decoded(message: Message) -> ServerToAgent {
     frame::decode(&data, LIMIT).expect("a framed ServerToAgent")
 }
 
-// Verifies: DEV-six-crates-tokio-axum-zeroize
+// Verifies: DEV-six-crates-tokio-axum-socket2
 #[tokio::test]
 async fn a_plain_http_exchange_is_answered_by_the_handler() {
     let (addr, handler) = serve(Settings::new(LIMIT)).await;
@@ -240,7 +239,7 @@ async fn a_plain_http_reply_past_the_limit_is_reported_unsent() {
     assert_eq!(unsent[0].instance_uid, b"agent-a");
 }
 
-// Verifies: DEV-six-crates-tokio-axum-zeroize
+// Verifies: DEV-six-crates-tokio-axum-socket2
 #[tokio::test]
 async fn plain_http_refusals_and_empty_replies_keep_their_shape() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -258,7 +257,7 @@ async fn plain_http_refusals_and_empty_replies_keep_their_shape() {
     assert_eq!(reply.instance_uid, b"unreadable");
 }
 
-// Verifies: DEV-six-crates-tokio-axum-zeroize
+// Verifies: DEV-six-crates-tokio-axum-socket2
 #[tokio::test]
 async fn the_body_rules_are_the_specifications() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -289,7 +288,7 @@ async fn the_body_rules_are_the_specifications() {
     assert_eq!(reply.instance_uid, b"zipped");
 }
 
-// Verifies: DEV-six-crates-tokio-axum-zeroize
+// Verifies: DEV-six-crates-tokio-axum-socket2
 #[tokio::test]
 async fn a_refused_connection_gets_the_handlers_status_and_headers() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -305,7 +304,7 @@ async fn a_refused_connection_gets_the_handlers_status_and_headers() {
     assert_eq!(refused.headers()["www-authenticate"], "Bearer");
 }
 
-// Verifies: DEV-six-crates-tokio-axum-zeroize
+// Verifies: DEV-six-crates-tokio-axum-socket2
 #[tokio::test]
 async fn a_websocket_carries_replies_and_pushes() {
     let (addr, handler) = serve(Settings::new(LIMIT)).await;
@@ -372,7 +371,7 @@ async fn a_websocket_carries_replies_and_pushes() {
 
 /// A session blocked in a send to a peer that reads nothing ends once its outbound side cuts it:
 /// the message in flight is reported unsent, and the connection closes.
-/// Verifies: CLT-gateway-bounds-answered-downstreams, Q-2
+/// Verifies: CLT-gateway-bounds-answered-downstreams, SEC-writes-held-to-pace-floor, Q-2
 #[tokio::test]
 async fn a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut() {
     const LARGE: usize = 1 << 20;
@@ -402,24 +401,196 @@ async fn a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is
     };
     // The session takes each push off its queue of four as soon as its send goes through. Once
     // the socket's buffers are full, a send waits for the peer, and only then does the session
-    // wait for its cut as well.
+    // wait for its cut as well. A send may wait a moment and still go through, as the system moves
+    // bytes on to the peer's buffer; so the pushes go on after the cut, until the session is gone.
+    // The cut lands on the first send that waits after it, which then never goes through.
     let pushing = async {
-        loop {
-            pusher
-                .send(push.clone())
-                .await
-                .expect("the session takes pushes");
+        while pusher.send(push.clone()).await.is_ok() {}
+        std::future::pending::<()>().await;
+    };
+    let cut_and_closed = async {
+        handler.waiting.notified().await;
+        assert!(handler.closed.lock().unwrap().is_empty(), "not closed yet");
+        handler.cutters.lock().unwrap()[0]
+            .send(true)
+            .expect("the session holds its cut");
+        while handler.closed.lock().unwrap().is_empty() {
+            // timed: the poll's own pace while the cut session ends.
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
     tokio::time::timeout(Duration::from_secs(30), async {
         tokio::select! {
             () = pushing => {}
-            () = handler.waiting.notified() => {}
+            () = cut_and_closed => {}
         }
     })
     .await
-    .expect("the session's send waits for the peer");
-    assert!(handler.closed.lock().unwrap().is_empty(), "not closed yet");
+    .expect("the cut session closes while its peer still reads nothing");
+    assert_eq!(*handler.closed.lock().unwrap(), [Transport::WebSocket]);
+    let unsent = handler.unsent.lock().unwrap();
+    assert_eq!(unsent.len(), 1, "the message in flight is reported unsent");
+    assert_eq!(unsent[0].instance_uid, b"pushed");
+}
+
+/// The close frames the endpoint sends of its own accord.
+#[derive(Clone, Copy, Debug)]
+enum Close {
+    /// `1001`, at a shutdown.
+    Away,
+    /// `1008`, for a message below its pace.
+    Policy,
+    /// `1009`, for a message past the limit.
+    Size,
+}
+
+/// The window of the read floor in the `1008` case: long enough that the peer can time its pings
+/// within it.
+const POLICY_WINDOW: Duration = Duration::from_secs(2);
+
+/// A connection to `addr` whose receive buffer is small, upgraded on the OpAMP endpoint by hand.
+async fn reluctant_websocket(addr: SocketAddr) -> tokio::net::TcpStream {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let socket = tokio::net::TcpSocket::new_v4().expect("socket");
+    socket.set_recv_buffer_size(4096).expect("receive buffer");
+    let mut socket = socket.connect(addr).await.expect("connect");
+    socket
+        .write_all(
+            b"GET /v1/opamp HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\n\
+              Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+              Sec-WebSocket-Version: 13\r\n\r\n",
+        )
+        .await
+        .expect("upgrade");
+    let mut answer = Vec::new();
+    while !answer.ends_with(b"\r\n\r\n") {
+        let mut byte = [0u8; 1];
+        socket.read_exact(&mut byte).await.expect("read");
+        answer.push(byte[0]);
+    }
+    assert!(answer.starts_with(b"HTTP/1.1 101"), "no upgrade");
+    socket
+}
+
+/// Pings of `bytes` in all, enough to fill every buffer between the session and a peer that
+/// reads none of its pongs: the session's next send waits for the peer.
+async fn flood_pings(socket: &mut tokio::net::TcpStream, bytes: usize) {
+    use tokio::io::AsyncWriteExt as _;
+    // Masked Pings carrying 125 bytes each.
+    let mut ping = vec![0x89, 0x80 | 125, 1, 2, 3, 4];
+    ping.extend(std::iter::repeat_n(5u8, 125));
+    let pings: Vec<u8> = std::iter::repeat_n(ping, bytes / 131).flatten().collect();
+    socket.write_all(&pings).await.expect("pings");
+}
+
+/// What fills the buffers of a listener whose send buffer is small, in far less than a window of
+/// either floor.
+const SMALL_FLOOD: usize = 512 * 1024;
+
+/// An endpoint served for one close case.
+struct Served {
+    addr: SocketAddr,
+    handler: Arc<Echo>,
+    handle: opamp::server::listen::Handle,
+    /// How many connections the listener cut below the write floor.
+    stalled: Arc<Mutex<usize>>,
+}
+
+/// Serves [`Echo`] on a listener, its floor over `window` when one is stated, and counts the
+/// connections it cut below the write floor.
+fn listen(window: Option<Duration>) -> Served {
+    let handler = Arc::new(Echo::default());
+    // A small send buffer, which accepted connections inherit, so a short flood fills it.
+    let socket = tokio::net::TcpSocket::new_v4().expect("socket");
+    socket.set_send_buffer_size(32 * 1024).expect("send buffer");
+    socket
+        .bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+        .expect("bind");
+    let listener = socket.listen(64).expect("listen").into_std().expect("std");
+    let addr = listener.local_addr().expect("addr");
+    let handle = opamp::server::listen::Handle::new();
+    let stalled = Arc::new(Mutex::new(0));
+    let counted = stalled.clone();
+    let mut listener = opamp::server::listen::Listener::new(listener, handle.clone())
+        .telling_stalled_writes(move |_, _, _| *counted.lock().unwrap() += 1);
+    if let Some(window) = window {
+        listener = listener.with_pace(window, 1024);
+    }
+    tokio::spawn(listener.serve(opamp::server::router(handler.clone(), Settings::new(LIMIT))));
+    Served {
+        addr,
+        handler,
+        handle,
+        stalled,
+    }
+}
+
+/// One close frame the endpoint sends of its own accord waits behind pongs its peer never reads,
+/// until the outbound side cuts the connection; then the session ends.
+async fn a_blocked_close_ends_when_cut(close: Close) {
+    use tokio::io::AsyncWriteExt as _;
+    let Served {
+        addr,
+        handler,
+        handle,
+        stalled,
+    } = match close {
+        // A shutdown asks the sessions of a listener to close, and its write floor is the one
+        // of the record: a minute, which this case never reaches.
+        Close::Away => listen(None),
+        // The read floor is the listener's, and its write floor is as short.
+        Close::Policy => listen(Some(POLICY_WINDOW)),
+        // No listener: neither floor holds.
+        Close::Size => {
+            let (addr, handler) = serve(Settings::new(LIMIT)).await;
+            Served {
+                addr,
+                handler,
+                handle: opamp::server::listen::Handle::new(),
+                stalled: Arc::default(),
+            }
+        }
+    };
+    let mut socket = reluctant_websocket(addr).await;
+    let upgraded = tokio::time::Instant::now();
+    match close {
+        Close::Away => {
+            // Far more than the listener's receive buffer holds, so the session has read most of
+            // it, and its pongs wait, before the shutdown reaches it. Its write floor is a minute.
+            flood_pings(&mut socket, 8 << 20).await;
+            handle.graceful_shutdown(None);
+        }
+        Close::Policy => {
+            // The first fragment of a message, masked and whole, and no fragment after it: a
+            // message in flight that is still in flight at the read floor's second check, two
+            // windows on. The pings come half a window before the second check. The write floor
+            // counts from the first waiting pong, so it ends the connection a whole window after
+            // the pings at the earliest: half a window after the `1008` waits.
+            socket
+                .write_all(&[0x02, 0x83, 1, 2, 3, 4, 9, 9, 9])
+                .await
+                .expect("first fragment");
+            // timed: the pings are placed between the read floor's two checks.
+            tokio::time::sleep_until(upgraded + POLICY_WINDOW * 3 / 2).await;
+            flood_pings(&mut socket, SMALL_FLOOD).await;
+        }
+        Close::Size => {
+            // No listener bounds the send buffer here, and no floor ends the session.
+            flood_pings(&mut socket, 8 << 20).await;
+            // A masked binary frame announcing a megabyte, past the limit.
+            socket
+                .write_all(&[0x82, 0xFF, 0, 0, 0, 0, 0, 0x10, 0, 0, 1, 2, 3, 4])
+                .await
+                .expect("frame header");
+        }
+    }
+    tokio::time::timeout(Duration::from_secs(30), handler.waiting.notified())
+        .await
+        .unwrap_or_else(|_| panic!("{close:?}: the close frame never waited for the peer"));
+    assert!(
+        handler.closed.lock().unwrap().is_empty(),
+        "{close:?}: closed"
+    );
 
     handler.cutters.lock().unwrap()[0]
         .send(true)
@@ -431,14 +602,26 @@ async fn a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is
         }
     })
     .await
-    .expect("the cut session closes while its peer still reads nothing");
-    assert_eq!(*handler.closed.lock().unwrap(), [Transport::WebSocket]);
-    let unsent = handler.unsent.lock().unwrap();
-    assert_eq!(unsent.len(), 1, "the message in flight is reported unsent");
-    assert_eq!(unsent[0].instance_uid, b"pushed");
+    .unwrap_or_else(|_| panic!("{close:?}: the cut session was kept"));
+    assert_eq!(
+        *stalled.lock().unwrap(),
+        0,
+        "{close:?}: the write floor ended the session, not the cut"
+    );
+    drop(socket);
 }
 
-// Verifies: DEV-six-crates-tokio-axum-zeroize
+/// Each close frame the endpoint sends of its own accord, `1001`, `1008` and `1009`, races the
+/// application's cut: one its peer does not take ends nothing once the connection is cut.
+/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_close_frame_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut() {
+    for close in [Close::Away, Close::Policy, Close::Size] {
+        a_blocked_close_ends_when_cut(close).await;
+    }
+}
+
+// Verifies: DEV-six-crates-tokio-axum-socket2
 #[tokio::test]
 async fn an_oversized_websocket_message_is_closed_with_1009() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -455,7 +638,54 @@ async fn an_oversized_websocket_message_is_closed_with_1009() {
     assert_eq!(close.code, CloseCode::Size);
 }
 
-// Verifies: DEV-six-crates-tokio-axum-zeroize
+/// The endpoint refuses an oversized message by its frame header, so most of the message is still
+/// unread when it closes. It closes the connection gracefully all the same: the peer reads the
+/// `1009` close and then the end of the stream, not a reset. A socket dropped with unread data is
+/// reset, and on Windows the reset discards the close frame the peer has not read yet.
+/// Verifies: SEC-tls13-bounded-input-capped-waits
+#[tokio::test]
+async fn an_oversized_message_left_unread_is_answered_by_a_graceful_close() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let (addr, handler) = serve(Settings::new(LIMIT)).await;
+    let (socket, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/v1/opamp"))
+        .await
+        .expect("connect");
+    let mut tcp = socket.into_inner();
+    let tokio_tungstenite::MaybeTlsStream::Plain(tcp) = &mut tcp else {
+        panic!("a plain connection");
+    };
+    // One masked binary frame, many times the limit, with a zero mask: its payload goes as it is.
+    let payload = 256 * LIMIT;
+    let mut message = vec![0x82, 0x80 | 127];
+    message.extend_from_slice(&(payload as u64).to_be_bytes());
+    message.extend_from_slice(&[0; 4]);
+    message.resize(message.len() + payload, 0);
+    tcp.write_all(&message).await.expect("the message goes out");
+    tcp.shutdown().await.expect("the client ends its side");
+    let mut received = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(10), tcp.read_to_end(&mut received))
+        .await
+        .expect("the connection ends in time");
+    assert!(
+        read.is_ok(),
+        "the connection ended by {read:?}, after {received:?}"
+    );
+    // A close frame from the server: unmasked, with the code 1009 first in its payload.
+    assert!(
+        received.len() >= 4 && received[0] == 0x88 && received[2..4] == 1009u16.to_be_bytes(),
+        "expected the 1009 close, got {received:?}"
+    );
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while handler.closed.lock().unwrap().is_empty() {
+            // timed: the poll's own pace while the session ends.
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the session ends");
+}
+
+// Verifies: DEV-six-crates-tokio-axum-socket2
 #[tokio::test]
 async fn a_websocket_only_endpoint_on_any_path_serves_no_plain_http() {
     let (addr, _) = serve(Settings {

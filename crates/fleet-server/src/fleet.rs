@@ -1098,6 +1098,40 @@ impl AppState {
         }
     }
 
+    /// Records a connection that `plane` cut because its peer took what was written below the
+    /// write floor, as `write.stalled` with outcome `cut`: the peer address, the plane, and `write`,
+    /// `response` or `websocket`. A member is named by the host its certificate's `presented` facts
+    /// name, or by the certificate's serial and the role of the CA that issued it. The entry is
+    /// handed over without waiting for it to be written, and aggregated as every refusal is
+    /// (SEC-writes-held-to-pace-floor §5).
+    pub fn write_stalled(
+        &self,
+        plane: &str,
+        peer: Option<std::net::IpAddr>,
+        presented: Option<&Facts>,
+        write: &str,
+    ) {
+        let Some(audit) = &self.audit else { return };
+        let entry = Entry::new("write.stalled", "cut")
+            .peer(peer)
+            .with("plane", plane)
+            .with("write", write);
+        let entry = match presented {
+            Some(facts) => match &facts.host {
+                Some(host) => entry.with("host", host.clone()),
+                None => entry.with("serial", facts.id.serial.clone()).with(
+                    "authority",
+                    self.revocations
+                        .as_ref()
+                        .and_then(|revocations| revocations.authority_of(&facts.id.issuer))
+                        .map(|authority| authority.role.clone()),
+                ),
+            },
+            None => entry,
+        };
+        audit.refusal(entry);
+    }
+
     /// Records a refusal; it is refused either way.
     pub(crate) fn audit_refusal(&self, entry: Entry) {
         if let Some(audit) = &self.audit {
@@ -1235,6 +1269,83 @@ mod tests {
         let mut record = record_with(opamp::proto::AgentCapabilities::ReportsStatus as u64);
         record.last_seen_ms = now_ms() - 86_400_000;
         assert!(!is_stale(&record, Duration::from_secs(90), now_ms()));
+    }
+
+    /// What the audit record was handed, every entry kept.
+    #[derive(Default)]
+    struct Kept(Mutex<Vec<Entry>>);
+
+    impl Audit for Kept {
+        fn record(&self, entry: Entry) -> Result<(), crate::audit::Unavailable> {
+            self.0.lock().expect("kept lock").push(entry);
+            Ok(())
+        }
+
+        fn reserve(&self) -> Result<crate::audit::Permit, crate::audit::Unavailable> {
+            Err(crate::audit::Unavailable)
+        }
+    }
+
+    /// A connection cut below the write floor whose certificate names no host is recorded by the
+    /// certificate's serial and the role of the CA that issued it; one that names a host by the
+    /// host alone (SEC-writes-held-to-pace-floor §5).
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[test]
+    fn a_stalled_write_names_the_serial_and_the_cas_role_where_no_host_is_named() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let revocations = Arc::new(
+            Revocations::open(
+                Box::new(crate::fs::FsLedgerStore::open(dir.path()).expect("ledger")),
+                Arc::new(crate::clock::SystemClock),
+                vec![crate::revocation::Authority {
+                    role: "bootstrap".to_string(),
+                    subject: "ab".to_string(),
+                    name: "CN=Bootstrap".to_string(),
+                }],
+            )
+            .expect("revocations"),
+        );
+        let audit = Arc::new(Kept::default());
+        let state = AppState::new(dir.path().join("configs"))
+            .expect("state")
+            .with_revocations(Some(revocations))
+            .with_audit(Some(audit.clone()));
+        let facts = |host: Option<&str>| Facts {
+            id: CertId {
+                issuer: "ab".to_string(),
+                serial: "1f".to_string(),
+            },
+            issuer_name: "CN=Bootstrap".to_string(),
+            subject: "CN=edge".to_string(),
+            key_fingerprint: String::new(),
+            not_after_ms: 0,
+            host: host.map(str::to_string),
+            subject_values: SubjectValues::default(),
+        };
+        let peer = Some("192.0.2.1".parse().expect("ip"));
+        state.write_stalled("agent", peer, Some(&facts(None)), "websocket");
+        state.write_stalled("agent", peer, Some(&facts(Some("h1"))), "response");
+
+        let kept = audit.0.lock().expect("kept lock");
+        let text = |value: &str| Some(crate::audit::Field::Text(value.to_string()));
+        let [unnamed, named] = kept.as_slice() else {
+            panic!("two entries: {kept:?}")
+        };
+        for entry in [unnamed, named] {
+            assert_eq!(
+                (entry.event.as_str(), entry.outcome.as_str()),
+                ("write.stalled", "cut")
+            );
+            assert_eq!(entry.fields.get("peer").cloned(), text("192.0.2.1"));
+            assert_eq!(entry.fields.get("plane").cloned(), text("agent"));
+        }
+        assert_eq!(unnamed.fields.get("write").cloned(), text("websocket"));
+        assert_eq!(unnamed.fields.get("serial").cloned(), text("1f"));
+        assert_eq!(unnamed.fields.get("authority").cloned(), text("bootstrap"));
+        assert_eq!(unnamed.fields.get("host"), None);
+        assert_eq!(named.fields.get("host").cloned(), text("h1"));
+        assert_eq!(named.fields.get("serial"), None);
+        assert_eq!(named.fields.get("authority"), None);
     }
 
     /// The offered interval wins over the configured default: it is the period this Server actually

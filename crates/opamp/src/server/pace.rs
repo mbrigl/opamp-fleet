@@ -7,13 +7,20 @@
 //! `408`, a WebSocket message closes its connection with `1008`. A connection with nothing in flight
 //! is left alone.
 //!
-//! A message is judged by its data frames, read as they arrive (DEV-six-crates-tokio-axum-zeroize §5): a Ping between
+//! A message is judged by its data frames, read as they arrive (DEV-six-crates-tokio-axum-socket2 §5): a Ping between
 //! two fragments of a message is not progress on it, and a peer that only pings has no message in
 //! flight.
+//!
+//! What a listener writes is held to the same floor (SEC-writes-held-to-pace-floor §1): while bytes
+//! wait for the peer, it must take [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or the
+//! connection ends ([`Writes`]).
 
+use std::collections::HashMap;
+use std::future::Future as _;
+use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -22,8 +29,15 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use futures_util::task::AtomicWaker;
 use futures_util::StreamExt as _;
+use hyper::body::{Frame, SizeHint};
+use rustls::pki_types::CertificateDer;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::time::Instant;
+use tracing::warn;
+
+use super::listen::{StalledWrite, WriteCut};
 
 /// The window a body or a message must make progress within.
 pub const PACE_WINDOW: Duration = Duration::from_secs(60);
@@ -305,9 +319,436 @@ impl Messages {
     }
 }
 
+/// The bytes of one connection that wait for its peer, judged against the floor
+/// (SEC-writes-held-to-pace-floor §1, §2). The listener's stream wrapper judges them from outside
+/// hyper's poll: a body hyper does not poll cannot judge itself.
+///
+/// Two things wait for a peer:
+/// - the socket: a write of the connection the socket did not take, which is where an HTTP/1.1
+///   response and a WebSocket's messages and close frames wait;
+/// - each response body: a frame it yielded that hyper has not yet taken, which is where a frame
+///   held for HTTP/2 flow control waits.
+///
+/// Each has windows of its own. A window's clock runs only while bytes wait for the peer: it
+/// pauses while the socket takes what it is offered, and while a body waits on its own source.
+/// One window below the floor cuts the whole connection.
+pub(crate) struct Writes {
+    pace: Pace,
+    peer: Option<SocketAddr>,
+    certificate: OnceLock<CertificateDer<'static>>,
+    told: Option<WriteCut>,
+    /// The connection serves a WebSocket session now, not responses.
+    upgraded: AtomicBool,
+    /// The task that polls the connection, woken when a body's clock starts, so the stream wrapper
+    /// times it.
+    waker: AtomicWaker,
+    /// Some clock runs, or the connection is cut: what the stream wrapper reads before it takes
+    /// the lock, so a connection where nothing waits costs it no more than this load.
+    attention: AtomicBool,
+    state: Mutex<WritesState>,
+}
+
+#[derive(Default)]
+struct WritesState {
+    /// The connection fell below the floor; every later read and write fails.
+    cut: bool,
+    socket: Window,
+    bodies: HashMap<u64, BodyWait>,
+    next_body: u64,
+}
+
+impl WritesState {
+    fn attention(&self) -> bool {
+        self.cut
+            || self.socket.running.is_some()
+            || self
+                .bodies
+                .values()
+                .any(|body| body.window.running.is_some())
+    }
+}
+
+/// One window of the floor, measured in the time bytes waited for the peer.
+#[derive(Default)]
+struct Window {
+    /// The time the window ran before its clock last started.
+    elapsed: Duration,
+    /// When its clock last started; `None` while it is paused.
+    running: Option<Instant>,
+    /// What the peer took within it.
+    taken: u64,
+}
+
+impl Window {
+    /// Bytes wait for the peer from `now`. A window that begins here counts what the peer takes
+    /// from here: what it took before anything waited is not the first window's.
+    fn run(&mut self, now: Instant) -> bool {
+        if self.running.is_some() {
+            return false;
+        }
+        if self.elapsed.is_zero() {
+            self.taken = 0;
+        }
+        self.running = Some(now);
+        true
+    }
+
+    /// Nothing waits for the peer from `now`, or what waits waits on its source.
+    fn pause(&mut self, now: Instant) {
+        if let Some(since) = self.running.take() {
+            self.elapsed += now.saturating_duration_since(since);
+        }
+    }
+
+    /// When the window ends, if its clock runs.
+    fn due(&self, pace: Pace) -> Option<Instant> {
+        self.running
+            .map(|since| since + pace.window.saturating_sub(self.elapsed))
+    }
+
+    /// Judges the window once its clock has run a whole window by `now`: `false` when the peer
+    /// took less than the floor in it. A judged window is followed by the next, its clock running.
+    fn judge(&mut self, now: Instant, pace: Pace) -> bool {
+        let Some(since) = self.running else {
+            return true;
+        };
+        if self.elapsed + now.saturating_duration_since(since) < pace.window {
+            return true;
+        }
+        if self.taken < pace.min_bytes {
+            return false;
+        }
+        *self = Window {
+            elapsed: Duration::ZERO,
+            running: Some(now),
+            taken: 0,
+        };
+        true
+    }
+}
+
+/// What one response body holds.
+#[derive(Default)]
+struct BodyWait {
+    window: Window,
+    /// The bytes of the frame it yielded last, until hyper asks for the next.
+    held: u64,
+}
+
+/// What a response body's poll came to.
+enum Polled {
+    /// A data frame of these bytes, now held by hyper.
+    Data(u64),
+    /// Its source has nothing yet.
+    Source,
+}
+
+impl Writes {
+    pub(crate) fn new(pace: Pace, peer: Option<SocketAddr>, told: Option<WriteCut>) -> Self {
+        Writes {
+            pace,
+            peer,
+            certificate: OnceLock::new(),
+            told,
+            upgraded: AtomicBool::new(false),
+            waker: AtomicWaker::new(),
+            attention: AtomicBool::new(false),
+            state: Mutex::default(),
+        }
+    }
+
+    /// The certificate the peer presented, once the handshake is done.
+    pub(crate) fn presented(&self, certificate: Option<&CertificateDer<'static>>) {
+        if let Some(certificate) = certificate {
+            let _ = self.certificate.set(certificate.clone());
+        }
+    }
+
+    /// The connection was upgraded: what waits from here is a WebSocket session's.
+    pub(crate) fn upgraded(&self) {
+        self.upgraded.store(true, Ordering::Release);
+    }
+
+    /// Changes the state and keeps [`Writes::attention`] true to it.
+    fn change<T>(&self, change: impl FnOnce(&mut WritesState) -> T) -> T {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let changed = change(&mut state);
+        self.attention.store(state.attention(), Ordering::Release);
+        changed
+    }
+
+    /// What one write to the socket came to: bytes it took, or bytes that wait.
+    pub(crate) fn wrote(&self, written: &Poll<std::io::Result<usize>>) {
+        match written {
+            Poll::Ready(Ok(taken)) => self.change(|state| {
+                state.socket.taken += *taken as u64;
+                state.socket.pause(Instant::now());
+            }),
+            Poll::Pending => self.blocked(),
+            Poll::Ready(Err(_)) => {}
+        }
+    }
+
+    fn blocked(&self) {
+        self.change(|state| state.socket.run(Instant::now()));
+    }
+
+    fn body(&self) -> u64 {
+        self.change(|state| {
+            let id = state.next_body;
+            state.next_body += 1;
+            state.bodies.insert(id, BodyWait::default());
+            id
+        })
+    }
+
+    /// Hyper asked body `id` for its next frame, and this is what it got: what the body held
+    /// before is taken. A frame starts the body's clock, and a wait on its source pauses it.
+    fn polled(&self, id: u64, polled: &Polled) {
+        let started = self.change(|state| {
+            let Some(body) = state.bodies.get_mut(&id) else {
+                return false;
+            };
+            body.window.taken += std::mem::take(&mut body.held);
+            let now = Instant::now();
+            match *polled {
+                Polled::Data(bytes) => {
+                    body.held = bytes;
+                    bytes > 0 && body.window.run(now)
+                }
+                Polled::Source => {
+                    body.window.pause(now);
+                    false
+                }
+            }
+        });
+        if started {
+            self.waker.wake();
+        }
+    }
+
+    /// Body `id` has ended: nothing of it waits any more.
+    fn ended(&self, id: u64) {
+        self.change(|state| state.bodies.remove(&id));
+    }
+
+    /// Judges every window whose clock has run out by `now`. `Err` once the connection fell below
+    /// the floor; else when the next window ends, if a clock runs.
+    fn judge(&self, now: Instant) -> Result<Option<Instant>, ()> {
+        let pace = self.pace;
+        let judged = self.change(|state| {
+            if state.cut {
+                return Err(false);
+            }
+            let mut kept = state.socket.judge(now, pace);
+            for body in state.bodies.values_mut() {
+                kept &= body.window.judge(now, pace);
+            }
+            if !kept {
+                state.cut = true;
+                return Err(true);
+            }
+            Ok(std::iter::once(state.socket.due(pace))
+                .chain(state.bodies.values().map(|body| body.window.due(pace)))
+                .flatten()
+                .min())
+        });
+        judged.map_err(|first| {
+            if first {
+                self.tell();
+            }
+        })
+    }
+
+    /// Logs the cut and tells the application (SEC-writes-held-to-pace-floor §5).
+    fn tell(&self) {
+        let write = if self.upgraded.load(Ordering::Acquire) {
+            StalledWrite::WebSocket
+        } else {
+            StalledWrite::Response
+        };
+        warn!(
+            peer = ?self.peer,
+            write = write.as_str(),
+            "cutting the connection: a write fell below its pace"
+        );
+        if let Some(told) = &self.told {
+            told(self.peer, self.certificate.get(), write);
+        }
+    }
+
+    /// Times the connection's windows on the task that polls it, and fails once it fell below
+    /// the floor. The stream wrapper calls it on every poll: a stalled body is never polled, but
+    /// the connection is, by its own timer if by nothing else.
+    pub(crate) fn watch(
+        &self,
+        timer: &mut Option<Pin<Box<tokio::time::Sleep>>>,
+        cx: &mut Context<'_>,
+    ) -> std::io::Result<()> {
+        self.waker.register(cx.waker());
+        // The timer is kept while nothing waits, to be reset rather than allocated anew each time
+        // a write waits. Left unpolled, it wakes the task once at most, for a check that finds
+        // nothing.
+        if !self.attention.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let mut at = Instant::now();
+        loop {
+            let due = self.judge(at).map_err(|()| {
+                std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "the peer took what was written to it below its pace",
+                )
+            })?;
+            let Some(due) = due else {
+                return Ok(());
+            };
+            let sleep = timer.get_or_insert_with(|| Box::pin(tokio::time::sleep_until(due)));
+            if sleep.deadline() != due {
+                sleep.as_mut().reset(due);
+            }
+            if sleep.as_mut().poll(cx).is_pending() {
+                return Ok(());
+            }
+            // Judged at its end at the earliest, so each turn ends a window and the loop ends.
+            at = Instant::now().max(due);
+        }
+    }
+}
+
+/// A connection's [`Writes`], carried into each of its requests.
+#[derive(Clone)]
+pub(crate) struct WriteFloor(pub(crate) Arc<Writes>);
+
+/// The largest frame a response body hands hyper at once: a quarter of the floor, so what hyper
+/// has taken of a body is known to the floor's measure, and 16 KiB at most, the default frame of
+/// HTTP/2.
+fn slice_of(pace: Pace) -> usize {
+    usize::try_from(pace.min_bytes / 4)
+        .unwrap_or(usize::MAX)
+        .clamp(1, 16 * 1024)
+}
+
+/// Holds every response body to its connection's write floor (SEC-writes-held-to-pace-floor §1).
+pub(crate) async fn responses(request: Request, next: Next) -> Response {
+    let Some(WriteFloor(writes)) = request.extensions().get::<WriteFloor>().cloned() else {
+        return next.run(request).await;
+    };
+    let slice = slice_of(writes.pace);
+    next.run(request).await.map(|inner| {
+        let id = writes.body();
+        Body::new(Watched {
+            inner,
+            rest: Bytes::new(),
+            slice,
+            writes,
+            id,
+        })
+    })
+}
+
+/// A response body, telling its connection's [`Writes`] what it holds and when hyper takes it.
+struct Watched {
+    inner: Body,
+    /// What is left of the inner body's last frame, handed on a slice at a time.
+    rest: Bytes,
+    slice: usize,
+    writes: Arc<Writes>,
+    id: u64,
+}
+
+impl Drop for Watched {
+    fn drop(&mut self) {
+        self.writes.ended(self.id);
+    }
+}
+
+impl hyper::body::Body for Watched {
+    type Data = Bytes;
+    type Error = axum::Error;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+        let this = &mut *self;
+        let mut data = if this.rest.is_empty() {
+            match Pin::new(&mut this.inner).poll_frame(cx) {
+                Poll::Pending => {
+                    this.writes.polled(this.id, &Polled::Source);
+                    return Poll::Pending;
+                }
+                Poll::Ready(Some(Ok(frame))) => match frame.into_data() {
+                    Ok(data) => data,
+                    Err(frame) => {
+                        // Trailers end the body.
+                        this.writes.ended(this.id);
+                        return Poll::Ready(Some(Ok(frame)));
+                    }
+                },
+                Poll::Ready(other) => {
+                    this.writes.ended(this.id);
+                    return Poll::Ready(other);
+                }
+            }
+        } else {
+            std::mem::take(&mut this.rest)
+        };
+        if data.len() > this.slice {
+            this.rest = data.split_off(this.slice);
+        }
+        this.writes
+            .polled(this.id, &Polled::Data(data.len() as u64));
+        Poll::Ready(Some(Ok(Frame::data(data))))
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.rest.is_empty() && self.inner.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        let inner = hyper::body::Body::size_hint(&self.inner);
+        let rest = self.rest.len() as u64;
+        let mut hint = SizeHint::new();
+        hint.set_lower(inner.lower() + rest);
+        if let Some(upper) = inner.upper() {
+            hint.set_upper(upper + rest);
+        }
+        hint
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the socket took before any write waited is not credited to the first window: the
+    /// floor counts from the first waiting byte. A connection that took megabytes and then stops
+    /// taking is cut a window after its writes first wait, not two.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[test]
+    fn bytes_taken_before_a_write_waits_do_not_count_for_its_first_window() {
+        let pace = Pace {
+            window: Duration::from_secs(60),
+            min_bytes: 64 * 1024,
+        };
+        let writes = Writes::new(pace, None, None);
+        writes.wrote(&Poll::Ready(Ok(8 << 20)));
+        writes.wrote(&Poll::Pending);
+        let now = Instant::now();
+        assert!(
+            matches!(writes.judge(now), Ok(Some(_))),
+            "the first window runs from the first waiting byte"
+        );
+        assert_eq!(
+            writes.judge(now + pace.window),
+            Err(()),
+            "the bytes taken before anything waited passed the first window"
+        );
+    }
 
     fn fed(frames: &[&[u8]]) -> Progress {
         let mut parser = Parser::default();
@@ -330,7 +771,7 @@ mod tests {
     /// A message is in flight from the first byte of its first data frame until its final frame
     /// has arrived whole, and only its data counts as progress; control frames between its
     /// fragments change neither.
-    /// Verifies: DEV-six-crates-tokio-axum-zeroize
+    /// Verifies: DEV-six-crates-tokio-axum-socket2
     #[test]
     fn data_frames_carry_a_message_and_control_frames_do_not() {
         // A masked binary frame without FIN carrying 3 bytes, then a masked Ping with a payload.
@@ -352,7 +793,7 @@ mod tests {
     }
 
     /// A socket that only pings has no message in flight.
-    /// Verifies: DEV-six-crates-tokio-axum-zeroize
+    /// Verifies: DEV-six-crates-tokio-axum-socket2
     #[test]
     fn pings_alone_put_no_message_in_flight() {
         let ping = full_ping();

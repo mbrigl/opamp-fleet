@@ -1734,7 +1734,10 @@ async fn send(
     }
 }
 
-/// The file in chunks, never whole in memory.
+/// The file in chunks, never whole in memory. Each chunk is read when the response asks for it,
+/// and the read holds a thread of the blocking pool only while it runs: a download whose peer
+/// takes nothing holds no thread, and no chunk beyond the one read last. The file stays open until
+/// the response ends.
 fn read_chunks(
     file: tokio::fs::File,
 ) -> impl futures_util::Stream<Item = std::io::Result<Vec<u8>>> {
@@ -2297,6 +2300,64 @@ mod tests {
             assert_eq!(response.status(), StatusCode::NOT_FOUND);
             assert_eq!(answers(), [1, 0, 3], "a file that cannot be opened");
         }
+    }
+
+    /// A download whose peer takes one chunk and then nothing holds no thread of the blocking
+    /// pool while it waits: on a runtime with one blocking thread, a `spawn_blocking` still runs.
+    /// Each chunk is read from the held file only when the response asks for it.
+    /// Verifies: PKG-signed-packages-and-delivery, Q-2
+    #[test]
+    fn a_download_its_peer_does_not_read_holds_no_blocking_thread() {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .max_blocking_threads(1)
+            .enable_all()
+            .build()
+            .expect("runtime")
+            .block_on(download_its_peer_does_not_read());
+    }
+
+    async fn download_its_peer_does_not_read() {
+        use crate::telemetry::GatewayCounts;
+        use futures_util::StreamExt as _;
+        // Many chunks, more than any read ahead of the response would hold.
+        let bytes = vec![7u8; 4 << 20];
+        let gate = Arc::new(tokio::sync::Semaphore::new(8));
+        let (server, _count) = upstream(vec![(path("1"), bytes.clone())], gate).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache = open_cache(config(server, dir.path(), 16 << 20)).await;
+        let one = artifact("1", &bytes);
+        offer_to_new_agent(&cache, &[&one]).await;
+        until(&cache, "held", |inner| inner.held.contains_key(&one.hash)).await;
+        // timed: a staleness bound for the list, not a wait.
+        let revocations = RevocationList::new(Duration::from_secs(300));
+        revocations.replace(HashSet::new(), None);
+        let counts: &'static GatewayCounts = Box::leak(Box::new(GatewayCounts::new()));
+        let route = Arc::new(Downloads {
+            cache: cache.clone(),
+            revocations,
+            members: crate::gateway::Members::default(),
+            rate: Arc::new(crate::gateway::rate::HostRate::new(Default::default())),
+            counts,
+        });
+        let mut request = Request::new(Body::empty());
+        *request.uri_mut() = path("1").parse().expect("uri");
+        request.extensions_mut().insert(PeerCertificate(Some(
+            rustls::pki_types::CertificateDer::from(certificate_naming("h1")),
+        )));
+        let response = serve(axum::extract::State(route), request).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let mut body = response.into_body().into_data_stream();
+        let first = body.next().await.expect("a chunk").expect("read");
+        assert!(!first.is_empty());
+        // timed: long enough for a read ahead of the response to fill what it holds and wait.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let ran = tokio::time::timeout(DEADLINE, tokio::task::spawn_blocking(|| "ran"))
+            .await
+            .expect("the blocking pool is free while the download waits")
+            .expect("joined");
+        assert_eq!(ran, "ran");
+        drop(body);
     }
 
     /// What an earlier run left in the cache directory is gone once the Gateway opens it, the

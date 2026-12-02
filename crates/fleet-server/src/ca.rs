@@ -41,7 +41,7 @@ pub struct ClientCa {
 
 impl ClientCa {
     /// Loads the CA from `[client_ca]`, its key from a file. Either file being unreadable, or a key
-    /// that is not PKCS#8, fails startup rather than the first enrolment (DEV-six-crates-tokio-axum-zeroize), and so does a
+    /// that is not PKCS#8, fails startup rather than the first enrolment (DEV-six-crates-tokio-axum-socket2), and so does a
     /// CA whose name gives its certificates a common name longer than 64 characters (OPS-operator-program-fleetctl §19).
     /// Whether the key belongs to the certificate is not checked here.
     ///

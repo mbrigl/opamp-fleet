@@ -68,10 +68,10 @@ The parts the system is made of, each with one responsibility, named in the voca
 golden path and the test pattern an agent copies from are named here.
 
 Six crates in one workspace
-([DEV-six-crates-tokio-axum-zeroize](adr/DEV-six-crates-tokio-axum-zeroize.md)):
+([DEV-six-crates-tokio-axum-socket2](adr/DEV-six-crates-tokio-axum-socket2.md)):
 
 - **`opamp`** — the OpAMP communication layer, publishable on its own
-  ([DEV-six-crates-tokio-axum-zeroize](adr/DEV-six-crates-tokio-axum-zeroize.md)).
+  ([DEV-six-crates-tokio-axum-socket2](adr/DEV-six-crates-tokio-axum-socket2.md)).
   Always the
   generated types (`proto`), the framing of a WebSocket message behind its varint header (`frame`),
   and the endpoint's body rules. Behind `client`, an Agent's protocol state machine
@@ -91,9 +91,12 @@ Six crates in one workspace
   cap on the connections it holds and the new ones it takes a second, a deadline on the TLS
   handshake, one timeout on the time to a connection's first request and on an HTTP/1 request's
   headers, and HTTP/2's bounds on streams and pings — and `server::pace`, the floor every body
-  and WebSocket message it serves is held to. A connection past the rate, or past the cap where
-  the listener answers, gets one `503` with a spread `Retry-After` over HTTP/1.1 alone, and is
-  closed. Past a budget of 64 such answers, it is closed on accept
+  and WebSocket message it serves is held to. The same floor holds what it writes: the stream
+  wrapper of each connection times its waiting bytes and ends a connection below the floor
+  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). A connection past
+  the rate, or past the cap where the listener answers, gets one `503` with a spread
+  `Retry-After` over HTTP/1.1 alone, and is closed. Past a budget of 64 such answers, it is
+  closed on accept
   ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)).
   The server side takes a WebSocket over through
   hyper's upgrade and reads its frames with `tokio-tungstenite`, the library the client side
@@ -128,7 +131,7 @@ Six crates in one workspace
   token's signature
   ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md)).
 - **`fleet-util`** — what the Client and the operator tool share and the Server does not use
-  ([DEV-six-crates-tokio-axum-zeroize](adr/DEV-six-crates-tokio-axum-zeroize.md)):
+  ([DEV-six-crates-tokio-axum-socket2](adr/DEV-six-crates-tokio-axum-socket2.md)):
   the unpackers of a package's artifact and the 7z Unix-mode convention (`archive`), the links a
   kind's tree package keeps, which `opamp-fleetctl` packs and the Client creates (`tree`), though
   no kind on `main` states one yet, the file operations that follow no link (`nofollow`), the
@@ -503,7 +506,7 @@ nowhere and the test does not exempt it.
   `install`, the Gateway's package cache, and the second service's purge on Windows, which goes
   by path — works by path in directories that account owns and no other account may write.
 - **Client configuration** — `config` is what `supervisor.toml` may say and the rules it must meet
-  ([DEV-six-crates-tokio-axum-zeroize](adr/DEV-six-crates-tokio-axum-zeroize.md));
+  ([DEV-six-crates-tokio-axum-socket2](adr/DEV-six-crates-tokio-axum-socket2.md));
   `config_file` reads it from disk, makes
   its
   directories absolute, finds the identity the state directory holds, and redacts the text the
@@ -513,7 +516,7 @@ nowhere and the test does not exempt it.
   settings verification in `connection`, the Gateway's upstream pool (`gateway::pool`) and its
   downstream listener, and the Supervisor Endpoint (`supervisor::endpoint`) use the same `opamp`
   building blocks
-  ([DEV-six-crates-tokio-axum-zeroize](adr/DEV-six-crates-tokio-axum-zeroize.md)).
+  ([DEV-six-crates-tokio-axum-socket2](adr/DEV-six-crates-tokio-axum-socket2.md)).
   The Gateway's
   `revocations` keeps the list it fetches from its Server and refuses what that list names
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)),
