@@ -347,6 +347,10 @@ find the bootstrap identity beside its program and enrol with it.
     - The Client refuses anything else, naming the file.
     - The Client holds the key and the certificate in memory for the enrolment and never writes the
       decrypted key to disk.
+    - The one exception is `service install --no-wait`
+      ([CLT-msi-enrols-in-one-step §3](CLT-msi-enrols-in-one-step.md)). It leaves the opened
+      certificate and key in the state directory for the service to enrol with. The service deletes
+      them once the issued certificate is stored, and `service uninstall` deletes them too.
     - The identity the enrolment then makes and stores is the Client's own (clause 9), as with the
       pair.
 
