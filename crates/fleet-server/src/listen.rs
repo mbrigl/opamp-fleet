@@ -10,7 +10,7 @@ use opamp::server::listen::{Handle, Listener, StalledWrite};
 use rustls::pki_types::CertificateDer;
 use rustls::ServerConfig;
 
-use crate::fleet::AppState;
+use crate::fleet::{AppState, PlaneName};
 
 /// A plane on an already-bound listener, over TLS when `tls` is given, holding at most
 /// `max_connections` at once (SEC-tls13-bounded-input-capped-waits). `handle` is shared by every plane the instance
@@ -29,25 +29,6 @@ pub fn plane(
     }
 }
 
-/// A plane an instance opens, by its own name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PlaneName {
-    /// The Agent plane.
-    Agent,
-    /// The Operator plane.
-    Operator,
-}
-
-impl PlaneName {
-    /// `agent` or `operator`, as an entry of the audit record names the plane.
-    pub(crate) fn audited(self) -> &'static str {
-        match self {
-            PlaneName::Agent => "agent",
-            PlaneName::Operator => "operator",
-        }
-    }
-}
-
 /// What `plane` tells the Server of each connection its listener cut below the write floor: an
 /// entry `write.stalled` in the audit record, naming the plane. It runs on the connection's task,
 /// so it hands the entry over and waits for nothing (SEC-writes-held-to-pace-floor §5).
@@ -58,7 +39,7 @@ pub(crate) fn stalled_writes(
 {
     move |peer, certificate, write| {
         state.write_stalled(
-            plane.audited(),
+            plane,
             peer.map(|peer| peer.ip()),
             certificate
                 .and_then(|certificate| crate::ca::facts(certificate.as_ref()).ok())

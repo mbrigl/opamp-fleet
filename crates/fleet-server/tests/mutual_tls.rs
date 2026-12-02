@@ -4553,7 +4553,8 @@ async fn a_stalled_download_leaves_one_write_stalled_entry_naming_the_peer() {
     )
     .await;
     let host = host_client(&served, &pki, "h1");
-    // Far more than the connection's buffers hold, so the response waits on its peer.
+    // Far more than the connection's buffers hold on Linux, where fleet-server's tests run, so
+    // the response waits on its peer.
     let artifact = vec![7u8; 16 * 1024 * 1024];
     released_to(&served, &host, "1.0.0", &artifact).await;
     let response = fetch(&served, &host, &artifact_path("1.0.0")).await;
@@ -4582,7 +4583,8 @@ async fn a_stalled_download_leaves_one_write_stalled_entry_naming_the_peer() {
 }
 
 /// A TLS connection to the Operator plane that sends `requests` and reads nothing of the answer.
-/// Its receive buffer is small, so the answer backs up into the listener at once.
+/// Its receive buffer is small, so on Linux, where fleet-server's tests run, the answer backs up
+/// into the listener at once.
 async fn operator_peer_reading_nothing(
     served: &Served,
     requests: &[u8],
@@ -4641,7 +4643,10 @@ async fn a_stalled_response_on_the_operator_plane_leaves_one_entry_naming_that_p
     )
     .await;
     // The API docs' script, about 1 MiB, asked for 16 times on one connection: far more than
-    // the connection's buffers hold, so the answer waits on its peer.
+    // the connection's buffers hold on Linux, where fleet-server's tests run, so the answer waits
+    // on its peer.
+    // The test relies on the size of the vendored `static/redoc.standalone.js`: a smaller build,
+    // a moved route or a compressed answer leaves no entry, and the wait below times out.
     let request = "GET /api/v1/docs/redoc.js HTTP/1.1\r\nHost: localhost\r\n\r\n";
     let _peer = operator_peer_reading_nothing(&served, request.repeat(16).as_bytes()).await;
 

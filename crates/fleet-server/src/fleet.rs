@@ -697,6 +697,25 @@ impl PackageOffering {
     }
 }
 
+/// A plane an instance opens, by its own name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlaneName {
+    /// The Agent plane.
+    Agent,
+    /// The Operator plane.
+    Operator,
+}
+
+impl PlaneName {
+    /// `agent` or `operator`, as an entry of the audit record names the plane.
+    pub(crate) fn audited(self) -> &'static str {
+        match self {
+            PlaneName::Agent => "agent",
+            PlaneName::Operator => "operator",
+        }
+    }
+}
+
 /// Shared state behind every handler: the fleet, the Configuration store, and the push channel
 /// WebSocket loops subscribe to.
 pub struct AppState {
@@ -1106,7 +1125,7 @@ impl AppState {
     /// (SEC-writes-held-to-pace-floor §5).
     pub(crate) fn write_stalled(
         &self,
-        plane: &str,
+        plane: PlaneName,
         peer: Option<std::net::IpAddr>,
         presented: Option<&Facts>,
         write: &str,
@@ -1114,7 +1133,7 @@ impl AppState {
         let Some(audit) = &self.audit else { return };
         let entry = Entry::new("write.stalled", "cut")
             .peer(peer)
-            .with("plane", plane)
+            .with("plane", plane.audited())
             .with("write", write);
         let entry = match presented {
             Some(facts) => match &facts.host {
@@ -1325,8 +1344,8 @@ mod tests {
             subject_values: SubjectValues::default(),
         };
         let peer = Some("192.0.2.1".parse().expect("ip"));
-        state.write_stalled("agent", peer, Some(&facts(None)), "websocket");
-        state.write_stalled("agent", peer, Some(&facts(Some("h1"))), "response");
+        state.write_stalled(PlaneName::Agent, peer, Some(&facts(None)), "websocket");
+        state.write_stalled(PlaneName::Agent, peer, Some(&facts(Some("h1"))), "response");
 
         let kept = audit.0.lock().expect("kept lock");
         let text = |value: &str| Some(crate::audit::Field::Text(value.to_string()));

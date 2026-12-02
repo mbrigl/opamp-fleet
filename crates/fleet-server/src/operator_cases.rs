@@ -27,7 +27,7 @@ use crate::deployments::{Deployment, DeploymentError};
 use crate::enrolment::{DecisionError, Pending, Rejection, WindowError};
 use crate::fleet::{
     AgentListing, AgentQuery, AgentView, AppState, DeleteError, DeploymentReach, ForgetError,
-    HostAgents, RestartError, RolloutError, StoreFull, UploadReservation,
+    HostAgents, PlaneName, RestartError, RolloutError, StoreFull, UploadReservation,
 };
 use crate::floors::{Floor, FloorError};
 use crate::labels::LabelError;
@@ -120,7 +120,7 @@ impl OperatorCases {
                 audit.refusal(
                     Entry::new(event, outcome)
                         .peer(peer)
-                        .with("plane", "operator")
+                        .with("plane", PlaneName::Operator.audited())
                         .with("operator", operator.clone()),
                 );
             }

@@ -31,7 +31,7 @@ use crate::changed::Changed;
 use crate::clock::Elapsed;
 use crate::config::{LeaseTimes, OpenPlanes};
 use crate::fleet::AppState;
-use crate::listen::PlaneName;
+use crate::fleet::PlaneName;
 use crate::postgres::lease::Terms;
 use crate::postgres::notify::{Heard, Notice};
 use crate::postgres::Database;
@@ -1259,7 +1259,7 @@ impl Opened {
             })
             .serve(self.router.clone())
             .await
-            .map_err(|e| format!("serving the {:?} plane: {e}", self.name))
+            .map_err(|e| format!("serving the {} plane: {e}", self.name.audited()))
     }
 }
 
