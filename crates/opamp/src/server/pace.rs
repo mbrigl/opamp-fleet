@@ -638,12 +638,14 @@ pub(crate) async fn responses(request: Request, next: Next) -> Response {
         return next.run(request).await;
     };
     let slice = slice_of(writes.pace);
+    let last_byte_alone = request.version() == axum::http::Version::HTTP_2;
     next.run(request).await.map(|inner| {
         let id = writes.body();
         Body::new(Watched {
             inner,
             rest: Bytes::new(),
             slice,
+            last_byte_alone,
             writes,
             id,
         })
@@ -656,6 +658,14 @@ struct Watched {
     /// What is left of the inner body's last frame, handed on a slice at a time.
     rest: Bytes,
     slice: usize,
+    /// The last byte of each frame of the inner body goes as a frame of its own, over HTTP/2.
+    ///
+    /// hyper hands a frame to h2 once the stream's window has room for one byte of it, and then
+    /// asks for the next. So when hyper asks past a frame, the window has room for all frames
+    /// before it, and for one byte of it. A frame of one byte is then wholly within the window.
+    /// Without it, the frame hyper handed last escapes the measure once the body ends or waits on
+    /// its source: its bytes wait in h2 for a window the peer need never open.
+    last_byte_alone: bool,
     writes: Arc<Writes>,
     id: u64,
 }
@@ -697,8 +707,10 @@ impl hyper::body::Body for Watched {
         } else {
             std::mem::take(&mut this.rest)
         };
-        if data.len() > this.slice {
-            this.rest = data.split_off(this.slice);
+        let kept = usize::from(this.last_byte_alone && data.len() > 1);
+        let handed = this.slice.min(data.len() - kept);
+        if data.len() > handed {
+            this.rest = data.split_off(handed);
         }
         this.writes
             .polled(this.id, &Polled::Data(data.len() as u64));
