@@ -2060,8 +2060,8 @@ async fn a_body_that_waits_on_its_source_before_each_chunk_is_judged_by_its_peer
 /// The last slice of an HTTP/2 body is held to the floor as every slice before it. A body of one
 /// slice is that last slice from the start. Its peer opens the stream's window a byte at a time,
 /// far below the floor, and its connection is cut. hyper hands a slice to h2 once the window has
-/// room for one byte of it, and the body ends there: unless the body measures the slice beyond
-/// that, it waits in h2 for a window the peer never opens.
+/// room for one byte of it, and the body ends there. Unmeasured beyond that, the slice would wait
+/// in h2 for a window the peer never opens.
 /// Verifies: SEC-writes-held-to-pace-floor, Q-2
 #[tokio::test]
 async fn the_last_slice_of_an_http2_body_its_peer_opens_a_byte_at_a_time_is_cut() {

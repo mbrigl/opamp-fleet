@@ -682,9 +682,9 @@ const CLOSE_DRAIN_BYTES: usize = 4 << 20;
 /// (SEC-writes-held-to-pace-floor §4).
 ///
 /// A close that went out is followed by [`drain_after_close`], which its own bounds end, not the
-/// cut. A cut that ended the session is what sent the close, `1008` for a revocation: raced
-/// against the drain, it would drop the socket at once, and a peer that still sends could read a
-/// reset instead of the close.
+/// cut. A cut that ended the session may be what sent the close, `1008` for a revocation. Raced
+/// against the drain, that cut would drop the socket at once. A peer that still sends could then
+/// read a reset instead of the close.
 async fn close_or_cut<O: Outbound, S>(
     socket: &mut WebSocketStream<S>,
     frame: Option<CloseFrame>,
@@ -1676,10 +1676,10 @@ mod tests {
         (client, revoke, waiting, served)
     }
 
-    /// A session ended by a revocation sends its `1008` close, and then reads on until the peer
-    /// ends its side, as after any close of its own. The cut that ended it does not drop the
-    /// socket at once: a socket dropped with unread data is reset, and a peer that still sends,
-    /// on Windows at once, would read the reset instead of the `1008`.
+    /// A session ended by a revocation sends its `1008` close, and then reads on, as after any
+    /// close of its own. The cut that ended it does not drop the socket at once. A socket dropped
+    /// with unread data is reset. A peer that still sends would then read the reset instead of
+    /// the `1008`, on Windows at once.
     /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-writes-held-to-pace-floor
     #[tokio::test]
     async fn a_session_ended_by_a_revocation_reads_on_after_its_1008_close() {
