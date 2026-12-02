@@ -528,34 +528,19 @@ impl Listener {
 /// first bytes to tell the two apart with no timer of its own, so a peer that falls silent before
 /// its first request, after the TCP connection or the TLS handshake, would hold its slot of the
 /// cap for good; the same bound covers the time to the first request.
+///
+/// An HTTP/2 stream's queue is capped at one slice of `pace`: hyper hands h2 a frame only while
+/// less than a slice waits there, so less than two slices wait at most. That queue is what a
+/// peer can strand behind a SETTINGS frame that lowers its window, after the body ended and left
+/// the floor's measure (SEC-writes-held-to-pace-floor §1). hyper's default is 400 KiB.
 fn bounded<A>(
     server: Server<SocketAddr, A>,
     header_read_timeout: Duration,
-    keep_alive: (Duration, Duration),
+    (keep_alive_interval, keep_alive_timeout): (Duration, Duration),
     pace: Pace,
 ) -> Server<SocketAddr, A> {
     let mut server = server.first_request_timeout(header_read_timeout);
-    configure(
-        server.http_builder(),
-        header_read_timeout,
-        keep_alive,
-        pace::slice_of(pace),
-    );
-    server
-}
-
-/// The bounds of [`bounded`] that hyper's connection builder carries.
-///
-/// An HTTP/2 stream's queue is capped at one slice: hyper hands h2 a frame only while less than
-/// `slice` waits there, so less than two slices wait at most. That queue is what a
-/// peer can strand behind a SETTINGS frame that lowers its window, after the body ended and left
-/// the floor's measure (SEC-writes-held-to-pace-floor §1). hyper's default is 400 KiB.
-fn configure(
-    builder: &mut hyper_util::server::conn::auto::Builder<hyper_util::rt::TokioExecutor>,
-    header_read_timeout: Duration,
-    (keep_alive_interval, keep_alive_timeout): (Duration, Duration),
-    slice: usize,
-) {
+    let builder = server.http_builder();
     builder
         .http1()
         .timer(TokioTimer::new())
@@ -564,9 +549,10 @@ fn configure(
         .http2()
         .timer(TokioTimer::new())
         .max_concurrent_streams(H2_MAX_CONCURRENT_STREAMS)
-        .max_send_buf_size(slice)
+        .max_send_buf_size(pace::slice_of(pace))
         .keep_alive_interval(keep_alive_interval)
         .keep_alive_timeout(keep_alive_timeout);
+    server
 }
 
 /// The connections a listener holds, against its cap, and the new ones it takes a second.
@@ -1069,10 +1055,11 @@ mod tests {
         assert_eq!(u64::from(lowat), MIN_PACE_BYTES);
     }
 
-    /// An HTTP/2 stream whose peer opened a wide window and then stopped reading queues about two
-    /// slices in h2, not hyper's default of 400 KiB. The socket is a duplex of fixed size, so what
-    /// the body hands past it is the stream's queue alone, on every platform. Paused time advances
-    /// only once every task waits, so the body is counted when nothing more can be handed.
+    /// An HTTP/2 stream whose peer opened a wide window and then stopped reading queues less than
+    /// two slices in h2, not hyper's default of 400 KiB. The connection is served with the builder
+    /// of [`bounded`]. The socket is a duplex of fixed size, so what the body hands past it is the
+    /// stream's queue alone, on every platform. Paused time advances only once every task waits,
+    /// so the body is counted when nothing more can be handed.
     /// Verifies: SEC-writes-held-to-pace-floor, Q-2
     #[tokio::test(start_paused = true)]
     async fn an_http2_stream_whose_peer_stops_reading_queues_about_two_slices() {
@@ -1081,19 +1068,20 @@ mod tests {
 
         const SOCKET: usize = 16 * 1024;
         const CHUNK: usize = 1024;
-        let slice = pace::slice_of(Pace {
+        let pace = Pace {
             window: PACE_WINDOW,
             min_bytes: MIN_PACE_BYTES,
-        });
+        };
+        let slice = pace::slice_of(pace);
         let (mut peer, served) = tokio::io::duplex(SOCKET);
-        let mut builder =
-            hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new());
-        configure(
-            &mut builder,
+        // `bind` opens no socket; the builder is the one every listener serves with.
+        let mut server = bounded(
+            axum_server::bind(SocketAddr::from(([127, 0, 0, 1], 0))),
             HEADER_READ_TIMEOUT,
             (Duration::from_secs(30), Duration::from_secs(20)),
-            slice,
+            pace,
         );
+        let builder = server.http_builder().clone();
         let pulled = Arc::new(AtomicUsize::new(0));
         let counted = pulled.clone();
         let service = hyper::service::service_fn(move |_| {
@@ -1127,17 +1115,21 @@ mod tests {
         frames.extend_from_slice(&header_block);
         peer.write_all(&frames).await.expect("write the request");
 
+        // timed: paused time; it returns only once every task waits and nothing more is handed.
         tokio::time::sleep(Duration::from_secs(1)).await;
         let pulled = pulled.load(Ordering::Relaxed);
         assert!(
             pulled > SOCKET,
             "the response did not fill the socket: {pulled} bytes"
         );
-        // The socket, h2's write buffer and one frame chained to it, and the stream's queue.
-        let bound = SOCKET + 2 * 16 * 1024 + 2 * slice;
+        // The socket, less than two slices in the stream's queue, and the chunk hyper 1.13 holds
+        // in `PipeToSendStream`: 16 + 2 × 16 + 1 = 49 KiB at the default floor. Measured on Linux
+        // with the queue capped at 1, 2, 3 and 4 slices: 33, 49, 65 and 81 KiB. So a cap of one
+        // slice passes, and a cap of two fails.
+        let bound = SOCKET + 2 * slice + CHUNK;
         assert!(
-            pulled <= bound,
-            "the body handed {pulled} bytes past a full socket, more than {bound}"
+            pulled < bound,
+            "the body handed {pulled} bytes past a full socket, not less than {bound}"
         );
         drop(peer);
     }
