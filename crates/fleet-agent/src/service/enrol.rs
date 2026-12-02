@@ -211,7 +211,7 @@ pub fn leave(config: &ClientConfig, written: &Written, roots: &[&Path]) -> Resul
     // Prepared as the enrolment prepares it, so the service finds the directory it would have.
     Storage::enrolling(config.state_dir.clone())
         .map_err(|e| format!("cannot prepare {}: {e}", config.state_dir.display()))?;
-    let dir = held_state_dir(&config.state_dir)?;
+    let dir = crate::csr::held(&config.state_dir)?;
     // The key first: a cut-short leave leaves no certificate, and the service then finds nothing.
     // Owner-only, through a temporary name and a rename, never through a link at either name, as
     // the Client writes its own key (CLT-accounts-network-and-sysusers §15).
@@ -308,16 +308,34 @@ pub async fn with_left(
     .await?;
     if issued {
         tracing::info!(state_dir = %state_dir.display(), "enrolled: the issued certificate is stored");
-        forget_left(&held_state_dir(&state_dir)?)?;
+        forget_left(&crate::csr::held(&state_dir)?)?;
     }
     Ok(issued)
 }
 
-/// Deletes the identity an install left in `dir`, what of it is there.
-fn forget_left(dir: &HeldDir) -> Result<(), String> {
+/// `service uninstall` (CLT-msi-enrols-in-one-step §4): deletes the bootstrap identity an install
+/// left in `state_dir` and keeps everything else there. A link at either name is removed as a
+/// link, its target kept. A state directory that is gone holds nothing to delete; one that is a
+/// link is refused. Returns whether anything was deleted.
+///
+/// # Errors
+/// Returns an error naming the file that cannot be deleted, or the state directory that cannot
+/// be opened.
+pub fn forget_left_in(state_dir: &Path) -> Result<bool, String> {
+    let dir = match HeldDir::open(state_dir) {
+        Ok(dir) => dir,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("cannot open {}: {e}", state_dir.display())),
+    };
+    forget_left(&dir)
+}
+
+/// Deletes the identity an install left in `dir`, what of it is there; whether anything was.
+fn forget_left(dir: &HeldDir) -> Result<bool, String> {
+    let mut deleted = false;
     for name in [crate::tls::LEFT_CERT_FILE, crate::tls::LEFT_KEY_FILE] {
         match dir.remove(name) {
-            Ok(()) => {}
+            Ok(()) => deleted = true,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => {
                 return Err(format!(
@@ -327,12 +345,7 @@ fn forget_left(dir: &HeldDir) -> Result<(), String> {
             }
         }
     }
-    Ok(())
-}
-
-/// The state directory, held without following a link at its name.
-fn held_state_dir(state_dir: &Path) -> Result<HeldDir, String> {
-    HeldDir::open(state_dir).map_err(|e| format!("cannot open {}: {e}", state_dir.display()))
+    Ok(deleted)
 }
 
 /// `config` as the enrolment connects with it: what the run answered in place of what the file
@@ -1225,5 +1238,40 @@ mod tests {
 
         let refused = take_left(&config).expect_err("over the bound");
         assert!(refused.contains(crate::tls::LEFT_CERT_FILE), "{refused}");
+    }
+
+    /// `service uninstall` deletes the identity an install left and keeps everything else in the
+    /// state directory. A link at a name of it goes as a link, and what it leads to stays. A state
+    /// directory that is gone holds nothing to delete.
+    /// Verifies: CLT-msi-enrols-in-one-step
+    #[test]
+    fn an_uninstall_deletes_the_left_identity_and_keeps_the_rest() {
+        let account = tempfile::tempdir().expect("account");
+        let admin = tempfile::tempdir().expect("admin");
+        let (ca, _) = pair();
+        let copy = account.path().join(crate::config_init::SERVER_CA_FILE);
+        std::fs::write(&copy, &ca).expect("ca");
+        let config = config(account.path(), &copy);
+        let written = enrolling(bootstrap(admin.path()), Written::default());
+        assert!(leave(&config, &written, &[account.path()]).expect("left"));
+        let state_dir = &config.state_dir;
+        std::fs::write(state_dir.join(crate::storage::UID_FILE), "kept").expect("uid");
+
+        assert!(forget_left_in(state_dir).expect("deleted"));
+        assert!(!state_dir.join(crate::tls::LEFT_CERT_FILE).exists());
+        assert!(!state_dir.join(crate::tls::LEFT_KEY_FILE).exists());
+        assert!(state_dir.join(crate::storage::UID_FILE).exists());
+        assert!(!forget_left_in(state_dir).expect("nothing left"));
+        assert!(!forget_left_in(&account.path().join("gone")).expect("no state directory"));
+
+        #[cfg(unix)]
+        {
+            let target = admin.path().join("bootstrap-key.pem");
+            std::os::unix::fs::symlink(&target, state_dir.join(crate::tls::LEFT_KEY_FILE))
+                .expect("link");
+            assert!(forget_left_in(state_dir).expect("the link deleted"));
+            assert!(std::fs::symlink_metadata(state_dir.join(crate::tls::LEFT_KEY_FILE)).is_err());
+            assert!(target.exists(), "what the link led to stays");
+        }
     }
 }

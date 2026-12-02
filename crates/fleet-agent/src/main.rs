@@ -204,16 +204,39 @@ fn service_command(
             // Found while the registration still names the configuration and the state directory,
             // and guarded before anything is stopped (CLT-uninstall-purges-guarded-roots §7).
             let purge = manager::plan_purge(args, config_named.then_some(config_path), state_dir)?;
+            // Where a bootstrap identity an install left may lie, found while the registration
+            // still names it (CLT-msi-enrols-in-one-step §4).
+            // One that cannot be found stops no uninstall.
+            let left_in =
+                manager::installed_state_dir(args, config_named.then_some(config_path), state_dir)
+                    .unwrap_or_else(|e| {
+                        println!(
+                            "warning: {e}; a bootstrap identity an install left is not looked for"
+                        );
+                        None
+                    });
             #[cfg(windows)]
             let mut deregister =
                 || uninstall(level, held.as_ref().map(|_| ()).map_err(Clone::clone));
             #[cfg(not(windows))]
             let mut deregister = || uninstall(level);
-            match manager::deregister_then_purge(
+            let purged = manager::deregister_then_purge(
                 &mut || manager::halt_for_purge(level),
                 &mut deregister,
                 purge.as_ref(),
-            )? {
+            )?;
+            // The decrypted key of a bootstrap identity outlives no install: a host whose request
+            // was never approved keeps nothing of it once the service is gone. A purge removed it
+            // with the state directory already.
+            if let Some(state_dir) = &left_in {
+                if enrol::forget_left_in(state_dir)? {
+                    println!(
+                        "deleted the bootstrap identity an install left in {}",
+                        state_dir.display()
+                    );
+                }
+            }
+            match purged {
                 None => println!(
                     "service {} uninstalled (the install layout and state remain)",
                     manager::service_name()

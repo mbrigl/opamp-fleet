@@ -1536,6 +1536,78 @@ pub fn guard_roots(layout_root: &Path, data_root: &Path, host: &Host) -> Result<
     Ok(())
 }
 
+/// What `service uninstall` finds of an install while the registration still names it.
+struct Installed {
+    layout_root: PathBuf,
+    data_root: PathBuf,
+    config_path: PathBuf,
+    /// The configuration, its `state_dir` the one the service runs with where that is decided;
+    /// why it cannot be read.
+    config: Result<Option<crate::config::ClientConfig>, String>,
+}
+
+/// The roots, the configuration and the state directory of the install `args` names, resolved
+/// as [`plan_purge`] documents. `None` for a configuration whose state directory cannot be
+/// decided.
+fn installed(
+    args: &crate::cli::UninstallArgs,
+    config: Option<&Path>,
+    state_dir: Option<&Path>,
+) -> Result<Installed, String> {
+    let absolute = |path: &Path| {
+        std::path::absolute(path).map_err(|e| format!("cannot absolutize {}: {e}", path.display()))
+    };
+    let level = ServiceLevel::from(args.scope);
+    let layout_root = match &args.root {
+        Some(root) => absolute(root)?,
+        None => default_layout_root(level)?,
+    };
+    let data_root = match args.data_root() {
+        Some(data) => absolute(data)?,
+        None => default_root(level)?,
+    };
+    let config_path = match config {
+        Some(config) => absolute(config)?,
+        None => registered_config(level)?
+            .unwrap_or_else(|| data_root.join(crate::config_init::FILE_NAME)),
+    };
+    let roots = layout::Roots {
+        named: state_dir.map(absolute).transpose()?,
+        registered: registered_state_dir(level)?,
+        data: data_root.clone(),
+        layout: layout_root.clone(),
+    };
+    let config = crate::config::ClientConfig::load_held(&config_path).map(|mut config| {
+        let state_dir = config.service_state_dir(&roots).ok()?;
+        config.state_dir = state_dir;
+        Some(config)
+    });
+    Ok(Installed {
+        layout_root,
+        data_root,
+        config_path,
+        config,
+    })
+}
+
+/// The state directory the installed service runs with, found as [`plan_purge`] finds it, while
+/// the registration still names it: where `service uninstall` deletes a bootstrap identity an
+/// install left (CLT-msi-enrols-in-one-step §4). `None` where the configuration cannot be read.
+///
+/// # Errors
+/// Returns an error if a root cannot be resolved or the registration cannot be read.
+pub fn installed_state_dir(
+    args: &crate::cli::UninstallArgs,
+    config: Option<&Path>,
+    state_dir: Option<&Path>,
+) -> Result<Option<PathBuf>, String> {
+    Ok(installed(args, config, state_dir)?
+        .config
+        .ok()
+        .flatten()
+        .map(|config| config.state_dir))
+}
+
 /// What `service uninstall` with `args` purges (CLT-uninstall-purges-guarded-roots); `None` without
 /// `--purge`. The two roots are resolved from the flags as `install` resolves them, and must pass
 /// [`guard_roots`] against this host. The configuration is the one `config` names, else the one
@@ -1572,44 +1644,21 @@ pub fn plan_purge_on(
     if !args.purge {
         return Ok(None);
     }
-    let absolute = |path: &Path| {
-        std::path::absolute(path).map_err(|e| format!("cannot absolutize {}: {e}", path.display()))
-    };
-    let level = ServiceLevel::from(args.scope);
-    let layout_root = match &args.root {
-        Some(root) => absolute(root)?,
-        None => default_layout_root(level)?,
-    };
-    let data_root = match args.data_root() {
-        Some(data) => absolute(data)?,
-        None => default_root(level)?,
-    };
-    guard_roots(&layout_root, &data_root, host)?;
-    let config_path = match config {
-        Some(config) => absolute(config)?,
-        None => registered_config(level)?
-            .unwrap_or_else(|| data_root.join(crate::config_init::FILE_NAME)),
-    };
-    let roots = layout::Roots {
-        named: state_dir.map(absolute).transpose()?,
-        registered: registered_state_dir(level)?,
-        data: data_root.clone(),
-        layout: layout_root.clone(),
-    };
-    let mut found = vec![config_path.clone()];
-    match crate::config::ClientConfig::load_held(&config_path) {
-        Ok(mut config) => {
-            if let Ok(state_dir) = config.service_state_dir(&roots) {
-                config.state_dir = state_dir;
-                found.push(config.state_dir.clone());
-                found.push(config.supervisors_root());
-            }
+    let installed = installed(args, config, state_dir)?;
+    guard_roots(&installed.layout_root, &installed.data_root, host)?;
+    let mut found = vec![installed.config_path.clone()];
+    match installed.config {
+        Ok(Some(config)) => {
+            found.push(config.state_dir.clone());
+            found.push(config.supervisors_root());
         }
+        Ok(None) => {}
         Err(e) => println!(
             "warning: {e}; a state directory or Supervisors' root it names outside the roots is \
              not named here"
         ),
     }
+    let (layout_root, data_root) = (installed.layout_root, installed.data_root);
     Ok(Some(Purge {
         roots: vec![layout_root, data_root],
         found,

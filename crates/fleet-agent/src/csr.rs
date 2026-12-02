@@ -99,7 +99,7 @@ fn accept_into(state_dir: &Path, cert_pem: &[u8], ends: &CertificateEnds) -> Res
 
 /// The state directory, held without following a link at its name: an install enrols as root in a
 /// directory that belongs to the service's account (CLT-accounts-network-and-sysusers).
-fn held(state_dir: &Path) -> Result<HeldDir, String> {
+pub(crate) fn held(state_dir: &Path) -> Result<HeldDir, String> {
     HeldDir::open(state_dir).map_err(|e| format!("cannot open {}: {e}", state_dir.display()))
 }
 
