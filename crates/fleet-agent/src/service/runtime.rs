@@ -516,7 +516,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         );
     }
     // A reported rollback earns one retry, and a start holds the one recorded, so its delay holds
-    // across restarts (CLT-self-update-one-lifecycle §41, §3).
+    // across restarts (CLT-self-update-one-lifecycle §41, §42).
     if let (Some(retry), Some(delay)) = (held.retry, retry_delay) {
         let aggregate = hex::decode(&retry.all_packages_hash_hex).unwrap_or_default();
         if let Some(watch) = engine.hold_retry(aggregate, retry.spent) {

@@ -444,7 +444,7 @@ fn own_package_status(state: &AppState) -> Option<(String, String, String)> {
 }
 
 /// The installed service updates itself under the real service manager, and rolls back a version
-/// that does not stay up (CLT-self-update-one-lifecycle §23, §9).
+/// that does not stay up (CLT-self-update-one-lifecycle §23, §27).
 ///
 /// The Server offers a signed package of a newer Client. The service installs it and exits with
 /// code 10, and the service manager, not this test, starts the new version, which commits. Then

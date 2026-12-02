@@ -2415,7 +2415,7 @@ mod tests {
     /// What a Gateway and a package download count reaches the offered destination under its own
     /// name, with its unit's attributes: the Gateway's totals once a Gateway runs, a download's
     /// duration and size with the Agent's names
-    /// (CLT-agent-and-gateway-measures §16, §6).
+    /// (CLT-agent-and-gateway-measures §16, §21).
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn gateway_and_download_measures_reach_the_destination_with_their_attributes() {

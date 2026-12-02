@@ -341,7 +341,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
     );
     // A regression check, not the test that decides the order: a version on probation reports
     // `Installing` until its commit, and the commit ends the probation before the report that
-    // says `Installed` (CLT-self-update-one-lifecycle §31, §8). With no Supervisor
+    // says `Installed` (CLT-self-update-one-lifecycle §31, §32). With no Supervisor
     // named, the first reply commits at once, so the old order would rarely show here.
     // `a_version_offered_again_on_probation_reports_installing_until_the_commit` decides it.
     assert!(
@@ -711,7 +711,7 @@ async fn managed_processes_stop_cleanly_on_the_self_update_restart() {
 /// A self-update that arrives while a Supervisor installs waits for that install: the Supervisor's
 /// package is offered first and installs under a long apply grace, the Client's own is offered
 /// while it does, and the Client restarts into its new version only after the Supervisor's
-/// outcome. Both end `Installed` (CLT-self-update-one-lifecycle §7, §3).
+/// outcome. Both end `Installed` (CLT-self-update-one-lifecycle §7, §11).
 ///
 /// The order is read from the Client's log, which one process writes in the order things happen:
 /// the Server's view is a snapshot that a restart races.
@@ -897,7 +897,7 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
 /// names stays down, and the first version stays on probation after the Server's reply. The Server
 /// then offers a second version, which waits. The program comes back with a restart the Server
 /// commands. The first version commits, and only then does the second install
-/// (CLT-self-update-one-lifecycle §10, §3).
+/// (CLT-self-update-one-lifecycle §10, §12).
 ///
 /// The order is read from the Client's log, which one process writes at a time, in the order things
 /// happen.
@@ -1092,7 +1092,7 @@ async fn a_version_offered_on_probation_installs_after_the_commit() {
 /// restart, so the Supervisor the marker names stays down. The Server offers the version again,
 /// and the Client's log says it answered that offer on probation. The program comes back with a
 /// restart the Server commands, and the version commits
-/// (CLT-self-update-one-lifecycle §31, §8). The Server's view shows no echo, so the
+/// (CLT-self-update-one-lifecycle §31, §32). The Server's view shows no echo, so the
 /// Engine's tests decide that nothing is echoed until the commit.
 /// Verifies: CLT-self-update-one-lifecycle
 #[tokio::test]

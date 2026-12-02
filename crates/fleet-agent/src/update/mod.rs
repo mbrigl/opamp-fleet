@@ -63,13 +63,13 @@ pub trait SelfUpdater: Send {
 
     /// Rolls this process back if it is a version on probation whose deadline passed before a
     /// reply committed it: `current` points at the previous version, and the outcome it reports
-    /// names the cause the marker records (CLT-self-update-one-lifecycle §30, §5).
+    /// names the cause the marker records (CLT-self-update-one-lifecycle §30, §33).
     /// Nothing otherwise.
     fn roll_back_probation(&mut self);
 
     /// Deletes a verified artifact the Engine will not install: a self-update held when the run
     /// ends, or a Supervisor's package that arrived after a self-update was staged
-    /// (CLT-self-update-one-lifecycle §15, §5).
+    /// (CLT-self-update-one-lifecycle §15, §16).
     fn discard(&self, staged: &Path);
 
     /// Marks the recorded retry of a rolled-back offer spent and drops the recorded echo, in one
@@ -80,7 +80,7 @@ pub trait SelfUpdater: Send {
 
     /// An offer whose aggregate is `aggregate` reached the Client Agent. Drops the recorded retry
     /// and the recorded echo that name another aggregate, in one write
-    /// (CLT-self-update-one-lifecycle §47, CLT-self-update-one-lifecycle §47).
+    /// (CLT-self-update-one-lifecycle §47).
     fn offered(&mut self, aggregate: &[u8]);
 
     /// Records that the Client Agent echoes `aggregate`, the aggregate of a self-update that
@@ -218,7 +218,7 @@ impl SelfUpdate {
     /// The run's shutdown starts: no later fact commits this version or records anything into its
     /// marker. A Supervisor the shutdown stops is not one that left the set, and a reply to a
     /// goodbye is not the Server speaking to a version that keeps running
-    /// (CLT-self-update-one-lifecycle §27, CLT-self-update-one-lifecycle §33).
+    /// (CLT-self-update-one-lifecycle §27, §33).
     pub fn stop(&mut self) {
         self.settled = true;
     }
@@ -391,7 +391,7 @@ impl SelfUpdate {
     }
 
     /// Whether this run is on probation and holds a verified self-update for it
-    /// (CLT-self-update-one-lifecycle §9, §4). True from the start of the watch on
+    /// (CLT-self-update-one-lifecycle §9, §13). True from the start of the watch on
     /// its deadline until the version commits. A deadline that passed first stays true: the
     /// rollback ends the run, and a held self-update installs nothing. False in an ordinary run.
     #[must_use]
@@ -455,7 +455,7 @@ impl SelfUpdate {
     }
 
     /// Deletes a verified artifact the Engine will not install, through the armed updater
-    /// (CLT-self-update-one-lifecycle §15, §5). Unarmed, there is none: neither a held nor a
+    /// (CLT-self-update-one-lifecycle §15, §16). Unarmed, there is none: neither a held nor a
     /// staged self-update exists without one.
     pub fn discard(&self, staged: &Path) {
         if let Some(updater) = &self.updater {

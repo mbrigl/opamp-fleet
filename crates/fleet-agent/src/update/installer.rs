@@ -97,7 +97,7 @@ pub struct UpdateMarker {
     pub switched_at: Option<u64>,
     /// The `[[supervisor]]` blocks whose Agent reported healthy at the switch: each must report
     /// healthy again before the new version commits, unless it has left the set
-    /// (CLT-self-update-one-lifecycle §21, §9). Absent in a marker an older Client
+    /// (CLT-self-update-one-lifecycle §21, §27). Absent in a marker an older Client
     /// wrote, which names none: the Server's reply alone commits it.
     #[serde(default)]
     pub supervisors: Vec<String>,
@@ -111,7 +111,7 @@ pub struct UpdateMarker {
     pub unhealthy: Vec<String>,
     /// Why this version is rolled back, written before `current` moves back: a start after a crash
     /// in between still reports the rollback and its cause, and the retry it earns
-    /// (CLT-self-update-one-lifecycle §33, CLT-self-update-one-lifecycle §41). Absent
+    /// (CLT-self-update-one-lifecycle §33, §41). Absent
     /// until a rollback is decided.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rolling_back: Option<String>,
@@ -122,7 +122,7 @@ pub struct UpdateMarker {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retry: bool,
     /// Whether this probation came from the marker of 0.8.8: its rollback leaves the outcome that
-    /// version reads (CLT-self-update-one-lifecycle §25, §7).
+    /// version reads (CLT-self-update-one-lifecycle §25, §35).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_0_8_8: bool,
     /// The trace the install belongs to, and the span inside it that staged this version
@@ -309,7 +309,7 @@ pub struct UpdateEcho {
 }
 
 /// The self-update's state: `self-update.json` in the state directory, in four parts, each absent
-/// while it holds nothing (CLT-self-update-one-lifecycle §17, §3). A probation and an outcome
+/// while it holds nothing (CLT-self-update-one-lifecycle §17, §19). A probation and an outcome
 /// never stand together. A field this version does not know is ignored, so a version rolled back
 /// to reads what a later one wrote.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1324,7 +1324,7 @@ fn record_probation(
 
 /// Rolls a run on probation back whose deadline passed before a reply committed it: `current`
 /// points at the previous version, and the outcome names the deadline
-/// (CLT-self-update-one-lifecycle §30, §5). The run then ends with the update's exit
+/// (CLT-self-update-one-lifecycle §30, §33). The run then ends with the update's exit
 /// code.
 ///
 /// # Errors
@@ -1415,7 +1415,7 @@ fn write_commit(state_dir: &Path, marker: &UpdateMarker) -> Result<(), String> {
 /// - A failure sets the echo of the offer in the same write, so no crash leaves the failure
 ///   reported and the echo lost (CLT-self-update-one-lifecycle §38).
 /// - A commit drops the retry and the echo in the same write
-///   (CLT-self-update-one-lifecycle §47, §5, CLT-self-update-one-lifecycle §47).
+///   (CLT-self-update-one-lifecycle §38, §47).
 ///
 /// The outcome is handed back rather than read back from disk, because the write can fail, and
 /// the outcome is still this run's to report.
@@ -1483,7 +1483,7 @@ pub struct Held {
 ///
 /// - A rollback of an offer with no retry recorded earns one, unspent, at `now`.
 /// - A rollback of the retry is final, and earns none: the outcome says it was the retry, or the
-///   recorded retry names its offer (CLT-self-update-one-lifecycle §45, §8).
+///   recorded retry names its offer (CLT-self-update-one-lifecycle §45, §46).
 /// - Any other outcome earns none: a failed check, signature or probe fails the same way again.
 #[must_use]
 pub fn hand_over(
@@ -2404,7 +2404,7 @@ mod tests {
 
     /// A rollback records its cause in the probation before `current` moves. A run that stops in
     /// between leaves the previous version the rollback to report, with its cause and the retry it
-    /// earns (CLT-self-update-one-lifecycle §33, CLT-self-update-one-lifecycle §41,
+    /// earns (CLT-self-update-one-lifecycle §33, §41,
     /// finding 4 of the self-update review).
     /// Verifies: CLT-self-update-one-lifecycle, CLT-self-update-one-lifecycle, CLT-self-update-one-lifecycle
     #[cfg(unix)]
@@ -2535,7 +2535,7 @@ mod tests {
     /// A start reports an outcome the end of a probation left, once: the hand-over drops it, and
     /// the next start is an ordinary one. This holds for the commit and for the rollback, whose
     /// previous version reports the rollback, not a switch that did not take over
-    /// (CLT-self-update-one-lifecycle §27, CLT-self-update-one-lifecycle §33).
+    /// (CLT-self-update-one-lifecycle §27, §33).
     /// Verifies: CLT-self-update-one-lifecycle, CLT-self-update-one-lifecycle
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]

@@ -54,7 +54,7 @@ jobs:
         # with a `bootstrap.p12` and its password file from `--fleet-files`, against a Server in
         # the test, and the service it registers reaches that Server on the issued certificate; a
         # wrong password fails the install before anything is written. And the self-update
-        # (CLT-self-update-one-lifecycle §23, §9): the installed service takes a signed package of a
+        # (CLT-self-update-one-lifecycle §23, §27): the installed service takes a signed package of a
         # newer Client, exits with code 10, and the manager starts the new version, which commits;
         # a version that leaves on every start is started again until the Client points `current`
         # back, and the version it went back to reports the update failed.

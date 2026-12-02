@@ -172,7 +172,7 @@ pub struct Engine {
     plugins: Option<Arc<dyn PluginRegistry>>,
     /// A verified self-update waiting for the probation of this version, and for the Supervisors'
     /// installs and applies, to end (CLT-self-update-one-lifecycle §10,
-    /// CLT-self-update-one-lifecycle §10, CLT-self-update-one-lifecycle §10). The Engine
+    /// CLT-self-update-one-lifecycle §10). The Engine
     /// discards its artifact if the run ends first (CLT-self-update-one-lifecycle §16).
     held_self_update: Option<HeldSelfUpdate>,
     /// The package hash of a self-update that an offer of the version on probation dropped: its
@@ -183,7 +183,7 @@ pub struct Engine {
 
 /// A verified self-update the Engine holds while this version is on probation, or a Supervisor
 /// installs or applies (CLT-self-update-one-lifecycle §10,
-/// CLT-self-update-one-lifecycle §10, CLT-self-update-one-lifecycle §10).
+/// CLT-self-update-one-lifecycle §10).
 struct HeldSelfUpdate {
     staged: std::path::PathBuf,
     version: String,
@@ -680,8 +680,7 @@ impl Engine {
 
     /// Installs the held self-update once this version is off probation and no Supervisor is
     /// installing or applying, or names in the Client's own Agent's status what it waits for
-    /// (CLT-self-update-one-lifecycle §10, §3, CLT-self-update-one-lifecycle §10,
-    /// §3, CLT-self-update-one-lifecycle §10, §3). Nothing installs while a version is on
+    /// (CLT-self-update-one-lifecycle §10, §11, §12). Nothing installs while a version is on
     /// probation, so its marker stays the one it commits or rolls back
     /// (CLT-self-update-one-lifecycle §14).
     ///
@@ -712,7 +711,7 @@ impl Engine {
 
     /// Whether a held self-update still waits, naming in the Client's own Agent's status the
     /// probation or the Supervisor it waits for, or no longer naming one
-    /// (CLT-self-update-one-lifecycle §10, CLT-self-update-one-lifecycle §10,
+    /// (CLT-self-update-one-lifecycle §10,
     /// CLT-self-update-one-lifecycle §10). `false` without a held self-update.
     fn name_held_wait(&mut self) -> bool {
         if self.held_self_update.is_none() {
@@ -1317,7 +1316,7 @@ impl Engine {
         }
         agent.owes_report = true;
         // The outcome of an install or an apply may be the last one a held self-update waits for
-        // (CLT-self-update-one-lifecycle §11, CLT-self-update-one-lifecycle §11); it
+        // (CLT-self-update-one-lifecycle §11); it
         // installs after the next reply.
         self.name_held_wait();
         if refresh {
@@ -1621,7 +1620,7 @@ mod tests {
 
     /// A self-update verified while a Supervisor installs is not installed, and the Client's own
     /// Agent stays `Installing`, naming the Supervisor it waits for
-    /// (CLT-self-update-one-lifecycle §7, §2).
+    /// (CLT-self-update-one-lifecycle §7, §10).
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_self_update_waits_for_an_installing_supervisor_and_names_it() {
@@ -1750,7 +1749,7 @@ mod tests {
 
     /// A self-update verified while a Supervisor applies a configuration is not installed, and the
     /// Client's own Agent stays `Installing`, naming the apply it waits for
-    /// (CLT-self-update-one-lifecycle §8, §2).
+    /// (CLT-self-update-one-lifecycle §8, §10).
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_self_update_waits_for_an_applying_supervisor_and_names_it() {
@@ -2195,7 +2194,7 @@ mod tests {
 
     /// A switch names only the Supervisors healthy at it, so one already down is not named, and a
     /// Supervisor the marker does not name never holds the commit
-    /// (CLT-self-update-one-lifecycle §21, §9).
+    /// (CLT-self-update-one-lifecycle §21, §27).
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_supervisor_not_named_in_the_marker_never_holds_the_commit() {
@@ -2327,7 +2326,7 @@ mod tests {
 
     /// A self-update verified while this version is on probation, after a reply, is not
     /// installed. The Client's own Agent stays `Installing` and names the probation of the version
-    /// it runs (CLT-self-update-one-lifecycle §9, §2).
+    /// it runs (CLT-self-update-one-lifecycle §9, §10).
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_self_update_offered_on_probation_waits_and_names_it() {
@@ -2362,7 +2361,7 @@ mod tests {
     }
 
     /// The probation is named before a Supervisor's install and apply. Once the version commits,
-    /// the install is named, then the apply (CLT-self-update-one-lifecycle §10, §3).
+    /// the install is named, then the apply (CLT-self-update-one-lifecycle §10, §12).
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_probation_is_named_before_an_install_or_an_apply() {
@@ -2662,7 +2661,7 @@ mod tests {
     /// A version on probation that was offered itself and then rolls back at its deadline never
     /// reported its package `Installed` and never echoed the offer: the run ends, and the previous
     /// version reports the failure and its echo
-    /// (CLT-self-update-one-lifecycle §31, §9).
+    /// (CLT-self-update-one-lifecycle §31, §34).
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn an_offer_on_probation_that_rolls_back_is_never_installed_or_echoed() {

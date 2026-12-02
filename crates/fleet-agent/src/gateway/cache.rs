@@ -2084,7 +2084,7 @@ mod tests {
     /// Each answer of the download route is counted by its result: `fetching` while the artifact
     /// is fetched, `served` once held, `refused` for what was not offered to the host and for a
     /// range past the end; a request past the rate limit counts as a refusal and as no answer
-    /// (CLT-agent-and-gateway-measures §18 and §4).
+    /// (CLT-agent-and-gateway-measures §18 and §19).
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn each_download_answer_is_counted_by_its_result() {
