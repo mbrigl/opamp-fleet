@@ -681,7 +681,10 @@ const CLOSE_DRAIN_BYTES: usize = 4 << 20;
 /// close frame the peer does not take ends nothing once the connection is cut
 /// (SEC-writes-held-to-pace-floor §4).
 ///
-/// A close that went out is followed by [`drain_after_close`], which races the cut as well.
+/// A close that went out is followed by [`drain_after_close`], which its own bounds end, not the
+/// cut. A cut that ended the session is what sent the close, `1008` for a revocation: raced
+/// against the drain, it would drop the socket at once, and a peer that still sends could read a
+/// reset instead of the close.
 async fn close_or_cut<O: Outbound, S>(
     socket: &mut WebSocketStream<S>,
     frame: Option<CloseFrame>,
@@ -698,11 +701,7 @@ async fn close_or_cut<O: Outbound, S>(
         }
         () = next_cut(outbound) => return,
     }
-    tokio::select! {
-        biased;
-        () = drain_after_close(socket) => {}
-        () = next_cut(outbound) => {}
-    }
+    drain_after_close(socket).await;
 }
 
 /// Ends the endpoint's side after its close frame, then reads and discards what the peer still
@@ -1586,5 +1585,120 @@ mod tests {
             written <= CLOSE_DRAIN_BYTES + slack,
             "{written} bytes were taken after the close"
         );
+    }
+
+    /// The outbound side of a session its application ends, as the Server's ends a session whose
+    /// certificate is revoked. Once revoked, `next` ends and `cut` resolves, at once and ever
+    /// after. It tells each time the session awaits its cut.
+    struct Revocable {
+        revoked: tokio::sync::watch::Receiver<bool>,
+        waiting: Arc<tokio::sync::Notify>,
+    }
+
+    impl Revocable {
+        async fn revoked(&mut self) {
+            if self.revoked.wait_for(|revoked| *revoked).await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        }
+    }
+
+    impl Outbound for Revocable {
+        type Item = ();
+
+        async fn next(&mut self) -> Option<()> {
+            self.revoked().await;
+            None
+        }
+
+        async fn cut(&mut self) {
+            self.waiting.notify_one();
+            self.revoked().await;
+        }
+    }
+
+    /// Closes a session its outbound side ended with `1008`, as the Server closes a revoked one.
+    struct Revoking;
+
+    impl Handler for Revoking {
+        type Connection = ();
+        type Outbound = Revocable;
+
+        fn on_connecting(&self, _: &RequestInfo<'_>) -> Result<((), Option<Revocable>), Rejection> {
+            unreachable!("the tests serve the socket directly")
+        }
+
+        async fn on_message(&self, _: &mut (), message: AgentToServer) -> Reply {
+            Reply::Send(named(&message.instance_uid))
+        }
+
+        fn on_outbound(&self, _: &mut (), (): ()) -> Vec<ServerToAgent> {
+            Vec::new()
+        }
+
+        fn closing(&self, (): &()) -> Option<Closing> {
+            Some(Closing::policy("revoked"))
+        }
+    }
+
+    /// A session of [`Revoking`] over a socket that buffers `buffer` bytes each way: the client's
+    /// end, the revocation, the session's word that it awaits its cut, and the session itself.
+    async fn revocable(
+        buffer: usize,
+    ) -> (
+        WebSocketStream<DuplexStream>,
+        tokio::sync::watch::Sender<bool>,
+        Arc<tokio::sync::Notify>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let endpoint = Arc::new(Endpoint {
+            handler: Arc::new(Revoking),
+            limit: LIMIT,
+        });
+        let (ours, theirs) = tokio::io::duplex(buffer);
+        let socket =
+            WebSocketStream::from_raw_socket(pace::FrameMeter::new(ours), Role::Server, None).await;
+        let client = WebSocketStream::from_raw_socket(theirs, Role::Client, None).await;
+        let (revoke, revoked) = tokio::sync::watch::channel(false);
+        let waiting = Arc::new(tokio::sync::Notify::new());
+        let outbound = Revocable {
+            revoked,
+            waiting: waiting.clone(),
+        };
+        let served = tokio::spawn(serve_socket(
+            socket,
+            endpoint,
+            (),
+            Some(outbound),
+            None,
+            None,
+        ));
+        (client, revoke, waiting, served)
+    }
+
+    /// A session ended by a revocation sends its `1008` close, and then reads on until the peer
+    /// ends its side, as after any close of its own. The cut that ended it does not drop the
+    /// socket at once: a socket dropped with unread data is reset, and a peer that still sends,
+    /// on Windows at once, would read the reset instead of the `1008`.
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-writes-held-to-pace-floor
+    #[tokio::test]
+    async fn a_session_ended_by_a_revocation_reads_on_after_its_1008_close() {
+        let (mut client, revoke, _waiting, mut served) = revocable(64 * 1024).await;
+        revoke.send(true).expect("the session holds its revocation");
+        match next_frame(&mut client).await {
+            Err(Message::Close(Some(close))) => assert_eq!(close.code, CloseCode::Policy),
+            other => panic!("expected the 1008 close, got {other:?}"),
+        }
+        assert!(
+            tokio::time::timeout(CLOSE_DRAIN_TIME / 2, &mut served)
+                .await
+                .is_err(),
+            "the session dropped its socket at once"
+        );
+        let mut client = client.into_inner();
+        tokio::io::AsyncWriteExt::shutdown(&mut client)
+            .await
+            .expect("the client ends its side");
+        ended(served).await;
     }
 }
