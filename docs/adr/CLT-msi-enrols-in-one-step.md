@@ -63,8 +63,9 @@ bootstrap identity the install left it.
 
    - The `.msi` delivers `INSTALLFOLDER\supervisor.exe`.
    - After the install it runs `service install` with the flags of the table, each only where its
-     property is set. `SELFUPDATE=0` passes `--no-self-update`.
-   - Before a removal it runs `service stop`, then `service uninstall`.
+     property is set. `SELFUPDATE` empty or `0` passes `--no-self-update`.
+   - Before a real removal it runs `service stop`, then `service uninstall`, under the condition
+     of [CLT-accounts-network-and-sysusers §10](CLT-accounts-network-and-sysusers.md).
    - The `.` after `[FLEETFILES]` keeps a backslash from standing before the closing quote.
      `C:\dir\.` names the same directory as `C:\dir\`.
    - With `FLEETFILES` set, the command line also carries `--no-wait` (clause 3).

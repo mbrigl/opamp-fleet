@@ -448,7 +448,7 @@ impl Local {
             .unwrap_or_default();
         // A version on probation has not met the commit's bar yet: what would read `Installed`
         // reads `Installing`, and names the deadline (CLT-self-update-one-lifecycle
-        // §7).
+        // §31).
         let probation = self
             .probation
             .as_ref()
@@ -671,7 +671,7 @@ impl Local {
             if self.probation.is_some() {
                 // The version on probation itself: `Installing` until the commit, which echoes
                 // the aggregate. Nothing is downloaded (CLT-self-update-one-lifecycle
-                // §7, §8).
+                // §31, §32).
                 // A self-update of another version that this run took before is no longer
                 // offered: it is dropped, and the package reports the probation again.
                 if let Some(dropped) = self.installing.take() {

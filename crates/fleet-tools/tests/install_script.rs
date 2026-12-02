@@ -368,7 +368,7 @@ fn the_rendered_script_names_its_release_and_runs_only_on_its_last_line() {
 
 /// The three winget files carry every field the 1.28.0 schema requires, the `.msi`'s identity as
 /// its `.wxs` states it, and the URL and checksum of the release's `.msi`
-/// (CLT-install-script-and-winget §7, §8, §9).
+/// (CLT-install-script-and-winget §7, §8, CLT-msi-enrols-in-one-step §6).
 // Verifies: CLT-install-script-and-winget
 #[test]
 fn the_winget_manifest_carries_every_required_field_and_the_msi_identity() {

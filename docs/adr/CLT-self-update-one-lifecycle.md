@@ -334,7 +334,8 @@ that names its cause. A rolled-back offer is retried once. A failure is echoed a
       and whether it is spent.
     - **`echo`** is the aggregate the Client Agent echoes after a failure.
     - A probation and an outcome never stand together.
-    - Every clause that names the marker names the probation of this record.
+    - Every accepted clause, of this record or another, that names the marker names the
+      probation of this record.
     - A field added by a later version must be optional. A reader must ignore a field it does not
       know. A version rolled back to thus reads what a later version wrote.
 

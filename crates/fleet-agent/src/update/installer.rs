@@ -117,7 +117,7 @@ pub struct UpdateMarker {
     pub rolling_back: Option<String>,
     /// Whether this run is the retry of an offer that rolled back once: a rollback of it is final
     /// whether or not the record still holds the retry (CLT-self-update-one-lifecycle §45,
-    /// §7). Absent in a marker an older Client wrote, which is no retry
+    /// §43). Absent in a marker an older Client wrote, which is no retry
     /// (CLT-self-update-one-lifecycle §46).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retry: bool,
@@ -1410,7 +1410,7 @@ fn write_commit(state_dir: &Path, marker: &UpdateMarker) -> Result<(), String> {
 
 /// Ends the probation `marker` names in `record`, by one write: the probation goes, and the outcome
 /// the Server is owed — failed when `error` says why — is set (CLT-self-update-one-lifecycle
-/// §4).
+/// §20).
 ///
 /// - A failure sets the echo of the offer in the same write, so no crash leaves the failure
 ///   reported and the echo lost (CLT-self-update-one-lifecycle §38).
@@ -1479,7 +1479,7 @@ pub struct Held {
 /// same write (CLT-self-update-one-lifecycle §20). Nothing is written when no outcome stands.
 ///
 /// `delay` is `[packages] rollback_retry_secs`; `None` turns the retry off, and no retry is
-/// earned or held (CLT-self-update-one-lifecycle §40 to §3):
+/// earned or held (CLT-self-update-one-lifecycle §40 to §42):
 ///
 /// - A rollback of an offer with no retry recorded earns one, unspent, at `now`.
 /// - A rollback of the retry is final, and earns none: the outcome says it was the retry, or the
@@ -2406,7 +2406,7 @@ mod tests {
     /// between leaves the previous version the rollback to report, with its cause and the retry it
     /// earns (CLT-self-update-one-lifecycle §33, §41,
     /// finding 4 of the self-update review).
-    /// Verifies: CLT-self-update-one-lifecycle, CLT-self-update-one-lifecycle, CLT-self-update-one-lifecycle
+    /// Verifies: CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
     fn a_rollback_cut_short_after_the_pointer_moved_still_reports_its_cause() {
@@ -2536,7 +2536,6 @@ mod tests {
     /// the next start is an ordinary one. This holds for the commit and for the rollback, whose
     /// previous version reports the rollback, not a switch that did not take over
     /// (CLT-self-update-one-lifecycle §27, §33).
-    /// Verifies: CLT-self-update-one-lifecycle, CLT-self-update-one-lifecycle
     /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_marker_left_beside_its_outcome_is_reported_once() {

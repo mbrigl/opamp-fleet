@@ -444,11 +444,11 @@ find the bootstrap identity beside its program and enrol with it.
         endpoint;
       - the Client is not enrolled;
       - a bootstrap identity lies beside the program.
-    - It enrols as the questionnaire does (clause 16). It prints the request's key fingerprint,
-      waits until an operator approves it or the wait is interrupted, and stores the issued
-      certificate. It needs no terminal.
-    - Without `--no-wait` the install waits so. With `--no-wait` it leaves the enrolment to the
-      service, as [CLT-msi-enrols-in-one-step §3](CLT-msi-enrols-in-one-step.md) decides.
+    - Without `--no-wait` it enrols as the questionnaire does (clause 16). It prints the request's
+      key fingerprint, waits until an operator approves it or the wait is interrupted, and stores
+      the issued certificate. It needs no terminal.
+    - With `--no-wait` it leaves the enrolment to the service, as
+      [CLT-msi-enrols-in-one-step §3](CLT-msi-enrols-in-one-step.md) decides.
     - An installer that runs the program without `--no-wait` from a directory holding a bootstrap
       identity therefore waits for an approval. One that runs it from where none lies does not.
     - **For `bootstrap.p12` the password comes from
@@ -560,9 +560,10 @@ find the bootstrap identity beside its program and enrol with it.
 - **The service enrols with a `bootstrap.p12` named in `supervisor.toml`** (`[tls] bootstrap_p12`,
   `bootstrap_password_file`). `apt install` alone would then do. But the password file lies beside
   the configuration, readable by the service account, for as long as nobody removes it, and the
-  password protects nothing the file's mode does not. Where the service enrols when it starts, it
-  does so with an identity the install opened and left in the state directory, never with a
-  password ([CLT-msi-enrols-in-one-step §4](CLT-msi-enrols-in-one-step.md)).
+  password protects nothing the file's mode does not. Enrolling with the pair named in
+  `supervisor.toml` is rejected as well. Where the service enrols when it starts, it does so with
+  an identity the install opened and left in the state directory, never with a password
+  ([CLT-msi-enrols-in-one-step §4](CLT-msi-enrols-in-one-step.md)).
 - **Preseeding the post-install (debconf, RPM macros).** debconf exists for the `.deb` only and
   keeps its answers in its database. The post-install would wait for the approval while it holds
   the package database.

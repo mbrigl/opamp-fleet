@@ -591,7 +591,7 @@ Operator plane or both, as the `planes` key of its configuration names.
       and not for one instance.
     - The ceiling on the Agents' records, `max_agents`, is counted from one row in the statement
       that creates a record
-      ([SRV-state-stores-contract-pair §21](SRV-state-stores-contract-pair.md)).
+      ([SRV-state-stores-contract-pair §22](SRV-state-stores-contract-pair.md)).
       It therefore holds for the fleet too.
     - Admission reads the chain of a certificate to its root in the register, and the binding of an
       `instance_uid`, from the database. It may read them from a cache instead, which the

@@ -72,7 +72,7 @@ pub struct Handled {
     pub package_download: Option<PackageDownload>,
     /// The package offer was refused and its aggregate echoed at once: a terminal failure, whose
     /// echo the Client Agent records for its own package (CLT-self-update-one-lifecycle
-    /// §1).
+    /// §38).
     pub refused_offer: bool,
     /// The Server went back to offering the version on probation: the Client's own Agent no
     /// longer installs the other version it took before, and the Engine drops what it holds of

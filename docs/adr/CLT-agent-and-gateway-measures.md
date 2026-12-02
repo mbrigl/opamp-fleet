@@ -1194,7 +1194,7 @@ These tests verify this record:
 -
   [`crates/fleet-agent/src/supervisor/process.rs`](../../crates/fleet-agent/src/supervisor/process.rs):
   `a_restart_names_its_cause`, `an_apply_is_timed_from_its_hand_over` (clause 15);
-  `what_a_program_the_client_starts_writes_is_logged_under_its_supervisor` (clause 22).
+  `what_a_program_the_client_starts_writes_is_logged_under_its_supervisor` (clauses 15, 22).
 - [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):
   `a_downstream_connection_is_counted_while_it_is_open` (clause 17);
   `each_refusal_is_counted_once_by_its_reason` (clause 18).

@@ -123,7 +123,7 @@ pub struct SelfUpdate {
 }
 
 /// The retry of a rolled-back offer as the run holds it (CLT-self-update-one-lifecycle §42,
-/// §4).
+/// §44).
 struct Retry {
     /// The aggregate of the offer that rolled back.
     aggregate: Vec<u8>,
@@ -207,7 +207,7 @@ impl SelfUpdate {
     /// Supervisors the marker names, and the set still holds, that do not report healthy now.
     /// Commits once the Server has answered too (CLT-self-update-one-lifecycle §27).
     /// Without a commit, the marker records `unhealthy` (CLT-self-update-one-lifecycle
-    /// §5).
+    /// §33).
     pub fn supervisors_changed(&mut self, unhealthy: &[String]) {
         if self.server_answered {
             self.commit_once(unhealthy.is_empty());
@@ -346,7 +346,7 @@ impl SelfUpdate {
     /// An offer whose aggregate is `aggregate` reached the Client Agent. One of another aggregate
     /// than the recorded echo's drops the echo (CLT-self-update-one-lifecycle §47), and
     /// one of another aggregate than the retry's ends the retry (CLT-self-update-one-lifecycle
-    /// §6). One write drops both (CLT-self-update-one-lifecycle §20).
+    /// §47). One write drops both (CLT-self-update-one-lifecycle §20).
     pub fn offered(&mut self, aggregate: &[u8]) {
         let ends_echo = self
             .echo

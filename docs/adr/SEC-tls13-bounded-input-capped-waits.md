@@ -196,7 +196,7 @@ Forces that shape the rate limit:
 ## Decision
 
 We will carry OpAMP over both transports and TLS 1.3 alone, on two planes split by audience, and
-bound every input and every named wait.
+bound the inputs and the named waits the clauses list.
 
 - Both ends implement both OpAMP transports over rustls with the `ring` provider and TLS 1.3
   alone.

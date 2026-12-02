@@ -354,7 +354,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
 /// restart, the new version leaves on every start on probation, and once it has used up its
 /// attempts it points `current` back and exits for the restart again. The version that comes up
 /// is the one that ran before, and it tells the Server the update failed.
-/// Verifies: CLT-self-update-one-lifecycle, CLT-self-update-one-lifecycle
+/// Verifies: CLT-self-update-one-lifecycle
 #[tokio::test]
 async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed() {
     let _serial = one_at_a_time().await;

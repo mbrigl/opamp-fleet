@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 # What the .msi is (CLT-install-script-and-winget §8). It sets no endpoint: pass the .msi's
 # properties with `winget install OpAMPFleet.Agent --custom "ENDPOINT=<URL> SELFUPDATE=0"`
-# (CLT-install-script-and-winget §9).
+# (CLT-msi-enrols-in-one-step §6).
 PackageIdentifier: OpAMPFleet.Agent
 PackageVersion: @VERSION@
 InstallerType: wix

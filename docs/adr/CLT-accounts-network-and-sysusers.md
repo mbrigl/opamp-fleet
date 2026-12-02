@@ -580,8 +580,10 @@ placed.
       `InstallFiles`, since the executable it runs is the one being installed.
       - Its formatted command line receives the properties without a `CustomActionData` round
         trip.
-      - It is two actions under opposite conditions on `ENDPOINT`. The loader rejects
-        `--endpoint ""`, while no flag is the ordinary install that configures later.
+      - It is one action per set of flags, each under its condition on the properties, so that no
+        flag passes an empty value. The loader rejects `--endpoint ""`, while no flag is the
+        ordinary install that configures later. Which flags each carries is
+        [CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md).
     - **Stop and unregister run only on a real removal.**
       - `service stop` and then `service uninstall` run best-effort, before `RemoveFiles`, under
         the condition `REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE`.

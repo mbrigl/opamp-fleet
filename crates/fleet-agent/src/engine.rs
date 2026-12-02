@@ -403,7 +403,7 @@ impl Engine {
 
     /// The delay of a retry has passed: the retry is spent, then the Client Agent stops echoing the
     /// rolled-back aggregate and owes the report that says so (CLT-self-update-one-lifecycle
-    /// §4).
+    /// §44).
     fn withdraw_echo(&mut self) {
         let Some(aggregate) = self.self_update.spend_retry() else {
             return;
@@ -970,7 +970,7 @@ impl Engine {
         }
         // An offer of the version on probation drops a self-update held for the probation, as a
         // rollback does, and one still to download (CLT-self-update-one-lifecycle
-        // §4, §7).
+        // §13, §31).
         if let Some(dropped) = handled
             .dropped_self_update
             .take()
@@ -2137,7 +2137,7 @@ mod tests {
     /// after a reply neither commits nor records the named Supervisors as back, and a reply to a
     /// goodbye commits nothing either (CLT-self-update-one-lifecycle §27,
     /// CLT-self-update-one-lifecycle §33).
-    /// Verifies: CLT-self-update-one-lifecycle, CLT-self-update-one-lifecycle
+    /// Verifies: CLT-self-update-one-lifecycle
     #[tokio::test]
     async fn a_graceful_stop_on_probation_neither_commits_nor_records() {
         let mut probation = on_probation(1, &["otelcol-0"]);
