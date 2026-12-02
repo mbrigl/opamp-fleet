@@ -13,6 +13,11 @@
 > moves the date; the number is this project's to set; a sensor counts the changes outside
 > `docs/` since the commit that set the date and says when the next is due
 > ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
+>
+> **Last deep design revision:** 2026-12-02. A revision is light unless three revisions have
+> moved the line above since this one moved, or the human asks for a deep one; a deep revision
+> moves this date
+> ([DEV-design-revision-light-by-default §3](adr/DEV-design-revision-light-by-default.md)).
 
 ## Context
 
