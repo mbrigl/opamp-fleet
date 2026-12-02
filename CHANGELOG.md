@@ -135,7 +135,8 @@ carries a date once its tag exists.
   as `--custom "ENDPOINT=<URL> FLEETFILES=<dir> BOOTSTRAPPASSWORDFILE=<file>"`. Only paths pass;
   the password stands in no property, command line or log. `FLEETFILES` without `ENDPOINT`, or
   `BOOTSTRAPPASSWORDFILE` without `FLEETFILES`, fails the install. `service install --no-wait` is
-  the new flag behind it. An install without `FLEETFILES` behaves as before.
+  the new flag behind it. `service uninstall` deletes an identity the service has not taken up
+  yet. An install without `FLEETFILES` behaves as before.
 
 ### Changed
 
