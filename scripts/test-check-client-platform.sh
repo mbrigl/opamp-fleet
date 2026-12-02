@@ -6,7 +6,8 @@
 # the check with --list against it, which prints the crates it would test and runs nothing. The
 # Client's crate is fleet-agent; it reaches the others by normal, build, target-specific and
 # dev-dependencies, and the Server's crate by a dev-dependency only. A last case lists this
-# repository's own workspace. Only Cargo is needed, and no network: every dependency is a path.
+# repository's own workspace. Only Cargo is needed. The fixture cases need no network, since every
+# dependency is a path; the last case reads this repository's resolve, which a cold cache fetches.
 #
 # Inputs: scripts/check-client-platform.sh scripts/lib/
 #
@@ -52,7 +53,8 @@ workspace() {
   echo "$w"
 }
 
-# close <workspace> — the root manifest naming every crate under it, and its lockfile.
+# close <workspace> — the root manifest naming every crate under it, its lockfile, and this
+# repository's toolchain file, so Cargo in the fixture is the pinned one and not rustup's default.
 close() {
   local w="$1" d members=""
   for d in "$w"/*/; do
@@ -60,6 +62,7 @@ close() {
     members+="${members:+, }\"${d##*/}\""
   done
   printf '[workspace]\nresolver = "2"\nmembers = [%s]\n' "$members" > "$w/Cargo.toml"
+  cp "$ROOT/rust-toolchain.toml" "$w/"
   cargo generate-lockfile --offline --quiet --manifest-path "$w/Cargo.toml"
 }
 
