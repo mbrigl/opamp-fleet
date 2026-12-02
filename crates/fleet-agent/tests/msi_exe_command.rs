@@ -242,12 +242,12 @@ fn endpoint_prefill_is_the_development_server_and_interactive_only() {
     assert_eq!(attribute(element, "Sequence").as_deref(), Some("ui"));
 }
 
-/// CLT-self-update-commits-via-record: the consent stands unless the install was told otherwise, and the MSI's answer travels
+/// CLT-self-update-one-lifecycle: the consent stands unless the install was told otherwise, and the MSI's answer travels
 /// as a flag appended to the same command line. Two things have to hold, and the second is the one
 /// that would break silently: the withdrawing line must parse to `--no-self-update`, and the
 /// *consenting* line must be character for character what this package sent before the flag
 /// existed — an unset formatted property resolves to nothing, so no `--` argument may appear.
-/// Verifies: CLT-self-update-commits-via-record
+/// Verifies: CLT-self-update-one-lifecycle
 #[test]
 fn the_self_update_answer_rides_both_register_actions() {
     let commands = exe_commands();
@@ -288,7 +288,7 @@ fn the_self_update_answer_rides_both_register_actions() {
 /// non-empty value, so the withdrawal has to test for the literal `"0"` an administrator types as
 /// well as for the empty property a cleared checkbox leaves. A condition of just `NOT SELFUPDATE`
 /// would honour the checkbox and silently ignore `SELFUPDATE=0`.
-/// Verifies: CLT-self-update-commits-via-record
+/// Verifies: CLT-self-update-one-lifecycle
 #[test]
 fn the_withdrawal_condition_reads_both_spellings_of_off() {
     let condition = attribute(&set_property("SELFUPDATEFLAG"), "Condition")
@@ -304,7 +304,7 @@ fn the_withdrawal_condition_reads_both_spellings_of_off() {
 
     // Default-on for every install path — unlike the endpoint prefill, whose UI-only scope is the
     // point of `endpoint_prefill_is_the_development_server_and_interactive_only`. A silent install
-    // that names nothing must still get a fleet-updatable Client (CLT-self-update-commits-via-record). The default lives on
+    // that names nothing must still get a fleet-updatable Client (CLT-self-update-one-lifecycle). The default lives on
     // the `Property` element, which both sequences see; the flag it feeds is computed in the
     // execute sequence alone, because `InstallInitialize` — the place a SetProperty feeding a
     // deferred action belongs before — exists only there.

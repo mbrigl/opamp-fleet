@@ -60,7 +60,7 @@ than anywhere else, and none beats one that has stopped being true.
   against its hash and the operator's signature
   ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)).
 - **The service manager** starts the Client and restarts it after a self-update
-  ([CLT-self-update-commits-via-record](adr/CLT-self-update-commits-via-record.md)).
+  ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
   Where a process account is registered, it also runs the second service, which starts the Managed
   Processes under that account (CLT-accounts-network-and-sysusers).
 - **Upstream**, the opamp-spec release named as the Protocol Baseline in
@@ -561,10 +561,10 @@ nowhere and the test does not exempt it.
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)). The transports, the Gateway, telemetry
   (`telemetry`) and the service runtime are adapters around it. `telemetry` exports the
   Client's own measures, among them the time left on each certificate and a Gateway's cache size
-  and limit ([CLT-agent-reports-and-measures](adr/CLT-agent-reports-and-measures.md)). It counts
+  and limit ([CLT-agent-and-gateway-measures](adr/CLT-agent-and-gateway-measures.md)). It counts
   a Gateway's open connections, its refusals by reason and each answer of its download route by
   its result
-  ([CLT-gateway-counts-every-download-answer](adr/CLT-gateway-counts-every-download-answer.md)).
+  ([CLT-agent-and-gateway-measures](adr/CLT-agent-and-gateway-measures.md)).
   `span` records an operation's
   outcome on the span that measures it, which `telemetry` turns into the span status. `product`
   holds the product's name and title, fixed at build time
@@ -610,32 +610,32 @@ nowhere and the test does not exempt it.
   ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)). The adapters that
   take a decision write its entry; a core module hands its decision to the adapter that calls it.
 - **Client self-update** — `update` is the Client updating itself
-  ([CLT-self-update-commits-via-record](adr/CLT-self-update-commits-via-record.md)).
+  ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
   It owns the port
   `SelfUpdater` and
   `SelfUpdate`, the state the Engine keeps about it: armed or not, probation committed, restart
   due. `update::installer` implements the port on the version directories and holds the start-up
   check of the process that follows an install. The run watches the probation deadline beside
   the transport. A deadline that passes before the commit rolls the version back
-  ([CLT-self-update-deadline-server-fallback](adr/CLT-self-update-deadline-server-fallback.md)). The
+  ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)). The
   commit needs the Server's reply and the Supervisors the marker names healthy again; the Engine
   tells `SelfUpdate` when they are. Until then the marker records the reply and the Supervisors
   still down, and a deadline rollback names that cause.
   The Engine holds a verified self-update while a Supervisor installs, and the transport
   installs it after the reply that follows the last outcome
-  ([CLT-self-update-waits-for-installs](adr/CLT-self-update-waits-for-installs.md)). A
+  ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)). A
   Supervisor whose remote configuration is `APPLYING` holds it the same way
-  ([CLT-self-update-waits-for-applies](adr/CLT-self-update-waits-for-applies.md)). So does a
+  ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)). So does a
   version on probation until it commits; `SelfUpdate` tells the Engine whether it is
-  ([CLT-self-update-probation-reports-installing](adr/CLT-self-update-probation-reports-installing.md)).
+  ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
   `SelfUpdate` also holds the one retry of a rolled-back offer
-  ([CLT-self-update-retry-in-record](adr/CLT-self-update-retry-in-record.md)), and the
+  ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)), and the
   echo of a failed one
-  ([CLT-self-update-echo-in-record](adr/CLT-self-update-echo-in-record.md)).
+  ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
   `update::installer` keeps the probation, the owed outcome, the retry and the echo in one
   record, `self-update.json` in the state directory. Each step replaces it whole by one atomic
   write, and a start reads it once
-  ([CLT-self-update-state-one-record](adr/CLT-self-update-state-one-record.md)).
+  ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
 
 ## How it runs
 

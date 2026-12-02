@@ -35,8 +35,8 @@ fn main() {
         );
     }
     // stderr as always, plus two empty slots the OTLP exporters are dropped into once the Server
-    // names a destination: the log bridge for events (CLT-agent-reports-and-measures) and the span layer for traces
-    // (CLT-agent-reports-and-measures). Both have to exist from the start: `tracing` takes one subscriber for the
+    // names a destination: the log bridge for events (CLT-agent-and-gateway-measures) and the span layer for traces
+    // (CLT-agent-and-gateway-measures). Both have to exist from the start: `tracing` takes one subscriber for the
     // process, and it is installed long before any destination is known.
     use tracing_subscriber::layer::SubscriberExt as _;
     use tracing_subscriber::util::SubscriberInitExt as _;
@@ -104,7 +104,7 @@ fn main() {
             action: cli::AuditAction::Verify,
         }) => audit_verify(&cli.config, cli.state_dir.as_deref()),
         // Answer for this executable so a self-update can prove it before pointing at it
-        // (CLT-self-update-commits-via-record). Deliberately does nothing else: it must work on a binary that has no
+        // (CLT-self-update-one-lifecycle). Deliberately does nothing else: it must work on a binary that has no
         // configuration, no state directory, and no Server.
         Some(Command::SelfCheck) => {
             println!(
@@ -566,7 +566,7 @@ fn install(
     } else if let Some(endpoint) = &args.endpoint {
         // The same file, from an answer given rather than asked for (SEC-bootstrap-certificates-and-enrolment): this is the branch
         // the MSI's custom action and a `%post` script take. The self-update consent travels with
-        // it — standing unless this install was told to withdraw it (CLT-self-update-commits-via-record) — and so do the CA
+        // it — standing unless this install was told to withdraw it (CLT-self-update-one-lifecycle) — and so do the CA
         // and the verification key beside the program (SEC-bootstrap-certificates-and-enrolment §17).
         let self_update = !args.no_self_update;
         written = config_init::run_with_endpoint(&config_path, endpoint, self_update, &beside)?;
@@ -770,7 +770,7 @@ fn install(
         // The handover (CLT-accounts-network-and-sysusers §1), on every registration that runs under an account — a
         // kept one and root included: both roots belong to it — config and state because the
         // service reads and rewrites them (CLT-plugins-act-through-the-core), the executable layout because the
-        // self-update that stages into it *is* the service (CLT-self-update-commits-via-record). The state directory is
+        // self-update that stages into it *is* the service (CLT-self-update-one-lifecycle). The state directory is
         // created first: the daemon must not need rights on its parent to begin. Where a process
         // account is registered, what it keeps there stays its own (CLT-accounts-network-and-sysusers §1): every
         // package upgrade re-registers.

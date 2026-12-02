@@ -166,7 +166,7 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
 ///    minute before an offer is decided — and a queued download below its floor is refused
 ///    (PKG-versions-high-water-mark-floor §17). Offered packages are downloaded and verified (PKG-signed-packages-and-delivery).
 /// 4. **The self-update restart, before anything is applied after it.** The `Installing` the
-///    package step just owed is the last thing this version says (CLT-self-update-commits-via-record). It ends the run, so
+///    package step just owed is the last thing this version says (CLT-self-update-one-lifecycle). It ends the run, so
 ///    `AfterReply::End` means exactly this.
 /// 5. The self-Agent's Supervisor set (CLT-server-manages-set-and-logging), whose retired Agents' goodbyes go out with it.
 ///
@@ -229,7 +229,7 @@ pub async fn after_reply<S: ReportSink>(
         return AfterReply::ConnectionLost;
     }
     // A self-update held for the Supervisors' installs goes ahead once the last has ended
-    // (CLT-self-update-waits-for-installs §3).
+    // (CLT-self-update-one-lifecycle §11).
     engine.install_held_self_update();
     if engine.restart_for_update() {
         if flush_owed(engine, sink).await.is_err() {
@@ -276,7 +276,7 @@ pub async fn process_package_downloads<S: ReportSink>(
         );
         let progress = crate::packages::Progress::default();
         let started = std::time::Instant::now();
-        // The install's trace (CLT-agent-reports-and-measures), opened here because this is where the operation begins:
+        // The install's trace (CLT-agent-and-gateway-measures), opened here because this is where the operation begins:
         // the download and the verification are this task's, the staging and the swap are the
         // Supervisor's, and the span travels to it with the artifact so the two are one trace.
         let span = tracing::info_span!(
@@ -321,7 +321,7 @@ pub async fn process_package_downloads<S: ReportSink>(
             Ok(staged) => {
                 engine.apply_package(index, staged, version, hash, &span);
                 if engine.restart_for_update() {
-                    // A self-update moved the `current` pointer (CLT-self-update-commits-via-record). Whatever else was
+                    // A self-update moved the `current` pointer (CLT-self-update-one-lifecycle). Whatever else was
                     // queued is moot: this process is about to be replaced, and the caller ends
                     // the run once the owed `Installing` has gone out.
                     break;
@@ -399,7 +399,7 @@ pub enum OfferOutcome {
 ///    would otherwise compare against `metrics: None, traces: None, logs: None` and
 ///    tear down exporters the Server never mentioned. `merge` is what puts those back. What it no
 ///    longer puts back is a signal left out of an offer that *does* name one: that is a stop, and
-///    CLT-agent-reports-and-measures is where the difference is decided.
+///    CLT-agent-and-gateway-measures is where the difference is decided.
 /// 3. **One acknowledgement for the whole message** (SEC-connection-settings-never-plaintext §7). The Baseline hashes all
 ///    settings together, so the Agent answers the message, not its parts: a single status whose
 ///    `error_message` names everything dropped across both halves.
@@ -416,7 +416,7 @@ pub async fn process_connection_offer(
         return OfferOutcome::None;
     };
     // Opened here rather than on the function, which is called once per exchange and would
-    // otherwise trace every poll that had nothing to do (CLT-agent-reports-and-measures §20). What follows is one
+    // otherwise trace every poll that had nothing to do (CLT-agent-and-gateway-measures §26). What follows is one
     // operation with an outcome the Server is told about, which is what a span is for here.
     //
     // `reconnect` is a field and not a phase: the reconnection itself happens after this returns,
@@ -562,7 +562,7 @@ pub async fn run(
         match opamp::client::connection::run(&connection, &mut session, shutdown).await? {
             Ended::Stopped => RunOutcome::Shutdown,
             Ended::Reconnect => RunOutcome::Reconfigured,
-            // The only end the Client asks for is the self-update restart (CLT-self-update-commits-via-record).
+            // The only end the Client asks for is the self-update restart (CLT-self-update-one-lifecycle).
             Ended::End => RunOutcome::RestartForUpdate,
         },
     )
@@ -577,7 +577,7 @@ pub enum RunOutcome {
     /// effective configuration and reconnects — possibly on the other transport.
     Reconfigured,
     /// A self-update installed a new version of the Client and moved the `current` pointer
-    /// (CLT-self-update-commits-via-record). The run ends here and the process exits asking for a restart; what comes back
+    /// (CLT-self-update-one-lifecycle). The run ends here and the process exits asking for a restart; what comes back
     /// up is the new version, which reports the outcome.
     RestartForUpdate,
 }
@@ -632,7 +632,7 @@ mod tests {
         opamp::tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut engine, config, uid) = engine_with_state_dir(&dir);
-        // Loopback is the cleartext exception (CLT-agent-reports-and-measures) — nothing leaves the machine.
+        // Loopback is the cleartext exception (CLT-agent-and-gateway-measures) — nothing leaves the machine.
         engine.handle(&telemetry_only_offer(
             uid,
             "http://127.0.0.1:4318/v1/metrics",
@@ -674,13 +674,13 @@ mod tests {
 
     /// And a destination this Client refuses is reported `FAILED` naming the reason, on the same
     /// offer — not warned to a log while the Server is told everything applied.
-    /// Verifies: CLT-agent-reports-and-measures
+    /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn a_refused_telemetry_destination_is_reported_failed_on_the_same_offer() {
         opamp::tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut engine, config, uid) = engine_with_state_dir(&dir);
-        // Cleartext to a public host name: the Baseline's "MAY refuse", taken (CLT-agent-reports-and-measures).
+        // Cleartext to a public host name: the Baseline's "MAY refuse", taken (CLT-agent-and-gateway-measures).
         engine.handle(&telemetry_only_offer(
             uid,
             "http://collector.example:4318/v1/metrics",
@@ -849,8 +849,8 @@ mod tests {
 
     /// A self-update held for a Supervisor's install goes ahead after the first reply that follows
     /// the Supervisor's outcome, and ends the run there; before it, a reply leaves the run going
-    /// (CLT-self-update-waits-for-installs §3).
-    /// Verifies: CLT-self-update-waits-for-installs
+    /// (CLT-self-update-one-lifecycle §11).
+    /// Verifies: CLT-self-update-one-lifecycle
     #[tokio::test]
     async fn a_held_self_update_installs_after_the_reply_that_follows_the_last_outcome() {
         let mut updating = crate::engine::updating::updating(1);
@@ -918,8 +918,8 @@ mod tests {
 
     /// A package download is measured where it runs, on success and on failure: its outcome, its
     /// duration and the bytes it received, with the Agent's names
-    /// (CLT-gateway-counts-every-download-answer §5).
-    /// Verifies: CLT-gateway-counts-every-download-answer
+    /// (CLT-agent-and-gateway-measures §20).
+    /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn a_download_is_measured_on_success_and_on_failure() {
         use crate::supervisor::ports::Measure;

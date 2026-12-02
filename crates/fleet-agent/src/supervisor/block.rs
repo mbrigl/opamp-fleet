@@ -219,7 +219,7 @@ pub struct Timing {
     pub retain_previous: Duration,
 }
 
-/// The Agent type this Supervisor presents, whatever its Managed Process reports (CLT-agent-reports-and-measures): the
+/// The Agent type this Supervisor presents, whatever its Managed Process reports (CLT-agent-and-gateway-measures): the
 /// kind's, the block's, else the program's file name.
 ///
 /// The file-name fallback is what the operator already wrote in this very block; it is read from

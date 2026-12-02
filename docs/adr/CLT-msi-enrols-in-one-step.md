@@ -4,34 +4,25 @@
 - **Date:** 2026-12-02
 - **Deciders:** Markus Brigl
 - **Applies to:** the properties and the `service install` command lines of `packaging/windows/supervisor.wxs`, the parameters of `packaging/install/install.ps1`, `service install --no-wait` and the bootstrap identity it leaves in the state directory, the enrolment of the running service in `crates/fleet-agent/src/service/enrol.rs`, `crates/fleet-agent/src/storage.rs` and `crates/fleet-agent/src/tls.rs`, their tests in `crates/fleet-agent/tests/msi_exe_command.rs` and `crates/fleet-tools/tests/install_script_windows.rs`, the Windows job of `.github/workflows/checks.yml`, the `--custom` the winget manifest documents, and every document that tells an operator how to roll the Client out on Windows
-- **Supersedes:** [CLT-install-script-holds-its-msi](CLT-install-script-holds-its-msi.md), [CLT-install-script-and-winget](CLT-install-script-and-winget.md), [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md), [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)
 
 ## Context
 
 On Linux, `install.sh --endpoint <URL> --fleet-files <dir> --bootstrap-password-file <file>`
 installs the package and enrols the host in one step
-([CLT-install-script-and-winget §5](CLT-install-script-and-winget.md)). Windows has no such step.
-The `.msi` takes `INSTALLFOLDER`, `ENDPOINT` and `SELFUPDATE` alone
-([CLT-accounts-network-and-sysusers §10](CLT-accounts-network-and-sysusers.md)), and `install.ps1`
-passes only `ENDPOINT` and `SELFUPDATE`
-([CLT-install-script-holds-its-msi §4](CLT-install-script-holds-its-msi.md)). An operator who
-rolls out by Intune, Group Policy or `msiexec /qn` enrols each host afterwards, by hand. G-11 asks
+([CLT-install-script-and-winget §5](CLT-install-script-and-winget.md)). An operator who rolls the
+Client out on Windows by Intune, Group Policy or `msiexec /qn` needs the same one step. G-11 asks
 that the Client installs as a native service on every platform; G-17 asks that each Agent is
 identified.
 
 A rollout tool reports an install done when `msiexec` returns. An enrolment waits for an operator's
 approval
 ([SEC-bootstrap-certificates-and-enrolment §18](SEC-bootstrap-certificates-and-enrolment.md)).
-An `.msi` that enrols inside `msiexec` therefore holds every rollout until someone approves. The
-human decided on 2026-12-02 that the `.msi` does not wait: it registers and starts the service,
-and the service enrols.
+An `.msi` that enrols inside `msiexec` would hold every rollout until someone approves. So the
+`.msi` registers and starts the service, and the service enrols.
 
-Until now the running service never enrols. The bootstrap identity lives only in the memory of
-`service install`, and a `bootstrap.p12` named in `supervisor.toml` is out of scope
-([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)). The human
-chose on 2026-12-02 that the install leaves the opened identity in the state directory. That
-directory already holds the Client's own key and a pending request's key
-([CLT-accounts-network-and-sysusers §15](CLT-accounts-network-and-sysusers.md)).
+The bootstrap identity that `service install` opens must reach the running service. The install
+leaves it in the state directory, which already holds the Client's own key and a pending request's
+key ([CLT-accounts-network-and-sysusers §15](CLT-accounts-network-and-sysusers.md)).
 
 Two values of the command line need care. Windows Installer formats `[FLEETFILES]` into the custom
 action's command line as it stands. A directory that ends in a backslash, quoted, ends in `\"`, and
@@ -39,45 +30,69 @@ the C runtime reads that as an escaped quote. The bootstrap password never stand
 line, in a property, or in a log: a verbose `msiexec` log records every property and every command
 line.
 
-This record decides only what changes. It supersedes four records, and the normalization of
-2026-12-02 restates each of them without the clauses this record replaces.
+This record holds what the Windows installers take and pass on. Four records decide the rest of
+the install and the enrolment, and each points here for the clauses this record carries:
+
+- [CLT-install-script-holds-its-msi §4](CLT-install-script-holds-its-msi.md): the properties
+  `install.ps1` passes, and that it asks nothing (clause 5);
+- [CLT-install-script-and-winget §9](CLT-install-script-and-winget.md): what the winget manifest
+  sets, and what the operator passes with `--custom` (clause 6);
+- [CLT-accounts-network-and-sysusers §4](CLT-accounts-network-and-sysusers.md): what the `.msi`
+  delivers and runs; and
+  [CLT-accounts-network-and-sysusers §10](CLT-accounts-network-and-sysusers.md): the `.msi`'s
+  properties and that it asks for no client identity (clause 1);
+- [SEC-bootstrap-certificates-and-enrolment §19](SEC-bootstrap-certificates-and-enrolment.md):
+  how a host installed from the `.msi` enrols, by the service when it starts (clauses 3 and 4).
 
 ## Decision
 
 We will let the Windows installers take the fleet files, and let the service enrol with the
 bootstrap identity the install left it.
 
-1. **The `.msi` takes two more public properties.** They are `Secure`, as the others of
-   [CLT-accounts-network-and-sysusers §10](CLT-accounts-network-and-sysusers.md) are, and no dialog
-   asks for them.
+1. **The `.msi` takes five public properties, delivers one program, and runs `service install`.**
+   - Each property is public and listed `Secure`
+     ([CLT-accounts-network-and-sysusers §10](CLT-accounts-network-and-sysusers.md) says why).
 
-    | property | effect |
-    |---|---|
-    | `FLEETFILES` | `service install --fleet-files "[FLEETFILES]."`; empty means none |
-    | `BOOTSTRAPPASSWORDFILE` | `service install --bootstrap-password-file "[BOOTSTRAPPASSWORDFILE]"`; empty means none |
+    | property | dialog | effect |
+    |---|---|---|
+    | `INSTALLFOLDER` | `InstallDirDlg`, via `WIXUI_INSTALLDIR` | where the payload goes; default `C:\Program Files\<PRODUCT_NAME>` |
+    | `ENDPOINT` | `EndpointDlg`, an `Edit` control | `service install --endpoint`; empty means none |
+    | `SELFUPDATE` | `EndpointDlg`, a checkbox, default `1` | the self-update consent of [CLT-self-update-one-lifecycle §3](CLT-self-update-one-lifecycle.md) |
+    | `FLEETFILES` | none | `service install --fleet-files "[FLEETFILES]."`; empty means none |
+    | `BOOTSTRAPPASSWORDFILE` | none | `service install --bootstrap-password-file "[BOOTSTRAPPASSWORDFILE]"`; empty means none |
 
+   - The `.msi` delivers `INSTALLFOLDER\supervisor.exe`.
+   - After the install it runs `service install` with the flags of the table, each only where its
+     property is set. `SELFUPDATE=0` passes `--no-self-update`.
+   - Before a removal it runs `service stop`, then `service uninstall`.
    - The `.` after `[FLEETFILES]` keeps a backslash from standing before the closing quote.
      `C:\dir\.` names the same directory as `C:\dir\`.
    - With `FLEETFILES` set, the command line also carries `--no-wait` (clause 3).
    - `FLEETFILES` without `ENDPOINT` fails the install before any file is installed, with a message
      that names both properties.
    - `BOOTSTRAPPASSWORDFILE` without `FLEETFILES` fails the install the same way.
-   - Without `FLEETFILES`, the `.msi` runs the command line it runs today.
-   - The `.msi` asks for no client identity in a dialog. `EndpointDlg` keeps its text.
+   - Without `FLEETFILES`, the command line carries neither `--fleet-files` nor `--no-wait`.
+   - **The `.msi` asks for no client identity.** The certificate and its key are files the operator
+     puts on the host. `EndpointDlg` says that they are added to `supervisor.toml` afterwards, or
+     through `service install --interactive` from an elevated prompt. It mentions no credential,
+     because the Client reads none
+     ([SEC-admission-by-client-certificate §3](SEC-admission-by-client-certificate.md)).
 2. **The bootstrap password stands on no command line and in no property.** It always comes as a
    file, and `BOOTSTRAPPASSWORDFILE` and `-BootstrapPasswordFile` name only that file. A bootstrap
    identity is never built into the binary; it lies in the directory `FLEETFILES` names.
 3. **`service install --no-wait` leaves the enrolment to the service.**
    - Where
      [SEC-bootstrap-certificates-and-enrolment §18](SEC-bootstrap-certificates-and-enrolment.md)
-     would enrol, the install opens the bootstrap identity as it does now, the password file
-     included.
+     would enrol, the install opens the bootstrap identity as that clause states, the password
+     file included.
    - It writes the opened certificate and key into the state directory, through the adapter of
      [CLT-accounts-network-and-sysusers §15](CLT-accounts-network-and-sysusers.md), with the access
      of the Client's own key. It never writes the password.
    - It prints that the service enrols, and returns without waiting.
    - Where the install would not enrol, `--no-wait` changes nothing.
-   - Without `--no-wait`, the install waits as before.
+   - Without `--no-wait`, the install waits as
+     [SEC-bootstrap-certificates-and-enrolment §18](SEC-bootstrap-certificates-and-enrolment.md)
+     states.
 4. **A service that is not enrolled enrols with the identity the install left.**
    - At start it reads that identity once into memory, bounded as
      [SEC-bootstrap-certificates-and-enrolment §15](SEC-bootstrap-certificates-and-enrolment.md)
@@ -88,32 +103,28 @@ bootstrap identity the install left it.
      `FLEETFILES` stay where they are.
    - A service that is enrolled ignores and deletes a left identity.
 5. **`install.ps1` takes `-FleetFiles <dir>` and `-BootstrapPasswordFile <file>`.**
-   - It passes them as `FLEETFILES` and `BOOTSTRAPPASSWORDFILE`, and no other new property.
-   - Each needs `-Endpoint`; without it the script refuses them before it downloads.
-   - It refuses a value with a quote, a control character or a line break, as it refuses such an
-     `-Endpoint`.
-   - Each value names an absolute path that exists: a directory for `-FleetFiles`, a file for
-     `-BootstrapPasswordFile`. Otherwise the script refuses it before it downloads.
-6. **winget passes the same properties.** The documentation shows `--custom` with all three:
+   - It passes the properties it was asked for, and no other:
+     - `-Endpoint <URL>` passes `ENDPOINT=<URL>`;
+     - `-NoSelfUpdate` passes `SELFUPDATE=0`;
+     - `-FleetFiles <dir>` passes `FLEETFILES=<dir>`;
+     - `-BootstrapPasswordFile <file>` passes `BOOTSTRAPPASSWORDFILE=<file>`.
+   - It asks nothing.
+   - `-FleetFiles` and `-BootstrapPasswordFile` each need `-Endpoint`. Without it, the script
+     refuses them before it downloads.
+   - It refuses a value of either with a quote, a control character or a line break, as it refuses
+     such an `-Endpoint`.
+   - Each of their values names an absolute path that exists: a directory for `-FleetFiles`, a
+     file for `-BootstrapPasswordFile`. Otherwise the script refuses it before it downloads.
+6. **The winget manifest sets no property, and the operator passes them with `--custom`.**
+   - The manifest sets no endpoint and no other property of clause 1.
+   - The operator passes the `.msi`'s properties with `winget install --custom`. The documentation
+     says so, and shows all three of an enrolment:
 
    ```console
    winget install OpAMPFleet.Agent --custom "ENDPOINT=<URL> FLEETFILES=<dir> BOOTSTRAPPASSWORDFILE=<file>"
    ```
 
-   The manifest still sets no property.
-
-This record replaces these clauses:
-
-- [CLT-install-script-holds-its-msi §4](CLT-install-script-holds-its-msi.md), its second and last
-  bullets, and its *Out of scope* on the bootstrap files: clause 5;
-- [CLT-install-script-and-winget §9](CLT-install-script-and-winget.md): clause 6;
-- [CLT-accounts-network-and-sysusers §4](CLT-accounts-network-and-sysusers.md), the `.msi` row of
-  its table, and [CLT-accounts-network-and-sysusers §10](CLT-accounts-network-and-sysusers.md), its
-  table and its bullet on the client identity: clause 1;
-- [SEC-bootstrap-certificates-and-enrolment §19](SEC-bootstrap-certificates-and-enrolment.md) for
-  the `.msi`, and its *Out of scope* on a service that enrols when it starts: clauses 3 and 4.
-
-The other clauses of the four records stand as written.
+   - The documentation also shows `SELFUPDATE=0` passed the same way.
 
 **Out of scope:**
 
@@ -129,20 +140,17 @@ None.
 ## Alternatives considered
 
 - **The `.msi` waits for the approval inside `msiexec`.** No new state is needed. Every rollout
-  waits until an operator approves, and Intune or Group Policy may time the install out. The human
-  rejected it on 2026-12-02.
+  waits until an operator approves, and Intune or Group Policy may time the install out.
 - **The service reads `bootstrap.p12` and the password file from `FLEETFILES` at each start.** The
   password file would have to stay readable for the service. The configuration would name a
   directory outside the state the Client owns.
 - **`service install` starts a detached process that enrols.** A process outliving a deferred
   custom action is not tracked by Windows Installer or the service manager. Its failure goes
   unseen.
-- **`--no-wait` on every platform.** Same behaviour everywhere, but it changes the Linux install
-  that works today. The human kept Linux as it is.
+- **`--no-wait` on every platform.** Same behaviour everywhere. The Linux install and the
+  post-install of the Linux packages would no longer wait, and the human kept them waiting.
 - **Pass the password as a property.** It would stand in the verbose log and in the registry of
   the installed product.
-- **Four successors, each a full restatement.** Two of the four records hold 1844 and 839 lines.
-  The normalization restates them anyway, so the human chose one record of the change.
 
 ## Sources / Prior art
 
@@ -161,8 +169,7 @@ None.
   access of the Client's own key, which lies beside it.
 - Negative: a host whose request is rejected keeps the left identity until it is uninstalled or
   enrolled again.
-- Follow-ups: the normalization of 2026-12-02 restates the four superseded records without the
-  replaced clauses.
+- Follow-ups: none.
 
 ## Enforcement
 

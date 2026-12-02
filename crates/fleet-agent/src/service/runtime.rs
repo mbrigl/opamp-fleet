@@ -51,7 +51,7 @@ pub struct AgentsChannel {
 pub enum Exit {
     /// The operator stopped it. A clean exit, and the service manager leaves it stopped.
     Normal,
-    /// A self-update switched to a new version (CLT-self-update-commits-via-record). The process must exit *non-zero* so
+    /// A self-update switched to a new version (CLT-self-update-one-lifecycle). The process must exit *non-zero* so
     /// the manager's restart-on-failure brings the new version up: none of the three managers
     /// offers "restart on success", and issuing the restart from inside the unit deadlocks.
     RestartForUpdate,
@@ -95,7 +95,7 @@ pub const DAEMON_STACK_SIZE: usize = 8 * 1024 * 1024;
 ///
 /// A read of a Managed Process's output can outlive the run: on Windows the pipe is read on the
 /// blocking pool, and a process the program left behind keeps the pipe open. Dropping the runtime
-/// would wait for that read without end (CLT-agent-reports-and-measures §16). The processes are
+/// would wait for that read without end (CLT-agent-and-gateway-measures §22). The processes are
 /// stopped by then; what is left is a read nobody needs.
 pub const RUNTIME_SHUTDOWN: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -162,7 +162,7 @@ pub fn run_foreground(spec: RunSpec) -> Result<(), String> {
     if exit == Exit::RestartForUpdate {
         // Not an error, but it has to look like one: systemd's `Restart=on-failure` and launchd's
         // `KeepAlive{SuccessfulExit:false}` are the only "bring it back" either offers, and a
-        // clean exit is precisely what tells them not to (CLT-installed-service-capped-log, CLT-self-update-commits-via-record).
+        // clean exit is precisely what tells them not to (CLT-installed-service-capped-log, CLT-self-update-one-lifecycle).
         tracing::info!("exiting so the service manager starts the newly installed version");
         std::process::exit(crate::update::EXIT_RESTART_FOR_UPDATE);
     }
@@ -224,7 +224,7 @@ fn start_log_file(config: &crate::config::ClientConfig) {
 ///
 /// **The version is the point of the first line.** It rides in every report to the Server and names
 /// the directory this binary runs from (CLT-accounts-network-and-sysusers), and logged here it lets the file a self-update
-/// leaves behind (CLT-self-update-commits-via-record, CLT-installed-service-capped-log) be attributed to the version that wrote it, which is the
+/// leaves behind (CLT-self-update-one-lifecycle, CLT-installed-service-capped-log) be attributed to the version that wrote it, which is the
 /// situation that file exists for. The rest of the line is what an operator otherwise has to
 /// reconstruct from the command line of a service they did not start.
 ///
@@ -278,7 +278,7 @@ fn tls_posture(config: &ClientConfig) -> (String, String) {
 }
 
 /// What a run does when its configuration cannot be read: resolve the update in flight anyway, so
-/// the failure counts (CLT-self-update-commits-via-record).
+/// the failure counts (CLT-self-update-one-lifecycle).
 ///
 /// Returns `RestartForUpdate` when that resolution rolled the Client back — the pointer now names
 /// the version that *could* read this file, and the manager must start it — and otherwise hands the
@@ -300,7 +300,7 @@ fn unreadable_config(spec: &RunSpec, error: String) -> Result<Exit, String> {
 ///
 /// A start that fails before `on_start` would otherwise leave without counting the attempt: the
 /// manager restarts the version that fails, for ever, and the rollback of
-/// CLT-self-update-commits-via-record §9 never fires. So the failure is a failed attempt like any other.
+/// CLT-self-update-one-lifecycle §27 never fires. So the failure is a failed attempt like any other.
 fn ended_before_probation(
     state_dir: &Path,
     deadline: std::time::Duration,
@@ -366,7 +366,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     let mut config = match load_effective_config(&spec) {
         Ok(config) => config,
         // A version that cannot read this host's file is a failed update like any other, and one
-        // the probation of CLT-self-update-commits-via-record would not see on its own: the load happens before `on_start`,
+        // the probation of CLT-self-update-one-lifecycle would not see on its own: the load happens before `on_start`,
         // so the process would leave before the attempt was counted, the manager would restart it,
         // and the host would stay on a version that never reaches the Server to say so.
         Err(error) => return unreadable_config(&spec, error),
@@ -388,10 +388,10 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         tracing::warn!(config = %spec.config_path.display(), "{notice}");
     }
 
-    // Resolve any self-update in flight before anything else runs (CLT-self-update-commits-via-record): this process may be
+    // Resolve any self-update in flight before anything else runs (CLT-self-update-one-lifecycle): this process may be
     // a freshly installed version on probation, or the previous one brought back after a rollback.
     // The new version reads its deadline from its own file
-    // (CLT-self-update-deadline-server-fallback §1).
+    // (CLT-self-update-one-lifecycle §28).
     let deadline = config.probation_deadline();
     let (startup, record) = crate::update::installer::on_start(&config.state_dir, deadline)?;
     let (probation, owed_outcome) = match startup {
@@ -403,7 +403,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         crate::update::installer::Startup::RolledBack(_) => return Ok(Exit::RestartForUpdate),
     };
     // A version on probation is watched against its deadline from the switch, only while
-    // self-update is armed: nothing else commits it (CLT-self-update-deadline-server-fallback §4).
+    // self-update is armed: nothing else commits it (CLT-self-update-one-lifecycle §30).
     let probation_left = probation
         .as_ref()
         .filter(|_| config.self_update_package().is_some())
@@ -476,7 +476,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             let _ = deadline_passed.send(());
         });
     }
-    // There is no unsigned posture (PKG-signed-packages-and-delivery, CLT-self-update-commits-via-record): without `[packages] verification_key` no
+    // There is no unsigned posture (PKG-signed-packages-and-delivery, CLT-self-update-one-lifecycle): without `[packages] verification_key` no
     // Agent of this Client takes packages, its own self-update included. Said once at startup, since
     // the Server only sees an Agent that declares no package capability.
     if config.package_key().is_none() {
@@ -487,14 +487,14 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         );
     }
     // The start hands on the outcome of the record it read, and holds its retry and its echo
-    // (CLT-self-update-state-one-record §5). The retry is held only while self-update is armed.
+    // (CLT-self-update-one-lifecycle §24). The retry is held only while self-update is armed.
     let retry_delay = config
         .self_update_package()
         .and_then(|_| config.rollback_retry());
     let now = crate::update::installer::unix_now();
     let held = crate::update::installer::hand_over(&config.state_dir, record, retry_delay, now);
     // A failed self-update's echo outlasts a restart: every start echoes the recorded one from
-    // the first report (CLT-self-update-echo-in-record §2). Held before an owed outcome
+    // the first report (CLT-self-update-one-lifecycle §39). Held before an owed outcome
     // is reported, which records the same echo only when none stands.
     if let Some(aggregate) = held.echo {
         engine.hold_echo(aggregate);
@@ -502,7 +502,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     if let Some(outcome) = &owed_outcome {
         // The install finished in another process; this one owes the Server its terminal status.
         // Counted here, once, where the outcome is handed on: the process that rolled back ended
-        // before any destination was in force (CLT-agent-reports-and-measures §15).
+        // before any destination was in force (CLT-agent-and-gateway-measures §15).
         if let Some(result) = outcome.failure() {
             crate::telemetry::count_self_update(result);
         }
@@ -516,7 +516,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         );
     }
     // A reported rollback earns one retry, and a start holds the one recorded, so its delay holds
-    // across restarts (CLT-self-update-retry-in-record §2, §3).
+    // across restarts (CLT-self-update-one-lifecycle §41, §3).
     if let (Some(retry), Some(delay)) = (held.retry, retry_delay) {
         let aggregate = hex::decode(&retry.all_packages_hash_hex).unwrap_or_default();
         if let Some(watch) = engine.hold_retry(aggregate, retry.spent) {
@@ -524,7 +524,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             tokio::spawn(crate::update::installer::watch_retry(watch, left));
         }
     }
-    // Own telemetry (CLT-agent-reports-and-measures) is owned here rather than by a transport loop, because the
+    // Own telemetry (CLT-agent-and-gateway-measures) is owned here rather than by a transport loop, because the
     // destinations outlive a connection: a reconnect must not tear the exporters down, and a
     // verified new offer is what replaces them.
     let telemetry = crate::telemetry::Telemetry::new();
@@ -552,7 +552,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             // And the Server hears about it. The line above just reported these settings APPLIED;
             // saying nothing here would have this Client claim, on every reconnect for the life of
             // the state directory, that a destination is in force which it refused to use
-            // (CLT-agent-reports-and-measures: refused *and reported*).
+            // (CLT-agent-and-gateway-measures: refused *and reported*).
             let error = refused.join("; ");
             tracing::warn!(reason = %error, "not reporting own telemetry");
             engine.connection_settings_outcome(&stored.hash, Err(&error));
@@ -576,7 +576,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             telemetry.sample_interval(),
             || telemetry.reporting(),
             // What the adapters measured is drained on every tick: recorded where a metrics
-            // destination is in force, and nowhere otherwise (CLT-agent-reports-and-measures §15).
+            // destination is in force, and nowhere otherwise (CLT-agent-and-gateway-measures §15).
             || {
                 let drained: Vec<_> = measured
                     .lock()
@@ -604,7 +604,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             // the last records are worth having — a crash-and-restart is what they explain.
             RunOutcome::Shutdown => {
                 // Past the deadline, `current` points back before the exit asks for the restart
-                // that starts the previous version (CLT-self-update-deadline-server-fallback §4).
+                // that starts the previous version (CLT-self-update-one-lifecycle §30).
                 let rolled_back =
                     past_deadline.load(Ordering::SeqCst) && engine.roll_back_past_deadline();
                 telemetry.shutdown();
@@ -720,7 +720,7 @@ async fn check_certificate_ends(mut shutdown: Shutdown) {
 }
 
 /// Drives `transport` to its end, calling `sample` every `interval` while `reporting` says a
-/// destination is in force (CLT-agent-reports-and-measures).
+/// destination is in force (CLT-agent-and-gateway-measures).
 ///
 /// `reporting` is asked on every tick, not once: a destination offered over the connection that is
 /// running comes into force halfway through `transport`. Asked once — as a `select!` precondition,
@@ -887,7 +887,7 @@ fn or_left_behind(
 
 /// The run's shutdown for a version on probation: `shutdown`, or `passed` resolving — the deadline
 /// passed before a reply committed this version, and `past_deadline` then says so, which ends the
-/// run for the rollback (CLT-self-update-deadline-server-fallback §4).
+/// run for the rollback (CLT-self-update-one-lifecycle §30).
 fn or_past_deadline(
     mut shutdown: Shutdown,
     passed: impl Future<Output = ()> + Send + 'static,
@@ -1128,12 +1128,12 @@ mod tests {
 
     /// A configuration this version cannot read is a failed update attempt, and the marker has to
     /// be resolved rather than stepped over — otherwise the service manager restarts the version
-    /// that refuses the file, for ever, and CLT-self-update-commits-via-record's rollback never fires.
+    /// that refuses the file, for ever, and CLT-self-update-one-lifecycle's rollback never fires.
     ///
     /// The test binary does not run from an install layout, so the resolution takes the "the new
     /// version did not take over" path: the probation is ended and an outcome recorded. What is
     /// asserted is that the probation was *seen at all*.
-    /// Verifies: CLT-self-update-commits-via-record, CLT-plugins-act-through-the-core
+    /// Verifies: CLT-self-update-one-lifecycle, CLT-plugins-act-through-the-core
     #[test]
     fn an_unreadable_configuration_resolves_the_update_in_flight() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1160,11 +1160,11 @@ mod tests {
     /// A start that loads its configuration and then fails before the marker is resolved is a
     /// failed update attempt too: here the missing client certificate of `check_admission`. Without
     /// the resolution the manager would restart the failing version for ever, and the rollback of
-    /// CLT-self-update-commits-via-record §9 would never fire.
+    /// CLT-self-update-one-lifecycle §27 would never fire.
     ///
     /// As above, the test binary runs from no install layout, so what is asserted is that the
     /// probation was seen at all.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[tokio::test]
     async fn a_start_that_fails_before_probation_resolves_the_update_in_flight() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -20,7 +20,7 @@ carries a date once its tag exists.
 ### Added
 
 - **A new Client version that never reaches the Server rolls back**
-  ([CLT-self-update-deadline-server-fallback](docs/adr/CLT-self-update-deadline-server-fallback.md)).
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md)).
   A self-updated Client that stayed up without a reply used to stay on probation for as long as it
   ran, off the fleet until someone logged in. Now it has 30 minutes from the switch. Without a
   reply by then it points `current` back and exits, and the previous version reports the package
@@ -33,7 +33,7 @@ carries a date once its tag exists.
   the deadline during a rollout rolls the updated hosts back. Each tries the version once more
   after the retry delay below. To retry sooner, offer a new version.
 - **A rolled-back Client version is tried once more after six hours**
-  ([CLT-self-update-retry-in-record](docs/adr/CLT-self-update-retry-in-record.md)). A
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md)). A
   rollback used to hold the host on the previous version until the operator offered a newer one,
   even when the cause had passed, such as a Server outage longer than the probation deadline. Now
   the previous version records the retry in `self-update.json` in `state_dir`. After the delay it
@@ -137,13 +137,13 @@ carries a date once its tag exists.
   release's `.deb`, `.rpm` or `.msi`, or `install.sh` or `install.ps1`, which download without a
   pace floor.
 - **A new Client version commits only once its Supervisors run again**
-  ([CLT-self-update-commits-via-record](docs/adr/CLT-self-update-commits-via-record.md)).
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md)).
   A self-updated Client used to commit on the Server's first reply. A version that reached the
   Server but broke the start of the supervised programs stayed. Now the update marker names the
   Supervisors that were healthy at the switch. The new version commits once the Server has
   replied and each of them still in the set is healthy again. Until then its package stays
   `Installing` with `on probation until <time>`, the deadline in UTC
-  ([CLT-self-update-probation-reports-installing](docs/adr/CLT-self-update-probation-reports-installing.md)).
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md)).
   It used to report `Installed` before its commit, so a rollout that waits for `Installed` moved
   past a host that could still roll back. The Client now acknowledges the Server's repeated offer
   only at the commit, and then reports `Installed`. A version that does not commit within
@@ -151,7 +151,7 @@ carries a date once its tag exists.
   nothing. Nothing is configured. **What to do:** nothing. `Installed` for a Client's own package
   now means the new version has committed.
 - **The Client keeps a self-update's state in one file, `self-update.json`**
-  ([CLT-self-update-state-one-record](docs/adr/CLT-self-update-state-one-record.md)). The Client
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md)). The Client
   kept a self-update's progress in several files in `state_dir`, each written on its own. A crash
   between two writes could leave them out of step. Now the probation, the outcome owed to the
   Server, the retry and the echo live in `self-update.json`. Each step replaces the file whole,
@@ -170,7 +170,7 @@ carries a date once its tag exists.
   to stderr naming the directory and the error. It writes it once until a write succeeds again.
   The lines in between are lost.
 - **A self-update waits while a Supervisor applies a configuration**
-  ([CLT-self-update-waits-for-applies](docs/adr/CLT-self-update-waits-for-applies.md)). A
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md)). A
   rollout that released a Configuration and a Client version in one round could restart the
   Client in the middle of an apply. The apply then never reported `APPLIED` or `FAILED`. Now a
   verified self-update waits while any Supervisor reports its configuration `APPLYING`. The
@@ -223,7 +223,7 @@ carries a date once its tag exists.
 ### Fixed
 
 - **A failed Client update is not installed again after a restart**
-  ([CLT-self-update-echo-in-record](docs/adr/CLT-self-update-echo-in-record.md)).
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md)).
   The Client acknowledged the offer of a failed self-update only until its next restart. After
   any restart the Server offered it again, and the host installed and rolled back once more. Now
   the Client records the offer in `self-update.json` in `state_dir` before it reports the failure.
@@ -239,7 +239,7 @@ carries a date once its tag exists.
   package `InstallFailed` with the recorded error and acknowledges the offer. An offer of another
   package set, or a successful install, removes the file. **What to do:** nothing.
 - **A Client version offered during a probation waits for it**
-  ([CLT-self-update-probation-reports-installing](docs/adr/CLT-self-update-probation-reports-installing.md)).
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md)).
   A version on probation waits for its Supervisors after the Server's reply. A second version
   offered in that window was installed at once. Its marker replaced the probation's, so a rollback
   went to the version that never committed. Now the Client holds the second version. Its package
@@ -248,7 +248,7 @@ carries a date once its tag exists.
   was held. When the Server goes back to offering the version on probation, the held one is
   dropped and its artifact deleted. **What to do:** nothing.
 - **A Gateway counts every answer of its download route**
-  ([CLT-gateway-counts-every-download-answer](docs/adr/CLT-gateway-counts-every-download-answer.md)).
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
   A cached artifact whose size the Gateway could not read was answered `200` with no length. It
   was counted as `served` in `opamp_fleet.gateway.downloads`. Now it is answered `404` and counted
   as `refused`. Such an artifact, and one the Gateway cannot open, is logged as a warning with the
@@ -348,7 +348,7 @@ carries a date once its tag exists.
 ### Added
 
 - **The Client counts restarts, applies, its self-update and its connection**
-  ([CLT-agent-reports-and-measures §15](docs/adr/CLT-agent-reports-and-measures.md)). Where the
+  ([CLT-agent-and-gateway-measures §15](docs/adr/CLT-agent-and-gateway-measures.md)). Where the
   Server offers an `own_metrics` destination, five metrics join the process metrics:
   `opamp_fleet.agent.restarts` by cause, `opamp_fleet.apply.duration` by kind and outcome,
   `opamp_fleet.self_update.results`, `opamp_fleet.connection.up` and
@@ -363,7 +363,7 @@ carries a date once its tag exists.
   the `supervisor_` grammar, so an upload loop over that stem does not take them.
 - **A Gateway counts its connections, refusals and download answers, and every download its
   duration and size**
-  ([CLT-gateway-and-download-measures](docs/adr/CLT-gateway-and-download-measures.md)).
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
   Under the same `own_metrics` destination: `opamp_fleet.gateway.connections`,
   `opamp_fleet.gateway.refusals` by reason and `opamp_fleet.gateway.downloads` by result, from a
   Client that runs a Gateway, and `opamp_fleet.package.download.duration` and
@@ -379,13 +379,13 @@ carries a date once its tag exists.
   file names do not change, and a host that self-updates moves to this build like to any other
   version. The Server and its image stay as they were.
 - **A self-update waits while a Supervisor installs**
-  ([CLT-self-update-waits-for-installs](docs/adr/CLT-self-update-waits-for-installs.md)). A
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md)). A
   self-update verified while a Supervisor of the same Client installs a package used to restart
   the Client at once and cut that install short. It now waits, its status naming the Supervisor,
   and installs after the last install has ended. A Supervisor's package that arrives after the
   self-update is staged is installed by the new version.
 - **A supervised process's output is logged by the Client, whoever started the process**
-  ([CLT-agent-reports-and-measures §16](docs/adr/CLT-agent-reports-and-measures.md)). A program
+  ([CLT-agent-and-gateway-measures §22](docs/adr/CLT-agent-and-gateway-measures.md)). A program
   the Client started itself wrote to the Client's stderr raw. Every line it writes is now an event
   of the Client's log under its Supervisor's name, as for a program behind a process account, and
   reaches an `own_logs` destination with the rest of the log. A log pipeline that parsed those raw
@@ -394,7 +394,7 @@ carries a date once its tag exists.
 ### Fixed
 
 - **A self-update that is rolled back is not installed again**
-  ([CLT-self-update-signed-package §10](docs/adr/CLT-self-update-signed-package.md)). A new Client
+  ([CLT-self-update-one-lifecycle §36](docs/adr/CLT-self-update-one-lifecycle.md)). A new Client
   version that did not stay up was rolled back and reported `InstallFailed`, but the version the
   host went back to then took the same offer again, installed it again, and rolled back again: the
   host stayed in that loop until the Package left its ring. The version that reports the failure
@@ -403,15 +403,15 @@ carries a date once its tag exists.
   when the update arrives; a host on an older release still loops until the Package leaves its
   ring.
 - **A new Client version that fails early in its start is rolled back**
-  ([CLT-self-update-signed-package §9](docs/adr/CLT-self-update-signed-package.md)). A version that
+  ([CLT-self-update-one-lifecycle §27](docs/adr/CLT-self-update-one-lifecycle.md)). A version that
   failed after reading its configuration but before it resolved the update marker, for example on
   the process account's group, a certificate swap to complete, or the client certificate, ended
   without counting the attempt. The service manager restarted it for ever, and the host never went
   back to the previous version. Such a failure now counts as a failed attempt. **What to do:**
   nothing. The fix lies in the new version, so it holds for an update to 0.8.8 or later.
 - **A Client that cannot read its identity no longer becomes a new Agent**
-  ([CLT-accounts-service-runs-under](docs/adr/CLT-accounts-service-runs-under.md)). Any failure to
-  read `instance-uid`, such as a denied access or an I/O error, made the Client write a fresh
+  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)). Any failure
+  to read `instance-uid`, such as a denied access or an I/O error, made the Client write a fresh
   identity, and the Server then listed the host twice. So did a file that held no identity. Only a
   missing file, or a link at its name, now makes a fresh identity. Any other failure stops the
   start and names the file. **What to do:** if a Client refuses to start on `instance-uid`, find
@@ -419,15 +419,16 @@ carries a date once its tag exists.
   keeps it open. Restore the file from a backup to keep the host's Agent. Remove it only to make
   the host a new Agent.
 - **A changed own-telemetry offer takes effect without a restart**
-  ([CLT-agent-reports-and-measures §28](docs/adr/CLT-agent-reports-and-measures.md)). The Client
+  ([CLT-agent-and-gateway-measures §34](docs/adr/CLT-agent-and-gateway-measures.md)). The Client
   rebuilt its exporters only when an offered endpoint changed. A rotated header in
   `[telemetry_offer.headers]` or a new offered certificate on the same endpoint waited for the next
   restart, and the destination refused the old credentials in the meantime. Any change to an
   offered destination now rebuilds the exporters. Like a moved endpoint, the rebuild starts the
   Client's cumulative metrics again from zero. **What to do:** nothing.
 - **The archive key no longer shows in the configuration's debug form**
-  ([SEC-secrets-wiped-on-drop](docs/adr/SEC-secrets-wiped-on-drop.md)). `[packages] archive_key`
-  appeared in plain text wherever the configuration was formatted for debugging. No log line of the
+  ([SEC-secrets-wiped-client-copies-locked](docs/adr/SEC-secrets-wiped-client-copies-locked.md)).
+  `[packages] archive_key` appeared in plain text wherever the configuration was formatted for
+  debugging. No log line of the
   Client did that. **What to do:** nothing.
 
 ## [0.8.7] - 2026-11-25
@@ -436,7 +437,7 @@ carries a date once its tag exists.
 
 - **An instance opens the planes `planes` names**
   ([SRV-instance-opens-chosen-planes §22–§26](docs/adr/SRV-instance-opens-chosen-planes.md),
-  [SEC-tls13-bounded-input-chosen-planes §14](docs/adr/SEC-tls13-bounded-input-chosen-planes.md)).
+  [SEC-tls13-bounded-input-capped-waits §14](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
   The new key `planes` in `server.toml`, `["agent", "operator"]` by default, lets an instance on
   PostgreSQL with its blobs in S3 and no CA key in a file open the Agent plane or the Operator
   plane alone. Such an instance binds, serves and drains that plane's listener alone, and builds
@@ -447,7 +448,7 @@ carries a date once its tag exists.
   its planes, in a column `planes` that the Server adds to `leases` at startup, and an instance
   warns while no live lease serves a plane. An instance of the Operator plane alone has nothing
   listening on `4320`: probe it on `4321`
-  ([OPS-releases-image-probed-by-plane §17](docs/adr/OPS-releases-image-probed-by-plane.md)).
+  ([OPS-releases-glibc-floor-installers §17](docs/adr/OPS-releases-glibc-floor-installers.md)).
   **What to do:**
   nothing; without `planes` every instance opens both planes as before. Set `planes` only once
   every instance of the fleet runs this release, since an older one refuses the key.
@@ -471,7 +472,7 @@ carries a date once its tag exists.
 ### Fixed
 
 - **A Configuration fits an Agent by the type the list shows**
-  ([CLT-what-an-agent-reports §1](docs/adr/CLT-what-an-agent-reports.md),
+  ([CLT-agent-and-gateway-measures §1](docs/adr/CLT-agent-and-gateway-measures.md),
   [SRV-deployments-and-pinned-rollouts §4](docs/adr/SRV-deployments-and-pinned-rollouts.md)).
   A Configuration fitted an Agent whose `service.name` was reported only among its
   non-identifying attributes, while the list showed that Agent with no type, the `service_name`
@@ -500,7 +501,7 @@ carries a date once its tag exists.
 ### Fixed
 
 - **The Hosts view shows an Agent's names as the list does**
-  ([CLT-what-an-agent-reports §1 and §2](docs/adr/CLT-what-an-agent-reports.md)).
+  ([CLT-agent-and-gateway-measures §1 and §2](docs/adr/CLT-agent-and-gateway-measures.md)).
   The Hosts view looked up an Agent's `service.name` and
   `service.instance.name` in both attribute sets, the list only in the one each belongs to: the
   service name in the identifying attributes, the instance name in the non-identifying ones. An
@@ -521,7 +522,7 @@ carries a date once its tag exists.
   them longer fails that start, and a second start succeeds once the rollout is done. The build
   holds the Agents' writes while it lasts, under a second at 100 000 Agents.
 - **Each WebSocket reads into a 4 KiB buffer**
-  ([SEC-tls13-bounded-input-chosen-planes §3](docs/adr/SEC-tls13-bounded-input-chosen-planes.md)).
+  ([SEC-tls13-bounded-input-capped-waits §3](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
   The Server's Agent-plane endpoint, the Client's upstream connection and the Gateway's pool held a
   read buffer of 128 KiB for every WebSocket, `tungstenite`'s default, allocated when the connection
   opened and kept while nothing arrived. They now hold 4 KiB, enough for an Agent's routine
@@ -554,7 +555,7 @@ carries a date once its tag exists.
 ### Fixed
 
 - **A peer that sends no request is hung up on after 30 seconds**
-  ([SEC-tls13-bounded-input-chosen-planes §15](docs/adr/SEC-tls13-bounded-input-chosen-planes.md)).
+  ([SEC-tls13-bounded-input-capped-waits §15](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
   On both planes of the Server, a Client's Gateway and a Supervisor Endpoint, a peer that completed
   the TCP connection, or the TLS handshake, and then sent no request held its place under the
   connection cap until it closed or the listener stopped; enough such peers filled the cap, and
@@ -634,7 +635,7 @@ carries a date once its tag exists.
   **What to do:** nothing.
 
 - **Breaking: the Client refuses an `[attributes]` key in the `supervisor.` namespace**
-  ([CLT-what-an-agent-reports §10](docs/adr/CLT-what-an-agent-reports.md)).
+  ([CLT-agent-and-gateway-measures §10](docs/adr/CLT-agent-and-gateway-measures.md)).
   The namespace is
   the Supervisor's own statement. A `supervisor.kind.*` entry made every Agent of the host look
   like a Client's own Agent to the Server. A `supervisor.package.version` entry chose the version
@@ -753,7 +754,7 @@ carries a date once its tag exists.
   without a host is not re-keyed by its own reconnect.
   **What to do:** nothing.
 - **A configuration offered twice restarts its Managed Process once**
-  ([CLT-server-manages-the-supervisor-set §28](docs/adr/CLT-server-manages-the-supervisor-set.md)).
+  ([CLT-server-manages-set-and-logging §28](docs/adr/CLT-server-manages-set-and-logging.md)).
   A heartbeat that left the Client before the Server's push of a rollout arrived still
   named the old hash, the Server answered it with the offer again, and the Client applied both:
   the Managed Process restarted once more after reporting `APPLIED`, and the Client's own Agent
@@ -1066,7 +1067,7 @@ carries a date once its tag exists.
 
 - **A Client the Server answered `Unavailable` on a WebSocket comes back after the wait it was
   told**
-  ([SEC-tls13-bounded-input-chosen-planes](docs/adr/SEC-tls13-bounded-input-chosen-planes.md), its
+  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md), its
   *Context*: the Client closes the connection, waits, and reconnects). It closed the connection,
   waited the wait the Server named and then drew the delay of a lost connection, up to 30 s more, on
   top: an Agent told 30 s stayed away 30 to 60 s. It now waits the named wait, or the next backoff
@@ -1441,7 +1442,7 @@ carries a date once its tag exists.
   refused. A rollback to 0.7.1 after the upgrade needs the database restored from that backup.
 - **With PostgreSQL and S3, a `data_dir` fails startup, and the image names no data directory**
   ([SRV-state-stores-contract-pair](docs/adr/SRV-state-stores-contract-pair.md),
-  [OPS-releases-image-probed-by-plane](docs/adr/OPS-releases-image-probed-by-plane.md)).
+  [OPS-releases-glibc-floor-installers](docs/adr/OPS-releases-glibc-floor-installers.md)).
   - A Server on PostgreSQL and S3 keeps nothing on its disk. A `data_dir` named in `server.toml` or
     as `FLEET_SERVER__DATA_DIR` stops the start, naming the key.
   - `server migrate-to-postgres` with S3 takes no `--data-dir` and refuses one. It uploads the
@@ -1586,7 +1587,7 @@ carries a date once its tag exists.
   alone, its lock's.
 - **A stop spreads the closing of the sessions over `drain_secs`, and the Agent plane takes at most
   `max_new_connections_per_sec` new connections**
-  ([SEC-tls13-bounded-input-chosen-planes](docs/adr/SEC-tls13-bounded-input-chosen-planes.md)).
+  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
   - An orderly stop closes both listeners at once. It closes each WebSocket session at an instant
     drawn over `drain_secs` (default 20, from 0 to 300) and cuts what is still open 2 seconds
     later. This replaces the fixed ten-second drain.
@@ -1677,7 +1678,7 @@ carries a date once its tag exists.
 
 - **`service config` and `service install --interactive` copy only certificates beside the
   configuration**
-  ([CLT-accounts-service-runs-under §11](docs/adr/CLT-accounts-service-runs-under.md)). The copy
+  ([CLT-accounts-network-and-sysusers §11](docs/adr/CLT-accounts-network-and-sysusers.md)). The copy
   `server-ca.pem` is handed to the service's account, which owns the data root and could put a link
   where the file names its CA: a root-only file behind it was read and handed over. The copy now
   holds the CA file's certificates, encoded again, and a file that holds none is refused before
@@ -1687,7 +1688,7 @@ carries a date once its tag exists.
   is no PEM certificate file fails the next `service config` with its name.
 
 - **On Windows a first install runs the Client under its own virtual account, not `LocalSystem`**
-  ([CLT-accounts-service-runs-under](docs/adr/CLT-accounts-service-runs-under.md)).
+  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
   `service install`, the MSI's included, registers `NT SERVICE\<product>` where no service is
   registered yet, so a Managed Process the Client starts itself no longer holds `LocalSystem`. A
   re-registration — every MSI upgrade — keeps the account the SCM holds, `LocalSystem` included.
@@ -1714,7 +1715,7 @@ carries a date once its tag exists.
   reports through.
 
 - **On Windows a Managed Process can no longer reach into the second service**
-  ([CLT-accounts-service-runs-under](docs/adr/CLT-accounts-service-runs-under.md)).
+  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
   The second service's process kept the default security its account gives it, so a Managed
   Process under the same process account could open it to read its memory — what the Client sends
   it, the Supervisor Endpoint's token among it — run code in it, or duplicate its pipe handle and
@@ -1741,7 +1742,7 @@ carries a date once its tag exists.
 ### Added
 
 - **Managed Processes can run under a process account of their own**
-  ([CLT-accounts-service-runs-under](docs/adr/CLT-accounts-service-runs-under.md)).
+  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
   `service install --process-account <account>` registers a second service,
   `<PRODUCT_NAME>-agents`, that runs under that account and starts every Managed Process, its
   version probe and a package's preflight on the Client's request, over a Unix socket on Linux and
@@ -1760,7 +1761,7 @@ carries a date once its tag exists.
 ### Changed
 
 - **An Agent's type is always its Supervisor's**
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)):
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)):
   the kind's type, the block's `service_name`, or the program's file name. A `service.name` a
   Managed Process reports — a Collector's `dist.name` among them — no longer decides which
   Configurations and Deployments reach its Agent; the Client names a differing one in a warning.
@@ -1771,7 +1772,7 @@ carries a date once its tag exists.
   its `service.version` reaches the fleet view.
 
 - **A Supervisor is never named after an entry the Client keeps in its state directory**
-  ([CLT-accounts-service-runs-under §24](docs/adr/CLT-accounts-service-runs-under.md)).
+  ([CLT-accounts-network-and-sysusers §24](docs/adr/CLT-accounts-network-and-sysusers.md)).
   Where `supervisor_dir` is `state_dir`, a Supervisor named `instance-uid`, `config`,
   `packages`, `logs`, `gateway-packages` or `supervisors` took the Client's own entry of that name
   as its directory: removing the Supervisor deleted it, and a process account's group could read
@@ -1787,7 +1788,7 @@ carries a date once its tag exists.
   `<state_dir>/supervisors`, is not affected.
 
 - **On Windows every `service install` stops both services first, and starts again what ran**
-  ([CLT-accounts-service-runs-under §9](docs/adr/CLT-accounts-service-runs-under.md)),
+  ([CLT-accounts-network-and-sysusers §9](docs/adr/CLT-accounts-network-and-sysusers.md)),
   with a process account or without one, every MSI upgrade among them: the Client and
   its Managed Processes are stopped for as long as the install runs. What ran is recorded under
   `HKLM\SOFTWARE\<PRODUCT_NAME>\WithdrawalPending` before the stop, so an install that fails or an
@@ -1796,13 +1797,13 @@ carries a date once its tag exists.
   **What to do:** schedule MSI upgrades as the short outage they are.
 
 - **A package's `.tar.gz` members never land writable by group or others**
-  ([CLT-accounts-service-runs-under §23](docs/adr/CLT-accounts-service-runs-under.md)),
+  ([CLT-accounts-network-and-sysusers §23](docs/adr/CLT-accounts-network-and-sysusers.md)),
   on every host: a member written `0777` or `0666` lands `0755` or `0644`.
   **What to do:** nothing, unless an agent relies on a group-writable file from its package; it
   then creates that file at run time.
 
 - **On Linux and macOS a `service install` that changes an account stops both services first**
-  ([CLT-accounts-service-runs-under §26](docs/adr/CLT-accounts-service-runs-under.md)):
+  ([CLT-accounts-network-and-sysusers §26](docs/adr/CLT-accounts-network-and-sysusers.md)):
   another `--run-as`, or a process account changed or dropped. It waits up to 60
   seconds for each, starts again what ran once it has succeeded, and leaves the services stopped
   if it fails, naming them. An install that changes no account stops nothing beyond what it did.
@@ -1811,7 +1812,7 @@ carries a date once its tag exists.
 ### Fixed
 
 - **An MSI upgrade no longer unregisters the services halfway**
-  ([CLT-accounts-service-runs-under §10](docs/adr/CLT-accounts-service-runs-under.md)).
+  ([CLT-accounts-network-and-sysusers §10](docs/adr/CLT-accounts-network-and-sysusers.md)).
   The MSI stops and unregisters only on a real removal, never while a major upgrade
   removes the product it replaces.
 
@@ -1823,7 +1824,7 @@ carries a date once its tag exists.
 ### Security
 
 - **The Client speaks only to the process its service manager runs as the second service**
-  ([CLT-accounts-service-runs-under §19](docs/adr/CLT-accounts-service-runs-under.md)).
+  ([CLT-accounts-network-and-sysusers §19](docs/adr/CLT-accounts-network-and-sysusers.md)).
   Where a process account is registered, any Managed Process under it could replace the second
   service's socket, or on Windows create an instance of its pipe, and be told every program, its
   environment and the Supervisor Endpoint's token at the Client's next connection. Before it writes
@@ -1865,8 +1866,9 @@ carries a date once its tag exists.
   the tree's root is no longer packed as a second copy, and the names it reports are quoted.
 
 - **Secrets are wiped from memory when they are dropped**
-  ([SEC-secrets-wiped-on-drop](docs/adr/SEC-secrets-wiped-on-drop.md)): private keys,
-  passwords, the bytes of a `bootstrap.p12` while it is read, the Supervisor Endpoint token,
+  ([SEC-secrets-wiped-client-copies-locked](docs/adr/SEC-secrets-wiped-client-copies-locked.md)):
+  private keys, passwords, the bytes of a `bootstrap.p12` while it is read, the Supervisor Endpoint
+  token,
   `[packages] archive_key` and the text of `supervisor.toml` where the Client rewrites it, on the
   Client, the Server and in `opamp-fleetctl`, and the Server's PostgreSQL password and S3 secret
   access key as `[database.postgres] password_file` and `[blobs.s3] secret_access_key_file` are
@@ -1896,7 +1898,7 @@ carries a date once its tag exists.
 ### Security
 
 - **An install acts only on a state directory an administrator named**
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)).
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
   `service install` and `service config` run as root or an Administrator, on every package
   upgrade too, and took the state directory from `supervisor.toml`, a file the service's account
   may rewrite. A compromised Client could name any directory and have the next install hand it
@@ -1912,7 +1914,7 @@ carries a date once its tag exists.
   On Windows, create a `supervisor_dir` outside the roots yourself.
 
 - **No privileged install step follows a link the service's account placed**
-  ([CLT-accounts-service-runs-under](docs/adr/CLT-accounts-service-runs-under.md)).
+  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
   `service install` and `service config`, which run as root or an Administrator, wrote, truncated,
   changed the mode of and re-owned files in the state directory and the layout root through a
   symbolic link, junction or hard link the service's account placed there — for example after the
@@ -1942,7 +1944,7 @@ carries a date once its tag exists.
 ### Added
 
 - **The Server ships as a container image**
-  ([OPS-releases-image-probed-by-plane](docs/adr/OPS-releases-image-probed-by-plane.md)).
+  ([OPS-releases-glibc-floor-installers](docs/adr/OPS-releases-glibc-floor-installers.md)).
   Every release pushes `ghcr.io/mbrigl/opamp-fleet-server:<version>` for `linux/amd64` and
   `linux/arm64`: the Server binary the release built and checked for its version, on
   `gcr.io/distroless/cc-debian13:nonroot` pinned by digest, with no shell, running as UID and GID
@@ -2122,7 +2124,7 @@ carries a date once its tag exists.
   longer serial.
 
 - **A Managed Process states only its own `service.*` attributes**
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)).
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
   What a Managed Process reported about itself was laid over the Supervisor's description for
   every key but its identity and name. A process running a command from its configuration could
   report another host's `host.name` or `host.id` and draw that host's Configurations, report
@@ -2136,7 +2138,7 @@ carries a date once its tag exists.
   Collector reported, move that tag to a Server label, or to `[attributes]` for the whole host.
 
 - **The Linux packages run the Client under its own account, and an upgrade keeps the account it
-  finds** ([CLT-accounts-service-runs-under](docs/adr/CLT-accounts-service-runs-under.md)).
+  finds** ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
   Every packaged Linux host ran the Client, and every command a Server-delivered configuration
   names, as root. A host installed with `--run-as` went back to root at its next package upgrade,
   without a word, because the post-install re-registered without the flag. The `.deb` and the
@@ -2162,7 +2164,7 @@ carries a date once its tag exists.
   release assets are unchanged by this.
 
 - **Every release asset is attested, and every shipped program has an SBOM**
-  ([OPS-releases-image-probed-by-plane](docs/adr/OPS-releases-image-probed-by-plane.md)).
+  ([OPS-releases-glibc-floor-installers](docs/adr/OPS-releases-glibc-floor-installers.md)).
   Until now `SHA256SUMS` proved only that a download matched the file beside it on the same
   release page. Every asset of a release, `SHA256SUMS` included, is now a subject of one SLSA
   build-provenance attestation, signed through Sigstore by the release workflow and recorded in
@@ -2224,7 +2226,7 @@ carries a date once its tag exists.
   until an exchange fails.
 
 - **A plain `service install` no longer returns a host to root**
-  ([CLT-accounts-service-runs-under](docs/adr/CLT-accounts-service-runs-under.md)).
+  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
   Without `--run-as` a re-registration keeps the account the registration names. Root is chosen
   with `--run-as root`, which the unit records as `User=root`. The install prints the account and
   where it came from, and on every system registration under Linux and macOS, root included, hands
@@ -2234,7 +2236,7 @@ carries a date once its tag exists.
   Windows is unchanged: the SCM keeps the logon account it holds.
 
 - **The Client writes its systemd unit itself**
-  ([CLT-accounts-service-runs-under](docs/adr/CLT-accounts-service-runs-under.md)).
+  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)).
   `ExecStart=` now quotes every word, so a root holding a space, a `%` or a `$` names the right
   program. Every system unit carries `ProtectControlGroups=yes`; a unit running as root also
   carries `ProtectKernelTunables=yes`, `LockPersonality=yes` and `RestrictRealtime=yes`. Nothing
@@ -2288,7 +2290,7 @@ carries a date once its tag exists.
   so nothing is loaded from elsewhere and the page's policy is unchanged. Nothing to configure.
 
 - **The UI can present a certificate of its own**
-  ([SEC-tls13-bounded-input-chosen-planes](docs/adr/SEC-tls13-bounded-input-chosen-planes.md)). An
+  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)). An
   optional `[rest.tls]` with `cert_file` and `key_file` gives the Operator plane — the UI, the REST
   API and its docs — a certificate of its own, for example from your organization's PKI, so browsers
   trust it without importing the fleet's server CA. The Agent plane keeps `[tls]`'s, and nothing
@@ -2654,7 +2656,7 @@ carries a date once its tag exists.
 - **A Gateway frees what it kept for an Agent once that Agent is gone**: a departed socket's pool
   places and routes, and the route of an exchange that ends without its reply. A plain-HTTP
   Agent's pool place still lasts until its upstream connection drops. **What to do:** nothing.
-- **A delivered Supervisor block is held to more of CLT-server-manages-the-supervisor-set §10's
+- **A delivered Supervisor block is held to more of CLT-server-manages-set-and-logging §10's
   rule.** The
   clause refuses, whatever `[supervisors] delivered_env` allows, a variable that steers which code a
   program loads and a value pointing where the Server delivers files no one signed. Beyond the names
@@ -2707,7 +2709,7 @@ carries a date once its tag exists.
 ### Changed
 
 - **The Client's install takes the fleet's files it finds beside its program**
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)).
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
   `service install` looks in its program's directory for `server-ca.pem`, `bootstrap.pem`,
   `bootstrap-key.pem` and `package-signing-key.pub`. `--interactive` offers them as the answers;
   `--endpoint` copies the CA and writes the verification key, and an install without
@@ -2760,7 +2762,7 @@ carries a date once its tag exists.
   differs; the free-text signature fields are gone.
 - **Breaking: the build's product variables are named for the product**
   ([OPS-cargo-decides-product-version §1 and §4](docs/adr/OPS-cargo-decides-product-version.md),
-  [CLT-installed-service-and-state §2](docs/adr/CLT-installed-service-and-state.md)).
+  [CLT-installed-service-capped-log §2](docs/adr/CLT-installed-service-capped-log.md)).
   `OPAMP_FLEET_PRODUCT_NAME` is now `OPAMP_PRODUCT_NAME`, `OPAMP_FLEET_PRODUCT_DISPLAY_NAME` is
   `OPAMP_PRODUCT_TITLE` and `OPAMP_FLEET_VERSION` is `OPAMP_PRODUCT_VERSION`; the version the build
   resolves is emitted as `OPAMP_PRODUCT_RELEASE`. The old names are no longer read: a build that
@@ -2787,7 +2789,7 @@ carries a date once its tag exists.
   development set made before is replaced by deleting `.dev-pki/` and running the script again.
 
 - **Admitted Agents are rate-limited per host**
-  ([SEC-tls13-bounded-input-chosen-planes](docs/adr/SEC-tls13-bounded-input-chosen-planes.md)).
+  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
   Every OpAMP message and every package download takes a token from the bucket of the host the
   certificate names — for a host marked as a Gateway, from the bucket of the Agent the message names
   and from the Gateway's aggregate. A message past the limit is answered `Unavailable` with
@@ -2798,7 +2800,7 @@ carries a date once its tag exists.
   `heartbeat_interval_secs` is short raises `messages_per_sec`; the Server warns at startup when
   one host cannot report for 256 Agents at that interval.
 - **Remote configuration can be switched off per Supervisor**
-  ([CLT-server-manages-the-supervisor-set](docs/adr/CLT-server-manages-the-supervisor-set.md)).
+  ([CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)).
   `[supervisors] remote_config_disabled` in `supervisor.toml` lists Supervisor names whose Agents
   declare neither `AcceptsRemoteConfig` nor `ReportsRemoteConfig` and run only on the files placed
   in `<supervisor_dir>/<name>/config/`. A delivered block brings a listed Supervisor no `args`,
@@ -2810,7 +2812,7 @@ carries a date once its tag exists.
   move anything there you want to keep, since the first delivered configuration replaces every
   file in it.
 - **A host can keep its Supervisor set from the Server**
-  ([CLT-server-manages-the-supervisor-set](docs/adr/CLT-server-manages-the-supervisor-set.md)).
+  ([CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)).
   `[supervisors] server_manages_set = false` in `supervisor.toml` builds the Client's own Agent
   without `AcceptsRemoteConfig` and `ReportsRemoteConfig`, so the Server offers it no Supervisor
   set; one that arrives anyway is ignored and logged once per hash. Every other capability stays,
@@ -2840,7 +2842,7 @@ carries a date once its tag exists.
   waited out, each wait at most 60 seconds and all waits of one download at most 30 minutes, before
   the download is reported failed. **What to do:** nothing.
 - **Every `Unavailable` names the Agent it answers**
-  ([SEC-tls13-bounded-input-chosen-planes §27](docs/adr/SEC-tls13-bounded-input-chosen-planes.md)):
+  ([SEC-tls13-bounded-input-capped-waits §27](docs/adr/SEC-tls13-bounded-input-capped-waits.md)):
   the Agent-record ceiling, a certificate request held back for its audit record, the full enrolment
   queue and the closed enrolment window now carry the message's `instance_uid`, so the Client and
   a Gateway route the reply to its Agent and the Agent waits as told.
@@ -2895,7 +2897,7 @@ carries a date once its tag exists.
 
 - **A Server-delivered `[[supervisor]]` block brings nothing that reaches past the package
   signature**
-  ([CLT-server-manages-the-supervisor-set](docs/adr/CLT-server-manages-the-supervisor-set.md)).
+  ([CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)).
   It may set `env`, `args` and `version_args` only as the running block of the same name already
   has them, or as the new `[supervisors] delivered_env` and `delivered_args` allow; never `PATH`,
   `LD_*` or `DYLD_*`.
@@ -2919,7 +2921,7 @@ carries a date once its tag exists.
   Client** — each question offers what `supervisor.toml` holds, only the asked keys change, and a
   host that holds no certificate yet is enrolled with the Server on the spot; nothing is
   registered. It takes the `--user`, `--root` and `--data-root` the Client was installed with
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)).
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
   **What to do:** nothing; restart the service after it to apply the change.
 
 ### Changed
@@ -2946,7 +2948,7 @@ carries a date once its tag exists.
   gone**
   ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md),
   [SEC-connection-settings-never-plaintext](docs/adr/SEC-connection-settings-never-plaintext.md),
-  [CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md),
+  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md),
   [SEC-append-only-audit-record](docs/adr/SEC-append-only-audit-record.md),
   [CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md)).
   The Server reads no `Authorization` header on `/v1/opamp` or the download route; one an older
@@ -2994,14 +2996,14 @@ carries a date once its tag exists.
   **What to do:** set `ca_file` on every Client before offering a new endpoint.
 
 - **Every connection off the loopback is TLS 1.3, and plaintext elsewhere is refused at startup**
-  ([SEC-tls13-bounded-input-chosen-planes](docs/adr/SEC-tls13-bounded-input-chosen-planes.md)).
+  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
   `ws://` and `http://` are accepted only to `127.0.0.1` or `::1` — not to `localhost`, not to a
   private address. That covers the Client's `endpoint`, a `[connection_offer] endpoint`
   ([SEC-connection-settings-never-plaintext](docs/adr/SEC-connection-settings-never-plaintext.md)),
   a referenced package `url`
   ([PKG-signed-packages-and-delivery](docs/adr/PKG-signed-packages-and-delivery.md))
   and an own-telemetry destination
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)). A
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)). A
   peer that speaks only TLS 1.2 can no longer connect. **What to do:** move every such URL to
   `wss://` or `https://`, and put TLS 1.3 in front of any Collector or mirror that lacks it.
 - **The Server requires `[tls]` and listens on the loopback by default.** Without `[tls]` it does
@@ -3010,12 +3012,12 @@ carries a date once its tag exists.
   (`scripts/dev-pki.sh` makes a development set), set `listen = "0.0.0.0:4320"` to serve the
   fleet, and point clients of the REST API at `https://`.
 - **The Client's default endpoint is `wss://127.0.0.1:4320/v1/opamp`**, and so is the MSI's
-  prefill ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)).
+  prefill ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
   **What to do:** a Client that relied on the old `ws://` default needs `[tls] ca_file` for the
   Server's certificate.
 - **Nothing is installed without a signature**
   ([PKG-signed-packages-and-delivery](docs/adr/PKG-signed-packages-and-delivery.md),
-  [CLT-self-update-signed-package](docs/adr/CLT-self-update-signed-package.md)). A Client without
+  [CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md)). A Client without
   `[packages] verification_key` takes no packages and no self-update. The Server offers no entry
   its Deployment has not signed, and refuses (`409`) to roll out a Deployment with an unsigned
   entry. A download goes only to the Server's own origin or to an https prefix in `[packages]
@@ -3025,7 +3027,7 @@ carries a date once its tag exists.
 - **Every Agent is admitted by a client certificate, and a new host is approved by an operator**
   ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md),
   [CLT-modes-and-gateway](docs/adr/CLT-modes-and-gateway.md),
-  [CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)).
+  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
   The Server requires `[tls] client_ca_file`, and asks for the client certificate in
   the TLS handshake — the package download included. A fresh host enrols with a bootstrap
   certificate from `[enrolment] bootstrap_ca_file`, only while an operator holds the enrolment
@@ -3053,7 +3055,7 @@ carries a date once its tag exists.
 - **The Gateway's downstream endpoint and the Supervisor Endpoint bound connection setup** as the
   Server's two planes do: a peer has 30 seconds to send its request headers, and on a TLS Gateway
   10 seconds to complete the handshake
-  ([DEV-six-crates-tokio-axum](docs/adr/DEV-six-crates-tokio-axum.md)). A
+  ([DEV-six-crates-tokio-axum-socket2](docs/adr/DEV-six-crates-tokio-axum-socket2.md)). A
   plaintext Gateway now drains for at most 35 seconds on shutdown, as a TLS one already did.
   **What to do:** nothing.
 
@@ -3076,7 +3078,7 @@ carries a date once its tag exists.
   is `true` by default and `false` withdraws it. The package it takes is always the Client's own
   Agent type, `supervisor`; `[self_update] package` and `service install --self-update-package`
   are gone, and `--interactive` no longer asks about the self-update
-  ([CLT-self-update-signed-package](docs/adr/CLT-self-update-signed-package.md)).
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md)).
   **What to do:** on every host, before this release reaches it, replace the
   `[self_update]` section of `supervisor.toml`: `enabled = false` becomes `self_update = false`
   under `[packages]`, and anything else is deleted. A host whose file still has the section does not
@@ -3093,7 +3095,7 @@ carries a date once its tag exists.
   the file, and are used at once: the install sends the enrolment request, logs its key
   fingerprint and waits for an operator's approval before it registers the service. On a
   configured host every question offers what the file holds, and only the asked keys change
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)).
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
   **What to do:** open the enrolment window before running `--interactive` on a new host, and
   approve the request it waits for. A file that names a bootstrap pair keeps it, and a service
   started on it enrols as before.
@@ -3102,20 +3104,20 @@ carries a date once its tag exists.
 
 - **A Client offered its first own-telemetry destination over a running connection reports
   metrics at once**
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)).
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
   The sampler decided once per connection whether a destination was in force, so a Client that
   learned of one over the connection already open — a Server given `[telemetry_offer]` and
   restarted after the Client was up — sent logs and traces but no metrics until it next
   reconnected. It now checks at every sample. **What to do:** nothing; a Client restarted after the
   offer was not affected.
 - **A new own-telemetry destination no longer holds up the Client's connection**
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)).
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
   Applying an offer shut the exporters it replaced down in place, and their flush to a destination
   that had gone silent held the OpAMP connection for up to the export timeout per signal. The
   replaced exporters are now detached at once and flushed on a thread of their own; only stopping
   the Client waits for them. **What to do:** nothing.
 - **The Server shuts down gracefully on `SIGTERM`**
-  ([SEC-tls13-bounded-input-chosen-planes §17](docs/adr/SEC-tls13-bounded-input-chosen-planes.md),
+  ([SEC-tls13-bounded-input-capped-waits §17](docs/adr/SEC-tls13-bounded-input-capped-waits.md),
   [SRV-fleet-record-agents-hosts §4](docs/adr/SRV-fleet-record-agents-hosts.md)). It took
   only `SIGINT` (Ctrl-C) as a shutdown,
   so a service manager's stop, which sends `SIGTERM`, ended the process without draining the
@@ -3124,7 +3126,7 @@ carries a date once its tag exists.
   command prints as its result. **What to do:** a log collector that read the Server's stdout reads
   its stderr instead; under systemd both reach the journal unchanged.
 - **A Server that shuts down closes its WebSocket sessions before it saves the fleet**
-  ([SEC-tls13-bounded-input-chosen-planes §17](docs/adr/SEC-tls13-bounded-input-chosen-planes.md),
+  ([SEC-tls13-bounded-input-capped-waits §17](docs/adr/SEC-tls13-bounded-input-capped-waits.md),
   [SRV-fleet-record-agents-hosts §4](docs/adr/SRV-fleet-record-agents-hosts.md)). The
   shutdown drain counted
   HTTP connections only, so an Agent's WebSocket session kept being served after the drain and
@@ -3144,7 +3146,7 @@ carries a date once its tag exists.
   re-keyed once more and keeps the new identity.
 
 - **A request body or a WebSocket message that stalls is cut off**
-  ([SEC-tls13-bounded-input-chosen-planes](docs/adr/SEC-tls13-bounded-input-chosen-planes.md)).
+  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)).
   Once its headers had arrived, a peer could hold any connection of the Server, a Gateway or a
   Supervisor Endpoint by sending its body, or a WebSocket message, a byte at a time or not at all.
   Every body and message that has begun must now deliver 64 KiB within each minute: a body that
@@ -3173,7 +3175,7 @@ carries a date once its tag exists.
   `supervisor.toml`, the private key and the stored connection settings were readable by any
   account on the host. `service install` now removes the inherited rights
   from the data root and leaves it to LocalSystem, the Administrators and the service account
-  ([CLT-installed-service-and-state §25](docs/adr/CLT-installed-service-and-state.md)).
+  ([CLT-installed-service-capped-log §25](docs/adr/CLT-installed-service-capped-log.md)).
   **What to do:** re-run `service install` on every Windows host, or apply the same
   with `icacls "%ProgramData%\<product>" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F /grant:r
   *S-1-5-32-544:(OI)(CI)F` followed by a grant to the service account. Revoke the certificate of
@@ -3186,7 +3188,7 @@ carries a date once its tag exists.
   already did.
 - **`service install` keeps the state directory under the data root** — a configuration that
   names no absolute `state_dir` now gets `<data root>/state`, as
-  [CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)
+  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)
   states; before, the install took `client-state` in the working directory of the shell it ran
   from, typically the operator's home directory. **What to do:** on a host installed that way,
   uninstall, delete that `client-state` directory and install again; the host enrols anew.
@@ -3226,8 +3228,10 @@ carries a date once its tag exists.
 
   | before | now |
   |---|---|
-  | `PUT /api/v1/packages/{name}/{type}/{version}` | `PUT /api/v1/packages/{agent_type}/{version}` — body `{}` |
-  | `PUT …/{name}/{type}/{version}/entries/{os}/{arch}?signature=` | `PUT /api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}` — the signature moved (below) |
+  | `PUT /api/v1/packages/{name}/{type}/{version}` | `PUT /api/v1/packages/{agent_type}/{version}` —
+  body `{}` |
+  | `PUT …/{name}/{type}/{version}/entries/{os}/{arch}?signature=` | `PUT
+  /api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}` — the signature moved (below) |
   | `PUT …/selector` | `PUT /api/v1/deployments/{name}` — body `{"selector": {…}}`, never empty |
   | `POST …/packages/…/rollout` | `POST /api/v1/deployments/{name}/rollout` |
   | `{"package": {…}}` in a per-Agent rollout | `{"deployment": "<name>"}` |
@@ -3297,7 +3301,7 @@ carries a date once its tag exists.
 
 - **A Client that updates itself into a configuration it cannot read now rolls back.** The
   self-update's probation
-  ([CLT-self-update-signed-package](docs/adr/CLT-self-update-signed-package.md)) counts a failed
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md)) counts a failed
   start
   and returns the host to the previous version after three attempts — but it never saw this one: a
   run resolved its configuration *before* it resolved the update in flight, so a new version that
@@ -3315,7 +3319,7 @@ carries a date once its tag exists.
 - **An Agent reports its own traces.** The `own_traces` destination has been offered, persisted and
   exported to since 0.4.x, with nothing to export: no code created a span, and the bridge in force
   converts `tracing` events rather than spans. Five fleet operations are now traces
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)) — installing a
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)) — installing a
   package, applying a configuration (a Managed Process's, and the Supervisor set), applying offered
   connection settings, and the Client's own self-update — each with its phases as child spans and
   the outcome the Server is told as the span's status. A failed rollout is one trace naming the
@@ -3336,7 +3340,7 @@ carries a date once its tag exists.
 - **An Agent's own metrics now say what the Agent is and where it runs.** Every sample already
   carried the Agent's `service.instance.id` and the operator's name for it; it now also carries
   `service.name` — the Agent *type*
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)), which
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)), which
   differs per Agent within one Client and therefore belongs on the sample rather than on the
   Resource — while the OTLP Resource carries `os.type`, `host.arch` and `os.description` beside
   what identifies the Client. A series can be read as "this Agent, of this type, on this platform"
@@ -3347,8 +3351,8 @@ carries a date once its tag exists.
 - **The Client says what it is at startup, and what its TLS will use.** Two lines before any work:
   the running version, the configuration file, the state directory, the endpoint and the number of
   Supervisors — the version appeared in no log line until now, so a file a self-update left behind
-  ([CLT-self-update-signed-package](docs/adr/CLT-self-update-signed-package.md),
-  [CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)) could not be
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md),
+  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)) could not be
   attributed to the version that wrote it — and then the trust and the client certificate actually
   in force, which is a Server-issued one no `supervisor.toml` mentions when there is one
   ([SEC-admission-by-client-certificate](docs/adr/SEC-admission-by-client-certificate.md)).
@@ -3363,7 +3367,7 @@ carries a date once its tag exists.
   not only counted; the Collector
   Supervisor states which config-map entries it hands the Collector on every (re)start; and the
   `command` Supervisor states the fully expanded invocation of its Foreign Agent
-  ([CLT-wrappers-act-through-the-core](docs/adr/CLT-wrappers-act-through-the-core.md)) — its
+  ([CLT-plugins-act-through-the-core](docs/adr/CLT-plugins-act-through-the-core.md)) — its
   environment by variable name only, never by value. **What to do:** nothing, unless you are
   chasing one of those, in which case `RUST_LOG=debug` now answers it.
 
@@ -3374,7 +3378,7 @@ carries a date once its tag exists.
 - **`opamp-package-fetch` can fetch the Client itself** — `--agent supervisor` reads this project's
   own releases, verifies each `.tar.gz` against the `SHA256SUMS` the release publishes, and uploads
   the five platforms into one Set named and typed `supervisor`
-  ([OPS-releases-image-probed-by-plane](docs/adr/OPS-releases-image-probed-by-plane.md) is
+  ([OPS-releases-glibc-floor-installers](docs/adr/OPS-releases-glibc-floor-installers.md) is
   what made this possible: the Client's release is now an ordinary fleet package). It replaces the
   download, checksum and `curl` loop from the release notes, and it is the same tool and the same
   questions as for every other agent — with one difference at the end, since nothing supervises a
@@ -3385,7 +3389,7 @@ carries a date once its tag exists.
 ### Changed
 
 - **A `[telemetry_offer]` now says what an Agent reports — and can take a destination away**
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)). Own telemetry
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)). Own telemetry
   could be switched on and moved from the Server, and never switched off: a destination once in
   force survived reconnects and restarts, and every message that would have ended it was read as
   "unchanged". An offer that names any of the three signals is now the whole truth about own
@@ -3406,7 +3410,7 @@ carries a date once its tag exists.
 
 - **Own telemetry now carries the operator's name for the Agent it came from.**
   `service.instance.name`
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)) is
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)) is
   non-identifying, so it was filtered out of the OTLP Resource and every series arrived labelled
   with
   a `service.instance.id` uuid and nothing an operator could place against the fleet view they had
@@ -3442,7 +3446,7 @@ carries a date once its tag exists.
   to it. `http://` is now accepted to loopback and to `10.0.0.0/8`, `172.16.0.0/12`,
   `192.168.0.0/16` and `fc00::/7`, and refused everywhere else — reported back with the reason, as
   before, never warned about and never downgraded
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)). The
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)). The
   judgement is made on the **address**, so a cleartext *host name* is still refused whatever it
   resolves to: an admission test a later DNS change can flip is not one an offer can be trusted
   against. Link-local and carrier-grade NAT are private but not the operator's, and stay refused.
@@ -3456,7 +3460,7 @@ carries a date once its tag exists.
 
 - **A fresh Client calls itself `Supervisor Agent`.** The top-level `name` — your name for *this*
   Client, reported as `service.instance.name` — defaulted to the program's own name, which since
-  [CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md) reads exactly
+  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md) reads exactly
   like the Agent *type* it sits beside in the fleet view. It is now a display name instead: spaces
   and capitals, because nothing resolves a path or a service from this key.
   **What to do:** nothing. A host whose configuration names this Client keeps that name; only a
@@ -3464,22 +3468,22 @@ carries a date once its tag exists.
   name of yours first.
 
 - **Release artifacts are `.tar.gz` and are named `supervisor_…`**
-  ([OPS-releases-image-probed-by-plane](docs/adr/OPS-releases-image-probed-by-plane.md)).
+  ([OPS-releases-glibc-floor-installers](docs/adr/OPS-releases-glibc-floor-installers.md)).
   A release published `opamp-fleet-client_<version>_<os>_<arch>.7z`; it now publishes
   `supervisor_<version>_<os>_<arch>.tar.gz`, and the `.deb`, `.rpm` and `.msi` beside it take the
   same name. `.tar.gz` is what every other agent's package already ships as — the only container
   that carries the executable bit, unpacked the same way on every platform — and `supervisor` is the
   name of the Set these files become since
-  [CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md). The documented
+  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md). The documented
   upload procedure was building its Set at `.../packages/opamp-fleet-client/opamp-fleet-client/...`,
-  whose second field is the Agent type: since CLT-installed-service-and-state no Client reports that
-  type, so the Set fitted nobody and the release was publishing a package the fleet could not
+  whose second field is the Agent type: since CLT-installed-service-capped-log no Client reports
+  that type, so the Set fitted nobody and the release was publishing a package the fleet could not
   install. **What to do:** three things, and the second is the one that bites.
   1. Scripts that fetch release assets by name need the new name and extension. There is no
      transition window — the old name published a package that no longer installs.
   2. **A Client already in the field will refuse the renamed package** until its `client.toml`
      agrees. The self-update gate is the package name, so a host configured before
-     CLT-installed-service-and-state reports *"this Agent installs only the package
+     CLT-installed-service-capped-log reports *"this Agent installs only the package
      "opamp-fleet-client"; the Server offered "supervisor""* and stays on its version — loud,
      harmless, and stuck. Fix it on the host before rolling out: set `package = "supervisor"` under
      `[self_update]`, or delete the section and take the default, which is now that same string.
@@ -3509,8 +3513,8 @@ carries a date once its tag exists.
   (`supervisor-prod` for a named instance) on systemd, launchd and the SCM, the version directories
   are `supervisor-<version>-<hash>`, the `PATH` symlink is `/usr/bin/supervisor`, the log file is
   `supervisor.<date>.log`, and `client.toml` is **`supervisor.toml`**
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md) on the two names).
-  It completes what CLT-installed-service-and-state began: one word from the
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md) on the two
+  names). It completes what CLT-installed-service-capped-log began: one word from the
   Agent type in the fleet view down to the unit you restart. The top-level `name` default follows
   it; a host that set one of its own keeps it.
 
@@ -3519,7 +3523,7 @@ carries a date once its tag exists.
   `opamp-fleet-client`, does not find it, and stays exactly where it is — loud, and harmless. There
   is no compatibility
   name: carrying both would re-create the two-names-for-one-file problem
-  CLT-installed-service-and-state removed.
+  CLT-installed-service-capped-log removed.
 
   **What to do on every host**, in this order:
 
@@ -3546,9 +3550,10 @@ carries a date once its tag exists.
 
 - **The Client's own Agent now reports the type `supervisor`, and takes its own updates under that
   name** — it used to report and consent to `opamp-fleet-client`
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md), changing one
-  value of [CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)). Two strings
-  change, and they are the same string: the `service.name` every Client reports, and the default
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md), changing one
+  value of [CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)). Two
+  strings change, and they are the same string: the `service.name` every Client reports, and the
+  default
   `[self_update] package` it consents to. The program, its service and its configuration file take
   the same name in this release — see *The program, the service and the configuration file are now
   called `supervisor`* below, which is the entry that tells you what to do on each host.
@@ -3574,8 +3579,8 @@ carries a date once its tag exists.
 
 - **The Client now consents to its own updates unless you say otherwise** — a behaviour change on
   hosts that are already installed
-  ([CLT-self-update-signed-package](docs/adr/CLT-self-update-signed-package.md), superseding
-  [CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md) point 4). Until
+  ([CLT-self-update-one-lifecycle](docs/adr/CLT-self-update-one-lifecycle.md), superseding
+  [CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md) point 4). Until
   now an absent `[self_update]` section meant *no consent*, so a Client installed the documented way
   declared no package capability at all and the Server could never replace its binary — which made
   the Client the one program in the fleet left to patch by hand on every host. That is now the wrong
@@ -3606,7 +3611,7 @@ carries a date once its tag exists.
   nothing; files already on disk are untouched, and the fix only affects newly written ones. If you
   hit this, move the uncommented key above the first `[section]`.
 - **Both of the Server's listeners now hang up on a connection that never finishes its request**
-  ([SEC-tls13-bounded-input-chosen-planes](docs/adr/SEC-tls13-bounded-input-chosen-planes.md)). A
+  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md)). A
   peer gets 30 seconds for its request line and headers and 10 seconds for the TLS handshake; until
   now it got forever, because hyper's own 30-second default is silently discarded while no timer is
   installed and neither axum nor axum-server installs one. The bound is on connection *setup* only:
@@ -3664,7 +3669,7 @@ carries a date once its tag exists.
   every host anyone ever installed. It now installs under `<base>/<product>` alone:
   `/opt/opamp-fleet` and `/var/lib/opamp-fleet` on Linux, `%ProgramData%\opamp-fleet` on Windows,
   `/Library/Application Support/opamp-fleet` on macOS
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)). The product's
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). The product's
   name is fixed at build time (`OPAMP_FLEET_PRODUCT_NAME`, default `opamp-fleet`), and a second
   installation on one host is a **second build** rather than a runtime flag — the flag was
   reachable from no delivery path we ship, was read by nothing at runtime, and could not be
@@ -3698,7 +3703,7 @@ carries a date once its tag exists.
 - **A `[[supervisor]]` block can no longer name a program on the machine.** `binary` and `command`
   take a bare file name and nothing else; an absolute path — and the Windows drive-relative form
   with it — is refused at startup with a message naming the way across
-  ([CLT-wrappers-act-through-the-core](docs/adr/CLT-wrappers-act-through-the-core.md)). A Managed
+  ([CLT-plugins-act-through-the-core](docs/adr/CLT-plugins-act-through-the-core.md)). A Managed
   Process is
   always one this Client installed, so every Supervisor now declares `AcceptsPackages` and the
   capability is a constant of the Client rather than something derived from a path.
@@ -3789,7 +3794,7 @@ carries a date once its tag exists.
   The refusal now reaches the Server as a `FAILED` status naming what was dropped, including one
   found at startup when persisted settings are put back in force. An offered client `certificate` is
   now honoured rather than ignored
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)):
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)):
   the exporter presents it, paired with the key this Client generated for its signing request. A
   `private_key` *in the offer* is refused by name — this Client's private key never leaves its host
   and is never accepted from the Server.
@@ -3873,7 +3878,7 @@ carries a date once its tag exists.
   `/api/v1/…`, the OpenAPI document, `/api/v1/docs`, and the UI at `/`. A request without a matching
   credential is answered `401` with a `WWW-Authenticate: Basic` challenge, which is what makes a
   browser ask for the password, so the bundled UI needs no login page and no session. Absent, the
-  plane stays open exactly as before — the loopback default of SEC-tls13-bounded-input-chosen-planes
+  plane stays open exactly as before — the loopback default of SEC-tls13-bounded-input-capped-waits
   is what protects it then. **What to do:** nothing, unless you publish that plane. If you do, add
   the section — and pair it with `[tls]` or a TLS-terminating proxy, since Basic sends the password
   on every request; the Server warns at startup if you have not. Existing tooling needs no new flag:
@@ -3885,10 +3890,11 @@ carries a date once its tag exists.
 ### Changed
 
 - **The REST API and the UI moved to their own port, on loopback**
-  ([SEC-tls13-bounded-input-chosen-planes](docs/adr/SEC-tls13-bounded-input-chosen-planes.md),
+  ([SEC-tls13-bounded-input-capped-waits](docs/adr/SEC-tls13-bounded-input-capped-waits.md),
   superseding the single-listener decision of
-  [DEV-six-crates-tokio-axum](docs/adr/DEV-six-crates-tokio-axum.md)). The Server now serves two
-  planes, split by audience. The **Agent plane** keeps `listen` (`0.0.0.0:4320`): the OpAMP endpoint
+  [DEV-six-crates-tokio-axum-socket2](docs/adr/DEV-six-crates-tokio-axum-socket2.md)). The Server
+  now serves two planes, split by audience. The **Agent plane** keeps `listen` (`0.0.0.0:4320`): the
+  OpAMP endpoint
   and the package download an offer's `download_url` points at. The **Operator plane** is new —
   `[rest] listen`, `127.0.0.1:4321` by default — and carries the REST API, the API docs, and the
   bundled UI. Nothing authenticates that plane yet ([`[auth]`](config/server.toml) guards the OpAMP
@@ -3955,7 +3961,7 @@ carries a date once its tag exists.
   place; such an artifact is now unpacked instead. Nothing else changes: `.tar.gz` stays the
   right container for a tree on Unix, being the one that carries file modes.
 - **The operator tools moved to their own crate**
-  ([DEV-six-crates-tokio-axum](docs/adr/DEV-six-crates-tokio-axum.md)).
+  ([DEV-six-crates-tokio-axum-socket2](docs/adr/DEV-six-crates-tokio-axum-socket2.md)).
   `opamp-package-sign` and the new `opamp-package-fetch` are `crates/package-tools`, not binaries
   of the Client: the crate that runs on every managed host no longer carries tooling that never
   runs there. The binaries keep their names and their behaviour.
@@ -3975,7 +3981,7 @@ carries a date once its tag exists.
   **What to do:** nothing; it is a new tool beside `opamp-package-sign`, which still builds an
   artifact out of any program you have.
 - **A `command` Supervisor can reload instead of restart**
-  ([CLT-wrappers-act-through-the-core](docs/adr/CLT-wrappers-act-through-the-core.md)). A
+  ([CLT-plugins-act-through-the-core](docs/adr/CLT-plugins-act-through-the-core.md)). A
   `[[supervisor]]`
   block of `type = "command"` may set `reload_signal = "HUP"` (`"USR1"` and `"USR2"` are also
   accepted, with or without a `SIG` prefix): a configuration change is then applied by sending that
@@ -3988,7 +3994,7 @@ carries a date once its tag exists.
 ### Changed
 
 - **Removing a Supervisor now deletes its directory**
-  ([CLT-server-manages-the-supervisor-set](docs/adr/CLT-server-manages-the-supervisor-set.md)). When
+  ([CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)). When
   an applied Supervisor set removes a Supervisor, the Client stops it as before and then deletes
   `<supervisor_dir>/<name>/` whole — the Client-owned program, staged packages, written
   configuration entries, and the `instance-uid`. Re-adding the same name later starts a genuinely
@@ -4013,7 +4019,7 @@ carries a date once its tag exists.
 ### Fixed
 
 - **The Client stops its Managed Processes cleanly when it updates itself.** The self-update
-  restart path exited without running the graceful shutdown CLT-self-update-signed-package
+  restart path exited without running the graceful shutdown CLT-self-update-one-lifecycle
   specifies, so the Managed Processes were left to the service manager. On systemd the unit's cgroup
   reaped them; on a manager that does not (launchd, the Windows SCM, a foreground or non-cgroup
   container run) they were orphaned, and the restarted Client spawned duplicates that fought over
@@ -4056,9 +4062,9 @@ carries a date once its tag exists.
 ### Security
 
 - **A Server-delivered `[[supervisor]]` block may name only a program the Client owns**
-  ([CLT-server-manages-the-supervisor-set](docs/adr/CLT-server-manages-the-supervisor-set.md)).
+  ([CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)).
   A Configuration typed `opamp-fleet-client` that pushes a Supervisor set
-  (CLT-server-manages-the-supervisor-set) is now refused (`FAILED`, nothing stopped or written) if
+  (CLT-server-manages-set-and-logging) is now refused (`FAILED`, nothing stopped or written) if
   any block
   names its program by an **absolute path** — that would let the Server spawn a machine binary that
   never passed through package signing. A bare file name — the Client-owned, package-updatable case
@@ -4076,8 +4082,9 @@ carries a date once its tag exists.
 
 - **The Server warns at startup when a credential-bearing offer runs without `[auth]`.** A
   `[connection_offer]` credential (SEC-connection-settings-never-plaintext) or `[telemetry_offer]`
-  headers (CLT-what-an-agent-reports) are handed to any Agent that connects; with the OpAMP endpoint
-  open (no `[auth]`), that means any anonymous peer. The offer still works — this is a loud log
+  headers (CLT-agent-and-gateway-measures) are handed to any Agent that connects; with the OpAMP
+  endpoint open (no `[auth]`), that means any anonymous peer. The offer still works — this is a loud
+  log
   line, not a refusal, so zero-config operation is unchanged.
   **What to do:** set `[auth]` to gate credential delivery, or accept the exposure knowingly.
 
@@ -4106,7 +4113,7 @@ carries a date once its tag exists.
   one extra publication call.
 
 - **A configuration offered to the Client's own Agent now means something — its Supervisor set**
-  ([CLT-server-manages-the-supervisor-set](docs/adr/CLT-server-manages-the-supervisor-set.md)). A
+  ([CLT-server-manages-set-and-logging](docs/adr/CLT-server-manages-set-and-logging.md)). A
   Configuration typed `opamp-fleet-client` carries `[[supervisor]]` blocks; a matching Client
   stops what left the set, writes the blocks into its own `client.toml` (preserving the
   operator's comments and everything outside them), and starts what arrived — unchanged
@@ -4153,8 +4160,9 @@ carries a date once its tag exists.
   systemd start it (`status=203/EXEC`); `client.toml` and `state/` stay at
   `/var/lib/opamp-fleet/client/<instance>`, and `--root` still puts everything under the one
   directory it names
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)). **What to do:**
-  nothing on a packaged (`.deb`/`.rpm`) host — the upgrade re-registers the unit against `/opt`,
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). **What to
+  do:** nothing on a packaged (`.deb`/`.rpm`) host — the upgrade re-registers the unit against
+  `/opt`,
   restarts the service if it was running, moves no data, and cleans the orphaned binaries out of
   `/var/lib`. A *manual* Linux system install (`.7z`, no `--root`) should re-run
   `opamp-fleet-client service install` once after the update, then delete the leftover `versions/`
@@ -4217,8 +4225,9 @@ carries a date once its tag exists.
   `host.cpu.model.name` and, where the platform stamps one, `os.build_id`. The fleet table gains a
   **Network** column — the first address of each kind at a glance, the full lists in the tooltip
   and the attribute chips — and everything stays searchable like any other reported attribute
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)). Addresses are re-read on
-  each description, so a DHCP move shows up. No operator action required; note that host addresses
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)). Addresses are
+  re-read on each description, so a DHCP move shows up. No operator action required; note that host
+  addresses
   are now visible to anyone who can read the fleet API.
 
 ### Changed
@@ -4226,7 +4235,7 @@ carries a date once its tag exists.
 - **The Linux packages put a symlink on `PATH`, and removing them uninstalls every staged
   version.** The `.deb` and `.rpm` now deliver the binary to `/usr/libexec/opamp-fleet-client`;
   `/usr/bin/opamp-fleet-client` becomes a symlink through the install layout's `current` pointer
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)), so
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)), so
   `opamp-fleet-client --version` — and every other CLI call — answers for the binary the service
   actually runs, even after a fleet self-update or a hand-reinstalled older package. A real removal
   (`apt remove`, `dnf remove`) now also deletes the staged `versions/` and the `current` pointer,
@@ -4238,7 +4247,7 @@ carries a date once its tag exists.
 
 - **The MSI's endpoint page comes prefilled with the development default**
   (`http://localhost:4320/v1/opamp`) instead of empty, so a local evaluation install is a
-  click-through (CLT-installed-service-and-state). Interactive installs only: clearing the field
+  click-through (CLT-installed-service-capped-log). Interactive installs only: clearing the field
   still means "configure later", a value passed as `ENDPOINT=` on the `msiexec` command line still
   wins, and a silent install (`/qn`) without one still writes no configuration — unattended
   deployments are unaffected.
@@ -4300,7 +4309,7 @@ carries a date once its tag exists.
   warning saying so.
 
 - **A Server-offered self-update version can no longer escape the install layout.** The offered
-  version string becomes a directory name under `versions/` (CLT-installed-service-and-state); a
+  version string becomes a directory name under `versions/` (CLT-installed-service-capped-log); a
   crafted value carrying `..` or a path separator (e.g. `1.0.0+../../../…`) could place the staged
   binary outside the layout
   and repoint `current` at it — an escape the package hash and signature never covered, because they
@@ -4397,7 +4406,7 @@ carries a date once its tag exists.
 ### Added
 
 - **A release now ships native installers: `.deb`, `.rpm` and `.msi`**
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)). They sit
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). They sit
   *beside* the five `.7z`
   archives, which are unchanged and are still the artifact a Server offers for a Client self-update
   —
@@ -4427,7 +4436,7 @@ carries a date once its tag exists.
   shows an unknown publisher and `rpm` reports no signature. macOS keeps the archive only.
 
 - **`service install --endpoint <url>`** writes the first configuration file without asking
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)).
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
   It is what the installers above use, and what a provisioning run that has an endpoint but no
   terminal needs — `--interactive` is an error without one, on purpose. It writes the same file, is
   mutually exclusive with `--interactive`, and keeps an existing configuration rather than
@@ -4459,8 +4468,8 @@ carries a date once its tag exists.
   running to completion first.
 
   Both endpoints now read one implementation of the rule
-  ([DEV-six-crates-tokio-axum](docs/adr/DEV-six-crates-tokio-axum.md)). Nothing to change on any
-  host — an affected Agent works through a Gateway as soon as it runs this version.
+  ([DEV-six-crates-tokio-axum-socket2](docs/adr/DEV-six-crates-tokio-axum-socket2.md)). Nothing to
+  change on any host — an affected Agent works through a Gateway as soon as it runs this version.
 
 - **`server --version` now names the build it is, not the release it is heading for.** It printed
   the
@@ -4479,7 +4488,7 @@ carries a date once its tag exists.
   what it always was, and no Agent, configuration or stored file is touched.
 
 - **The fleet view shows an Agent's Instance UID again.** It had been the line under the agent name
-  until [CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md) gave a
+  until [CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md) gave a
   row both the operator's name for an Agent and the type it reports, and the UID moved into the name
   link's tooltip — where nothing on a printed, screenshotted or scrolled-past row carried it. It is
   a
@@ -4590,9 +4599,13 @@ carries a date once its tag exists.
 
   | | what it sends |
   | --- | --- |
-  | **Upload** | the chosen file as the artifact for the platform named, then the Agent type and the Selector — a complete package from one press, created if the name is new |
-  | **Update** | the same without new bytes: a source url replaces the artifact with one hosted elsewhere ([PKG-signed-packages-and-delivery](docs/adr/PKG-signed-packages-and-delivery.md)), and the type and Selector are set either way |
-  | **Offer** | whom the package reaches, and nothing else: the type that arms it and the Selector that aims it. No upload, so correcting a rollout that reached nobody is one press |
+  | **Upload** | the chosen file as the artifact for the platform named, then the Agent type and the
+  Selector — a complete package from one press, created if the name is new |
+  | **Update** | the same without new bytes: a source url replaces the artifact with one hosted
+  elsewhere ([PKG-signed-packages-and-delivery](docs/adr/PKG-signed-packages-and-delivery.md)), and
+  the type and Selector are set either way |
+  | **Offer** | whom the package reaches, and nothing else: the type that arms it and the Selector
+  that aims it. No upload, so correcting a rollout that reached nobody is one press |
 
   None of them runs without an Agent type, so the UI can no longer create a package that reaches
   nobody. *Close* is gone — the **Packages** button that opens the card also closes it.
@@ -4610,8 +4623,8 @@ carries a date once its tag exists.
 
   The **name** now stands alone on the first line, and is filled in rather than asked for: from the
   chosen artifact's file name, which states the package it belongs to
-  (CLT-installed-service-and-state), else a source url's last segment, else the Agent type folded
-  into the CLT-installed-service-and-state name grammar. It is derived again when a request is
+  (CLT-installed-service-capped-log), else a source url's last segment, else the Agent type folded
+  into the CLT-installed-service-capped-log name grammar. It is derived again when a request is
   actually sent, so an artifact chosen and uploaded in one motion is named after itself. A name
   typed by hand outranks all three, and one that names a package that exists is not renamed by a
   correction to that package's type.
@@ -4651,7 +4664,7 @@ carries a date once its tag exists.
 ### Added
 
 - **A Client running as a service now writes its own log to disk**
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)), at
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)), at
   `<state_dir>/logs/`, one file per day with seven days kept.
 
   **On Windows this closes a hole**: the SCM discards a service's stderr, so a Client installed
@@ -4662,7 +4675,7 @@ carries a date once its tag exists.
 
   Running the Client in the foreground writes no file; stderr is already in front of you.
 
-  It is not a replacement for `ReportsOwnLogs` (CLT-what-an-agent-reports): that ships to a
+  It is not a replacement for `ReportsOwnLogs` (CLT-agent-and-gateway-measures): that ships to a
   destination the Server offers, over a connection that must already work, and the failures most
   worth reading are the ones where it does not.
 
@@ -4683,8 +4696,9 @@ carries a date once its tag exists.
   and the package list in the UI shows `⚠ reaches no agent` when it is zero.
 
   This closes a silent failure the follow-ups of PKG-signed-packages-and-delivery and
-  CLT-what-an-agent-reports both named: a package can target nobody — through an Agent type that is
-  unset or misspelled, artifacts for platforms nobody runs, or a Selector that matches no one — and
+  CLT-agent-and-gateway-measures both named: a package can target nobody — through an Agent type
+  that is unset or misspelled, artifacts for platforms nobody runs, or a Selector that matches no
+  one — and
   none of those is an upload error. The package stored fine and reached no one, and nothing said so
   until somebody noticed the version had not moved.
 
@@ -4770,7 +4784,8 @@ carries a date once its tag exists.
   interval where one is configured.
 
 - **Every Agent can now report its own telemetry** — metrics, logs, and traces — to a destination
-  the **Server** names ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)).
+  the **Server** names
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
 
   Add a `[telemetry_offer]` section to `server.toml` with any of `metrics_endpoint`,
   `traces_endpoint`, `logs_endpoint` — full OTLP/HTTP URLs **with path**, e.g.
@@ -4788,7 +4803,7 @@ carries a date once its tag exists.
   the Agent's identifying attributes, so one host's several Agents stay apart at the receiving end.
 
   **What it does not send:** a Collector's *internal* telemetry. This Client must not touch a
-  Managed Process's configuration (CLT-wrappers-act-through-the-core), so what it reports is what it
+  Managed Process's configuration (CLT-plugins-act-through-the-core), so what it reports is what it
   observes from the outside. Configure the Collector for its own internals as you would without
   OpAMP.
 
@@ -4849,7 +4864,7 @@ carries a date once its tag exists.
   a fresh host cannot guess (endpoint, Agent name, credential, a private CA when the endpoint is
   `wss://`/`https://`, and last, defaulting to *no*, consent for the Server to update this Client's
   own binary), writes the file, and validates it before registering the service
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)).
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)).
 
   Nothing about existing invocations changes: the flag is opt-in, an existing file is kept rather
   than overwritten, and `--interactive` without a terminal on stdin fails instead of blocking a
@@ -4861,7 +4876,7 @@ carries a date once its tag exists.
   `opamp-fleet-client-<version>-<os>-<arch>.7z` for Linux and macOS on `x86_64` and `aarch64`, and
   Windows
   on `x86_64`, together with `SHA256SUMS`
-  ([OPS-releases-image-probed-by-plane](docs/adr/OPS-releases-image-probed-by-plane.md)).
+  ([OPS-releases-glibc-floor-installers](docs/adr/OPS-releases-glibc-floor-installers.md)).
   Until now there was nothing to install but a build of your own.
 
   **The version is `[workspace.package] version` in `Cargo.toml`**, and the pipeline creates the
@@ -4886,7 +4901,7 @@ carries a date once its tag exists.
 
 - **`${supervisor_dir}` and `${config_dir}` in a `command` Supervisor's `args`, `working_dir`, and
   `env` values**
-  ([CLT-wrappers-act-through-the-core](docs/adr/CLT-wrappers-act-through-the-core.md)),
+  ([CLT-plugins-act-through-the-core](docs/adr/CLT-plugins-act-through-the-core.md)),
   so a Foreign Agent's command line is derived from the same place the Client derives it from:
 
   ```toml
@@ -4955,7 +4970,7 @@ carries a date once its tag exists.
 
 - **The connection-settings hash now covers the whole offer**, not just its OpAMP part — it has to,
   now that one offer can also carry telemetry destinations
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)).
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)).
 
   One consequence on upgrade: every Agent's stored hash stops matching, so the Server sends its
   standing offer once more and each Agent verifies and re-applies it. That is one extra exchange per
@@ -5019,7 +5034,7 @@ carries a date once its tag exists.
   unit**,
   inside the install root, instead of `client.toml` resolved against whatever the working directory
   happened to be
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)). A service
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). A service
   manager's working directory is `/` or `System32`, so the old default pointed at a file the
   service could not have been relying on unless the install was run from exactly the right
   directory. **If you installed by running `install` from the directory holding your
@@ -5069,7 +5084,7 @@ carries a date once its tag exists.
 - **On macOS, a Client installed as a service could never update itself** — every offer was refused
   with "this Client does not run from a versioned install layout", and a torn `current` pointer was
   never repaired either. The service is registered against `<root>/current/client`
-  (CLT-installed-service-and-state), and asking the operating system what is running answers with
+  (CLT-installed-service-capped-log), and asking the operating system what is running answers with
   that path on macOS and with the version directory behind it on Linux; only the second shape says
   where in the layout the binary sits. The path is now resolved before the layout is looked for, so
   both platforms answer the same. Nothing to change on a host: an affected Client picks its updates
@@ -5089,7 +5104,7 @@ carries a date once its tag exists.
 - **The fleet view now shows why an Agent refused a package offer**, in the new `package_error`
   field of `GET /api/v1/agents`. An offer refused outright has no package status to carry the
   reason — which is exactly what happens when the Client's own Agent is offered a package
-  `[self_update]` did not name (CLT-self-update-signed-package) — so the reason was reported by the
+  `[self_update]` did not name (CLT-self-update-one-lifecycle) — so the reason was reported by the
   Client, stored by the Server, and shown nowhere. It is now also logged.
 
 ### Changed — breaking
@@ -5124,7 +5139,7 @@ carries a date once its tag exists.
   **New route** `PUT /api/v1/packages/{name}/type`; `PackageView` gains `service_name`.
 
 - **`service.name` now reports the Agent *type*, not the Agent's name**
-  ([CLT-what-an-agent-reports](docs/adr/CLT-what-an-agent-reports.md)). The name an
+  ([CLT-agent-and-gateway-measures](docs/adr/CLT-agent-and-gateway-measures.md)). The name an
   operator gives an Agent moved to a new attribute, `service.instance.name`. Before, a
   `[[supervisor]]` block's `name` was reported as `service.name` — the slot the protocol reserves
   for "a reverse FQDN that uniquely identifies the Agent type" — and a Collector carrying the
@@ -5208,9 +5223,9 @@ carries a date once its tag exists.
   ([PKG-signed-packages-and-delivery](docs/adr/PKG-signed-packages-and-delivery.md)), and the
   separator between the four
   fields, which used to be `-`
-  ([OPS-releases-image-probed-by-plane](docs/adr/OPS-releases-image-probed-by-plane.md)) —
+  ([OPS-releases-glibc-floor-installers](docs/adr/OPS-releases-glibc-floor-installers.md)) —
   both as
-  [OPS-releases-image-probed-by-plane](docs/adr/OPS-releases-image-probed-by-plane.md) names
+  [OPS-releases-glibc-floor-installers](docs/adr/OPS-releases-glibc-floor-installers.md) names
   them now.
 
   **Anything scripted against the old names breaks**, including a glob like `*-linux-amd64.7z`;
@@ -5225,7 +5240,7 @@ carries a date once its tag exists.
   the name and version it has to strip first.
 
 - **The service is registered as `opamp-fleet-client` on every platform**
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)). It used to be
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). It used to be
   `opamp-fleet-client.default.service` on systemd and `io.opamp-fleet.client.default` on launchd and
   the Windows SCM — two names nobody chose, both falling out of how a reverse-DNS label happens to
   be split. Now: `systemctl status opamp-fleet-client`, `launchctl list opamp-fleet-client`,
@@ -5237,7 +5252,7 @@ carries a date once its tag exists.
   layout and the state directory are untouched by either.
 
   On Windows the services list now shows **OpAMP Fleet Client** — the readable name
-  CLT-installed-service-and-state promised and never actually set.
+  CLT-installed-service-capped-log promised and never actually set.
 
 - **A version is compared and shown without its build metadata**
   ([OPS-cargo-decides-product-version](docs/adr/OPS-cargo-decides-product-version.md)). Two
@@ -5262,7 +5277,7 @@ carries a date once its tag exists.
   `opamp-fleet-client-<version>-<os>-<arch>.7z`, the file it installs is `opamp-fleet-client`
   (`.exe` on Windows), and the version directory beside it is
   `versions/opamp-fleet-client-<version>-<commit>/`
-  ([CLT-installed-service-and-state](docs/adr/CLT-installed-service-and-state.md)). One name from
+  ([CLT-installed-service-capped-log](docs/adr/CLT-installed-service-capped-log.md)). One name from
   the download to the process in `ps` to the Agent in the fleet view.
 
   **Nothing in a fleet has to be migrated, because nothing has been released yet** — this is the one
@@ -5278,12 +5293,14 @@ carries a date once its tag exists.
 - **`accepts_packages` is no longer a `[[supervisor]]` key** and a configuration still carrying it
   **fails at startup**. Whether a Managed Process takes Server-offered package updates is now
   decided by how its program is named
-  ([CLT-wrappers-act-through-the-core](docs/adr/CLT-wrappers-act-through-the-core.md)):
+  ([CLT-plugins-act-through-the-core](docs/adr/CLT-plugins-act-through-the-core.md)):
 
   | `binary` / `command` | Meaning |
   |---|---|
-  | a bare file name (`otelcol-contrib`) | the program lives in `<supervisor_dir>/<name>/program/`, a directory the Client owns — it **takes** package updates |
-  | an absolute path (`/usr/local/bin/otelcol`) | the machine's program — it is supervised but never written to |
+  | a bare file name (`otelcol-contrib`) | the program lives in `<supervisor_dir>/<name>/program/`,
+  a directory the Client owns — it **takes** package updates |
+  | an absolute path (`/usr/local/bin/otelcol`) | the machine's program — it is supervised but never
+  written to |
   | anything else (`./x`, `bin/x`) | a startup error |
 
   **To keep updates working on a host that had `accepts_packages = true`:** move the program into

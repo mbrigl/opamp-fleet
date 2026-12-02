@@ -4,23 +4,15 @@
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/` (the state directory a re-registration reads in `manager.rs`, the directories a system-scope install restricts in `windows_rights.rs`), `crates/fleet-agent/src/config_init.rs`, `ClientConfig::service_state_dir` in `crates/fleet-agent/src/config_file.rs`, `crates/fleet-agent/src/logging.rs`, `crates/fleet-agent/src/product.rs`, `crates/fleet-agent/build.rs`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/linux/`, `packaging/windows/`, the `state_dir` and `supervisor_dir` comments of `config/supervisor.toml`, the program, Agent type and configuration-file names of the Client, `service install`, `service config`, and every path or name an installed Client uses and every document that tells an operator where an installed Client keeps its state
-- **Supersedes:** [CLT-installed-service-and-state](CLT-installed-service-and-state.md)
 
 ## Context
-
-This record restates [CLT-installed-service-and-state](CLT-installed-service-and-state.md) and
-changes one rule of its clause 20. That record bounds the log by age and file count, not bytes,
-because the Client is quiet. A Client in an error loop is not quiet: one that logs on every attempt
-can fill the disk of its log directory within the days it keeps. `tracing-appender` 0.2.5 rotates
-by time alone, so this record adds a writer of the Client's own that splits a day's file by size
-and deletes the oldest files beyond a total. The human chose that form, without a new dependency.
-Every other clause stands as it was, with its number.
 
 The specification commits the Client to install as a native operating-system service that updates
 itself in place, on Linux, macOS and Windows (Mission, Strategy, G-11). A fleet client must run
 without a logged-in user and start at boot. It must survive the service restart a self-update
-causes ([CLT-self-update-signed-package §8](CLT-self-update-signed-package.md)). It must explain
-itself when it fails on a host nobody watches.
+causes
+([CLT-self-update-one-lifecycle §23](CLT-self-update-one-lifecycle.md)).
+It must explain itself when it fails on a host nobody watches.
 
 The specification also puts security before convenience (Strategy *Security before convenience*,
 Q-1 *Secure by default*). The first configuration an installer writes must authenticate and must
@@ -40,7 +32,7 @@ Forces:
 - **What the service points at decides how an update works.** Registering the binary's own path
   would force a re-registration on every update, and Windows locks a running `.exe`. A stable
   pointer into side-by-side version directories makes an update a pointer switch. The layout itself
-  is [CLT-accounts-service-runs-under §6](CLT-accounts-service-runs-under.md)'s.
+  is [CLT-accounts-network-and-sysusers §6](CLT-accounts-network-and-sysusers.md)'s.
 - **The daemon itself rewrites the layout at run time.** The layout must therefore stand where the
   platform lets the service execute it *and* where the service's own account may write it.
   - On Fedora, RHEL and openSUSE Leap 16 / SLES 16, the SELinux targeted policy is enforcing by
@@ -56,11 +48,11 @@ Forces:
   name and a directory name on every platform.
 - **Nothing ships the configuration.** A release artifact is the bare binary. The Client loads
   defaults when its file is absent
-  ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)). A service installed without a
-  file therefore starts, dials the development default, and manages nothing, silently. `install`
-  is also the command an Ansible play, an MDM profile or an MSI invokes: a prompt there does not
-  fail, it hangs. A first configuration names a client identity: files that must already be on the
-  host, or that an enrolment obtains
+  ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)). A service
+  installed without a file therefore starts, dials the development default, and manages nothing,
+  silently. `install` is also the command an Ansible play, an MDM profile or an MSI invokes: a
+  prompt there does not fail, it hangs. A first configuration names a client identity: files
+  that must already be on the host, or that an enrolment obtains
   ([SEC-bootstrap-certificates-and-enrolment §18](SEC-bootstrap-certificates-and-enrolment.md)).
 - **`service install` runs as root, or as an Administrator on Windows.** The Linux post-install
   and the MSI run it on every upgrade. `supervisor.toml` belongs to the service's account, which
@@ -74,12 +66,17 @@ Forces:
   reaches and anything that compromises the Client. The next upgrade would hand that tree to the
   service's account: a privilege escalation from that account to arbitrary file access, on every
   platform. A Server cannot write those keys, since it delivers `[[supervisor]]` blocks only
-  ([CLT-server-manages-the-supervisor-set §1](CLT-server-manages-the-supervisor-set.md)). A
-  compromised service account can. The registration (`/etc/systemd/system/<PRODUCT_NAME>.service`,
+  ([CLT-server-manages-set-and-logging §1](CLT-server-manages-set-and-logging.md)). A compromised
+  service account can. The registration (`/etc/systemd/system/<PRODUCT_NAME>.service`,
   `/Library/LaunchDaemons/<PRODUCT_NAME>.plist`, or the SCM's entry) is what the Client wrote as
   root, and only an administrator can change it.
 - **A Supervisors' root is relocatable**, on purpose: it keeps programs off a `noexec` or
   undersized `/var`.
+- **A Client in an error loop is not quiet.** One that logs on every attempt can fill the disk of
+  its log directory within the days it keeps. A bound by age and file count alone does not hold
+  it. `tracing-appender` 0.2.5 rotates by time alone, so the Client splits a day's file by size and
+  deletes the oldest files beyond a total with a writer of its own. The human chose that form,
+  without a new dependency.
 
 An operator also needs something to install. A host needs what its platform expects: for `apt` and
 `dnf`, a package with an inventory, an upgrade path and a clean removal; on Windows, an `.msi`, the
@@ -90,24 +87,29 @@ second registration missing all of that. Self-update and a package manager must 
 same bytes. If `dpkg`, `rpm` or the MSI held the layout, every fleet update would leave the host in
 a state `dpkg -V` reports as modified, and the next `apt upgrade` would silently revert it. The
 releases that carry these packages are
-[OPS-releases-image-probed-by-plane](OPS-releases-image-probed-by-plane.md)'s.
+[OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md)'s.
 
 One force bears on the name. The Baseline reserves `service.name` for the Agent *type* and
 recommends a reverse FQDN. This project does not enforce that recommendation
-([CLT-what-an-agent-reports §1](CLT-what-an-agent-reports.md)), and opamp-spec issue 131 records
-it as an overload of that key. Among Collectors, Foreign Agents and the process that supervises
-them, the useful type for the last is the role it plays. What the fleet offers the thing is named
-after what the thing is, and so is the thing itself.
+([CLT-agent-and-gateway-measures §1](CLT-agent-and-gateway-measures.md)),
+and opamp-spec issue 131 records it as an overload of that key. Among Collectors, Foreign Agents
+and the process that supervises them, the useful type for the last is the role it plays. What
+the fleet offers the thing is named after what the thing is, and so is the thing itself.
 
 ## Decision
 
-We will make the Client the program `supervisor`, a `clap` subcommand CLI that registers, controls
-and runs itself as a native service on systemd, launchd and the Windows SCM under a product name
-fixed at build time, from a layout kept apart from its data on Linux at system scope, that takes
-an installed Client's state directory from `--state-dir`, else its registration, else
-`supervisor.toml` only beneath the install's roots, writes its first configuration when asked and
-never one the Client would refuse at startup, logs to a bounded file when it runs as a service,
-and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service install`.
+We will make the Client the program `supervisor`, which installs and runs itself as a native
+service and which native packages deliver. The program:
+
+- is a `clap` subcommand CLI;
+- registers, controls and runs itself as a native service on systemd, launchd and the Windows SCM;
+- carries a product name fixed at build time;
+- keeps its layout apart from its data on Linux at system scope;
+- takes an installed Client's state directory from `--state-dir`, else from its registration, else
+  from `supervisor.toml` only beneath the install's roots;
+- writes its first configuration when asked, and never one the Client would refuse at startup;
+- logs to a bounded file when it runs as a service;
+- comes in `.deb`, `.rpm` and `.msi` packages that run its own `service install`.
 
 ### The program and its names
 
@@ -117,8 +119,8 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
    - The global flags are `--config` (default `supervisor.toml`) and `--state-dir`. Every service
      verb takes `--user`.
    - There is no configuration by environment variable. The Client is file-configured
-     ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)). A registered service carries
-     the configuration's *path*, never its content.
+     ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)). A registered
+     service carries the configuration's *path*, never its content.
    - clap's `version` is wired to `fleet_core::version::current()`
      ([OPS-cargo-decides-product-version §5](OPS-cargo-decides-product-version.md)).
    - The daemon code lives in `crates/fleet-agent/src/service/`: `runtime`, `layout`, `manager`,
@@ -145,7 +147,7 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
    - It appears only where prose belongs: the Add/Remove Programs entry, the SCM's display column
      and the installer dialog's title.
    - It is not the Agent type, so the fleet view never prints one word in both columns
-     ([CLT-what-an-agent-reports §11](CLT-what-an-agent-reports.md)).
+     ([CLT-agent-and-gateway-measures §11](CLT-agent-and-gateway-measures.md)).
 
 3. **Three names sit side by side, and none is derived from another.**
 
@@ -155,10 +157,10 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
    | `supervisor` (`layout::COMPONENT`, `BINARY_FILENAME`) | the **program** | the file, its configuration `supervisor.toml`, the version directories, the archive member |
    | `supervisor` (`CLIENT_AGENT_TYPE`) | the **Agent type** | `service.name` on the wire, the Package's key |
 
-   The program's and the Agent type's names are those of clauses 6 and 4. They share a string and
-   are separate constants. The program's name stays off `PRODUCT_NAME`. That lets **one published
-   Package update every variant build**: the archive member a self-update extracts is the same in
-   all of them.
+   The program's name is that of clause 6, and the Agent type's that of clause 4. They share a
+   string and are separate constants. The program's name stays off `PRODUCT_NAME`. That lets
+   **one published Package update every variant build**: the archive member a self-update
+   extracts is the same in all of them.
 
 4. **The Agent type is `supervisor`.** It is the constant `CLIENT_AGENT_TYPE` that every Client
    reports as `service.name` ([`agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs)). It
@@ -166,13 +168,13 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
 
 5. **The package that carries the Client is `supervisor` too.**
    - The self-update takes only the package named after the Agent type
-     ([CLT-self-update-signed-package §2](CLT-self-update-signed-package.md)).
+     ([CLT-self-update-one-lifecycle §2](CLT-self-update-one-lifecycle.md)).
    - A Server offers a package under the Agent type it is built for
      ([PKG-signed-packages-and-delivery §9](PKG-signed-packages-and-delivery.md)).
    - The release a fleet uploads for its Clients is therefore a Package for Agent type
      `supervisor`. No per-host setting is needed.
    - A Configuration carrying the Client's `[[supervisor]]` blocks is typed `supervisor` as well
-     ([CLT-server-manages-the-supervisor-set §1](CLT-server-manages-the-supervisor-set.md)).
+     ([CLT-server-manages-set-and-logging §1](CLT-server-manages-set-and-logging.md)).
 
 6. **The program is `supervisor`**, `supervisor.exe` on Windows. The name covers:
    - the binary Cargo builds (`[[bin]] name = "supervisor"` in the package `fleet-agent`);
@@ -185,7 +187,7 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
 
    The product's name, not the program's, names what identifies an *installation*:
    - the install path;
-   - the service ([CLT-accounts-service-runs-under §17](CLT-accounts-service-runs-under.md));
+   - the service ([CLT-accounts-network-and-sysusers §17](CLT-accounts-network-and-sysusers.md));
    - the dpkg/rpm package;
    - the `PATH` symlink (clauses 2 and 3).
 
@@ -199,7 +201,8 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
 
 7. **The instance name is a separate attribute, and its default is `Supervisor Agent`.**
    - The top-level `name` is the operator's name for *this* Client. The Client reports it as
-     `service.instance.name` ([CLT-what-an-agent-reports §2](CLT-what-an-agent-reports.md)).
+     `service.instance.name`
+     ([CLT-agent-and-gateway-measures §2](CLT-agent-and-gateway-measures.md)).
    - Its default is a display name, with spaces and capitals. It is deliberately not `supervisor`:
      a default equal to the type would print the same word in both columns of the fleet view.
    - Nothing resolves a path or a service from this key.
@@ -226,7 +229,7 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
    - Scaling the number of *managed* Agents is the multiplexing inside one installation
      ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
    - `service.instance.name` tells two variants on one host apart
-     ([CLT-what-an-agent-reports §2](CLT-what-an-agent-reports.md)).
+     ([CLT-agent-and-gateway-measures §2](CLT-agent-and-gateway-measures.md)).
 
 10. **There is no instance flag.**
     - `--instance` is not a flag at all: not hidden, and not accepted and ignored. A command line
@@ -270,12 +273,12 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
         `service install` the command line would. That builds the layout and the data under
         `%ProgramData%\<PRODUCT_NAME>`.
       - The layout must not be put in `Program Files`. The service's own account must be able to
-        write it ([CLT-accounts-service-runs-under §1](CLT-accounts-service-runs-under.md)).
+        write it ([CLT-accounts-network-and-sysusers §1](CLT-accounts-network-and-sysusers.md)).
         Granting a low-privileged account modify rights on a tree `TrustedInstaller` holds, and
         that the account executes from, is a surface for privilege escalation.
       - The line is the one the Linux packages draw between the `/usr/libexec/<PRODUCT_NAME>/`
         payload the package holds and the `/opt` layout the program holds
-        ([CLT-accounts-service-runs-under §4](CLT-accounts-service-runs-under.md)).
+        ([CLT-accounts-network-and-sysusers §4](CLT-accounts-network-and-sysusers.md)).
       - The MSI passes no root flag, so no directory property reaches a command line. An MSI host
         and an archive host put the same things in the same places.
     - **Two flags.**
@@ -296,9 +299,9 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
       registration has it (clause 14).
     - A re-registration rewrites the program path (`ExecStart`) and the rest of the unit or plist
       from the version that runs it. That includes the systemd unit's directives
-      ([CLT-accounts-service-runs-under §7](CLT-accounts-service-runs-under.md)).
+      ([CLT-accounts-network-and-sysusers §7](CLT-accounts-network-and-sysusers.md)).
     - The account stays the one the registration names
-      ([CLT-accounts-service-runs-under §1](CLT-accounts-service-runs-under.md)).
+      ([CLT-accounts-network-and-sysusers §1](CLT-accounts-network-and-sysusers.md)).
     - The instance's configuration, identity and state never move.
     - A change that would move the data root or the state directory of an installed host must bring
       its own migration. It carries the full weight of this rule.
@@ -315,7 +318,7 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
        - Under the SCM it is the service's binary path name, read with `QueryServiceConfig`.
        - The install reads what the Client wrote. It never reads a drop-in or the manager's loaded
          state. The account a registration names is read the same way
-         ([CLT-accounts-service-runs-under §1](CLT-accounts-service-runs-under.md)).
+         ([CLT-accounts-network-and-sysusers §1](CLT-accounts-network-and-sysusers.md)).
        - A registration that names no `--state-dir` offers none, and so does every user-scope
          registration. A user scope has no administrator between the file and the service.
     3. **The file's**: the absolute `state_dir` that `supervisor.toml` names, and only beneath the
@@ -342,7 +345,7 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
 16. **A Supervisors' root outside the roots is the operator's.**
     - A `supervisor_dir` outside the data root, the layout root and the state directory stays as
       relocatable as the Supervisors' directories are made
-      ([CLT-accounts-service-runs-under §24](CLT-accounts-service-runs-under.md)).
+      ([CLT-accounts-network-and-sysusers §24](CLT-accounts-network-and-sysusers.md)).
     - A system-scope install on Windows never creates, restricts or hands over such a root. It
       leaves the root as it is and names it in a warning.
     - On Linux and macOS an install never touches a Supervisors' root.
@@ -369,7 +372,7 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
       `service start`. launchd `status` is advisory.
     - **`uninstall` deregisters only.** It never deletes the layout, the configuration or the
       state, unless the operator passes `--purge`
-      ([CLT-uninstall-purges-on-request](CLT-uninstall-purges-on-request.md)).
+      ([CLT-uninstall-purges-guarded-roots](CLT-uninstall-purges-guarded-roots.md)).
 
 18. **Under the manager the daemon is the same `run` loop.**
     - On Linux and macOS it is a plain foreground process.
@@ -413,8 +416,9 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
     - `tracing` takes one subscriber per process, installed before the command line is parsed.
       The file layer is therefore installed from the start, with a writer that discards until the
       run opens the file. Events before that still reach stderr.
-    - `tracing-appender` (from `tokio-rs/tracing`, beside `tracing-subscriber`) does the rolling,
-      non-blocking.
+    - The Client's own writer, `CappedFile`, does the rolling of clause 20.
+    - `tracing-appender` (from `tokio-rs/tracing`, beside `tracing-subscriber`) gives the
+      non-blocking writer in front of it.
     - The Client reports a directory it cannot write, or a full disk, once. It then runs without
       the file.
 
@@ -511,7 +515,7 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
       - `localhost` is a host name, which is never the loopback. Only the IP literals `127.0.0.1`
         and `::1` are, so the Client would refuse the value at startup.
     - The scheme selects the transport
-      ([SEC-tls13-bounded-input-chosen-planes §2](SEC-tls13-bounded-input-chosen-planes.md)). The
+      ([SEC-tls13-bounded-input-capped-waits §2](SEC-tls13-bounded-input-capped-waits.md)). The
       click-through install therefore runs WebSocket, as an unconfigured Client would.
     - Like every value an installer writes, the prefill passes the rule the Client applies at
       startup
@@ -537,13 +541,13 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
 
 **Out of scope:**
 
-- what [CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md) decides:
+- what [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md) decides:
   - the versioned layout and its `current` pointer;
   - the service's name and the account it runs under;
   - what the Linux packages deliver and remove;
   - the MSI's dialogs and actions;
   - that no installer starts the service it registers;
-- what [CLT-self-update-signed-package](CLT-self-update-signed-package.md) decides: staging,
+- what [CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md) decides: staging,
   verifying, rolling back and pruning versions, and the self-update consent;
 - what [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)
   decides: the questions of the first configuration, `service install --endpoint` and what lies
@@ -560,17 +564,16 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
 - preseeding the endpoint on Linux;
 - a macOS `.pkg`, which needs a Developer ID and notarization;
 - the files an enrolment writes as root into the state directory, which no privileged step writes
-  through a link ([CLT-accounts-service-runs-under §11](CLT-accounts-service-runs-under.md));
+  through a link ([CLT-accounts-network-and-sysusers §11](CLT-accounts-network-and-sysusers.md));
 - the `[tls]` files an enrolment reads as root;
 - `[logging] dir`, which only the service's own run uses;
 - the releases and the Server's image
-  ([OPS-releases-image-probed-by-plane](OPS-releases-image-probed-by-plane.md)).
+  ([OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md)).
 
 ## Alternatives considered
 
-- **Bounding the log by age and file count alone,** the rule of CLT-installed-service-and-state.
-  A Client in an error loop fills a disk within the days it keeps. Superseded by the size bounds
-  of clause 20.
+- **Bounding the log by age and file count alone,** since the Client is quiet. A Client in an
+  error loop fills a disk within the days it keeps. Clause 20 adds the size bounds.
 - **A crate that rotates by size.** It saves the writer's code and adds a dependency to the supply
   chain for a few dozen lines. Not chosen.
 - **Dropping new lines past the cap until the next day.** It keeps the oldest lines of a failure
@@ -652,8 +655,8 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
 - **A log file only on Windows.** It makes "where are the logs" depend on the platform and leaves
   containers without one.
 - **Rely on the OTLP bridge of the Client's own logs**
-  ([CLT-what-an-agent-reports §16](CLT-what-an-agent-reports.md)). It needs a reachable Server, so
-  it cannot explain the failures that prevent one.
+  ([CLT-agent-and-gateway-measures §22](CLT-agent-and-gateway-measures.md)).
+  It needs a reachable Server, so it cannot explain the failures that prevent one.
 - **`keep = 0` as unlimited.** The setting that fills a disk.
 - **Remotely configurable logging.** The Client's own configuration stays on the machine.
 - **The log in the version directory.** A self-update would scatter it, and a rollback would take
@@ -845,7 +848,7 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
   split the fleet's Packages.
 - Negative / trade-offs: a configuration cannot be generated without installing. The questionnaire
   is a second place that follows the configuration schema, for the keys it asks. The log repeats
-  the journal on Linux and macOS, is bounded by days and not bytes, and keeps on disk a week of
+  the journal on Linux and macOS, and keeps on disk up to a week, and up to the total cap, of
   whatever the Client logs. Nothing secret may therefore be logged.
 - Negative / trade-offs: on a host not yet enrolled, an install that enrols needs the Server
   reachable, its enrolment window open, and an operator approving the request while the command
@@ -908,7 +911,7 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
   `the_installed_command_line_parses`, `install_is_not_interactive_unless_asked`,
   `bare_invocation_has_no_subcommand`, `config_takes_the_install_roots`.
 - `crates/fleet-agent/src/service/layout.rs` (clause 6, and the layout of
-  [CLT-accounts-service-runs-under §6](CLT-accounts-service-runs-under.md)):
+  [CLT-accounts-network-and-sysusers §6](CLT-accounts-network-and-sysusers.md)):
   `the_directory_name_is_base_plus_hash_never_the_prerelease`,
   `set_current_points_and_repoints`, `stage_writes_binary_manifest_and_pointer`,
   `restaging_identical_bytes_leaves_the_staged_binary_untouched`,
@@ -916,7 +919,7 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
   `a_torn_pointer_is_healed_a_correct_one_left_alone`,
   `the_layout_is_found_from_the_pointer_the_service_was_registered_against`.
 - `crates/fleet-agent/src/service/run_as.rs` (the account of
-  [CLT-accounts-service-runs-under §1](CLT-accounts-service-runs-under.md)):
+  [CLT-accounts-network-and-sysusers §1](CLT-accounts-network-and-sysusers.md)):
   `windows_forms_are_the_passwordless_ones`, `a_missing_account_is_refused_with_the_way_out`,
   `the_handover_walks_the_tree_and_skips_what_is_missing`.
 - `crates/fleet-agent/src/config_init.rs`:
@@ -931,6 +934,7 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
     without a client identity and with the verification key as answered. The file passes
     `ClientConfig::check_admission` once the state directory holds an issued certificate.
   - clause 26: `installer_answers_alone_fail_validation_and_stay_on_disk`.
+  - clause 24: `an_edit_adds_what_the_file_did_not_have_and_it_loads`.
 - `crates/fleet-agent/src/config_file.rs` (clauses 26, 27):
   `admission_needs_a_client_identity_and_nothing_else`. It asserts that
   `ClientConfig::check_admission` passes a file with a client identity and no `[auth]`. It also
@@ -938,10 +942,13 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
   `key_file`.
 - The tests below hold what
   [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md) and
-  [CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md) carry: the first
+  [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md) carry: the first
   configuration's questions, `--endpoint`, the post-install's printed steps, and the MSI's dialogs
   and actions.
   - [`config_init.rs`](../../crates/fleet-agent/src/config_init.rs):
+    `the_fleets_files_are_found_beside_the_program_by_their_names`,
+    `a_default_is_what_the_file_holds_else_what_lies_beside_the_program`,
+    `an_endpoint_install_takes_the_ca_and_the_key_beside_the_program`,
     `the_bootstrap_pair_is_asked_only_before_enrolment`,
     `the_server_ca_is_asked_for_where_tls_applies`,
     `the_suggested_endpoint_is_tls_on_the_loopback`,
@@ -962,19 +969,32 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
   - [`tests/msi_exe_command.rs`](../../crates/fleet-agent/tests/msi_exe_command.rs):
     `register_service_with_endpoint_survives_the_crt`, `register_service_survives_the_crt`,
     `stop_and_unregister_survive_the_crt`,
-    `the_endpoint_dialog_names_the_identity_and_no_credential`.
+    `the_endpoint_dialog_names_the_identity_and_no_credential`,
+    `the_msi_stops_and_unregisters_only_on_a_real_removal`.
 - Logging (clauses 19 to 21):
   - `crates/fleet-agent/tests/logging.rs`: `a_service_run_writes_a_log_file`,
     `a_foreground_run_writes_no_log_file`;
   - `crates/fleet-agent/src/config.rs`:
     `the_log_file_is_on_by_default_and_its_retention_is_not_optional`;
   - `crates/fleet-agent/src/logging.rs`: `the_writer_discards_until_a_file_is_opened`,
-    `the_log_directory_hangs_off_the_state_directory`.
+    `the_log_directory_hangs_off_the_state_directory`,
+    `a_part_that_cannot_be_opened_is_said_once_per_streak_on_stderr`;
+  - the size bounds of clause 20, in
+    [`crates/fleet-agent/src/logging.rs`](../../crates/fleet-agent/src/logging.rs):
+    - `a_file_that_reaches_its_cap_goes_on_in_a_numbered_part`;
+    - `the_oldest_files_are_deleted_beyond_the_total`;
+    - `the_file_being_written_is_never_deleted`;
+    - `the_days_kept_count_a_days_parts_as_one`. It holds the day count of the Client's own
+      writer;
+  - [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+    `log_size_caps_of_zero_or_a_total_below_a_file_are_refused`.
 - The service (clauses 17, 18):
   - `crates/fleet-agent/tests/shutdown.rs`: `sigterm_shuts_the_client_down_cleanly`;
+  - `crates/fleet-agent/src/service/runtime.rs`: `a_sigterm_before_the_first_poll_is_caught`;
   - `crates/fleet-agent/tests/service_smoke.rs`:
-    `the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_stop`. The
-    `service-smoke` workflow runs it with `--ignored` on an ephemeral runner.
+    `the_installed_service_starts_comes_back_from_a_crash_and_stays_down_after_a_stop` and
+    `the_installed_service_updates_itself_in_place_and_rolls_back_a_version_that_does_not_stay_up`.
+    The `service-smoke` workflow runs them with `--ignored` on an ephemeral runner.
 - [`tests/msi_exe_command.rs`](../../crates/fleet-agent/tests/msi_exe_command.rs):
   - clause 12: `the_msi_names_no_root_so_no_directory_property_reaches_a_command_line`;
   - clause 30: `endpoint_prefill_is_the_development_server_and_interactive_only`. It asserts
@@ -1002,9 +1022,13 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
   - `tests/service_smoke.rs`:
     `an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_certificate`. It
     stores the issued certificate and runs the service on it.
+  - `tests/service_smoke.rs`:
+    `a_wrong_bootstrap_password_fails_the_install_before_anything_is_written`.
 - The state directory (clauses 13 to 16):
   - `config_file.rs`:
     `a_reregistration_keeps_the_registered_state_directory_whatever_the_file_says`;
+  - `config_file.rs`:
+    `an_installed_service_keeps_its_state_under_the_data_root_unless_named_absolutely`;
   - `config_file.rs`: `a_state_directory_the_file_names_outside_the_installs_roots_is_refused`. It
     also refuses one that leaves the roots by `..`, and takes `--state-dir` anywhere.
   - `config_file.rs`: `a_state_directory_reached_through_a_link_beneath_the_root_is_refused`;
@@ -1013,7 +1037,13 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
     `a_windows_command_lines_state_directory_is_split_as_the_runtime_splits_it`,
     `a_registration_on_disk_offers_the_state_directory_it_was_written_with`,
     `only_an_absolute_state_dir_after_the_flag_is_registered`;
-  - `windows_rights.rs`: `a_supervisors_root_outside_the_installs_roots_is_left_untouched`;
+  - `windows_rights.rs`: `a_supervisors_root_outside_the_installs_roots_is_left_untouched`,
+    `only_the_default_data_root_is_taken_over_and_only_a_created_directory_is_cut`;
+  - `windows_rights.rs`, the rights of a system-scope install on Windows, shared with
+    [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md):
+    `a_data_root_someone_else_made_is_taken_over_before_it_is_cut_off`,
+    `the_data_root_is_cut_off_from_what_every_local_user_inherits`,
+    `on_windows_a_restricted_root_keeps_the_keepers_alone_and_enters_no_link`;
   - `tests/install_roots.rs`:
     `an_install_refuses_a_state_directory_the_file_names_outside_its_roots_before_any_change`,
     through the real command line.
@@ -1037,15 +1067,3 @@ and is delivered by `.deb`, `.rpm` and `.msi` packages that run its own `service
   sequence and the permanence of the `UpgradeCode`. Only installing a release exercises it, and no
   CI job installs the packages.
 - That the installer packages put their program where no bootstrap identity lies. Review holds it.
-
-These tests will carry `Verifies: CLT-installed-service-capped-log` for the change of
-clause 20:
-
-- [`crates/fleet-agent/src/logging.rs`](../../crates/fleet-agent/src/logging.rs):
-  - `a_file_that_reaches_its_cap_goes_on_in_a_numbered_part`;
-  - `the_oldest_files_are_deleted_beyond_the_total`;
-  - `the_file_being_written_is_never_deleted`;
-  - `the_days_kept_count_a_days_parts_as_one`. The writer of the Client's own keeps the day count
-    that `tracing-appender` kept before, so a test holds it.
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
-  `log_size_caps_of_zero_or_a_total_below_a_file_are_refused`.

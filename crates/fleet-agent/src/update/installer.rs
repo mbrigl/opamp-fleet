@@ -1,4 +1,4 @@
-//! The Client replacing its own binary on the CLT-accounts-network-and-sysusers version directories (CLT-self-update-commits-via-record): the
+//! The Client replacing its own binary on the CLT-accounts-network-and-sysusers version directories (CLT-self-update-one-lifecycle): the
 //! [`SelfUpdater`] adapter and the start-up check of the process that comes after it.
 //!
 //! Updating a Managed Process is done by a Supervisor that outlives it (PKG-signed-packages-and-delivery): stop, swap,
@@ -15,17 +15,17 @@
 //! previous process left, counts the attempt, and either lets the run proceed on probation — until
 //! [`commit`] declares the new version good — or gives up and points `current` back. A run on
 //! probation that no reply commits within the deadline from the switch gives up the same way
-//! (CLT-self-update-deadline-server-fallback).
+//! (CLT-self-update-one-lifecycle).
 //!
 //! **Once more.** A rollback that the previous version reports leaves an [`UpdateRetry`] in the
 //! self-update record. After `[packages] rollback_retry_secs` the run withdraws the echo of that
 //! offer once, through [`watch_retry`], so the Server offers it one more time
-//! (CLT-self-update-retry-in-record).
+//! (CLT-self-update-one-lifecycle).
 //!
 //! **One record.** The marker, the outcome, the retry and the echo are the four parts of one
 //! [`SelfUpdateRecord`], `self-update.json` in the state directory. Every step replaces the record
 //! whole by one atomic write, so a crash leaves it as it was before a step or after it
-//! (CLT-self-update-state-one-record).
+//! (CLT-self-update-one-lifecycle).
 //!
 //! The probe and the counter cover different failures and neither covers both. A binary that
 //! cannot exec at all never reaches [`on_start`] to count anything, which is why it is proved
@@ -46,15 +46,15 @@ use crate::service::layout::{self, HeldLayout, Layout, BINARY_FILENAME};
 use crate::supervisor::ports::PackageFloors;
 
 /// The self-update record in the Client's state directory, which survives the version switch
-/// because it is outside `versions/` (CLT-self-update-state-one-record §1).
+/// because it is outside `versions/` (CLT-self-update-one-lifecycle §17).
 const RECORD_FILE: &str = "self-update.json";
 
 /// The marker 0.8.8 leaves for the version it switched to. A start reads it once, as the
-/// probation of the record (CLT-self-update-state-one-record §6).
+/// probation of the record (CLT-self-update-one-lifecycle §25).
 const MARKER_OF_0_8_8: &str = "update-marker.json";
 
 /// The outcome 0.8.8 reads at its start. Only a rollback to 0.8.8 writes it
-/// (CLT-self-update-state-one-record §7).
+/// (CLT-self-update-one-lifecycle §35).
 const OUTCOME_OF_0_8_8: &str = "update-outcome.json";
 
 /// The most a record or a marker of 0.8.8 is read up to: far above the few hundred bytes either
@@ -70,7 +70,7 @@ const RECORD_LIMIT: u64 = 1024 * 1024;
 const MAX_ATTEMPTS: u32 = 3;
 
 /// What the process that switched the pointer tells the one that comes after it: the probation of
-/// the self-update record (CLT-self-update-state-one-record §3).
+/// the self-update record (CLT-self-update-one-lifecycle §19).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateMarker {
     /// The version directory that was current before the switch — where a rollback points back.
@@ -83,7 +83,7 @@ pub struct UpdateMarker {
     /// the package it is about, and the Agent state machine is gone by then.
     pub package_hash_hex: String,
     /// The aggregate of the offer the package came in (`all_packages_hash`), hex-encoded: the
-    /// process that reports the terminal status echoes it (CLT-self-update-commits-via-record §10), and
+    /// process that reports the terminal status echoes it (CLT-self-update-one-lifecycle §36), and
     /// it never saw the offer. Without it a version rolled back is offered the failed one again,
     /// installs it again, and the host loops. Absent in a marker an older Client wrote.
     #[serde(default)]
@@ -91,42 +91,42 @@ pub struct UpdateMarker {
     /// How many times a process has started and found this marker.
     pub attempts: u32,
     /// When the installing run moved `current`, in Unix seconds: the probation deadline counts
-    /// from here across every restart (CLT-self-update-deadline-server-fallback §2). Absent in a
+    /// from here across every restart (CLT-self-update-one-lifecycle §22). Absent in a
     /// marker an older Client wrote; the first start that finds it so writes its own time.
     #[serde(default)]
     pub switched_at: Option<u64>,
     /// The `[[supervisor]]` blocks whose Agent reported healthy at the switch: each must report
     /// healthy again before the new version commits, unless it has left the set
-    /// (CLT-self-update-commits-via-record §7, §9). Absent in a marker an older Client
+    /// (CLT-self-update-one-lifecycle §21, §9). Absent in a marker an older Client
     /// wrote, which names none: the Server's reply alone commits it.
     #[serde(default)]
     pub supervisors: Vec<String>,
     /// Whether the Server has replied to a run of this version on probation
-    /// (CLT-self-update-deadline-server-fallback §5). Absent in a marker an older Client wrote.
+    /// (CLT-self-update-one-lifecycle §33). Absent in a marker an older Client wrote.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub replied: bool,
     /// The named Supervisors that were not healthy again when the run last looked: once the
-    /// deadline has passed, those it rolled back for (CLT-self-update-deadline-server-fallback §5).
+    /// deadline has passed, those it rolled back for (CLT-self-update-one-lifecycle §33).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unhealthy: Vec<String>,
     /// Why this version is rolled back, written before `current` moves back: a start after a crash
     /// in between still reports the rollback and its cause, and the retry it earns
-    /// (CLT-self-update-deadline-server-fallback §5, CLT-self-update-retry-in-record §2). Absent
+    /// (CLT-self-update-one-lifecycle §33, CLT-self-update-one-lifecycle §41). Absent
     /// until a rollback is decided.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rolling_back: Option<String>,
     /// Whether this run is the retry of an offer that rolled back once: a rollback of it is final
-    /// whether or not the record still holds the retry (CLT-self-update-retry-in-record §5,
+    /// whether or not the record still holds the retry (CLT-self-update-one-lifecycle §45,
     /// §7). Absent in a marker an older Client wrote, which is no retry
-    /// (CLT-self-update-retry-in-record §8).
+    /// (CLT-self-update-one-lifecycle §46).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retry: bool,
     /// Whether this probation came from the marker of 0.8.8: its rollback leaves the outcome that
-    /// version reads (CLT-self-update-state-one-record §6, §7).
+    /// version reads (CLT-self-update-one-lifecycle §25, §7).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_0_8_8: bool,
     /// The trace the install belongs to, and the span inside it that staged this version
-    /// (CLT-agent-reports-and-measures §21) — hex, as OpenTelemetry writes them.
+    /// (CLT-agent-and-gateway-measures §27) — hex, as OpenTelemetry writes them.
     ///
     /// **Why a telemetry field is in an operational file.** The install necessarily completes in a
     /// different process than the one that started it, so the span that staged the version is gone
@@ -143,7 +143,7 @@ pub struct UpdateMarker {
 impl UpdateMarker {
     /// The marker of a switch from `previous_dir` to `new_dir`, written now: no attempt counted
     /// yet, the switch time, the Supervisors `healthy` at the switch
-    /// (CLT-self-update-commits-via-record §7), and the trace of the install, if any. The
+    /// (CLT-self-update-one-lifecycle §21), and the trace of the install, if any. The
     /// switch marks it as the retry, from the record it reads.
     #[must_use]
     pub fn at_switch(
@@ -174,7 +174,7 @@ impl UpdateMarker {
     }
 
     /// How long is left at `now` until the deadline `deadline` from the switch passes; zero once it
-    /// has (CLT-self-update-deadline-server-fallback §4). A marker without a switch time has the
+    /// has (CLT-self-update-one-lifecycle §30). A marker without a switch time has the
     /// whole deadline left. A clock stepped back gives no more than the whole deadline.
     #[must_use]
     pub fn deadline_left(&self, deadline: Duration, now: u64) -> Duration {
@@ -195,7 +195,7 @@ pub fn unix_now() -> u64 {
 }
 
 /// Why a version on probation rolled back at its deadline, as the previous version reports it
-/// (CLT-self-update-deadline-server-fallback §5): the Supervisors the marker records once a reply
+/// (CLT-self-update-one-lifecycle §33): the Supervisors the marker records once a reply
 /// has come, the Server otherwise. A reply with no Supervisor recorded down names the Server too:
 /// the run that rolled back had no reply of its own.
 fn past_deadline(marker: &UpdateMarker, deadline: Duration) -> String {
@@ -237,9 +237,9 @@ pub enum Startup {
     Outcome(Box<UpdateOutcome>),
 }
 
-/// The terminal status a restarted Client owes the Server (CLT-self-update-commits-via-record): the install necessarily
+/// The terminal status a restarted Client owes the Server (CLT-self-update-one-lifecycle): the install necessarily
 /// completes in a different process than the one that started it. The outcome of the self-update
-/// record (CLT-self-update-state-one-record §3).
+/// record (CLT-self-update-one-lifecycle §19).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateOutcome {
     pub version: String,
@@ -250,7 +250,7 @@ pub struct UpdateOutcome {
     /// `None` is `Installed`; `Some(reason)` is `InstallFailed`.
     pub error: Option<String>,
     /// Whether the failure was a rollback: the new version took over and did not stay up. Read by
-    /// the process that reports the outcome, which counts it (CLT-agent-reports-and-measures §15).
+    /// the process that reports the outcome, which counts it (CLT-agent-and-gateway-measures §15).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rolled_back: bool,
     /// Whether the run that failed was the retry, as [`UpdateMarker::retry`] carries it to here.
@@ -276,9 +276,9 @@ impl UpdateOutcome {
     }
 }
 
-/// The one retry a rolled-back self-update earns (CLT-self-update-retry-in-record §3): the offer
+/// The one retry a rolled-back self-update earns (CLT-self-update-one-lifecycle §42): the offer
 /// it rolled back, when, and whether the echo of that offer has been withdrawn already. The retry
-/// of the self-update record (CLT-self-update-state-one-record §3).
+/// of the self-update record (CLT-self-update-one-lifecycle §19).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateRetry {
     /// The aggregate of the offer that rolled back (`all_packages_hash`), hex-encoded.
@@ -299,9 +299,9 @@ impl UpdateRetry {
     }
 }
 
-/// The echo of a failed self-update (CLT-self-update-echo-in-record §1): the aggregate of
+/// The echo of a failed self-update (CLT-self-update-one-lifecycle §38): the aggregate of
 /// the offer, which every start echoes until another offer or a commit drops it. The echo of the
-/// self-update record (CLT-self-update-state-one-record §3).
+/// self-update record (CLT-self-update-one-lifecycle §19).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateEcho {
     /// The aggregate of the offer that failed (`all_packages_hash`), hex-encoded.
@@ -309,7 +309,7 @@ pub struct UpdateEcho {
 }
 
 /// The self-update's state: `self-update.json` in the state directory, in four parts, each absent
-/// while it holds nothing (CLT-self-update-state-one-record §1, §3). A probation and an outcome
+/// while it holds nothing (CLT-self-update-one-lifecycle §17, §3). A probation and an outcome
 /// never stand together. A field this version does not know is ignored, so a version rolled back
 /// to reads what a later one wrote.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -355,7 +355,7 @@ impl SelfUpdateRecord {
 
 /// The self-update record in `state_dir`. A missing file, or a missing state directory, is an
 /// empty record. A record that does not parse is warned about, naming the file and the error, and
-/// removed (CLT-self-update-state-one-record §8).
+/// removed (CLT-self-update-one-lifecycle §26).
 ///
 /// # Errors
 /// Returns an error when the file is there but cannot be read. It may hold a probation, so nothing
@@ -418,7 +418,7 @@ fn remove_in(dir: &HeldDir, name: &str) {
 
 /// Replaces the self-update record in `state_dir` with `record`, whole: written to a temporary
 /// file beside it, synced, renamed over it, and the directory synced. An empty record removes the
-/// file (CLT-self-update-state-one-record §2). Only the Client's account may read it
+/// file (CLT-self-update-one-lifecycle §18). Only the Client's account may read it
 /// (CLT-accounts-network-and-sysusers §21).
 ///
 /// # Errors
@@ -459,7 +459,7 @@ fn change_record(
 }
 
 /// The span in which the process that came up after the restart finishes what a previous process
-/// started — a continuation of that install's trace when the marker carries one (CLT-agent-reports-and-measures §21),
+/// started — a continuation of that install's trace when the marker carries one (CLT-agent-and-gateway-measures §27),
 /// and an ordinary root span when it does not.
 fn continued(marker: &UpdateMarker, span: tracing::Span) -> tracing::Span {
     if let Some(trace) = &marker.trace {
@@ -471,7 +471,7 @@ fn continued(marker: &UpdateMarker, span: tracing::Span) -> tracing::Span {
 /// Appends the audit entry `event` that ends the probation `marker` names, with `reason` where
 /// one is given. It names the switch time of that probation. It is not appended when the last
 /// self-update entry of the audit record names the same event and switch time: a step a crash
-/// cut short writes it once (CLT-self-update-state-one-record §9).
+/// cut short writes it once (CLT-self-update-one-lifecycle §37).
 fn record_end(
     state_dir: &Path,
     event: &'static str,
@@ -496,10 +496,10 @@ fn record_end(
     crate::audit::record(state_dir, entry);
 }
 
-/// The [`SelfUpdater`] on this host (CLT-self-update-commits-via-record): the state directory the record lives in, the key
+/// The [`SelfUpdater`] on this host (CLT-self-update-one-lifecycle): the state directory the record lives in, the key
 /// that opens an encrypted archive, the marker this process commits if it is itself a freshly
 /// installed version, the deadline that marker has to be committed within
-/// (CLT-self-update-deadline-server-fallback), and the floors its own Agent type is held to
+/// (CLT-self-update-one-lifecycle), and the floors its own Agent type is held to
 /// (PKG-versions-high-water-mark-floor §21).
 pub struct Installer {
     state_dir: PathBuf,
@@ -596,7 +596,7 @@ impl SelfUpdater for Installer {
     fn probation_deadline(&self) -> Option<String> {
         let marker = self.probation.as_ref()?;
         // A start writes the switch time into a marker without one before the run goes on
-        // (CLT-self-update-deadline-server-fallback §2).
+        // (CLT-self-update-one-lifecycle §22).
         let ends = marker
             .switched_at?
             .saturating_add(self.probation_deadline.as_secs());
@@ -676,10 +676,10 @@ impl SelfUpdater for Installer {
 }
 
 /// Installs a verified artifact as a new version of *this Client* and points `current` at it
-/// (CLT-self-update-commits-via-record).
+/// (CLT-self-update-one-lifecycle).
 ///
 /// `healthy` names the Supervisors whose Agent reported healthy at the switch, for the marker
-/// (CLT-self-update-commits-via-record §7).
+/// (CLT-self-update-one-lifecycle §21).
 ///
 /// `floor` is what the floors say of this Client's own Agent type (PKG-versions-high-water-mark-floor §21): its floor,
 /// none, or why the floors cannot be read.
@@ -829,7 +829,7 @@ fn stage_and_switch(
         info!(version = %version, "the offered version is the one already running");
         return Ok(SelfInstall::AlreadyRunning);
     }
-    // The update's own span (CLT-agent-reports-and-measures). It sits under the install that downloaded the artifact
+    // The update's own span (CLT-agent-and-gateway-measures). It sits under the install that downloaded the artifact
     // when there is one, which there always is today — this is only ever reached from a package
     // offer — and it is the span the *next* process continues from.
     //
@@ -837,7 +837,7 @@ fn stage_and_switch(
     // is all it does, and claiming success here would call an update good before the version it
     // installed has started once. The `info!` below is the event that says where it got to.
     // A probation that stands refuses the install before anything is staged
-    // (CLT-self-update-state-one-record §4). The switch asks again, where it writes.
+    // (CLT-self-update-one-lifecycle §20). The switch asks again, where it writes.
     probation_stands(&read_record(state_dir)?, version)?;
     let update = tracing::info_span!("self.update", version = %version).entered();
     // Held from the staging to the move of `current` (CLT-layout-root-held-on-windows): both go
@@ -873,12 +873,12 @@ fn stage_and_switch(
 }
 
 /// Writes `marker` as the probation of the self-update record, and then points `current` of
-/// `held` at the version it names (CLT-self-update-commits-via-record §7).
+/// `held` at the version it names (CLT-self-update-one-lifecycle §21).
 ///
 /// - One write sets the probation and drops any outcome. The retry and the echo stay
-///   (CLT-self-update-state-one-record §4).
+///   (CLT-self-update-one-lifecycle §20).
 /// - The probation is marked as the retry when the record's retry is spent and names its offer's
-///   aggregate (CLT-self-update-retry-in-record §7).
+///   aggregate (CLT-self-update-one-lifecycle §43).
 /// - While a probation stands, it writes nothing and fails, and `current` stays.
 ///
 /// The record is written *before* the switch: a crash between the two leaves a probation naming a
@@ -897,7 +897,7 @@ fn switch(state_dir: &Path, held: &HeldLayout, mut marker: UpdateMarker) -> Resu
 }
 
 /// Refuses the install of `version` while `record` holds a probation: it writes nothing then
-/// (CLT-self-update-state-one-record §4).
+/// (CLT-self-update-one-lifecycle §20).
 ///
 /// # Errors
 /// Returns why, naming the version on probation.
@@ -1003,10 +1003,10 @@ fn probe(binary: &Path, expected_version: &str) -> Result<(), String> {
 /// What this process should do about an update in flight — called once, before the daemon body.
 /// What this process should do about an update in flight — called once, before the daemon body —
 /// and the self-update record as the start leaves it. `deadline` is how long a version on
-/// probation has from the switch (CLT-self-update-deadline-server-fallback §1).
+/// probation has from the switch (CLT-self-update-one-lifecycle §28).
 ///
 /// The start reads the record once: [`hand_over`] takes the outcome, the retry and the echo from
-/// the record returned here (CLT-self-update-state-one-record §5).
+/// the record returned here (CLT-self-update-one-lifecycle §24).
 ///
 /// # Errors
 /// Returns an error when a rollback is needed and the pointer cannot be moved, which leaves the
@@ -1060,7 +1060,7 @@ fn on_start_as(
     // nothing, and ends.
     let mut record = read_record(state_dir)?;
     // The marker 0.8.8 left is the newer fact: it becomes the probation, whatever the record
-    // holds, and goes once the record holds it (CLT-self-update-state-one-record §6).
+    // holds, and goes once the record holds it (CLT-self-update-one-lifecycle §25).
     if let Some(mut marker) = marker_of_0_8_8(state_dir)? {
         marker.from_0_8_8 = true;
         // Read again after a crash before its removal, it is the same probation, switched when
@@ -1159,7 +1159,7 @@ fn on_start_as(
     }
 
     // A marker an older Client wrote names no switch: the deadline counts from this start
-    // (CLT-self-update-deadline-server-fallback §2), and the write below keeps it for the next one.
+    // (CLT-self-update-one-lifecycle §22), and the write below keeps it for the next one.
     marker.switched_at.get_or_insert(now);
 
     if marker.attempts > MAX_ATTEMPTS {
@@ -1174,7 +1174,7 @@ fn on_start_as(
         ));
     }
     // A start past the deadline rolls back as a start past its attempts does
-    // (CLT-self-update-deadline-server-fallback §3).
+    // (CLT-self-update-one-lifecycle §29).
     if marker.deadline_left(deadline, now).is_zero() {
         let reason = past_deadline(&marker, deadline);
         roll_back(state_dir, exe, record, &marker, reason)?;
@@ -1185,7 +1185,7 @@ fn on_start_as(
     }
 
     // One write counts the attempt and sets a missing switch time
-    // (CLT-self-update-state-one-record §4).
+    // (CLT-self-update-one-lifecycle §20).
     record.probation = Some(marker.clone());
     store_record(state_dir, &record)?;
     info!(
@@ -1201,12 +1201,12 @@ fn on_start_as(
 /// self-update record as it stands.
 ///
 /// - One write records `reason` in the probation before the pointer moves, so a crash in between
-///   loses neither the cause nor the retry (CLT-self-update-state-one-record §4).
+///   loses neither the cause nor the retry (CLT-self-update-one-lifecycle §20).
 /// - The process that moves the pointer appends `self_update.rolled_back`
-///   (CLT-self-update-state-one-record §9).
+///   (CLT-self-update-one-lifecycle §37).
 /// - One write then ends the probation.
 /// - A probation that came from the marker of 0.8.8 leaves the outcome 0.8.8 reads before the
-///   pointer moves, and the record goes once it has moved (CLT-self-update-state-one-record §7).
+///   pointer moves, and the record goes once it has moved (CLT-self-update-one-lifecycle §35).
 ///
 /// # Errors
 /// Returns an error when `exe` is not in an install layout or the pointer cannot be moved.
@@ -1264,7 +1264,7 @@ fn roll_back(
 }
 
 /// Writes `update-outcome.json` as 0.8.8 reads it: the rollback of `marker` for `reason`
-/// (CLT-self-update-state-one-record §7). Without it, 0.8.8 starts as an ordinary run, echoes
+/// (CLT-self-update-one-lifecycle §35). Without it, 0.8.8 starts as an ordinary run, echoes
 /// nothing, and is offered the version it rolled back from again.
 ///
 /// # Errors
@@ -1291,7 +1291,7 @@ fn store_outcome_of_0_8_8(
 }
 
 /// Waits out what is `left` of the deadline of this run on probation, and resolves when it passes
-/// before a reply committed the version (CLT-self-update-deadline-server-fallback §4). Once a reply
+/// before a reply committed the version (CLT-self-update-one-lifecycle §30). Once a reply
 /// has committed it, it never resolves: the watch has ended.
 pub async fn watch_deadline(watch: super::ProbationWatch, left: Duration) {
     tokio::time::sleep(left).await;
@@ -1301,9 +1301,9 @@ pub async fn watch_deadline(watch: super::ProbationWatch, left: Duration) {
 }
 
 /// Records in the probation of a run that the Server replied, once `replied` says so, and the
-/// named Supervisors `unhealthy` (CLT-self-update-deadline-server-fallback §5). A reply stays
+/// named Supervisors `unhealthy` (CLT-self-update-one-lifecycle §33). A reply stays
 /// recorded across restarts. One write records it, and only when what it records changes
-/// (CLT-self-update-state-one-record §4).
+/// (CLT-self-update-one-lifecycle §20).
 ///
 /// # Errors
 /// Returns an error when the record cannot be written.
@@ -1324,7 +1324,7 @@ fn record_probation(
 
 /// Rolls a run on probation back whose deadline passed before a reply committed it: `current`
 /// points at the previous version, and the outcome names the deadline
-/// (CLT-self-update-deadline-server-fallback §4, §5). The run then ends with the update's exit
+/// (CLT-self-update-one-lifecycle §30, §5). The run then ends with the update's exit
 /// code.
 ///
 /// # Errors
@@ -1366,7 +1366,7 @@ fn took_over(running_version: &str, running_dir: Option<&Path>, marker: &UpdateM
 /// `Installed`. Called once the Client is up and has reached the Server. Returns whether the
 /// record says so now; when not, the caller writes it again ([`Installer`]).
 pub fn commit(state_dir: &Path, marker: &UpdateMarker) -> bool {
-    // The last phase of an install that began in a process that no longer exists (CLT-agent-reports-and-measures).
+    // The last phase of an install that began in a process that no longer exists (CLT-agent-and-gateway-measures).
     let span = continued(
         marker,
         tracing::info_span!(
@@ -1380,7 +1380,7 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) -> bool {
     crate::telemetry::succeeded(&span);
     // On the audit record before the write that ends the probation: a crash in between commits
     // again at the next start, and the entry is not written twice
-    // (CLT-self-update-state-one-record §9).
+    // (CLT-self-update-one-lifecycle §37).
     record_end(
         state_dir,
         "self_update.committed",
@@ -1398,7 +1398,7 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) -> bool {
 }
 
 /// The write that ends the committed probation `marker` names. It drops any retry
-/// (CLT-self-update-retry-in-record §6) and any echo (CLT-self-update-echo-in-record §3).
+/// (CLT-self-update-one-lifecycle §47) and any echo (CLT-self-update-one-lifecycle §47).
 ///
 /// # Errors
 /// Returns an error when the record cannot be read or written.
@@ -1409,13 +1409,13 @@ fn write_commit(state_dir: &Path, marker: &UpdateMarker) -> Result<(), String> {
 }
 
 /// Ends the probation `marker` names in `record`, by one write: the probation goes, and the outcome
-/// the Server is owed — failed when `error` says why — is set (CLT-self-update-state-one-record
+/// the Server is owed — failed when `error` says why — is set (CLT-self-update-one-lifecycle
 /// §4).
 ///
 /// - A failure sets the echo of the offer in the same write, so no crash leaves the failure
-///   reported and the echo lost (CLT-self-update-echo-in-record §1).
+///   reported and the echo lost (CLT-self-update-one-lifecycle §38).
 /// - A commit drops the retry and the echo in the same write
-///   (CLT-self-update-echo-in-record §3, §5, CLT-self-update-retry-in-record §6).
+///   (CLT-self-update-one-lifecycle §47, §5, CLT-self-update-one-lifecycle §47).
 ///
 /// The outcome is handed back rather than read back from disk, because the write can fail, and
 /// the outcome is still this run's to report.
@@ -1464,26 +1464,26 @@ fn ended(
 }
 
 /// What a start holds once it has handed on the outcome: the retry that stands, and the echo of a
-/// failed self-update (CLT-self-update-state-one-record §5).
+/// failed self-update (CLT-self-update-one-lifecycle §24).
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Held {
     /// The retry that stands, while the retry is on.
     pub retry: Option<UpdateRetry>,
     /// The aggregate the Client Agent echoes from its first report
-    /// (CLT-self-update-echo-in-record §2).
+    /// (CLT-self-update-one-lifecycle §39).
     pub echo: Option<Vec<u8>>,
 }
 
 /// Hands on the outcome of `record`, the self-update record as [`on_start`] left it, at `now` in
 /// Unix seconds. One write drops the outcome; a rollback that earns a retry sets the retry in the
-/// same write (CLT-self-update-state-one-record §4). Nothing is written when no outcome stands.
+/// same write (CLT-self-update-one-lifecycle §20). Nothing is written when no outcome stands.
 ///
 /// `delay` is `[packages] rollback_retry_secs`; `None` turns the retry off, and no retry is
-/// earned or held (CLT-self-update-retry-in-record §1 to §3):
+/// earned or held (CLT-self-update-one-lifecycle §40 to §3):
 ///
 /// - A rollback of an offer with no retry recorded earns one, unspent, at `now`.
 /// - A rollback of the retry is final, and earns none: the outcome says it was the retry, or the
-///   recorded retry names its offer (CLT-self-update-retry-in-record §5, §8).
+///   recorded retry names its offer (CLT-self-update-one-lifecycle §45, §8).
 /// - Any other outcome earns none: a failed check, signature or probe fails the same way again.
 #[must_use]
 pub fn hand_over(
@@ -1553,14 +1553,14 @@ fn earned_retry(
 }
 
 /// Waits out what is `left` of the delay of a retry, then tells the run it is due
-/// (CLT-self-update-retry-in-record §4).
+/// (CLT-self-update-one-lifecycle §44).
 pub async fn watch_retry(watch: RetryWatch, left: Duration) {
     tokio::time::sleep(left).await;
     watch.due();
 }
 
 /// Marks the recorded retry spent and drops the echo, in one write, and says whether the record
-/// holds it so now (CLT-self-update-state-one-record §4). False when there is none, or the write
+/// holds it so now (CLT-self-update-one-lifecycle §20). False when there is none, or the write
 /// fails: the echo then stays recorded, and a restart withdraws it again.
 fn spend_retry(state_dir: &Path) -> bool {
     let mut record = match read_record(state_dir) {
@@ -1679,7 +1679,7 @@ mod tests {
     /// The self-update record is the Client's alone, `0600`: the state directory it lies in is
     /// passed through by the process account's group where one is registered. So is the outcome
     /// a rollback leaves 0.8.8.
-    /// Verifies: CLT-accounts-network-and-sysusers, CLT-self-update-state-one-record
+    /// Verifies: CLT-accounts-network-and-sysusers, CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
     fn the_self_update_record_is_owner_only() {
@@ -1710,7 +1710,7 @@ mod tests {
     /// A write the Client cannot finish leaves the record as it was: it never writes the record in
     /// place, but beside it, and renames. A temporary file that a crash left beside the record is
     /// not read: the start reads the record.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
     fn a_write_cut_short_before_the_rename_leaves_the_record_as_it_was() {
@@ -1742,7 +1742,7 @@ mod tests {
 
     /// A record that does not parse is removed, and the start runs as without one. A record that
     /// parses round-trips.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn an_unreadable_record_is_removed_and_the_start_is_ordinary() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1776,7 +1776,7 @@ mod tests {
 
     /// A record a later version wrote, with fields this version does not know, still reads: in
     /// the record, in each of its parts, and in the probation.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_record_with_a_field_it_does_not_know_still_reads() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1806,14 +1806,14 @@ mod tests {
         assert!(record_path(dir.path()).exists(), "the record stays");
     }
 
-    /// The trace the install belongs to rides in the marker (CLT-agent-reports-and-measures §21) — and a marker
+    /// The trace the install belongs to rides in the marker (CLT-agent-and-gateway-measures §27) — and a marker
     /// written before that field existed still parses.
     ///
     /// The second half is the load-bearing one: an update in flight across a version bump is
     /// exactly when this file is read by a *different* build than the one that wrote it, and a
     /// marker that failed to parse there would put a Client on probation forever over a field that
     /// only decorates a trace.
-    /// Verifies: CLT-agent-reports-and-measures
+    /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn a_marker_carries_its_trace_and_one_written_without_it_still_parses() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1845,7 +1845,7 @@ mod tests {
     /// before it is ever turned into a directory name — otherwise the staged binary lands outside
     /// `versions/` and `current` is pointed at it. The refusal happens ahead of the layout check,
     /// so it holds even where this test binary does not run from an install layout.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn install_refuses_a_version_that_would_escape_the_layout() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1905,7 +1905,7 @@ mod tests {
     /// even though it may be validly signed — the refusal happens ahead of the layout check, so it
     /// holds regardless of where this test binary runs from. `0.0.1` is below any release this
     /// project builds.
-    /// Verifies: CLT-self-update-commits-via-record, PKG-versions-high-water-mark-floor, Q-6
+    /// Verifies: CLT-self-update-one-lifecycle, PKG-versions-high-water-mark-floor, Q-6
     /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn install_refuses_a_downgrade() {
@@ -1987,7 +1987,7 @@ mod tests {
 
     /// The probation written before the switch names the Supervisors that were healthy then, and a
     /// marker an older Client wrote names none.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn the_marker_names_the_supervisors_healthy_at_the_switch() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -2027,7 +2027,7 @@ mod tests {
     /// An install while a probation stands writes nothing and fails: the record keeps the
     /// probation it holds, and `current` stays where it points (finding 2 of the self-update
     /// review).
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn an_install_over_a_standing_probation_writes_nothing() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -2069,7 +2069,7 @@ mod tests {
     /// The switch drops an outcome an earlier update left unreported, in the write that sets the
     /// probation. The leftover cannot take the new version off probation (note 6 of the review of
     /// the fixes). The retry and the echo stay.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn the_switch_drops_an_outcome_left_from_an_earlier_update() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -2124,7 +2124,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn committing_replaces_the_marker_with_an_installed_outcome() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2156,7 +2156,7 @@ mod tests {
     /// binary says which one came up. A commit that trusted the pointer would report a version this
     /// host does not run, and the fleet would then hold the package back over a claim the program
     /// denies — the state SRV-deployments-and-pinned-rollouts is about, created by the very mechanism meant to end it.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn taking_over_needs_the_binary_to_be_the_version_the_marker_names() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2187,7 +2187,7 @@ mod tests {
 
     /// The old version finding the marker means the switch never took hold — reported as a
     /// failure rather than silently forgotten, since the Server was told `Installing`.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn the_old_version_finding_a_marker_reports_the_update_as_failed() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2213,7 +2213,7 @@ mod tests {
     /// A new version that does not stay up is rolled back: after its last attempt `current` points
     /// at the previous version again, and the Server is owed `InstallFailed` with the reason. The
     /// attempts before it run on probation.
-    /// Verifies: CLT-self-update-commits-via-record, G-10, G-11
+    /// Verifies: CLT-self-update-one-lifecycle, G-10, G-11
     #[test]
     fn a_new_version_that_does_not_stay_up_is_rolled_back() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2285,7 +2285,7 @@ mod tests {
 
     /// A start that finds the deadline from the switch passed points `current` back and exits, as a
     /// start past its attempts does, though the version has used one attempt only.
-    /// Verifies: CLT-self-update-deadline-server-fallback
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_start_past_the_deadline_points_current_back() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2318,7 +2318,7 @@ mod tests {
 
     /// A marker an older Client wrote names no switch. The first start writes its own time into
     /// it, and the deadline counts from there on every later start.
-    /// Verifies: CLT-self-update-deadline-server-fallback
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_marker_without_a_switch_time_gets_one_on_start() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2353,7 +2353,7 @@ mod tests {
     /// A run rolled back at its deadline without a reply leaves the previous version an outcome
     /// that names the Server and the deadline, failed and counted as a rollback. The Supervisors
     /// down do not change that.
-    /// Verifies: CLT-self-update-deadline-server-fallback
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn the_outcome_of_a_deadline_rollback_names_the_deadline() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2404,9 +2404,9 @@ mod tests {
 
     /// A rollback records its cause in the probation before `current` moves. A run that stops in
     /// between leaves the previous version the rollback to report, with its cause and the retry it
-    /// earns (CLT-self-update-deadline-server-fallback §5, CLT-self-update-retry-in-record §2,
+    /// earns (CLT-self-update-one-lifecycle §33, CLT-self-update-one-lifecycle §41,
     /// finding 4 of the self-update review).
-    /// Verifies: CLT-self-update-deadline-server-fallback, CLT-self-update-retry-in-record, CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle, CLT-self-update-one-lifecycle, CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
     fn a_rollback_cut_short_after_the_pointer_moved_still_reports_its_cause() {
@@ -2452,8 +2452,8 @@ mod tests {
 
     /// A rollback cut short before `current` moved is done again by the next start of the new
     /// version, with the recorded cause, though that start is within the deadline and its
-    /// attempts (CLT-self-update-deadline-server-fallback §5).
-    /// Verifies: CLT-self-update-deadline-server-fallback
+    /// attempts (CLT-self-update-one-lifecycle §33).
+    /// Verifies: CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
     fn a_rollback_cut_short_before_the_pointer_moved_is_done_again() {
@@ -2486,7 +2486,7 @@ mod tests {
     /// The end of a probation is one write: the probation goes and the outcome stands, for a
     /// commit, a rollback, and a version that did not take over. A start then reports the
     /// outcome, and runs no second probation (finding 5 of the self-update review).
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn the_end_of_a_probation_leaves_its_outcome_and_no_probation() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2535,9 +2535,9 @@ mod tests {
     /// A start reports an outcome the end of a probation left, once: the hand-over drops it, and
     /// the next start is an ordinary one. This holds for the commit and for the rollback, whose
     /// previous version reports the rollback, not a switch that did not take over
-    /// (CLT-self-update-commits-via-record §9, CLT-self-update-deadline-server-fallback §5).
-    /// Verifies: CLT-self-update-commits-via-record, CLT-self-update-deadline-server-fallback
-    /// Verifies: CLT-self-update-state-one-record
+    /// (CLT-self-update-one-lifecycle §27, CLT-self-update-one-lifecycle §33).
+    /// Verifies: CLT-self-update-one-lifecycle, CLT-self-update-one-lifecycle
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_marker_left_beside_its_outcome_is_reported_once() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2580,7 +2580,7 @@ mod tests {
     /// A run on probation that had a reply records it in the marker, with the named Supervisors
     /// still down. A rollback at the deadline then names those Supervisors, in the run and on a
     /// start past the deadline, and so does the audit record.
-    /// Verifies: CLT-self-update-deadline-server-fallback
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_deadline_rollback_after_a_reply_names_the_supervisors() {
         let names = ["otelcol-0".to_string(), "otelcol-2".to_string()];
@@ -2642,7 +2642,7 @@ mod tests {
     /// A run that recorded a reply, and no named Supervisor down, rolls back at its deadline with
     /// an outcome that names the Server and no Supervisor: the run that rolled back had no reply
     /// of its own.
-    /// Verifies: CLT-self-update-deadline-server-fallback
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_deadline_rollback_after_a_reply_with_no_supervisor_down_names_the_server() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2665,8 +2665,8 @@ mod tests {
 
     /// The deadline of a version on probation is its switch plus the deadline, in UTC, in RFC
     /// 3339 form, and only a run on probation has one
-    /// (CLT-self-update-probation-reports-installing §7).
-    /// Verifies: CLT-self-update-probation-reports-installing
+    /// (CLT-self-update-one-lifecycle §31).
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn the_deadline_of_a_probation_is_its_switch_plus_the_deadline_in_utc() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2684,8 +2684,8 @@ mod tests {
     /// A version on probation that was offered itself again, and echoed nothing, still rolls back
     /// at its deadline as before. The previous version reports the package failed and echoes the
     /// aggregate of the offer the version came in
-    /// (CLT-self-update-probation-reports-installing §9).
-    /// Verifies: CLT-self-update-probation-reports-installing
+    /// (CLT-self-update-one-lifecycle §34).
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_rollback_after_an_offer_on_probation_reports_the_failure_and_its_echo() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2726,7 +2726,7 @@ mod tests {
 
     /// The run's timer resolves when what is left of the deadline has run out, not before, and
     /// never after a reply has committed the version. Under a paused clock.
-    /// Verifies: CLT-self-update-deadline-server-fallback
+    /// Verifies: CLT-self-update-one-lifecycle
     #[tokio::test(start_paused = true)]
     async fn the_watch_passes_when_the_deadline_runs_out() {
         let mut update = super::super::SelfUpdate::default();
@@ -2758,7 +2758,7 @@ mod tests {
     /// Only a rollback earns a retry. The previous version reporting a rollback past its attempts
     /// records one, unspent, naming the offer's aggregate and the time. An update that did not
     /// take over, and an install the check refuses, record none.
-    /// Verifies: CLT-self-update-retry-in-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_rollback_writes_a_retry_and_a_failed_probe_does_not() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2826,7 +2826,7 @@ mod tests {
     /// A failed self-update records its echo where it records the outcome, so the echo stands
     /// before any process reports the failure: after a rollback, and after an update that did not
     /// take over. A commit records none, and drops one that stands.
-    /// Verifies: CLT-self-update-echo-in-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_failed_self_update_writes_its_echo_before_it_reports() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2867,8 +2867,8 @@ mod tests {
     }
 
     /// The write that ends a probation in a failure sets the echo with the outcome. A start after
-    /// it, before any report, holds the echo (CLT-self-update-echo-in-record §1).
-    /// Verifies: CLT-self-update-state-one-record
+    /// it, before any report, holds the echo (CLT-self-update-one-lifecycle §38).
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_failure_sets_its_echo_in_the_write_that_ends_the_probation() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2892,7 +2892,7 @@ mod tests {
 
     /// The write that hands on the outcome of a rollback sets the retry the rollback earns. A
     /// start after it holds the retry and reports no outcome again; no window lies between the two.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn the_hand_over_of_a_rollback_sets_its_retry_in_the_same_write() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2941,7 +2941,7 @@ mod tests {
 
     /// Spending the retry marks it spent and drops the echo in one write. A start after it holds
     /// the spent retry and echoes nothing.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn spending_the_retry_drops_the_echo_in_the_same_write() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2993,7 +2993,7 @@ mod tests {
     /// leaves the next start to end it. That start writes no second `self_update.rolled_back` for
     /// the same switch (note 5 of the review of the fixes). A later probation's rollback is
     /// written again.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_rollback_cut_short_after_its_audit_entry_writes_no_second_one() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3038,7 +3038,7 @@ mod tests {
 
     /// The retried offer rolling back again is final: the spent retry stays as it was, and no new
     /// one is written for that aggregate. A rollback of another offer earns its own.
-    /// Verifies: CLT-self-update-retry-in-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_second_rollback_of_the_same_offer_writes_no_retry() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3081,7 +3081,7 @@ mod tests {
     /// The switch to the offer a spent retry names marks its probation as the retry. An unspent
     /// retry, a spent one of another offer, and no retry mark nothing, and an unmarked marker
     /// writes no mark.
-    /// Verifies: CLT-self-update-retry-in-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn an_install_of_a_spent_retrys_offer_marks_the_marker_as_the_retry() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -3129,7 +3129,7 @@ mod tests {
     /// The retry rolls back after an offer of another aggregate dropped the retry from the record
     /// during its probation. The rollback is final: the previous version records no retry, and
     /// the echo of the offer stands.
-    /// Verifies: CLT-self-update-retry-in-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
     fn a_rollback_of_the_retry_is_final_though_its_retry_file_is_gone() {
@@ -3184,7 +3184,7 @@ mod tests {
 
     /// A marker an older version wrote has no mark, and reads as not a retry: its rollback earns
     /// the one retry when no retry in the record names its offer.
-    /// Verifies: CLT-self-update-retry-in-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
     fn a_marker_without_the_mark_reads_as_not_a_retry() {
@@ -3236,7 +3236,7 @@ mod tests {
     /// A start that finds the marker 0.8.8 left reads it as the probation, with a switch time,
     /// and removes it once the record holds it. The probation keeps that it came from 0.8.8. The
     /// next start reads the record alone. The other files of 0.8.8 stay unread.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_start_reads_the_marker_of_0_8_8_once() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3279,7 +3279,7 @@ mod tests {
     /// A start that finds the marker of 0.8.8 beside a record reads the marker as the probation,
     /// whatever the record holds: a crash between the write of the record and the removal of the
     /// marker reads the same probation again.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_marker_of_0_8_8_beside_a_record_is_read_again() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3324,7 +3324,7 @@ mod tests {
     /// A rollback of a probation that came from the marker of 0.8.8 leaves `update-outcome.json`
     /// as 0.8.8 reads it before `current` moves back, and removes the record once it has moved.
     /// 0.8.8 then reports the rollback and echoes the offer, and is not offered the version again.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_rollback_of_a_probation_from_0_8_8_leaves_the_outcome_0_8_8_reads() {
         #[derive(Deserialize)]
@@ -3396,7 +3396,7 @@ mod tests {
     /// A commit whose write fails keeps its effect: the run writes the end of the probation again
     /// at the next call of the port, here an install. That install then finds no probation, and a
     /// later start finds the outcome, not a probation it could roll back.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
     fn a_commit_whose_write_fails_is_written_again_by_the_run() {
@@ -3428,7 +3428,7 @@ mod tests {
 
     /// A commit cut short after its audit entry and before its write commits again at the next
     /// start, and writes no second `self_update.committed` for the same switch.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_commit_cut_short_after_its_audit_entry_writes_no_second_one() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3446,7 +3446,7 @@ mod tests {
 
     /// A record that is there but cannot be read may hold a probation: the start decides nothing,
     /// fails, and writes nothing over it, and so does a step of the run.
-    /// Verifies: CLT-self-update-state-one-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_record_that_cannot_be_read_is_not_written_over() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3467,7 +3467,7 @@ mod tests {
     /// A binary that cannot run at all is the failure class no post-restart mechanism can catch,
     /// because it never gets far enough to count an attempt. Refusing it is the whole reason the
     /// probe happens before the pointer moves.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn the_probe_refuses_a_binary_that_cannot_run() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3478,7 +3478,7 @@ mod tests {
     /// A program that runs happily and answers something else: offered under the configured
     /// package name, and still not this Client. Unix-only because the impostor is a shell script;
     /// what it proves is platform-independent.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_a_binary_that_is_not_this_client() {
@@ -3493,7 +3493,7 @@ mod tests {
         assert!(err.contains("not an OpAMP Fleet Client"), "got {err}");
     }
 
-    /// Verifies: CLT-self-update-commits-via-record, OPS-cargo-decides-product-version
+    /// Verifies: CLT-self-update-one-lifecycle, OPS-cargo-decides-product-version
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_a_client_of_the_wrong_version() {
@@ -3516,7 +3516,7 @@ mod tests {
 
     /// OPS-cargo-decides-product-version, and the failure that prompted it: a package is uploaded under the release number,
     /// while the binary in it reports the commit it was built from. Those are the same release.
-    /// Verifies: OPS-cargo-decides-product-version, CLT-self-update-commits-via-record
+    /// Verifies: OPS-cargo-decides-product-version, CLT-self-update-one-lifecycle
     #[cfg(unix)]
     #[test]
     fn the_probe_ignores_the_commit_a_build_came_from() {
@@ -3532,7 +3532,7 @@ mod tests {
 
     /// What is deliberately *not* dropped: a development build is not the release it heads for
     /// (OPS-cargo-decides-product-version), and this is the last gate that can refuse one before a fleet installs it.
-    /// Verifies: CLT-self-update-commits-via-record, OPS-cargo-decides-product-version
+    /// Verifies: CLT-self-update-one-lifecycle, OPS-cargo-decides-product-version
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_a_development_build_offered_as_a_release() {
@@ -3546,7 +3546,7 @@ mod tests {
 
     /// A Server may offer a value that is not a version at all — including the `0.1.1 799e36a` a
     /// query string makes of an unencoded `+` — and the probe refuses it (PKG-versions-high-water-mark-floor §21).
-    /// Verifies: CLT-self-update-commits-via-record, PKG-versions-high-water-mark-floor
+    /// Verifies: CLT-self-update-one-lifecycle, PKG-versions-high-water-mark-floor
     /// Verifies: OPS-cargo-decides-product-version
     #[cfg(unix)]
     #[test]

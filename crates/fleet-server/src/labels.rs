@@ -18,7 +18,7 @@
 //! can speak in the Server's name**: `fleet.*` is the Server's own, filled from the Host's
 //! certificate (SRV-fleet-record-agents-hosts §18 and §20). **Nor can a label speak in a Supervisor's**:
 //! `supervisor.*` is what a Supervisor states about its Client and the Package it installed
-//! (CLT-agent-reports-and-measures §10), and a label is refused there as in
+//! (CLT-agent-and-gateway-measures §10), and a label is refused there as in
 //! `fleet.*` (SRV-fleet-record-agents-hosts §20). A label already stored
 //! with a key in either space is ignored: it enters no effective description and nothing inherits
 //! it, and the fleet row lists it as ignored.

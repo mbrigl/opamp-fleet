@@ -3,14 +3,14 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** a new audit module in `crates/fleet-agent/src/`, the places that take a decision this record lists (the self-update in `crates/fleet-agent/src/update/`, package refusals in `crates/fleet-agent/src/packages.rs` and `crates/fleet-agent/src/engine.rs`, the remote configuration in `crates/fleet-agent/src/reconfigure.rs`, enrolment and renewal in `crates/fleet-agent/src/csr.rs` and `crates/fleet-agent/src/service/enrol.rs`), the `audit verify` subcommand in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/main.rs`, and every document that tells an operator what a Client records about itself
+- **Applies to:** the audit module `crates/fleet-agent/src/audit.rs` and the chain's link in `crates/fleet-core/src/audit_chain.rs`, the places that take a decision this record lists (the self-update in `crates/fleet-agent/src/update/`, package refusals in `crates/fleet-agent/src/packages.rs`, `crates/fleet-agent/src/engine.rs` and `crates/fleet-agent/src/supervisor/agent.rs`, the remote configuration in `crates/fleet-agent/src/reconfigure.rs`, enrolment and renewal in `crates/fleet-agent/src/csr.rs` and `crates/fleet-agent/src/service/enrol.rs`, the raised log level in `crates/fleet-agent/src/logging.rs`, a panic found at start in `crates/fleet-agent/src/service/runtime.rs`), the `audit verify` subcommand in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/main.rs`, and every document that tells an operator what a Client records about itself
 
 ## Context
 
 The Server keeps an append-only audit record. Each entry carries the hash of the one before it, and
 `server audit-verify` walks the chain
-([SEC-append-only-audit-record](SEC-append-only-audit-record.md)). That record names an audit
-record of the Client's own decisions as a follow-up.
+([SEC-append-only-audit-record](SEC-append-only-audit-record.md)). That record holds what the Server
+decides and the package outcomes a Client reports, not the Client's other decisions.
 
 The Client takes security decisions of its own, and only its log tells of them:
 
@@ -25,8 +25,6 @@ incident on a host, nobody can show what the Client decided and in which order.
 A host's administrator can rewrite any file the Client writes. A chain on the host cannot stop
 that. It makes a partial edit, a removed entry or a cut-off end visible. That is the same bar the
 Server's filesystem chain sets without its signed checkpoints.
-
-The human chose a local hash-chained file and a subcommand that checks it.
 
 ## Decision
 
@@ -87,7 +85,7 @@ None.
 - **A separate log target without a chain.** Small, and an edited line stays invisible. The human
   chose the chain.
 - **Reporting each decision to the Server.** The Server's record would hold it out of the host's
-  reach. It needs a protocol extension, which the human ruled out, or a second channel.
+  reach. It needs a protocol extension, which the project does not make, or a second channel.
 - **Signed checkpoints, as the Server has.** A key on the host is readable by the host's
   administrator, the one the chain is to hold to account. It adds a key without adding proof.
 - **Doing nothing.** After an incident on a host, the order of the Client's decisions rests on a
@@ -95,8 +93,7 @@ None.
 
 ## Sources / Prior art
 
-- [SEC-append-only-audit-record](SEC-append-only-audit-record.md), its filesystem chain and its
-  follow-up.
+- [SEC-append-only-audit-record](SEC-append-only-audit-record.md) and its filesystem chain.
 - RFC 6962, Certificate Transparency, for hash chains that make removal visible:
   <https://www.rfc-editor.org/rfc/rfc6962>.
 - systemd-journald's Forward Secure Sealing, a local tamper-evident log:
@@ -113,9 +110,9 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: SEC-client-audit-record-chained`:
+Tests that carry `Verifies: SEC-client-audit-record-chained`:
 
-- the new audit module of `crates/fleet-agent/src/`:
+- [`crates/fleet-agent/src/audit.rs`](../../crates/fleet-agent/src/audit.rs):
   - `each_entry_chains_on_the_one_before` (clauses 2, 3);
   - `a_full_file_hands_the_chain_to_the_next` and `dropping_the_oldest_file_is_on_the_record`
     (clause 3);
@@ -126,6 +123,28 @@ These tests will carry `Verifies: SEC-client-audit-record-chained`:
   `a_rollback_is_on_the_audit_record` (clause 1).
 - [`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs):
   `a_refused_signature_is_on_the_audit_record` (clause 1).
+
+Further tests carry the marker:
+
+- [`crates/fleet-agent/src/audit.rs`](../../crates/fleet-agent/src/audit.rs):
+  `a_name_with_a_leading_zero_or_a_sign_is_no_file_of_the_record` and
+  `an_agents_refusals_are_written_through_the_port`.
+- [`crates/fleet-agent/src/engine.rs`](../../crates/fleet-agent/src/engine.rs):
+  `a_queued_download_below_a_floor_raised_since_is_refused` and
+  `every_supervisor_records_its_refusals_on_the_audit_record`.
+- [`crates/fleet-agent/src/logging.rs`](../../crates/fleet-agent/src/logging.rs):
+  `a_raised_level_and_its_fall_back_are_on_the_audit_record`.
+- [`crates/fleet-agent/src/reconfigure.rs`](../../crates/fleet-agent/src/reconfigure.rs):
+  `a_drift_at_start_is_on_the_audit_record` and `a_refused_configuration_is_on_the_audit_record`.
+- [`crates/fleet-agent/src/service/runtime.rs`](../../crates/fleet-agent/src/service/runtime.rs):
+  `a_found_panic_is_on_the_audit_record`.
+- [`crates/fleet-agent/src/supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs):
+  `a_refused_package_offer_is_on_the_audit_record` and
+  `a_refused_remote_configuration_is_on_the_audit_record`.
+- [`crates/fleet-agent/tests/runtime_wiring.rs`](../../crates/fleet-agent/tests/runtime_wiring.rs):
+  `the_client_records_a_refused_offer_on_its_audit_record`.
+- [`crates/fleet-core/src/audit_chain.rs`](../../crates/fleet-core/src/audit_chain.rs):
+  `a_line_hashes_to_its_sha256_and_the_genesis_is_as_long`.
 
 **Not mechanically decidable:** whether a new security decision of the Client writes an entry
 (clause 1). Review decides it.

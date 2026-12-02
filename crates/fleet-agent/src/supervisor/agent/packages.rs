@@ -1,4 +1,4 @@
-//! The package channel (PKG-signed-packages-and-delivery, CLT-self-update-commits-via-record): an offer checked and taken or refused, the
+//! The package channel (PKG-signed-packages-and-delivery, CLT-self-update-one-lifecycle): an offer checked and taken or refused, the
 //! download and install in flight, and the `PackageStatuses` this Agent reports about them.
 
 use opamp::proto::{
@@ -108,7 +108,7 @@ impl AgentState {
     }
 
     /// Whether this Agent keeps the echo of a failed offer in its own state: a Supervisor's.
-    /// The Client's own Agent keeps it with its self-update (CLT-self-update-echo-in-record).
+    /// The Client's own Agent keeps it with its self-update (CLT-self-update-one-lifecycle).
     fn keeps_package_echo(&self) -> bool {
         self.local.managed && self.local.expected_package.is_none()
     }
@@ -195,7 +195,7 @@ impl AgentState {
         }
     }
 
-    /// Opts this Agent into package delivery for **one named package only** (CLT-self-update-commits-via-record) — what the
+    /// Opts this Agent into package delivery for **one named package only** (CLT-self-update-one-lifecycle) — what the
     /// Client's own Agent does. A Supervisor takes whichever top-level package the Server offers
     /// it, because the worst case there is a Managed Process that will not start and is rolled
     /// back. The Client has no such safety net: a package written over this binary takes the host
@@ -231,7 +231,7 @@ impl AgentState {
     }
 
     /// Whether this Agent takes Server-offered packages (PKG-signed-packages-and-delivery) — the self-Agent unless
-    /// `[packages] self_update = false` withdraws the consent (CLT-self-update-commits-via-record), and every Supervisor, since every Managed
+    /// `[packages] self_update = false` withdraws the consent (CLT-self-update-one-lifecycle), and every Supervisor, since every Managed
     /// Process is one this Client installs (CLT-plugins-act-through-the-core). Read without side effects, so a startup
     /// check can ask it before anything is polled.
     pub fn accepts_packages(&self) -> bool {
@@ -273,7 +273,7 @@ impl AgentState {
     /// This version of the Client is on probation until `deadline`, in UTC, in RFC 3339 form. Its
     /// own package reports `Installing` with `on probation until <deadline>` where it would
     /// report `Installed`, and an offer of this version echoes nothing until the commit
-    /// (CLT-self-update-probation-reports-installing §7).
+    /// (CLT-self-update-one-lifecycle §31).
     pub fn on_probation(&mut self, deadline: &str) {
         self.local.probation = Some(format!("on probation until {deadline}"));
         self.protocol.package_status_changed();
@@ -281,7 +281,7 @@ impl AgentState {
 
     /// This version of the Client committed: its own package reports `Installed`, and echoes the
     /// aggregate of an offer of this version that came during the probation
-    /// (CLT-self-update-probation-reports-installing §8). Returns whether the status changed, so
+    /// (CLT-self-update-one-lifecycle §32). Returns whether the status changed, so
     /// a caller owes a report only for a change.
     pub fn probation_committed(&mut self) -> bool {
         let local = &mut self.local;
@@ -303,7 +303,7 @@ impl AgentState {
     }
 
     /// Takes the aggregate of an offer an earlier process of this Client took, as the one the next
-    /// [`package_applied`](Self::package_applied) echoes (CLT-self-update-commits-via-record §10). A
+    /// [`package_applied`](Self::package_applied) echoes (CLT-self-update-one-lifecycle §36). A
     /// self-update ends in the process after the one that was offered it; echoing nothing there
     /// leaves the Server offering the same bytes again, and a version rolled back installs the
     /// failed one once more.
@@ -313,7 +313,7 @@ impl AgentState {
 
     /// Echoes the aggregate of an offer an earlier process of this Client took and rolled back,
     /// from this start on: a retry recorded for it holds its delay across restarts
-    /// (CLT-self-update-retry-in-record §3).
+    /// (CLT-self-update-one-lifecycle §42).
     pub fn echo_earlier(&mut self, all_packages_hash: Vec<u8>) {
         if self.local.echoed_all_packages_hash == all_packages_hash {
             return;
@@ -324,7 +324,7 @@ impl AgentState {
     }
 
     /// Stops echoing `all_packages_hash`, so the Server offers its set again
-    /// (CLT-self-update-retry-in-record §4). The echo becomes none: an offer installed in this
+    /// (CLT-self-update-one-lifecycle §44). The echo becomes none: an offer installed in this
     /// process since the rollback would have been of another aggregate, and would have ended the
     /// retry. Returns whether the echo was that aggregate and is withdrawn.
     pub fn withdraw_echo(&mut self, all_packages_hash: &[u8]) -> bool {
@@ -390,7 +390,7 @@ impl AgentState {
 impl Local {
     /// The package this Agent is processing or has: the one being installed, else the installed
     /// one, else the one last offered — and for the Client's own Agent, else the one it consents
-    /// to, which it knows from its own configuration before any offer arrives (CLT-self-update-commits-via-record).
+    /// to, which it knows from its own configuration before any offer arrives (CLT-self-update-one-lifecycle).
     ///
     /// That last fallback is what lets this Client state a version for its own package from the
     /// first report on. A Supervisor has no such name: which package it gets is the Server's
@@ -447,7 +447,7 @@ impl Local {
             })
             .unwrap_or_default();
         // A version on probation has not met the commit's bar yet: what would read `Installed`
-        // reads `Installing`, and names the deadline (CLT-self-update-probation-reports-installing
+        // reads `Installing`, and names the deadline (CLT-self-update-one-lifecycle
         // §7).
         let probation = self
             .probation
@@ -556,7 +556,7 @@ impl Local {
             return;
         }
         let name = name.clone();
-        // The Client's own Agent takes one named package and nothing else (CLT-self-update-commits-via-record). A
+        // The Client's own Agent takes one named package and nothing else (CLT-self-update-one-lifecycle). A
         // fleet-wide package with an empty Selector reaches every consenting Agent, so without
         // this an artifact meant for a Collector would be written over this binary and the host
         // would be gone. Refused and reported, never silently ignored.
@@ -670,7 +670,7 @@ impl Local {
             self.package_status_owed = true;
             if self.probation.is_some() {
                 // The version on probation itself: `Installing` until the commit, which echoes
-                // the aggregate. Nothing is downloaded (CLT-self-update-probation-reports-installing
+                // the aggregate. Nothing is downloaded (CLT-self-update-one-lifecycle
                 // §7, §8).
                 // A self-update of another version that this run took before is no longer
                 // offered: it is dropped, and the package reports the probation again.
@@ -848,7 +848,7 @@ impl Local {
     /// Whether this offer is what the Agent already has, so the offer ends with an echo rather
     /// than a download.
     ///
-    /// For the package that carries the Client itself (CLT-self-update-commits-via-record, CLT-installed-service-capped-log) that question is
+    /// For the package that carries the Client itself (CLT-self-update-one-lifecycle, CLT-installed-service-capped-log) that question is
     /// answered by the version *this process runs*: what a program reports about itself outranks
     /// what a record says was once installed here (SRV-deployments-and-pinned-rollouts). The record's hash would otherwise end
     /// an offer of the very bytes this host is not running: a state directory that outlived its

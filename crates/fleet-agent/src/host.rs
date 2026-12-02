@@ -1,4 +1,4 @@
-//! The host's own description, read from the platform (CLT-agent-reports-and-measures): the adapter behind
+//! The host's own description, read from the platform (CLT-agent-and-gateway-measures): the adapter behind
 //! [`HostFacts`]. Every fact that cannot change under a running process is read once; the network
 //! addresses are read live.
 
@@ -40,10 +40,10 @@ impl HostFacts for SystemHost {
 }
 
 /// The host's network addresses, enumerated live from the platform
-/// (CLT-agent-reports-and-measures).
+/// (CLT-agent-and-gateway-measures).
 fn host_addresses() -> (Vec<String>, Vec<String>) {
     // An error is `sysinfo` unable to enumerate interfaces at all: what the platform cannot answer
-    // is left out (CLT-agent-reports-and-measures §5), so both lists stay empty.
+    // is left out (CLT-agent-and-gateway-measures §5), so both lists stay empty.
     let Ok(networks) = sysinfo::Networks::new_with_refreshed_list() else {
         return (Vec::new(), Vec::new());
     };
@@ -194,7 +194,7 @@ fn read_os_info() -> OsInfo {
 }
 
 /// The processor's model designation (`host.cpu.model.name`) — read once, hardware does not
-/// change under a running process. From the same `sysinfo` the addresses come from (CLT-agent-reports-and-measures);
+/// change under a running process. From the same `sysinfo` the addresses come from (CLT-agent-and-gateway-measures);
 /// one CPU answers for all of them, which is what the convention's singular key asks for.
 fn cpu_model() -> Option<&'static str> {
     static MODEL: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
@@ -369,11 +369,11 @@ fn read_host_id() -> Option<String> {
 mod tests {
     use super::*;
 
-    /// `host.ip` and `host.mac` as the conventions define them (CLT-agent-reports-and-measures): loopback interfaces
+    /// `host.ip` and `host.mac` as the conventions define them (CLT-agent-and-gateway-measures): loopback interfaces
     /// excluded whole — the MAC of one too — an unspecified MAC not an answer, everything
     /// deduplicated and sorted so the description is stable across enumeration order, IPv6 in
     /// RFC 5952 form and the MAC in IEEE RA hyphenated uppercase.
-    // Verifies: CLT-agent-reports-and-measures
+    // Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn host_addresses_follow_the_conventions() {
         use std::ffi::OsStr;
@@ -418,7 +418,7 @@ mod tests {
     }
 
     /// An interface whose name is not UTF-8 reports neither its addresses nor its MAC.
-    // Verifies: CLT-agent-reports-and-measures
+    // Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn an_interface_whose_name_is_not_utf8_is_skipped() {
         use std::net::Ipv4Addr;
@@ -442,9 +442,9 @@ mod tests {
         assert!(macs.is_empty(), "{macs:?}");
     }
 
-    /// The os-release parser behind `os.*`, now including `os.build_id` (CLT-agent-reports-and-measures): quotes
+    /// The os-release parser behind `os.*`, now including `os.build_id` (CLT-agent-and-gateway-measures): quotes
     /// stripped, an absent or empty field absent rather than blank.
-    // Verifies: CLT-agent-reports-and-measures
+    // Verifies: CLT-agent-and-gateway-measures
     #[cfg(target_os = "linux")]
     #[test]
     fn os_release_parses_the_fields_the_description_reports() {

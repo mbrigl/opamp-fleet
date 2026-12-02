@@ -4,24 +4,16 @@
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
 - **Applies to:** `.github/workflows/release.yml` (the `version`, `build`, `sbom`, `image` and `publish` jobs, their permissions, the release files they attach, the rendering of the install script and the winget manifest, and the release notes), `packaging/container/Containerfile`, the image `ghcr.io/mbrigl/opamp-fleet-server`, `.github/dependabot.yml`, `crates/fleet-tools/tests/release_workflow.rs`, the names of every release file, the fleet view's reading of an artifact's file name, and every document that tells an operator how to download, check or run a release file or the Server's image (`README.md`, `docs/manual/`, `CHANGELOG.md`)
-- **Supersedes:** [OPS-releases-static-linux-installers](OPS-releases-static-linux-installers.md)
 
 ## Context
-
-A Server instance opens the Agent plane, the Operator plane or both
-([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)). An instance that opens
-the Operator plane alone never listens on `4320`, the Agent plane's port, so an orchestrator that
-probes `4320` would read it as dead however well it serves.
-[SRV-instance-opens-chosen-planes §3](SRV-instance-opens-chosen-planes.md) decides the probe of
-such an instance; this ADR states it for the image (clause 17).
 
 An operator needs something to install, and a fleet needs something to hand its Server. These are
 two questions:
 
 - The fleet needs one artifact per platform that the Client can open and install as a self-update
-  ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)).
+  ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
 - A host needs what its platform expects: native packages, which
-  [CLT-installed-service-and-state](CLT-installed-service-and-state.md) decides.
+  [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md) decides.
 
 `opentelemetry-collector-releases` and Elastic Agent both ship native packages *beside* their
 archives, for that reason. The names of the files of a release are a public contract: operators
@@ -62,7 +54,14 @@ The Server runs in a container:
 - It has no health endpoint.
 - Its two planes listen on `127.0.0.1:4320` and `127.0.0.1:4321` by default. Off the loopback both
   require TLS, and the Operator plane requires the operator's credential, configured as
-  `[rest.auth]` ([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md)).
+  `[rest.auth]`
+  ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
+- A Server instance opens the Agent plane, the Operator plane or both
+  ([SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md)). An instance that opens
+  the Operator plane alone never listens on `4320`, so an orchestrator that probes `4320` reads it
+  as dead however well it serves.
+  [SRV-instance-opens-chosen-planes §3](SRV-instance-opens-chosen-planes.md) decides the probe of
+  such an instance; this ADR states it for the image (clause 17).
 - The release workflow builds Linux binaries on GitHub-hosted runners. It uses the pinned
   toolchain (`rust-toolchain.toml`) and the committed lockfile, without a cache.
 
@@ -72,12 +71,11 @@ versions: on a Debian 12 host the Client already asks for `GLIBC_2.34`, read wit
 2026-11-29. RHEL 8, Debian 10 and 11, Ubuntu 20.04 and SLES 15 SP4 ship an older glibc, so that
 Client does not start there.
 
-[OPS-releases-static-linux-installers](OPS-releases-static-linux-installers.md) answered this with
-static musl binaries. musl reads accounts from `/etc/passwd` alone, because it has no Name Service
-Switch. The Client resolves accounts by uid with `getpwuid_r` in three places: the process
-account's group at startup, the data root's owner at `service install`, and the environment of a
-Managed Process. Under musl, a process account from LDAP, SSSD or Active Directory makes the Client
-refuse to start. musl's resolver ignores `nsswitch.conf` too.
+A static musl binary has no floor, but musl reads accounts from `/etc/passwd` alone, because it has
+no Name Service Switch. The Client resolves accounts by uid with `getpwuid_r` in three places: the
+process account's group at startup, the data root's owning account at `service install`, and the
+environment of a Managed Process. Under musl, a process account from LDAP, SSSD or Active Directory
+makes the Client refuse to start. musl's resolver ignores `nsswitch.conf` too.
 
 `cargo zigbuild` links against the glibc version a target names as a suffix, such as
 `x86_64-unknown-linux-gnu.2.28`, with Zig's linker and libc stubs. A build of the Client and the
@@ -454,7 +452,7 @@ release nothing that does not verify. The run ships:
 - reproducible builds;
 - a VEX document;
 - an image of the Client, which stays an operating-system service
-  ([CLT-installed-service-and-state](CLT-installed-service-and-state.md));
+  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md));
 - a Helm chart, Compose file or Kubernetes manifest for production;
 - a health endpoint;
 - a PKCS#11 module or other library in the image;
@@ -530,11 +528,13 @@ None.
   Containerfile. But the image's binary is then a second build, not the one the `build` row checked
   for its version and the `sbom` job described. An `arm64` image would also compile under emulation
   for an hour. Rejected; the Containerfile copies the release's binary.
-- **Static musl binaries for the Client and the operator tool**, the choice of
-  [OPS-releases-static-linux-installers](OPS-releases-static-linux-installers.md). They have no
-  floor at all. musl has no Name Service Switch, so a process account from LDAP, SSSD or Active
-  Directory stops the Client from starting. Its resolver ignores `nsswitch.conf`, and its
-  allocator is slower under many threads. Superseded by this record.
+- **A plain `cargo build` of the Client and the operator tool on the runner.** It needs no second
+  linker. The binary asks for the runner's glibc, `GLIBC_2.34` and newer, so it does not start on
+  RHEL 8, Debian 10 and 11, Ubuntu 20.04 or SLES 15 SP4. Rejected for the floor of clause 1.
+- **Static musl binaries for the Client and the operator tool.** They have no floor at all. musl
+  has no Name Service Switch, so a process account from LDAP, SSSD or Active Directory stops the
+  Client from starting. Its resolver ignores `nsswitch.conf`, and its allocator is slower under
+  many threads. Rejected for the glibc floor.
 - **A floor of glibc 2.17**, Rust's own. It adds RHEL 7, Amazon Linux 2, Ubuntu 18.04 and
   SLES 12. Each dependency would also have to do without the symbols glibc added since. The
   maintainer chose 2.28.
@@ -551,8 +551,8 @@ None.
 - **`debian:13-slim` or Alpine as the base.** A shell and a package manager help debugging. They
   are also what an attacker with code execution in the container uses next, and every package in
   them is a CVE to track. Rejected; `distroless` has a `debug` variant for local debugging.
-- **`cc-debian12`.** The build runner's glibc is newer than Debian 12's, so the binary might not
-  load. Rejected for `cc-debian13`.
+- **`cc-debian12`.** The build runner's glibc is newer than Debian 12's, so the binary does not
+  always load. Rejected for `cc-debian13`.
 - **A `latest` tag, or a floating `0.7` tag.** It is convenient. But a running Server's image then
   moves without a change in its own configuration, and the attestation names a digest, not a tag.
   Rejected.
@@ -573,10 +573,8 @@ None.
   ([SRV-state-stores-contract-pair §1](SRV-state-stores-contract-pair.md)). So the image could not
   run it. Rejected; clause 16 names none, and the operator gives one to a Server that keeps state on
   its disk.
-
-- **The documented probe is always a TCP connection to `4320`.** It held while every instance
-  opened both planes. An instance of the Operator plane alone fails it while it serves. Rejected
-  for the probe by plane (clause 17).
+- **The documented probe is always a TCP connection to `4320`.** An instance of the Operator
+  plane alone fails it while it serves. Rejected for the probe by plane (clause 17).
 
 ## Sources / Prior art
 
@@ -742,6 +740,9 @@ None.
     - The verification step runs `gh attestation verify` over the same set, with
       `--signer-workflow` and `--deny-self-hosted-runners`.
     - `gh release create` releases `*.cdx.json`.
+  - `every_installer_checksum_is_written_in_the_form_the_installers_job_reads` (clause 9): the
+    step `Checksum the installers` writes each `.sha256` as `<hash>  <name>` on every runner. The
+    `installers` job finds the `.msi`'s checksum by its name in the second field.
   - `the_publish_job_attests_and_verifies_the_image_before_it_tags_it` (clauses 9, 10, 19):
     - The image's attestation step has `subject-name`, `subject-digest` and
       `push-to-registry: true`.
@@ -774,6 +775,11 @@ None.
     - both Linux rows build the two with `cargo zigbuild --target <triple>.2.28`;
     - they install Zig with a stated SHA-256, and cargo-zigbuild at an exact version;
     - they run the floor check.
+  - `the_ci_floor_job_installs_the_tools_the_release_rows_install` (clause 1):
+    - The floor job of `.github/workflows/ci.yml` installs the Zig and the cargo-zigbuild of the
+      release rows.
+    - Its Zig carries the release rows' x86_64 checksum.
+    - It runs `scripts/check-glibc-floor.sh`.
   - `the_image_job_builds_checks_and_pushes_by_digest_alone` (clauses 10, 19):
     - The `image` job's permissions are `contents: read` and `packages: write` alone.
     - It has no `id-token` and no `attestations`.

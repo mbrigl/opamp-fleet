@@ -3,153 +3,128 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-28
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, crates/fleet-agent/src/config.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-server-manages-the-supervisor-set governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-core/tests/dependency_direction.rs
-- **Supersedes:** [CLT-wrappers-act-through-the-core](CLT-wrappers-act-through-the-core.md)
+- **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, crates/fleet-agent/src/config.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-server-manages-set-and-logging governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-core/tests/dependency_direction.rs
 
 ## Context
 
-**Why this restatement.** This ADR supersedes
-[CLT-wrappers-act-through-the-core](CLT-wrappers-act-through-the-core.md) and restates every
-clause of it. It changes four, because the first wrapped kind that enrols with a parent of its own
-and validates what it is delivered needs what that port could not carry:
+Supervisors are the reason the client side exists
+([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). A Client runs many Managed Processes, each
+appearing to the Server as its own Agent, multiplexed by `instance_uid` (G-6, G-14). A Managed
+Process takes one of three integration paths ([`docs/GLOSSARY.md`](../GLOSSARY.md)):
 
-- **The time.** A kind that weighs a certificate's expiry needs the time now. A Plugin reads no
-  clock, and the old port handed it no time.
-- **The account and its group.** An agent that drops privileges names the account and its group on
-  every invocation. The core keeps the process account's group, and the Plugin may not learn it.
-- **Its own specification.** The core spawned the Managed Process on the specification it was last
-  given. A watchdog respawn or an install after the kind refused a delivered configuration started
-  that configuration anyway (G-4).
-- **The bound of a run.** A program a Plugin ran was cut off after 5 s. A configuration check or a
-  request over a slow network to a parent takes longer.
+- a Collector carrying the `opampextension`, which reports its own description, health and
+  effective configuration to the Supervisor Endpoint (G-16);
+- a Collector without it, observed from the outside;
+- a Foreign Agent under a Custom Supervisor, whose lifecycle, configuration and health a Plugin
+  translates into OpAMP (G-7).
 
-A value of a fixed text and a file in one argument, which an agent's syntax writes as
-`-D DataDir=<path>`, is recorded here too (clause 3). So are the host facts as the core answers
-them (clause 4).
+The specification asks for a hexagonal core. The supervision domain is written against two Ports:
+the Server-facing side speaking OpAMP, and the Managed-Process side (lifecycle, configuration,
+health). Plugins are the adapters, so a new process type is a new Plugin (G-8).
+[DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md) keeps such seams as
+modules until a need makes them crates, and requires a typo in the hand-edited TOML to fail loudly
+at startup. serde cannot combine `#[serde(flatten)]` with `deny_unknown_fields`
+(serde-rs/serde#1547), so a block whose kind-specific keys sit beside the common ones cannot be one
+strict struct. The Server-managed set, its two switches and the repeated offer of a configuration
+are decided in [CLT-server-manages-set-and-logging](CLT-server-manages-set-and-logging.md).
 
-A Plugin implements one kind of Managed Process behind the core's ports (G-8). How it reaches the
-host decides whether the core's checks hold for every kind: Q-5 keeps a Plugin, as it keeps a
-remote configuration, inside its Supervisor, reaching files, processes, the host and the network
-only through the core. The Server-managed set, its two switches and the repeated offer of a
-configuration are decided in
-[CLT-server-manages-the-supervisor-set](CLT-server-manages-the-supervisor-set.md).
+**The boundary.** How a Plugin reaches the host decides whether the core's checks hold for every
+kind. Q-5 keeps a Plugin, as it keeps a remote configuration, inside its Supervisor, reaching
+files, processes, the host and the network only through the core. A kind that reads and writes
+files with `std::fs`, starts its own subcommands, resolves names or runs `id` itself escapes every
+check the core makes on paths. It also cannot keep
+[CLT-accounts-network-and-sysusers §18](CLT-accounts-network-and-sysusers.md): every program a
+Supervisor starts is started by the second service. The human asked for the boundary: a Plugin
+holds what is specific to its agent, and every access to files, processes, the host and the network
+goes through the core. The same boundary is to make a Plugin compiled to WebAssembly possible later,
+without building it now.
 
-**Why the port is what it is.** A Plugin was once a factory that started a tokio task of its own.
-The task received absolute paths, the Endpoint token, the archive key, the process account's
-group, the event channel and the shutdown signal, and each kind built its own `Runner` from them.
-Nothing kept a kind from reaching past the core:
+**What a wrapped kind needs from the port.** A wrapped kind that enrols with a parent of its own and
+validates what it is delivered needs:
 
-- `collector` listed its configuration directory itself (`crate::storage::config_entries`).
-- A wrapped kind on a feature branch reads, writes, copies, renames and removes files with
-  `std::fs` in about 25 places. It starts its own subcommands with `tokio::process::Command`, asks
-  `libc::getaddrinfo` for the host's name and runs `id` for its own account. It intercepts the
-  command channel in tasks of its own.
-- Because it starts programs past the `Runner`, that kind cannot keep
-  [CLT-accounts-service-runs-under §18](CLT-accounts-service-runs-under.md): every program a
-  Supervisor starts is started by the second service. The kind refuses a registered process
-  account instead. The missing boundary already costs a feature.
-- The other wrapped kinds on their branches need nothing beyond a process specification and a
-  reload signal.
-
-The human asked for the boundary to be drawn: a Plugin holds what is specific to its agent, and
-every access to files, processes, the host and the network goes through the core. The same
-boundary is to make a Plugin compiled to WebAssembly possible later, without building it now.
+- **the time**, to weigh a certificate's expiry, while a Plugin reads no clock;
+- **the account and its group**, which an agent that drops privileges names on every invocation,
+  while the core keeps the process account's group and the Plugin may not learn it;
+- **its own specification**, so that a watchdog respawn or an install after the kind refused a
+  delivered configuration does not start that configuration anyway (G-4);
+- **the bound of a run**, since a configuration check or a request over a slow network to a parent
+  takes longer than 5 s;
+- **a value of a fixed text and a file in one argument**, which an agent's syntax writes as
+  `-D DataDir=<path>`;
+- **the host facts** as the core answers them.
 
 **What a port must be to carry WebAssembly later.** A WebAssembly component exchanges values its
 interface declares in WIT: records, variants, lists, strings, integers. It has no host paths, no
 file handles, no channels and no tracing spans. WASI 0.3, ratified in June 2026, adds `async func`,
 `stream<T>` and `future<T>` to WIT, so an asynchronous host interface is possible too. A port
 whose every value is plain data maps onto a WIT interface one to one. A port that hands a Plugin a
-`PathBuf`, an `mpsc::Sender` or a `tracing::Span` does not.
+`PathBuf`, an `mpsc::Sender` or a `tracing::Span` does not. Wasmtime implements WASI 0.3.0 with
+Component Model async enabled by default from version 46 on. Wasmtime 43 to 45 implement a release
+candidate and cannot run components built against 0.3.0.
 
-Wasmtime implements WASI 0.3.0 with Component Model async enabled by default from version 46 on.
-Wasmtime 43 to 45 implement a release candidate and cannot run components built against 0.3.0.
+**Take-over.** A host may already run an agent installed by its package manager, with its
+configuration, certificates and system service. Clause 29 brings such an agent in by repacking.
+What it leaves open is the installation already on the host. Its configuration could be taken over
+into the Supervisor, and the existing service stopped, disabled or removed at the end. That needs
+access outside the Supervisor's directory and rights the sandbox of this ADR does not grant. The
+human asked for the architecture to provide for it, without building it now.
 
-**Take-over.** A host may already run an agent installed by its package manager, with
-its configuration, certificates and system service. Clause 29 brings such an agent
-in by repacking. What it leaves open is the installation already on the host. Its configuration
-could be taken over into the Supervisor, and the existing service stopped, disabled or removed at
-the end. That needs access outside the Supervisor's directory and rights the sandbox of this ADR
-does not grant. The human asked for the architecture to provide for it, without building it now.
+**The reference supervisor, and where this Client differs.** The reference `opampsupervisor` runs a
+local OpAMP server on `ws://127.0.0.1:{{port}}/v1/opamp` (WebSocket only). It passes configuration
+to the Collector via `--config`, restarts it on a configuration change, and stops it with SIGTERM,
+then a kill after a timeout. It watchdog-restarts it with exponential backoff. It configures its
+agent generically, an absolute `agent.executable` plus `args`, because it supervises a binary
+somebody else installed. This Client is in the opposite position. It installs every program it
+supervises into a directory it owns
+([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md) lays the directory out),
+from an artifact this project packs (clause 29). It is the one end that can know an agent's layout,
+and `opamp-fleetctl package fetch` already carries per-agent knowledge (service name, release
+source, default Configuration names). Writing that knowledge into every host's TOML by hand, one
+block per platform and one key per layout path, is a transcription that goes stale when an artifact
+moves.
 
-**Without a decision,** a wrapped kind that runs its own programs stays without a process account,
-every new wrapped kind brings its own I/O, nothing the core enforces on paths holds for a kind, and
-a WebAssembly Plugin would be a rebuild of the port rather than one more adapter.
+**How agents differ.**
 
+- They differ in how they are installed, configured, reloaded and removed. Some re-read their
+  configuration on a signal and lose buffered state when restarted. systemd treats reload as
+  first-class beside restart (`ExecReload`, `reload-or-restart`). OpAMP itself only ever drives
+  configuration and packages, and its only process command is restart.
+- They differ in how they run. A program that forks a worker can leave it behind when only its own
+  pid is killed, holding the agent's data and ports. A package built against a newer system library
+  than a host carries fails only when it starts, with the dynamic linker's message. An update that
+  finds this out after the swap has already stopped what ran. Not every program prints its version
+  as Semantic Versioning.
+- A program may answer only where and as its start runs it. A kind may name the working directory a
+  Managed Process starts in (clause 6). A program that needs its tree root to run, as a bundled
+  interpreter does, answers a version probe or a preflight run elsewhere as another program would,
+  or not at all. A program that finds its tree's libraries only through its environment answers a
+  probe without that environment not at all. A preflight proves a staged package, whose root is
+  known only once it is staged, so it needs a name for that root.
 
-Supervisors are the reason the client side exists
-([CLT-modes-and-gateway](CLT-modes-and-gateway.md)): many Managed Processes per Client, each
-appearing to the Server as its own Agent, multiplexed by `instance_uid` (G-6, G-14). A Managed
-Process takes one of three integration paths ([`docs/GLOSSARY.md`](../GLOSSARY.md)): a Collector
-carrying the `opampextension`, which reports its own description, health and effective
-configuration to the Supervisor Endpoint (G-16); a Collector without it, observed from the
-outside; and a Foreign Agent under a Custom Supervisor, whose lifecycle, configuration and health
-a Plugin translates into OpAMP (G-7).
-
-The specification asks for a hexagonal core: the supervision domain written against two Ports, the
-Server-facing side speaking OpAMP and the Managed-Process side (lifecycle, configuration, health),
-with Plugins as adapters, so that a new process type is a new Plugin (G-8).
-[DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md) keeps such seams as modules until a need
-makes them crates and requires a typo in the hand-edited TOML to fail loudly at startup. serde
-cannot combine `#[serde(flatten)]` with `deny_unknown_fields` (serde-rs/serde#1547), so a block
-whose kind-specific keys sit beside the common ones cannot be one strict struct.
-
-The reference `opampsupervisor` runs a local OpAMP server on
-`ws://127.0.0.1:{{port}}/v1/opamp` (WebSocket only), passes configuration to the Collector via
-`--config`, restarts it on a configuration change, stops it with SIGTERM then a kill after a
-timeout, and watchdog-restarts it with exponential backoff. It configures its agent generically,
-an absolute `agent.executable` plus `args`, because it supervises a binary somebody else
-installed. This Client is in the opposite position: it installs every program it supervises into a
-directory it owns ([CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md) lays the
-directory out), from an artifact this project packs (clause 29). It is the one end that can know an
-agent's layout, and `opamp-fleetctl package fetch` already carries per-agent knowledge (service
-name, release source, default Configuration names). Writing that knowledge into every host's TOML by
-hand, one block per platform for an agent whose invocation differs by platform and one key per
-layout path for an agent that has to be relocated, is a transcription that goes stale when an
-artifact moves.
-
-Agents differ in how they are installed, configured, reloaded and removed. Some re-read their
-configuration on a signal and lose buffered state when restarted; systemd treats reload as
-first-class beside restart (`ExecReload`, `reload-or-restart`). OpAMP itself only ever drives
-configuration and packages, and its only process command is restart.
-
-Agents also differ in how they run. A program that forks a worker can leave it behind when only
-its own pid is killed, holding the agent's data and ports. A package built against a newer system
-library than a host carries fails only when it starts, with the dynamic linker's message, and an
-update that finds this out after the swap has already stopped what ran. Not every program prints
-its version as Semantic Versioning.
-
-A package update swaps files: the running program is renamed aside, the artifact is written beside
-it and renamed into place ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)).
-All of that needs write permission on the **directory**. A program in a system directory such as
-`/usr/local/bin` cannot be updated by a Client that does not run as root, and the failure would
-appear at rollout time on every matched host rather than at startup on one. A Client that also
-supervised programs installed by someone else would have two kinds of Managed Process, one it can
-update, roll back and health-gate and one it merely runs, and every package, version and rollback
-decision would carry both cases. Repacking vendor software into relocatable trees (clause 29)
-brings such agents under fleet ownership instead.
-
-`state_dir` is state: hardened hosts mount `/var/lib` `noexec` and size it for state, not for
-several Collector binaries. An artifact staged under one filesystem and installed on another is
-copied, a second full write of a program of several hundred megabytes.
-
-A Foreign Agent is told where its configuration is through its own command line, and an absolute
-path written there drifts silently when the Supervisor's directory moves or the Supervisor is
-renamed: the process starts happily on a file nobody writes to.
-
-
-**A program may answer only where and as its start runs it.** A kind may name the working directory
-a Managed Process starts in (clause 6). A program that needs its tree root to run, as a bundled
-interpreter that resolves its libraries from there does, answers a version probe or a preflight run
-elsewhere as another program would, or not at all. A program that finds its tree's libraries only
-through its environment answers a probe without that environment not at all. A preflight proves a
-staged package, whose root is known only once it is staged, so a preflight that is to hand the
-program a path into its own tree needs a name for that root.
+**Where programs live.** A package update swaps files: the running program is renamed aside, the
+artifact is written beside it and renamed into place
+([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)). All of that needs write
+permission on the **directory**. A program in a system directory such as `/usr/local/bin` cannot be
+updated by a Client that does not run as root. The failure would appear at rollout time on every
+matched host rather than at startup on one. A Client that also supervised programs installed by
+someone else would have two kinds of Managed Process: one it can update, roll back and health-gate,
+and one it merely runs. Every package, version and rollback decision would carry both cases.
+Repacking vendor software into relocatable trees (clause 29) brings such agents under fleet
+ownership instead. `state_dir` is state: hardened hosts mount `/var/lib` `noexec` and size it for
+state, not for several Collector binaries. An artifact staged under one filesystem and installed on
+another is copied, a second full write of a program of several hundred megabytes. A Foreign Agent is
+told where its configuration is through its own command line. An absolute path written there drifts
+silently when the Supervisor's directory moves or the Supervisor is renamed: the process starts on
+a file nobody writes to.
 
 **The `supervisor.` namespace is the Supervisor's own statement.** `[attributes]` refuses every
-`supervisor.*` key ([CLT-what-an-agent-reports §10](CLT-what-an-agent-reports.md)), so the
-kinds a Client Agent reports are the kinds it was compiled with (clause 24).
+`supervisor.*` key
+([CLT-agent-and-gateway-measures §10](CLT-agent-and-gateway-measures.md)),
+so the kinds a Client Agent reports are the kinds it was compiled with (clause 24).
 
+**Without this decision,** a wrapped kind that runs its own programs stays without a process
+account, and every new wrapped kind brings its own I/O. Nothing the core enforces on paths holds
+for a kind, and a WebAssembly Plugin would be a rebuild of the port rather than one more adapter.
 
 ## Decision
 
@@ -203,13 +178,13 @@ core grants.
    - A relative path is a list of plain names separated by `/`. It must not be absolute, and no
      name may be empty, `.` or `..`. The empty path names the root itself.
    - The core opens every path inside its root through the no-follow adapter
-     ([CLT-accounts-service-runs-under §15](CLT-accounts-service-runs-under.md)). A path that
+     ([CLT-accounts-network-and-sysusers §15](CLT-accounts-network-and-sysusers.md)). A path that
      would leave its root fails the call.
    - A path the core hands a program, in a process specification or a probe, it checks by these
      rules alone. The program opens it.
    - The `state` root lies in the Supervisor's directory. It is the Client's alone, as everything
-     there is that [CLT-accounts-service-runs-under §21](CLT-accounts-service-runs-under.md) does
-     not name.
+     there is that
+     [CLT-accounts-network-and-sysusers §21](CLT-accounts-network-and-sysusers.md) does not name.
    - In a process specification an argument, an environment value or the working directory may
      be a root-relative path. The core expands it to an absolute path when it starts the program.
    - An argument may also be a fixed text followed by such a path, as an agent's syntax joins an
@@ -372,21 +347,22 @@ core grants.
    - A build that leaves a kind out carries the same Agent type, and so the same package name, as
      the full build (clause 30). An operator may withdraw the consent on its hosts and update them
      through their own channel
-     ([CLT-self-update-signed-package §2](CLT-self-update-signed-package.md)). A
-     self-update into a build that lacks a kind a block on the host names fails its start. It is
+     ([CLT-self-update-one-lifecycle §2](CLT-self-update-one-lifecycle.md)).
+     A self-update into a build that lacks a kind a block on the host names fails its start. It is
      rolled back like any failed attempt
-     ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)).
+     ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
 
 15. **A block is parsed in two stages.**
    - The core takes the common keys: `type`, `name`, `service_name`
-     ([CLT-what-an-agent-reports](CLT-what-an-agent-reports.md)), `endpoint_port`, `program_path`
+     ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)), `endpoint_port`,
+     `program_path`
      ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)),
      `stop_timeout_secs`, `apply_grace_secs` and `retain_previous_secs`. It also takes the program
      key the kind names (`binary` for `collector`, `command` for `command`), which clause 27
      resolves.
    - Everything else is the kind's, parsed with `deny_unknown_fields`.
    - `name` follows the instance-name grammar of
-     [CLT-installed-service-and-state](CLT-installed-service-and-state.md), because it is a
+     [CLT-installed-service-capped-log §2](CLT-installed-service-capped-log.md), because it is a
      directory name. It is unique across blocks.
 
 16. **Each Supervisor is one Agent; the pool is one connection.**
@@ -394,8 +370,9 @@ core grants.
    - All of them ride the Client's single upstream connection, disambiguated by `instance_uid`
      alone. That is the n-over-m model of [CLT-modes-and-gateway](CLT-modes-and-gateway.md) with
      m fixed at one.
-   - The Client Agent ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)) is
-     always present beside them, with or without any `[[supervisor]]` block.
+   - The Client Agent
+     ([CLT-self-update-one-lifecycle §1](CLT-self-update-one-lifecycle.md))
+     is always present beside them, with or without any `[[supervisor]]` block.
    - The Server needs no Supervisor-specific code.
 
 17. **The Supervisor Endpoint is WebSocket-only on loopback.**
@@ -415,7 +392,7 @@ core grants.
      `Child::kill`.
    - On Client shutdown the Managed Processes stop first, then each Agent's `agent_disconnect` goes
      out, within the service managers' stop budgets
-     ([CLT-installed-service-and-state](CLT-installed-service-and-state.md)).
+     ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)).
    - The Collector Supervisor passes each written configuration entry as its own `--config`, never
      a supplementary entry
      ([SRV-configurations-compose-one-map](SRV-configurations-compose-one-map.md)). It appends its
@@ -444,7 +421,7 @@ core grants.
     - A configuration a freshly self-updated version refuses is that update's failed attempt. A run
       resolves the update in flight even when the file does not load. The host thus returns to the
       version that can read the file
-      ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)).
+      ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
 
 21. **Each wrapped agent is decided in an ADR of its own.** The rule here is general; what a
     particular kind knows is not. An upstream that moves a path then touches one document: the
@@ -484,7 +461,7 @@ core grants.
     - There is one key per kind, because a Selector is equality over string values and the question
       is about one member of the set.
     - An operator cannot state one: `[attributes]` refuses every `supervisor.*` key at startup
-      ([CLT-what-an-agent-reports §10](CLT-what-an-agent-reports.md)).
+      ([CLT-agent-and-gateway-measures §10](CLT-agent-and-gateway-measures.md)).
     - `AvailableComponents` is not used for this. The message is *Development* in the pinned
       Baseline ([API-protocol-pinned-interop-checked](API-protocol-pinned-interop-checked.md)), and
       Selectors do not match it.
@@ -541,9 +518,9 @@ core grants.
 
 30. **The Client's own consent stays explicit.** `[packages] self_update` is the consent, and the
     one package it admits is the Client's own Agent type
-    ([CLT-self-update-signed-package §2](CLT-self-update-signed-package.md)). Nothing about it is
-    derived from a path. A package written over the Client takes the host out of reach, which is
-    where implicit consent would be wrong.
+    ([CLT-self-update-one-lifecycle §2](CLT-self-update-one-lifecycle.md)).
+    Nothing about it is derived from a path. A package written over the Client takes the host out of
+    reach, which is where implicit consent would be wrong.
 
 31. **Placeholders name a Supervisor's own directories.**
     - In the `args` and `env` values of `collector` and `command` blocks, `${supervisor_dir}`
@@ -564,7 +541,8 @@ core grants.
     - Leading a group is opt-in per kind. Kinds with one process keep signalling the pid.
     - On Windows a program the second service starts runs in a job of its own. A stop ends the job
       with everything in it
-      ([CLT-accounts-service-runs-under §19 and §20](CLT-accounts-service-runs-under.md)).
+      ([CLT-accounts-network-and-sysusers §19](CLT-accounts-network-and-sysusers.md),
+      [CLT-accounts-network-and-sysusers §20](CLT-accounts-network-and-sysusers.md)).
     - A program the Client starts itself on Windows has no group, and its stop ends the pid alone.
 
 33. **A package is proved to run before it is installed.**
@@ -615,7 +593,7 @@ core grants.
 - how a multi-file tree is unpacked and swapped
   ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md));
 - a group stop through a job object for a program the Client starts itself on Windows;
-- everything [CLT-server-manages-the-supervisor-set](CLT-server-manages-the-supervisor-set.md)
+- everything [CLT-server-manages-set-and-logging](CLT-server-manages-set-and-logging.md)
   decides.
 
 ## Latitude
@@ -640,29 +618,29 @@ None.
 - **A fixed bound of 30 s for every run.** One number for every Plugin would make a quick query wait
   as long as a hung configuration check. A bound the run names, capped by the core, lets each say
   what its program needs.
-- **Restate nothing, and narrow the wrapped kind instead.** A kind that cannot learn the time, name
-  its group, keep a refused configuration from a respawn or wait for its parent would drop renewal,
-  the privilege drop, its validation gate or its enrolment. Each is part of supervising its agent.
-
-- **A Plugin is a factory that starts a task of its own.** The core handed each kind a context
-  of host paths, the Endpoint token, the archive key, the process account's group, an event
-  channel and a shutdown signal, and the kind built its own `Runner`. The trait needed no boxed
-  future, and a kind did what its agent needed in the way it chose. Nothing kept a kind from
-  reaching past the core, so no check of the core held for it, a kind that started programs itself
-  could not keep a registered process account, and the port carried host resources a WebAssembly
+- **Keep the port narrower, and narrow the wrapped kind instead.** A kind that cannot learn the
+  time, name its group, keep a refused configuration from a respawn or wait for its parent would
+  drop renewal, the privilege drop, its validation gate or its enrolment. Each is part of
+  supervising its agent.
+- **A Plugin is a factory that starts a task of its own.** The core would hand each kind a
+  context of host paths, the Endpoint token, the archive key, the process account's group, an event
+  channel and a shutdown signal, and the kind would build its own `Runner`. The trait needs no boxed
+  future, and a kind does what its agent needs in the way it chooses. Nothing keeps a kind from
+  reaching past the core, so no check of the core holds for it. A kind that starts programs itself
+  cannot keep a registered process account, and the port carries host resources a WebAssembly
   Plugin cannot take. Rejected for the event handler that acts through the host (clause 1).
-- **A synchronous state machine without I/O (sans-I/O).** The Plugin would answer each input with
-  a list of requests, and the core would feed back each outcome as a new input, as `quinn-proto`
-  does beneath `quinn`. Its effects are data, its tests are tables, and its guest needs no async
-  runtime. It was proposed first, while async across the WebAssembly boundary looked immature.
-  WASI 0.3 made asynchronous WIT functions part of the standard in June 2026, and Wasmtime runs
-  them by default from version 46 on. The boundary is then as strong either way: a Plugin reaches
-  only what the host offers. A kind with several steps in a row, such as an enrolment, reads as
-  code with a host it awaits. As a state machine every await becomes a state, and every future
-  Plugin author pays for that. A fake host in memory tests the handler without stub programs.
-- **A `Supervisor` trait with async lifecycle methods, as the factory design rejected it.** It
-  rejected async trait objects because they need `async-trait` or hand-rolled boxing, and because
-  a core that awaits adapter methods couples itself to adapter timing. This ADR accepts the boxing.
+- **A synchronous state machine without I/O (sans-I/O).** The Plugin would answer each input with a
+  list of requests, and the core would feed back each outcome as a new input, as `quinn-proto` does
+  beneath `quinn`. Its effects are data, its tests are tables, and its guest needs no async runtime.
+  It suits a WebAssembly boundary without async. WASI 0.3 made asynchronous WIT functions part of
+  the standard in June 2026, and Wasmtime runs them by default from version 46 on. The boundary is
+  then as strong either way: a Plugin reaches only what the host offers. A kind with several steps
+  in a row, such as an enrolment, reads as code with a host it awaits. As a state machine every
+  await becomes a state, and every future Plugin author pays for that. A fake host in memory tests
+  the handler without stub programs.
+- **No async trait objects, to spare the boxing and the coupling to adapter timing.** Async trait
+  objects need `async-trait` or hand-rolled boxing, and a core that awaits adapter methods couples
+  itself to adapter timing. This ADR accepts the boxing.
   It bounds the timing by one handler call at a time per Plugin instance, by time arriving only as
   an input, and by the core's right to cancel a handler (clause 1).
 - **Keep the factory and forbid direct I/O by a lint.** A lint can ban `std::fs` in a kind's
@@ -722,8 +700,8 @@ None.
   a Collector or an unwrapped agent; the two are the core's own paths, not a vendor's.
 - **A self-update package derived from the build's kinds.** It names a package per combination of
   features, while the package name is the Client's Agent type in every build
-  ([CLT-self-update-signed-package §2](CLT-self-update-signed-package.md)); the probation already
-  rolls back a build that cannot read the host's blocks.
+  ([CLT-self-update-one-lifecycle §2](CLT-self-update-one-lifecycle.md));
+  the probation already rolls back a build that cannot read the host's blocks.
 - **An `accepts_packages` flag beside a program path that may be absolute.** Two keys for one
   truth that can disagree, and the configuration could express what the filesystem forbids.
 - **Probing writability at startup and deriving consent from it.** A fleet-visible capability would
@@ -734,8 +712,8 @@ None.
   a capability.
 - **A separate `bin_dir`, or a `supervisor_dir` per block.** Two knobs for a separation nobody has
   asked for; one root per Client, laid out by
-  [CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md), matches how the Client's
-  own root is treated.
+  [CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md), matches how the
+  Client's own root is treated.
 - **Keeping a bare name as a `$PATH` lookup and requiring `./` for the owned meaning.** A fourth
   case, noise in TOML, to keep behaviour fragile under a service manager's minimal `PATH`.
 - **A `versions/` + `current` layout for Managed Processes.** A Managed Process is stopped before
@@ -814,15 +792,15 @@ None.
   implementations](https://sans-io.readthedocs.io/how-to-sans-io.html) and
   [`quinn-proto`](https://docs.rs/quinn-proto): the state-machine alternative, a deterministic
   core beneath an async layer, tested on simulated I/O.
-- The code read for the revision: `ports.rs`, `collector.rs` and `command.rs` in
+- The code read for this decision: `ports.rs`, `collector.rs` and `command.rs` in
   `crates/fleet-agent/src/supervisor/` on `main`; the wrapped kinds' modules on their feature
   branches, for every access to files, processes and the host they make.
 
 ## Consequences
 
-- Negative / trade-offs: the port grows by a host function, the time on two inputs, and three
-  values, the file behind a text and the account and its group behind one. A WebAssembly Plugin's
-  interface carries each of them.
+- Negative / trade-offs: the port carries a host function that replaces the specification, the
+  time on two inputs, and three values: the file behind a text, and the account and its group behind
+  one. A WebAssembly Plugin's interface carries each of them.
 - Positive: a wrapped kind that enrols, renews, drops privileges and validates what it is
   delivered does so through the core alone, with or without a process account.
 - Positive: many Supervisors per Client, a Foreign Agent managed like a Collector, a new kind as
@@ -871,7 +849,7 @@ None.
   unknown key; an absolute path in an argument still works and can still drift.
 - Negative / trade-offs: on Windows without a process account a kind whose agent forks a worker
   stops it by the pid alone; only the second service's job ends a whole tree there.
-- Positive: a kind can no longer reach past the core. Every access to files, programs and the host
+- Positive: a kind cannot reach past the core. Every access to files, programs and the host
   passes the core's checks, and every program a Plugin runs goes through the second service where
   a process account is registered. A wrapped kind that runs programs of its own can then run under a
   process account.
@@ -884,12 +862,13 @@ None.
 - Negative / trade-offs: the port is a public interface in the making. Each new capability of a
   Plugin is a host function and costs an ADR that supersedes this one.
 - Negative / trade-offs: the handler is a boxed future, so the trait needs the boxing the
-  factory avoided. Timing between handler calls is the core's to keep honest.
+  factory design would avoid. Timing between handler calls is the core's to keep honest.
 - Negative / trade-offs: reading a large file through the port copies its bytes into the Plugin.
-- Negative / trade-offs: a wrapped kind that does its own I/O is rewritten against the port. The
-  others change their wiring only. Every wrapped kind's branch must follow this ADR before it lands.
+- Negative / trade-offs: a wrapped kind written with its own I/O is rewritten against the port
+  before it lands; one that needs only a process specification and a reload signal changes its
+  wiring only.
 - Negative / trade-offs: each Supervisor's directory holds two more directories, `data` and
-  `state` ([CLT-accounts-service-runs-under §24](CLT-accounts-service-runs-under.md)), and the
+  `state` ([CLT-accounts-network-and-sysusers §24](CLT-accounts-network-and-sysusers.md)), and the
   module roles a fourth, `Plugin` ([DEV-ports-and-adapters](DEV-ports-and-adapters.md)).
 - Follow-ups (by topic): the ADR that loads a WebAssembly Plugin, with runtime, interface
   versioning and the trust in a component; the ADR that builds take-over; a host function for an
@@ -902,12 +881,14 @@ None.
 
 ## Enforcement
 
-- What this restatement changes, in `crates/fleet-agent/src/supervisor/host.rs` and
-  `crates/fleet-agent/src/supervisor/host/files.rs`: `a_start_and_a_timer_carry_the_time` (clause
-  1); `an_account_value_is_written_in_by_the_core` (clause 2);
-  `a_prefixed_file_is_its_text_and_its_path_in_one_argument` (clause 3);
-  `a_replaced_specification_holds_every_later_spawn` and
-  `a_run_is_bounded_as_it_names_within_the_cap` (clause 4).
+- The time, the account, the prefixed file, the replaced specification and the bound of a run:
+  - in `crates/fleet-agent/src/supervisor/host.rs` and
+    `crates/fleet-agent/src/supervisor/host/files.rs`;
+  - `a_start_and_a_timer_carry_the_time` (clause 1);
+  - `an_account_value_is_written_in_by_the_core` (clause 2);
+  - `a_prefixed_file_is_its_text_and_its_path_in_one_argument` (clause 3);
+  - `a_replaced_specification_holds_every_later_spawn` and
+    `a_run_is_bounded_as_it_names_within_the_cap` (clause 4).
 - The boundary of the Plugin, in `crates/fleet-core/tests/dependency_direction.rs`:
   `a_plugin_names_only_the_port`. Each kind's module has the role `Plugin`. It may name the port
   module, `serde`, `toml` and the parts of `std` that do no I/O. It fails on `std::fs`,
@@ -1012,7 +993,7 @@ None.
 - Directory and program, in `crates/fleet-agent/src/config.rs`:
   `the_supervisor_root_defaults_under_the_state_dir_and_is_relocatable` and
   `a_relative_state_dir_yields_absolute_directories` (the root of
-  [CLT-accounts-service-runs-under §24](CLT-accounts-service-runs-under.md)),
+  [CLT-accounts-network-and-sysusers §24](CLT-accounts-network-and-sysusers.md)),
   `a_bare_name_resolves_and_everything_else_is_refused`,
   `an_absolute_program_path_is_refused_and_names_the_way_across`,
   `the_retired_package_keys_are_refused`, `a_program_path_must_stay_inside_the_package`.
@@ -1022,9 +1003,41 @@ None.
   `a_tree_supervisor_prepares_its_root_and_leaves_the_tree_to_the_package`,
   `a_program_path_that_is_neither_fails_the_build`, `a_block_without_a_program_fails_the_build`,
   `an_orphaned_supervisor_directory_is_not_reaped_at_startup`
-  ([CLT-accounts-service-runs-under §25](CLT-accounts-service-runs-under.md)).
+  ([CLT-accounts-network-and-sysusers §25](CLT-accounts-network-and-sysusers.md)).
 - Placeholders: `the_placeholders_name_this_supervisors_own_directories` and
   `an_unknown_placeholder_is_passed_through_untouched`
   (`crates/fleet-agent/src/supervisor/host/files.rs`),
   `a_command_supervisors_arguments_are_expanded_to_its_own_directories`
   (`crates/fleet-agent/tests/supervisor.rs`), `the_spec_carries_the_environment` (`collector.rs`).
+- Further tests that carry this record's marker:
+  - the handler, the host functions and the facts, in `crates/fleet-agent/src/supervisor/host.rs`:
+    `a_shutdown_cancels_the_handler_in_progress` and
+    `a_timer_arrives_as_an_input_and_a_cancelled_one_never` (clause 1),
+    `the_facts_name_the_host_and_the_account` (clause 4); in
+    `crates/fleet-agent/src/supervisor/host/files.rs`: `a_plugin_path_stays_inside_its_root`
+    (clause 3);
+  - the kinds on the port: `command_acts_only_through_the_host` in `command.rs` and
+    `the_spec_names_each_configuration_entry` in `collector.rs` (clauses 1, 5 and 18);
+  - the test harness of the wrapped kinds, in `crates/fleet-agent/tests/wrapped_supervisors.rs`:
+    `the_harness_drives_a_kind_and_the_stub_reads_its_side_file` and
+    `the_stub_records_each_sighup_and_survives_it` (clauses 6 and 7);
+  - the written configuration entries, in `crates/fleet-agent/src/storage.rs`:
+    `no_entry_is_lost_to_another_entrys_temporary_name`,
+    `entries_that_would_share_a_file_are_refused`,
+    `an_entry_name_windows_cannot_hold_is_refused_on_every_host` and
+    `a_replaced_entry_is_the_runtimes_own_and_owner_only` (clauses 10 and 19);
+  - the Endpoint and the apply status: `a_hash_without_the_map_is_asked_for_the_map_once` in
+    `supervisor/endpoint.rs` (clause 17),
+    `a_verdict_on_an_older_hash_leaves_the_status_of_the_one_applying` in `supervisor/agent.rs`
+    (clause 19);
+  - process management: `a_restart_while_something_waits_only_respawns_and_the_retry_decides` in
+    `crates/fleet-agent/tests/supervisor_process.rs` (clause 5),
+    `a_program_busy_for_a_moment_is_run_once_it_is_free` in `supervisor/process.rs` (clause 33),
+    `a_dropped_client_leaves_none_of_its_programs_running` in `crates/fleet-agent/tests/e2e.rs`
+    (clause 18);
+  - the block name: `a_tombstone_names_its_supervisor_and_no_supervisor_carries_one` in
+    `crates/fleet-agent/src/config.rs` (clauses 9 and 15);
+  - the effective configuration of the Client Agent, in `crates/fleet-agent/src/config_file.rs`:
+    `redaction_masks_credential_values_and_keeps_everything_else`,
+    `redaction_masks_every_spelling_of_a_secret_value` and
+    `redaction_replaces_text_that_does_not_parse_whole` (clause 2).

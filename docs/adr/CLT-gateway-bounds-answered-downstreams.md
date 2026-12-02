@@ -4,63 +4,39 @@
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
 - **Applies to:** the downstream accept path in `crates/fleet-agent/src/gateway/mod.rs`, the serving of a connection past the cap in `crates/opamp/src/server/listen.rs`, the hand-over of a Server message to a downstream peer in `crates/fleet-agent/src/gateway/registry.rs` and `crates/fleet-agent/src/gateway/pool.rs`, the `[gateway] max_connections` key and its check in `crates/fleet-agent/src/config.rs`, the Gateway's refusal measure in `crates/fleet-agent/src/telemetry.rs`, and every document that lists the `[gateway]` keys or the Gateway's refusal reasons
-- **Supersedes:** [CLT-gateway-bounds-downstreams](CLT-gateway-bounds-downstreams.md)
 
 ## Context
 
-This record restates [CLT-gateway-bounds-downstreams](CLT-gateway-bounds-downstreams.md). It
-changes clause 2 and adds clauses 5 and 6. Every other clause stands as it was, with its number.
-
-Building clause 2 showed that an answered connection holds no slot, verified in code:
-
-- Past `max_connections`, the listener in `crates/opamp/src/server/listen.rs` serves each further
-  connection a `503` and counts it nowhere.
-- The Gateway sets no rate of new connections. So nothing bounds how many answered connections are
-  open at once.
-- Each one costs a TLS handshake of up to 10 seconds, then a wait of up to 30 seconds for its
-  first request.
-
-The answered connection is offered ALPN `http/1.1` alone. The library source shows that this does
-not keep HTTP/2 out:
-
-- axum-server 0.9.2 serves a connection with `serve_connection_with_upgrades` unless a version is
-  set.
-- The auto builder of hyper-util detects the HTTP/2 preface whatever ALPN chose.
-- A peer that sends the preface therefore gets HTTP/2. `Connection: close` has no effect there,
-  and the connection can stay open.
-
-The review read this in the library source and did not reproduce it. Either way, clause 2 no
-longer bounds what the Context below names as the threat: a script that opens connections and
-never closes them.
-
-The human chose three changes. Answered connections get a fixed budget of their own, held from
-accept. Past that budget a connection is closed right after accept, before TLS. An answered
-connection is served HTTP/1.1 alone and closed after its one `503`.
-
-The rest of this section is the predecessor's context. Its citations of the superseded
-SEC-tls13-bounded-input-chosen-planes move to the record in force, whose clause numbers are the
-same.
-
 A Gateway carries the Agents of a site over a few upstream connections
-([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). G-15 asks it to scale connections. Two of
-its paths have no bound today:
+([CLT-modes-and-gateway](CLT-modes-and-gateway.md)). G-15 asks it to scale connections. Q-2 asks
+that every wait, connection count and queue a peer can grow be capped. Two paths of a Gateway need
+such a bound:
 
-- **The number of downstream connections.**
-  [CLT-modes-and-gateway §4](CLT-modes-and-gateway.md) bounds the Agents one connection carries
-  (`max_carried_agents`). Nothing bounds how many connections the Gateway holds.
-  [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) caps the
-  Server's planes (clause 19) and leaves a cap on the Gateway endpoint out of its scope. Every
-  peer needs a certificate from the Gateway's client CA or bootstrap CA, so a stranger cannot
-  open many. A misbehaving member host can: a crash loop of a downstream Client, or a script
-  that opens connections and never closes them. Each holds a descriptor, a TLS session and its
-  buffers. When the descriptors run out, the Gateway accepts nothing, and every host behind it
-  loses the fleet.
+- **The number of downstream connections.** [CLT-modes-and-gateway §4](CLT-modes-and-gateway.md)
+  bounds the Agents one connection carries (`max_carried_agents`), not how many connections the
+  Gateway holds.
+  [SEC-tls13-bounded-input-capped-waits §19](SEC-tls13-bounded-input-capped-waits.md) caps the
+  Server's planes and leaves a cap on the Gateway endpoint out of its scope. Every peer
+  needs a certificate from the Gateway's client CA or bootstrap CA, so a stranger cannot open many.
+  A misbehaving member host can: a crash loop of a downstream Client, or a script that opens
+  connections and never closes them. Each holds a descriptor, a TLS session and its buffers. When
+  the descriptors run out, the Gateway accepts nothing, and every host behind it loses the fleet.
 - **The hand-over of a Server message.** The reader of an upstream connection decodes each
-  message and hands it to the downstream peer it is for. That peer's queue holds 64 messages.
-  When it is full, the hand-over waits for room. The reader reads nothing else meanwhile, and
-  the upstream connection carries many Agents. One peer that reads slowly stalls the messages of
-  every Agent on that connection.
-  [API-silent-websocket-is-ended](API-silent-websocket-is-ended.md) names this as a follow-up.
+  message and hands it to the downstream peer it is for. That peer's queue holds 64 messages. A
+  hand-over that waits for room stops the reader, and the upstream connection carries many
+  Agents. One peer that reads slowly would stall the messages of every Agent on that connection.
+
+A connection past the cap that is answered still costs something until it closes:
+
+- a TLS handshake of up to 10 seconds, then a wait of up to 30 seconds for its first request;
+- with no rate of new connections on the Gateway, nothing else bounds how many such connections
+  are open at once.
+
+ALPN does not keep HTTP/2 out of an answered connection. axum-server 0.9.2 serves a connection
+with `serve_connection_with_upgrades` unless a version is set, and the auto builder of hyper-util
+detects the HTTP/2 preface whatever ALPN chose. A peer that sends the preface therefore gets
+HTTP/2, where `Connection: close` has no effect and the connection can stay open. This was read in
+the library source, not reproduced.
 
 A downstream peer whose connection ends reconnects with the backoff of
 [SEC-tls13-bounded-input-capped-waits §4](SEC-tls13-bounded-input-capped-waits.md) and sends a
@@ -69,7 +45,8 @@ full status report. Neither end keys state on a connection
 next one does not restore.
 
 The human chose a default of 10 000 connections, as the Server's Agent plane has, and to
-disconnect a slow peer rather than drop its message.
+disconnect a slow peer rather than drop its message. The human also chose a fixed budget for the
+connections answered past the cap, held from accept, and HTTP/1.1 alone with one answer on each.
 
 ## Decision
 
@@ -93,7 +70,7 @@ a downstream peer whose queue is full.
 4. **Each refusal is logged and counted.**
    - The Gateway logs a warning that names the peer's host, and the Agent where one is known.
    - It counts the refusal in `opamp_fleet.gateway.refusals`
-     ([CLT-gateway-and-download-measures](CLT-gateway-and-download-measures.md)).
+     ([CLT-agent-and-gateway-measures §18](CLT-agent-and-gateway-measures.md)).
    - `refusal.reason` gains two values: `connection_cap` for clause 2 and `slow_reader` for
      clause 3.
 5. **The answered connections have a budget of their own.**
@@ -136,9 +113,8 @@ None.
   saves the handshake and needs no budget. The refused peers lose the `Retry-After` hint and
   come back on their backoff ladder, together after a Gateway restart. The human rejected it for
   that reason. Clause 5 keeps it only for the connections past the budget.
-- **Answered connections without a bound of their own,** the behaviour clause 2 got when it was
-  built. A script that opens connections holds descriptors and handshakes the cap was meant to
-  bound.
+- **Answered connections without a bound of their own.** A script that opens connections holds
+  descriptors and handshakes the cap was meant to bound.
 - **A budget as a configuration key.** No installation needs another value yet. The HTTP bounds
   of [SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md) are named
   constants for the same reason. A key is added when a site needs one.
@@ -165,7 +141,8 @@ None.
   `Retry-After` and HTTP/1.1 alone past the rate;
   [SEC-tls13-bounded-input-capped-waits §19](SEC-tls13-bounded-input-capped-waits.md), the
   Server's cap closed on accept.
-- [API-silent-websocket-is-ended](API-silent-websocket-is-ended.md), its follow-up on `deliver`.
+- [API-silent-websocket-is-ended](API-silent-websocket-is-ended.md), the bound on a blocked send,
+  which clause 3 settles for the Gateway.
 - axum-server 0.9.2, `src/server.rs`: `serve_connection_with_upgrades` when no HTTP version is
   set.
 - hyper-util 0.1.21, `src/server/conn/auto/mod.rs`: the auto builder reads the HTTP/2 preface to
@@ -192,30 +169,30 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-gateway-bounds-answered-downstreams`. The tests of
-CLT-gateway-bounds-downstreams move to this marker:
+These tests carry `Verifies: CLT-gateway-bounds-answered-downstreams`. Those marked Q-2 also carry
+`Verifies: Q-2`.
 
 - [`crates/fleet-agent/tests/gateway_tls.rs`](../../crates/fleet-agent/tests/gateway_tls.rs),
   against a running Gateway over mutual TLS:
-  - `a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after` (clauses 1, 2, 4);
-  - `a_closed_connection_makes_room_for_a_new_one` (clause 1).
-- [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):
-  `a_slow_downstream_is_disconnected_and_the_others_keep_receiving` (clauses 3, 4). Two Agents
-  share one upstream connection. One downstream peer reads nothing. The other keeps receiving
-  while the first one's queue fills, and the first one's connection ends.
-- [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp/tests/server_endpoint.rs):
-  `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 3). The
-  endpoint's session is blocked in a send to a peer that reads nothing. Its outbound side cuts
-  it, and the session closes.
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
-  `a_gateway_max_connections_of_zero_is_refused` (clause 1).
-
-New tests with the same marker:
-
-- [`crates/fleet-agent/tests/gateway_tls.rs`](../../crates/fleet-agent/tests/gateway_tls.rs):
-  - `an_answered_connection_holds_its_place_until_it_closes` (clause 5). Peers past the cap
+  - `a_connection_past_the_cap_is_answered_503_with_a_spread_retry_after` (clauses 1, 2, 4; Q-2);
+  - `a_closed_connection_makes_room_for_a_new_one` (clause 1; Q-2);
+  - `an_answered_connection_holds_its_place_until_it_closes` (clause 5; Q-2). Peers past the cap
     stall before the handshake and fill the budget.
-  - `a_connection_past_the_budget_is_closed_before_the_handshake` (clauses 4, 5);
+  - `a_connection_past_the_budget_is_closed_before_the_handshake` (clauses 4, 5; Q-2);
   - `an_answered_connection_that_sends_the_http2_preface_is_closed` (clause 6);
   - `an_answered_connection_is_closed_after_its_one_answer` (clause 6). The peer sends a second
     request with keep-alive on the same connection.
+- [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):
+  `a_slow_downstream_is_disconnected_and_the_others_keep_receiving` (clauses 3, 4; Q-2). Two
+  Agents share one upstream connection. One downstream peer reads nothing. The other keeps
+  receiving while the first one's queue fills, and the first one's connection ends.
+- [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp/tests/server_endpoint.rs):
+  `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 3; Q-2).
+  The endpoint's session is blocked in a send to a peer that reads nothing. Its outbound side cuts
+  it, and the session closes.
+- [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+  `a_plain_listener_answers_past_its_cap_over_http1_within_its_budget` (clauses 5, 6; Q-2). The
+  listener the Gateway is served with answers past its cap over HTTP/1.1 alone, and at most the
+  budget at once.
+- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+  `a_gateway_max_connections_of_zero_is_refused` (clause 1).

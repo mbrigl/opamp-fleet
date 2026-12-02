@@ -8,23 +8,22 @@
 ## Context
 
 The layout root holds `versions/` and the `current` junction
-([CLT-installed-service-and-state](CLT-installed-service-and-state.md)). The service's account owns
-it, because the self-update stages versions there
-([CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md)). On Windows the account
+([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)). The service's account
+owns it, because the self-update stages versions there
+([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md)). On Windows the account
 therefore holds delete on the root itself.
 
-[CLT-accounts-service-runs-under §13](CLT-accounts-service-runs-under.md) refuses a data root or a
-layout root that is a reparse point. It holds the data root without `FILE_SHARE_DELETE` from the
-first write of `service install` and `service config` to the last. It holds no such guarantee for
-the layout root, and lists it as a follow-up. The code opens the layout root anew for each step:
-once to stage the program, once to move `current`, once for the hand-over. Between two steps, a
-process of the account can rename the root away and put a junction in its place. The next step
-then checks a different directory from the one the previous step wrote.
+[CLT-accounts-network-and-sysusers §13](CLT-accounts-network-and-sysusers.md) refuses a data root
+or a layout root that is a reparse point. It holds the data root without `FILE_SHARE_DELETE` from
+the first write of `service install` and `service config` to the last. The layout root needs the
+same hold. A step that opens the root anew, to stage the program, to move `current`, or for the
+hand-over, gives way to a rename. Between two such steps, a process of the account can rename the
+root away and put a junction in its place. The next step then checks a different directory from
+the one the previous step wrote.
 
-The same ADR also lists whether `icacls /T` crosses a junction inside a tree. That follow-up is
-stale: no walk calls `icacls` any more. Every walk goes one handle at a time and enters no junction
-(CLT-accounts-service-runs-under, the clause on walks). `icacls` is left only in the smoke test,
-which reads what a walk wrote.
+The walks beneath the root need nothing more. Every walk goes one handle at a time and enters no
+junction ([CLT-accounts-network-and-sysusers §21](CLT-accounts-network-and-sysusers.md)). No walk
+calls `icacls`; only the smoke test does, to read what a walk wrote.
 
 ## Decision
 
@@ -43,11 +42,13 @@ to the last, in every command and in the self-update.
    - The command or the self-update fails with a message that names the root.
    - It writes nothing beneath the root first.
 4. **Linux and macOS are unchanged.** The root's name lies in a directory only root writes there,
-   and is followed (CLT-accounts-service-runs-under §13).
+   and is followed
+   ([CLT-accounts-network-and-sysusers §13](CLT-accounts-network-and-sysusers.md)).
 
 **Out of scope:**
 
-- the data root, which clause 13 there already holds;
+- the data root, which
+  [CLT-accounts-network-and-sysusers §13](CLT-accounts-network-and-sysusers.md) holds;
 - the walks beneath the root, which already enter no junction;
 - what an administrator does to the root between two commands.
 
@@ -67,8 +68,8 @@ None.
 
 ## Sources / Prior art
 
-- [CLT-accounts-service-runs-under §13](CLT-accounts-service-runs-under.md) and its
-  follow-ups.
+- [CLT-accounts-network-and-sysusers §13](CLT-accounts-network-and-sysusers.md),
+  [CLT-accounts-network-and-sysusers §21](CLT-accounts-network-and-sysusers.md).
 - Microsoft, `CreateFileW` and the sharing mode `FILE_SHARE_DELETE`:
   <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew>.
 - James Forshaw, Windows symbolic link and junction attacks on privileged file operations,
@@ -83,11 +84,11 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-layout-root-held-on-windows`, on Windows:
+These tests carry `Verifies: CLT-layout-root-held-on-windows`, on Windows:
 
 - [`crates/fleet-agent/src/service/layout.rs`](../../crates/fleet-agent/src/service/layout.rs):
   - `the_layout_root_cannot_be_renamed_while_an_install_holds_it` (clause 1);
   - `staging_and_the_pointer_move_share_one_handle_of_the_root` (clause 2);
   - `a_layout_root_that_cannot_be_held_writes_nothing` (clause 3).
 
-The Windows jobs of CI run them; a Linux run compiles them out.
+The Windows jobs of CI run them. A Linux run compiles them out.

@@ -55,7 +55,7 @@ pub fn decode(content: &[u8]) -> Option<(&[u8], &[u8])> {
 mod tests {
     use super::*;
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-by-client-certificate, CLT-modes-and-gateway
     #[test]
     fn a_proof_round_trips_and_a_torn_one_does_not_parse() {
         let content = encode(b"cert", b"sig");

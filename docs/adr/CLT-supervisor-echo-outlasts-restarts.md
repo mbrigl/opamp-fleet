@@ -9,22 +9,26 @@
 
 [PKG-signed-packages-and-delivery §50](PKG-signed-packages-and-delivery.md) decides that success
 and failure both echo the offered `all_packages_hash`. The echo stops the Server from offering the
-same bytes again: "a refusal is a report, not a loop". Only the installed package is kept in the
-Agent's state.
+same bytes again: "a refusal is a report, not a loop". That clause keeps only the installed
+package in the Agent's state.
 
-The echo of a failure lives only in the process that reported it. A restarted Client loads the
-installed record and nothing else. Its first report for that Supervisor Agent echoes no aggregate
-and names no failure. The Server's offer gate compares the reported aggregate with the assigned
-one and offers again. The Client finds the failed hash is not the installed one, downloads it and
-installs it again. Each restart of the host costs one more download and failed install. A refused
-offer, for a bad signature or a version under the floor, costs one more refusal report.
+An echo held only in the process that reported it does not outlast a restart. A restarted Client
+that loads the installed record and nothing else misses it:
+
+- Its first report for that Supervisor Agent echoes no aggregate and names no failure.
+- The Server's offer gate compares the reported aggregate with the assigned one and offers again.
+- The Client finds that the failed hash is not the installed one, downloads it and installs it
+  again.
+
+Each restart of the host costs one more download and failed install. A refused offer, for a bad
+signature or a version under the floor, costs one more refusal report.
 
 The restart also hides the failure. The report shows the last good install, or no package, and no
 error. An operator who looks after the restart sees nothing failed.
 
-[CLT-self-update-echo-outlasts-restarts](CLT-self-update-echo-outlasts-restarts.md) closes the
-same gap for the Client's own Agent. It left the Supervisor Agents as a follow-up. A read of the
-code confirmed the gap for them. The human chose to fix it in the same pull request.
+The self-update record closes the same gap for the Client's own Agent
+([CLT-self-update-one-lifecycle §38](CLT-self-update-one-lifecycle.md)).
+This record closes it for the Supervisor Agents.
 
 ## Decision
 
@@ -49,7 +53,8 @@ so every start reports them until another offer arrives.
 
 **Out of scope:**
 
-- the Client's own Agent, which CLT-self-update-echo-outlasts-restarts decides;
+- the Client's own Agent, which
+  [CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md) decides;
 - a retry of a failed Supervisor package, which nothing does today;
 - what the Server does with a reported failure.
 
@@ -74,12 +79,11 @@ None.
 
 - [PKG-signed-packages-and-delivery §49](PKG-signed-packages-and-delivery.md),
   [PKG-signed-packages-and-delivery §50](PKG-signed-packages-and-delivery.md).
-- [CLT-self-update-echo-outlasts-restarts](CLT-self-update-echo-outlasts-restarts.md).
+- [CLT-self-update-one-lifecycle §38](CLT-self-update-one-lifecycle.md).
 - OpAMP specification, `PackageStatuses.server_provided_all_packages_hash`:
   <https://opentelemetry.io/docs/specs/opamp/>.
-- The defect as found by a read of the code: the failure sets the echo and the error in memory
-  only, the store keeps only an installed package, and the Server's gate `packages_offer` offers
-  whenever the reported aggregate differs from the assigned one.
+- The Server's gate `packages_offer`, which offers whenever the reported aggregate differs from
+  the assigned one.
 
 ## Consequences
 
@@ -91,7 +95,7 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-supervisor-echo-outlasts-restarts`:
+These tests carry `Verifies: CLT-supervisor-echo-outlasts-restarts`:
 
 - [`crates/fleet-agent/src/supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs):
   - `a_failed_package_writes_its_record_before_it_reports` (clause 1);

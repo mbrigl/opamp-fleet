@@ -1763,7 +1763,7 @@ fn resolve<'a>(
     upgrades(set, installed, description).then_some((set, entry))
 }
 
-/// The Agent type an Agent reports, as `service.name` (CLT-agent-reports-and-measures) — the identifying attribute the
+/// The Agent type an Agent reports, as `service.name` (CLT-agent-and-gateway-measures) — the identifying attribute the
 /// Baseline reserves for "a reverse FQDN that uniquely identifies the Agent type".
 ///
 /// `None` for an Agent that has not described itself or reports no type, which fits no Package
@@ -1835,7 +1835,7 @@ mod tests {
     }
 
     /// An Agent that reports what its program is, as a Client does: `service.version`, identifying,
-    /// beside the type (CLT-agent-reports-and-measures).
+    /// beside the type (CLT-agent-and-gateway-measures).
     fn running_agent(version: &str) -> AgentDescription {
         let mut description = agent("linux", "amd64", &[]);
         description

@@ -2119,7 +2119,7 @@ mod tests {
     /// issued by: an attribute twice, a wrong string type, a malformed country, a value out of
     /// bounds and a missing organization or organizational unit are refused, naming the
     /// attribute; other attributes and the common name are passed over.
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-bootstrap-certificates-and-enrolment, CLT-modes-and-gateway
     #[test]
     fn a_bootstrap_subject_is_carried_only_when_well_formed() {
         let read = |entries: Vec<(rcgen::DnType, rcgen::DnValue)>| {

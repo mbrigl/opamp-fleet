@@ -12,13 +12,13 @@ The version a binary carries bears load in several places at once:
 - the OpAMP `service.version` identifying attribute tells the Server which build it talks to;
 - both CLIs print it;
 - the Client's install layout names its version directories after it
-  ([CLT-installed-service-and-state](CLT-installed-service-and-state.md));
+  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md));
 - the self-update compares an offered version with what a staged binary reports
-  ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)).
+  ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
 
 The version resolution and its helper do not belong in the publishable `opamp` crate
-([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)). That crate carries the protocol and
-nothing of this project's own.
+([DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md)). That crate
+carries the protocol and nothing of this project's own.
 
 Forces:
 
@@ -52,7 +52,8 @@ We will take the version number from `Cargo.toml`. The build script of the inter
 
 1. **`Cargo.toml` decides the number.**
    - The base is `[workspace.package] version`, the product's release number. The `opamp` crate
-     does not carry it (DEV-six-crates-tokio-axum §2).
+     does not carry it
+     ([DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md)).
    - Cargo hands it to the build script as `CARGO_PKG_VERSION`.
    - Bumping it is an ordinary reviewed commit.
    - The grammar is strict semantic versioning: exactly three non-negative integers without leading
@@ -134,7 +135,7 @@ We will take the version number from `Cargo.toml`. The build script of the inter
      layout.
    - Beside it stand `identity` (clause 10), `same_release`, and `precedence`. `precedence` is
      SemVer ordering with build metadata ignored. The self-update's downgrade refusal
-     ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)) and the Rollout
+     ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)) and the Rollout
      ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md)) order by it.
    - It lives in `fleet-core` because the Client writes these strings and the Server displays them.
      It is this project's grammar, not OpAMP's.
@@ -171,13 +172,18 @@ We will take the version number from `Cargo.toml`. The build script of the inter
 
 **Out of scope:**
 
-- what a release builds and releases: targets and artifacts
-  ([OPS-releases-image-probed-by-plane](OPS-releases-image-probed-by-plane.md)), and
-  installers ([CLT-installed-service-and-state](CLT-installed-service-and-state.md));
+- what a release builds and releases: targets, artifacts and installers
+  ([OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md)), and the
+  installed service
+  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md));
 - whether a Managed Process's package version, free-form and an upstream project's own numbering,
   is parsed beyond what ordering needs;
 - release-candidate tags (`version/1.2.3-rc.1`), which the grammar refuses until a
   release-candidate flow is wanted.
+
+## Latitude
+
+None.
 
 ## Alternatives considered
 
@@ -211,9 +217,11 @@ We will take the version number from `Cargo.toml`. The build script of the inter
 - **A second `build.rs` in `crates/fleet-server`, or an `include!`d shared fragment.** It
   duplicates the tag grammar and the failure modes where they can drift.
 - **A crate holding only build support.** A further crate for one function, where a shared crate
-  already sits between the two ends ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)).
+  already sits between the two ends
+  ([DEV-six-crates-tokio-axum-socket2 §11](DEV-six-crates-tokio-axum-socket2.md)).
 - **The resolution in the `opamp` crate.** A crate fetched from a registry is never inside a git
-  checkout, so it would not build for anyone else (DEV-six-crates-tokio-axum).
+  checkout, so it would not build for anyone else
+  ([DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md)).
 - **Keep comparing the full string and document `%2B`.** It treats an unusable interface as a
   training problem.
 - **Compare the base only, dropping the pre-release too.** An offer of `0.1.1` would be satisfied
@@ -222,14 +230,14 @@ We will take the version number from `Cargo.toml`. The build script of the inter
 - **Leave `service_version` holding the full string and add a base field beside it.** It leaves a
   field called `service_version` holding something nobody would call a version.
 - **Name the variables for this project (`OPAMP_FLEET_VERSION`, `OPAMP_BUILD_VERSION`).** A variant
-  build (the `PRODUCT_NAME` clause of
-  [CLT-installed-service-and-state](CLT-installed-service-and-state.md)) would set a variable that
-  names a product it is not. A *build* version beside a *fleet* version does not say which is the
-  input and which the result. `OPAMP_PRODUCT_VERSION` and `OPAMP_PRODUCT_RELEASE` read as one pair.
+  build ([CLT-installed-service-capped-log §2](CLT-installed-service-capped-log.md)) would set a
+  variable that names a product it is not. A *build* version beside a *fleet* version does not say
+  which is the input and which the result. `OPAMP_PRODUCT_VERSION` and `OPAMP_PRODUCT_RELEASE` read
+  as one pair.
 - **No prefix (`PRODUCT_VERSION`).** Common in other toolchains, so an ambient value would set the
   version. `OPAMP_` is the prefix the build uses for `OPAMP_BASELINE`
-  ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)). It names the protocol, not the
-  product, so it holds in every variant.
+  ([DEV-six-crates-tokio-axum-socket2 §1](DEV-six-crates-tokio-axum-socket2.md)). It names the
+  protocol, not the product, so it holds in every variant.
 
 ## Sources / Prior art
 
@@ -286,7 +294,9 @@ We will take the version number from `Cargo.toml`. The build script of the inter
   script that emits another name fails the compilation.
 - The self-update end-to-end tests in `crates/fleet-agent/tests/self_update_e2e.rs` build their
   newer Client with `OPAMP_PRODUCT_VERSION`. They fail when the override is not read, because that
-  Client then reports no upgrade.
+  Client then reports no upgrade. They are
+  `the_client_installs_a_version_of_itself_and_reports_it_installed` and
+  `managed_processes_stop_cleanly_on_the_self_update_restart`.
 - `crates/fleet-core/build.rs` fails the build on a malformed `Cargo.toml` version or override, on
   a `version/*` tag on HEAD that names another version, and outside a git repository.
 - `crates/fleet-core/src/version.rs` tests:

@@ -282,7 +282,7 @@ impl Stream {
 }
 
 /// Logs one line a Managed Process wrote, under its Supervisor's name and escaped, so a program
-/// cannot pass a line of its own off as one of the Client's (CLT-agent-reports-and-measures §16).
+/// cannot pass a line of its own off as one of the Client's (CLT-agent-and-gateway-measures §22).
 /// The same for a program the second service relayed and one the Client started itself.
 pub(crate) fn log_line(supervisor: &str, stream: Stream, line: &str) {
     info!(supervisor = %supervisor, stream = %stream.name(), line = ?line, "output");

@@ -1454,7 +1454,7 @@ impl PackageCache {
     }
 
     /// Logs a held artifact the download route cannot read, aggregated per host as its refusals
-    /// are (CLT-gateway-counts-every-download-answer §4).
+    /// are (CLT-agent-and-gateway-measures §19).
     fn log_unreadable_artifact(&self, host: &str, path: &str, held: &Path, why: &str) {
         let held = held.display();
         match self.inner().refusals.note(host, Instant::now()) {
@@ -1473,7 +1473,7 @@ impl PackageCache {
     }
 
     /// Logs a range past an artifact's end, aggregated per host as its refusals are
-    /// (CLT-gateway-counts-every-download-answer §4).
+    /// (CLT-agent-and-gateway-measures §19).
     fn log_past_the_end(&self, host: &str, path: &str, size: u64) {
         match self.inner().refusals.note(host, Instant::now()) {
             Note::Log => {
@@ -1499,7 +1499,7 @@ pub struct Downloads {
     pub members: crate::gateway::Members,
     /// The downstream hosts' buckets, which every download request takes a token from (CLT-gateway-rate-limits-hosts).
     pub rate: Arc<crate::gateway::rate::HostRate>,
-    /// Where the route counts its answers and refusals (CLT-gateway-counts-every-download-answer).
+    /// Where the route counts its answers and refusals (CLT-agent-and-gateway-measures).
     pub counts: &'static crate::telemetry::GatewayCounts,
 }
 
@@ -1556,7 +1556,7 @@ async fn serve(
 ) -> Response {
     // The answers before the artifact is looked up count in no download result: the store's
     // `503`, the stale list's `503` and the unreadable certificate's `401` are out of scope of
-    // CLT-gateway-counts-every-download-answer, and a revoked certificate and the rate limit count
+    // CLT-agent-and-gateway-measures, and a revoked certificate and the rate limit count
     // as refusals (its §3).
     // No Agent is carried while the bindings' store cannot be read (CLT-modes-and-gateway §16).
     if downloads.cache.unreadable().is_some() {
@@ -1648,7 +1648,7 @@ async fn serve(
     #[cfg(test)]
     let size = downloads.cache.size_as_read(size);
     // `served` once the response is built; a `416` and a cached artifact it cannot read are
-    // `refused` (CLT-gateway-counts-every-download-answer §4).
+    // `refused` (CLT-agent-and-gateway-measures §19).
     match send(file, size, request.headers()).await {
         Sent::Served(response) => {
             downloads.counts.answered(DownloadAnswer::Served);
@@ -2084,8 +2084,8 @@ mod tests {
     /// Each answer of the download route is counted by its result: `fetching` while the artifact
     /// is fetched, `served` once held, `refused` for what was not offered to the host and for a
     /// range past the end; a request past the rate limit counts as a refusal and as no answer
-    /// (CLT-gateway-counts-every-download-answer §3 and §4).
-    /// Verifies: CLT-gateway-counts-every-download-answer
+    /// (CLT-agent-and-gateway-measures §18 and §4).
+    /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn each_download_answer_is_counted_by_its_result() {
         use crate::telemetry::GatewayCounts;
@@ -2167,7 +2167,7 @@ mod tests {
     /// size cannot be read, or whose file cannot be opened, `404`; each counts once as `refused`,
     /// and none as `served`. The log names each with the host and the path, and the error of an
     /// unreadable one. Counted on this Gateway's own totals, which no other test raises.
-    /// Verifies: CLT-gateway-counts-every-download-answer
+    /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn a_range_past_the_end_and_an_unreadable_artifact_count_as_refused() {
         // A current-thread runtime: every task of the test runs on this thread, whose log

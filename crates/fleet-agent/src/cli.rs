@@ -121,7 +121,7 @@ pub enum Command {
         #[command(subcommand)]
         action: AuditAction,
     },
-    // CLT-self-update-commits-via-record.
+    // CLT-self-update-one-lifecycle.
     /// Prove that this executable is an OpAMP Fleet Client and say which version.
     ///
     /// Run as a child process on a freshly staged binary before the `current` pointer moves to
@@ -347,11 +347,11 @@ pub struct InstallArgs {
     /// file afterwards as `[tls] cert_file` and `key_file`, or run `service config`.
     #[arg(long, value_name = "URL", conflicts_with = "interactive")]
     pub endpoint: Option<String>,
-    // CLT-self-update-commits-via-record.
+    // CLT-self-update-one-lifecycle.
     /// Withdraw the Client's consent to be updated by the Server, in the configuration this
     /// install writes.
     ///
-    /// The consent stands by default (CLT-self-update-commits-via-record): without this flag the written file says
+    /// The consent stands by default (CLT-self-update-one-lifecycle): without this flag the written file says
     /// `[packages] self_update = true` and the fleet can replace this Client like any other
     /// program once a verification key is set. With it, the file says `self_update = false` and
     /// this Client becomes the one program on the host that has to be updated by hand. The other non-interactive half of `--interactive`, for the same
@@ -954,11 +954,11 @@ mod tests {
         assert_eq!(args.endpoint, None);
     }
 
-    /// CLT-self-update-commits-via-record: the withdrawal travels on the same non-interactive path the endpoint does, and
+    /// CLT-self-update-one-lifecycle: the withdrawal travels on the same non-interactive path the endpoint does, and
     /// the consent stands unless the install withdraws it. No flag names the package — it is the
     /// Client's own Agent type — and the withdrawal may not ride `--interactive`, which writes the
     /// consent and leaves its effect to the verification key.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn install_carries_the_self_update_answer_without_a_terminal() {
         let standing = install(&[

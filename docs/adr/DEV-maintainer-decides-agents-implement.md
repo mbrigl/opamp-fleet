@@ -84,6 +84,10 @@ runs unattended.
 - the command that starts a session without a human, and the remote on which a ticket is claimed.
   Both matter only once work runs unattended.
 
+## Latitude
+
+None.
+
 ## Alternatives considered
 
 - **One agent, the human reviews every change.** The smallest form: one agent and model, the human
@@ -110,9 +114,9 @@ runs unattended.
 - **Superseding named clauses of an ADR, the rest staying accepted.** A short successor would
   change a detail of a long ADR, and the old ADR's `Status` line would name the clauses it
   replaces. Not taken: the template supersedes an ADR whole
-  ([`AGENTS.md` §3](../../AGENTS.md#3-adr-rules), rule 5). A mechanic beside the template's would
-  have to be carried through every release of the template taken up. A detail of a long ADR
-  changes by a successor that restates it whole.
+  ([NUC-adrs-are-named-by-category §4](NUC-adrs-are-named-by-category.md)). A mechanic beside the
+  template's would have to be carried through every release of the template taken up. A detail of
+  a long ADR changes by a successor that restates it whole.
 
 ## Sources / Prior art
 
@@ -148,8 +152,8 @@ runs unattended.
 what runs unattended. The parts the harness relies on mechanically are checked elsewhere:
 
 - The git hooks under [`.githooks/`](../../.githooks/) run the checks.
-- [Repository settings](../../CONTRIBUTING.md#repository-settings) lists the two rulesets of clause
-  4 with their required checks and the review that `.github/CODEOWNERS` drives.
+- [Repository settings](../../CONTRIBUTING.md#repository-settings) lists the two rulesets of
+  clause 4 with their required checks and the review that `.github/CODEOWNERS` drives.
 - [`scripts/sensor-repo-settings.sh`](../../scripts/sensor-repo-settings.sh) compares that list
   with the repository on a human's instruction.
 - The sensor does not read who may bypass a ruleset. That stands in the repository's settings.

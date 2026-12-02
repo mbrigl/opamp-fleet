@@ -8,11 +8,12 @@
 ## Context
 
 A Gateway keeps the package artifacts it relays in a cache on disk, bounded by
-`[gateway] package_cache_bytes`, 10 GiB by default. An artifact that does not fit is not cached, and
-the Gateway says so in a warning that names the key. Its measures count connections, refusals and
-downloads ([CLT-gateway-and-download-measures](CLT-gateway-and-download-measures.md)). None says
-how full the cache is. An operator sees the bound reached only once artifacts stop fitting, in the
-middle of a rollout. That record names the size of the cache as a follow-up.
+`[gateway] package_cache_bytes`, 10 GiB by default. An artifact that does not fit is not cached,
+and the Gateway says so in a warning that names the key. Its measures count connections, refusals
+and download answers
+([CLT-agent-and-gateway-measures §16](CLT-agent-and-gateway-measures.md)). None of them says how
+full the cache is. Without one, an operator sees the bound reached only once artifacts stop
+fitting, in the middle of a rollout.
 
 The cache knows its size: it sums the lengths of the artifacts it holds to enforce the bound.
 
@@ -46,7 +47,8 @@ None.
 
 ## Sources / Prior art
 
-- [CLT-gateway-and-download-measures](CLT-gateway-and-download-measures.md), its follow-up.
+- [CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md), the Gateway's other
+  measures.
 - OpenTelemetry semantic conventions, units and instrument kinds:
   <https://opentelemetry.io/docs/specs/semconv/general/metrics/>.
 
@@ -58,10 +60,14 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-gateway-cache-size-measured`:
+These tests carry `Verifies: CLT-gateway-cache-size-measured`:
 
 - [`crates/fleet-agent/src/gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs):
   `the_cache_size_follows_what_it_holds` (clause 1).
 - [`crates/fleet-agent/src/telemetry.rs`](../../crates/fleet-agent/src/telemetry.rs):
   `a_gateway_exports_its_cache_size_and_limit` and `a_client_without_a_gateway_exports_no_cache`
   (clauses 1 to 3).
+-
+  [`crates/fleet-agent/tests/gateway_and_supervisor_e2e.rs`](../../crates/fleet-agent/tests/gateway_and_supervisor_e2e.rs):
+  `the_client_binary_reports_its_gateway_cache` (clauses 1, 2). The Client binary with a Gateway
+  armed exports the cache's size and bound to the metrics destination it resumes at start.

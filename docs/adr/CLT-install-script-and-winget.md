@@ -1,15 +1,15 @@
 # CLT-install-script-and-winget: An install script and a winget manifest install the native packages
 
-- **Status:** ⚪ superseded by CLT-msi-enrols-in-one-step
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-02
 - **Deciders:** Markus Brigl
 - **Applies to:** `packaging/install/` (the install script's template and its renderer), `packaging/winget/` (the manifest templates and their renderer), the tests that run them in `crates/fleet-tools/tests/`, and every document that tells an operator how to install the Client with one command
 
 ## Context
 
-[CLT-installed-service-and-state](CLT-installed-service-and-state.md) decides the native
-installers: a `.deb`, an `.rpm` and an `.msi`. Each ships the binary and calls `service install`,
-the one install path. An operator installs one by hand today:
+The native installers are a `.deb`, an `.rpm` and an `.msi`
+([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)). Each ships the binary
+and calls `service install`, the one install path. By hand, an operator takes five steps:
 
 1. Pick the file for the host's package format and architecture.
 2. Download it.
@@ -32,14 +32,18 @@ Two conventions shorten this:
 
 Constraints from other decisions:
 
-- [CLT-self-update-signed-package §3](CLT-self-update-signed-package.md): every install path can
-  withdraw the self-update consent, and none asks for a name.
-- [CLT-installed-service-and-state](CLT-installed-service-and-state.md): no installer starts the
-  service it registers, and no package ships a unit file.
+- Every install path can withdraw the self-update consent, and none asks for a name
+  ([CLT-self-update-one-lifecycle §3](CLT-self-update-one-lifecycle.md)).
+- No installer starts the service it registers, and no package ships a unit file
+  ([CLT-accounts-network-and-sysusers §4](CLT-accounts-network-and-sysusers.md),
+  [CLT-accounts-network-and-sysusers §9](CLT-accounts-network-and-sysusers.md)).
 - [OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md) decides which
   files a release holds and how they are attested. This record decides what two of them do.
-- The `.msi` reads `ENDPOINT` and `SELFUPDATE` as public properties. So a silent install can
+- The `.msi` takes its settings as public properties
+  ([CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md)). So a silent install can
   configure the endpoint and withdraw the consent.
+- [CLT-install-script-holds-its-msi](CLT-install-script-holds-its-msi.md) decides the PowerShell
+  script that installs the `.msi`.
 
 ## Decision
 
@@ -90,9 +94,8 @@ and a winget manifest of its `.msi`.
    - `AppsAndFeaturesEntries` names the `.msi`'s `UpgradeCode`. It names no `ProductCode`, because
      the `.msi` gets a new one with every build.
    - `License` is `Apache-2.0`.
-9. **The manifest sets no endpoint.** The operator passes the `.msi`'s properties with
-   `winget install OpAMPFleet.Agent --custom "ENDPOINT=<URL> SELFUPDATE=0"`. The documentation says
-   so.
+9. *Lives in [CLT-msi-enrols-in-one-step §6](CLT-msi-enrols-in-one-step.md): what the manifest
+   sets, and the properties the operator passes with `--custom`.*
 10. **The maintainer submits it.**
     - The release run submits nothing to `microsoft/winget-pkgs`.
     - The maintainer copies the three files to
@@ -101,7 +104,8 @@ and a winget manifest of its `.msi`.
 
 **Out of scope:**
 
-- a PowerShell install script;
+- a PowerShell install script, which
+  [CLT-install-script-holds-its-msi](CLT-install-script-holds-its-msi.md) decides;
 - apt and yum repositories, Homebrew, Scoop and Chocolatey;
 - installing the `.tar.gz` on a Linux host without `dpkg` or `rpm`;
 - macOS in the install script;
@@ -124,8 +128,9 @@ None.
   what it installs.
 - **The script installs the `.tar.gz` everywhere.** It works without a package manager. It
   bypasses the account creation and the `/usr/bin` link of the post-install
-  ([CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md)), and `dpkg` and `rpm`
-  would not know the host has the Client.
+  ([CLT-accounts-network-and-sysusers §3](CLT-accounts-network-and-sysusers.md),
+  [CLT-accounts-network-and-sysusers §5](CLT-accounts-network-and-sysusers.md)), and `dpkg` and
+  `rpm` would not know the host has the Client.
 - **Submitting to winget from the release run with `wingetcreate`.** It needs a personal access
   token with write access to a fork, held by the release workflow. The maintainer chose to keep the
   submission by hand.
@@ -155,8 +160,8 @@ None.
 - Negative / trade-offs: `curl … | sh` asks the operator to trust a script run as root. The script
   is short, attested, and readable before it runs. winget's validation scans an unsigned installer
   that registers a service. It may hold the submission for manual review.
-- Follow-ups: a PowerShell counterpart of the install script; reading the `.msi`'s `ProductCode`
-  into the manifest; submitting from the release run once the maintainer wants it.
+- Follow-ups: reading the `.msi`'s `ProductCode` into the manifest; submitting from the release
+  run once the maintainer wants it.
 
 ## Enforcement
 
@@ -168,8 +173,8 @@ These tests carry `Verifies: CLT-install-script-and-winget`, in
 - `the_script_refuses_another_architecture_and_a_user_other_than_root` (clause 2);
 - `endpoint_and_its_companions_pass_on_to_service_install` (clause 5);
 - `companions_without_an_endpoint_are_refused_before_any_download` (clause 5);
-- `the_rendered_script_names_its_release_and_runs_only_on_its_last_line` (clauses 1, 6);
-- `the_winget_manifest_carries_every_required_field_and_the_msi_identity` (clauses 7, 8).
+- `the_rendered_script_names_its_release_and_runs_only_on_its_last_line` (clauses 1 and 6);
+- `the_winget_manifest_carries_every_required_field_and_the_msi_identity` (clauses 7 and 8).
 
 **Not mechanically decidable:** clause 10, the maintainer's submission, is a step outside the
 repository.

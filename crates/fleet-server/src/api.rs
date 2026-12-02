@@ -460,12 +460,12 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for SameOrigin {
 struct AgentResponse {
     instance_uid: String,
     /// The Agent *type* — the Baseline's "reverse FQDN that uniquely identifies the Agent type"
-    /// (CLT-agent-reports-and-measures). For a Supervisor-backed Agent this is the type its Supervisor states, never one
+    /// (CLT-agent-and-gateway-measures). For a Supervisor-backed Agent this is the type its Supervisor states, never one
     /// its Managed Process reports, so every Agent of one configured type reports the same value.
     /// It answers "what is this", never "which one is this": that is
     /// [`service_instance_name`](Self::service_instance_name).
     service_name: String,
-    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-agent-reports-and-measures). Empty
+    /// The operator's name for this Agent — the `[[supervisor]]` block's `name` (CLT-agent-and-gateway-measures). Empty
     /// for a foreign OpAMP client that reports no `service.instance.name`, which is why the UI
     /// falls back through the type to the UID rather than showing a blank row.
     service_instance_name: String,
@@ -551,7 +551,7 @@ struct AgentResponse {
     package_conflict: Option<String>,
     /// What the Agent said about the *offer* rather than about a package it holds — an offer it
     /// refuses outright has no package status to carry the reason, and the Client's own Agent
-    /// refusing a package it was not configured to take (CLT-self-update-commits-via-record) is exactly that case. Empty
+    /// refusing a package it was not configured to take (CLT-self-update-one-lifecycle) is exactly that case. Empty
     /// when the Agent has nothing to complain about.
     package_error: String,
     transport: String,

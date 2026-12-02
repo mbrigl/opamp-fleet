@@ -23,7 +23,7 @@ pub fn statement(new_key_sha256: &[u8]) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway, SEC-admission-by-client-certificate
     #[test]
     fn a_proof_round_trips_and_a_torn_one_does_not_parse() {
         let content = encode(b"cert", b"sig");

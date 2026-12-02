@@ -4,34 +4,9 @@
 - **Date:** 2026-12-01
 - **Deciders:** Markus Brigl
 - **Applies to:** Cargo.toml, `crates/opamp/` (its manifest and `[features]`, `build.rs`, `src/`, `LICENSE`, `NOTICE` and `README.md`), crates/fleet-core/, crates/fleet-util/, every OpAMP connection and listener of `crates/fleet-server/` and `crates/fleet-agent/` (the Server's two planes, the Client's upstream connection and its verification probe, the Gateway's downstream endpoint and upstream pool, the Supervisor Endpoint), `AgentState` in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's `Session` in `crates/fleet-agent/src/transport/`, crates/fleet-agent/src/lib.rs and main.rs, crates/fleet-tools/, the bundled UI under crates/fleet-server/static/, the strict parse of server.toml and supervisor.toml, the per-feature lint in `scripts/check-rust.sh` and `README.md`, and every new crate, module placement or dependency, the `[dependencies]` of `crates/fleet-tools/Cargo.toml`, and every `pub use` of a `fleet_util::` item
-- **Supersedes:** [DEV-six-crates-tokio-axum-zeroize](DEV-six-crates-tokio-axum-zeroize.md)
 - **Role:** toolchain
 
 ## Context
-
-This record restates
-[DEV-six-crates-tokio-axum-zeroize](DEV-six-crates-tokio-axum-zeroize.md). It changes clause 3
-only: the `server` feature adds `socket2`. Every other clause stands as it was, with its number.
-
-[SEC-writes-held-to-pace-floor](SEC-writes-held-to-pace-floor.md) has the listener set
-`TCP_NOTSENT_LOWAT` on every connection it holds. Neither `tokio`'s `TcpStream` nor `axum-server`
-sets that option. `socket2`'s `SockRef` sets it on a borrowed socket, without unsafe code. `opamp`
-forbids unsafe code, so a direct call through `libc` is no option. Clause 3 names each feature's
-dependencies word for word, so the manifest and the clause now disagree.
-
-`socket2` brings no new crate into `Cargo.lock`. `tokio` and `axum-server` already depend on it, at
-0.6.5. The workspace names it as `socket2 = { version = "0.6", features = ["all"] }`. The feature
-`all` is what `axum-server` already turns on, and it carries the option. `opamp` names it with
-`workspace = true` and `optional = true`, behind `server` alone. The human decided on 2026-12-01
-to restate the record with that one change.
-
-DEV-six-crates-tokio-axum-zeroize restated
-[DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md) and changed two of its clauses.
-[SEC-secrets-wiped-on-drop](SEC-secrets-wiped-on-drop.md) wipes the secrets of the application
-crates on drop and leaves `opamp` out: the key that `opamp::tls::Identity` carries lives in a plain
-`Vec<u8>`, and wiping it adds `zeroize` to both features of the publishable crate. That is the
-Client's private key, held for as long as the Client runs. Clause 3 gained `zeroize` in both
-features, and clause 4 holds the key in a `Zeroizing<Vec<u8>>`.
 
 The [specification](../SPECIFICATION.md) fixes the language: both ends are written in Rust. It
 fixes the deployables too: one Server, Linux only and API-first, and one Client binary covering
@@ -60,12 +35,32 @@ certificate to present and which credential to send is this project's policy. Tu
 into a rustls configuration, refusing redirects, marking the header sensitive and bounding a
 listener is mechanism, the same for every OpAMP implementation.
 
+**Q-2 bounds every wait a peer can grow.** The listener of `opamp` is where the header-read and
+handshake bounds live, so every surface it serves has them
+([SEC-tls13-bounded-input-capped-waits §15](SEC-tls13-bounded-input-capped-waits.md),
+[SEC-tls13-bounded-input-capped-waits §16](SEC-tls13-bounded-input-capped-waits.md)).
+
 **The pace floor needs the frames.** The floor on the pace of every request body and every
 WebSocket message
-([SEC-tls13-bounded-input-chosen-planes §18](SEC-tls13-bounded-input-chosen-planes.md)) has to see a
-message's data frames. RFC 6455 lets a peer send a Ping between the fragments of a message. Judged
-by the bytes a connection reads, every Ping looks like progress, and a begun message stays open for
-ever. axum's WebSocket hands over whole messages only.
+([SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md)) has to see
+a message's data frames. RFC 6455 lets a peer send a Ping between the fragments of a message.
+Judged by the bytes a connection reads, every Ping looks like progress, and a begun message stays
+open for ever. axum's WebSocket hands over whole messages only.
+
+**The write floor needs a socket option.**
+[SEC-writes-held-to-pace-floor §6](SEC-writes-held-to-pace-floor.md) has the listener set
+`TCP_NOTSENT_LOWAT` on every connection it holds. Neither `tokio`'s `TcpStream` nor `axum-server`
+sets that option. `socket2`'s `SockRef` sets it on a borrowed socket, without unsafe code. `opamp`
+forbids unsafe code, so a direct call through `libc` is no option. `socket2` brings no new crate
+into `Cargo.lock`: `tokio` and `axum-server` already depend on it. The workspace names it with the
+feature `all`, which `axum-server` already turns on and which carries the option. `opamp` names it
+behind `server` alone.
+
+**The Client's private key lives in `opamp`.**
+[SEC-secrets-wiped-client-copies-locked](SEC-secrets-wiped-client-copies-locked.md) wipes the
+secrets of the application crates on drop. The key that `opamp::tls::Identity` carries is the
+Client's private key, held for as long as the Client runs. Wiping it adds `zeroize` to both
+features of the publishable crate.
 
 **The order of the Client's flows after a reply matters.** An offer of connection settings may
 carry the certificate a request asked for. Were the certificate taken first, a request queued there
@@ -85,7 +80,8 @@ of shared code exist:
 **Where does the operator tool live?** `opamp-fleetctl`
 ([OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md)) runs on an operator's machine,
 never on a managed host. It shares four items with the Client rather than restating them
-([OPS-operator-program-fleetctl §5 and §24](OPS-operator-program-fleetctl.md)):
+([OPS-operator-program-fleetctl §5](OPS-operator-program-fleetctl.md),
+[OPS-operator-program-fleetctl §24](OPS-operator-program-fleetctl.md)):
 
 - `archive`, the unpackers and the 7z Unix-mode convention;
 - `read_privileged` with its `Named`, which reads a file a privileged step names without following
@@ -148,7 +144,7 @@ Both binaries hold their configuration to a strict parse.
 
 4. **`opamp::tls` is the TLS both sides share.** Either feature compiles it.
    - It installs the ring provider, never a system library
-     ([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md)).
+     ([SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md)).
    - It reads certificates and a private key from PEM bytes. An empty result is an error.
    - It carries an `Identity`, a certificate chain and its key as PEM.
    - The key of an `Identity` is a `Zeroizing<Vec<u8>>`, so it is overwritten when the `Identity`
@@ -175,14 +171,16 @@ Both binaries hold their configuration to a strict parse.
    - `opamp` frames the connection with `tokio-tungstenite` over a reader that follows the frame
      headers as they arrive. So it knows whether a data message has begun and how much of it has
      come, apart from the control frames between its fragments. This serves the pace floor
-     ([SEC-tls13-bounded-input-chosen-planes §18](SEC-tls13-bounded-input-chosen-planes.md)).
+     ([SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md)).
 
 6. **The server listener.** `opamp::server::listen` builds the rustls `ServerConfig` from a
    certificate, a key and a client-certificate rule. The rule is none, optional, or required
    against a CA. It sets the ALPN protocols.
-   - `serve` runs a router on a bound listener with the bounds of
-     SEC-tls13-bounded-input-chosen-planes. They are a 30-second header read with the timer it
-     needs, and a 10-second TLS handshake.
+   - `serve` runs a router on a bound listener with two bounds:
+     - a 30-second header read, with the timer it needs
+       ([SEC-tls13-bounded-input-capped-waits §15](SEC-tls13-bounded-input-capped-waits.md));
+     - a 10-second TLS handshake
+       ([SEC-tls13-bounded-input-capped-waits §16](SEC-tls13-bounded-input-capped-waits.md)).
    - `serve` puts the verified peer certificate and the peer address into every request, on every
      listener it serves.
    - A handle shuts listeners down. One handle may drain several. The application states how long
@@ -214,7 +212,8 @@ Both binaries hold their configuration to a strict parse.
      anywhere.
    - The same description drives three things:
      - the connection;
-     - the one-shot probe that proves offered settings (SEC-connection-settings-never-plaintext);
+     - the one-shot probe that proves offered settings
+       ([SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md));
      - a single WebSocket for a caller that drives its own socket, such as the Gateway's upstream
        pool.
 
@@ -222,13 +221,14 @@ Both binaries hold their configuration to a strict parse.
    - The application decides which files hold the material, which identity is in force, which
      credential is sent and when it rotates.
    - It parses `server.toml` and `supervisor.toml`.
-   - It persists and merges connection settings (SEC-connection-settings-never-plaintext).
+   - It persists and merges connection settings
+     ([SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)).
    - It runs the CSR flow and the CA, and it decides admission
      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
    - Its `AgentState` keeps the Client's decisions over one protocol state machine.
    - Its flows after a reply run in this order: connection settings, certificate, packages, the
      self-update restart, the Supervisor set
-     ([CLT-self-update-signed-package](CLT-self-update-signed-package.md)).
+     ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
    - Connection settings come before the certificate because an offer may carry the certificate a
      request asked for. A request queued before the offer is taken in would ride the next
      connection and be signed again.
@@ -267,7 +267,8 @@ Both binaries hold their configuration to a strict parse.
       hyper (clause 5). So axum's `ws` feature is off.
     - The OpAMP endpoint of the Server, of the Gateway and of the Supervisor Endpoint is
       `opamp::server`'s. So is the listener it is served on (clauses 5 and 6).
-    - [SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md) decides
+    - [SEC-tls13-bounded-input-capped-waits §7](SEC-tls13-bounded-input-capped-waits.md) and
+      [SEC-tls13-bounded-input-capped-waits §14](SEC-tls13-bounded-input-capped-waits.md) decide
       which listeners exist.
 
 14. **The bundled UI is static files embedded in the Server binary.** The UI is plain HTML, CSS and
@@ -337,7 +338,7 @@ Both binaries hold their configuration to a strict parse.
         by, and the proofs a renewal and an enrolment request carry in their CSR. The Server and a
         Gateway read them alike ([CLT-modes-and-gateway](CLT-modes-and-gateway.md));
       - `rate`, the token buckets a sender is counted in on the Server and on a Gateway
-        ([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md),
+        ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md),
         [CLT-gateway-rate-limits-hosts](CLT-gateway-rate-limits-hosts.md));
       - `revocation_list`, the path and the body of the list of revoked certificates the Server
         hands a Gateway and the Gateway reads
@@ -354,11 +355,11 @@ Both binaries hold their configuration to a strict parse.
       - `tree`, the links a kind's tree package keeps; the operator tool packs them and the Client
         creates them ([OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md));
       - `nofollow`, the file operations that follow no link
-        ([CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md));
+        ([CLT-accounts-network-and-sysusers](CLT-accounts-network-and-sysusers.md));
       - `password`, with `read_password_file`, which reads the first line of a password file;
       - `identity`, with `BootstrapIdentity`, a certificate and its key as PEM, and `pem_block`,
         which writes one PEM block in a buffer wiped on drop
-        ([SEC-secrets-wiped-on-drop](SEC-secrets-wiped-on-drop.md));
+        ([SEC-secrets-wiped-client-copies-locked](SEC-secrets-wiped-client-copies-locked.md));
       - `identity::pkcs12`, whose `open` opens a `BootstrapIdentity` from a bootstrap PKCS#12 file
         ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
 
@@ -394,7 +395,8 @@ Both binaries hold their configuration to a strict parse.
       that declares them.
 
 22. **The operator tool is its own crate, depending on neither end.** `crates/fleet-tools`
-    produces `opamp-fleetctl` (OPS-operator-program-fleetctl) and has no library.
+    produces `opamp-fleetctl`
+    ([OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md)) and has no library.
     - Its `[dependencies]` must not name `fleet-agent` or `fleet-server`, in any target table.
     - It uses `opamp::tls`, the items of `fleet-core` and the items of `fleet-util` that clause 17
       names, rather than restating them.
@@ -420,38 +422,41 @@ Both binaries hold their configuration to a strict parse.
 **Out of scope:**
 
 - the CSR flow and the Server's CA, which stay in the application with
-  SEC-admission-by-client-certificate;
+  [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md);
 - finer features, such as one per transport;
 - a release routine for the crate;
 - where the PEM material comes from on disk;
 - how each binary finds its configuration file and whether its environment adds to it
   ([SRV-configuration-toml-and-environment](SRV-configuration-toml-and-environment.md));
 - where an installed service looks for its configuration file on each OS
-  ([CLT-installed-service-and-state](CLT-installed-service-and-state.md));
+  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md));
 - the listener layout
-  ([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md));
+  ([SEC-tls13-bounded-input-capped-waits §7](SEC-tls13-bounded-input-capped-waits.md));
 - whether a release ships the operator tools, which
   [OPS-operator-program-fleetctl §2](OPS-operator-program-fleetctl.md) decides.
 
+## Latitude
+
+None.
+
 ## Alternatives considered
 
-- **Leaving the key of `Identity` in a plain buffer,** the rule of DEV-six-crates-tokio-axum. It
-  keeps `opamp` free of `zeroize`. The Client's private key then stays readable in freed memory
-  after every reconnect that drops an `Identity`. Superseded by clauses 3 and 4.
+- **Leaving the key of `Identity` in a plain `Vec<u8>`.** It keeps `opamp` free of `zeroize`.
+  The Client's private key then stays readable in freed memory after every reconnect that drops
+  an `Identity`. The workspace once held the key so; clauses 3 and 4 replaced it.
 - **A `Drop` on `Identity` that wipes the key, with the field type unchanged.** It hides the
   wiping from the type, and a caller that moves the key out takes an unwiped buffer. The field
   type says it.
 - **Setting `TCP_NOTSENT_LOWAT` through `libc`.** It needs unsafe code, which `opamp` forbids.
   `socket2` wraps the same call safely and is already in the tree.
-- **Leaving clause 3 as it stands while the manifest names `socket2`.** The clause would then
+- **Leaving `socket2` out of clause 3 as an incidental dependency.** The clause would then
   misstate the crate's dependencies, and the next reader would take the manifest for the mistake.
-
-- **The operator tool depends on the Client, and a test holds it to a list of Client paths.** An
-  earlier clause 22 chose this. Rejected: the tool linked 56 crates only the Client needs,
+- **The operator tool depends on the Client, and a test holds it to a list of Client paths.**
+  The workspace once had it so. Rejected: the tool linked 56 crates only the Client needs,
   recompiled with every change to the Client, and was built on one of the two ends it serves.
-- **The Client-and-tool items in `fleet-core`.** An earlier clause 16 allowed it, since the tool
-  counted as an end. Rejected: the Server links `fleet-core`, and would link the tar, zip and 7z
-  readers and the no-follow file layer it never calls.
+- **The Client-and-tool items in `fleet-core`,** the tool counting as an end. Rejected: the
+  Server links `fleet-core`, and would link the tar, zip and 7z readers and the no-follow file
+  layer it never calls.
 - **Choose the crate by dependency rather than by who shares.** `fleet-util` would take only shared
   code whose dependencies the Server must not link, and `tree` would stay in `fleet-core`.
   Rejected: that is a judgement made in review, while a test decides who names a module.
@@ -536,11 +541,11 @@ Both binaries hold their configuration to a strict parse.
   last. Read 2026-10-03 in the vendored 0.13.5 source.
 - [`axum-server`](https://docs.rs/axum-server/0.9) `RustlsAcceptor::handshake_timeout` and
   [`hyper-util`](https://docs.rs/hyper-util/0.1) `TokioTimer`, as
-  SEC-tls13-bounded-input-chosen-planes cites them.
+  [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) cites them.
 - [`socket2`](https://docs.rs/socket2/0.6) 0.6 `SockRef` and `set_tcp_notsent_lowat`, as
-  SEC-writes-held-to-pace-floor cites them. `cargo tree -i socket2 -e normal`, run on 2026-12-01,
-  shows `tokio`, `axum-server` and `hyper-util` depending on it at 0.6.5. `axum-server` and
-  `hyper-util` turn on `all`.
+  [SEC-writes-held-to-pace-floor](SEC-writes-held-to-pace-floor.md) cites them.
+  `cargo tree -i socket2 -e normal`, run on 2026-12-01, shows `tokio`, `axum-server` and
+  `hyper-util` depending on it at 0.6.5. `axum-server` and `hyper-util` turn on `all`.
 - [`rustls-pki-types`](https://docs.rs/rustls-pki-types) `PemObject`, the PEM reader rustls
   itself uses.
 - hyper and tonic features, the sans-IO pattern, `quinn` over `quinn-proto`, and the Cargo book on
@@ -620,6 +625,8 @@ Both binaries hold their configuration to a strict parse.
 
 ## Enforcement
 
+The tests below carry `Verifies: DEV-six-crates-tokio-axum-socket2`.
+
 - `crates/opamp/src/lib.rs` `the_crate_version_is_the_baselines` fails when the crate's
   `MAJOR.MINOR` and `opamp::BASELINE` disagree (clause 2).
 - `cargo publish --dry-run -p opamp` builds from the packaged sources outside any checkout
@@ -627,48 +634,83 @@ Both binaries hold their configuration to a strict parse.
 - [`scripts/check-rust.sh`](../../scripts/check-rust.sh) lints `opamp` with no feature, with
   `client` and with `server` (clauses 1, 3). The `rust` job of
   [`.github/workflows/checks.yml`](../../.github/workflows/checks.yml) runs it.
-- `crates/opamp/src/tls.rs` tests that a file without a certificate or without a key is an error,
-  and that a bundle keeps its order: `a_file_holding_no_certificate_is_an_error`,
-  `a_file_holding_no_key_is_an_error`, `reads_every_certificate_of_a_bundle_in_order` (clause 4).
-  `crates/opamp/tests/server_listen.rs` `a_client_offering_only_tls_1_2_is_refused` holds the
+- [`crates/opamp/src/tls.rs`](../../crates/opamp/src/tls.rs) holds clause 4:
+  - `reads_a_certificate_and_a_key`, `a_file_holding_no_certificate_is_an_error` and
+    `a_file_holding_no_key_is_an_error`, the PEM readers;
+  - `reads_every_certificate_of_a_bundle_in_order` and
+    `the_first_certificate_of_a_file_is_its_first_certificate_block`, the order of a bundle;
+  - `the_key_of_an_identity_is_held_in_a_zeroizing_buffer`, which binds the field to
+    `Zeroizing<Vec<u8>>` at compile time;
+  - `the_provider_offers_tls_1_3_suites_alone`, the process-wide provider.
+- `crates/opamp/tests/server_listen.rs` `a_client_offering_only_tls_1_2_is_refused` and
+  `crates/opamp/src/client/connection.rs` `no_tls_material_still_offers_tls_1_3_alone` hold the
   TLS 1.3 floor (clauses 4, 10).
-- `crates/opamp/tests/server_endpoint.rs` drives the endpoint over both transports (clause 5).
-- `crates/opamp/tests/server_listen.rs`
-  `a_message_kept_open_by_pings_between_its_fragments_closes_with_1008` holds a message whose
-  fragments are interleaved with Pings to the floor. `a_websocket_that_only_pings_stays_open`
-  leaves a peer that only pings open (clause 5).
-- `crates/opamp/tests/server_listen.rs` proves the bounds and the client-certificate rule
-  (clause 6):
-  - `a_connection_that_never_finishes_its_headers_is_hung_up_on`, the header-read bound;
-  - `a_required_client_certificate_refuses_the_handshake_without_one`, the required certificate;
-  - `an_optional_client_certificate_is_carried_into_the_request`, the optional certificate and the
+- `crates/opamp/tests/server_endpoint.rs` drives the endpoint over both transports (clause 5):
+  - `a_plain_http_exchange_is_answered_by_the_handler`;
+  - `plain_http_refusals_and_empty_replies_keep_their_shape`;
+  - `the_body_rules_are_the_specifications`;
+  - `a_refused_connection_gets_the_handlers_status_and_headers`;
+  - `a_websocket_carries_replies_and_pushes`;
+  - `an_oversized_websocket_message_is_closed_with_1009`;
+  - `a_websocket_only_endpoint_on_any_path_serves_no_plain_http`.
+- These tests hold the reading of the frames (clause 5):
+  - `crates/opamp/tests/server_listen.rs`
+    `a_message_kept_open_by_pings_between_its_fragments_closes_with_1008` holds a message whose
+    fragments are interleaved with Pings to the floor.
+  - `crates/opamp/tests/server_listen.rs` `a_websocket_that_only_pings_stays_open` leaves a peer
+    that only pings open.
+  - `crates/opamp/src/server/pace.rs` `data_frames_carry_a_message_and_control_frames_do_not` and
+    `pings_alone_put_no_message_in_flight` hold what counts as a message in flight.
+- These tests prove the bounds and the client-certificate rule of the listener (clauses 6, 10):
+  - `crates/opamp/tests/server_listen.rs`
+    `a_connection_that_never_finishes_its_headers_is_hung_up_on`, the header-read bound;
+  - `crates/fleet-server/tests/connection_setup.rs`
+    `a_connection_that_never_finishes_its_headers_is_hung_up_on`, the same bound on the Server,
+    which also carries `Verifies: Q-2`;
+  - `crates/fleet-agent/tests/gateway_tls.rs`
+    `a_downstream_connection_that_never_finishes_its_headers_is_hung_up_on`, the same bound on the
+    Gateway's downstream listener;
+  - `crates/fleet-agent/src/supervisor/endpoint.rs`
+    `a_half_finished_upgrade_is_dropped_and_the_endpoint_keeps_serving`, the same bound on the
+    Supervisor Endpoint;
+  - `crates/opamp/tests/server_listen.rs`
+    `a_required_client_certificate_refuses_the_handshake_without_one`, the required certificate;
+  - `crates/opamp/tests/server_listen.rs`
+    `an_optional_client_certificate_is_carried_into_the_request`, the optional certificate and the
     peer certificate in the request;
-  - `a_plaintext_listener_off_the_loopback_is_refused`, the loopback rule.
+  - `crates/opamp/tests/server_listen.rs` `a_plaintext_listener_off_the_loopback_is_refused`, the
+    loopback rule;
+  - `crates/opamp/tests/server_listen.rs` `a_drain_cuts_a_stuck_websocket_session_at_its_deadline`,
+    the bounded drain.
 - `crates/opamp/src/client/protocol.rs`, `ws.rs`, `http.rs` and `backoff.rs` keep the client-side
   MUSTs under test (clause 7).
-- `crates/opamp/src/client/connection.rs` tests the scheme choice and the cleartext rule:
-  `the_scheme_picks_the_transport_and_anything_else_is_refused`,
-  `plaintext_is_refused_off_the_loopback_literals`, `the_credential_header_is_sensitive`
-  (clause 8).
-- `crates/opamp/tests/client_connection.rs` tests the probe on both transports, the redirect
-  refusal and a run: `the_probe_connects_with_the_described_material_on_both_transports`,
-  `an_https_client_follows_no_redirect`,
-  `a_run_carries_the_session_over_the_transport_the_scheme_names` (clause 8).
+- These tests hold the client connection and its cleartext rule (clause 8):
+  - `crates/opamp/src/client/connection.rs`
+    `the_scheme_picks_the_transport_and_anything_else_is_refused`,
+    `plaintext_is_refused_off_the_loopback_literals`, `the_credential_header_is_sensitive` and
+    `a_probe_of_an_endpoint_that_never_answers_fails_within_the_bound`;
+  - `crates/opamp/src/endpoint.rs` `only_the_loopback_literals_are_loopback` and
+    `plaintext_urls_are_accepted_on_the_loopback_literals_alone`;
+  - `crates/opamp/tests/client_connection.rs`
+    `the_probe_connects_with_the_described_material_on_both_transports`,
+    `a_redirect_is_not_followed`, `an_https_client_follows_no_redirect` and
+    `a_run_carries_the_session_over_the_transport_the_scheme_names`.
 - `crates/fleet-agent/tests/enrolment_e2e.rs`
-  `an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket` and its `_over_http` twin
-  issue one certificate per enrolment and per renewal (clause 9).
+  `an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket` and
+  `an_enrolment_and_a_renewal_each_issue_one_certificate_over_http` issue one certificate per
+  enrolment and per renewal (clause 9).
 - The structural test `crates/fleet-core/tests/dependency_direction.rs` lists every module. The
   application suites run on the code in `opamp` (clauses 9, 10).
+- The workspace manifest lists the six members (clause 11). Cargo refuses a dependency cycle, so
+  `fleet-agent` cannot come to depend on `fleet-tools` (clause 22).
+- [`scripts/check-build-hardening.sh`](../../scripts/check-build-hardening.sh) fails when
+  `rust-toolchain.toml` pins no exact compiler version (clause 11). Its self-test
+  [`scripts/test-check-build-hardening.sh`](../../scripts/test-check-build-hardening.sh) carries
+  the marker.
 - [`.github/workflows/checks.yml`](../../.github/workflows/checks.yml) runs `rust` on Linux and
   `client-windows` and `client-macos` on Windows and macOS (clause 15).
   [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs `release-build`
   (clauses 15, 21).
-- The workspace manifest lists the six members (clause 11). Cargo refuses a dependency cycle, so
-  `fleet-agent` cannot come to depend on `fleet-tools` (clause 22).
-- `crates/fleet-tools/tests/depends_on_neither_end.rs`
-  `the_operator_tool_depends_on_neither_end` reads `crates/fleet-tools/Cargo.toml`. It fails when
-  `[dependencies]` or a target-specific dependency table names `fleet-agent` or `fleet-server`
-  (clause 22).
 - `crates/fleet-util/tests/who_shares.rs` `each_shared_module_sits_in_the_crate_its_users_choose`
   reads the sources of `fleet-server`, `fleet-agent` and `fleet-tools`. It fails, naming the
   module, in each of these cases (clause 16):
@@ -677,19 +719,28 @@ Both binaries hold their configuration to a strict parse.
   - a module of `fleet-core` that no Server code names;
   - a `pub use` of a `fleet_util::` item;
   - a manifest of `fleet-server` that names `fleet-util`.
-- The test
-  [`crates/fleet-agent/tests/supervisor_process.rs`](../../crates/fleet-agent/tests/supervisor_process.rs)
-  spawns `stub_agent` through `CARGO_BIN_EXE_stub_agent` (clause 21). The test
-  [`crates/fleet-agent/tests/self_update_e2e.rs`](../../crates/fleet-agent/tests/self_update_e2e.rs)
-  imports `fleet_agent::update::EXIT_RESTART_FOR_UPDATE` (clauses 19, 21).
+- `crates/fleet-core/tests/pkcs11_written_once.rs`
+  `every_user_of_a_token_calls_the_primitives_of_the_core_and_restates_none` fails when a token
+  user restates a primitive of `fleet-core`'s `pkcs11` (clauses 16, 18).
 - These tests hold clause 17:
   - `crates/opamp/src/attributes.rs` `an_empty_string_is_not_a_value`;
   - `crates/opamp/src/endpoint.rs` `a_gzip_bomb_buys_no_more_memory_than_a_plain_body_would`,
     `what_is_not_gzip_under_a_gzip_header_is_refused` and
     `an_encoding_this_endpoint_does_not_implement_names_itself`;
   - `crates/opamp/src/tls.rs` `a_file_holding_no_certificate_is_an_error`.
+- The test
+  [`crates/fleet-agent/tests/supervisor_process.rs`](../../crates/fleet-agent/tests/supervisor_process.rs)
+  spawns `stub_agent` through `CARGO_BIN_EXE_stub_agent` (clause 21). The test
+  [`crates/fleet-agent/tests/self_update_e2e.rs`](../../crates/fleet-agent/tests/self_update_e2e.rs)
+  imports `fleet_agent::update::EXIT_RESTART_FOR_UPDATE` (clauses 19, 21).
+- `crates/fleet-tools/tests/depends_on_neither_end.rs` holds clause 22:
+  - `the_operator_tool_depends_on_neither_end` reads `crates/fleet-tools/Cargo.toml`. It fails
+    when `[dependencies]` or a target-specific dependency table names `fleet-agent` or
+    `fleet-server`.
+  - `the_operator_tool_links_neither_end` fails when a normal dependency chain on the host's
+    platform brings either end into the tool.
 - `crates/fleet-server/src/config.rs` `rejects_unknown_keys` and `crates/fleet-agent/src/config.rs`
-  `rejects_an_unknown_scheme_and_unknown_keys` (clause 23).
+  `rejects_an_unknown_scheme_and_unknown_keys` hold clause 23.
 
 **Not mechanically decidable:** review makes two judgements:
 
@@ -697,18 +748,9 @@ Both binaries hold their configuration to a strict parse.
   identically (clauses 16, 18);
 - whether a widened item is needed (clause 20).
 
-The test above decides which internal crate holds a shared item.
+The test of `who_shares.rs` decides which internal crate holds a shared item.
 
 No check compares the `[features]` table of `crates/opamp/Cargo.toml` with clause 3. Review
 compares them. `scripts/check-rust.sh` lints `server` alone, so a missing dependency fails the
 lint. [`scripts/check-deny.sh`](../../scripts/check-deny.sh) holds `socket2` to `deny.toml`'s
 advisories, licences and sources, as every other dependency.
-
-The tests named above will carry `Verifies: DEV-six-crates-tokio-axum-socket2`. The tests of
-DEV-six-crates-tokio-axum-zeroize move to this marker, and no test is new. Among them are the
-tests of its change of clauses 3 and 4:
-
-- [`crates/opamp/src/tls.rs`](../../crates/opamp/src/tls.rs):
-  `the_key_of_an_identity_is_held_in_a_zeroizing_buffer`, which binds the field to
-  `Zeroizing<Vec<u8>>` at compile time.
-- The lint of `opamp` with no feature, with `client` and with `server` (clause 3).

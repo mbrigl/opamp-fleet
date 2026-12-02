@@ -16,7 +16,7 @@ pub struct ClientConfig {
     #[serde(default = "default_endpoint")]
     pub endpoint: String,
     /// The operator's name for the Client's own Agent, reported as `service.instance.name`
-    /// (CLT-agent-reports-and-measures) — *which* Client this is. Its `service.name` is the type
+    /// (CLT-agent-and-gateway-measures) — *which* Client this is. Its `service.name` is the type
     /// [`CLIENT_AGENT_TYPE`](crate::supervisor::agent::CLIENT_AGENT_TYPE) — `supervisor`, a
     /// constant (CLT-installed-service-capped-log) — so this key cannot state it: every Client in a fleet is the same kind
     /// of thing.
@@ -45,7 +45,7 @@ pub struct ClientConfig {
     /// Managed Processes' programs somewhere `state_dir` cannot go — off a `noexec` mount, or
     /// onto a volume sized for a few hundred megabytes of agent rather than for state.
     pub supervisor_dir: Option<PathBuf>,
-    /// Operator-defined attributes (CLT-agent-reports-and-measures §10), reported as non-identifying attributes of
+    /// Operator-defined attributes (CLT-agent-and-gateway-measures §10), reported as non-identifying attributes of
     /// **every** Agent this Client presents — machine-level tags like `env = "prod"` that
     /// Selectors can match. Attributes the code reports win over configured ones; a configured one
     /// stands against whatever a Managed Process reports. A key in the `supervisor.` namespace,
@@ -67,7 +67,7 @@ pub struct ClientConfig {
     /// Package verification (PKG-signed-packages-and-delivery); absent means unsigned packages are accepted on their
     /// content hash alone.
     pub packages: Option<PackagesConfig>,
-    /// A `[self_update]` section, which CLT-self-update-commits-via-record replaced with `[packages] self_update`. Read only
+    /// A `[self_update]` section, which CLT-self-update-one-lifecycle replaced with `[packages] self_update`. Read only
     /// so that [`checked`](Self::checked) can refuse it, whatever it holds, naming the key that
     /// replaces it.
     #[serde(default, rename = "self_update")]
@@ -154,11 +154,11 @@ pub struct SupervisorBlock {
     ///
     /// It is the operator's name for *this* Agent, never its type — that is
     /// [`service_name`](Self::service_name), which the grammar here could not spell anyway
-    /// (CLT-agent-reports-and-measures): a reverse FQDN has dots, and this value is a path component on three operating
+    /// (CLT-agent-and-gateway-measures): a reverse FQDN has dots, and this value is a path component on three operating
     /// systems.
     pub name: String,
     /// The Agent *type* this Supervisor presents as `service.name` — the Baseline's "reverse FQDN
-    /// that uniquely identifies the Agent type" (CLT-agent-reports-and-measures). `None` falls back to the program's own
+    /// that uniquely identifies the Agent type" (CLT-agent-and-gateway-measures). `None` falls back to the program's own
     /// file name. A Managed Process never overrides it: a type the process reports, such as the
     /// `dist.name` a Collector's `opampextension` states, is dropped with a warning naming this
     /// key.
@@ -395,7 +395,7 @@ impl TryFrom<toml::Table> for SupervisorBlock {
             .ok_or_else(|| "a [[supervisor]] block needs a `name`".to_string())?;
         parse_instance_name(&name).map_err(|e| format!("invalid supervisor name {name:?}: {e}"))?;
         // Deliberately not run through `parse_instance_name`: a type may be a reverse FQDN
-        // (CLT-agent-reports-and-measures), which that grammar forbids. Only emptiness is refused — an empty
+        // (CLT-agent-and-gateway-measures), which that grammar forbids. Only emptiness is refused — an empty
         // `service.name` would report "no type" as if it were one.
         let service_name = match take_string(&mut table, "service_name")
             .map_err(|e| format!("supervisor {name:?}: {e}"))?
@@ -540,12 +540,12 @@ fn take_integer(table: &mut toml::Table, key: &str) -> Result<Option<i64>, Strin
 pub(crate) const SECRET_KEYS: &[&str] = &["bearer_token", "password", "archive_key"];
 
 /// The `[packages]` block (PKG-signed-packages-and-delivery): how downloaded package artifacts are verified, and whether
-/// this Client takes its own (CLT-self-update-commits-via-record). Where they come from is not configurable: always this
+/// this Client takes its own (CLT-self-update-one-lifecycle). Where they come from is not configurable: always this
 /// Client's own Server origin (PKG-signed-packages-and-delivery).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackagesConfig {
-    /// Consent for the Server to replace *this Client's* binary (CLT-self-update-commits-via-record). **Absent means
+    /// Consent for the Server to replace *this Client's* binary (CLT-self-update-one-lifecycle). **Absent means
     /// consent**: a Client the fleet cannot update has to be updated by hand on every host, which
     /// is the state fleet management exists to end. `false` withdraws it; the Supervisors' Agents
     /// still take their packages.
@@ -558,7 +558,7 @@ pub struct PackagesConfig {
     pub self_update: bool,
     /// Hex-encoded Ed25519 public key. Every offered package MUST carry a valid signature against
     /// it; without it this Client takes no packages at all, its own self-update included
-    /// (PKG-signed-packages-and-delivery, CLT-self-update-commits-via-record).
+    /// (PKG-signed-packages-and-delivery, CLT-self-update-one-lifecycle).
     pub verification_key: Option<String>,
     /// `allowed_sources`, which PKG-signed-packages-and-delivery removed: a package is downloaded only from this Client's
     /// own Server origin. Read only so that [`ClientConfig::checked`] can refuse it by name — a
@@ -573,12 +573,12 @@ pub struct PackagesConfig {
     #[serde(default, deserialize_with = "secret")]
     pub archive_key: Option<crate::locked::Locked<String>>,
     /// How long a new version of this Client has, from the switch, to be committed by a reply
-    /// before it rolls back (CLT-self-update-deadline-server-fallback). The new version reads it
+    /// before it rolls back (CLT-self-update-one-lifecycle). The new version reads it
     /// from its own file. Zero would roll every update back at once, so it fails startup.
     #[serde(default = "default_probation_deadline_secs")]
     pub probation_deadline_secs: u64,
     /// How long after a rollback this Client asks the Server once more for the offer that rolled
-    /// back (CLT-self-update-retry-in-record §1). Zero turns the retry off.
+    /// back (CLT-self-update-one-lifecycle §40). Zero turns the retry off.
     #[serde(default = "default_rollback_retry_secs")]
     pub rollback_retry_secs: u64,
 }
@@ -641,7 +641,7 @@ fn secret<'de, D: serde::Deserializer<'de>>(
 }
 
 /// `[attributes]`, each value a string, with every key of the `supervisor.` namespace refused by
-/// name (CLT-agent-reports-and-measures §10). The namespace is refused however
+/// name (CLT-agent-and-gateway-measures §10). The namespace is refused however
 /// TOML spells the key: quoted (`"supervisor.kind.x"`), dotted (`supervisor.kind.x`), or as the
 /// sub-table `[attributes.supervisor]`. The last two reach here as a table under `supervisor`,
 /// which a map of strings would refuse only as a type error that names neither the key nor the
@@ -721,7 +721,7 @@ pub const LEGACY_CONFIG_FILE_NAME: &str = "client.toml";
 /// The `[logging]` section (CLT-installed-service-capped-log): this Client's own log, on disk, while it runs as a service.
 ///
 /// It exists because the Windows SCM discards a service's stderr, so a Client installed there had
-/// no readable log at all — and because the OTLP own-logs bridge (CLT-agent-reports-and-measures) needs a Server that is
+/// no readable log at all — and because the OTLP own-logs bridge (CLT-agent-and-gateway-measures) needs a Server that is
 /// already reachable, which is precisely what a startup failure is not. In the foreground nothing
 /// is written: somebody is reading stderr there.
 ///
@@ -1078,7 +1078,7 @@ fn default_endpoint() -> String {
 fn default_name() -> String {
     // A *display* name, and deliberately not the program's own (CLT-installed-service-capped-log): this key is the one
     // place an operator says which Client this is, and a default that reads exactly like the Agent
-    // type would put the same word in both columns of the fleet view — the collapse CLT-agent-reports-and-measures ended.
+    // type would put the same word in both columns of the fleet view — the collapse CLT-agent-and-gateway-measures ended.
     // Spelled as a person would write it, spaces and capitals included: nothing resolves a path or
     // a service from it, the grammar of CLT-installed-service-capped-log governs the `--instance` and the `[[supervisor]]`
     // block names instead, and the questionnaire asks for this one first (SEC-bootstrap-certificates-and-enrolment) so that a fleet
@@ -1177,7 +1177,7 @@ impl Default for ClientConfig {
 impl ClientConfig {
     /// The package this Client consents to be replaced by — its own Agent type, the one name that
     /// can legitimately carry it — or `None` when `[packages] self_update = false` withdraws the
-    /// consent (CLT-self-update-commits-via-record). An absent key or section is consent.
+    /// consent (CLT-self-update-one-lifecycle). An absent key or section is consent.
     #[must_use]
     pub fn self_update_package(&self) -> Option<&'static str> {
         self.packages
@@ -1187,7 +1187,7 @@ impl ClientConfig {
     }
 
     /// How long a version on probation has from the switch to be committed
-    /// (CLT-self-update-deadline-server-fallback §1): `[packages] probation_deadline_secs`, 30
+    /// (CLT-self-update-one-lifecycle §28): `[packages] probation_deadline_secs`, 30
     /// minutes when the key or the section is absent.
     #[must_use]
     pub fn probation_deadline(&self) -> std::time::Duration {
@@ -1201,7 +1201,7 @@ impl ClientConfig {
     }
 
     /// How long after a rollback the Client asks the Server once more for the offer that rolled
-    /// back (CLT-self-update-retry-in-record §1): `[packages] rollback_retry_secs`, six hours
+    /// back (CLT-self-update-one-lifecycle §40): `[packages] rollback_retry_secs`, six hours
     /// when the key or the section is absent. `None` when the key is `0`, which turns the retry
     /// off.
     #[must_use]
@@ -1241,7 +1241,7 @@ impl ClientConfig {
                 .map_err(|e| format!("{}: {e}", path.display()))?;
         }
         // Ignoring the old section would turn a written `enabled = false` into consent the moment
-        // a key is set; it is refused, whatever it holds, naming its replacement (CLT-self-update-commits-via-record).
+        // a key is set; it is refused, whatever it holds, naming its replacement (CLT-self-update-one-lifecycle).
         if config.leftover_self_update.is_some() {
             return Err(format!(
                 "{}: [self_update] is no longer read — the consent is `self_update` in [packages] \
@@ -1263,7 +1263,7 @@ impl ClientConfig {
             ));
         }
         // A deadline of zero would roll every update back at its first start
-        // (CLT-self-update-deadline-server-fallback §1).
+        // (CLT-self-update-one-lifecycle §28).
         if config
             .packages
             .as_ref()
@@ -1413,7 +1413,7 @@ impl ClientConfig {
     /// `None` for the Client's own Agent. Inside that Supervisor's own directory, so that the
     /// install which follows is a rename within one filesystem instead of a copy across two
     /// (CLT-plugins-act-through-the-core); the Client's own Agent stages under `state_dir`, beside the versions a
-    /// self-update writes (CLT-self-update-commits-via-record). Keyed by name rather than by Engine index because the Agent
+    /// self-update writes (CLT-self-update-one-lifecycle). Keyed by name rather than by Engine index because the Agent
     /// set can change at runtime (CLT-plugins-act-through-the-core), which is exactly when an index stops naming a block.
     #[must_use]
     pub fn staging_dir_for(&self, supervisor: Option<&str>) -> PathBuf {
@@ -1737,9 +1737,9 @@ mod tests {
         );
     }
 
-    /// CLT-self-update-commits-via-record: the consent stands unless `[packages] self_update = false` withdraws it, and it
+    /// CLT-self-update-one-lifecycle: the consent stands unless `[packages] self_update = false` withdraws it, and it
     /// is narrowed to the Client's own Agent type, which no key can change.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn self_update_consent_stands_by_default_and_is_narrowed_to_the_agent_type() {
         let default = ClientConfig::default();
@@ -1779,7 +1779,7 @@ mod tests {
 
     /// A `[self_update]` section fails the load whatever it holds, naming the key that replaced
     /// it: ignored, a written `enabled = false` would become consent once a key is set.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_self_update_section_fails_the_load_naming_the_packages_key() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1915,7 +1915,7 @@ mod tests {
 
     /// A version on probation has 30 minutes from the switch by default, and a deadline of zero,
     /// which would roll every update back at once, fails startup naming the key.
-    /// Verifies: CLT-self-update-deadline-server-fallback
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_probation_deadline_of_zero_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1950,7 +1950,7 @@ mod tests {
     /// A rolled-back self-update is retried after six hours by default. A delay of zero loads, and
     /// turns the retry off: a reported rollback writes no retry, so its aggregate is echoed for
     /// good.
-    /// Verifies: CLT-self-update-retry-in-record
+    /// Verifies: CLT-self-update-one-lifecycle
     #[test]
     fn a_rollback_retry_of_zero_turns_the_retry_off() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2573,8 +2573,8 @@ mod tests {
 
     /// The Agent type is a common key like `name`, and — unlike `name` — is not bound by the
     /// CLT-installed-service-capped-log instance grammar, because the Baseline asks for a reverse FQDN and that grammar
-    /// forbids the dots (CLT-agent-reports-and-measures).
-    /// Verifies: CLT-agent-reports-and-measures
+    /// forbids the dots (CLT-agent-and-gateway-measures).
+    /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn a_block_may_state_its_agent_type_and_a_reverse_fqdn_is_accepted() {
         let cfg: ClientConfig = toml::from_str(
@@ -2600,7 +2600,7 @@ mod tests {
     /// Absent is the documented way to fall back to the program's file name. An empty string is
     /// not the same thing — it would report "no type" as though it were one, which a Selector
     /// could then match.
-    /// Verifies: CLT-agent-reports-and-measures
+    /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn an_empty_agent_type_is_refused_rather_than_treated_as_absent() {
         let err = toml::from_str::<ClientConfig>(
@@ -2628,7 +2628,7 @@ mod tests {
     /// The Client-wide table stays — it describes the *host*, and it is what a fresh Agent carries
     /// into its first message, before there is anything for a Server to label. The block's own
     /// table is gone, and refused by name (CLT-plugins-act-through-the-core).
-    /// Verifies: CLT-plugins-act-through-the-core, CLT-agent-reports-and-measures
+    /// Verifies: CLT-plugins-act-through-the-core, CLT-agent-and-gateway-measures
     #[test]
     fn attributes_describe_the_host_and_a_block_no_longer_tags_one_agent() {
         let cfg: ClientConfig = toml::from_str(
@@ -2660,7 +2660,7 @@ mod tests {
     /// Client Agent, or choose the version a Package is held against: the file is refused,
     /// naming the key and the rule, whichever key of the namespace it is and however TOML spells
     /// it — quoted, dotted, or as the sub-table `[attributes.supervisor]`.
-    /// Verifies: CLT-agent-reports-and-measures
+    /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn an_attribute_in_the_supervisors_namespace_is_refused_by_name() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2724,7 +2724,7 @@ mod tests {
         assert_eq!(attributes["supervisor"], "night shift");
     }
 
-    /// Verifies: CLT-agent-reports-and-measures
+    /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn non_string_attributes_are_rejected() {
         let err =

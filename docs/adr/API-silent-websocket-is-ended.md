@@ -10,7 +10,7 @@
 An Agent learns that its Server is gone when its connection closes.
 
 - A Server killed by its kernel resets its connections, and its Agents reconnect as
-  [SEC-tls13-bounded-input-chosen-planes §4](SEC-tls13-bounded-input-chosen-planes.md) says.
+  [SEC-tls13-bounded-input-capped-waits §4](SEC-tls13-bounded-input-capped-waits.md) says.
 - A Server whose host loses power, whose process is frozen, or which a partition cuts off sends
   nothing and closes nothing. The Agent's heartbeats go into its socket's send buffer. The kernel
   retransmits them until it gives up: at Linux's default `tcp_retries2` of 15, after about fifteen
@@ -19,7 +19,9 @@ An Agent learns that its Server is gone when its connection closes.
   is full, so TCP sees nothing wrong at all.
 
 G-20 asks that every Agent of a lost instance be connected to another within its lease time and
-two heartbeat intervals, 90 seconds at the defaults.
+two heartbeat intervals, 90 seconds at the defaults. Q-2 asks that every wait and every queue a
+peer can grow be capped. A connection on which a peer sends nothing is such a wait. The messages
+a peer sends ahead of their answers form such a queue.
 
 Without a bound of its own, nothing ends such a connection. The WebSocket driver of `crates/opamp`
 sends a routine report per Agent every heartbeat interval and waits for nothing. The Gateway's
@@ -32,17 +34,21 @@ Every conforming peer answers a WebSocket ping: RFC 6455 says an endpoint that r
 send a Pong. It needs nothing of OpAMP. So it holds against any Server the `opamp` crate talks to,
 with heartbeats or without. It also holds on a Gateway's pool connection, which carries other
 Agents' reports and has no heartbeat of its own. The Server's rate limit counts messages handed to
-its handler (SEC-tls13-bounded-input-chosen-planes §24), and its pace floor judges data frames (its
-clause 18). A ping is neither.
+its handler
+([SEC-tls13-bounded-input-capped-waits §24](SEC-tls13-bounded-input-capped-waits.md)). Its pace
+floor judges data frames
+([SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md)). A ping is
+neither.
 
 The heartbeat interval is the operator's measure of how often an Agent is heard from, and G-20 is
 stated in it. A bound that follows it keeps the failover inside G-20 whatever the operator sets. It
 costs one ping per connection per interval at most, since anything that arrives counts.
 
 The Baseline versions the `opamp` crate
-([DEV-six-crates-tokio-axum §2](DEV-six-crates-tokio-axum.md)). A new field on its public settings
-would break its interface and wait for the next Baseline. The heartbeat is already a field of the
-driver's settings.
+([DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md)). A new field on its
+public settings
+would break its interface and wait for the next Baseline. The heartbeat is already a field of
+the driver's settings.
 
 ## Decision
 
@@ -84,9 +90,10 @@ silent once nothing has arrived on it for one heartbeat interval:
 
 4. **An ended connection is a lost one.**
    - The driver logs that nothing arrived, with the bound. It reconnects after the delay that
-     SEC-tls13-bounded-input-chosen-planes §4 draws over `[0, 30 s)`.
+     [SEC-tls13-bounded-input-capped-waits §4](SEC-tls13-bounded-input-capped-waits.md) draws
+     over `[0, 30 s)`.
    - The Gateway's pool marks the connection gone. Its Agents are placed anew at their next report
-     (CLT-modes-and-gateway §9).
+     ([CLT-modes-and-gateway §9](CLT-modes-and-gateway.md)).
 
 5. **Nothing at the TCP level.** The code must set no TCP keepalive and no TCP user timeout.
 
@@ -97,7 +104,8 @@ silent once nothing has arrived on it for one heartbeat interval:
    - `ws::run_from` is public. It is `run` with every connection opened from a local address the
      caller names
      ([SRV-instance-opens-chosen-planes §20](SRV-instance-opens-chosen-planes.md)).
-   - Both are additions, not breaks under DEV-six-crates-tokio-axum §2.
+   - Both are additions, not breaks under
+     [DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md).
    - `Connection::connect_websocket` keeps its signature. It fails once the bounds of clause 3 have
      passed.
 
@@ -119,6 +127,10 @@ silent once nothing has arrived on it for one heartbeat interval:
 - ending a silent connection on the Supervisor Endpoint and the Gateway's endpoint. There the
   Agent's end is the one that listens, and it answers pings as clause 7 says.
 
+## Latitude
+
+None.
+
 ## Alternatives considered
 
 - **An answer awaited for each heartbeat.** Our Server answers every message. But nobody has
@@ -131,8 +143,9 @@ silent once nothing has arrived on it for one heartbeat interval:
   from G-20 when the operator changes the interval. Following the heartbeat gives the same values
   at the defaults and keeps the failover inside G-20 at any interval.
 - **A key of its own in the Client's configuration.** A knob is added when an installation needs a
-  value other than the heartbeat's, not before, as SEC-tls13-bounded-input-chosen-planes §18 does
-  for its bounds.
+  value other than the heartbeat's, not before, as
+  [SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md) does for its
+  bounds.
 - **TCP keepalive, or `TCP_USER_TIMEOUT`.** Neither notices a frozen process, whose kernel keeps
   acknowledging. Keepalive's interval needs `socket2`, a dependency added for nothing the ping does
   not do. The user timeout is Linux's alone. The connect path of `tokio-tungstenite` does not hand
@@ -144,7 +157,8 @@ silent once nothing has arrived on it for one heartbeat interval:
   an interval. But each attempt opens several connections at once and needs a staggering of its
   own. Trying the addresses in turn is simpler and bounded too.
 - **A new field on the driver's settings.** It would break the `opamp` crate's interface
-  (DEV-six-crates-tokio-axum §2) and gives nothing the heartbeat does not.
+  ([DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md)) and gives
+  nothing the heartbeat does not.
 
 ## Sources / Prior art
 
@@ -189,9 +203,11 @@ silent once nothing has arrived on it for one heartbeat interval:
     it fails.
 - Negative / trade-offs: a connection that is quiet in both directions carries a ping and a pong
   every half interval, a few bytes each.
-- Follow-ups: whether a send blocked on a full buffer needs a bound of its own, when a measurement
-  shows one; whether the Gateway's pool needs a bound on handing a reply to a downstream Agent
-  (`deliver`), which waits for as long as that Agent reads slowly and holds the reader meanwhile.
+- Follow-ups: none. A send blocked on a peer that reads nothing has its bound elsewhere:
+  - on the Server's endpoint, every send races the cut
+    ([SEC-writes-held-to-pace-floor §4](SEC-writes-held-to-pace-floor.md));
+  - on the Gateway, the hand-over of a Server message to a downstream peer never waits
+    ([CLT-gateway-bounds-answered-downstreams §3](CLT-gateway-bounds-answered-downstreams.md)).
 
 ## Enforcement
 
@@ -220,8 +236,8 @@ silent once nothing has arrived on it for one heartbeat interval:
 - [`crates/opamp/src/server.rs`](../../crates/opamp/src/server.rs) (clause 7):
   - `a_ping_is_answered_while_a_message_is_handled`;
   - `the_messages_of_one_connection_are_handled_one_at_a_time_and_answered_in_order`;
-  - `a_connection_with_eight_messages_waiting_is_read_no_further_until_one_is_handled`;
-  - `a_connection_with_the_limit_in_bytes_waiting_is_read_no_further_until_one_is_handled`;
+  - `a_connection_with_eight_messages_waiting_is_read_no_further_until_one_is_handled` (Q-2);
+  - `a_connection_with_the_limit_in_bytes_waiting_is_read_no_further_until_one_is_handled` (Q-2);
   - `messages_before_a_peers_close_are_handled_and_their_replies_reported_unsent`.
 - [`crates/fleet-server/tests/g20.rs`](../../crates/fleet-server/tests/g20.rs):
   `g20_a_frozen_instance_s_agents_are_carried_by_the_others_within_the_bounds`. It runs the

@@ -90,7 +90,7 @@ pub fn store(
 /// The **OpAMP** settings carry only what changes — a heartbeat-only offer must not erase a
 /// previously offered endpoint, and vice versa. Offered `headers` are never folded in: this Client
 /// applies none (SEC-connection-settings-never-plaintext §8). The **own-telemetry** destinations do not: an offer
-/// that names any of them states all three (CLT-agent-reports-and-measures). The two rules live in one function because
+/// that names any of them states all three (CLT-agent-and-gateway-measures). The two rules live in one function because
 /// one message carries both, and the difference between them is the whole of what this fold does.
 pub fn merge(
     stored: Option<&ConnectionSettingsOffers>,
@@ -101,7 +101,7 @@ pub fn merge(
     let pick = |field: fn(&OpAmpConnectionSettings) -> bool| -> Option<OpAmpConnectionSettings> {
         offered.filter(|s| field(s)).or(previous).cloned()
     };
-    // The own-telemetry destinations do not fold per signal (CLT-agent-reports-and-measures). An offer that names any of
+    // The own-telemetry destinations do not fold per signal (CLT-agent-and-gateway-measures). An offer that names any of
     // the three states all three: a signal it leaves out is *stopped*, and a signal whose endpoint
     // it offers empty is withdrawn. An offer that names none of them says nothing about telemetry
     // — an OpAMP endpoint move, a heartbeat, a certificate — and leaves all three alone.
@@ -341,10 +341,10 @@ mod tests {
         assert_eq!(merged.hash, b"t1");
     }
 
-    /// CLT-agent-reports-and-measures §28: an offer that names any telemetry destination states all three. The
+    /// CLT-agent-and-gateway-measures §34: an offer that names any telemetry destination states all three. The
     /// traces endpoint in force is *stopped* by a metrics-only offer, not carried forward — which
     /// is the whole difference between a fleet that can turn a signal off and one that cannot.
-    /// Verifies: CLT-agent-reports-and-measures
+    /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn an_offer_naming_one_signal_stops_the_others() {
         let mut stored = telemetry_only(b"t1", "https://x/v1/metrics");
@@ -373,7 +373,7 @@ mod tests {
     /// certificate must not take the exporters down with it — that is what keeps the classes of
     /// SEC-connection-settings-never-plaintext independent, and it is the schema's own "not set means unchanged", held at the
     /// level it still holds at.
-    /// Verifies: CLT-agent-reports-and-measures
+    /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn an_offer_silent_about_telemetry_leaves_all_three_alone() {
         let mut stored = telemetry_only(b"t1", "https://x/v1/metrics");
@@ -397,7 +397,7 @@ mod tests {
     /// Rule 3: an endpoint offered empty withdraws that signal — the only way to say "all three
     /// off", since by rule 2 an offer that names nothing means "unchanged". The withdrawal leaves
     /// the persisted state, so a restart does not bring the destination back.
-    /// Verifies: CLT-agent-reports-and-measures
+    /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn an_empty_endpoint_withdraws_the_signal() {
         let stored = telemetry_only(b"t1", "https://x/v1/metrics");

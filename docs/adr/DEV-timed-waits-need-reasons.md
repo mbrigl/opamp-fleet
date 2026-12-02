@@ -13,15 +13,15 @@ a defect reaches. A wait that must be timed carries its reason as `// timed: <wh
 or on a comment line right above it.
 [`scripts/sensor-timed-waits.sh`](../../scripts/sensor-timed-waits.sh)
 lists each sleep and each `Duration` literal a change adds to a Rust test without such a reason.
-`scripts/check-all.sh` and the CI run it, and it never fails.
+Without `--require`, it never fails.
 
 A sensor fails only where a decision turns it into a check
 ([NUC-checks-are-bash §4](NUC-checks-are-bash.md)). The plain-rules sensor took that step by
 `--require`, decided in the *Enforcement* of the `NUC-` ADR whose clause it holds
 ([NUC-documents-are-fixed](NUC-documents-are-fixed.md)). No ADR holds the timed-waits convention.
 A project ADR cannot supersede or edit a `NUC-` ADR ([NUC-base-is-fixed §1](NUC-base-is-fixed.md)).
-This decision extends no `NUC-` clause either: it is the decision that clause 4 waits for. So it
-stands alone.
+This decision extends no `NUC-` clause either: it is the decision that
+[NUC-checks-are-bash §4](NUC-checks-are-bash.md) waits for. So it stands alone.
 
 A report that fails nothing reaches review unread:
 
@@ -143,9 +143,9 @@ None.
 
 ## Enforcement
 
-[`scripts/test-sensor-timed-waits.sh`](../../scripts/test-sensor-timed-waits.sh) will carry
+[`scripts/test-sensor-timed-waits.sh`](../../scripts/test-sensor-timed-waits.sh) carries
 `Verifies: DEV-timed-waits-need-reasons` next to its marker for
-[NUC-checks-are-bash](NUC-checks-are-bash.md). It will add these cases:
+[NUC-checks-are-bash](NUC-checks-are-bash.md). Its cases of `--require` decide these:
 
 - With `--require`, a `std::thread::sleep(Duration::from_millis(10))` added to a test without a
   reason exits 1 and names its file and line (clause 1).

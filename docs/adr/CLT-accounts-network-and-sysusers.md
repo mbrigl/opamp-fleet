@@ -1,43 +1,26 @@
 # CLT-accounts-network-and-sysusers: The accounts the Client's service and its programs run under, declared to `systemd-sysusers`, with a unit that waits for the network
 
-- **Status:** ⚪ superseded by CLT-msi-enrols-in-one-step
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-02
 - **Deciders:** Markus Brigl
 - **Applies to:** the account a `service install` chooses, accepts, sets and hands the roots to, `--run-as`, `--process-account` and `--no-process-account`, and the second service in `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/run_as.rs`, `crates/fleet-agent/src/service/manager.rs`, `crates/fleet-agent/src/service/runtime.rs`, `crates/fleet-agent/src/service/windows.rs`, `crates/fleet-agent/src/service/layout.rs`, `crates/fleet-agent/src/service/windows_config.rs`, `crates/fleet-agent/src/service/windows_rights.rs` and `crates/fleet-agent/src/service/withdrawal.rs`, the systemd units, launchd plists and SCM entries the install registers, `service start`, `service stop` and `service uninstall` on Windows, the install lock, the pipe, the job objects, the security of the second service's process and threads and the handle-based walks in `crates/fleet-agent/src/win32.rs` and `crates/fleet-agent/src/win32/`, the no-follow adapter `crates/fleet-util/src/nofollow.rs` and the state the Client keeps through it in `crates/fleet-agent/src/storage.rs`, `crates/fleet-agent/src/csr.rs`, `crates/fleet-agent/src/connection.rs` and `crates/fleet-agent/src/tls.rs`, every place a Supervisor starts a program in `crates/fleet-agent/src/supervisor/process.rs`, the channel in `crates/fleet-agent/src/supervisor/channel.rs` and `crates/fleet-agent/src/supervisor/channel/windows.rs`, `supervisor_dir` and the Supervisors' directories with their modes, owning accounts and ACLs, the modes a package archive gives a program, `packaging/linux/postinst`, `packaging/linux/postrm` and the `sysusers.d` entry under `packaging/linux/`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/windows/supervisor.wxs`, the Windows service smoke in `crates/fleet-agent/tests/service_smoke.rs`, the enrolment `service install` and `service config` run in `crates/fleet-agent/src/service/enrol.rs` and what the questionnaire and `--endpoint` hand it in `crates/fleet-agent/src/config_init.rs`, and every document that tells an operator which account the Client or a Managed Process runs as or what the separation by a process account holds against a Managed Process on Windows
-- **Supersedes:** [CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md)
 
 ## Context
 
-This record restates [CLT-accounts-service-runs-under](CLT-accounts-service-runs-under.md) and
-changes clauses 3, 4, 5, 7 and 17. That record ships no `sysusers.d` entry, and its unit does not
-wait for the network. It names both as follow-ups.
-
-- **The account.** The post-install creates the account with `useradd`. An image builder or a host
-  that declares its accounts through `systemd-sysusers` finds no declaration of it. The packages now
-  ship one, and the post-install still creates the account where `systemd-sysusers` is missing.
-- **The boot.** The Client's unit orders itself only after the second service. At boot it may start
-  before the network is up. Its first connections then fail, and its backoff grows before the
-  network is there (V). The Client's own unit now waits for `network-online.target`.
-- **The removal.** `service uninstall` gains `--purge`
-  ([CLT-uninstall-purges-on-request](CLT-uninstall-purges-on-request.md)), so the sentence that it
-  deletes nothing gains that exception.
-
-Every other clause stands as it was, with its number.
-
 The Client runs as a system service. Every program its Supervisors start runs under the account
-that starts it, and so does every command their configuration language can name: an exec input,
-a check command, a task that installs software
-([CLT-wrappers-act-through-the-core](CLT-wrappers-act-through-the-core.md)). The Server sends those
+that starts it. So does every command their configuration language can name: an exec input, a
+check command, a task that installs software
+([CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md)). The Server sends those
 configurations. The account that starts a program is therefore the most a compromised or
 misconfigured Server reaches on a host.
 
 A Managed Process is code the Supervisor does not vouch for
-([CLT-what-an-agent-reports §8](CLT-what-an-agent-reports.md)). Under the Client's own account it
-reads everything the Client reads: the whole `state_dir` with the Client's private key
-`client-key.pem`, the `config/` of every other Supervisor, and the Client's environment through
-`/proc`. It can rewrite its own `program/` and so outlast the next package. With the Client's key
-it can present itself to the Server for any `instance_uid` of its host
-([SEC-admission-by-client-certificate §12](SEC-admission-by-client-certificate.md)).
+([CLT-agent-and-gateway-measures §8](CLT-agent-and-gateway-measures.md)).
+Under the Client's own account it reads everything the Client reads: the whole `state_dir` with
+the Client's private key `client-key.pem`, the `config/` of every other Supervisor, and the
+Client's environment through `/proc`. It can rewrite its own `program/` and so outlast the next
+package. With the Client's key it can present itself to the Server for any `instance_uid` of its
+host ([SEC-admission-by-client-certificate §12](SEC-admission-by-client-certificate.md)).
 
 The specification places a Managed Process and its account, where a process account is
 registered, below the Client's account on its host: it must not gain the Client's key, program, or
@@ -54,8 +37,13 @@ Forces:
   and many monitoring plugins, run through `sudo` or a setuid helper (`check_icmp`, `check_dhcp`).
   A listener on a port below 1024 needs `CAP_NET_BIND_SERVICE`. On Windows a full inventory, an
   agent that installs a service, or a reader of the Security event log needs `LocalSystem` or a
-  group. A host with such an agent must be able to keep the privileged account by an explicit
-  choice of the operator, and that choice must survive an upgrade.
+  group. A host with such an agent must keep the privileged account by an explicit choice of the
+  operator, and that choice must survive an upgrade.
+- **Accounts are declared.** An image builder, or a host that declares its accounts through
+  `systemd-sysusers`, expects a declaration of every system account a package needs. A host
+  without `systemd-sysusers` still needs the account created.
+- **The boot.** A unit ordered only after the second service may start before the network is up.
+  Its first connections then fail, and its backoff grows before the network is there (V).
 - **systemd ties most sandboxing to `no_new_privs`.** For a unit without `CAP_SYS_ADMIN`, which is
   every unit with a non-root `User=`, these directives imply `NoNewPrivileges=yes`:
   `ProtectKernelTunables=`, `ProtectKernelModules=`, `ProtectKernelLogs=`, `ProtectClock=`,
@@ -138,12 +126,16 @@ Four runs enrol, and they differ in what the administrator said:
   CA comes from beside the program
   ([SEC-bootstrap-certificates-and-enrolment §17](SEC-bootstrap-certificates-and-enrolment.md)).
 - **`service install --endpoint` over an existing file:** the file is kept as it is
-  ([CLT-installed-service-and-state §24](CLT-installed-service-and-state.md)), so the service
+  ([CLT-installed-service-capped-log §24](CLT-installed-service-capped-log.md)), so the service
   runs with its endpoint, not the one named. The MSI's custom action runs this way on an upgrade
   that is given an endpoint. The Linux packages' `postinst` only prints the command for the
   administrator.
 - **`service install` without either, over an existing file:** nothing is answered. An upgrade
   with a bootstrap identity beside the program enrols with what the file says.
+
+The `.msi`'s properties and the `service install` command lines it runs are decided by
+[CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md). This record keeps the rest of
+the MSI: its dialogs, its custom actions, its removal and its `UpgradeCode`.
 
 ## Decision
 
@@ -156,30 +148,35 @@ under:
 - everything the Client keeps in its roots is reached through a no-follow adapter;
 - a privileged enrolment connects with the endpoint and CA its own run answered.
 
-On a first registration the account is the one the Linux packages create, or on Windows the
+On a first registration the account is the one the Linux packages create. On Windows it is the
 service's own virtual account. The binary's own first registration under systemd or launchd runs
 as root unless an account is named. No privileged install step goes through a link either account
 placed.
 
 1. **The system service runs under the account its registration names, and both roots belong to
-   it, except what the process account keeps there.** `service install --run-as <account>` names
-   the account. The flag applies at system scope only and conflicts with `--user`. On Linux and
-   macOS an operator chooses root with `--run-as root`. The install writes it as `User=root` or
-   `UserName` `root`, so a unit records that root was chosen. On Windows an operator chooses
-   `LocalSystem` with `--run-as LocalSystem` or `--run-as "NT AUTHORITY\SYSTEM"`. Without the
-   flag, the install takes the account in this order:
-   - **A re-registration keeps the account the registration names.** Under systemd that is
-     `User=` in the system unit `/etc/systemd/system/<PRODUCT_NAME>.service`. Under launchd it is
-     `UserName` in `/Library/LaunchDaemons/<PRODUCT_NAME>.plist`. The install reads the file the
-     Client wrote. It reads neither a drop-in nor the loaded state of the service manager. On
-     Windows the install reads the logon account the SCM holds for the service
-     (`QueryServiceConfig`) and keeps it, `LocalSystem` included. A host registered as
-     `LocalSystem` therefore stays as it is. The install reads and keeps the second service's
-     account the same way (clause 16). The install reconfigures a service the SCM already holds in
-     place:
-     - it rewrites the service's program, arguments and start type;
-     - it sets the logon account only by the `sc config obj=` step of `windows_config`;
-     - what clause 7 and `windows_config` set follows as on a first registration.
+   it, except what the process account keeps there.**
+   - `service install --run-as <account>` names the account. The flag applies at system scope
+     only and conflicts with `--user`.
+   - On Linux and macOS an operator chooses root with `--run-as root`. The install writes it as
+     `User=root` or `UserName` `root`, so a unit records that root was chosen.
+   - On Windows an operator chooses `LocalSystem` with `--run-as LocalSystem` or
+     `--run-as "NT AUTHORITY\SYSTEM"`.
+
+   Without the flag, the install takes the account in this order:
+   - **A re-registration keeps the account the registration names.**
+     - Under systemd that is `User=` in the system unit
+       `/etc/systemd/system/<PRODUCT_NAME>.service`. Under launchd it is `UserName` in
+       `/Library/LaunchDaemons/<PRODUCT_NAME>.plist`.
+     - The install reads the file the Client wrote. It reads neither a drop-in nor the loaded
+       state of the service manager.
+     - On Windows the install reads the logon account the SCM holds for the service
+       (`QueryServiceConfig`) and keeps it, `LocalSystem` included. A host registered as
+       `LocalSystem` therefore stays as it is.
+     - The install reads and keeps the second service's account the same way (clause 16).
+     - The install reconfigures a service the SCM already holds in place. It rewrites the
+       service's program, arguments and start type. It sets the logon account only by the
+       `sc config obj=` step of `windows_config`. What clause 7 and `windows_config` set follows
+       as on a first registration.
    - **A unit or plist that names no account, on a data root that a non-root account owns,** was
      rewritten by a re-registration that dropped its account. The install takes the account that
      owns the data root. It prints that it did so, naming the data root. Every other registration
@@ -190,40 +187,45 @@ placed.
 
    The install prints the account and where it came from: `--run-as`, the unit, the plist, the
    SCM's entry, the account that owns the data root, or the default. Where the account is
-   `LocalSystem`, named or kept, the install also warns that every Managed Process the Client
-   starts itself runs as `LocalSystem`. The warning names `--run-as "NT SERVICE\<PRODUCT_NAME>"`
-   as the way to the virtual account.
-   - **The service runs as the account.** Under systemd the account is `User=` in the unit the
-     Client writes (clause 7). Under launchd it is `UserName`, through `service-manager`'s
-     `username`. On Windows it is an `sc config obj=` step in `windows_config`, on every
-     registration, the default included. The install performs no *Log on as a service* grant. The
-     default policy grants that right to `NT SERVICE\ALL SERVICES`, built-in accounts carry it,
-     and a gMSA receives it from its domain. An operator who hardened a host against the default
-     grant must restore it.
+   `LocalSystem`, named or kept, the install also warns. The warning says that every Managed
+   Process the Client starts itself runs as `LocalSystem`. It names
+   `--run-as "NT SERVICE\<PRODUCT_NAME>"` as the way to the virtual account.
+   - **The service runs as the account.**
+     - Under systemd the account is `User=` in the unit the Client writes (clause 7).
+     - Under launchd it is `UserName`, through `service-manager`'s `username`.
+     - On Windows it is an `sc config obj=` step in `windows_config`, on every registration, the
+       default included.
+     - The install performs no *Log on as a service* grant. The default policy grants that right
+       to `NT SERVICE\ALL SERVICES`, built-in accounts carry it, and a gMSA receives it from its
+       domain. An operator who hardened a host against the default grant must restore it.
    - **Windows accepts only passwordless forms:** the service's own virtual account
      `NT SERVICE\<PRODUCT_NAME>` (recommended, and the default), a gMSA (`name$`),
      `NT AUTHORITY\LocalService` / `NetworkService`, or `LocalSystem` / `NT AUTHORITY\SYSTEM`.
      There is no password parameter, because a password would stand in the process list and the
      installer log. The install refuses a form that needs a password, with a message naming the
      passwordless forms.
-   - **The account must exist** on Linux and macOS, whether it was named or kept. The install
-     refuses an account that does not exist before it writes anything, and fails closed. For a
-     kept account, the message names the account and the file or directory it came from. The
-     message shows the `useradd --system` line that creates the account. It says that
-     `--run-as <account>` or `--run-as root` names another. The binary never creates an account.
-     The packages do (clause 3).
+   - **The account must exist** on Linux and macOS, whether it was named or kept.
+     - The install refuses an account that does not exist before it writes anything, and fails
+       closed.
+     - For a kept account, the message names the account and the file or directory it came from.
+     - The message shows the `useradd --system` line that creates the account. It says that
+       `--run-as <account>` or `--run-as root` names another.
+     - The binary never creates an account. The packages do (clause 3).
    - **The hand-over covers both roots, on every registration that runs under an account,** a
-     kept account and root included. After laying out and registering, the install hands the
-     account the data root (`supervisor.toml`, `state/`), because the service reads and rewrites
-     them. It also hands over the layout root (`versions/`, `current`), because the self-update
-     that stages into it is the service itself. On Unix the hand-over changes the owning account.
-     On Windows it grants Modify to the account. The grant is inherited by what each root holds
-     (`(OI)(CI)`) and set explicitly on every entry that exists. The install grants `LocalSystem`
-     nothing, since it keeps full control of every root (clause 26). Where a process account is
-     registered, the grant also carries `WRITE_DAC`. The Client so grants the process account its
-     share of what the install laid out (clause 21). The grant never carries `WRITE_OWNER`. Where
-     the roots coincide, the hand-over is one operation. Where they split, an install that hands
-     over only one root has not succeeded.
+     kept account and root included.
+     - After laying out and registering, the install hands the account the data root
+       (`supervisor.toml`, `state/`). The service reads and rewrites them.
+     - It also hands over the layout root (`versions/`, `current`). The self-update that stages
+       into it is the service itself.
+     - On Unix the hand-over changes the owning account.
+     - On Windows it grants Modify to the account. The grant is inherited by what each root holds
+       (`(OI)(CI)`) and set explicitly on every entry that exists. The install grants
+       `LocalSystem` nothing, since it keeps full control of every root (clause 26).
+     - Where a process account is registered, the Windows grant also carries `WRITE_DAC`. The
+       Client so grants the process account its share of what the install laid out (clause 21).
+       The grant never carries `WRITE_OWNER`.
+     - Where the roots coincide, the hand-over is one operation. Where they split, an install
+       that hands over only one root has not succeeded.
    - **Where a process account is registered, the hand-over leaves its data alone.** The
      hand-over skips an entry the process account owns, together with everything beneath it. An
      entry in the process account's group keeps that group, and a directory there keeps its mode
@@ -242,21 +244,23 @@ placed.
      directories. The install withdraws from the former account what it was granted (clause 26).
 
 2. **The install grants the Windows account no group and no privilege.** A Managed Process may
-   need more than the virtual account holds, such as the Security event log through *Event Log
-   Readers* or performance counters through *Performance Monitor Users*. The operator then adds
-   `NT SERVICE\<PRODUCT_NAME>` to that group, or runs the host as `LocalSystem` with `--run-as`.
-   The manual shows the `net localgroup` line for each.
+   need more than the virtual account holds. Examples are the Security event log through
+   *Event Log Readers*, or performance counters through *Performance Monitor Users*. The operator
+   then adds `NT SERVICE\<PRODUCT_NAME>` to that group, or runs the host as `LocalSystem` with
+   `--run-as`. The manual shows the `net localgroup` line for each.
 
 3. **The Linux packages create the account `<PRODUCT_NAME>` and name it on a first
    registration.**
    - **The account.** Before `service install`, the post-install checks for the account with
      `getent passwd`. Where it is missing, the post-install creates it with
      `useradd --system --user-group --no-create-home --home-dir /var/lib/<PRODUCT_NAME> --shell
-     /usr/sbin/nologin <PRODUCT_NAME>`. Where a group of that name already exists without the
-     account, the post-install passes `--gid <PRODUCT_NAME>` in place of `--user-group`, which
-     would refuse it. The account gets no password. Its home is the data root, so a Managed
-     Process that writes under `$HOME` writes into a directory the account owns. The post-install
-     uses an existing account of that name as it is, and never modifies it.
+     /usr/sbin/nologin <PRODUCT_NAME>`.
+     - Where a group of that name already exists without the account, the post-install passes
+       `--gid <PRODUCT_NAME>` in place of `--user-group`, which would refuse it.
+     - The account gets no password.
+     - Its home is the data root, so a Managed Process that writes under `$HOME` writes into a
+       directory the account owns.
+     - The post-install uses an existing account of that name as it is, and never modifies it.
    - **Declared as well.** The `.deb` and the `.rpm` ship
      `/usr/lib/sysusers.d/<PRODUCT_NAME>.conf`. It declares the same account, its group, the home
      and the shell. Where `systemd-sysusers` is present, the post-install runs it on that file
@@ -267,10 +271,12 @@ placed.
      only where `/etc/systemd/system/<PRODUCT_NAME>.service` is absent. Otherwise it runs
      `service install` without the flag, which keeps the account the unit names (clause 1). A host
      that chose root with `--run-as root` therefore stays root through every upgrade.
-   - **Variants and dependencies.** A variant build creates the account of its own
-     `PRODUCT_NAME`, so two variants never share one. The `.deb` declares a dependency on the
-     package that ships `useradd`. The `.rpm` requires the file `/usr/sbin/useradd`, which
-     `cargo-generate-rpm` can state only as a plain `Requires`.
+   - **Variants and dependencies.**
+     - A variant build creates the account of its own `PRODUCT_NAME`, so two variants never
+       share one.
+     - The `.deb` declares a dependency on the package that ships `useradd`.
+     - The `.rpm` requires the file `/usr/sbin/useradd`, which `cargo-generate-rpm` can state only
+       as a plain `Requires`.
 
 4. **The package delivers one program and the account's declaration; `service install`
    installs.**
@@ -278,7 +284,7 @@ placed.
     | | delivers | after install | before removal |
     |---|---|---|---|
     | `.deb` / `.rpm` | `/usr/libexec/<PRODUCT_NAME>/supervisor` and `/usr/lib/sysusers.d/<PRODUCT_NAME>.conf` (clause 3) | the account `<PRODUCT_NAME>` where it is missing (clause 3), then `… service install --run-as <PRODUCT_NAME>` where no unit is registered, `… service install` where one is | `service stop`, then `service uninstall` |
-    | `.msi` | `INSTALLFOLDER\supervisor.exe` | `… service install [--endpoint <ENDPOINT>] [--no-self-update]` | `service stop`, then `service uninstall` |
+    | `.msi` | `INSTALLFOLDER\supervisor.exe` | the `service install` command line of [CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md) | `service stop`, then `service uninstall` |
 
     - **No package ships a systemd unit, a `LaunchDaemon` or an MSI `ServiceInstall` element.** The
       `sysusers.d` entry of clause 3 is the one file beside the program. The packaging leaves
@@ -316,9 +322,9 @@ placed.
       owns outside the two roots, such as a Managed Process's output, would otherwise pass to
       whichever account later gets the same uid.
     - **The removal is the package's.** `service uninstall` itself deletes nothing
-      ([CLT-installed-service-and-state §17](CLT-installed-service-and-state.md)), unless the
+      ([CLT-installed-service-capped-log §17](CLT-installed-service-capped-log.md)), unless the
       operator passes `--purge`
-      ([CLT-uninstall-purges-on-request](CLT-uninstall-purges-on-request.md)).
+      ([CLT-uninstall-purges-guarded-roots §2](CLT-uninstall-purges-guarded-roots.md)).
     - **Re-staging skips the write when the staged binary already holds the running bytes.**
       `service install` invoked through the symlink runs from the very file it would overwrite,
       and Linux refuses that (`ETXTBSY`).
@@ -341,78 +347,91 @@ placed.
      heading for it. The manifest's full string answers release or development build.
    - **The program.** The service's program is `<layout root>/current/supervisor`, so a version
      switch never re-registers anything.
-   - **The switch.** On Unix the pointer is switched atomically: a temporary symlink is `rename`d
-     over `current`, never unlinked and then linked again. On Windows the junction, which needs
-     no symlink privilege, is recreated only while the service is stopped. At start the daemon
-     verifies that `current` resolves to the version directory it runs from, and repairs a torn
-     switch.
+   - **The switch.**
+     - On Unix the pointer is switched atomically. A temporary symlink is `rename`d over
+       `current`, never unlinked and then linked again.
+     - On Windows the junction, which needs no symlink privilege, is recreated only while the
+       service is stopped.
+     - At start the daemon verifies that `current` resolves to the version directory it runs
+       from, and repairs a torn switch.
    - **Restaging.** Staging a version already present replaces its contents and rewrites its
      manifest. Staging skips the write when the staged binary already holds the same bytes,
      because an install arriving through the `PATH` symlink runs from that file.
    - **The state directory** is the one
-     [CLT-installed-service-and-state §14](CLT-installed-service-and-state.md) decides.
-   - **Absolute paths.** Every path is absolute at install time. The registered command line is
-     `run --service --config <abs> --state-dir <abs>`. Where a process account is registered,
-     `--agents-socket <abs> --process-uid <uid>` follows (clause 17). On Windows
-     `--agents-socket \\.\pipe\<PRODUCT_NAME>-agents --process-sid <SID>` follows instead, with
-     the process account's SID, which the Client accepts as the account that owns the pipe
-     (clause 19).
+     [CLT-installed-service-capped-log §14](CLT-installed-service-capped-log.md) decides.
+   - **Absolute paths.** Every path is absolute at install time.
+     - The registered command line is `run --service --config <abs> --state-dir <abs>`.
+     - Where a process account is registered, `--agents-socket <abs> --process-uid <uid>` follows
+       (clause 17).
+     - On Windows `--agents-socket \\.\pipe\<PRODUCT_NAME>-agents --process-sid <SID>` follows
+       instead. The SID is the process account's, which the Client accepts as the account that
+       owns the pipe (clause 19).
 
 7. **The Client writes its systemd system units itself, and `service-manager` installs them.**
    `manager::install` passes `contents: Some(<unit>)` at system scope under systemd.
-   `service-manager` still writes the file (mode `0644`), enables it, which reloads the manager's
-   configuration, and uninstalls it. The unit holds:
-   - `[Unit]`: `Description=<PRODUCT_NAME>`. The display name stays where
-     [CLT-installed-service-and-state §17](CLT-installed-service-and-state.md) puts prose. Where a
-     process account is registered, the section also holds `Wants=<PRODUCT_NAME>-agents.service`
-     and `After=<PRODUCT_NAME>-agents.service` (clause 17). The Client's unit always holds
-     `Wants=network-online.target` and `After=network-online.target`, so a boot starts it once the
-     network is up. The second service's unit holds neither.
-   - `[Service]`: `ExecStart=` with the program and every argument in double quotes. A `\` and a
-     `"` are escaped, a `%` is written `%%` and a `$` is written `$$`, so any absolute path
-     reaches the program as it was given. Then `Restart=on-failure`, and `RestartSec=` set to the
-     restart delay the SCM's recovery actions use
-     ([CLT-installed-service-and-state §17](CLT-installed-service-and-state.md)). Then `User=`
-     set to the account of clause 1, and the directives of clause 8.
+   `service-manager` still writes the file (mode `0644`), enables it, and uninstalls it. Enabling
+   reloads the manager's configuration. The unit holds:
+   - `[Unit]`:
+     - `Description=<PRODUCT_NAME>`. The display name stays where
+       [CLT-installed-service-capped-log §17](CLT-installed-service-capped-log.md) puts prose.
+     - Where a process account is registered, `Wants=<PRODUCT_NAME>-agents.service` and
+       `After=<PRODUCT_NAME>-agents.service` (clause 17).
+     - In the Client's unit always `Wants=network-online.target` and
+       `After=network-online.target`, so a boot starts it once the network is up. The second
+       service's unit holds neither.
+   - `[Service]`:
+     - `ExecStart=` with the program and every argument in double quotes. A `\` and a `"` are
+       escaped, a `%` is written `%%` and a `$` is written `$$`. So any absolute path reaches the
+       program as it was given.
+     - `Restart=on-failure`, and `RestartSec=` set to the restart delay the SCM's recovery
+       actions use ([CLT-installed-service-capped-log §17](CLT-installed-service-capped-log.md)).
+     - `User=` set to the account of clause 1, and the directives of clause 8.
    - `[Install]`: `WantedBy=multi-user.target`.
 
    The user scope and the launchd plist stay as `service-manager` renders them. `service install`
    never writes, reads or removes anything under `/etc/systemd/system/<PRODUCT_NAME>.service.d/`.
    Drop-ins there belong to the operator, outrank the unit, and survive every re-registration.
 
-   - **The second service's unit** is written the same way. `User=` names the process account.
-     `ExecStart=` runs `run --agents <socket> --client-uid <uid>`. `RuntimeDirectory=` holds the
-     socket. `TimeoutStopSec=` exceeds the time the second service takes to stop what it started.
-     The directives are those of clause 8 for its account.
+   - **The second service's unit** is written the same way.
+     - `User=` names the process account.
+     - `ExecStart=` runs `run --agents <socket> --client-uid <uid>`.
+     - `RuntimeDirectory=` holds the socket.
+     - `TimeoutStopSec=` exceeds the time the second service takes to stop what it started.
+     - The directives are those of clause 8 for its account.
    - **Under launchd** the second service's plist is the one `service-manager` renders, with
-     `UserName` naming the process account. launchd's default exit timeout of 20 seconds exceeds
-     the time the second service takes to stop what it started. launchd keeps no runtime directory
-     across a boot (`/var/run` is emptied). The socket so lives in
-     `/Library/Application Support/<PRODUCT_NAME>-agents/`, a directory on a path only root
-     writes. `service install` makes it, owned by the process account and its group at `0750`, and
-     the install removes it with the second service's registration. The second service passes
-     with `O_SEARCH` through directories it may only search. macOS has `O_SEARCH` from macOS 13
-     on, and macOS 13 is the oldest macOS a Client runs on.
-   - **Under the SCM** the second service runs under the process account,
+     `UserName` naming the process account.
+     - launchd's default exit timeout of 20 seconds exceeds the time the second service takes to
+       stop what it started.
+     - launchd keeps no runtime directory across a boot (`/var/run` is emptied). The socket so
+       lives in `/Library/Application Support/<PRODUCT_NAME>-agents/`, a directory on a path only
+       root writes.
+     - `service install` makes that directory, owned by the process account and its group at
+       `0750`. The install removes it with the second service's registration.
+     - The second service passes with `O_SEARCH` through directories it may only search. macOS
+       has `O_SEARCH` from macOS 13 on, the oldest macOS a Client runs on.
+   - **Under the SCM** the second service runs under the process account. That is
      `NT SERVICE\<PRODUCT_NAME>-agents` or the account clause 16 names, set without a password.
-     Its command line is `run --agents \\.\pipe\<PRODUCT_NAME>-agents --client-sid <SID>`, with
-     the Client account's SID. It starts automatically. Like the Client's own entry, it carries
-     the recovery actions of
-     [CLT-installed-service-and-state §17](CLT-installed-service-and-state.md). That is one
-     restart after the restart delay, repeated for every failure, and run on a reported failure
-     too. It carries
-     its display name and a Description. Its required privileges are `SeChangeNotifyPrivilege`
-     alone (SERVICE_REQUIRED_PRIVILEGES_INFO). The SCM so removes every other privilege from its
-     token, and so from every program it starts. No Managed Process therefore holds
-     `SeImpersonatePrivilege`. A stop waits until the service has reported itself stopped and its
-     process has ended, up to 60 seconds.
+     - Its command line is `run --agents \\.\pipe\<PRODUCT_NAME>-agents --client-sid <SID>`, with
+       the Client account's SID.
+     - It starts automatically.
+     - Like the Client's own entry, it carries the recovery actions of
+       [CLT-installed-service-capped-log §17](CLT-installed-service-capped-log.md). That is one
+       restart after the restart delay, repeated for every failure, and run on a reported failure
+       too.
+     - It carries its display name and a Description.
+     - Its required privileges are `SeChangeNotifyPrivilege` alone
+       (SERVICE_REQUIRED_PRIVILEGES_INFO). The SCM so removes every other privilege from its
+       token, and so from every program it starts. No Managed Process therefore holds
+       `SeImpersonatePrivilege`.
+     - A stop waits until the service has reported itself stopped and its process has ended, up
+       to 60 seconds.
 
 8. **A system unit carries only directives that neither set `no_new_privs` nor take away what a
    supported agent needs, and the account decides the set.**
    - **Every system unit** carries `ProtectControlGroups=yes`, which makes `/sys/fs/cgroup`
      read-only. It does not imply `NoNewPrivileges=`. None of the agents the core's kinds start
      writes the cgroup tree itself. A kind of its own states the same of its agent in its ADR
-     ([CLT-wrappers-act-through-the-core §21](CLT-wrappers-act-through-the-core.md)).
+     ([CLT-plugins-act-through-the-core §21](CLT-plugins-act-through-the-core.md)).
    - **A unit that runs as root** (`User=root`) also carries `ProtectKernelTunables=yes`,
      `LockPersonality=yes` and `RestrictRealtime=yes`. Under root they imply nothing, because the
      unit holds `CAP_SYS_ADMIN`. They make `/proc/sys` and `/sys` read-only, fix the execution
@@ -438,15 +457,15 @@ placed.
      - `ProtectKernelLogs=`: `dmesg` readers need the kernel log.
      - `ProtectClock=`: it implies a device allow-list.
      - `ProtectHostname=`: a UTS namespace would freeze the host name the Client reports
-       ([CLT-what-an-agent-reports §5](CLT-what-an-agent-reports.md)).
+       ([CLT-agent-and-gateway-measures §5](CLT-agent-and-gateway-measures.md)).
      - `ProtectProc=`: process inputs read other users' `/proc` entries.
      - `RestrictAddressFamilies=` and `SystemCallFilter=`: Managed Processes use netlink, raw and
        packet sockets and arbitrary system calls.
 
-   An operator may add in a drop-in what a host can take (clause 7): `NoNewPrivileges=yes` where
-   nothing uses `sudo`, `AmbientCapabilities=CAP_NET_BIND_SERVICE` for a port below 1024,
-   `SupplementaryGroups=adm` for logs. An operator may remove in a drop-in what a host cannot
-   take. The documentation shows each.
+   An operator may add in a drop-in what a host can take (clause 7). Examples are
+   `NoNewPrivileges=yes` where nothing uses `sudo`, `AmbientCapabilities=CAP_NET_BIND_SERVICE`
+   for a port below 1024, and `SupplementaryGroups=adm` for logs. An operator may remove in a
+   drop-in what a host cannot take. The documentation shows each.
 
 9. **No installer starts a service it registers anew; an upgrade starts again what ran.** The
    Linux post-install and the MSI register the service and leave it stopped. They depart
@@ -455,11 +474,11 @@ placed.
    The exceptions are upgrades of a host whose services were running:
    - On Linux an upgrade restarts a running service, so a configured host finishes the
      upgrade on the delivered binary.
-   - On Linux and macOS an install that names another process account than the registration,
-     drops it, or names another `--run-as` stops the services first. Once it has succeeded, it
-     starts again what ran (clause 26).
+   - On Linux and macOS an install that changes an account stops the services first. That is an
+     install that names another process account than the registration, drops it, or names
+     another `--run-as`. Once it has succeeded, it starts again what ran (clause 26).
    - On Windows every `service install` stops both services before it changes any right or SCM
-     entry, every MSI upgrade among them, with a process account or without one. Once it has
+     entry. This holds for every MSI upgrade, with a process account or without one. Once it has
      succeeded, it starts again what ran before it. A first install finds nothing to stop and
      starts nothing.
 
@@ -482,38 +501,46 @@ placed.
       ([SEC-bootstrap-certificates-and-enrolment §19](SEC-bootstrap-certificates-and-enrolment.md)):
       `--endpoint` with `--fleet-files`, and for a `bootstrap.p12` `--bootstrap-password-file`.
       This is the way to enrol without a terminal.
-    - **The manual alternative names the identity and no credential.** The alternative it prints
-      for writing the file by hand names the endpoint together with `[tls] cert_file` and
-      `key_file`, the identity the operator adds before the start. It names no credential and no
-      `[auth]` section, because the Client reads none
+    - **The manual alternative names the identity and no credential.** The post-install also
+      prints an alternative for writing the file by hand. It names the endpoint together with
+      `[tls] cert_file` and `key_file`, the identity the operator adds before the start. It names
+      no credential and no `[auth]` section, because the Client reads none
       ([SEC-admission-by-client-certificate §3](SEC-admission-by-client-certificate.md)).
 
     On Windows the stop and the start go as follows. So nothing runs under an account whose rights
     the install changes or takes away, nor under a registration it rewrites:
-    - **The stop comes before every change, and is waited for.** The install writes the
-      configuration and the copies beside it while the Client still runs. It then stops the
-      Client and then the second service, before it restricts, takes over, hands over or
-      withdraws anything, and before it rewrites an SCM entry. It waits for each until the service
-      has reported itself stopped and its process has ended (clause 7). The second service's
-      programs end with it (clause 19). Where the second service cannot be stopped, the install
-      starts the Client again if the stop stopped it, and changes nothing more.
-    - **What ran is recorded before the stop.** The install asks the SCM which of the two run. A
-      service starting or stopping counts as running. The install writes that, with a withdrawal
-      that is due (clause 26), to the record of clause 27 in one write before it stops anything. A
-      record that cannot be written stops nothing. The install adds what the stop then finds
-      running beyond the record.
-    - **A failed stop records what runs no more.** Where the stop fails, the install sets the
-      services to start again from what the SCM reports then. Only a service running or paused
-      counts as running then. The set is what an earlier install left to start again, plus what
-      ran when this install looked or was stopped by it and does not run now:
-      `before ∪ ((ran ∪ stopped) ∖ running now)`. The next install so starts again a service still
-      stopping or starting, and waits it out. Where the SCM cannot be asked, the record keeps all
-      of `before ∪ ran ∪ stopped`.
-    - **Success starts again what ran.** Once the registration, the withdrawal, the hand-over and
-      the layout's share are done, the install starts what is recorded. Where the Client ran, it
-      starts the second service and then the Client. Where the second service alone ran, it
-      starts that alone. It passes over a service that runs, and waits out one still starting or
-      stopping, up to 60 seconds. Then it strikes the services from the record.
+    - **The stop comes before every change, and is waited for.**
+      - The install writes the configuration and the copies beside it while the Client still
+        runs.
+      - It then stops the Client and then the second service. It does so before it restricts,
+        takes over, hands over or withdraws anything, and before it rewrites an SCM entry.
+      - It waits for each until the service has reported itself stopped and its process has ended
+        (clause 7). The second service's programs end with it (clause 19).
+      - Where the second service cannot be stopped, the install starts the Client again if the
+        stop stopped it. It then changes nothing more.
+    - **What ran is recorded before the stop.**
+      - The install asks the SCM which of the two run. A service starting or stopping counts as
+        running.
+      - It writes that, with a withdrawal that is due (clause 26), to the record of clause 27. It
+        does so in one write, before it stops anything.
+      - A record that cannot be written stops nothing.
+      - The install adds what the stop then finds running beyond the record.
+    - **A failed stop records what runs no more.**
+      - Where the stop fails, the install sets the services to start again from what the SCM
+        reports then. Only a service running or paused counts as running then.
+      - The set is `before ∪ ((ran ∪ stopped) ∖ running now)`. That is what an earlier install
+        left to start again, plus a service that does not run now. Such a service ran when this
+        install looked, or this install stopped it.
+      - The next install so starts again a service still stopping or starting, and waits it out.
+      - Where the SCM cannot be asked, the record keeps all of `before ∪ ran ∪ stopped`.
+    - **Success starts again what ran.**
+      - Once the registration, the withdrawal, the hand-over and the layout's share are done, the
+        install starts what is recorded.
+      - Where the Client ran, it starts the second service and then the Client. Where the second
+        service alone ran, it starts that alone.
+      - It passes over a service that runs. It waits out one still starting or stopping, up to 60
+        seconds.
+      - Then it strikes the services from the record.
     - **A failed install leaves the services stopped, and says so.** Its message names how the SCM
       reports both now. It says that the next `service install` that succeeds starts again what
       ran, as the record names it, or that `service start` starts both now. Until then the
@@ -526,26 +553,23 @@ placed.
 10. **The MSI asks for the installation folder, the endpoint and the self-update consent, all as
     public properties, and stops and unregisters only on a real removal.**
     - **The dialogs.** The UI is a copy of the stock `WixUI_InstallDir` set with one dialog
-      inserted: `WelcomeDlg → InstallDirDlg → EndpointDlg → VerifyReadyDlg`. It has **no licence
-      page**: Apache-2.0 needs no click-through, and the dialog wants a second copy of `LICENSE`
-      as RTF. The UI is a copy with the navigation re-pointed, as WiX's customization guide
-      prescribes. Overriding a stock set's rows in place depends on control-event ordering the
-      toolset may renumber.
-
-    | property | dialog | effect |
-    |---|---|---|
-    | `INSTALLFOLDER` | `InstallDirDlg`, via `WIXUI_INSTALLDIR` | where the payload goes; default `C:\Program Files\<PRODUCT_NAME>` |
-    | `ENDPOINT` | `EndpointDlg`, an `Edit` control | `service install --endpoint`; empty means none |
-    | `SELFUPDATE` | `EndpointDlg`, a checkbox, default `1` | the self-update consent of [CLT-self-update-signed-package §3](CLT-self-update-signed-package.md) |
-
+      inserted: `WelcomeDlg → InstallDirDlg → EndpointDlg → VerifyReadyDlg`.
+      - It has **no licence page**. Apache-2.0 needs no click-through, and the dialog wants a
+        second copy of `LICENSE` as RTF.
+      - The UI is a copy with the navigation re-pointed, as WiX's customization guide prescribes.
+        Overriding a stock set's rows in place depends on control-event ordering the toolset may
+        renumber.
+    - **The properties.** Which properties the MSI takes, which dialog asks for each, and the
+      `service install` command line each gives are decided by
+      [CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md).
     - **`INSTALLFOLDER` is one directory the operator configures**, holding only the delivered
       payload. The layout and the state directory go to `%ProgramData%\<PRODUCT_NAME>`, and no
       root reaches the command line
-      ([CLT-installed-service-and-state §12](CLT-installed-service-and-state.md)). An uninstall so
-      empties the folder, and the configuration survives where Windows expects data.
+      ([CLT-installed-service-capped-log §12](CLT-installed-service-capped-log.md)). An uninstall
+      so empties the folder, and the configuration survives where Windows expects data.
     - **The properties are public.** All names are upper-case and listed `Secure`. Windows
-      Installer resets private properties between the UI and execute sequences, and `Secure` lets
-      the same MSI run unattended:
+      Installer resets private properties between the UI and execute sequences. `Secure` lets the
+      same MSI run unattended:
 
     ```console
     msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
@@ -553,25 +577,24 @@ placed.
     ```
 
     - **Registration is a deferred type 18 custom action with `Impersonate="no"`**, after
-      `InstallFiles`, since the executable it runs is the one being installed. Its formatted
-      command line receives the properties without a `CustomActionData` round trip. It is two
-      actions under opposite conditions on `ENDPOINT`. The loader rejects `--endpoint ""`, while
-      no flag is the ordinary install that configures later.
-    - **Stop and unregister run only on a real removal.** `service stop` and then
-      `service uninstall` run best-effort, before `RemoveFiles`, under the condition
-      `REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE`. A major upgrade removes the old product with
-      `REMOVE` set to `ALL` as well, and sets `UPGRADINGPRODUCTCODE` while it does. A removal from
-      Add or Remove Programs does not set it. `REMOVE="ALL"` alone would unregister the services in
-      the middle of every upgrade, where the successor's `service install` registers them again
-      (clauses 4 and 9).
+      `InstallFiles`, since the executable it runs is the one being installed.
+      - Its formatted command line receives the properties without a `CustomActionData` round
+        trip.
+      - It is two actions under opposite conditions on `ENDPOINT`. The loader rejects
+        `--endpoint ""`, while no flag is the ordinary install that configures later.
+    - **Stop and unregister run only on a real removal.**
+      - `service stop` and then `service uninstall` run best-effort, before `RemoveFiles`, under
+        the condition `REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE`.
+      - A major upgrade removes the old product with `REMOVE` set to `ALL` as well, and sets
+        `UPGRADINGPRODUCTCODE` while it does. A removal from Add or Remove Programs does not set
+        it.
+      - `REMOVE="ALL"` alone would unregister the services in the middle of every upgrade. The
+        successor's `service install` registers them again (clauses 4 and 9).
     - **The `UpgradeCode` is minted once and never changed.** Windows Installer recognises 1.2.4
       as an upgrade of 1.2.3 by it, and a new one strands every installed host. It is paired with
       `MajorUpgrade`, and the `ProductCode` is regenerated per build.
-    - **The MSI asks for no client identity.** The certificate and its key are files the operator
-      puts on the host. `EndpointDlg` says that they are added to `supervisor.toml` afterwards, or
-      through `service install --interactive` from an elevated prompt. It mentions no credential,
-      because the Client reads none
-      ([SEC-admission-by-client-certificate §3](SEC-admission-by-client-certificate.md)).
+    - **The client identity.** What the MSI asks for it, and what `EndpointDlg` says of it, are
+      decided by [CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md).
 
 11. **No privileged step goes through a link the account can place.** The rule covers every
     read, write, rename, removal, mode change and change of the owning account by
@@ -585,10 +608,12 @@ placed.
       descriptor, with `O_NOFOLLOW`. It reads a file only when it is a regular file.
     - **On Windows** a step refuses a directory or file that is a reparse point. It opens a held
       directory without `FILE_SHARE_DELETE`, so nobody can rename or replace it while it is held.
-    - **A file is written whole under a new name and renamed over its own.** The step creates the
-      new name exclusively (`O_CREAT | O_EXCL`, `CREATE_NEW`). On Unix it sets the mode through
-      the file's descriptor. It syncs the file before the rename. The rename replaces a link at
-      the name, and never writes through it. No file the Client keeps is stored under the new name.
+    - **A file is written whole under a new name and renamed over its own.**
+      - The step creates the new name exclusively (`O_CREAT | O_EXCL`, `CREATE_NEW`).
+      - On Unix it sets the mode through the file's descriptor.
+      - It syncs the file before the rename.
+      - The rename replaces a link at the name, and never writes through it.
+      - No file the Client keeps is stored under the new name.
     - **A program is executable from its creation**, never by a mode change after it.
     - **What `service config` re-owns** it re-owns through a handle on the entry itself, a link as
       a link, in a directory opened without following a link. It reaches the data root the
@@ -596,22 +621,22 @@ placed.
 
 12. **A state directory that is itself a link is refused, at install and at service start.** The
     refusal names the directory. The same holds for `versions/` and a version directory below the
-    layout root, and for any directory the Client keeps state in through the adapter of clause 15.
-    The path up to the directory a step opens is followed:
+    layout root. It also holds for any directory the Client keeps state in through the adapter of
+    clause 15. The path up to the directory a step opens is followed:
     - For a state directory directly in a root, the default `<data root>/state`, that path is the
       root's own, which clause 13 settles.
     - For one deeper beneath a root, the components between the root and its parent are followed
       too. The check of what lies beneath a root
-      ([CLT-installed-service-and-state §15](CLT-installed-service-and-state.md)) inspects them
+      ([CLT-installed-service-capped-log §15](CLT-installed-service-capped-log.md)) inspects them
       before the install writes anything.
 
 13. **On Windows, a data root or layout root that is a reparse point is refused, and the data root
     is held.** The account holds delete on the roots themselves, so their names are not the
     operator's alone. `service install` and `service config` hold the data root without
     `FILE_SHARE_DELETE` from their first write to their last. On Linux and macOS a root's name
-    lies in a directory only root writes, and is followed. This refusal is a check of its own,
-    beside the check of what lies beneath a root
-    ([CLT-installed-service-and-state §15](CLT-installed-service-and-state.md)), which does not
+    lies in a directory only root writes, and is followed. This refusal is a check of its own. It
+    stands beside the check of what lies beneath a root
+    ([CLT-installed-service-capped-log §15](CLT-installed-service-capped-log.md)), which does not
     inspect the roots.
 
 14. **A file with a second hard link is skipped and named.** Another name for it may stand
@@ -633,9 +658,10 @@ placed.
 16. **The process account is named at registration, and kept.**
     `service install --process-account <account>` names it, at system scope only. The flag
     conflicts with `--user`. A re-registration without the flag keeps the account the second
-    service's registration names (clause 17), read the way clause 1 reads the Client's. Without
-    the flag and without such a registration, there is no process account and no second service.
-    The Client then starts its programs itself, and clauses 23 and 24 hold on every host.
+    service's registration names (clause 17). The install reads it the way clause 1 reads the
+    Client's. Without the flag and without such a registration, there is no process account and no
+    second service. The Client then starts its programs itself, and clauses 23 and 24 hold on
+    every host.
     - **The operator creates the account.** On Linux and macOS it must exist. The install refuses
       an account that does not exist before it writes anything. The message shows the
       `useradd --system` line that creates it, and on macOS the `sysadminctl -roleAccount` line.
@@ -649,11 +675,12 @@ placed.
       `--run-as root` as the way to run everything as root. A host whose agents need root runs as
       root as a whole (clause 1), with no second service.
     - **On Windows the Client then runs under an account of its own.** A process account separates
-      the Managed Processes from a Client that runs under its own account. The install so refuses
-      a process account where the Client would run as `LocalSystem`. `--run-as` names the Client's
-      account, or the registration keeps the one the SCM holds (clause 1). The refusal names
-      `--run-as` as the way to name it, with `NT SERVICE\<PRODUCT_NAME>` where no account was
-      named.
+      the Managed Processes from a Client that runs under its own account.
+      - The install so refuses a process account where the Client would run as `LocalSystem`.
+      - `--run-as` names the Client's account, or the registration keeps the one the SCM holds
+        (clause 1).
+      - The refusal names `--run-as` as the way to name it, with `NT SERVICE\<PRODUCT_NAME>` where
+        no account was named.
     - **It is dropped on request.** `service install --no-process-account` stops and deregisters
       the second service, and the Client starts its programs itself again. The flag conflicts with
       `--process-account`. A refusal that a kept process account causes names
@@ -670,24 +697,26 @@ placed.
     - **It is the same program.** The second service runs `supervisor run --agents` from the same
       layout and `current` (clause 6), under the process account. The package still delivers one
       program (clause 4).
-    - **The two are registered, started, stopped and deregistered together.** `service install`,
-      `start`, `stop` and `uninstall` act on both. The second service comes first on start and last
-      on stop. Under systemd the Client's `Wants=` and `After=` start it first. Under launchd and
-      the SCM the start names it first. Its unit carries the directives clause 8 sets for its
-      account. Its plist names the account in `UserName`. Under the SCM it is registered as
-      clause 7 says.
+    - **The two are registered, started, stopped and deregistered together.**
+      - `service install`, `start`, `stop` and `uninstall` act on both.
+      - The second service comes first on start and last on stop. Under systemd the Client's
+        `Wants=` and `After=` start it first. Under launchd and the SCM the start names it first.
+      - Its unit carries the directives clause 8 sets for its account. Its plist names the account
+        in `UserName`. Under the SCM it is registered as clause 7 says.
     - **On Windows the Client's service does not depend on it.** The SCM starts no service whose
       dependency failed to start (StartService, `ERROR_SERVICE_DEPENDENCY_FAIL`). A dependency
       would so hold the Client down with a second service that does not come up. No SCM entry
       names a dependency. `service start` starts the second service first and then the Client.
-    - **The Client runs without it, and neither waits for the other.** Under systemd the Client's
-      unit wants the second service and is ordered after it (`Wants=`, `After=`), never
-      `Requires=`. While the second service is down, the Client stays reported to the Server. Its
-      Supervisors say that their programs do not start, and start them again once it is back. A
-      Supervisor whose start finds the second service unreachable is not held for failing to
-      start. It tries again with backoff. The Client connects again whenever the second service
-      has restarted. A program the second service stops because it is stopping itself has not
-      exited on its own, and counts for no restart policy.
+    - **The Client runs without it, and neither waits for the other.**
+      - Under systemd the Client's unit wants the second service and is ordered after it
+        (`Wants=`, `After=`), never `Requires=`.
+      - While the second service is down, the Client stays reported to the Server. Its
+        Supervisors say that their programs do not start, and start them again once it is back.
+      - A Supervisor whose start finds the second service unreachable is not held for failing to
+        start. It tries again with backoff.
+      - The Client connects again whenever the second service has restarted.
+      - A program the second service stops because it is stopping itself has not exited on its
+        own. It counts for no restart policy.
     - **What arrives while the second service is away waits for it.**
       - The Client stages and keeps an offered package, and never swaps it in while the second
         service is away. It swaps the package in, and the apply grace runs, once it reaches the
@@ -697,7 +726,7 @@ placed.
         the retry, that reaches the second service and survives the apply grace gives its
         acknowledgement.
       - A restart command's start acknowledges nothing and swaps nothing in
-        ([CLT-wrappers-act-through-the-core §5](CLT-wrappers-act-through-the-core.md)). The retry
+        ([CLT-plugins-act-through-the-core §5](CLT-plugins-act-through-the-core.md)). The retry
         follows it at once.
       - A Supervisor held after a package that failed leaves no Configuration waiting: it is
         reported `FAILED`.
@@ -706,11 +735,13 @@ placed.
       - A newer offer or Configuration replaces the waiting one. A Client that stops while one
         waits leaves its files as the record names them.
     - **A self-update restarts whichever end is behind.** The self-update switches `current` and
-      restarts the Client. A second service exits when it meets a Client of another build while
-      `current` no longer names its own version. Its service manager then starts it from `current`.
-      A Client that meets a second service of another build, while `current` no longer names its
-      own version, exits for the same restart. Each end otherwise refuses a peer of another build
-      (clause 20). Only a peer of the admitted account can cause either exit (clause 19).
+      restarts the Client.
+      - A second service exits when it meets a Client of another build while `current` no longer
+        names its own version. Its service manager then starts it from `current`.
+      - A Client exits for the same restart when it meets a second service of another build while
+        `current` no longer names its own version.
+      - Each end otherwise refuses a peer of another build (clause 20).
+      - Only a peer of the admitted account can cause either exit (clause 19).
 
 18. **Every program a Supervisor starts is started by the second service.** Where a process
     account is registered, the Managed Process, the version probe and the preflight of a staged
@@ -719,11 +750,14 @@ placed.
 
 19. **The channel admits the Client's account alone, the Client speaks to the second service
     alone, and the channel ends with the Client.** On Linux and macOS the second service listens on
-    a Unix socket, on Windows on a named pipe. The second service checks every connection by the
-    peer's credentials (`SO_PEERCRED`, `getpeereid`, the pipe client's token). It refuses the
-    connection unless its user is the Client's account. It serves one connection at a time. When
-    the connection closes, the second service stops every program it started: by its process group
-    on Unix, by its job on Windows. A Client that restarts so finds no process it did not start.
+    a Unix socket, on Windows on a named pipe.
+    - The second service checks every connection by the peer's credentials (`SO_PEERCRED`,
+      `getpeereid`, the pipe client's token). It refuses the connection unless its user is the
+      Client's account.
+    - It serves one connection at a time.
+    - When the connection closes, the second service stops every program it started: by its
+      process group on Unix, by its job on Windows. A Client that restarts so finds no process it
+      did not start.
     - **The pipe is the process account's, and the Client reaches it for reading and writing data
       alone.** The pipe is `\\.\pipe\<PRODUCT_NAME>-agents`. Its security descriptor names the
       process account as the account that owns it. It carries a protected DACL of two entries:
@@ -731,19 +765,20 @@ placed.
       - read and `FILE_WRITE_DATA` alone for the Client's account (`0x12008b`).
 
       The Client is granted neither `FILE_GENERIC_WRITE` nor `FILE_APPEND_DATA`, which is
-      `FILE_CREATE_PIPE_INSTANCE` on a pipe, so it cannot serve the pipe itself. Nobody else is
+      `FILE_CREATE_PIPE_INSTANCE` on a pipe. So it cannot serve the pipe itself. Nobody else is
       granted anything.
     - **The pipe cannot be taken over.** The second service creates its first instance as the
       first of its name (`FILE_FLAG_FIRST_PIPE_INSTANCE`). A pipe someone else made under the name
       first so fails the second service's start. Every instance rejects remote clients
       (`PIPE_REJECT_REMOTE_CLIENTS`).
-    - **Each end checks the other's account.** The Client opens the pipe at the identification
-      level (`SECURITY_IDENTIFICATION`), so the second service may identify it and act as nobody.
-      The Client accepts the pipe only where the process account owns it. On Unix the Client
-      accepts a peer whose uid is the process account's. The second service reads the client's
-      token by impersonating it at that level, and refuses a client that is not the Client's
-      account. It refuses to run as `LocalSystem`, to serve `LocalSystem`, or to serve its own
-      account.
+    - **Each end checks the other's account.**
+      - The Client opens the pipe at the identification level (`SECURITY_IDENTIFICATION`), so the
+        second service may identify it and act as nobody.
+      - The Client accepts the pipe only where the process account owns it. On Unix the Client
+        accepts a peer whose uid is the process account's.
+      - The second service reads the client's token by impersonating it at that level. It refuses
+        a client that is not the Client's account.
+      - It refuses to run as `LocalSystem`, to serve `LocalSystem`, or to serve its own account.
     - **The Client checks the process too.** Before it writes anything on a new connection, the
       Client reads the process at the other end:
       - on Linux by `SO_PEERPIDFD`, and by `SO_PEERCRED` only where the kernel does not know that
@@ -751,24 +786,27 @@ placed.
       - on macOS by `LOCAL_PEERPID`;
       - on Windows by `GetNamedPipeServerProcessId`.
 
-      The Client then asks the service manager for the process it runs as the second service. It
-      asks systemd for the unit's `MainPID`, launchd for the job's `pid`, and the SCM for the
-      service's process id from `QueryServiceStatusEx`. It accepts the connection only where both
-      name the same process. With a pidfd, it also requires that the process the pidfd refers to
-      still runs once the service manager has answered. The id so cannot pass to another process
-      in between. On Windows the Client opens the process `GetNamedPipeServerProcessId` names with
-      `SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION` before it asks the SCM. It holds that
-      handle until it has decided, and requires that the process has not ended once the SCM has
-      answered. While the handle is open, the id cannot pass to another process. A process the
-      Client cannot open is one that cannot be read. The Client still reads the account as the
-      bullet above says, from the peer's uid or from the account that owns the pipe. The Client
-      refuses a connection whose process cannot be read, or that the service manager names no
-      process for, as one whose process differs.
-    - **A refused peer learns nothing.** The Client closes a connection it refuses before it sends
-      the handshake or any request. It logs an error naming the socket or pipe and the peer's
-      process id. It treats the second service as away. It tries again with the backoff it uses
-      for a second service that is not running, each time on a new connection checked anew. The
-      Supervisors report the second service unreachable as they do then (clause 17).
+      The Client then asks the service manager for the process it runs as the second service:
+      - systemd for the unit's `MainPID`, launchd for the job's `pid`, and the SCM for the
+        service's process id from `QueryServiceStatusEx`;
+      - it accepts the connection only where both name the same process;
+      - with a pidfd, it also requires that the process the pidfd refers to still runs once the
+        service manager has answered. The id so cannot pass to another process in between;
+      - on Windows it opens the process `GetNamedPipeServerProcessId` names with
+        `SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION` before it asks the SCM. It holds that
+        handle until it has decided, and requires that the process has not ended once the SCM has
+        answered. While the handle is open, the id cannot pass to another process;
+      - a process the Client cannot open is one that cannot be read.
+
+      The Client still reads the account as the bullet above says, from the peer's uid or from the
+      account that owns the pipe. It refuses a connection whose process cannot be read, or that
+      the service manager names no process for, as one whose process differs.
+    - **A refused peer learns nothing.**
+      - The Client closes a connection it refuses before it sends the handshake or any request.
+      - It logs an error naming the socket or pipe and the peer's process id.
+      - It treats the second service as away. It tries again with the backoff it uses for a second
+        service that is not running, each time on a new connection checked anew.
+      - The Supervisors report the second service unreachable as they do then (clause 17).
     - **The second service closes its process to the Managed Processes where it can.**
       - On Linux it marks itself not dumpable (`PR_SET_DUMPABLE` 0) as the first thing its program
         does, before it reads its configuration or sets up its log. It does not listen while
@@ -784,9 +822,9 @@ placed.
     - **On Windows the process account may only ask about and wait for the second service.**
       - The process carries
         `D:P(A;;0x101000;;;<process-account>)(A;;0x101000;;;<Client>)(A;;RC;;;OW)(A;;GA;;;SY)(A;;GA;;;BA)`.
-        That is `SYNCHRONIZE` and `PROCESS_QUERY_LIMITED_INFORMATION` for the process account and
-        for the Client's account, and `READ_CONTROL` alone for the account that owns the process
-        (`OWNER RIGHTS`), which so holds no implicit `WRITE_DAC`. `LocalSystem` and the
+        That grants `SYNCHRONIZE` and `PROCESS_QUERY_LIMITED_INFORMATION` to the process account
+        and to the Client's account. It grants `READ_CONTROL` alone to the account that owns the
+        process (`OWNER RIGHTS`), which so holds no implicit `WRITE_DAC`. `LocalSystem` and the
         Administrators get full access.
       - Each thread carries
         `D:P(A;;0x100800;;;<process-account>)(A;;RC;;;OW)(A;;GA;;;SY)(A;;GA;;;BA)`: `SYNCHRONIZE`
@@ -807,12 +845,12 @@ placed.
         is what the second service writes, so that what it reads back compares equal.
       - The second service leaves the token's default DACL as it is. The programs it starts are
         created with the security their own account gives them, and so are not touched.
-    - **Each program runs in a job of its own.** On Windows the second service starts every program
-      suspended. It assigns the program to a new job object with
-      `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, and only then lets it run. Everything the program starts
-      is so in that job too. At the end of each connection, and so before it reports itself
-      stopped, the second service ends every job it holds. It waits, up to five seconds, until no
-      job holds a process.
+    - **Each program runs in a job of its own.**
+      - On Windows the second service starts every program suspended. It assigns the program to a
+        new job object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, and only then lets it run.
+        Everything the program starts is so in that job too.
+      - At the end of each connection, and so before it reports itself stopped, the second service
+        ends every job it holds. It waits, up to five seconds, until no job holds a process.
 
 20. **The requests are the ones this clause lists, and both ends are one build.** The Client may
     ask the second service:
@@ -837,8 +875,8 @@ placed.
     - the group is the primary group of an account other than the process account;
     - the process account is a member of the Client's primary group.
 
-    Every file and directory the Client keeps under `state_dir` that the table does not name, its
-    logs among them, stays the Client's alone. Then:
+    Every file and directory the Client keeps under `state_dir` that the table does not name stays
+    the Client's alone, its logs among them. Then:
 
     | Path | Owning account : group | Mode |
     |---|---|---|
@@ -868,47 +906,58 @@ placed.
     over, nothing grants it anything through a group either. A root the operator named keeps the
     explicit entries it had.
 
-    - **Every walk goes one handle at a time.** A walk opens each entry as itself, never through a
-      symbolic link or junction, and enters none. It holds a directory on the way open without
-      sharing delete, so nobody can rename or replace it under the walk. It skips a regular file
-      with a second hard link and names it in a warning, since its other name may stand anywhere
-      on the volume. A walk that grants, hands over (clause 1), takes over or cuts off leaves an
-      entry the process account owns as it is, with everything beneath it.
-    - **What a walk cannot hold, it either fails on or reports.** A walk that takes rights away
-      fails where it finds a directory it cannot hold, or an entry it cannot open. Such a walk is a
-      withdrawal (clause 26), or the take-over or cut-off of a root a system-scope install
-      restricts to `LocalSystem` and the Administrators. So it leaves nothing it cannot reach
-      safely as it was. A walk that only adds rights, a grant or the hand-over, skips such an entry
-      and names it in a warning.
-    - **Every DACL set is read back.** A walk sets a DACL on the entry's own handle, and the change
-      reaches that object alone. The walk itself applies what a directory passes on to what it
-      already holds. The walk reads back the DACL the object then holds and compares it with what
-      it set, by what it says. The comparison asks for the same entries in the same order and the
-      same protection, however they are spelled. A difference fails the change.
+    - **Every walk goes one handle at a time.**
+      - A walk opens each entry as itself, never through a symbolic link or junction, and enters
+        none.
+      - It holds a directory on the way open without sharing delete, so nobody can rename or
+        replace it under the walk.
+      - It skips a regular file with a second hard link and names it in a warning. The file's
+        other name may stand anywhere on the volume.
+      - A walk that grants, hands over (clause 1), takes over or cuts off leaves alone an entry the
+        process account owns. It leaves everything beneath that entry alone too.
+    - **What a walk cannot hold, it either fails on or reports.**
+      - A walk that takes rights away fails where it finds a directory it cannot hold, or an entry
+        it cannot open. So it leaves nothing it cannot reach safely as it was.
+      - Such a walk is a withdrawal (clause 26), or the take-over or cut-off of a root a
+        system-scope install restricts to `LocalSystem` and the Administrators.
+      - A walk that only adds rights, a grant or the hand-over, skips such an entry and names it in
+        a warning.
+    - **Every DACL set is read back.**
+      - A walk sets a DACL on the entry's own handle, and the change reaches that object alone.
+      - The walk itself applies what a directory passes on to what it already holds.
+      - The walk reads back the DACL the object then holds and compares it with what it set, by
+        what it says. The comparison asks for the same entries in the same order and the same
+        protection, however they are spelled.
+      - A difference fails the change.
     - **The install's walks hold the backup, restore and take-ownership privileges** for as long
       as they run. They so open an entry another account made, or one a Managed Process protected
       from the Administrators.
 
     An install grants and withdraws the process account's rights in the data root, the layout
     root and the state directory alone. A Supervisors' root outside them is the operator's
-    ([CLT-installed-service-and-state §16](CLT-installed-service-and-state.md)). The install
+    ([CLT-installed-service-capped-log §16](CLT-installed-service-capped-log.md)). The install
     leaves it as it is and names it in a warning.
 
-22. **A program inherits nothing of the Client's.** Its environment is the second service's own,
-    then the block's `env` laid over it, then the Supervisor Endpoint's token, last
-    ([CLT-modes-and-gateway §28](CLT-modes-and-gateway.md)). On Linux and macOS the second
-    service's own environment has `HOME`, `USER` and `LOGNAME` set to the process account's. On
-    Windows it is the environment the SCM gives the second service under the process account,
-    unchanged.
+22. **A program inherits nothing of the Client's.** Its environment is built in this order:
+    - the second service's own environment;
+    - the block's `env`, laid over it;
+    - the Supervisor Endpoint's token, last
+      ([CLT-modes-and-gateway §28](CLT-modes-and-gateway.md)).
+
+    On Linux and macOS the second service's own environment has `HOME`, `USER` and `LOGNAME` set
+    to the process account's. On Windows it is the environment the SCM gives the second service
+    under the process account, unchanged.
 
 23. **Modes come from a `.tar.gz` on Unix, never with write for group or others; the program is
-    always made executable.** The Client applies a tar's member modes, each without the group's
-    and others' write bits. It does so on every host, whether or not a process account is
-    registered. A member written `0777` or `0666` lands `0755` or `0644`. No account but the
-    Client's can so rewrite what a Supervisor runs. A `.7z` or `.zip` carries Windows attributes,
-    so the Client takes no mode from it. The Client sets the program, the single file or the
-    member at `program_path`, to `0755` regardless. Whether it runs so never depends on how the
-    archive was built. An agent with further executables beside its program ships as `.tar.gz`.
+    always made executable.**
+    - The Client applies a tar's member modes, each without the group's and others' write bits. It
+      does so on every host, whether or not a process account is registered.
+    - A member written `0777` or `0666` lands `0755` or `0644`. No account but the Client's can so
+      rewrite what a Supervisor runs.
+    - A `.7z` or `.zip` carries Windows attributes, so the Client takes no mode from it.
+    - The Client sets the program, the single file or the member at `program_path`, to `0755`
+      regardless. Whether it runs so never depends on how the archive was built.
+    - An agent with further executables beside its program ships as `.tar.gz`.
 
 24. **One directory per Supervisor, under a relocatable root, never on an entry of the
     Client's.** The top-level key `supervisor_dir` defaults to `<state_dir>/supervisors`. The
@@ -933,29 +982,34 @@ placed.
       ([PKG-signed-packages-and-delivery §56](PKG-signed-packages-and-delivery.md)).
     - **A move migrates nothing.** Moving `supervisor_dir` on a running host leaves the old tree
       behind. Each Supervisor then registers as a new Agent.
-    - **No entry of the Client's.** Where `supervisor_dir` is `state_dir`, no Supervisor may be
-      named after an entry the Client keeps there itself: `instance-uid`, `config`, `packages`,
-      `logs`, `gateway-packages`, `supervisors`. Otherwise `supervisor_dir` must not be or hold
-      `state_dir`. The Client refuses at startup a block that would break either rule. An offered
-      set that carries one fails as a whole
-      ([CLT-server-manages-the-supervisor-set §2](CLT-server-manages-the-supervisor-set.md)).
+    - **No entry of the Client's.**
+      - Where `supervisor_dir` is `state_dir`, no Supervisor may be named after an entry the
+        Client keeps there itself: `instance-uid`, `config`, `packages`, `logs`,
+        `gateway-packages`, `supervisors`.
+      - Otherwise `supervisor_dir` must not be or hold `state_dir`.
+      - The Client refuses at startup a block that would break either rule. An offered set that
+        carries one fails as a whole
+        ([CLT-server-manages-set-and-logging §2](CLT-server-manages-set-and-logging.md)).
     - **On every host.** The rule holds with a process account or without one. A purge of such a
-      Supervisor would delete the Client's own entry, and its share would expose that entry to the
+      Supervisor would delete the Client's own entry. Its share would expose that entry to the
       process account's group.
     - **The changelog names the rename** this rule asks of a host that has such a Supervisor.
 
 25. **An orphaned directory is reported at startup, never reaped, except a tombstone, which is
     reaped.**
-    - **An orphaned directory** is one under the root that no block names. A purge cut short
-      leaves one, and so do a block removed by hand while the Client was down and a moved root.
-      The Client logs it as a warning with its path and leaves it in place. Startup cannot tell a
-      leftover from a block temporarily commented out. Deleting would cost that Agent its identity
-      and program. Removing it is the operator's call.
-    - **A tombstone is different.** A purge first renames the Supervisor's directory to
-      `.purge-<name>-<nonce>`, a name no block can carry. The name itself so records that the
-      Client meant to remove it. The Client removes a tombstone the purge failed to delete again at
-      the next start and with the next purge. Where a process account is registered, it does so
-      through the second service. It logs the tombstone as a warning until it is gone.
+    - **An orphaned directory** is one under the root that no block names.
+      - A purge cut short leaves one, and so do a block removed by hand while the Client was down
+        and a moved root.
+      - The Client logs it as a warning with its path and leaves it in place.
+      - Startup cannot tell a leftover from a block temporarily commented out. Deleting would cost
+        that Agent its identity and program. Removing it is the operator's call.
+    - **A tombstone is different.**
+      - A purge first renames the Supervisor's directory to `.purge-<name>-<nonce>`, a name no
+        block can carry. The name itself so records that the Client meant to remove it.
+      - The Client removes a tombstone the purge failed to delete again at the next start and with
+        the next purge. Where a process account is registered, it does so through the second
+        service.
+      - It logs the tombstone as a warning until it is gone.
 
 26. **A former account keeps no share.** An install may drop the process account
     (`--no-process-account`), name another, or name another `--run-as` for the Client. It then
@@ -967,69 +1021,82 @@ placed.
       and group. It leaves to the process account named now what that account keeps.
     - **On Linux and macOS an account change stops the services first.** This applies where the
       registration names a process account and the install names another or drops it
-      (`--no-process-account`), or where `--run-as` names another account than the registration.
+      (`--no-process-account`). It also applies where `--run-as` names another account than the
+      registration.
       - The install stops the Client and then, where one is registered, the second service. It does
-        so before it rewrites a unit or plist or changes an owning account. It waits for each until
-        its process has ended, up to 60 seconds each, as clause 7's stop does. A service whose
-        process has not ended by then has not stopped. So nothing runs under an account whose files
-        are being re-owned.
+        so before it rewrites a unit or plist or changes an owning account.
+      - It waits for each until its process has ended, up to 60 seconds each, as clause 7's stop
+        does. A service whose process has not ended by then has not stopped. So nothing runs under
+        an account whose files are being re-owned.
       - What ran is what systemd reports active or activating, and what launchd reports loaded with
         a process.
       - Once the install has succeeded, it starts again what ran of what is still registered, the
         second service first (clause 17).
-      - An install that changes no account, such as one that adds a process account where none
-        was, stops nothing beyond what clause 9 says.
+      - An install that changes no account stops nothing beyond what clause 9 says. One that adds a
+        process account where none was is such an install.
       - **A failed stop changes nothing more.** Where a service cannot be stopped, the install
         starts again what it stopped, changes nothing more, and says so.
       - **A failed install leaves the services stopped, and says so.** Its message names which
         services ran before it and that `service start` starts them. Unix keeps no record of them,
         so no later install starts them; `service start` does.
-    - **On Windows its entries are removed and what it owns is taken over.** The install removes
-      every entry that allows the former account anything, explicit or inherited. It does so on
-      every entry of the layout root, the data root, the state directory, the configuration file
-      and the fleet files copied beside it. It gives an entry the former account owns to the
-      Administrators. An entry that denies the former account stays. The walk goes as clause 21
-      says, and fails closed. The install never withdraws `LocalSystem`: it keeps full control of
-      every root.
-    - **Former accounts are resolved before anything changes.** The install reads the accounts the
-      two SCM entries name. It resolves each that is to go to its SID before it writes anything.
-      One that cannot be resolved, such as a gMSA whose domain cannot be reached, fails the install
-      there, since its grants would otherwise stay. The install withdraws neither an account that
-      stays named nor one named now in the same part.
-    - **The withdrawal is recorded before the SCM forgets the account.** The install writes it,
-      with the SIDs and the roots, to the record of clause 27. It does so before the stop of
-      clause 9, and so before it switches the SCM entries. It carries the withdrawal out after the
-      switch. That comes before the hand-over and the layout's share, which grant what the accounts
-      named now are to hold.
-      It strikes the withdrawal from the record only once all of it has succeeded. An install that
-      finds a withdrawal recorded completes it.
+    - **On Windows its entries are removed and what it owns is taken over.**
+      - The install removes every entry that allows the former account anything, explicit or
+        inherited.
+      - It does so on every entry of the layout root, the data root and the state directory. It
+        does so on the configuration file and the fleet files copied beside it too.
+      - It gives an entry the former account owns to the Administrators.
+      - An entry that denies the former account stays.
+      - The walk goes as clause 21 says, and fails closed.
+      - The install never withdraws `LocalSystem`: it keeps full control of every root.
+    - **Former accounts are resolved before anything changes.**
+      - The install reads the accounts the two SCM entries name. It resolves each that is to go to
+        its SID before it writes anything.
+      - One that cannot be resolved fails the install there, since its grants would otherwise
+        stay. A gMSA whose domain cannot be reached is an example.
+      - The install withdraws neither an account that stays named nor one named now in the same
+        part.
+    - **The withdrawal is recorded before the SCM forgets the account.**
+      - The install writes it, with the SIDs and the roots, to the record of clause 27. It does so
+        before the stop of clause 9, and so before it switches the SCM entries.
+      - It carries the withdrawal out after the switch. That comes before the hand-over and the
+        layout's share, which grant what the accounts named now are to hold.
+      - It strikes the withdrawal from the record only once all of it has succeeded.
+      - An install that finds a withdrawal recorded completes it.
     - **An uninstall always deregisters, and withdraws only once both services are stopped.**
-      `service uninstall` on Windows stops both services and waits for each, starting neither
-      again. Where it holds the install lock (clause 27) and both are stopped, it completes a
-      recorded withdrawal and removes the record. Otherwise it leaves the record as it is, and says
-      that the next `service install` or `service uninstall` completes it. Either way it then
-      deregisters both services, so none is left to start at the next boot.
+      - `service uninstall` on Windows stops both services and waits for each, starting neither
+        again.
+      - Where it holds the install lock (clause 27) and both are stopped, it completes a recorded
+        withdrawal and removes the record.
+      - Otherwise it leaves the record as it is. It says that the next `service install` or
+        `service uninstall` completes it.
+      - Either way it then deregisters both services, so none is left to start at the next boot.
 
 27. **On Windows the install keeps what it left to finish, and runs one at a time.**
     - **The record.** What an install left to finish is the string value `Pending` of
-      `HKEY_LOCAL_MACHINE\SOFTWARE\<PRODUCT_NAME>\WithdrawalPending`. It names the former accounts
-      by part and SID, the roots to withdraw them from, and the services to start again. The
-      install creates the key owned by the Administrators (`O:BA`). The key carries a protected
-      DACL that grants `LocalSystem` and the Administrators full control and nobody else anything
-      (`D:P(A;;KA;;;SY)(A;;KA;;;BA)`). The install reads and writes the key only where
-      `LocalSystem` or the Administrators own it and it carries that DACL. A key that does not
-      fails the install. The install then changes nothing until an Administrator has looked at the
-      key and removed it. Nothing the Client or a Managed Process may write holds the record. Unix
-      withdraws by a change of the owning account and keeps no record.
+      `HKEY_LOCAL_MACHINE\SOFTWARE\<PRODUCT_NAME>\WithdrawalPending`.
+      - It names the former accounts by part and SID, the roots to withdraw them from, and the
+        services to start again.
+      - The install creates the key owned by the Administrators (`O:BA`).
+      - The key carries a protected DACL that grants `LocalSystem` and the Administrators full
+        control and nobody else anything (`D:P(A;;KA;;;SY)(A;;KA;;;BA)`).
+      - The install reads and writes the key only where `LocalSystem` or the Administrators own it
+        and it carries that DACL.
+      - A key that does not fails the install. The install then changes nothing until an
+        Administrator has looked at the key and removed it.
+      - Nothing the Client or a Managed Process may write holds the record.
+      - Unix withdraws by a change of the owning account and keeps no record.
     - **The install lock.** The mutex `lock` in the private namespace `<PRODUCT_NAME>-install`
-      serialises `service install`, `service uninstall`, `service start` and `service stop`. The
-      namespace's boundary holds the Administrators' SID and the high integrity level, so only an
-      elevated Administrator or `LocalSystem` can create it. The namespace and the mutex both carry
-      `O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)`. Only the process that created the namespace holds the
-      lock. A process that finds the namespace there waits on its mutex until the creator lets it
-      go. It then begins again in a namespace of its own. It does so for up to 300 seconds in all,
-      after which it fails, saying that another run holds the lock. The install refuses a mutex in
-      the namespace that anyone but `LocalSystem` or the Administrators owns.
+      serialises `service install`, `service uninstall`, `service start` and `service stop`.
+      - The namespace's boundary holds the Administrators' SID and the high integrity level. So
+        only an elevated Administrator or `LocalSystem` can create it.
+      - The namespace and the mutex both carry `O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)`.
+      - Only the process that created the namespace holds the lock.
+      - A process that finds the namespace there waits on its mutex until the creator lets it go.
+        It then begins again in a namespace of its own.
+      - It does so for up to 300 seconds in all. After that it fails, saying that another run
+        holds the lock.
+      - The install refuses a mutex in the namespace that anyone but `LocalSystem` or the
+        Administrators owns.
     - **An uninstall without the lock still stops and deregisters.** It leaves the record alone,
       since another run may be rewriting it, and says so.
 
@@ -1052,16 +1119,15 @@ placed.
 
 - macOS sandboxing, and an account of the macOS Client's own. Its first registration stays root,
   since macOS has no virtual account and a package would have to create an account there.
-- Account creation by the binary; directives for user-scope units; a
-  confined SELinux policy module
-  ([CLT-installed-service-and-state §12](CLT-installed-service-and-state.md)).
+- Account creation by the binary; directives for user-scope units; a confined SELinux policy
+  module ([CLT-installed-service-capped-log §12](CLT-installed-service-capped-log.md)).
 - Moving a host that runs as root or `LocalSystem` to the unprivileged account automatically; an
   operator does that with `--run-as`. The MSI's command lines, which name no account and so take
   the default of clause 1.
 - The trust boundary an administrator crosses when running the account-owned binary through the
   `PATH` symlink (see *Consequences*).
 - Which directory is the state directory, and whether `supervisor.toml` may name it
-  ([CLT-installed-service-and-state §14](CLT-installed-service-and-state.md)).
+  ([CLT-installed-service-capped-log §14](CLT-installed-service-capped-log.md)).
 - The `[tls]` files and the CA an operator names, read where their paths point.
 - `[logging] dir`, which only the service's own run uses.
 - An account per Supervisor; making a process account the default where none is named; job
@@ -1089,6 +1155,12 @@ placed.
 - For the enrolment of clause 28: the file the service runs with afterwards, which stays the
   account's (clause 21); `[tls] cert_file` and `key_file`, which an enrolment does not present
   while a bootstrap identity stands in; whether an unanswered run enrols at all.
+- The `.msi`'s properties, the command lines they give `service install`, and the client identity
+  in its dialog ([CLT-msi-enrols-in-one-step §1](CLT-msi-enrols-in-one-step.md)).
+
+## Latitude
+
+None.
 
 ## Alternatives considered
 
@@ -1122,6 +1194,11 @@ placed.
   flag. Rejected.
 - **Creating the account in `service install`.** Three platform APIs for what packaging does in
   one line. Rejected for clause 3.
+- **`useradd` in the post-install alone.** It works on every host, but leaves image builders and
+  `systemd-sysusers` without a declaration of the account. Rejected; clause 3 keeps `useradd` as
+  the fallback beside the `sysusers.d` entry.
+- **The `sysusers.d` entry alone.** A host without `systemd-sysusers` would get no account.
+  Rejected.
 - **A wrapper script at `/usr/bin`, or `service install` writing `/usr/bin` itself.** A second code
   path does what one symlink does. An application writing into the package manager's directory
   crosses the line of what the package owns, and a custom-root install must not touch `/usr/bin`.
@@ -1139,7 +1216,7 @@ placed.
   `/opt/<PRODUCT_NAME>`, so the self-update would end. `NoNewPrivileges=` and `RestrictSUIDSGID=`
   are implied and cannot be turned off, which breaks `sudo` and setuid plugins. The persistent
   identity of the installed service rules it out too
-  ([CLT-installed-service-and-state §13](CLT-installed-service-and-state.md)). Rejected.
+  ([CLT-installed-service-capped-log §13](CLT-installed-service-capped-log.md)). Rejected.
 - **Only sandbox, and keep root.** This confines a root service a little. Under root the
   directives that would matter (`ProtectSystem=`, `NoNewPrivileges=`, `CapabilityBoundingSet=`)
   are the ones that break the agents root was kept for. The account is what bounds a
@@ -1153,6 +1230,11 @@ placed.
   `service-manager`'s unit.** Two files to keep in step. `service uninstall` would leave a
   directory `service-manager` does not know, and the Client's drop-in would share a directory with
   the operator's. It also leaves the unquoted `ExecStart`. Rejected.
+- **No ordering after the network.** The Client starts sooner at boot, and its first connections
+  fail into a growing backoff (V). `network-online.target` costs nothing where nothing waits for
+  the network. Rejected.
+- **`AmbientCapabilities=CAP_NET_BIND_SERVICE` by default.** It would give every Managed Process
+  on every host a right few hosts need. Rejected; a drop-in adds it where it is needed.
 - **A flag that names the account only for a first registration (`--run-as-if-new`).** This keeps
   the check in Rust. But it is a public flag forever, for the one caller that can test for a file.
   Rejected; clause 3's test reads the same file that clause 1 reads.
@@ -1166,15 +1248,6 @@ placed.
   of clause 1.
 - **Remove the account on purge.** Files it owns elsewhere would pass to a later account with the
   same uid. Debian and Fedora packaging practice both leave system accounts in place. Rejected.
-- **`useradd` in the post-install alone,** the rule of CLT-accounts-service-runs-under. It works
-  on every host, and leaves image builders and `systemd-sysusers` without a declaration of the
-  account. Superseded by the entry of clause 3, which keeps `useradd` as the fallback.
-- **The `sysusers.d` entry alone.** A host without `systemd-sysusers` would get no account.
-- **No ordering after the network.** The Client starts sooner at boot, and its first connections
-  fail into a growing backoff (V). `network-online.target` costs nothing where nothing waits for
-  the network.
-- **`AmbientCapabilities=CAP_NET_BIND_SERVICE` by default.** It would give every Managed Process
-  on every host a right few hosts need. Rejected; a drop-in adds it where it is needed.
 - **Start a service the installer registers, as Debian Policy and `dh_installsystemd` expect.** A
   Client with no configuration holds no client certificate and is refused at startup, on hosts
   nobody watches. Rejected for clause 9.
@@ -1201,7 +1274,7 @@ placed.
 - **Follow a link at a state directory, for operators who placed one.** That is the link the
   account can plant. Rejected; the operator names the real path instead.
 - **A crate for capability-style directory access (`cap-std`).** It covers both platforms, but
-  adds a dependency for what about twenty `libc` calls and `std` already do. Not taken now.
+  adds a dependency for what about twenty `libc` calls and `std` already do. Not taken.
 - **Let the Client switch accounts itself.** On Linux it needs `CAP_SETUID`, `CAP_SETGID` and
   `CAP_KILL` in its unit, which permit uid and gid 0, so a compromised Client is root. Every child
   must also clear the ambient and inheritable sets, or it inherits them. On macOS the Client must
@@ -1217,7 +1290,7 @@ placed.
   to manage units, which cannot be narrowed to one account and exists on Linux only. The second
   does not relay `SIGKILL` (sudo(8)). Rejected.
 - **An account per Supervisor.** It also separates the Supervisors from one another, but needs one
-  service or one privilege per account. Not taken now.
+  service or one privilege per account. Not taken.
 - **Keep the key out of the processes' reach instead** (kernel keyring, TPM, a key service). It
   protects the key alone, and leaves every other Supervisor's `config/` and the program
   directories writable. Rejected.
@@ -1249,7 +1322,7 @@ placed.
   the process check needs nothing kept. Rejected.
 - **Report a refused peer to the Server too.** The Server would show it in the fleet view. The
   Client's health already shows the second service unreachable, and the log names the impostor. A
-  new health detail is a protocol matter of its own. Not taken now.
+  new health detail is a protocol matter of its own. Not taken.
 - **Keep the replacement of the second service as a residual.** The separation holds everywhere
   else. Leaving this case means a Managed Process can lie about what runs and keep what it starts
   alive past the Client's connection. Rejected; what remains is named under *Out of scope*.
@@ -1316,9 +1389,12 @@ placed.
     service smoke under *Enforcement* checks it on a real host.
   - [systemd.exec(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html):
     `AmbientCapabilities=`, `NoNewPrivileges=`, `ProtectControlGroups=`.
-- systemd.unit(5), specifiers (`%%`), and systemd.service(5), the quoting and `$$` of `ExecStart=`
-  and the main process of a service: recalled, not re-read. `org.freedesktop.systemd1(5)`
-  (`MainPID`); `launchctl(1)` (`print`, whose output it does not promise as an interface).
+- systemd.unit(5), specifiers (`%%`); systemd.service(5), the quoting and `$$` of `ExecStart=`,
+  the main process of a service, and `network-online.target`: recalled, not re-read.
+  `org.freedesktop.systemd1(5)` (`MainPID`); `launchctl(1)` (`print`, whose output it does not
+  promise as an interface).
+- `sysusers.d(5)` and `systemd-sysusers(8)`: the declaration of system accounts (recalled, not
+  re-read).
 - `docs/manual/client.md` and `docs/manual/setup.md`: what operators are told.
 - Agents' inputs that run through `sudo`, setuid monitoring plugins, and an inventory agent's root
   inventory and software installation: recalled from their documentation, not re-read.
@@ -1443,6 +1519,9 @@ placed.
 - Positive: root and `LocalSystem` are recorded choices, and every install warns about
   `LocalSystem`. A fresh Windows host can register a process account without naming the Client's
   account first.
+- Positive: the account is declared to `systemd-sysusers` where a host has it, and created by
+  `useradd` where it does not. At boot the Client waits for the network instead of backing off
+  into it.
 - Positive: the unit is one file the Client renders and tests. A root path with a space or a `%`
   works. Operators loosen or tighten the unit with ordinary drop-ins that survive upgrades.
 - Positive (clauses 11 to 15): the service's account cannot make an install or a package upgrade
@@ -1473,7 +1552,7 @@ placed.
   and `ProtectControlGroups=` adds little. The root tier adds three directives. Strong
   confinement stays a per-host drop-in, because systemd ties it to `no_new_privs`.
 - Negative / trade-offs: hosts registered as root or `LocalSystem` stay so. On Linux the account
-  exists on them after an upgrade but stays unused until the operator runs
+  exists on them but stays unused until the operator runs
   `service install --run-as <PRODUCT_NAME>` and restarts the service. On Windows the warning is
   what moves them. An MSI uninstall followed by a fresh install is a first registration, so a host
   that ran as `LocalSystem` comes back under the virtual account. An operator who returns a Linux
@@ -1539,9 +1618,6 @@ placed.
   - a way for an administrator to run the installed CLI without executing account-owned code;
   - an account of its own for the macOS Client;
   - the groups each Supervisor kind needs on Windows, stated in its documentation;
-  - whether `icacls /T` crosses a junction inside a tree, for the hand-over and the cut-off on
-    Windows;
-  - holding the layout root on Windows from the first write to the last, as the data root is held;
   - reaching a state directory deeper beneath a root one held name at a time from the root, which
     closes the window between the check of what lies beneath a root and the open;
   - an account per Supervisor, and making the separation the default;
@@ -1558,10 +1634,11 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
 - `crates/fleet-agent/src/service/manager.rs`
   `the_clients_unit_waits_for_the_network_and_the_second_does_not` (clause 7).
 - the suite `crates/fleet-agent/tests/linux_post_install.rs`
-  `the_post_install_runs_sysusers_on_the_packaged_entry_where_present` and
-  `the_post_install_falls_back_to_useradd_without_sysusers` (clause 3).
-- `the_packages_ship_the_sysusers_entry`, beside the package-table checks of
-  `crates/fleet-agent/Cargo.toml` (clause 4).
+  `the_post_install_runs_sysusers_on_the_packaged_entry_where_present`,
+  `the_post_install_falls_back_to_useradd_without_sysusers` and
+  `a_failing_sysusers_warns_and_falls_back_to_useradd` (clause 3).
+- `the_packages_ship_the_sysusers_entry` in `crates/fleet-agent/tests/linux_post_install.rs`,
+  beside the package-table checks of `crates/fleet-agent/Cargo.toml` (clause 4).
 - `crates/fleet-agent/src/service/manager.rs` (clauses 7, 8, 17):
   - `the_system_unit_is_the_clients_own_text`: the rendered unit holds `Description=<PRODUCT_NAME>`,
     a quoted `ExecStart` with the marker and absolute paths, `Restart=on-failure`,
@@ -1595,14 +1672,14 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
     replaced by a link to a directory outside it. The outside directory's entries keep their
     owning account.
   - `the_handover_skips_a_file_with_a_second_hard_link`.
-  - On every platform: with no `--run-as` and no SCM entry, the Windows choice is
+  - On every platform, with no `--run-as` and no SCM entry, the Windows choice is
     `NT SERVICE\<PRODUCT_NAME>` from the default. The install keeps an SCM entry naming
     `LocalSystem` as the registration's. `LocalSystem` and `NT AUTHORITY\SYSTEM` pass the
     passwordless-form check. The message for a `LocalSystem` account, named or kept, carries the
-    warning and names the virtual account
-    (`on_windows_a_first_registration_runs_as_the_services_virtual_account`,
-    `windows_forms_are_the_passwordless_ones`, `local_system_is_named_and_warned_about`).
-- `crates/fleet-agent/tests/linux_post_install.rs` (clauses 3, 5, 9):
+    warning and names the virtual account. The tests are
+    `on_windows_a_first_registration_runs_as_the_services_virtual_account`,
+    `windows_forms_are_the_passwordless_ones` and `local_system_is_named_and_warned_about`.
+- `crates/fleet-agent/tests/linux_post_install.rs` (clauses 3, 4, 5, 9):
   - `the_post_install_creates_the_account_before_it_registers`: `getent passwd` and the `useradd`
     line appear before every `service install`. The line is `--system`, without a password and
     with a `nologin` shell.
@@ -1617,10 +1694,17 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
     `service install --interactive`, and no endpoint-only step is offered. The manual alternative
     names `cert_file` and `key_file`. The scripted form names `--fleet-files` and
     `--bootstrap-password-file`. The printed text names neither `[auth]` nor a credential.
+  - `the_pre_removal_acts_only_on_a_real_removal` and
+    `the_pre_removal_stops_both_services_before_it_deregisters` (clauses 4 and 17).
 - `crates/fleet-agent/src/service/layout.rs` (clause 6):
   `the_directory_name_is_base_plus_hash_never_the_prerelease`, `set_current_points_and_repoints`,
   `stage_writes_binary_manifest_and_pointer`,
-  `restaging_identical_bytes_leaves_the_staged_binary_untouched`.
+  `restaging_identical_bytes_leaves_the_staged_binary_untouched`,
+  `restaging_replaces_a_staged_binary_with_different_bytes`,
+  `a_torn_pointer_is_healed_a_correct_one_left_alone`,
+  `current_names_the_version_it_points_at_and_no_other`,
+  `a_pointer_that_does_not_resolve_names_no_other_version` and
+  `the_layout_is_found_from_the_pointer_the_service_was_registered_against`.
 - `scripts/check-shell.sh` lints `packaging/linux/*` as POSIX `sh`. In
   `.github/workflows/release.yml`, the release job has the step "The RPM carries its scriptlets,
   not their file names". It asserts with `rpm -qp --scripts` that the package holds
@@ -1655,7 +1739,8 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
       `the_identity_and_the_connection_settings_are_written_through_no_link`,
       `a_state_directory_that_is_a_link_is_refused`, `staging_the_program_writes_through_no_link`,
       `handing_the_written_files_over_follows_no_link`,
-      `the_configuration_is_written_through_no_link` and
+      `the_configuration_is_written_through_no_link`,
+      `the_configuration_is_read_through_no_link` and
       `the_state_directory_is_created_through_no_link`.
   - Windows:
     - A state directory that is a junction is refused.
@@ -1671,32 +1756,37 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
       `the_current_pointer_is_not_switched_through_a_layout_root_junction`.
   - `crates/fleet-agent/src/storage.rs`: `no_entry_is_lost_to_another_entrys_temporary_name`,
     `a_replaced_entry_is_the_runtimes_own_and_owner_only`.
+- `crates/fleet-agent/tests/privileged_steps_follow_no_link.rs` (clause 11):
+  `privileged_modules_change_the_account_s_directories_through_held_directories_only` and
+  `each_call_of_an_allowed_function_is_named_with_its_reason`.
 - The process account and the second service (clauses 16 to 27):
-  - In `crates/fleet-agent/src/`: the install refuses `--process-account` before it writes
-    anything when given with `--user`, with `root`, `LocalSystem` or the Client's account, or with
-    an account that does not exist (`cli.rs` `the_process_account_conflicts_with_user`;
-    `service/run_as.rs` `the_process_account_is_never_root_and_the_client_never_is`,
-    `the_process_account_is_never_the_clients`,
-    `a_missing_process_account_is_refused_with_the_way_out`). A re-registration without the flag
-    keeps the account the second service names
-    (`a_process_account_is_named_or_kept_from_the_second_services_unit`). The rendered unit and
-    plist of the second service carry its account and the directives of clause 8
-    (`service/manager.rs` `the_second_services_unit_runs_the_program_under_the_process_account`,
-    `the_second_services_plist_is_the_one_service_manager_renders`). The Windows service smoke
+  - In `crates/fleet-agent/src/`, the install refuses `--process-account` before it writes
+    anything in three cases. These are with `--user`, with `root`, `LocalSystem` or the Client's
+    account, and with an account that does not exist. The tests are `cli.rs`
+    `the_process_account_conflicts_with_user`, and `service/run_as.rs`
+    `the_process_account_is_never_root_and_the_client_never_is`,
+    `the_process_account_is_never_the_clients` and
+    `a_missing_process_account_is_refused_with_the_way_out`.
+  - A re-registration without the flag keeps the account the second service names
+    (`a_process_account_is_named_or_kept_from_the_second_services_unit`).
+  - The rendered unit and plist of the second service carry its account and the directives of
+    clause 8. The tests are `service/manager.rs`
+    `the_second_services_unit_runs_the_program_under_the_process_account` and
+    `the_second_services_plist_is_the_one_service_manager_renders`. The Windows service smoke
     below decides that its required privileges are `SeChangeNotifyPrivilege` alone.
   - In `crates/fleet-agent/src/supervisor/` and `crates/fleet-agent/tests/supervisor.rs`: with a
     process account registered, the second service starts the Managed Process, the version probe
-    and the preflight, and the Client starts none
-    (`a_client_told_of_the_second_service_starts_its_program_through_it`,
-    `the_version_probe_runs_through_the_second_service`,
-    `the_preflight_runs_through_the_second_service`). The second service refuses a connection
+    and the preflight, and the Client starts none. The tests are
+    `a_client_told_of_the_second_service_starts_its_program_through_it`,
+    `the_version_probe_runs_through_the_second_service` and
+    `the_preflight_runs_through_the_second_service`. The second service refuses a connection
     whose peer is not the Client's account (`a_peer_of_another_uid_is_refused`). Closing the
     Client's connection stops every program the second service started
     (`closing_the_connection_stops_the_whole_process_group`).
   - In `crates/fleet-agent/src/storage.rs` and `csr.rs`: the modes and owning accounts of
-    clause 21, and that the Client's key stays `0600` and owned by the Client
-    (`with_a_process_account_its_group_reads_only_what_it_runs_on`,
-    `with_a_process_account_the_request_and_the_certificate_are_owner_only`).
+    clause 21, and that the Client's key stays `0600` and owned by the Client. The tests are
+    `with_a_process_account_its_group_reads_only_what_it_runs_on` and
+    `with_a_process_account_the_request_and_the_certificate_are_owner_only`.
   - `crates/fleet-agent/tests/service_smoke.rs`
     `a_managed_process_runs_under_the_process_account_and_reaches_only_what_it_runs`, run under
     `sudo` by `.github/workflows/service-smoke.yml` on Linux. In it a Managed Process under the
@@ -1746,13 +1836,16 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
     - the record and the lock (clause 27):
       `on_windows_the_record_round_trips_through_a_key_only_the_administrators_write` and
       `the_install_lock_excludes_across_logon_sessions`.
-  - On Linux and macOS, in `crates/fleet-agent/src/service/manager.rs` (clause 26): an install
-    that changes or drops the process account, or changes `--run-as`, stops both services. It
-    waits for their processes before it re-owns anything, and starts again what ran once it has
-    succeeded. A stop that fails, a wait that runs out among them, changes nothing more. An install
-    that changes no account, or adds a process account where none was, stops nothing
-    (`an_account_change_is_a_former_account_named_no_more`,
-    `what_ran_is_what_the_manager_reports_running`, `a_halt_that_fails_changes_nothing`).
+  - On Linux and macOS, in `crates/fleet-agent/src/service/manager.rs` (clause 26):
+    - An install that changes or drops the process account, or changes `--run-as`, stops both
+      services.
+    - It waits for their processes before it re-owns anything, and starts again what ran once it
+      has succeeded.
+    - A stop that fails, a wait that runs out among them, changes nothing more.
+    - An install that changes no account, or adds a process account where none was, stops
+      nothing.
+    - The tests are `an_account_change_is_a_former_account_named_no_more`,
+      `what_ran_is_what_the_manager_reports_running` and `a_halt_that_fails_changes_nothing`.
   - The check of the process (clause 19), in `crates/fleet-agent/src/supervisor/channel.rs`,
     `crates/fleet-agent/src/supervisor/channel/windows.rs` and
     `crates/fleet-agent/tests/supervisor_process.rs`:
@@ -1770,9 +1863,10 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
       passes without `SO_PEERPIDFD`. An error of `SO_PEERPIDFD` other than `ENOPROTOOPT` refuses
       the peer and falls back to nothing.
     - On Linux the second service, once listening, reports itself not dumpable
-      (`PR_GET_DUMPABLE`). The test, as its parent and without `CAP_SYS_PTRACE`, so that Yama
-      permits it, is refused `PTRACE_ATTACH`, `/proc/<pid>/mem` and `pidfd_getfd`. A program the
-      second service starts is dumpable. The second service does not listen while it is traced.
+      (`PR_GET_DUMPABLE`). The test runs as its parent and without `CAP_SYS_PTRACE`, so that Yama
+      permits it. It is refused `PTRACE_ATTACH`, `/proc/<pid>/mem` and `pidfd_getfd`. A program
+      the second service starts is dumpable. The second service does not listen while it is
+      traced.
     - The tests are `the_client_speaks_only_to_the_process_the_manager_names`, on Windows
       `the_client_talks_only_to_the_process_the_scm_names`,
       `a_peer_that_is_not_the_second_service_is_away_and_tried_anew`,
@@ -1796,13 +1890,13 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
   - The DACLs of the second service on Windows (clause 19), in `crates/fleet-agent/src/`:
     - The process and thread DACLs are the ones clause 19 names, and read back as such. A second
       service whose process or a thread carries another DACL does not listen. The Client refuses a
-      peer whose process it cannot open, and one whose process has ended once the SCM has answered
-      (`win32.rs`
-      `the_second_services_process_and_threads_leave_its_account_only_asking_and_waiting`;
+      peer whose process it cannot open, and one whose process has ended once the SCM has
+      answered. The tests are `win32.rs`
+      `the_second_services_process_and_threads_leave_its_account_only_asking_and_waiting`, and
       `supervisor/channel/windows.rs`
       `a_second_service_listens_only_once_closed_to_the_process_account`,
-      `the_client_refuses_a_peer_whose_process_it_cannot_open`,
-      `the_client_refuses_a_peer_whose_process_ended_once_the_scm_answered`).
+      `the_client_refuses_a_peer_whose_process_it_cannot_open` and
+      `the_client_refuses_a_peer_whose_process_ended_once_the_scm_answered`.
     - The Windows service smoke
       `on_windows_the_second_services_process_and_threads_are_closed_to_the_process_account`: a
       task scheduled under `NT AUTHORITY\LocalService`, the smoke's process account, opens the
@@ -1811,17 +1905,18 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
       `ERROR_ACCESS_DENIED` each time, while a Managed Process still runs.
 - `crates/fleet-agent/tests/msi_exe_command.rs`, which reads `packaging/windows/supervisor.wxs`
   and `packaging/windows/EndpointDlg.wxs` as text (clause 10):
-  `the_msi_stops_and_unregisters_only_on_a_real_removal` checks that the stop and unregister
-  actions run under the condition `REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE` and no other. Beside
-  it stand `register_service_with_endpoint_survives_the_crt`, `register_service_survives_the_crt`,
-  `stop_and_unregister_survive_the_crt`,
-  `the_msi_names_no_root_so_no_directory_property_reaches_a_command_line`, and
-  `the_endpoint_dialog_names_the_identity_and_no_credential`.
+  - `the_msi_stops_and_unregisters_only_on_a_real_removal` checks that the stop and unregister
+    actions run under the condition `REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE` and no other.
+  - Beside it stand `register_service_with_endpoint_survives_the_crt`,
+    `register_service_survives_the_crt`, `stop_and_unregister_survive_the_crt`,
+    `the_msi_names_no_root_so_no_directory_property_reaches_a_command_line` and
+    `the_endpoint_dialog_names_the_identity_and_no_credential`.
 - `crates/fleet-agent/src/supervisor/mod.rs`:
   `an_orphaned_supervisor_directory_is_not_reaped_at_startup` (clause 25). The archive tests of
   [PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md) in
-  `crates/fleet-util/src/archive.rs`, `a_tree_keeps_the_modes_the_archive_carried` among them,
-  cover the modes of clause 23.
+  `crates/fleet-util/src/archive.rs` cover the modes of clause 23, among them
+  `a_tree_keeps_the_modes_the_archive_carried` and
+  `a_tree_member_never_lands_writable_by_group_or_others`.
 - `crates/fleet-agent/src/config_init.rs` and `crates/fleet-agent/src/service/enrol.rs`
   (clause 28):
   - `what_an_endpoint_install_answered_is_handed_on` and
@@ -1835,6 +1930,220 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
     takes both from the file.
   - `an_endpoint_named_over_a_kept_file_that_names_another_refuses_the_enrolment`: `--endpoint`
     over a kept file that names another endpoint is refused, naming both.
+
+These tests carry the marker too, by file:
+
+- `crates/fleet-agent/src/cli.rs` (clauses 6, 7, 16, 19):
+  `a_sid_on_the_command_line_is_read_canonically`, `no_process_account_conflicts_with_naming_one`,
+  `on_windows_the_two_ends_are_told_the_pipe_and_a_sid`,
+  `the_agents_service_is_run_with_its_socket_and_the_clients_uid`,
+  `the_agents_service_refuses_the_clients_flags_and_root`,
+  `the_client_is_told_the_second_services_socket_and_uid`, `the_process_account_flags_are_shown`.
+- `crates/fleet-agent/src/config.rs` (clauses 24 and 25):
+  `a_directory_named_alike_is_no_tombstone`, `a_supervisor_never_takes_a_directory_of_the_clients`.
+- `crates/fleet-agent/src/config_file.rs` (clauses 11 and 12):
+  `a_privileged_load_refuses_a_configuration_over_the_bound`,
+  `a_state_directory_reached_through_a_link_beneath_the_root_is_refused`,
+  `a_state_directory_the_file_names_outside_the_installs_roots_is_refused`.
+- `crates/fleet-agent/src/config_init.rs` (clauses 11 and 28):
+  `a_bootstrap_p12_or_a_password_file_over_its_bound_is_refused`,
+  `a_link_at_the_ca_copy_is_not_followed_by_the_answer`,
+  `a_link_at_the_offered_bootstrap_p12_is_refused_and_not_read`,
+  `a_link_at_the_offered_ca_file_is_refused_and_not_read`,
+  `a_replaced_configuration_is_written_through_no_link`, `only_certificates_are_copied`.
+- `crates/fleet-agent/src/service/enrol.rs` (clauses 11, 12 and 28):
+  `a_device_a_tls_path_names_is_refused_unread`,
+  `a_file_in_the_state_directory_beneath_a_root_is_read`,
+  `a_link_at_a_kept_file_s_ca_file_is_refused_on_a_run_that_asked_nothing`,
+  `a_link_at_an_offered_bootstrap_pair_file_is_refused_and_not_read`,
+  `a_link_at_the_ca_copy_is_not_followed`,
+  `a_link_in_place_of_a_directory_of_the_root_s_is_not_read_through`,
+  `a_path_through_a_link_to_a_root_is_held_to_the_root`,
+  `a_state_directory_that_is_a_link_is_not_read_through`, `a_tls_file_over_the_bound_is_refused`,
+  `a_tls_path_deeper_in_the_account_s_directory_is_refused`,
+  `an_administrator_s_link_outside_the_account_s_directories_is_followed`,
+  `the_enrolment_s_trust_and_identity_are_read_once_into_memory`.
+- `crates/fleet-util/src/nofollow.rs` (clauses 11 and 28):
+  `a_privileged_read_holds_a_link_at_the_name_to_whose_word_the_path_is`.
+- `crates/fleet-agent/src/logging.rs` (clauses 15 and 21):
+  `a_log_directory_elsewhere_or_without_a_process_account_is_left_as_it_is`,
+  `a_log_directory_the_process_accounts_group_passes_through_is_refused`,
+  `the_default_log_directory_is_kept_where_the_supervisors_root_is_the_state_directory`,
+  `the_log_directory_and_its_files_are_the_clients_alone`, `the_record_of_a_panic_follows_no_link`,
+  `the_record_of_a_panic_is_owner_only`.
+- `crates/fleet-agent/src/update/installer.rs` (clause 15): `the_self_update_record_is_owner_only`.
+- `crates/fleet-agent/src/reconfigure.rs` (clauses 15, 17, 18, 20, 24 and 25):
+  `a_start_removes_the_tombstones_again_beside_it`,
+  `a_supervisor_a_set_apply_adds_starts_through_the_engines_spawner`,
+  `a_supervisor_named_after_an_entry_of_the_clients_is_refused`,
+  `an_apply_keeps_the_operators_mode_and_writes_through_no_link`,
+  `an_apply_waits_for_a_service_that_cannot_be_reached_once_per_outage`,
+  `an_apply_waits_for_a_service_that_does_not_answer_once`,
+  `an_engine_without_its_plugins_starts_no_supervisor`,
+  `the_next_purge_removes_a_tombstone_left_behind`,
+  `the_purge_has_the_second_service_remove_what_the_processes_wrote`,
+  `what_a_purge_removes_after_its_deadline_misses_a_supervisor_added_again`.
+- `crates/fleet-agent/src/service/manager.rs` (clauses 1, 6, 7, 9, 16, 17 and 19):
+  `a_halt_for_removal_tries_both_and_restarts_none`,
+  `a_launchd_job_is_removed_only_once_launchd_holds_it_no_more`,
+  `a_stop_passes_over_a_service_that_does_not_run`,
+  `an_uninstall_removes_the_second_service_when_the_clients_fails`,
+  `launchds_default_exit_timeout_outlasts_the_second_services_stop`,
+  `no_root_is_the_sockets_directory`, `start_starts_the_client_and_stop_stops_both`,
+  `the_clients_command_line_names_the_second_service`,
+  `the_clients_unit_names_the_second_service`,
+  `the_installed_command_line_is_the_marker_plus_absolute_paths`,
+  `the_process_account_is_read_back_from_the_plist_service_manager_writes`,
+  `the_second_service_is_named_after_the_product`,
+  `the_second_service_stops_before_systemd_kills_it`,
+  `the_second_services_account_is_read_back_from_its_unit`,
+  `the_second_services_process_is_the_one_the_manager_names`,
+  `the_sockets_directory_goes_with_the_second_service`,
+  `the_sockets_directory_is_the_process_accounts`,
+  `the_sockets_directory_is_touched_only_in_a_parent_no_other_account_writes`,
+  `the_units_account_is_its_last_service_user`.
+- `crates/fleet-agent/src/service/run_as.rs` (clauses 1, 11, 14, 16 and 21):
+  `a_kept_process_account_can_be_dropped_and_its_refusals_say_so`,
+  `a_missing_account_is_refused_with_the_way_out`,
+  `a_process_account_in_the_clients_groups_is_taken`,
+  `a_process_account_is_decided_before_anything_is_written`,
+  `a_process_account_whose_group_is_shared_with_another_account_is_refused`,
+  `a_process_account_whose_group_reaches_the_clients_files_is_refused`,
+  `a_process_account_whose_group_the_client_lacks_is_refused`,
+  `a_root_the_process_account_owns_is_named_in_a_warning`,
+  `a_supervisors_root_outside_the_roots_is_named_where_a_process_account_is_involved`,
+  `on_macos_the_refusals_show_the_directory_services_lines`,
+  `the_group_lookups_read_this_hosts_databases`,
+  `the_handover_keeps_the_process_accounts_group_and_its_modes`,
+  `the_handover_never_follows_a_directory_swapped_for_a_link_mid_walk`,
+  `the_handover_skips_an_entry_swapped_for_a_hard_link_mid_walk`,
+  `the_handover_skips_what_the_process_account_owns_with_everything_beneath_it`,
+  `the_handover_walks_the_tree_and_skips_what_is_missing`,
+  `the_members_of_a_group_are_read_wherever_the_libc_places_them`,
+  `without_a_process_account_the_handover_re_owns_every_group`.
+- `crates/fleet-agent/src/service/runtime.rs` (clause 17):
+  `a_client_left_behind_ends_its_run_for_the_restart`.
+- `crates/fleet-agent/src/service/windows_config.rs` (clause 9):
+  `only_a_service_the_scm_does_not_know_is_stopped`.
+- `crates/fleet-agent/src/service/windows_rights.rs` (clause 21):
+  `a_data_root_someone_else_made_is_taken_over_before_it_is_cut_off`,
+  `a_supervisors_root_outside_the_installs_roots_is_left_untouched`,
+  `only_the_default_data_root_is_taken_over_and_only_a_created_directory_is_cut`,
+  `the_data_root_is_cut_off_from_what_every_local_user_inherits`.
+- `crates/fleet-agent/src/service/withdrawal.rs` (clauses 26 and 27):
+  `a_failed_clear_keeps_the_record`,
+  `a_record_reads_back_and_what_is_none_is_refused`,
+  `a_withdrawal_walks_no_supervisors_root_outside_the_installs_roots`.
+- `crates/fleet-agent/src/win32.rs` (clauses 6, 16 and 19): `a_sid_is_read_canonically`,
+  `a_virtual_accounts_sid_is_derived_from_its_services_name`,
+  `the_derived_sid_is_the_one_the_system_looks_up`.
+- `crates/fleet-agent/src/win32/acl.rs` (clause 21):
+  `a_child_inherits_by_the_rules_of_ace_inheritance`,
+  `a_dacl_is_read_as_the_system_writes_it`, `a_grant_replaces_the_accounts_explicit_ace_in_order`.
+- `crates/fleet-agent/src/storage.rs` (clauses 12, 15, 21 and 24):
+  `a_data_directory_written_before_is_given_to_the_group_once_shared`,
+  `a_hard_link_in_config_to_a_private_file_is_not_shared`,
+  `a_link_above_a_root_is_followed_only_where_it_is_trusted`,
+  `a_link_on_the_way_to_a_shared_directory_is_not_followed`,
+  `a_parent_made_on_the_way_is_passed_through_and_no_more`,
+  `a_root_reached_through_a_link_of_the_systems_is_reached`,
+  `an_enrolment_keeps_a_shared_state_directory_shared`,
+  `every_entry_of_the_clients_a_supervisor_could_be_named_after_is_listed`,
+  `no_link_beneath_the_root_is_followed_whoever_owns_it`,
+  `the_directories_shared_for_writing_are_found_through_no_link`,
+  `what_config_held_before_is_shared_when_the_storage_opens`,
+  `without_a_process_account_every_mode_stays_as_it_was`.
+- `crates/fleet-agent/src/supervisor/agent.rs` (clause 17):
+  `a_configuration_that_waits_for_the_second_service_stays_applying_and_says_why`,
+  `a_package_that_waits_for_the_second_service_stays_installing_and_says_why`.
+- `crates/fleet-agent/src/supervisor/channel.rs` (clauses 17, 19, 20, 22 and 25):
+  `a_client_left_behind_by_a_self_update_is_told_so`,
+  `a_failed_start_under_a_running_id_leaves_its_program_alone`,
+  `a_handshake_larger_than_a_handshake_is_refused_at_once`,
+  `a_kill_the_service_does_not_report_gives_up_in_time`, `a_peer_is_known_by_its_uid_at_either_end`,
+  `a_peer_of_another_account_ends_no_superseded_service`, `a_peer_of_another_build_is_refused`,
+  `a_program_has_the_process_accounts_home_and_the_token_last`,
+  `a_program_keeps_the_services_umask`,
+  `a_program_that_cannot_start_keeps_its_os_error`,
+  `a_purge_follows_the_clients_links_above_the_root_and_not_the_services`,
+  `a_purge_given_up_on_leaves_no_route_behind`,
+  `a_purge_passes_through_directories_it_may_only_search`,
+  `a_purge_removes_nothing_outside_the_supervisors_directory`,
+  `a_purge_takes_only_the_tombstone_of_the_supervisor_it_names`,
+  `a_purge_waits_for_the_service_once_however_much_was_written`,
+  `a_refusal_is_no_outage_and_quotes_the_peer_bounded_and_escaped`,
+  `a_refused_peer_is_dropped_at_once`,
+  `a_second_connection_is_refused_while_one_is_served`, `a_signal_that_cannot_be_sent_is_an_error`,
+  `a_signal_the_service_does_not_answer_fails_in_time`,
+  `a_start_in_an_outage_that_was_waited_out_tries_once`,
+  `a_start_reaches_the_service_after_it_restarted`, `a_start_that_reuses_a_running_id_fails`,
+  `a_start_the_service_cut_short_goes_to_the_service_that_comes_back`,
+  `a_start_too_large_for_a_message_fails_alone`, `a_started_program_reports_its_output_and_exit`,
+  `a_superseded_service_ends_when_the_clients_connection_closes`,
+  `a_tombstone_gone_already_is_no_error`, `a_write_that_fails_fails_what_waits`,
+  `an_abandoned_start_stops_its_program`, `an_exit_that_meets_the_close_is_the_programs_own`,
+  `another_build_ends_only_a_superseded_service`,
+  `each_connection_to_the_second_service_is_checked_anew`, `only_the_clients_uid_is_admitted`,
+  `output_is_logged_under_its_supervisor_and_escaped`,
+  `output_the_client_has_not_read_holds_up_no_request`,
+  `the_client_uid_is_neither_root_nor_the_services_own`,
+  `the_clients_sid_is_known_before_the_command_line_is_parsed`,
+  `the_output_of_a_process_left_behind_ends_with_the_connection`,
+  `the_second_service_removes_what_a_purged_supervisors_processes_wrote`,
+  `the_second_services_command_line_is_known_before_it_is_parsed`,
+  `the_service_refuses_to_run_as_root`, `the_service_stops_its_programs_when_it_shuts_down`,
+  `what_a_peer_says_of_a_program_is_quoted_bounded_and_escaped`,
+  `what_a_program_run_to_its_end_writes_is_kept_to_its_tail`.
+- `crates/fleet-agent/src/supervisor/channel/windows.rs` (clauses 20, 22 and 25):
+  `a_program_has_the_token_last`, `a_purge_takes_only_the_tombstone_of_the_supervisor_it_names`,
+  `a_started_program_reports_its_output_and_exit`,
+  `the_second_service_removes_what_it_wrote_under_a_tombstone`.
+- `crates/fleet-agent/src/supervisor/mod.rs` (clauses 21 and 25):
+  `a_start_removes_a_tombstone_left_behind`, `a_tombstone_left_behind_is_reported_at_startup`,
+  `the_engine_lays_out_the_path_to_each_managed_process_for_the_process_accounts_group`.
+- `crates/fleet-agent/src/supervisor/process.rs` (clauses 17, 18, 21 and 22):
+  `a_hold_after_a_failed_package_fails_the_configuration_it_owes`,
+  `a_link_on_the_way_to_a_data_directory_fails_the_start`,
+  `a_preflight_that_does_not_reach_the_second_service_refuses_nothing`,
+  `a_program_that_went_with_the_second_service_is_no_failure_of_its_own`,
+  `a_retry_due_at_once_does_not_say_the_service_is_away`,
+  `a_shutdown_ends_a_reload_waiting_on_its_signal`,
+  `a_shutdown_ends_a_start_waiting_for_the_second_service`,
+  `a_shutdown_ends_the_preflight_a_parked_package_waited_for`,
+  `a_socket_of_another_account_is_reported_refused_not_unreachable`,
+  `a_start_that_finds_the_second_service_unreachable_is_tried_again_and_never_held`,
+  `a_start_through_the_second_service_carries_only_the_blocks_env_and_the_token`,
+  `a_stop_is_not_held_up_by_a_kill_the_service_does_not_report`,
+  `a_stop_is_not_held_up_by_a_signal_the_service_does_not_answer`,
+  `a_stop_of_the_second_service_is_no_exit_of_the_programs`,
+  `every_member_of_a_staged_package_is_given_to_the_process_accounts_group`,
+  `on_windows_what_is_staged_is_granted_to_the_process_account_itself`,
+  `the_retention_marker_is_the_clients_alone`,
+  `the_staging_and_the_data_directories_are_shared_with_the_process_accounts_group`,
+  `without_a_process_account_a_data_directory_is_the_clients_alone`.
+- `crates/fleet-agent/tests/supervisor_process.rs` (clauses 17 and 18): the macro `both!`, which
+  runs each case once with the Client and once with the second service starting the program, and
+  `the_shipped_program_serves_as_the_second_service`,
+  `a_client_that_stops_while_a_package_waits_leaves_what_the_record_names`,
+  `a_configuration_applied_while_the_service_is_away_is_gated_once_it_is_back`,
+  `a_configuration_whose_service_goes_in_the_grace_is_gated_once_it_is_back`,
+  `a_failed_package_does_not_fail_the_configuration_its_predecessor_runs`,
+  `a_newer_package_replaces_the_waiting_one_and_nothing_unrun_is_kept_to_go_back_to`,
+  `a_package_waits_staged_while_the_service_is_away_and_is_swapped_in_once_it_is_back`,
+  `a_package_whose_predecessor_cannot_be_put_back_stays_live`,
+  `a_package_whose_preflight_found_the_service_away_is_checked_once_it_is_back`,
+  `a_package_whose_preflight_found_the_service_away_is_refused_once_it_is_back`,
+  `a_package_whose_service_goes_in_the_grace_is_gated_once_it_is_back`,
+  `a_restart_while_something_waits_only_respawns_and_the_retry_decides`,
+  `a_retained_predecessor_outlasts_the_retries_while_a_package_waits`,
+  `a_retry_whose_program_does_not_start_fails_the_configuration_and_respawns_nothing`,
+  `a_retry_without_the_service_never_puts_the_waiting_package_live`,
+  `a_swap_that_fails_before_a_start_does_not_fail_the_configuration`,
+  `a_tree_package_waits_staged_while_the_service_is_away_and_is_swapped_in_once_it_is_back`,
+  `what_waits_for_a_refused_service_names_the_refusal`.
+- `crates/fleet-agent/tests/install_roots.rs` (clause 12):
+  `an_install_refuses_a_state_directory_the_file_names_outside_its_roots_before_any_change`.
+- `crates/fleet-agent/tests/shutdown.rs` (clause 17): `sighup_leaves_the_agents_service_running`.
 
 **Not mechanically decidable:** that every supported agent works under the account and under root
 with these units. The kinds' end-to-end tests run without systemd. The manual checklist in

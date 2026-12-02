@@ -68,7 +68,7 @@ tracing-opentelemetry.workspace = true
 opentelemetry-http.workspace = true
 async-trait.workspace = true
 # `network` on top of the workspace's `system`: the interface enumeration behind `host.ip` and
-# `host.mac` (CLT-agent-reports-and-measures).
+# `host.mac` (CLT-agent-and-gateway-measures).
 sysinfo = { workspace = true, features = ["network"] }
 # The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway) is `opamp::server`'s, an axum router;
 # its WebSocket upgrade is `opamp`'s own (DEV-six-crates-tokio-axum-socket2). The HTTP engine under it — hyper, tower,

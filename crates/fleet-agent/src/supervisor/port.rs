@@ -572,7 +572,7 @@ pub struct KindDefaults {
     /// links leading out that `opamp-fleetctl` packs
     /// (PKG-signed-packages-and-delivery §57). Empty for nearly every kind.
     pub tree_links: &'static [fleet_util::tree::KeptLink],
-    /// The Agent *type* this kind presents (CLT-agent-reports-and-measures). `None` falls back to the program's file
+    /// The Agent *type* this kind presents (CLT-agent-and-gateway-measures). `None` falls back to the program's file
     /// name, which is what the block already said.
     pub service_name: Option<&'static str>,
     /// What this kind corrects about the fleet's timing policy, and whether its block may state

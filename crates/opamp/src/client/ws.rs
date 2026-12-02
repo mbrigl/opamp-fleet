@@ -952,8 +952,8 @@ mod tests {
 
     /// A lost connection is told to the session before the driver waits to open the next one, so
     /// an application that tracks whether it hears from the Server learns that it does not
-    /// (CLT-agent-reports-and-measures §15).
-    /// Verifies: CLT-agent-reports-and-measures
+    /// (CLT-agent-and-gateway-measures §15).
+    /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn a_lost_connection_is_told_to_the_session() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")

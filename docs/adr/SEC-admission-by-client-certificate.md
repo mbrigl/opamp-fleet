@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-08
 - **Deciders:** Markus Brigl
-- **Applies to:** Admission on `/v1/opamp`, the package download route and `/v1/gateway/revocations` in `crates/fleet-server/src/transport.rs`, their guard and the list's composition in `crates/fleet-server/src/agent_cases.rs`, the list's path and body in `crates/fleet-core/src/revocation_list.rs`, `tls.rs` and `ca.rs`, the Operator plane's credential and guard in `crates/fleet-server/src/credentials.rs`, `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/operator_cases.rs`, admission throttling in `crates/fleet-server/src/throttle.rs`, the WebSocket session loop and the close frame `crates/opamp/src/server.rs` sends, the serial numbers `crates/fleet-server/src/ca.rs` assigns, the revocation list in `crates/fleet-server/src/revocation.rs` and `crates/fleet-server/src/fs/revocation.rs`, the `/api/v1/revocations` route, the reading of a CSR in `crates/fleet-server/src/ca.rs` and its handling in `crates/fleet-server/src/fleet/approval.rs`, the Client's identity, CSR and renewal in `crates/fleet-agent/src/config.rs`, `tls.rs` and `csr.rs`, the identity it presents on a download in `crates/fleet-agent/src/packages.rs`, the `[tls]`, `[client_ca]`, `[enrolment]`, `[admission_throttle]` and `[rest.auth]` sections of `server.toml`, the `[tls]` section of `supervisor.toml`, an `[auth]` section in either file, the Server's `hash-credential` and `pki status` commands in `crates/fleet-server/src/main.rs`, the `CertificateSigner` port in `crates/fleet-server/src/fleet.rs` and every PKCS#11 adapter beside the local CA in `crates/fleet-server/src/pkcs11.rs` and `crates/fleet-core/src/pkcs11.rs`, the signing of bootstrap certificates in `crates/fleet-server/src/bootstrap.rs`, the `[pkcs11]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, the `pki init`, `pki token-init` and `pki bootstrap-ca` commands in `crates/fleet-tools/src/pki.rs`, the `cryptoki` dependency of the Server and of `crates/fleet-tools` in `Cargo.toml` and `deny.toml`, SoftHSM2 with its `softhsm2.conf` and token directory in the Dev Container and on the CI runner, `docs/ARCHITECTURE.md`, and every document that tells an operator where the CA keys live
+- **Applies to:** Admission on `/v1/opamp`, the package download route and `/v1/gateway/revocations` in `crates/fleet-server/src/transport.rs`, their guard and the list's composition in `crates/fleet-server/src/agent_cases.rs`, the list's path and body in `crates/fleet-core/src/revocation_list.rs`, `crates/fleet-server/src/tls.rs` and `crates/fleet-server/src/ca.rs`, the Operator plane's credential and guard in `crates/fleet-server/src/credentials.rs`, `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/operator_cases.rs`, admission throttling in `crates/fleet-server/src/throttle.rs`, the WebSocket session loop and the close frame `crates/opamp/src/server.rs` sends, the serial numbers `crates/fleet-server/src/ca.rs` assigns, the revocation list in `crates/fleet-server/src/revocation.rs` and `crates/fleet-server/src/fs/revocation.rs`, the `/api/v1/revocations` route, the reading of a CSR in `crates/fleet-server/src/ca.rs` and its handling in `crates/fleet-server/src/fleet/approval.rs`, the Client's identity, CSR and renewal in `crates/fleet-agent/src/config.rs`, `crates/fleet-agent/src/tls.rs` and `crates/fleet-agent/src/csr.rs`, the identity it presents on a download in `crates/fleet-agent/src/packages.rs`, the `[tls]`, `[client_ca]`, `[enrolment]`, `[admission_throttle]` and `[rest.auth]` sections of `server.toml`, the `[tls]` section of `supervisor.toml`, an `[auth]` section in either file, the Server's `hash-credential` and `pki status` commands in `crates/fleet-server/src/main.rs`, the `CertificateSigner` port in `crates/fleet-server/src/fleet.rs` and every PKCS#11 adapter beside the local CA in `crates/fleet-server/src/pkcs11.rs` and `crates/fleet-core/src/pkcs11.rs`, the signing of bootstrap certificates in `crates/fleet-server/src/bootstrap.rs`, the `[pkcs11]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, the `pki init`, `pki token-init` and `pki bootstrap-ca` commands in `crates/fleet-tools/src/pki.rs`, the `cryptoki` dependency of the Server and of `crates/fleet-tools` in `Cargo.toml` and `deny.toml`, SoftHSM2 with its `softhsm2.conf` and token directory in the Dev Container and on the CI runner, `docs/ARCHITECTURE.md`, and every document that tells an operator where the CA keys live
 
 ## Context
 
@@ -12,8 +12,13 @@ in its handshake. It asks that the Server admit an Agent only over an unrevoked 
 fleet's client CA, and that a certificate speak only for the Agents of its own host. The
 [specification](../SPECIFICATION.md)'s Strategy *Security before convenience* and Q-1 *Secure by
 default* ask for a refusal that names the setting wherever a configuration would weaken this. TLS
-([SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md)) protects the
+([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)) protects the
 channel and authenticates nobody.
+
+Q-2 asks that every wait, connection count and queue a peer can grow is capped. Admission keeps
+such state per peer: the throttle's tables of addresses, the remembered Basic verifications, the
+password hashes under way, the enrolment queue, the certificate register and what a host speaks
+for. Each has a bound.
 
 The Baseline treats authentication as transport-level: methods MAY be used and `401` MUST be
 returned on failure. Its CSR flow keeps the private key on the host: a regular TLS connection, a
@@ -45,7 +50,7 @@ see *Alternatives considered*. Forces that shape admission:
   sees belongs to the Gateway. The Gateway's own handshake is what proves a downstream peer.
 - **A Client updates itself.** A Client may start with a `supervisor.toml` written for an earlier
   version, by the self-update of
-  [CLT-self-update-signed-package](CLT-self-update-signed-package.md), with nobody at the host.
+  [CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md), with nobody at the host.
 - **The Agent plane serves the package download besides `/v1/opamp`**
   ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)). A handshake that
   requires a certificate requires it there too, so the Client's downloader must present one — to
@@ -182,7 +187,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
      them ([SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)).
    - The Client logs a `401` as an admission failure and retries with the transport's backoff.
    - The communication layer refuses `ws://` and `http://` to a host that is not LOOPBACK
-     ([DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md)).
+     ([DEV-six-crates-tokio-axum-socket2 §8](DEV-six-crates-tokio-axum-socket2.md)).
 4. **What the Server offers reaches only admitted members.** The Server sends a
    connection-settings offer, and a `[telemetry_offer]` carrying headers, only on a connection
    whose certificate the client CA issued. An enrolment connection
@@ -212,7 +217,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
    - The stored pair outranks the file, the same precedence persisted connection settings have.
      Deleting it reverts to what the operator wrote.
    - The Client writes the private key `0600` on Unix. On Windows it inherits the state
-     directory's ACL ([CLT-installed-service-and-state](CLT-installed-service-and-state.md)).
+     directory's ACL ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)).
 8. **The Server signs CSRs as a local CA while `[client_ca]` is configured.**
    - `[client_ca]` names `cert_file`, `validity_days` and the CA's key.
    - `validity_days` defaults to 30, and `0` is refused. A month bounds what a certificate stolen
@@ -288,7 +293,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       `/api/v1/…`, `/api/v1/openapi.json`, `/api/v1/docs` and the UI at `/`. The browser prompts
       natively and re-sends the header, so the UI needs no login page, session or cookie.
     - On a LOOPBACK `listen` the section stays optional, and the plane's loopback default
-      ([SEC-tls13-bounded-input-chosen-planes §8](SEC-tls13-bounded-input-chosen-planes.md)) is what
+      ([SEC-tls13-bounded-input-capped-waits §8](SEC-tls13-bounded-input-capped-waits.md)) is what
       protects it.
     - The section leaves the Agent plane, the package download included, untouched.
 14. **A re-sent credential is not a cross-site licence.** The body-less `POST` acts on the Operator
@@ -491,7 +496,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     keeps its token in files on one host, so it serves the Server instances of that host alone
     (clause 41).
     - The module the `[pkcs11]` section loads is a library the operator has the Server load.
-      [SEC-tls13-bounded-input-chosen-planes §21](SEC-tls13-bounded-input-chosen-planes.md) leaves
+      [SEC-tls13-bounded-input-capped-waits §21](SEC-tls13-bounded-input-capped-waits.md) leaves
       such a library to the ADR that loads it. This clause decides that the module may open a
       connection of its own to a network HSM. It goes to the address the vendor's client
       configuration names, over the module's own TLS stack. The Server neither builds that
@@ -516,7 +521,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     - With a hardware or cloud HSM neither file exists; the vendor's client configures how the
       module reaches the device.
     - The Server's image carries no PKCS#11 module
-      ([OPS-releases-image-probed-by-plane](OPS-releases-image-probed-by-plane.md)). An
+      ([OPS-releases-glibc-floor-installers](OPS-releases-glibc-floor-installers.md)). An
       operator who runs the image with a token mounts the module into the container, with what it
       loads, and names its path in `[pkcs11] module`. With SoftHSM2 the operator also mounts its
       configuration, named by `SOFTHSM2_CONF`, and its token directory. A module that does not
@@ -598,9 +603,9 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
   upgraded first, so a question kept for older Servers would teach a setting nothing reads.
 - **Removing a leftover `[auth]` section at install, or refusing the file there.** Rejected:
   `install` never rewrites a file that exists
-  ([CLT-installed-service-and-state](CLT-installed-service-and-state.md)), and refusing the section
-  would stop a self-updated Client, whose file still has it, from connecting on a host nobody
-  watches.
+  ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)), and refusing the
+  section would stop a self-updated Client, whose file still has it, from connecting on a host
+  nobody watches.
 - **Refusing a leftover `[auth]` on the Client at startup**, as the Server does. Rejected: a Client
   updated by the Server starts with the old file and nobody at the host, so the whole fleet would
   stop at once. A section that is ignored weakens nothing.
@@ -1117,6 +1122,130 @@ Tests that carry `Verifies: SEC-admission-by-client-certificate` verify the CA k
   share one `cryptoki` context in one test process. Both start, and both sign renewals (clauses
   35, 41). [SEC-append-only-audit-record](SEC-append-only-audit-record.md) carries the check of the
   audit key's label across instances.
+
+Further tests carry `Verifies: SEC-admission-by-client-certificate`:
+
+- [`crates/fleet-agent/src/config_file.rs`](../../crates/fleet-agent/src/config_file.rs):
+  `redaction_masks_credential_values_and_keeps_everything_else`.
+- [`crates/fleet-agent/src/connection.rs`](../../crates/fleet-agent/src/connection.rs):
+  `verify_sends_no_authorization_even_when_one_is_offered`.
+- [`crates/fleet-agent/src/csr.rs`](../../crates/fleet-agent/src/csr.rs):
+  `a_stale_staged_certificate_is_never_paired_with_another_key`,
+  `a_swap_cut_short_recovers_to_a_matching_pair`,
+  `accept_cut_short_at_any_step_recovers_to_a_matching_pair` and
+  `the_state_directory_a_request_creates_is_owner_only`.
+- [`crates/fleet-agent/src/engine.rs`](../../crates/fleet-agent/src/engine.rs):
+  `a_new_certificate_request_is_owed_at_once_and_a_repeated_one_is_not`.
+-
+  [`crates/fleet-agent/src/gateway/revocations.rs`](../../crates/fleet-agent/src/gateway/revocations.rs):
+  `an_oversized_revocation_list_is_refused_like_an_unreadable_one` and
+  `the_revocation_list_is_fetched_without_authorization`.
+- [`crates/fleet-agent/tests/enrolment_e2e.rs`](../../crates/fleet-agent/tests/enrolment_e2e.rs):
+  `an_enrolment_and_a_renewal_each_issue_one_certificate_over_http`,
+  `an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket` and
+  `an_enrolment_needs_no_heartbeat`.
+-
+  [`crates/fleet-agent/tests/gateway_revocation_e2e.rs`](../../crates/fleet-agent/tests/gateway_revocation_e2e.rs):
+  `an_unmarked_gateway_admits_nobody`.
+- [`crates/fleet-agent/tests/gateway_tls.rs`](../../crates/fleet-agent/tests/gateway_tls.rs):
+  `a_downstream_authorization_header_is_ignored_and_not_forwarded` and
+  `a_downstream_websocket_authorization_header_is_ignored_and_not_forwarded`.
+-
+  [`crates/fleet-agent/tests/interop_opamp_go.rs`](../../crates/fleet-agent/tests/interop_opamp_go.rs):
+  `opamp_go_client_against_our_tls_and_admission` and
+  `our_client_against_opamp_go_server_requiring_a_client_certificate`.
+- [`crates/fleet-agent/tests/service_smoke.rs`](../../crates/fleet-agent/tests/service_smoke.rs):
+  `an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_certificate`.
+- [`crates/fleet-core/src/csr.rs`](../../crates/fleet-core/src/csr.rs):
+  `a_request_is_exactly_one_pem_block`.
+- [`crates/fleet-core/src/pkcs11.rs`](../../crates/fleet-core/src/pkcs11.rs):
+  `a_raw_signature_becomes_der` and `the_point_is_read_wrapped_or_bare`.
+- [`crates/fleet-core/src/renewal.rs`](../../crates/fleet-core/src/renewal.rs):
+  `a_length_past_the_content_does_not_parse` and
+  `a_proof_round_trips_and_a_torn_one_does_not_parse`.
+- [`crates/fleet-core/src/x509.rs`](../../crates/fleet-core/src/x509.rs):
+  `a_serial_is_named_one_way`.
+- [`crates/fleet-server/src/agent_cases.rs`](../../crates/fleet-server/src/agent_cases.rs):
+  `the_gateways_list_body_keeps_its_bytes`.
+- [`crates/fleet-server/src/ca.rs`](../../crates/fleet-server/src/ca.rs):
+  `a_certificate_carries_the_key_fingerprint_of_its_request`,
+  `a_proof_and_the_key_it_signs_come_from_one_pem_block`,
+  `a_proof_from_another_ca_holds_only_for_a_client_leaf_it_issued` and
+  `no_code_reads_a_request_through_another_pem_reader`.
+- [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
+  `a_ca_key_is_a_file_or_a_label_and_a_label_needs_the_token` and
+  `keys_on_the_token_do_not_make_an_instance_alone`.
+- [`crates/fleet-server/src/credentials.rs`](../../crates/fleet-server/src/credentials.rs):
+  `one_address_holds_one_password_hash_at_a_time`.
+- [`crates/fleet-server/src/enrolment.rs`](../../crates/fleet-server/src/enrolment.rs):
+  `a_request_whose_bootstrap_certificate_is_revoked_is_withdrawn_unsigned` and
+  `withdrawing_takes_only_the_waiting_requests_of_a_revoked_certificate`.
+- [`crates/fleet-server/src/fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs):
+  `a_report_refused_at_the_ceiling_binds_nothing`.
+-
+  [`crates/fleet-server/src/postgres/enrolment.rs`](../../crates/fleet-server/src/postgres/enrolment.rs):
+  `an_approval_whose_bootstrap_certificate_the_list_names_signs_nothing`.
+- [`crates/fleet-server/src/postgres/ledger.rs`](../../crates/fleet-server/src/postgres/ledger.rs):
+  `an_approval_of_a_revoked_bootstrap_certificate_registers_nothing`,
+  `one_list_version_never_names_two_gateway_bodies` and
+  `the_prune_keeps_an_entry_a_valid_renewal_in_the_database_descends_from`.
+- [`crates/fleet-server/src/revocation.rs`](../../crates/fleet-server/src/revocation.rs):
+  `a_binding_being_written_counts_against_the_hosts_bound`,
+  `a_check_does_not_rebuild_the_revoked_set`, `a_check_does_not_wait_for_a_host_write`,
+  `a_check_does_not_wait_for_a_prune_to_write_the_hosts`,
+  `a_failed_write_of_forgotten_hosts_fails_no_issuance_or_start`,
+  `a_reload_keeps_each_chain_under_its_root`, `a_revocation_answers_the_same_through_every_change`
+  and `an_approval_of_a_revoked_bootstrap_certificate_registers_nothing`.
+- [`crates/fleet-server/src/tls.rs`](../../crates/fleet-server/src/tls.rs):
+  `an_intermediate_named_like_the_client_ca_only_enrols`.
+- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+  `a_duplicate_on_live_connections_of_different_peers_is_rekeyed`,
+  `a_gateway_whose_instance_stopped_serves_the_list_and_the_floors_the_other_holds`,
+  `a_revocation_committed_while_the_listening_connection_was_cut_ends_its_session_once_back`,
+  `a_revocation_on_one_instance_ends_the_session_on_the_other`,
+  `a_revocation_through_the_operator_plane_instance_ends_the_session_on_the_agent_plane_one`,
+  `an_enrolment_approved_on_one_instance_is_handed_out_by_the_other`,
+  `an_etag_one_instance_answered_is_answered_304_by_another`,
+  `the_ceiling_on_agent_records_holds_across_instances` and
+  `two_instances_on_one_token_both_sign_renewals`.
+- [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):
+  `a_certificate_whose_facts_do_not_read_is_refused_on_both_routes`,
+  `a_kept_alive_connection_is_refused_once_its_certificate_expires`,
+  `a_kept_alive_connection_reaches_the_download_no_further_once_its_certificate_expires`,
+  `a_leaf_of_either_of_two_same_named_client_cas_is_admitted`,
+  `a_renewal_request_is_read_from_exactly_one_pem_block`,
+  `a_revocation_naming_no_certificate_is_answered_400`,
+  `every_unavailable_reply_names_the_agent_it_answers` and
+  `revoking_a_bootstrap_certificate_withdraws_the_requests_waiting_with_it`.
+- [`crates/fleet-server/tests/pkcs11.rs`](../../crates/fleet-server/tests/pkcs11.rs):
+  `a_bootstrap_key_on_the_token_is_its_own`,
+  `a_host_moves_to_the_token_key_at_its_ordinary_renewal`, `a_label_two_tokens_carry_fails_startup`,
+  `a_software_token_says_so`, `more_signers_than_sessions_take_turns_on_the_pool`,
+  `the_server_starts_on_a_software_token_and_says_so`,
+  `the_token_signs_and_every_signature_is_audited`, `what_is_not_there_fails_startup_naming_it` and
+  `without_a_record_nothing_is_signed`.
+- [`crates/fleet-server/tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
+  `a_cross_site_enrolment_decision_is_refused` and
+  `a_post_from_a_foreign_origin_without_fetch_metadata_is_refused`.
+- [`crates/fleet-tools/src/pki.rs`](../../crates/fleet-tools/src/pki.rs):
+  `init_with_the_ca_keys_on_the_token_leaves_both_cas_to_it` and
+  `token_init_makes_the_keys_on_the_token_and_writes_none`.
+- [`crates/fleet-tools/tests/token_init_e2e.rs`](../../crates/fleet-tools/tests/token_init_e2e.rs):
+  `the_server_signs_with_what_token_init_made`.
+
+These tests also carry `Verifies: Q-2`. Each holds a bound on state a peer can grow:
+
+- [`credentials.rs`](../../crates/fleet-server/src/credentials.rs):
+  `a_basic_verification_is_remembered_and_bounded`,
+  `one_address_holds_one_password_hash_at_a_time` and
+  `password_hashes_are_bounded_and_off_the_async_workers` (clause 2);
+- [`throttle.rs`](../../crates/fleet-server/src/throttle.rs):
+  `the_table_is_bounded_and_drops_the_oldest` (clause 19);
+- [`enrolment.rs`](../../crates/fleet-server/src/enrolment.rs): `the_queue_is_bounded`;
+- [`revocation.rs`](../../crates/fleet-server/src/revocation.rs):
+  `a_binding_being_written_counts_against_the_hosts_bound`,
+  `a_host_is_bounded_and_speaks_only_for_its_own_agents` and
+  `the_list_and_the_register_are_bounded`.
 
 **Not mechanically decidable:** clauses 12 and 20. Review holds them.
 

@@ -9,16 +9,19 @@
 
 While `[supervisors] server_manages_set` is true, the Server's set of `[[supervisor]]` blocks is
 authoritative for a Client
-([CLT-server-manages-the-supervisor-set §7](CLT-server-manages-the-supervisor-set.md)). An apply
+([CLT-server-manages-set-and-logging §7](CLT-server-manages-set-and-logging.md)). An apply
 rewrites the blocks in `supervisor.toml`, and the Client stores the offer in `remote-config.pb`.
 
-An operator may still edit the blocks on the host, on purpose in an emergency or by mistake. At the
-next start the Client runs the edited blocks, restores the stored offer and reports its hash as
-applied. The Server then takes the same offer as a report, not an apply
-([CLT-server-manages-the-supervisor-set §28](CLT-server-manages-the-supervisor-set.md)). Nothing
-sends the Server's set again. The host runs a set the Server does not know of, and the fleet view
-says it runs the Server's. That record names the drift as a trade-off and leaves reconciling it at
-startup out of its scope. G-2 asks that the Server knows the fleet's state.
+An operator may still edit the blocks on the host, on purpose in an emergency or by mistake. A
+start that ran the edited blocks, restored the stored offer and reported its hash as applied would
+hide the edit:
+
+- The Server takes the same offer as a report, not an apply
+  ([CLT-server-manages-set-and-logging §28](CLT-server-manages-set-and-logging.md)).
+- Nothing sends the Server's set again.
+- The host runs a set the Server does not know of, and the fleet view says it runs the Server's.
+
+G-2 asks that the Server knows the fleet's state.
 
 The human chose: the local edit runs until the Server answers, so an edit made while the Server is
 down holds; then the Server's set wins, visibly.
@@ -35,7 +38,7 @@ a difference.
 2. **A difference is logged and kept running.**
    - The Client logs a warning that names each Supervisor whose block differs, is added or is
      gone.
-   - The Client runs the blocks of the file, as today.
+   - The Client runs the blocks of the file.
 3. **A difference makes the stored hash unreported.**
    - The Client Agent must not report the stored offer's hash as `last_remote_config_hash`.
    - It must not report a `RemoteConfigStatus` for that offer.
@@ -44,15 +47,16 @@ a difference.
 4. **The Server's next offer is applied as any other.**
    - An offer of the stored hash is then an apply, not a report.
    - The apply compares the offer with the file, as
-     [CLT-server-manages-the-supervisor-set §7](CLT-server-manages-the-supervisor-set.md) decides,
+     [CLT-server-manages-set-and-logging §7](CLT-server-manages-set-and-logging.md) decides,
      and rewrites the blocks that differ.
-5. **No difference changes nothing.** The Client reports the stored hash as before.
+5. **No difference changes nothing.** The Client Agent reports the stored offer's hash and its
+   status.
 
 **Out of scope:**
 
 - an edit made while the Client runs, which the next start finds;
 - a Client with `server_manages_set` false, whose blocks are the operator's
-  ([CLT-server-manages-the-supervisor-set §17](CLT-server-manages-the-supervisor-set.md));
+  ([CLT-server-manages-set-and-logging §17](CLT-server-manages-set-and-logging.md));
 - showing the drift in the fleet view beyond the status the Server already receives.
 
 ## Latitude
@@ -72,11 +76,10 @@ None.
 
 ## Sources / Prior art
 
-- [CLT-server-manages-the-supervisor-set §5](CLT-server-manages-the-supervisor-set.md),
-  [CLT-server-manages-the-supervisor-set §7](CLT-server-manages-the-supervisor-set.md),
-  [CLT-server-manages-the-supervisor-set §16](CLT-server-manages-the-supervisor-set.md),
-  [CLT-server-manages-the-supervisor-set §28](CLT-server-manages-the-supervisor-set.md),
-  its consequences and its follow-up.
+- [CLT-server-manages-set-and-logging §5](CLT-server-manages-set-and-logging.md),
+  [CLT-server-manages-set-and-logging §7](CLT-server-manages-set-and-logging.md),
+  [CLT-server-manages-set-and-logging §16](CLT-server-manages-set-and-logging.md),
+  [CLT-server-manages-set-and-logging §28](CLT-server-manages-set-and-logging.md).
 - OpAMP specification, `last_remote_config_hash` and `RemoteConfigStatus`:
   <https://opentelemetry.io/docs/specs/opamp/>.
 - Kubernetes and Argo CD reconcile a live object against the desired state and report drift:
@@ -93,9 +96,9 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-supervisor-set-reconciled-at-start`:
+These tests carry `Verifies: CLT-supervisor-set-reconciled-at-start`:
 
 - [`crates/fleet-agent/src/reconfigure.rs`](../../crates/fleet-agent/src/reconfigure.rs):
   - `a_locally_edited_block_is_logged_and_the_stored_hash_is_not_reported` (clauses 1 to 3);
-  - `a_comment_or_a_reformatted_file_is_no_difference` (clauses 1, 5);
+  - `a_comment_or_a_reformatted_file_is_no_difference` (clauses 1 and 5);
   - `the_servers_offer_of_the_stored_hash_is_applied_after_a_difference` (clause 4).

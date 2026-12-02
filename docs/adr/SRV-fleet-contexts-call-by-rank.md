@@ -12,68 +12,63 @@ and with it whether the system has one core or several bounded contexts.
 [SRV-two-use-case-layers](SRV-two-use-case-layers.md) decides what each plane may reach of the
 core, not how the core is cut inside.
 
-The Server's core module `fleet` was split by context in #202 into seven submodules: `placement`
-(the Agents of a Client under its Client Agent), `held` (what one instance holds of the Agents it
-carries), `delivery` (Packages in the fleet), `rollout` (Configurations, Deployments and rollouts),
-`views` (the views of the fleet), `session` (the round of an Agent's report) and `approval`
-(enrolment and certificates). The module root keeps the state, its construction and limits, the
-lease, the reads of the fleet and the types the contexts share. The split moved code and nothing
-else. Every context is an `impl AppState` block over one shared state (the fleet under one lock, the
-stores, the services), takes the root's items by name through `use super::{…}`, and reaches the
-others by calling their methods on `self` or naming their types by path. Its spec left open whether
-a context later gets state of its own, "once the boundaries can be seen in the code".
+The Server's core module `fleet` has seven submodules, its contexts:
 
-Measured at ac31fc719, the boundaries are close to an order but not one. With the order of the
-Decision, all calls and names between the contexts point down except these six:
+- `placement`: the Agents of a Client under its Client Agent;
+- `held`: what one instance holds of the Agents it carries;
+- `delivery`: Packages in the fleet;
+- `rollout`: Configurations, Deployments and rollouts;
+- `views`: the views of the fleet;
+- `session`: the round of an Agent's report;
+- `approval`: enrolment and certificates.
 
-- `held` calls `session`'s `end_session` and names `session::Processed`;
-- `held` calls `rollout`'s `take_labels`;
-- `rollout` names three types of `views`: `DeploymentReach`, `PendingConfigurationView` and
-  `PendingPackageView`;
-- `approval` reaches `session` through `persist_if_dirty`, the helpers of the round's answers
-  `bad_request`, `unavailable` and `compose_settings_offer`, the types `Ending` and `Processed`
-  and two constants;
-- the module root calls `placement`'s `place_all` in its construction and `placed` and
-  `arrived_over` in its reads of the fleet;
-- the module root names context types as the types of the fields of `AppState` and `AgentRecord`:
-  `held`'s `Kept` and `AGENT_LOCKS`, `placement`'s `Groups` and `Placement`, and `delivery`'s
-  `PackageOffering`.
+The module root keeps the state, its construction and limits, the lease, the reads of the fleet and
+the types the contexts share. Every context is an `impl AppState` block over one shared state: the
+fleet under one lock, the stores, the services. A context takes the root's items by name through
+`use super::{…}`. It reaches the others by calling their methods on `self` or naming their types by
+path. Without a rule, a context that needs a method of another calls it, and cycles grow between
+the contexts.
 
-The opposite direction carries more of most pairs: `session` reaches `held` through some ten
-methods and six types, and `views` reaches `rollout` through `waiting` and `Waiting`. Between
-`approval` and `session` it carries less, one call of `approval`'s `issue` from the round, but that
-call reaches the issuing of certificates, which four accepted ADRs bind by the file
-`fleet/approval.rs` in their *Applies to*:
-[SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md),
-[SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md),
-[CLT-modes-and-gateway](CLT-modes-and-gateway.md) and
-[SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md). The helpers `approval` reaches
-are bound by file as well:
-[SEC-tls13-bounded-input-chosen-planes](SEC-tls13-bounded-input-chosen-planes.md) binds every
-`Unavailable` reply in `fleet/session.rs` and `fleet/approval.rs`, CLT-modes-and-gateway binds the
-two constants of the enrolment's refusals by `fleet/approval.rs`,
-[SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md) binds the persist path by
-`fleet/held.rs`, and
-[SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md) binds the
-composition of the settings offer by `fleet.rs` and `fleet/session.rs`. Nothing holds the
-direction: a session that needs a method of another context calls it, and the cycles grow.
+The contexts are close to an order. Where a dependency pointed up, the method or type moved down
+to a context that its callers may name. Each helper went to a file that already binds it, so the
+ADRs that bind a file by their *Applies to* still bind it:
+
+- `fleet/approval.rs` holds the issuing of certificates. Four ADRs bind it by that file:
+  [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md),
+  [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md),
+  [CLT-modes-and-gateway](CLT-modes-and-gateway.md) and
+  [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md). `session` therefore ranks
+  above `approval` and calls its `issue`.
+- `fleet/approval.rs` also holds the helpers of the round's answers, `bad_request` and
+  `unavailable`, and two constants of the enrolment's refusals.
+  [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) binds every
+  `Unavailable` reply in `fleet/session.rs` and `fleet/approval.rs`. CLT-modes-and-gateway binds
+  the two constants by `fleet/approval.rs`.
+- `fleet/held.rs` holds the persist path `persist_if_dirty`, `end_session` and `take_labels`.
+  [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md) binds the persist path by
+  that file.
+- The module root `fleet.rs` holds `compose_settings_offer`.
+  [SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md) binds the
+  composition of the settings offer by `fleet.rs` and `fleet/session.rs`.
 
 The architecture catalogue's *modular monolith* fits when several areas of the domain grow at
 different speeds, when parallel work needs boundaries a ticket can stay inside, or when a later
 split into services would cut along them. It does not fit where every use case crosses all areas:
-the boundary is then drawn in the wrong place or not yet known. Both hold here in part. The areas
-differ, and the glossary keeps their terms apart, but the round of an Agent's report crosses
-`held`, `placement`, `rollout`, `delivery` and `approval` under one lock, so that state of its own
-per context would cut through the atomicity that lock gives. No current goal or quality goal of the
-specification asks for the boundaries, and no split into services or parallel work on `fleet` is
-planned; the decision serves evolvability ([`AGENTS.md` §1](../../AGENTS.md#1-principles)), so
-that a reviewer sees from a change which contexts it can affect and a later decision on state per
-context finds boundaries without cycles.
+the boundary is then drawn in the wrong place or not yet known. Both hold here in part:
 
-It is recorded because it binds every later change to `fleet`, and because a reader who finds a
-method moved down into a context that does not seem to own it, a type of a view kept in `rollout`,
-or the helpers of the round's answers in `approval` and its persist path in `held`, would take it
-for a mistake.
+- The areas differ, and the glossary keeps their terms apart.
+- The round of an Agent's report crosses `held`, `placement`, `rollout`, `delivery` and `approval`
+  under one lock. State of its own per context would cut through the atomicity that lock gives.
+
+No current goal or quality goal of the specification asks for the boundaries. No split into
+services or parallel work on `fleet` is planned. The decision serves evolvability
+([`AGENTS.md` §1](../../AGENTS.md#1-principles)). A reviewer sees from a change which contexts it
+can affect, and a later decision on state per context finds boundaries without cycles.
+
+It is recorded because it binds every later change to `fleet`. A reader would take some of its
+results for a mistake: a method moved down into a context that does not seem to own it, a type of
+a view kept in `rollout`, the helpers of the round's answers in `approval`, and its persist path in
+`held`.
 
 ## Decision
 
@@ -84,20 +79,24 @@ it, while they keep sharing one state.
    `rollout`, `views`, `approval`, `session`. `docs/ARCHITECTURE.md` names the contexts in this
    order.
 
-2. **A context must name only contexts ranked below it.** It must not call a method that another
-   context ranked at or above it defines on `AppState`. It must not name such a context's function,
-   type or constant either: not by path, not through a `use`, not through a re-export of the module
-   root.
+2. **A context must name only contexts ranked below it.**
+   - It must not call a method that another context ranked at or above it defines on `AppState`.
+   - It must not name such a context's function, type or constant either. This holds by path,
+     through a `use`, and through a re-export of the module root.
 
-3. **The module root is the base.** Every context may use it; it must not name a context. Its `pub
-   use` of a context's types keeps the public paths and is not a use by the root's own code. A step
-   of construction or a read that needs a context's work belongs to that context or above it, or to
-   the caller that builds the state.
+3. **The module root is the base.**
+   - Every context may use it. The root must not name a context.
+   - Its `pub use` of a context's types keeps the public paths. It is not a use by the root's own
+     code.
+   - A step of construction or a read may need a context's work. It then belongs to that context
+     or above it, or to the caller that builds the state.
 
-4. **Every context has a rank before it has code.** The change that adds a submodule of `fleet`
-   must give it a rank in `docs/ARCHITECTURE.md` and in the test. The author of a dependency that
-   would point up must resolve it: the method or type moves down to where its callers can reach
-   it, or this ADR's order is revised. The author must not add an exception for one call.
+4. **Every context has a rank before it has code.**
+   - The change that adds a submodule of `fleet` must give it a rank in `docs/ARCHITECTURE.md` and
+     in the test.
+   - The author of a dependency that would point up must resolve it in one of two ways. The method
+     or type moves down to where its callers can reach it, or this ADR's order is revised.
+   - The author must not add an exception for one call.
 
 5. **The state stays shared.** The ranks do not split `AppState`, its lock, its stores or its
    services. Every context may read and write every field, and what one lock holds together stays
@@ -106,8 +105,9 @@ it, while they keep sharing one state.
 6. **Test code is not ranked.** The `#[cfg(test)]` modules and the test-only module `fixtures` may
    name every context.
 
-7. **Nothing an Agent or an operator sees may change.** The REST API, the OpAMP exchange, the audit
-   entries and the persisted layout stay as they are. A change of behaviour must not ride on a move.
+7. **Nothing an Agent or an operator sees may change.** A move must leave the REST API, the OpAMP
+   exchange, the audit entries and the persisted layout as they are. A change of behaviour must not
+   ride on a move.
 
 **Out of scope:** state owned by one context, service types per context, and any change to the
 lock, the persist path or the wake-up of the connections; the modules of `fleet-server` outside
@@ -120,29 +120,27 @@ decides; the structure of the other crates.
   public interface, `AppState` only composing them. It is the catalogue's full form and the one a
   split into services would need, but the round of a report changes the record, its placement, its
   rollout state and its certificate under one lock; owning them apart means a new answer to that
-  atomicity, which no current requirement pays for. Rejected for now; the ranks are where it would
-  cut.
+  atomicity, which no current requirement pays for. The ranks are where it would cut.
 - **A list of the allowed edges between contexts.** Stricter than an order, since `delivery` and
   `placement`, ranked apart, never meet; but every new dependency would be a change of the ADR.
-  Rejected; an order says the same about cycles with one line per context.
+  An order says the same about cycles with one line per context.
 - **The module root as base with named exceptions** for its construction and reads that use
-  `placement`. Less to move, but an edge the order hides is a cycle through the root. Rejected.
-- **`approval` above `session`.** It leaves one name pointing up instead of eight, the round's call
-  of `issue`. But resolving that edge moves the issuing of certificates out of `fleet/approval.rs`,
-  and the four accepted ADRs that bind it by that file would no longer come into scope for a
-  change to the reading of a CSR until a normalization moved their paths. Rejected; the helpers
-  move down instead, each to a file that already binds it.
+  `placement`. Less to move, but an edge the order hides is a cycle through the root.
+- **`approval` above `session`.** It leaves fewer names pointing up: the round's call of `issue`
+  alone. But resolving that edge moves the issuing of certificates out of `fleet/approval.rs`. The
+  four ADRs that bind it by that file would then no longer come into scope for a change to the
+  reading of a CSR, until a normalization moved their paths. The helpers move down instead, each
+  to a file that already binds it.
 - **The helpers of the round's answers in the module root.** One place for what `approval` and
   `session` share, but the persist path calls `held`, which the root must not name, and the replies
-  would leave the files through which their ADRs bind them. Rejected.
+  would leave the files through which their ADRs bind them.
 - **`views` below `rollout`.** `rollout` names three view types, but `views` reads what waits for an
   Agent through `rollout`; the view types are values `rollout` computes and move more easily.
-  Rejected.
-- **The split recorded as files alone, with no rule.** It is what the code has today, and needs no
-  ADR; the cycles above are what it leads to. Rejected.
-- **[Layered](DEV-ports-and-adapters.md#alternatives-considered).** Rejected by
-  [DEV-ports-and-adapters](DEV-ports-and-adapters.md); it cuts across the domain, where the ranks
-  run along it.
+- **The split recorded as files alone, with no rule.** It needs no ADR, but nothing holds the
+  direction, and cycles grow.
+- **[Layered](DEV-ports-and-adapters.md#alternatives-considered).**
+  [DEV-ports-and-adapters](DEV-ports-and-adapters.md) does not choose it; it cuts across the
+  domain, where the ranks run along it.
 
 ## Sources / Prior art
 
@@ -157,10 +155,11 @@ decides; the structure of the other crates.
     layers.
   - Martin Fowler, *MonolithFirst* — <https://martinfowler.com/bliki/MonolithFirst.html>: why the
     boundaries are found inside one deployable before they become services.
-- The spec of the split in #202, `docs/plan/fleet-by-context/spec.md` as of 982553e14, which
-  deferred state per context.
-- The code at ac31fc719: the calls on `self` and the paths between `fleet.rs` and the submodules of
-  `crates/fleet-server/src/fleet/` outside `#[cfg(test)]`, counted by method and type name.
+- The spec of the split by context in #202, `docs/plan/fleet-by-context/spec.md` as of
+  982553e14, which deferred state per context.
+- The calls on `self` and the paths between `fleet.rs` and the submodules of
+  `crates/fleet-server/src/fleet/` outside `#[cfg(test)]`, counted by method and type name at
+  ac31fc719.
 
 ## Consequences
 
@@ -183,23 +182,25 @@ decides; the structure of the other crates.
   context defines and another calls through a field. It does not collect a block written as `impl
   super::AppState` or `impl crate::fleet::AppState`. It resolves `super::` one level off in an
   inline module inside a context.
-- Follow-ups: state per context, when a requirement asks for it. The six edges of the Context are
-  resolved with this decision's implementation.
+- Follow-ups: state per context, when a requirement asks for it.
 
 ## Enforcement
 
-`crates/fleet-core/tests/dependency_direction.rs` will carry `Verifies:
-SRV-fleet-contexts-call-by-rank`:
+`each_fleet_context_names_only_the_contexts_ranked_below_it` in
+[`crates/fleet-core/tests/dependency_direction.rs`](../../crates/fleet-core/tests/dependency_direction.rs)
+carries `Verifies: SRV-fleet-contexts-call-by-rank`. It checks the following:
 
-- A rank table of the module root and the submodules of `fleet`. A submodule of
+- It holds a rank table of the module root and the submodules of `fleet`. A submodule of
   `crates/fleet-server/src/fleet/` outside `#[cfg(test)]` without a rank fails (clause 4).
-- Outside `#[cfg(test)]` and `fixtures`, it collects the methods each context defines in its `impl
-  AppState` and `impl Trait for AppState` blocks. It fails on a call on `self`, or a call or
-  function value through `Self::` or `AppState::`, of a method another context defines at or above
-  the caller's rank (clause 2). It fails on a path, a `use` or a name reached through the root's
-  re-exports that resolves into such a context (clauses 2, 3). It skips the root's own `pub use`
-  lines and test code (clauses 3, 6).
-- Review covers the order in `docs/ARCHITECTURE.md` and what the test does not see, as
-  *Consequences* lists it.
+- Outside `#[cfg(test)]` and `fixtures`, it collects the methods each context defines in its
+  `impl AppState` and `impl Trait for AppState` blocks.
+- It fails on a call of a method another context defines at or above the caller's rank (clause 2).
+  This covers a call on `self`, and a call or function value through `Self::` or `AppState::`.
+- It fails on a path, a `use` or a name reached through the root's re-exports that resolves into
+  such a context (clauses 2, 3).
+- It skips the root's own `pub use` lines and test code (clauses 3, 6).
 
-The existing tests of the Server stay unchanged and green, which is what clause 7 asks.
+Review covers the order in `docs/ARCHITECTURE.md` and what the test does not see, as
+*Consequences* lists it.
+
+The tests of the Server decide clause 7. A move leaves them unchanged and green.

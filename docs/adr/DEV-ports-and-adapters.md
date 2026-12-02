@@ -25,8 +25,8 @@ deciding once:
   erodes first.
 
 The workspace and its toolchain are decided in
-[DEV-six-crates-tokio-axum](DEV-six-crates-tokio-axum.md). The structural test that keeps the
-shape lives beside the code it reads.
+[DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md). The structural test that
+keeps the shape lives beside the code it reads.
 
 ## Decision
 
@@ -48,6 +48,10 @@ We will structure application code as **ports and adapters**, with every depende
   says it;
 - whether the system has one core or several bounded contexts;
 - the internal structure of the core.
+
+## Latitude
+
+None.
 
 ## Alternatives considered
 
@@ -93,7 +97,7 @@ carries `Verifies:` markers for this ADR.
 - Its table gives every module of the workspace's library crates a role: core, adapter,
   composition root, or Plugin. A Plugin is an adapter held to the Plugin port alone by
   `a_plugin_names_only_the_port`, as
-  [CLT-wrappers-act-through-the-core](CLT-wrappers-act-through-the-core.md) decides.
+  [CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md) decides.
 - `the_core_depends_on_no_adapter_and_no_technology` reads the source of every core module
   through its syntax tree. It fails when a core module depends on an adapter or on a technology,
   and when a module has no role (clause 4).

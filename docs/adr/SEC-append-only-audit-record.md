@@ -40,7 +40,8 @@ copy taken earlier.
 Two forces bound the design:
 
 - A refused admission is the cheapest thing a remote peer can cause. A record per refusal must not
-  let a flood fill the disk.
+  let a flood fill the disk. Q-2 asks that every queue a peer can grow is capped: the channel to
+  the writer, the count of refusals per peer and the export's queue among them.
 - The record must not leak what it records: no secret, no key, no CSR body. The Agent plane reads
   no `Authorization` header, but a Client may still send one unasked. A request on the Operator
   plane carries the operator's credential beyond the loopback, and on it too where `[rest.auth]` is
@@ -62,7 +63,8 @@ extend one chain without serialising every security decision of the fleet on one
 processes. A chain that one process takes up from another's tail mixes two processes' orders into
 one sequence that neither wrote. Every Server on PostgreSQL holds a lease, and takes a new one,
 under a new instance id, after it could not renew the old
-([SRV-instance-opens-chosen-planes §1 and §3](SRV-instance-opens-chosen-planes.md)). A chain
+([SRV-instance-opens-chosen-planes §1](SRV-instance-opens-chosen-planes.md),
+[SRV-instance-opens-chosen-planes §3](SRV-instance-opens-chosen-planes.md)). A chain
 drawn with each lease therefore ends where the lease ends. An instance that takes a new lease does
 not chain on from entries it wrote under a lease another instance may already have closed. A chain
 of a lease opens and ends with the lease. An instance that took a lease without its chain open, or
@@ -88,7 +90,8 @@ store are not only those who hold the Server's host: a database administrator, a
 standby copy of the database. A key that signs the record is no help when it lives on the same
 host as the record, since whoever can rewrite the record can read the key and re-sign. A key on a
 PKCS#11 token cannot be read
-([SEC-admission-by-client-certificate §35 and §37](SEC-admission-by-client-certificate.md)), so
+([SEC-admission-by-client-certificate §35](SEC-admission-by-client-certificate.md),
+[SEC-admission-by-client-certificate §37](SEC-admission-by-client-certificate.md)), so
 whoever holds the store but not the token cannot sign. A signature on every entry would put the
 token in the path of every admission. A signature on the heads at intervals bounds what can be
 rewritten unseen to one interval, off the decision path. With several Server instances on one
@@ -194,8 +197,9 @@ token.
      - A run closed by an `audit.chain_broken` that names no `last_whole` fails, and so does a run
        nothing closes.
    - On the PostgreSQL store each lease
-     ([SRV-instance-opens-chosen-planes §1 and §3](SRV-instance-opens-chosen-planes.md)) opens
-     a chain of its own, which ends with the lease.
+     ([SRV-instance-opens-chosen-planes §1](SRV-instance-opens-chosen-planes.md),
+     [SRV-instance-opens-chosen-planes §3](SRV-instance-opens-chosen-planes.md)) opens a chain of
+     its own, which ends with the lease.
      - A Server instance draws a random chain identifier with each lease it takes and opens its
        chain. Opening writes a chain record with the identifier, the host name and the time it was
        opened. It writes a first entry `audit.chain_opened` whose `prev` is 64 zeros.
@@ -476,10 +480,11 @@ token.
     - `[audit.export]` names an OTLP/HTTP endpoint. The Server sends every entry to it as an OTLP
       log record.
     - The export is an outbound connection of
-      [SEC-tls13-bounded-input-chosen-planes §21](SEC-tls13-bounded-input-chosen-planes.md). The
+      [SEC-tls13-bounded-input-capped-waits §21](SEC-tls13-bounded-input-capped-waits.md). The
       configuration names it, and this clause decides its purpose.
-    - It runs over TLS 1.3 by the provider of that ADR's clause 5, and in plaintext only to a
-      loopback endpoint.
+    - It runs over TLS 1.3 by the provider of
+      [SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md). It runs
+      in plaintext only to a loopback endpoint.
     - The section has two keys:
       - `endpoint` is `https://`, or `http://` to a loopback IP literal alone;
       - `ca_file` names one PEM root for a receiver whose certificate no public root signs.
@@ -493,7 +498,7 @@ token.
     - PostgreSQL may hold an entry to try again (clause 5). The Server exports such an entry once
       it is written.
     - The Server encodes and sends the records with the OpenTelemetry crates of the Client's own
-      telemetry ([CLT-what-an-agent-reports](CLT-what-an-agent-reports.md)).
+      telemetry ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)).
     - A queue of the export's own holds 2048 entries, a named constant. The export retries on its
       own and never blocks a decision.
     - The Server counts each entry the export drops while its queue is full. It writes the count as
@@ -520,7 +525,8 @@ token.
 
 **Out of scope:**
 
-- An audit record on the Client.
+- An audit record on the Client, which
+  [SEC-client-audit-record-chained](SEC-client-audit-record-chained.md) decides.
 - Shipping the record to a remote store other than the export of clause 15.
 - Signing individual entries, and signing with a key outside a PKCS#11 token.
 - A REST route to read the record or its checkpoints.
@@ -532,9 +538,9 @@ token.
 - A transparency log or a witness that cosigns checkpoints.
 - A configurable checkpoint interval.
 - What the export's receiver does with the entries.
-- The token itself, its `[pkcs11]` section and SoftHSM2, which are
-  [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)'s (clauses 35 to
-  41).
+- The token itself, its `[pkcs11]` section and SoftHSM2, which
+  [SEC-admission-by-client-certificate §35](SEC-admission-by-client-certificate.md) to
+  [SEC-admission-by-client-certificate §41](SEC-admission-by-client-certificate.md) decide.
 - Where the record is kept, its permissions, its writing, and how long it goes back, which are
   [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md)'s.
 - Reading the record on the Operator plane. Without a rights model every operator who passes the
@@ -568,8 +574,10 @@ token.
   that minute.
 - **Dropping refusals under load.** Cheaper, but an attack is exactly when refusals matter;
   aggregation keeps the count.
-- **An audit record on the Client as well.** A second format to maintain. The Client reports its
-  package outcomes to the Server, which records them.
+- **The Client's decisions in this record.** The Client reports its package outcomes to the
+  Server, which records them. Its other decisions stay on the host, in a record of its own
+  ([SEC-client-audit-record-chained](SEC-client-audit-record-chained.md)), since a report of each
+  would need a protocol extension.
 - **One chain for the whole record, whatever the store, serialised in the database.** It keeps one
   sequence. But two writers cannot extend one chain without serialising every security decision of
   the fleet on one lock across processes, and the order it records is the database's commit order
@@ -698,9 +706,9 @@ token.
   [SEC-admission-by-client-certificate §38](SEC-admission-by-client-certificate.md).
 - Negative / trade-offs: a checkpoint entry a minute while the fleet is busy, and a read of every
   chain's head per checkpoint on PostgreSQL.
-- Follow-ups: reading the record through the REST API; an audit record of the Client's own
-  decisions; handing checkpoints to a witness or transparency log; a glossary entry for the
-  checkpoint; a token file with which the Server authenticates to the export's receiver.
+- Follow-ups: reading the record through the REST API; handing checkpoints to a witness or
+  transparency log; a glossary entry for the checkpoint; a token file with which the Server
+  authenticates to the export's receiver.
 
 ## Enforcement
 
@@ -855,3 +863,110 @@ is needed:
     `the_export_is_handed_each_line_the_store_accepted_as_it_holds_it` and
     `crates/fleet-server/src/postgres/audit.rs` test
     `the_export_is_handed_every_line_once_it_is_in_a_chain`.
+
+Further tests carry `Verifies: SEC-append-only-audit-record`:
+
+- [`crates/fleet-server/src/audit_log.rs`](../../crates/fleet-server/src/audit_log.rs):
+  `a_batch_rotates_where_a_single_line_would`,
+  `a_chain_of_a_lease_fails_where_it_was_cut_or_changed`,
+  `a_checkpoint_names_the_head_each_interval_and_at_the_close`,
+  `a_drain_over_a_failing_record_answers_false`,
+  `a_drain_returns_once_everything_queued_is_written`,
+  `a_failed_append_loses_every_line_of_its_batch`,
+  `a_flood_of_refusals_leaves_room_for_every_other_record`,
+  `a_pruned_chain_holds_only_where_an_audit_pruned_links_it`,
+  `a_rotation_names_the_last_checkpoint_it_deleted`,
+  `a_stalled_writer_counts_refusals_for_a_bounded_number_of_peers`,
+  `a_throttle_refusal_that_finds_the_channel_full_is_counted_unrecorded`,
+  `a_token_that_does_not_sign_leaves_checkpoint_failed_and_decisions_go_on` and
+  `entries_queued_together_are_synced_together_in_order`.
+- [`crates/fleet-server/src/checkpoint.rs`](../../crates/fleet-server/src/checkpoint.rs):
+  `a_closed_chain_is_carried_forward_and_its_removal_still_fails`,
+  `a_cut_a_rewrite_a_removed_chain_and_a_bad_signature_fail_naming_them`,
+  `a_record_without_checkpoints_fails_naming_them_missing`,
+  `a_removal_inside_a_cut_run_covers_nothing`, `a_removal_no_checkpoint_covers_is_not_honoured`,
+  `a_saved_checkpoint_is_held_unchanged_or_named_by_its_removal`,
+  `an_audit_key_not_on_p256_is_refused`,
+  `an_entry_long_after_the_newest_checkpoint_is_an_unsigned_tail`,
+  `an_untouched_record_holds_against_its_checkpoints` and
+  `the_checkpoints_follow_each_other_and_the_first_left_follows_the_last_removed`.
+- [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
+  `each_audit_key_applies_to_its_own_store_alone`.
+- [`crates/fleet-server/src/fs/audit.rs`](../../crates/fleet-server/src/fs/audit.rs):
+  `a_torn_record_goes_on_from_its_last_whole_entry`.
+- [`crates/fleet-server/src/postgres/audit.rs`](../../crates/fleet-server/src/postgres/audit.rs):
+  `a_close_committed_during_audit_verify_is_not_seen_by_it`,
+  `a_close_whose_answer_was_lost_counts_as_written_once_the_chain_holds_it`,
+  `a_decision_taken_under_no_lease_is_marked_taken_under_none`,
+  `a_first_start_without_audit_files_records_no_archive`,
+  `a_line_stored_where_this_instance_wrote_another_is_refused_naming_the_next_step`,
+  `a_predecessor_whose_archive_row_is_gone_fails_verification`,
+  `a_writer_waits_for_a_closing_take_and_then_finds_the_chain_closed`,
+  `an_archive_no_chain_names_fails_verification`,
+  `an_archive_that_ends_in_a_torn_line_is_refused_naming_the_file`,
+  `an_archive_with_a_repair_without_a_link_holds_and_names_it`,
+  `an_entry_removed_from_the_middle_of_a_chain_fails_naming_it`,
+  `an_orderly_shutdown_closes_the_chain`,
+  `entries_queued_when_a_lease_lapses_land_in_the_next_chain_marked_with_the_old`,
+  `the_archive_is_offered_only_before_the_first_chain`,
+  `the_first_chain_names_the_files_a_server_on_postgresql_wrote_before`,
+  `the_instance_that_takes_over_a_lapsed_lease_closes_its_chain` and
+  `two_instances_each_write_their_own_chain_and_both_verify`.
+-
+  [`crates/fleet-server/src/postgres/audit_prune.rs`](../../crates/fleet-server/src/postgres/audit_prune.rs):
+  `a_chain_linked_from_an_older_chain_holds`,
+  `a_predecessor_carried_by_a_chain_that_fails_names_nothing`,
+  `a_pruned_chain_that_does_not_link_to_its_audit_pruned_fails_naming_it`,
+  `an_audit_pruned_in_a_chain_that_fails_links_no_other_chain`,
+  `closed_chains_are_pruned_by_one_instance_at_a_time`,
+  `entries_older_than_retain_days_are_removed_and_what_is_left_still_verifies` and
+  `the_links_a_pruned_audit_pruned_recorded_are_carried_on`.
+-
+  [`crates/fleet-server/src/postgres/checkpoint.rs`](../../crates/fleet-server/src/postgres/checkpoint.rs):
+  `a_signer_whose_lease_ends_lets_go_of_its_lock_at_once` and
+  `a_signer_whose_session_the_database_ends_learns_its_lock_is_gone`.
+- [`crates/fleet-server/src/postgres/import.rs`](../../crates/fleet-server/src/postgres/import.rs):
+  `a_copy_refuses_an_audit_record_that_ends_in_a_torn_line` and
+  `the_first_chain_names_the_archive_and_audit_verify_checks_the_link`.
+- [`crates/fleet-server/src/postgres/lease.rs`](../../crates/fleet-server/src/postgres/lease.rs):
+  `the_chain_of_a_gone_holders_live_lease_is_closed_as_holder_gone`.
+-
+  [`crates/fleet-server/tests/audit_checkpoints.rs`](../../crates/fleet-server/tests/audit_checkpoints.rs):
+  `a_rotation_counts_once_signed_and_a_forged_one_does_not`,
+  `the_heads_are_signed_on_the_token_and_verify_against_its_public_half`,
+  `the_server_signs_its_heads_and_audit_verify_checks_them_against_pki_status` and
+  `without_an_audit_key_no_checkpoint_is_written_and_the_server_says_so`.
+- [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
+  `a_chain_removed_with_a_forged_prune_in_the_unsigned_tail_fails`,
+  `a_closed_chain_is_named_by_one_checkpoint`,
+  `a_closed_chain_whose_naming_checkpoint_is_old_cannot_be_removed_unseen`,
+  `a_prune_holds_back_from_checkpoints_newer_than_one_held_in_another_chain`,
+  `a_prune_names_the_last_checkpoint_it_removes_and_the_record_verifies_after`,
+  `a_running_instance_closes_the_chain_of_one_killed_at_its_renewal`,
+  `a_young_cut_excused_by_a_prune_inside_it_fails`,
+  `a_young_cut_with_a_forged_prune_in_the_unsigned_tail_fails`,
+  `an_honest_record_holds_after_a_prune_while_a_closed_self_pruned_chain_remains`,
+  `chains_cut_with_prunes_that_excuse_each_other_fail`,
+  `one_instance_signs_at_a_time_naming_every_chain_and_another_takes_over`,
+  `one_prune_frees_checkpoints_after_several_signer_changes` and
+  `two_signers_racing_leave_one_checkpoint_per_number`.
+- [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):
+  `a_refused_fetch_leaves_one_download_refused_entry_naming_its_check`,
+  `a_revocation_whose_file_stays_is_recorded_all_the_same`,
+  `a_throttled_message_leaves_an_aggregated_refusal_naming_the_host` and
+  `every_unavailable_reply_names_the_agent_it_answers`.
+- [`crates/fleet-server/tests/rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
+  `every_mutating_operation_of_the_document_names_its_503`.
+-
+  [`crates/fleet-server/tests/stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs):
+  `audit_verify_with_no_schema_named_reads_the_default_and_fails_where_the_record_does_not_hold`.
+
+These tests also carry `Verifies: Q-2`. Each holds a bound on what a flood of refusals or a
+silent receiver can grow:
+
+- [`audit_log.rs`](../../crates/fleet-server/src/audit_log.rs):
+  `a_flood_of_refusals_leaves_room_for_every_other_record`,
+  `a_stalled_writer_counts_refusals_for_a_bounded_number_of_peers` and
+  `a_throttle_refusal_that_finds_the_channel_full_is_counted_unrecorded` (clauses 4 and 5);
+- [`audit_export.rs`](../../crates/fleet-server/src/audit_export.rs):
+  `a_full_queue_drops_counts_and_writes_the_count_into_the_record` (clause 15).

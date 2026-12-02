@@ -15,28 +15,25 @@ certificate of its own to the hosts behind it (`[gateway.tls]`,
 [CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
 
 Renewal can stall: the Server's signer or HSM is down, a renewal is refused, or the Server never
-answers the request. The Client then keeps presenting the old certificate until it ends. Today
-nothing tells the operator before that:
-
-- The Client decides renewal by reading the certificate's validity, and logs nothing while
-  renewal is due but unanswered.
-- None of the Client's measures
-  ([CLT-agent-reports-and-measures §15](CLT-agent-reports-and-measures.md),
-  [CLT-gateway-and-download-measures](CLT-gateway-and-download-measures.md)) carries a
-  certificate's end.
+answers the request. The Client then keeps presenting the old certificate until it ends. Renewal
+itself reads the certificate's validity and tells the operator nothing while it is due but
+unanswered. The Client's other measures
+([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md)) carry no certificate's end.
 
 When the client certificate ends, the host falls out of the fleet. When a Gateway's certificate
 ends, every host behind it does. Either needs a person on the host. G-17 asks that the
 connection be secured, and an operator needs to see its credential's end coming.
 
-The measuring mechanism of CLT-agent-reports-and-measures §15 fits: a process-wide slot, no cost
-without a metrics destination, instruments built and dropped with the meter provider.
+The Client's measuring mechanism fits: a process-wide slot, no cost without a metrics destination,
+instruments built and dropped with the meter provider
+([CLT-agent-and-gateway-measures §15](CLT-agent-and-gateway-measures.md)).
 
 ## Decision
 
 We will measure the seconds left on each certificate the Client presents, and warn near the end.
 
-1. **The gauge joins the table of CLT-agent-reports-and-measures §15, under its namespace:**
+1. **The gauge joins the table of the Client's metrics, under its namespace.** The table is
+   [CLT-agent-and-gateway-measures §15](CLT-agent-and-gateway-measures.md):
 
    | Metric | Instrument | Unit | Attributes |
    |---|---|---|---|
@@ -83,9 +80,8 @@ None.
 
 ## Sources / Prior art
 
-- [CLT-agent-reports-and-measures §15](CLT-agent-reports-and-measures.md), the table and its
-  mechanism; [CLT-gateway-and-download-measures](CLT-gateway-and-download-measures.md), the
-  precedent of a record beside it.
+- [CLT-agent-and-gateway-measures §15](CLT-agent-and-gateway-measures.md),
+  the table and its mechanism.
 - Prometheus `blackbox_exporter`, `probe_ssl_earliest_cert_expiry`:
   <https://github.com/prometheus/blackbox_exporter>.
 - cert-manager, `certmanager_certificate_expiration_timestamp_seconds`:
@@ -103,11 +99,12 @@ None.
 
 ## Enforcement
 
-These tests will carry `Verifies: CLT-certificate-expiry-measured`:
+These tests carry `Verifies: CLT-certificate-expiry-measured`:
 
-- [`crates/fleet-agent/src/telemetry.rs`](../../crates/fleet-agent/src/telemetry.rs):
-  `the_client_certificates_remaining_seconds_are_exported` (clauses 1, 2), through the in-process
-  OTLP receiver the tests of CLT-agent-reports-and-measures §15 use.
+- [`crates/fleet-agent/src/telemetry.rs`](../../crates/fleet-agent/src/telemetry.rs), through the
+  in-process OTLP receiver of the tests of the Client's metrics:
+  - `the_client_certificates_remaining_seconds_are_exported` (clauses 1 and 2);
+  - `an_ended_certificates_remaining_seconds_are_negative` (clause 2).
 - [`crates/fleet-agent/src/csr.rs`](../../crates/fleet-agent/src/csr.rs):
   - `a_certificate_with_less_than_a_sixth_left_is_warned_about` (clause 4);
   - `an_accepted_certificate_replaces_the_kept_end` (clause 3).
