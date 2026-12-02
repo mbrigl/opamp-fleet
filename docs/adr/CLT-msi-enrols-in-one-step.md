@@ -193,21 +193,28 @@ These tests carry `Verifies: CLT-msi-enrols-in-one-step`:
   - It asserts that `install.ps1` hands `ENDPOINT`, `FLEETFILES` and `BOOTSTRAPPASSWORDFILE` to
     `msiexec`, and no other property.
   - It asserts the refusal of a quote, a control character, a line break, a relative path, a
-    missing path, a path of the other kind, and either value without `-Endpoint`, before the
-    download.
+    missing path, a path of the other kind, either value without `-Endpoint`, and
+    `-BootstrapPasswordFile` without `-FleetFiles`, before the download. Each case asserts the
+    message of the check that refuses it.
 - In `crates/fleet-agent` (clauses 3 and 4):
   - `install_leaves_the_enrolment_to_the_service_only_when_told`, in
     [`cli.rs`](../../crates/fleet-agent/src/cli.rs);
   - `leaving_writes_the_opened_identity_and_no_password_and_returns`,
     `a_run_with_no_bootstrap_identity_leaves_nothing`,
-    `a_left_identity_is_taken_up_until_enrolled_and_then_deleted` and
-    `a_left_identity_over_the_bound_is_refused`, in
+    `a_left_identity_is_taken_up_until_enrolled_and_then_deleted`,
+    `a_left_identity_over_the_bound_is_refused` and
+    `an_uninstall_deletes_the_left_identity_and_keeps_the_rest`, in
     [`enrol.rs`](../../crates/fleet-agent/src/service/enrol.rs);
   - `a_service_left_a_bootstrap_identity_enrols_with_it_and_deletes_it`, in
     [`enrolment_e2e.rs`](../../crates/fleet-agent/tests/enrolment_e2e.rs). It starts the Client
-    with a left identity and no client certificate. The Client enrols against a test Server,
-    logs the key fingerprint, and deletes the identity once the certificate is stored.
+    with a left identity, no client certificate and one Supervisor. The Client enrols against a
+    test Server and logs the key fingerprint. Its Supervisor has not run while the request waits.
+    The Client deletes the identity once the certificate is stored, and then its Supervisor runs.
 
-**Not mechanically decidable:** that no `msiexec` log holds the password follows from clause 2,
-since only paths are passed. The review checks that no property, command line or log line takes
-the file's content.
+**Not mechanically decidable:** two claims, each for its reason below.
+
+- That no `msiexec` log holds the password follows from clause 2, since only paths are passed.
+  The review checks that no property, command line or log line takes the file's content.
+- That `service install --no-wait` starts the service (clause 3) needs a real service manager.
+  No test of the suite registers a service: CI runs no service manager it may change, and the
+  service smoke test runs only on a throwaway machine. The review checks the start.
