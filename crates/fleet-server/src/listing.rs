@@ -657,6 +657,7 @@ mod tests {
 
     /// The view of an array-valued attribute — the shape `host.ip` and `host.mac` arrive in
     /// (CLT-agent-reports-and-measures): joined for reading, not dumped in debug form.
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn the_view_joins_a_string_array_attribute() {
         let attrs = vec![
@@ -673,6 +674,7 @@ mod tests {
 
     /// OPS-cargo-decides-product-version: the fleet table shows the release, and the build stays reachable beside it. A
     /// Foreign Agent that numbers itself in its own way is shown as it reported.
+    /// Verifies: OPS-cargo-decides-product-version
     #[test]
     fn the_displayed_version_drops_the_commit_and_keeps_the_pre_release() {
         assert_eq!(display_version("0.1.1+799e36a"), "0.1.1");

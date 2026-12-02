@@ -798,6 +798,7 @@ pub(crate) mod tests {
 
     /// The dirty check's foundation: a report that only moves the timestamp and the sequence
     /// number — a heartbeat — has the same durable digest, so the caller writes nothing.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_heartbeat_does_not_change_the_durable_digest() {
         let settled = record();

@@ -1132,7 +1132,7 @@ fn freezable_proxy(target: SocketAddr) -> (u16, Arc<AtomicBool>) {
 /// An instance whose database stops answering past its lease closes both listeners, so the probe
 /// fails; once the database answers again it takes a new lease under a new instance id and opens
 /// them again.
-/// Verifies: SRV-instance-opens-chosen-planes
+/// Verifies: SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_instance_without_a_lease_closes_its_listeners_until_it_holds_a_new_one() {
     let Some(schema) = Schema::named() else {
@@ -1517,7 +1517,7 @@ fn records(schema: &Schema) -> Records {
 
 /// Two instances that each revoke a certificate at the same moment keep both revocations: each
 /// adds its own row, and neither writes the list it holds over the other's.
-/// Verifies: SRV-instance-opens-chosen-planes, Q-1
+/// Verifies: SRV-instance-opens-chosen-planes, Q-1, SRV-state-stores-contract-pair
 #[test]
 fn two_revocations_committed_at_once_on_two_instances_are_both_kept() {
     let Some(schema) = Schema::named() else {
@@ -1572,6 +1572,7 @@ fn two_revocations_committed_at_once_on_two_instances_are_both_kept() {
 /// the floor is decided from the stored row, and the answer is the `409` of a lower floor, naming
 /// the stored version, which the instance then holds.
 /// Verifies: SRV-instance-opens-chosen-planes, PKG-versions-high-water-mark-floor, Q-6
+/// Verifies: SRV-state-stores-contract-pair
 #[test]
 fn an_instance_with_an_older_floor_in_memory_cannot_lower_the_stored_one() {
     use fleet_server::floors::FloorError;
@@ -1653,6 +1654,7 @@ fn released(configuration: &str, hash: &str) -> fleet_server::agent_store::Persi
 /// rollout reckons what the Configuration keeps from the stored assignments, in its own
 /// transaction, not from the one assignment the instance knows of.
 /// Verifies: SRV-instance-opens-chosen-planes, SRV-deployments-and-pinned-rollouts
+/// Verifies: SRV-state-stores-contract-pair
 #[test]
 fn two_revisions_rolled_out_at_once_on_two_instances_are_both_kept() {
     use fleet_server::configs::{revision_hash, ConfigStore, Revision};
@@ -1732,6 +1734,7 @@ fn two_revisions_rolled_out_at_once_on_two_instances_are_both_kept() {
 /// keep both: each writes the row of its platform, and neither writes the Package it holds over
 /// the other's.
 /// Verifies: SRV-instance-opens-chosen-planes, PKG-signed-packages-and-delivery
+/// Verifies: SRV-state-stores-contract-pair
 #[test]
 fn two_entries_added_at_once_on_two_instances_are_both_kept() {
     use fleet_server::packages::{PackageId, PackageStore, Platform};
@@ -1790,6 +1793,7 @@ fn two_entries_added_at_once_on_two_instances_are_both_kept() {
 /// Deployment it holds over the other's. A type another instance filled is refused from what is
 /// stored, whatever the refusing instance holds in memory.
 /// Verifies: SRV-instance-opens-chosen-planes, SRV-deployments-and-pinned-rollouts, PKG-signed-packages-and-delivery
+/// Verifies: SRV-state-stores-contract-pair
 #[test]
 fn two_members_added_at_once_on_two_instances_are_both_kept() {
     use fleet_server::deployments::{DeploymentError, DeploymentStore};
@@ -6393,7 +6397,7 @@ fn as_0_8_1() -> &'static [Migration] {
 /// once apply migration 12 once beside it and both serve, and that lease reads 0.8.0. They apply
 /// the migrations up to 18, which name 0.8.0, and the lease's planes ([`as_0_8_1`]); migration 19
 /// names 0.8.4, and migration 20 names 0.8.5 (SRV-instance-opens-chosen-planes §16).
-/// Verifies: SRV-instance-opens-chosen-planes
+/// Verifies: SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn this_release_starts_beside_a_live_lease_of_0_8_0_and_migrates_once() {
     let Some(schema) = Schema::named() else {
@@ -6461,7 +6465,7 @@ fn the_next_patch_release() -> &'static [Migration] {
 /// migration once and both serve; the instances of N and N+1 both serve the Agents that report
 /// to either, each reading the other's; and each lease names the release of its instance
 /// (SRV-instance-opens-chosen-planes §16).
-/// Verifies: SRV-instance-opens-chosen-planes
+/// Verifies: SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_versions_serve_side_by_side_and_the_newer_migrates_once() {
     let Some(schema) = Schema::named() else {

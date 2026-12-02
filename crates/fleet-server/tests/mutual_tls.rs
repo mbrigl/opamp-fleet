@@ -3678,7 +3678,7 @@ async fn reported(served: &Served, client: &reqwest::Client) -> ServerToAgent {
 
 /// Two certificates of one host draw on one bucket, whichever of them a message comes over; a
 /// certificate of another host has a bucket of its own.
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn two_certificates_of_one_host_share_a_bucket_and_two_hosts_do_not() {
     let pki = Pki::new();
@@ -3726,7 +3726,7 @@ async fn two_certificates_of_one_host_share_a_bucket_and_two_hosts_do_not() {
 
 /// One bootstrap certificate presented from two addresses is two buckets: an enrolling host is
 /// counted by where it connects from, not by a certificate the whole fleet may share.
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_bootstrap_certificate_shared_by_two_addresses_is_two_buckets() {
     let pki = Pki::new();

@@ -10,7 +10,7 @@ fn url(addr: std::net::SocketAddr, path: &str) -> String {
     format!("http://{addr}{path}")
 }
 
-/// Verifies: G-5
+/// Verifies: G-5, SRV-configurations-compose-one-map
 #[tokio::test]
 async fn configurations_crud_round_trips() {
     let server = spawn().await;
@@ -90,6 +90,7 @@ async fn configurations_crud_round_trips() {
 
 /// SRV-configurations-compose-one-map: `role` is optional on the way in and absent on the way out when unset, so every
 /// stored Configuration and every generated client keeps working unchanged.
+/// Verifies: SRV-configurations-compose-one-map
 #[tokio::test]
 async fn a_configuration_carries_an_optional_role() {
     let server = spawn().await;
@@ -343,6 +344,7 @@ async fn a_configuration_waits_until_it_is_rolled_out() {
 /// SRV-deployments-and-pinned-rollouts §10: an Agent that appears after the rollout act waits — it surfaces as pending
 /// and receives nothing until an act of its own. The Deployment's act must be repeated (or the
 /// per-Agent one pressed) for latecomers.
+/// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn an_agent_that_appears_later_waits() {
     let server = spawn().await;
@@ -570,6 +572,7 @@ async fn the_per_agent_act_without_one_claiming_deployment_is_a_conflict() {
     );
 }
 
+/// Verifies: SRV-configurations-compose-one-map
 #[tokio::test]
 async fn invalid_configurations_are_rejected_loudly() {
     let server = spawn().await;
@@ -847,6 +850,7 @@ async fn the_docs_page_and_its_vendored_renderer_are_served_same_origin() {
     );
 }
 
+/// Verifies: SRV-configurations-compose-one-map
 #[tokio::test]
 async fn configurations_survive_a_server_restart() {
     // The store is the persistence: a new AppState over the same directory restores everything.
@@ -874,6 +878,7 @@ async fn configurations_survive_a_server_restart() {
 
 /// SRV-fleet-record-agents-hosts. The gate, over the wire: an Agent that just reported is doing its job, and forgetting
 /// it would have its configuration offered again — which restarts a Managed Process.
+/// Verifies: SRV-fleet-record-agents-hosts
 #[tokio::test]
 async fn forgetting_an_agent_that_is_still_reporting_is_refused() {
     let server = spawn().await;
@@ -945,6 +950,7 @@ async fn a_silent_agent_is_forgotten_and_returns_as_a_stranger() {
 /// The two ways to ask for something that is not there. `404` rather than a silent `204`: the
 /// restart endpoint answers the same condition the same way, and an operator who mistypes a UID
 /// should be told, not thanked.
+/// Verifies: SRV-fleet-record-agents-hosts
 #[tokio::test]
 async fn forgetting_what_is_not_there_is_reported() {
     let server = spawn().await;
@@ -1480,6 +1486,7 @@ async fn report(
 /// SRV-fleet-record-agents-hosts, and the whole point of it: a rollout ring becomes a Server-side decision. The Agent
 /// reports nothing about `rollout`, so before the label the canary Deployment cannot claim it —
 /// and moving it into the ring is one API call rather than an edit and a restart on that host.
+/// Verifies: SRV-fleet-record-agents-hosts, SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn a_label_moves_an_agent_into_a_rollout_ring() {
     let server = spawn().await;

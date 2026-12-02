@@ -923,7 +923,7 @@ mod tests {
     /// Two instances take a request each into a queue with one place left, behind a barrier, and
     /// exactly one is taken while the other finds the queue full; two rejecting one request reject
     /// it once, and the other finds it decided.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair
     #[test]
     fn two_takers_at_the_queues_bound_take_one_request_between_them() {
         let Some(test) = TestDatabase::named() else {

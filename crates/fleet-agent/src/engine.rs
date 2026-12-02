@@ -2802,6 +2802,7 @@ mod tests {
         Engine::new(agents)
     }
 
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn poll_reports_carries_every_agent_with_distinct_identities() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2814,6 +2815,7 @@ mod tests {
         assert!(again.iter().all(|r| r.sequence_num == 2));
     }
 
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_reply_reaches_only_the_agent_its_uid_names() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2911,6 +2913,7 @@ mod tests {
     /// CLT-plugins-act-through-the-core at the Engine seam: a name in `uninstalling` is told to uninstall — its adapter
     /// answers and exits on the command itself — while a name that merely changed is only
     /// stopped, so it keeps what it installed for its restart. Both end retired with a goodbye.
+    /// Verifies: CLT-server-manages-set-and-logging, CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn retiring_uninstalls_the_removed_and_only_stops_the_changed() {
         use std::sync::atomic::{AtomicBool, Ordering};

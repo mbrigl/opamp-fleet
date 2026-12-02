@@ -281,7 +281,7 @@ mod tests {
     }
 
     /// The table holds at most its capacity, and a new key evicts the bucket used least recently.
-    /// Verifies: CLT-gateway-rate-limits-hosts
+    /// Verifies: CLT-gateway-rate-limits-hosts, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn a_full_table_evicts_the_bucket_used_least_recently() {
         let rate = HostRate::with_capacity(LIMITS, 2);

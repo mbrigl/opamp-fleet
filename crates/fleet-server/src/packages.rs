@@ -1982,6 +1982,7 @@ mod tests {
 
     /// SRV-deployments-and-pinned-rollouts: a saved Set reaches nobody by itself. It is a visible candidate, and only an
     /// assignment — the operator's rollout act — composes an offer from it.
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_saved_set_reaches_nobody_without_an_assignment() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2249,6 +2250,7 @@ mod tests {
     /// Agent's type and platform. **Aim is not among them** — whom a Package reaches is its
     /// Deployment's, and the act names the channel. The version *ranking* stays out too: an Agent
     /// that has installed nothing takes the older Package as readily as the newer one.
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn fits_agent_checks_fit_but_neither_aim_nor_the_ranking() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2318,6 +2320,7 @@ mod tests {
     /// SRV-deployments-and-pinned-rollouts's fourth test at the gate: an act may only be aimed at an Agent the Set would
     /// move *forward*. Equal is not greater — a Set the Agent already runs changes nothing — and
     /// a reported version that cannot be ordered is refused rather than guessed at.
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn fits_agent_refuses_what_is_not_an_upgrade() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2363,6 +2366,7 @@ mod tests {
 
     /// The same test on the way in (SRV-deployments-and-pinned-rollouts): a Set the Agent already runs is no candidate, so
     /// nothing proposes it and no count includes it. The Set the Agent is *behind* still is one.
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_set_that_is_no_upgrade_is_no_candidate() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2388,6 +2392,7 @@ mod tests {
     /// SRV-deployments-and-pinned-rollouts: an Agent that reports no version for the package is held against the version it
     /// reports *running*. This is what reaches the Clients released before the one that reports its
     /// own package version — they cannot state it, and they all state `service.version`.
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_set_is_held_against_the_version_an_agent_reports_running() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2481,6 +2486,7 @@ mod tests {
     /// SRV-deployments-and-pinned-rollouts: a claim the Agent's own program denies does not hold the Set back. A Client that
     /// reports `supervisor 0.4.1` installed while reporting that it runs 0.4.0 has a record about a
     /// binary that is gone — and held to that record it would be offered nothing, for good.
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_claim_the_running_program_denies_no_longer_holds_the_set_back() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2533,6 +2539,7 @@ mod tests {
     /// denies running it. A self-update that staged 0.4.2 and did not take leaves
     /// `supervisor 0.4.2` recorded on a host whose program still reports 0.4.0 — and refusing
     /// 0.4.1 to it as a downgrade would keep the host where it is for good.
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_claim_above_the_set_no_longer_holds_it_back_either() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2568,6 +2575,7 @@ mod tests {
     /// refusing, and the claim becomes the whole test. One agent numbers itself `1.19` and an
     /// appliance `24.04.1`; failing closed on those would make a program's numbering habit into a
     /// fleet that cannot deliver to it at all.
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_program_version_nothing_can_order_leaves_the_set_reaching() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2847,6 +2855,7 @@ mod tests {
 
     /// The aggregate hash is per Agent and follows its assignments (SRV-deployments-and-pinned-rollouts): it changes when
     /// the assigned Set changes, and is empty for an Agent assigned nothing it fits.
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn the_aggregate_hash_is_per_agent_and_follows_the_assignment() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -1511,6 +1511,7 @@ mod tests {
     /// `client-state`, which would make the ordinary configuration the broken one: the program
     /// would be looked for beneath itself, and a Collector that did start could not open the
     /// configuration written for it.
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_relative_state_dir_yields_absolute_directories() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2106,7 +2107,7 @@ mod tests {
     /// `package` would name the artifact (the Server's Selector does, PKG-signed-packages-and-delivery), and
     /// `accepts_packages` would say whether to take one (CLT-plugins-act-through-the-core derives that from the program's
     /// path). An operator who has either in a file believes it does something.
-    /// Verifies: PKG-signed-packages-and-delivery
+    /// Verifies: PKG-signed-packages-and-delivery, CLT-plugins-act-through-the-core
     #[test]
     fn the_retired_package_keys_are_refused() {
         let block = |extra: &str| {
@@ -2199,7 +2200,7 @@ mod tests {
 
     /// Refused at startup, where the operator is still looking at the file — not at rollout time
     /// on every matched host, which is where the archive sanitizer would catch the same thing.
-    /// Verifies: PKG-signed-packages-and-delivery
+    /// Verifies: PKG-signed-packages-and-delivery, CLT-plugins-act-through-the-core
     #[test]
     fn a_program_path_must_stay_inside_the_package() {
         assert_eq!(
@@ -2236,7 +2237,7 @@ mod tests {
     /// makes a path absolute, on Windows nothing does until it names a drive. Written per platform
     /// rather than with one string that only happens to work on the machine the tests were first
     /// run on.
-    /// Verifies: Q-5
+    /// Verifies: Q-5, CLT-plugins-act-through-the-core
     #[test]
     fn an_absolute_program_path_is_refused_and_names_the_way_across() {
         let dir = PathBuf::from("/srv/fleet/otelcol");
@@ -2274,6 +2275,7 @@ mod tests {
 
     /// The per-Supervisor root is `<state_dir>/supervisors` unless the operator moved it, and
     /// everything that Supervisor owns hangs off the same place (CLT-plugins-act-through-the-core).
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn the_supervisor_root_defaults_under_the_state_dir_and_is_relocatable() {
         let default = ClientConfig {
@@ -2367,6 +2369,7 @@ mod tests {
         assert!(toml::from_str::<ClientConfig>("endpont = \"ws://x\"").is_err());
     }
 
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn supervisor_blocks_split_common_keys_from_plugin_settings() {
         let cfg: ClientConfig = toml::from_str(
@@ -2460,6 +2463,7 @@ mod tests {
             .contains("retain_previous_secs"));
     }
 
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn a_supervisor_block_needs_type_and_a_valid_name() {
         let missing_type = toml::from_str::<ClientConfig>("[[supervisor]]\nname = \"x\"\n");
@@ -2570,6 +2574,7 @@ mod tests {
     /// The Agent type is a common key like `name`, and — unlike `name` — is not bound by the
     /// CLT-installed-service-capped-log instance grammar, because the Baseline asks for a reverse FQDN and that grammar
     /// forbids the dots (CLT-agent-reports-and-measures).
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn a_block_may_state_its_agent_type_and_a_reverse_fqdn_is_accepted() {
         let cfg: ClientConfig = toml::from_str(
@@ -2595,6 +2600,7 @@ mod tests {
     /// Absent is the documented way to fall back to the program's file name. An empty string is
     /// not the same thing — it would report "no type" as though it were one, which a Selector
     /// could then match.
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn an_empty_agent_type_is_refused_rather_than_treated_as_absent() {
         let err = toml::from_str::<ClientConfig>(
@@ -2622,6 +2628,7 @@ mod tests {
     /// The Client-wide table stays — it describes the *host*, and it is what a fresh Agent carries
     /// into its first message, before there is anything for a Server to label. The block's own
     /// table is gone, and refused by name (CLT-plugins-act-through-the-core).
+    /// Verifies: CLT-plugins-act-through-the-core, CLT-agent-reports-and-measures
     #[test]
     fn attributes_describe_the_host_and_a_block_no_longer_tags_one_agent() {
         let cfg: ClientConfig = toml::from_str(
@@ -2717,6 +2724,7 @@ mod tests {
         assert_eq!(attributes["supervisor"], "night shift");
     }
 
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn non_string_attributes_are_rejected() {
         let err =
@@ -2867,6 +2875,7 @@ mod tests {
         );
     }
 
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn duplicate_supervisor_names_are_rejected() {
         let cfg: ClientConfig = toml::from_str(

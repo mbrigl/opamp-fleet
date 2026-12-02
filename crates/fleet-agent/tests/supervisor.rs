@@ -68,6 +68,7 @@ fn write_config(dir: &Path, marker: &Path) -> std::path::PathBuf {
 /// argument it received into the marker, so this asserts on the expanded command line rather than
 /// on the substitution function — the argument has to survive all the way into `argv`, which is
 /// the only place the silent failure this prevents would show up.
+/// Verifies: CLT-plugins-act-through-the-core
 #[test]
 fn a_command_supervisors_arguments_are_expanded_to_its_own_directories() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -174,6 +175,7 @@ fn a_command_supervisor_spawns_the_configured_process() {
     common::stop_client(&mut client);
 }
 
+/// Verifies: CLT-plugins-act-through-the-core
 #[test]
 fn a_collector_supervisor_passes_each_config_entry_as_a_config_flag() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -328,6 +330,7 @@ fn a_listed_collector_runs_on_the_entries_the_operator_placed() {
     common::stop_client(&mut client);
 }
 
+/// Verifies: CLT-plugins-act-through-the-core
 #[cfg(unix)]
 #[test]
 fn sigterm_stops_the_managed_process_and_the_client_cleanly() {

@@ -894,7 +894,7 @@ fn plugin_breaks(
 
 /// A Plugin names the Plugin port and nothing of the host: no file, process, network or storage
 /// module, no runtime, no system call (CLT-plugins-act-through-the-core §1).
-/// Verifies: CLT-plugins-act-through-the-core, Q-5
+/// Verifies: CLT-plugins-act-through-the-core, Q-5, DEV-ports-and-adapters
 #[test]
 fn a_plugin_names_only_the_port() {
     let locked = locked_crates();
@@ -1016,6 +1016,7 @@ fn a_module_that_implements_a_plugin_has_the_role_plugin() {
 
 /// The reader of an implementation finds `impl Plugin for` by any path to the trait, and not the
 /// trait's own declaration, another trait implemented for a Plugin, or the word in a comment.
+/// Verifies: CLT-plugins-act-through-the-core
 #[test]
 fn the_plugin_implementation_is_found_by_any_path() {
     for src in [

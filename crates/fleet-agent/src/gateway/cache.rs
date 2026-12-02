@@ -2305,7 +2305,7 @@ mod tests {
     /// A download whose peer takes one chunk and then nothing holds no thread of the blocking
     /// pool while it waits: on a runtime with one blocking thread, a `spawn_blocking` still runs.
     /// Each chunk is read from the held file only when the response asks for it.
-    /// Verifies: PKG-signed-packages-and-delivery, Q-2
+    /// Verifies: PKG-signed-packages-and-delivery, Q-2, SEC-writes-held-to-pace-floor
     #[test]
     fn a_download_its_peer_does_not_read_holds_no_blocking_thread() {
         tokio::runtime::Builder::new_multi_thread()
@@ -3269,7 +3269,7 @@ mod tests {
 
     /// An offer relayed over a certificate that names no host is not recorded and starts no fetch,
     /// although its Agent is bound under the host derived for it: that host binds for routing only.
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway, PKG-signed-packages-and-delivery
     #[tokio::test]
     async fn an_offer_over_a_certificate_naming_no_host_records_nothing_and_fetches_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");

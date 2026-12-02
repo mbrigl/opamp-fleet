@@ -1906,6 +1906,7 @@ mod tests {
     /// holds regardless of where this test binary runs from. `0.0.1` is below any release this
     /// project builds.
     /// Verifies: CLT-self-update-commits-via-record, PKG-versions-high-water-mark-floor, Q-6
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn install_refuses_a_downgrade() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2536,6 +2537,7 @@ mod tests {
     /// previous version reports the rollback, not a switch that did not take over
     /// (CLT-self-update-commits-via-record §9, CLT-self-update-deadline-server-fallback §5).
     /// Verifies: CLT-self-update-commits-via-record, CLT-self-update-deadline-server-fallback
+    /// Verifies: CLT-self-update-state-one-record
     #[test]
     fn a_marker_left_beside_its_outcome_is_reported_once() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3491,7 +3493,7 @@ mod tests {
         assert!(err.contains("not an OpAMP Fleet Client"), "got {err}");
     }
 
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-commits-via-record, OPS-cargo-decides-product-version
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_a_client_of_the_wrong_version() {
@@ -3530,7 +3532,7 @@ mod tests {
 
     /// What is deliberately *not* dropped: a development build is not the release it heads for
     /// (OPS-cargo-decides-product-version), and this is the last gate that can refuse one before a fleet installs it.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-commits-via-record, OPS-cargo-decides-product-version
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_a_development_build_offered_as_a_release() {
@@ -3545,6 +3547,7 @@ mod tests {
     /// A Server may offer a value that is not a version at all — including the `0.1.1 799e36a` a
     /// query string makes of an unencoded `+` — and the probe refuses it (PKG-versions-high-water-mark-floor §21).
     /// Verifies: CLT-self-update-commits-via-record, PKG-versions-high-water-mark-floor
+    /// Verifies: OPS-cargo-decides-product-version
     #[cfg(unix)]
     #[test]
     fn the_probe_refuses_an_offer_that_is_not_a_version() {

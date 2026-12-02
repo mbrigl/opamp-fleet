@@ -528,7 +528,7 @@ mod tests {
 
     /// Two instances that share the database each take a lease of their own and renew it; a lease
     /// that lapsed is renewed no more, and a released one is gone.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair
     #[test]
     fn instances_that_share_the_database_each_hold_a_lease() {
         let Some(test) = TestDatabase::named() else {
@@ -664,7 +664,7 @@ mod tests {
     /// An instance that must be alone fails startup while another live lease exists, naming the
     /// key and the number of leases; an instance that shares the database fails while one holds it
     /// alone; one that had to be alone and is gone has its lease taken over.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair
     #[test]
     fn an_instance_that_must_be_alone_is_alone() {
         let Some(test) = TestDatabase::named() else {

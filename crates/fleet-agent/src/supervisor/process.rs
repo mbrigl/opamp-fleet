@@ -3402,6 +3402,7 @@ mod tests {
     // lives in `tests/supervisor_process.rs`, where a real stub is reachable (DEV-six-crates-tokio-axum-socket2) and the
     // cases run on all three platforms.
 
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn find_semver_extracts_the_first_strict_version_from_free_text() {
         // The shapes real tools print.
@@ -3965,7 +3966,7 @@ mod tests {
     /// Without a process account, every directory on the way to a nested data directory is the
     /// Client's alone, and a link on the way is refused rather than followed; a directory outside
     /// `data` is refused (CLT-accounts-network-and-sysusers §21).
-    /// Verifies: CLT-accounts-network-and-sysusers
+    /// Verifies: CLT-accounts-network-and-sysusers, CLT-plugins-act-through-the-core
     #[cfg(unix)]
     #[test]
     fn without_a_process_account_a_data_directory_is_the_clients_alone() {

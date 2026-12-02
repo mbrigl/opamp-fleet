@@ -366,6 +366,7 @@ async fn apply_package(
 /// project wraps create nothing themselves and exit when their data or state directory is absent.
 /// So the kind names what its agent writes into and the spawn makes it —
 /// otherwise a correct installation ends in a crash loop over a missing directory.
+/// Verifies: CLT-plugins-act-through-the-core
 async fn the_directories_an_agent_writes_into_are_made_before_it_runs(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
     // Two levels deep beneath the Supervisor's `data` root and nested under a parent that does not
@@ -434,6 +435,7 @@ both!(the_directories_an_agent_writes_into_are_made_before_it_runs);
 /// default makes this the ordinary case rather than a corner — `state_dir = "client-state"` is
 /// relative, so every Managed Process under a default configuration would fail to spawn, with a
 /// bare `No such file or directory` naming a file that is plainly there.
+/// Verifies: CLT-plugins-act-through-the-core
 async fn a_program_named_by_a_relative_path_still_starts_in_its_own_directory(via: Via) {
     // **Under** this test's working directory, so the relative path is a plain descent with no
     // `..` in it — which is what a Client's own `state_dir = "client-state"` looks like, and what
@@ -483,6 +485,7 @@ both!(a_program_named_by_a_relative_path_still_starts_in_its_own_directory);
 
 // ── The version probe ────────────────────────────────────────────────────────
 
+/// Verifies: CLT-plugins-act-through-the-core
 #[tokio::test]
 async fn the_probe_reports_a_version_description() {
     let (event_tx, mut events) = mpsc::channel(4);
@@ -506,6 +509,7 @@ async fn the_probe_reports_a_version_description() {
     assert_eq!(description.identifying_attributes[0].key, "service.version");
 }
 
+/// Verifies: CLT-plugins-act-through-the-core
 #[tokio::test]
 async fn a_failing_or_versionless_probe_stays_silent() {
     let (event_tx, mut events) = mpsc::channel(4);
@@ -573,6 +577,7 @@ async fn next_probed_version(events: &mut mpsc::Receiver<(usize, ProcessEvent)>)
 /// proves is that the swap asked at all, which is the whole of the regression. Draining the
 /// startup probe's answer first is what makes "the second one" mean something: one probe emits at
 /// most one event, so anything arriving after it was asked by the swap.
+/// Verifies: CLT-plugins-act-through-the-core
 async fn a_swapped_binary_is_probed_again_for_its_version(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
     let binary = dir.path().join(program_name("agent"));
@@ -1105,6 +1110,7 @@ both!(a_managed_process_whose_kind_declares_no_token_finds_none);
 /// A kind that declared a reload applies a configuration in place (CLT-plugins-act-through-the-core): the process is
 /// signalled, survives the grace, and the apply is acknowledged without a restart — the process
 /// that was running is still the one running.
+/// Verifies: CLT-plugins-act-through-the-core
 #[cfg(unix)]
 async fn a_declared_reload_applies_without_a_restart(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -1192,6 +1198,7 @@ both!(
 /// exits on the command itself, no shutdown ever fired. The answer coming last is what lets the
 /// core purge the directory only after the kind is done. The `Runner` alone takes an uninstall as
 /// its bounded stop, so this goes through `host::start`, as the core does.
+/// Verifies: CLT-plugins-act-through-the-core
 #[tokio::test]
 async fn an_uninstall_stops_the_process_answers_and_exits() {
     let mut settings = toml::Table::new();
@@ -1250,6 +1257,7 @@ async fn a_long_running_process_reports_healthy_and_stops_on_shutdown(via: Via) 
 }
 both!(a_long_running_process_reports_healthy_and_stops_on_shutdown);
 
+/// Verifies: CLT-plugins-act-through-the-core
 async fn an_exiting_process_turns_unhealthy_and_is_restarted(via: Via) {
     let mut harness = start(via, || Some(spec(&stub_crasher())));
     let first = next_health(&mut harness.events).await;
@@ -1320,6 +1328,7 @@ both!(nothing_to_run_reports_awaiting_configuration);
 
 // ── The health-gated configuration apply ─────────────────────────────────────
 
+/// Verifies: CLT-plugins-act-through-the-core
 async fn a_process_surviving_the_apply_grace_is_acknowledged_applied(via: Via) {
     let mut harness = start_with_grace(via, Duration::from_millis(200), || {
         Some(spec(&stub_agent()))
@@ -1333,6 +1342,7 @@ async fn a_process_surviving_the_apply_grace_is_acknowledged_applied(via: Via) {
 }
 both!(a_process_surviving_the_apply_grace_is_acknowledged_applied);
 
+/// Verifies: CLT-plugins-act-through-the-core
 async fn a_process_exiting_within_the_grace_fails_the_apply_and_stays_supervised(via: Via) {
     let mut harness = start_with_grace(via, CRASH_GRACE, || Some(spec(&stub_crasher())));
     apply(&harness, b"h1").await;
@@ -1369,6 +1379,7 @@ async fn shutdown_during_the_grace_stops_promptly_without_an_ack(via: Via) {
 }
 both!(shutdown_during_the_grace_stops_promptly_without_an_ack);
 
+/// Verifies: CLT-plugins-act-through-the-core
 async fn a_restart_command_cycles_the_process_without_a_config_ack(via: Via) {
     let mut harness = start(via, || Some(spec(&stub_agent())));
     let first = next_health(&mut harness.events).await;
@@ -1425,6 +1436,7 @@ fn binary_harness(via: Via, binary: &Path, apply_grace: Duration) -> Harness {
 /// nothing is swapped and — the point of the whole exercise — the running process is never stopped
 /// for an artifact that could never have worked. Before this, the sequence was stop, swap, fail to
 /// start, roll back, restart: an outage bought for nothing.
+/// Verifies: CLT-plugins-act-through-the-core
 async fn a_package_that_cannot_run_here_is_refused_without_stopping_what_runs(via: Via) {
     let dir = tempfile::tempdir().expect("tempdir");
     let binary = dir.path().join(program_name("agent"));

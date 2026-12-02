@@ -291,6 +291,7 @@ mod tests {
 
     /// The point of the decision: a label is matchable exactly like a reported attribute, so a
     /// Selector written for `rollout = canary` finds a host an operator moved into that channel.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_label_is_matched_like_a_reported_attribute() {
         let described = described(&[("os.type", "linux")]);
@@ -309,7 +310,7 @@ mod tests {
 
     /// The crux (SRV-fleet-record-agents-hosts §20): reported wins. A label that could rewrite `os.type` would let
     /// a slip in the UI offer this Agent an artifact built for another machine.
-    /// Verifies: SRV-fleet-record-agents-hosts
+    /// Verifies: SRV-fleet-record-agents-hosts, PKG-signed-packages-and-delivery
     #[test]
     fn a_label_never_overrides_what_the_agent_reports() {
         let described = described(&[("os.type", "linux")]);
@@ -332,6 +333,7 @@ mod tests {
 
     /// An Agent that has described itself with nothing can still be labelled — it is the operator's
     /// annotation, not a report.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn an_agent_that_reported_nothing_can_still_be_labelled() {
         let effective = with_labels(None, &labels(&[("rollout", "canary")])).expect("some");

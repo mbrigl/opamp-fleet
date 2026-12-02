@@ -819,6 +819,7 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn non_identifying_attributes_match_too() {
         let desc = AgentDescription {

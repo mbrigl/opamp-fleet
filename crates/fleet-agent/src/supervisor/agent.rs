@@ -771,6 +771,7 @@ mod tests {
 
     /// `/proc/cpuinfo` always names an x86 model, so on this platform the attribute must be
     /// there — everywhere else it stays best effort.
+    /// Verifies: CLT-agent-reports-and-measures
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     #[test]
     fn the_cpu_model_is_reported() {
@@ -1007,7 +1008,7 @@ mod tests {
     /// The Client's own Agent is one *kind* of thing across the whole fleet, so its type is the
     /// constant `supervisor` (CLT-installed-service-capped-log) and not whatever the operator called this instance — which
     /// is what lets one Selector on the type aim at every Client in the fleet at once (CLT-agent-reports-and-measures).
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-capped-log, CLT-agent-reports-and-measures
     #[test]
     fn the_clients_own_agent_reports_its_type_and_its_configured_name_separately() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1029,7 +1030,7 @@ mod tests {
     /// gives the program, its service and its configuration file the same word, so the Agent's
     /// *role* is the one name this thing has anywhere — which is the point, and
     /// which is why the two constants are asserted to agree rather than to differ.
-    /// Verifies: CLT-installed-service-capped-log
+    /// Verifies: CLT-installed-service-capped-log, CLT-agent-reports-and-measures
     #[test]
     fn the_clients_own_agent_type_is_the_one_name_this_program_has() {
         assert_eq!(CLIENT_AGENT_TYPE, "supervisor");
@@ -1076,6 +1077,7 @@ mod tests {
     /// PKG-signed-packages-and-delivery twice offers "a Selector matching that host's `host.name`" as the way to pin one
     /// host to one artifact. That only works if an Agent reports the attribute, which for a long
     /// time it did not.
+    /// Verifies: CLT-agent-reports-and-measures
     #[cfg(unix)]
     #[test]
     fn the_agent_reports_the_host_name_a_selector_would_pin_it_by() {
@@ -1090,6 +1092,7 @@ mod tests {
     /// The Baseline names `os.version` beside `os.type`. `os.description` does not stand in for it:
     /// it is prose, and nothing can compare prose. Asserted against the file the values are read
     /// from, so this states a fact about the mapping rather than about the machine it runs on.
+    /// Verifies: CLT-agent-reports-and-measures
     #[cfg(target_os = "linux")]
     #[test]
     fn the_os_is_reported_as_a_name_and_a_version_not_only_as_prose() {
@@ -1120,6 +1123,7 @@ mod tests {
     /// `service.namespace` is the Baseline's one conditional attribute — "if it is used in the
     /// environment where the Agent runs" — so it is silent until an operator configures it, and
     /// then it *identifies* the Agent rather than tagging it.
+    /// Verifies: CLT-agent-reports-and-measures
     #[test]
     fn the_service_namespace_is_absent_until_configured_and_then_identifies() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2118,7 +2122,7 @@ mod tests {
 
     /// A Supervisor takes a package only for its own Agent type, and never one older than it
     /// runs: both are refused before anything is downloaded, and the reason is reported.
-    /// Verifies: PKG-signed-packages-and-delivery
+    /// Verifies: PKG-signed-packages-and-delivery, PKG-versions-high-water-mark-floor
     #[test]
     fn a_package_for_another_type_or_an_older_version_is_refused() {
         use crate::supervisor::ports::AgentStorage as _;

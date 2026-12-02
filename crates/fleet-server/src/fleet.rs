@@ -1255,6 +1255,7 @@ mod tests {
 
     /// One missed beat is a lost packet. The budget is three intervals, so a report inside it is
     /// not late.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn an_agent_inside_its_budget_is_not_stale() {
         let mut record = record_with(opamp::proto::AgentCapabilities::ReportsHeartbeat as u64);
@@ -1264,6 +1265,7 @@ mod tests {
 
     /// An Agent that never promised to report periodically is not late, however long it is quiet —
     /// flagging it would train an operator to ignore the flag.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn an_agent_that_promised_no_heartbeat_never_goes_stale() {
         let mut record = record_with(opamp::proto::AgentCapabilities::ReportsStatus as u64);
@@ -1350,7 +1352,7 @@ mod tests {
 
     /// The offered interval wins over the configured default: it is the period this Server actually
     /// asked for, so it is the one silence should be measured against.
-    /// Verifies: SEC-connection-settings-never-plaintext
+    /// Verifies: SEC-connection-settings-never-plaintext, SRV-fleet-record-agents-hosts
     #[test]
     fn an_offered_heartbeat_interval_sets_the_budget() {
         let dir = tempfile::tempdir().expect("tempdir");

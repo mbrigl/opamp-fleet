@@ -329,7 +329,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn a_host_is_one_bucket_whatever_its_agents_report() {
         let (rate, _) = rate(16, 16);
@@ -344,7 +344,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn a_member_certificate_without_a_host_is_counted_by_issuer_and_serial() {
         let (rate, _) = rate(16, 16);
@@ -360,7 +360,7 @@ mod tests {
         assert_eq!(passing(&rate, &two, false, None), 3, "another serial");
     }
 
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn an_enrolment_connection_is_counted_by_its_peer_address() {
         let (rate, _) = rate(16, 16);
@@ -372,7 +372,7 @@ mod tests {
         assert_eq!(passing(&rate, &b, false, None), 3, "another address");
     }
 
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn marking_a_gateway_takes_effect_at_the_next_message() {
         let (rate, _) = rate(16, 16);
@@ -385,7 +385,7 @@ mod tests {
         assert_eq!(rate.admit(&edge, false, Some(&uid(3))), Err(Bucket::Host));
     }
 
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn behind_a_gateway_a_message_passes_its_agents_bucket_and_the_aggregate() {
         let (rate, _) = rate(16, 64);
@@ -409,7 +409,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLT-modes-and-gateway
+    /// Verifies: CLT-modes-and-gateway, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn a_message_naming_no_agent_behind_a_gateway_counts_in_the_aggregate_alone() {
         let (rate, _) = rate(16, 16);
@@ -494,7 +494,7 @@ mod tests {
         assert_eq!(rate.admit(&host("edge"), false, None), Err(Bucket::Host));
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2, CLT-gateway-rate-limits-hosts
     #[test]
     fn a_full_table_evicts_the_bucket_used_least_recently() {
         let (rate, _) = rate(2, 16);

@@ -7,6 +7,7 @@
 
 use std::process::Command;
 
+/// Verifies: OPS-cargo-decides-product-version
 #[test]
 fn the_version_flag_prints_the_baked_version_and_nothing_of_its_own() {
     let out = Command::new(env!("CARGO_BIN_EXE_server"))
@@ -27,6 +28,7 @@ fn the_version_flag_prints_the_baked_version_and_nothing_of_its_own() {
 /// `CARGO_PKG_VERSION` would satisfy an equality check against itself. A build inside a repository
 /// always carries the commit as build metadata, and outside one `build.rs` fails rather than
 /// guessing — so this holds wherever the suite can run at all.
+/// Verifies: OPS-cargo-decides-product-version
 #[test]
 fn the_baked_version_says_more_than_the_manifest_does() {
     let baked = fleet_core::version::current();

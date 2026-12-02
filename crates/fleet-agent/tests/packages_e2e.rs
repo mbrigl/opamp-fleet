@@ -232,6 +232,7 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
 /// does, with the dynamic linker's message in place of the stub's silence. The package must be
 /// refused with that message and nothing may be recorded as installed. Without the wiring the
 /// swap itself would be the first thing to try the new binary, and this would report `Installed`.
+/// Verifies: CLT-plugins-act-through-the-core
 #[tokio::test]
 async fn a_package_that_fails_the_configured_version_check_is_refused() {
     let artifact = std::fs::read(env!("CARGO_BIN_EXE_stub_agent")).expect("read stub");
