@@ -3,6 +3,7 @@
 # Self-test of scripts/sensor-timed-waits.sh.
 #
 # Verifies: NUC-checks-are-bash
+# Verifies: DEV-timed-waits-need-reasons
 #
 # Each case builds a throwaway git repository under a temporary directory with a base commit,
 # applies a change as a later commit, runs the sensor against the pair, and asserts the exit code
@@ -10,10 +11,12 @@
 # time"): a sleep or a Duration literal added to a Rust test without a reason is listed; one with
 # its reason, a wait through the waiter or under a timeout, and the same lines outside the tests,
 # are not. The cases stood in scripts/test-sensor-tests-kept.sh while the section was part of
-# that sensor. Last, base and head the same commit, and the two lines of scripts/check-all.sh that
-# run the sensor.
+# that sensor. Then the cases of '--require': a sleep without its reason fails and is named, a
+# Duration literal is listed and passes, and what no change adds passes. Last, base and head the
+# same commit, the two lines of scripts/check-all.sh that run the sensor, and the step of
+# .github/workflows/checks.yml that passes '--require'.
 #
-# Inputs: scripts/sensor-timed-waits.sh scripts/lib/ scripts/check-all.sh
+# Inputs: scripts/sensor-timed-waits.sh scripts/lib/ scripts/check-all.sh .github/workflows/checks.yml
 #
 # Usage:
 #     scripts/test-sensor-timed-waits.sh
@@ -44,12 +47,13 @@ repo() {
 }
 
 # expect <exit code> <name> <dir> <needle> [base] — run the sensor in the repository against the
-# given base (default 'base'); the output must contain the needle.
+# given base (default 'base'), with the flags of $flag; the output must contain the needle.
+flag=()
 expect() {
   local want="$1" name="$2" dir="$3" needle="$4" base="${5-base}"
   local out rc
   fixture "$dir"
-  out="$(bash "$SENSOR" --root "$dir" "$base" 2>&1)"; rc=$?
+  out="$(bash "$SENSOR" --root "$dir" ${flag[@]+"${flag[@]}"} "$base" 2>&1)"; rc=$?
   if [[ $rc -eq "$want" && "$out" == *"$needle"* ]]; then
     passed=$((passed + 1))
     return
@@ -285,11 +289,69 @@ commit "$d" "many sleeps"
 expect 0 "2500 sleeps, a list larger than an environment variable holds, are each listed" "$d" \
   "2500 timed wait(s)"
 
+# --- the cases of --require (DEV-timed-waits-need-reasons) ------------------------------------
+
+d="$(repo require-sleep)"
+mkdir -p "$d/crates/x/tests"
+printf 'fn a() {\n    std::thread::sleep(Duration::from_millis(10));\n}\n' > "$d/crates/x/tests/a.rs"
+commit "$d" "a test that sleeps without a reason"
+flag=(--require)
+expect 1 "--require: a sleep without a reason fails and is named by file and line" "$d" \
+  "timed wait added (fails): crates/x/tests/a.rs:2:     std::thread::sleep("
+expect 1 "--require: the failure is counted" "$d" "1 sleep(s) added to the tests without a reason fail"
+flag=()
+expect 0 "without --require the same sleep is listed and passes" "$d" \
+  "timed wait added: crates/x/tests/a.rs:2:     std::thread::sleep("
+
+d="$(repo require-sleep-with-its-reason)"
+mkdir -p "$d/crates/x/tests"
+printf 'fn a() {\n    // timed: the race this test provokes\n    std::thread::sleep(Duration::from_millis(10));\n}\n' \
+  > "$d/crates/x/tests/a.rs"
+commit "$d" "a test that sleeps with its reason"
+flag=(--require)
+expect 0 "--require: a sleep with its reason above passes" "$d" "nothing to report"
+
+d="$(repo require-empty-reason)"
+mkdir -p "$d/crates/x/tests"
+printf 'fn a() {\n    // timed:\n    std::thread::sleep(Duration::from_millis(10));\n}\n' \
+  > "$d/crates/x/tests/a.rs"
+commit "$d" "a test that sleeps under an empty reason"
+expect 1 "--require: an empty '// timed:' is no reason, and the sleep fails" "$d" \
+  "timed wait added (fails): crates/x/tests/a.rs:3:"
+
+d="$(repo require-literal)"
+mkdir -p "$d/crates/x/tests"
+printf 'fn a() {\n    let term = Duration::from_secs(30);\n    lease(term);\n}\n' > "$d/crates/x/tests/a.rs"
+commit "$d" "a test that hands a lease its term"
+expect 0 "--require: a Duration literal without a reason is listed and passes" "$d" \
+  "timed wait added: crates/x/tests/a.rs:2:     let term"
+
+# A sleep a rename carries over, and one in a test the change does not touch, are not added.
+d="$(repo require-not-added)"
+mkdir -p "$d/crates/x/tests"
+printf 'fn a() {\n    std::thread::sleep(Duration::from_millis(1));\n    let x = 1;\n    let y = 2;\n}\n' \
+  > "$d/crates/x/tests/a.rs"
+printf 'fn c() {\n    std::thread::sleep(Duration::from_millis(2));\n}\n' > "$d/crates/x/tests/c.rs"
+commit "$d" "two tests that sleep"
+git -C "${d:?}" tag sleeping
+git -C "${d:?}" mv crates/x/tests/a.rs crates/x/tests/b.rs
+printf 'fn d() {}\n' >> "$d/crates/x/tests/b.rs"
+commit "$d" "move one and add a line"
+expect 0 "--require: a sleep a rename carries over and one outside the change pass" "$d" \
+  "nothing to report" sleeping
+
 d="$(repo same-commit)"
+expect 0 "--require: base and head the same commit" "$d" "base and head are the same commit"
+flag=()
 expect 0 "base and head the same commit" "$d" "base and head are the same commit"
 
-check "check-all.sh runs the sensor" \
-  grep -qx -- 'run "Timed waits sensor" scripts/sensor-timed-waits.sh' "$ROOT/scripts/check-all.sh"
+check "check-all.sh runs the sensor with --require" \
+  grep -qx -- 'run "Timed waits check" scripts/sensor-timed-waits.sh --require' \
+  "$ROOT/scripts/check-all.sh"
+# shellcheck disable=SC2016 # the step's "$BASE" is the text the workflow holds, not expanded here
+check "checks.yml runs the sensor with --require against the base" \
+  grep -qx -- '        run: bash scripts/sensor-timed-waits.sh --require "$BASE"' \
+  "$ROOT/.github/workflows/checks.yml"
 check "check-all.sh runs the self-test" \
   grep -qx -- 'run "Timed waits sensor self-test" scripts/test-sensor-timed-waits.sh' \
   "$ROOT/scripts/check-all.sh"

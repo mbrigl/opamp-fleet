@@ -21,9 +21,13 @@ skimmed. The design revision drops what prevented nothing
 - **A test waits for its event, never for a time** — a test waits for what it needs to see, under a
   deadline only a defect reaches. A sleep or a timed budget that holds on an idle host fails on a
   loaded one, and a race the test meant to provoke goes unprovoked on a fast one. A wait that
-  must be timed, such as the waiter's own poll, carries its reason as `// timed: <why>`, on its
-  line or on a comment line right above it, which `scripts/sensor-timed-waits.sh` reads in place
-  of listing it.
+  must be timed, such as the waiter's own poll, carries its reason as `// timed: <why>`.
+  `scripts/sensor-timed-waits.sh --require` fails on a sleep a change adds without one, and
+  lists a `Duration` literal without one
+  ([DEV-timed-waits-need-reasons](adr/DEV-timed-waits-need-reasons.md)). Review judges what the
+  check cannot: whether a reason holds, and whether a listed literal is a wait that needs one. It
+  also catches the waits the sensor misses, a bare `sleep(` after a `use` or a `Duration` held in
+  a constant.
 - **A test fails where what it decides is gone** — before a test is handed off, its author asks
   whether it would still pass without the path or the rule it names. One that takes the same
   answer from two paths decides neither: the test that a Plugin's program runs through the second
