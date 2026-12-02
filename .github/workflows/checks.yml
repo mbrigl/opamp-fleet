@@ -383,12 +383,12 @@ jobs:
           # What the script writes to [Console]::Error, which runs in this process: the writer is
           # swapped for one the test reads.
           function Invoke-Captured {
-            param([string]$Script)
+            param([string]$Script, [hashtable]$Arguments = @{})
             $writer = New-Object IO.StringWriter
             $stderr = [Console]::Error
             [Console]::SetError($writer)
             try {
-              & (Join-Path $global:testDir $Script)
+              & (Join-Path $global:testDir $Script) @Arguments
               $global:code = $LASTEXITCODE
             } finally {
               [Console]::SetError($stderr)
@@ -488,35 +488,62 @@ jobs:
           }
 
           # CLT-msi-enrols-in-one-step: -FleetFiles and -BootstrapPasswordFile, each refused before
-          # any download without -Endpoint, with a quote, a line break or another control
-          # character, as a relative path, or where it names nothing of its kind.
+          # any download, by the check its message names: without -Endpoint, the password file
+          # without -FleetFiles, with a quote, a line break or another control character, as a
+          # relative path that exists from the working directory, or where it names nothing of
+          # its kind.
           $fleet = Join-Path $testDir 'fleet files'
           New-Item -ItemType Directory -Path $fleet | Out-Null
           $passFile = Join-Path $fleet 'bootstrap.pass'
           Set-Content -LiteralPath $passFile -Value 'not a password of any fleet'
+          $needsEndpoint = 'needs -Endpoint'
+          $quote = 'holds a quote or a control character'
+          $absolute = 'must name an absolute path'
           $refusals = @(
-            @{ FleetFiles = $fleet },
-            @{ BootstrapPasswordFile = $passFile },
-            @{ Endpoint = $endpoint; FleetFiles = "$fleet`" ENDPOINT=`"wss://elsewhere" },
-            @{ Endpoint = $endpoint; FleetFiles = "$fleet`n" },
-            @{ Endpoint = $endpoint; FleetFiles = "$fleet`tx" },
-            @{ Endpoint = $endpoint; BootstrapPasswordFile = "$passFile`"" },
-            @{ Endpoint = $endpoint; BootstrapPasswordFile = "$passFile`r`n" },
-            @{ Endpoint = $endpoint; FleetFiles = 'fleet files' },
-            @{ Endpoint = $endpoint; BootstrapPasswordFile = 'bootstrap.pass' },
-            @{ Endpoint = $endpoint; FleetFiles = (Join-Path $testDir 'no such directory') },
-            @{ Endpoint = $endpoint; BootstrapPasswordFile = (Join-Path $fleet 'no such file') },
-            @{ Endpoint = $endpoint; FleetFiles = $passFile },
-            @{ Endpoint = $endpoint; BootstrapPasswordFile = $fleet }
+            @{ Said = "-FleetFiles $needsEndpoint"; With = @{ FleetFiles = $fleet } },
+            @{ Said = "-BootstrapPasswordFile $needsEndpoint"
+               With = @{ BootstrapPasswordFile = $passFile } },
+            @{ Said = '-BootstrapPasswordFile needs -FleetFiles'
+               With = @{ Endpoint = $endpoint; BootstrapPasswordFile = $passFile } },
+            @{ Said = "-FleetFiles $quote"
+               With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`" ENDPOINT=`"wss://elsewhere" } },
+            @{ Said = "-FleetFiles $quote"; With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`n" } },
+            @{ Said = "-FleetFiles $quote"; With = @{ Endpoint = $endpoint; FleetFiles = "$fleet`tx" } },
+            @{ Said = "-BootstrapPasswordFile $quote"
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet; BootstrapPasswordFile = "$passFile`"" } },
+            @{ Said = "-BootstrapPasswordFile $quote"
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet; BootstrapPasswordFile = "$passFile`r`n" } },
+            @{ Said = "-FleetFiles $absolute"; With = @{ Endpoint = $endpoint; FleetFiles = 'fleet files' } },
+            @{ Said = "-BootstrapPasswordFile $absolute"
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet
+                         BootstrapPasswordFile = 'fleet files\bootstrap.pass' } },
+            @{ Said = '-FleetFiles names no directory'
+               With = @{ Endpoint = $endpoint; FleetFiles = (Join-Path $testDir 'no such directory') } },
+            @{ Said = '-BootstrapPasswordFile names no file'
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet
+                         BootstrapPasswordFile = (Join-Path $fleet 'no such file') } },
+            @{ Said = '-FleetFiles names no directory'
+               With = @{ Endpoint = $endpoint; FleetFiles = $passFile } },
+            @{ Said = '-BootstrapPasswordFile names no file'
+               With = @{ Endpoint = $endpoint; FleetFiles = $fleet; BootstrapPasswordFile = $fleet } }
           )
-          foreach ($refused in $refusals) {
-            $global:fetched = $false
-            $global:started = $null
-            & (Join-Path $testDir 'match.ps1') @refused
-            if ($LASTEXITCODE -eq 0 -or $global:fetched -or $null -ne $global:started) {
-              $named = ($refused.GetEnumerator() | ForEach-Object { "-$($_.Key) $($_.Value)" }) -join ' '
-              throw "${named}: exit $LASTEXITCODE, msiexec given $global:started"
+          # The relative paths name what exists from here, so only the absolute-path check refuses
+          # them.
+          Push-Location $testDir
+          try {
+            foreach ($refusal in $refusals) {
+              $global:fetched = $false
+              $global:started = $null
+              $said = Invoke-Captured 'match.ps1' $refusal.With
+              if ($global:code -eq 0 -or $global:fetched -or $null -ne $global:started `
+                  -or -not $said.Contains("install.ps1: $($refusal.Said)")) {
+                $named = ($refusal.With.GetEnumerator() |
+                  ForEach-Object { "-$($_.Key) $($_.Value)" }) -join ' '
+                throw "${named}: exit $global:code, msiexec given $global:started, said: $said"
+              }
             }
+          } finally {
+            Pop-Location
           }
 
           # Both, with the directory's trailing backslash: msiexec gets ENDPOINT, FLEETFILES and

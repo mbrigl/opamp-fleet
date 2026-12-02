@@ -15,7 +15,8 @@
 #
 # -FleetFiles <dir> passes FLEETFILES=<dir> and -BootstrapPasswordFile <file> passes
 # BOOTSTRAPPASSWORDFILE=<file> (CLT-msi-enrols-in-one-step). Each needs -Endpoint, and each must
-# name an absolute path that exists: a directory, and a file. With a bootstrap identity in the
+# name an absolute path that exists: a directory, and a file. -BootstrapPasswordFile needs
+# -FleetFiles too. With a bootstrap identity in the
 # directory, the .msi starts the service, which enrols the host in the background. The password
 # never stands on a command line: only the file's path is passed.
 #
@@ -83,6 +84,12 @@ function Install-OpampFleet {
             [Console]::Error.WriteLine("install.ps1: $name names no $($path.Kind): $value")
             exit 1
         }
+    }
+    # The password opens a bootstrap.p12 among the fleet's files, and the .msi refuses it without
+    # them; refused here, before the download.
+    if ($BootstrapPasswordFile -and -not $FleetFiles) {
+        [Console]::Error.WriteLine('install.ps1: -BootstrapPasswordFile needs -FleetFiles')
+        exit 1
     }
 
     $arch = $env:PROCESSOR_ARCHITEW6432
