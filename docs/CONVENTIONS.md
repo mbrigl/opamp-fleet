@@ -42,6 +42,12 @@ skimmed. The design revision drops what prevented nothing
   `scripts/check-rust.sh` runs it before the workspace's build, and a refusal fails early.
 - **A test runs with the crate it decides** — so that crate's own `cargo test` runs it. The
   at-calls test sat in `fleet-util`, and the Client's tests never ran it (17e0754ef).
+- **A test asks only what every platform its crate's CI runs on gives** — a Client crate's tests
+  run on Linux, macOS and Windows. A test refuses a connection at `127.0.0.1:1`, never at a port
+  it freed or bound without listening, and binds only `127.0.0.1` or `::1`. It waits for an event
+  that cannot reverse, never for a first `Pending`, and states the platforms on which a full
+  buffer holds. Each of these passed on Linux and failed on macOS or Windows in #258 (b7b832a21,
+  f9ca7ac9a, e7293c985), or raced under load (97b3f88db, f28bee294).
 - **A rule two paths apply is one function** — two paths that admit the same input, or derive
   the same value from it, call one function. Two routes, a Gateway and the Server, or a list and
   a view of the same Agent are such paths. A second copy drifts: the path it misses admits what
@@ -67,7 +73,13 @@ skimmed. The design revision drops what prevented nothing
   author guessed from the module's name cost a rework or a red run in eight tickets of
   `client-bounds`: a test in a core module that may name no clock (dd212729e), a module in a
   crate that only the Client uses (852ffa2af), and a script test that lives in `fleet-tools`
-  (a23c613ab).
+  (a23c613ab). A ticket's *Read first* names it the same way. A test that reaches a
+  `#[cfg(test)]` seam is a unit test: ticket 18 of 2026-11-30 named `tests/` for one.
+- **An ADR claims only what its author found in the tree** — each behaviour its *Context* or
+  *Consequences* states of the code, and each test its *Enforcement* names, is read before the
+  ADR is proposed. An accepted record cannot be corrected outside a supersession. One said that
+  the Gateway holds a thread per download (SEC-writes-held-to-pace-floor), and one named seven
+  tests without its marker (5b559150b).
 - **A departure from an accepted ADR waits for its successor, never for the next normalization**
   — a normalization changes no decision
   ([NUC-decisions-are-proposed-then-accepted §8](adr/NUC-decisions-are-proposed-then-accepted.md)).

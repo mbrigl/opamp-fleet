@@ -9,7 +9,7 @@
 > **Kept current by:** Markus Brigl. A document everyone may edit and nobody owns is
 > the one that goes stale.
 >
-> **Last design revision:** 2026-11-30, due after 50 changes. The revision that took the count
+> **Last design revision:** 2026-12-02, due after 50 changes. The revision that took the count
 > moves the date; the number is this project's to set; a sensor counts the changes outside
 > `docs/` since the commit that set the date and says when the next is due
 > ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
@@ -93,7 +93,9 @@ Six crates in one workspace
   headers, and HTTP/2's bounds on streams and pings — and `server::pace`, the floor every body
   and WebSocket message it serves is held to. The same floor holds what it writes: the stream
   wrapper of each connection times its waiting bytes and ends a connection below the floor
-  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). A connection past
+  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). After its close frame
+  the endpoint reads and discards what the peer still sends, for up to a second and 4 MiB, so the
+  peer sees the close rather than a reset. A connection past
   the rate, or past the cap where the listener answers, gets one `503` with a spread
   `Retry-After` over HTTP/1.1 alone, and is closed. Past a budget of 64 such answers, it is
   closed on accept
@@ -249,10 +251,11 @@ nowhere and the test does not exempt it.
   notification, or one of a kind it does not know, as every notification. The kinds are one type of
   the core, `changed::Changed`: `postgres::notify` names the one the wire carries, and
   `instance::follow` maps each to what it reads again (`Due`), both by a `match` that does not
-  compile without every kind; `follow` answers
-  what it heard meanwhile with one read, tries a failed read again with back-off, and at every
-  renewal reads the ledger again where the revocation list's version moved; a call whose answer was
-  lost has its notifications heard once more (`postgres::notify::Unsure`). `instance` also runs the
+  compile without every kind. `follow` folds each notification into one `Due` as it is heard,
+  bounded by the fleet. It answers what it heard meanwhile with one read, tries a failed read
+  again with back-off, and at every renewal reads the ledger again where the revocation list's
+  version moved. A call whose answer was lost has its notifications heard once more
+  (`postgres::notify::Unsure`). `instance` also runs the
   presence batches, the retry of the restarts kept for it and the retry of the unmarks. `fleet`
   holds only the Agents whose connections the instance carries: the holder of an Agent is its
   row's instance, the newest connection takes it in one transaction on its row, which raises the
@@ -334,7 +337,10 @@ nowhere and the test does not exempt it.
   issuer. `tls` reads the files of both planes on every instance, whichever it opens. An instance
   binds and serves the planes it opens and no other, and `listen` serves them on one handle with
   one drain and a connection cap each
-  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)). `pki` is
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)).
+  `listen::stalled_writes` records each connection a plane's listener cuts below the write floor
+  as `write.stalled` in the audit record
+  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `pki` is
   `server pki status` and the running Server's warnings before a certificate it depends on ends
   (OPS-operator-program-fleetctl).
 - **Server admission** — `agent_cases::Admission` requires the client certificate on every request
@@ -526,7 +532,9 @@ nowhere and the test does not exempt it.
   The Gateway's `cache` sees every offer `registry` hands down, fetches each artifact offered on
   the Server's route once into the state directory, and serves it on the downstream download route
   to the hosts it was offered to
-  ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)).
+  ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)). The route reads
+  the held file one chunk at a time, as the response asks for it, and holds no thread while its
+  peer waits.
   Which host the Gateway takes to speak for an `instance_uid` is decided in the core module
   `gateway::policy`; the cache holds the bindings and keeps them across restarts in the journal
   `gateway::store` reads and writes beside the artifacts; while that journal cannot be read the
@@ -547,7 +555,10 @@ nowhere and the test does not exempt it.
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)). The transports, the Gateway, telemetry
   (`telemetry`) and the service runtime are adapters around it. `telemetry` exports the
   Client's own measures, among them the time left on each certificate and a Gateway's cache size
-  and limit ([CLT-agent-reports-and-measures](adr/CLT-agent-reports-and-measures.md)).
+  and limit ([CLT-agent-reports-and-measures](adr/CLT-agent-reports-and-measures.md)). It counts
+  a Gateway's open connections, its refusals by reason and each answer of its download route by
+  its result
+  ([CLT-gateway-counts-every-download-answer](adr/CLT-gateway-counts-every-download-answer.md)).
   `span` records an operation's
   outcome on the span that measures it, which `telemetry` turns into the span status. `product`
   holds the product's name and title, fixed at build time
@@ -665,7 +676,9 @@ with its entry's signature; the Client downloads it
 from its own Server's origin and nowhere else, and `transport` serves it only when `fleet` finds it
 offered to an Agent the certificate's host speaks for, by the test `packages` shares with the
 offer
-([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md));
+([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)). It reads the
+artifact from the store one chunk at a time, as the response asks for it
+([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md));
 behind a Gateway the
 Client downloads it from the Gateway's cache, which `gateway` fetched once from the Server. The
 Client checks hash and signature in `packages`, and the
