@@ -1,6 +1,6 @@
 # CLT-msi-enrols-in-one-step: The `.msi` and `install.ps1` take the fleet files, and the service enrols with a bootstrap identity the install left it
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-02
 - **Deciders:** Markus Brigl
 - **Applies to:** the properties and the `service install` command lines of `packaging/windows/supervisor.wxs`, the parameters of `packaging/install/install.ps1`, `service install --no-wait` and the bootstrap identity it leaves in the state directory, the enrolment of the running service in `crates/fleet-agent/src/service/enrol.rs`, `crates/fleet-agent/src/storage.rs` and `crates/fleet-agent/src/tls.rs`, their tests in `crates/fleet-agent/tests/msi_exe_command.rs` and `crates/fleet-tools/tests/install_script_windows.rs`, the Windows job of `.github/workflows/checks.yml`, the `--custom` the winget manifest documents, and every document that tells an operator how to roll the Client out on Windows

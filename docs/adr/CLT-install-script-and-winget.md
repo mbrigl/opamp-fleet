@@ -1,7 +1,7 @@
 # CLT-install-script-and-winget: An install script and a winget manifest install the native packages
 
-- **Status:** 🟢 accepted
-- **Date:** 2026-11-29
+- **Status:** ⚪ superseded by CLT-msi-enrols-in-one-step
+- **Date:** 2026-12-02
 - **Deciders:** Markus Brigl
 - **Applies to:** `packaging/install/` (the install script's template and its renderer), `packaging/winget/` (the manifest templates and their renderer), the tests that run them in `crates/fleet-tools/tests/`, and every document that tells an operator how to install the Client with one command
 
