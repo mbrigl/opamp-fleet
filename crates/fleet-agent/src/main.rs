@@ -710,7 +710,7 @@ fn install(
     } else {
         None
     };
-    let finished = (|| -> Result<(PathBuf, bool), String> {
+    let finished = (|| -> Result<(PathBuf, bool, bool), String> {
         // What the process account owns there is its own, and left as it is (CLT-accounts-network-and-sysusers §1).
         #[cfg(windows)]
         let process_sid = process.as_ref().map(|p| p.sid().to_string());
@@ -719,17 +719,35 @@ fn install(
         let created_outside =
             windows_rights::restrict(level, &restrictions, process_sid.as_deref())?;
         if let Some(bootstrap) = unasked {
-            println!("enrolling with {}", bootstrap.describe());
+            if args.no_wait {
+                println!(
+                    "leaving {} to the service to enrol with",
+                    bootstrap.describe()
+                );
+            } else {
+                println!("enrolling with {}", bootstrap.describe());
+            }
             written.bootstrap = Some(bootstrap);
         }
         // Before anything is staged or registered (CLT-installed-service-capped-log §26): an enrolment that is stopped
-        // leaves the answered file and nothing else.
-        enrol::run(&config, &written, &[&data_root, &layout_root])?;
+        // leaves the answered file and nothing else. With `--no-wait` the identity opened is left in
+        // the state directory instead, and the service enrols with it (CLT-msi-enrols-in-one-step §3).
+        let left = if args.no_wait {
+            enrol::leave(&config, &written, &[&data_root, &layout_root])?
+        } else {
+            enrol::run(&config, &written, &[&data_root, &layout_root])?;
+            false
+        };
         // And held to what the Client needs at startup. A packaged install registers the service
         // even so — it has an endpoint and no client identity to write — but never starts it, and
         // the service refuses to run until the file names one (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers). Said loudly
-        // here.
-        if let Err(e) = config.check_admission() {
+        // here. A Client left a bootstrap identity holds one once the service has enrolled.
+        if left {
+            println!(
+                "the service enrols when it starts: an operator approves its request by the key \
+                 fingerprint in the service's log"
+            );
+        } else if let Err(e) = config.check_admission() {
             println!(
                 "warning: {}: {e}. The service is registered, and refuses to start until this is \
                  set (or re-run with --interactive).",
@@ -804,18 +822,24 @@ fn install(
             process.share_layout(&held_layout.layout().versions_dir())?;
         }
         // What a stop for an account change stopped runs again, under the accounts named now.
+        // A Client left a bootstrap identity starts, to enrol with it (CLT-msi-enrols-in-one-step
+        // §3).
         #[cfg(unix)]
-        if let Some(halted) = halted {
+        if halted.is_some() || left {
+            let mut halted = halted.unwrap_or_default();
+            halted.client |= left;
             manager::resume(level, halted)?;
         }
         // What ran before the stop — before this install's, or an earlier one's that failed —
-        // runs again, now under the registration just made, and is struck from the record.
+        // runs again, now under the registration just made, and is struck from the record. A
+        // Client left a bootstrap identity starts as well.
         #[cfg(windows)]
         {
+            pending.resume.client |= left;
             manager::resume(level, pending.resume)?;
             fleet_agent::service::withdrawal::resumed(&withdrawal, &mut pending)?;
         }
-        Ok((program, dropped))
+        Ok((program, dropped, left))
     })();
     // On Windows an install that fails after the stop says how the services stand — as the SCM
     // reports them now, not as the stop left them: the failure may lie in a resume — and how what
@@ -848,7 +872,7 @@ fn install(
         ),
         _ => e,
     });
-    let (program, dropped) = finished?;
+    let (program, dropped, started) = finished?;
 
     drop(held_layout);
     drop(held_root);
@@ -887,6 +911,13 @@ fn install(
     }
     // Since service-manager 0.10, launchd installs do not auto-start; say the next step instead
     // of pretending.
+    if started {
+        println!(
+            "started {}, which enrols this host",
+            manager::service_name()
+        );
+        return Ok(());
+    }
     let user = if args.scope.user { " --user" } else { "" };
     println!("start it with: supervisor service start{user}");
     Ok(())

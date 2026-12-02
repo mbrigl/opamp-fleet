@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use crate::shutdown::{shutdown_channel, Shutdown};
 
-use crate::config::ClientConfig;
+use crate::config::{ClientConfig, HeldBootstrapIdentity};
 use crate::connection;
 use crate::supervisor;
 use crate::transport::{self, RunOutcome};
@@ -316,7 +316,13 @@ fn ended_before_probation(
 /// The steps of a start that run between loading the configuration and resolving the update
 /// marker. Each may fail on a version that the previous one did not fail on, so the caller counts
 /// a failure here as a failed update attempt ([`ended_before_probation`]).
-fn before_probation(spec: &RunSpec, config: &mut ClientConfig) -> Result<(), String> {
+///
+/// Returns the bootstrap identity an install left a Client that is not enrolled, which the start
+/// enrols with before anything else runs (CLT-msi-enrols-in-one-step §4).
+fn before_probation(
+    spec: &RunSpec,
+    config: &mut ClientConfig,
+) -> Result<Option<HeldBootstrapIdentity>, String> {
     // What the Client shares with the Managed Processes belongs to the process account's group
     // (CLT-accounts-network-and-sysusers §21), from before anything is written.
     if let Some(agents) = &spec.agents {
@@ -324,11 +330,16 @@ fn before_probation(spec: &RunSpec, config: &mut ClientConfig) -> Result<(), Str
     }
     // A certificate swap a crash cut short is completed before the identity in force is read.
     crate::csr::recover(&config.state_dir)?;
+    // An enrolled Client deletes what it was left, and one that is not enrols with it.
+    if let Some(left) = super::enrol::take_left(config)? {
+        return Ok(Some(left));
+    }
     // Without a client certificate the Server refuses this Client; it says so and stops rather
     // than retrying for ever (SEC-admission-by-client-certificate).
     config
         .check_admission()
-        .map_err(|e| format!("{}: {e}", spec.config_path.display()))
+        .map_err(|e| format!("{}: {e}", spec.config_path.display()))?;
+    Ok(None)
 }
 
 /// Where to look for the update marker when the configuration did not load.
@@ -373,15 +384,44 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     };
     // From here on a panic leaves its record for the next run (CLT-panic-reported-after-restart §1).
     crate::logging::record_panics_in(&config.state_dir);
-    if let Err(error) = before_probation(&spec, &mut config) {
-        return ended_before_probation(&config.state_dir, config.probation_deadline(), error);
-    }
+    let left = match before_probation(&spec, &mut config) {
+        Ok(left) => left,
+        Err(error) => {
+            return ended_before_probation(&config.state_dir, config.probation_deadline(), error)
+        }
+    };
     if spec.service {
         start_log_file(&config);
     }
     // After the log file, so the line that says which version is running is the first line *in the
     // file* — a log whose opening line is already about work in progress starts one step too late.
     announce(&config, &spec.config_path);
+    // A Client that is not enrolled enrols with the identity the install left, in the log the
+    // operator reads its key fingerprint from, and starts no Supervisor until the issued
+    // certificate is stored (CLT-msi-enrols-in-one-step §4).
+    if let Some(identity) = left {
+        match super::enrol::with_left(config.clone(), identity, shutdown.clone()).await {
+            Ok(true) => {}
+            // Stopped while it waited for the approval: the next start resumes the request.
+            Ok(false) => return Ok(Exit::Normal),
+            Err(error) => {
+                return ended_before_probation(
+                    &config.state_dir,
+                    config.probation_deadline(),
+                    error,
+                )
+            }
+        }
+        // The start goes on as one on the issued certificate, with the configuration in force
+        // now: the enrolment may have taken offered connection settings.
+        config = match load_effective_config(&spec) {
+            Ok(config) => config,
+            Err(error) => return unreadable_config(&spec, error),
+        };
+        if let Err(error) = before_probation(&spec, &mut config) {
+            return ended_before_probation(&config.state_dir, config.probation_deadline(), error);
+        }
+    }
     // Once per start, not per reconnect: a leftover [auth] is ignored and nothing from it is sent
     // (SEC-admission-by-client-certificate §3).
     if let Some(notice) = config.leftover_auth_notice() {

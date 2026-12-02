@@ -379,6 +379,16 @@ pub struct InstallArgs {
     /// is no way to give it on the command line or in the environment.
     #[arg(long, value_name = "PATH")]
     pub bootstrap_password_file: Option<PathBuf>,
+    // CLT-msi-enrols-in-one-step.
+    /// Leave the enrolment to the service instead of waiting for an operator's approval.
+    ///
+    /// Where this install would enrol with the bootstrap identity it finds, it opens that identity,
+    /// leaves the certificate and its key in the state directory, starts the service, and returns.
+    /// The service enrols when it starts, logs the request's key fingerprint, and deletes what it
+    /// was left once the issued certificate is stored. The password is never left. Where this
+    /// install would not enrol, the flag changes nothing. The `.msi` passes it with `FLEETFILES`.
+    #[arg(long, conflicts_with = "interactive")]
+    pub no_wait: bool,
     // CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers.
     /// Run the service as this account, and hand this installation's files — both roots — over
     /// to it.
@@ -1003,6 +1013,39 @@ mod tests {
                 "{refused:?} must be refused"
             );
         }
+    }
+
+    /// CLT-msi-enrols-in-one-step §3: `--no-wait` rides the non-interactive install, off by
+    /// default, and is refused beside `--interactive`, which waits for the operator by asking.
+    /// Verifies: CLT-msi-enrols-in-one-step
+    #[test]
+    fn install_leaves_the_enrolment_to_the_service_only_when_told() {
+        let waiting = install(&[
+            "client",
+            "service",
+            "install",
+            "--endpoint",
+            "wss://h/v1/opamp",
+        ]);
+        assert!(!waiting.no_wait, "the install waits by default");
+
+        let leaving = install(&[
+            "client",
+            "service",
+            "install",
+            "--endpoint",
+            "wss://h/v1/opamp",
+            "--fleet-files",
+            "dir",
+            "--no-wait",
+        ]);
+        assert!(leaving.no_wait);
+
+        let refused = ["client", "service", "install", "--interactive", "--no-wait"];
+        assert!(
+            super::Cli::try_parse_from(refused).is_err(),
+            "{refused:?} must be refused"
+        );
     }
 
     /// SEC-bootstrap-certificates-and-enrolment §17: a packaged install passes the answer it collected. The endpoint is not
