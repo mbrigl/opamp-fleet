@@ -89,6 +89,9 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
   - `a_download_its_peer_does_not_read_holds_no_blocking_thread` in
     `crates/fleet-agent/src/gateway/cache.rs`, which cites PKG-signed-packages-and-delivery and
     Q-2, since the Gateway's route is outside SEC-writes-held-to-pace-floor;
+- `a_stalled_response_on_the_operator_plane_leaves_one_entry_naming_that_plane` in
+  `crates/fleet-server/tests/mutual_tls.rs`, which ticket 06 of the revision of 2026-12-02 added.
+  It cites SEC-writes-held-to-pace-floor and Q-2;
 - `the_client_binary_records_a_panic_of_its_own` in `crates/fleet-agent/tests/panic_hook.rs`,
   which cites CLT-panic-ends-the-client;
 - `an_http2_peer_that_answers_no_ping_is_dropped` in `crates/opamp/src/server/listen.rs`, which
