@@ -676,6 +676,10 @@ struct Watched {
     /// when hyper handed it. Without the split, the frame hyper handed last escapes the measure.
     /// That happens once the body ends or waits on its source. Its bytes then wait in h2 for a
     /// window the peer need never open.
+    ///
+    /// A frame is credited as taken when hyper asks past it, one step early: all but one byte of
+    /// it may still wait. So the credit runs at most one slice ahead of the window. It shifts
+    /// credit and does not add to it.
     last_byte_alone: bool,
     writes: Arc<Writes>,
     id: u64,
