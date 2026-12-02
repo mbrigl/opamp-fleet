@@ -481,6 +481,8 @@ placed.
      entry. This holds for every MSI upgrade, with a process account or without one. Once it has
      succeeded, it starts again what ran before it. A first install finds nothing to stop and
      starts nothing.
+   - An install that left a bootstrap identity for the service starts the service, so that it
+     enrols ([CLT-msi-enrols-in-one-step §3](CLT-msi-enrols-in-one-step.md)).
 
     The post-install prints the two remaining steps:
 

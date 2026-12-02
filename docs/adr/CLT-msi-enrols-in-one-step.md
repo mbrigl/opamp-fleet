@@ -89,7 +89,10 @@ bootstrap identity the install left it.
    - It writes the opened certificate and key into the state directory, through the adapter of
      [CLT-accounts-network-and-sysusers §15](CLT-accounts-network-and-sysusers.md), with the access
      of the Client's own key. It never writes the password.
-   - It prints that the service enrols, and returns without waiting.
+   - It starts the service, which enrols (clause 4), prints that the service enrols, and returns
+     without waiting. A service that already runs is left running. This is the one exception to
+     [CLT-accounts-network-and-sysusers §9](CLT-accounts-network-and-sysusers.md): an install that
+     left a bootstrap identity starts the service it registered.
    - Where the install would not enrol, `--no-wait` changes nothing.
    - Without `--no-wait`, the install waits as
      [SEC-bootstrap-certificates-and-enrolment §18](SEC-bootstrap-certificates-and-enrolment.md)
