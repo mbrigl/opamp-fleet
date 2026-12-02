@@ -66,10 +66,6 @@ skimmed. The design revision drops what prevented nothing
   method of one context that another context calls becomes `pub(super)`. A `pub` method in any
   context's `impl AppState` widens the public interface of `AppState` for every caller of the
   crate.
-- **A context of `fleet` is not named after a module of its crate** — the contexts for Packages
-  and enrolment are `fleet::delivery` and `fleet::approval`, not `packages` and `enrolment`.
-  The crate has modules of those names, and a reader who sees `packages` in a path takes it for
-  the store.
 - **An ADR's Enforcement names the suite a test joins only after finding it** — before an ADR is
   proposed, its author opens the suite its tests will join and names that file. A place the
   author guessed from the module's name cost a rework or a red run in eight tickets of
