@@ -129,6 +129,34 @@ expect_exit() {
 d="$(repo full)"
 expect "without --changed everything runs" "$d" "${scripts[*]}" ""
 
+# A green run on a clean tree records the tree for the pre-push hook; a run on a changed tree, and
+# a red run, record nothing.
+d="$(repo green-tree)"
+expect "a green run on a clean tree" "$d" "" "" --changed
+tree="$(git -C "$d" rev-parse 'HEAD^{tree}')"
+if grep -qxF "$tree" "$d/.git/checks-green-trees" 2>/dev/null; then
+  passed=$((passed + 1))
+else
+  failed=$((failed + 1)); echo "FAIL: a green run on a clean tree records its tree for the pre-push hook" >&2
+fi
+d="$(repo green-tree-dirty)"
+echo x > "$d/src/by-file.sh"
+expect "a green run on a changed tree" "$d" "" "" --changed
+if [[ ! -e "$d/.git/checks-green-trees" ]]; then
+  passed=$((passed + 1))
+else
+  failed=$((failed + 1)); echo "FAIL: a green run on a changed tree records no tree" >&2
+fi
+d="$(repo red-tree)"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$d/${checks[0]}"
+g "$d" commit -q -am "a red check"
+expect_exit "a red run on a clean tree" 1 "$d" --changed
+if [[ ! -e "$d/.git/checks-green-trees" ]]; then
+  passed=$((passed + 1))
+else
+  failed=$((failed + 1)); echo "FAIL: a red run records no tree" >&2
+fi
+
 # The bash floor (NUC-checks-are-bash §1): below it the runner stops before any check and names
 # both versions; at it, the guard says nothing.
 # Verifies: NUC-checks-are-bash

@@ -21,7 +21,8 @@
 # regroups the commits ends on the tree it started from. The checks read the working tree, so a
 # tree counts only when the working tree is clean, nothing changed and nothing untracked, and is
 # then the tree of HEAD. The hook keeps the last 50 green trees in 'checks-green-trees' of the
-# repository's git directory, shared by its worktrees.
+# repository's git directory, shared by its worktrees; scripts/check-all.sh records a clean tree it
+# passed on there too, so a run after the last commit spares the push a second one.
 # Bypassable with 'git push --no-verify', or by writing a tree into that file by hand;
 # NUC-main-only-via-pr §6 says who may. scripts/test-git-hooks.sh exercises this hook.
 

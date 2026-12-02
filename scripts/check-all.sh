@@ -37,6 +37,11 @@
 #
 # Usage:
 #     scripts/check-all.sh [--changed] [--verbose]   (or: bash scripts/check-all.sh …)
+# A green run on a clean working tree records the tree of HEAD where the pre-push hook keeps the
+# trees the checks passed on, 'checks-green-trees' of the repository's git directory, so a push of
+# that tree does not run the checks a second time. A tree that changed during the run, or a run on
+# a tree with changes or untracked files, records nothing.
+#
 # CHECK_ALL_JOBS=<n> runs at most n checks at once, 1 one after another; the default is the
 # number of processors. FLEET_MIN_FREE_GB=<n> is the free space, in GB, the build needs on the
 # file system of its target directory; the default is 20, and 0 turns the guard off.
@@ -62,6 +67,12 @@ for arg in "$@"; do
     *) echo "check-all: unknown argument '$arg' — usage: scripts/check-all.sh [--changed] [--verbose]" >&2; exit 2 ;;
   esac
 done
+
+# The tree of a clean working tree, read before any check, to record if the run is green.
+green_tree=""
+if [[ -z "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]]; then
+  green_tree="$(git -C "$ROOT" rev-parse -q --verify 'HEAD^{tree}' 2>/dev/null || true)"
+fi
 
 # A full disk fails the build with a linker bus error or ENOSPC, which reads as a failure of the
 # code. So the free space of the file system that holds the target directory is read before any
@@ -340,5 +351,11 @@ if ((${#failed[@]})); then
   echo "FAILED:" >&2
   printf '  - %s\n' "${failed[@]}" >&2
   exit 1
+fi
+if [[ -n "$green_tree" && -z "$(git -C "$ROOT" status --porcelain 2>/dev/null)" \
+      && "$(git -C "$ROOT" rev-parse -q --verify 'HEAD^{tree}' 2>/dev/null)" == "$green_tree" ]]; then
+  green="$(cd "$ROOT" && cd "$(git rev-parse --git-common-dir)" && pwd)/checks-green-trees"
+  { grep -vxF "$green_tree" "$green" 2>/dev/null | tail -n 49; echo "$green_tree"; } > "$green.$$" \
+    && mv "$green.$$" "$green"
 fi
 echo "All checks passed."
