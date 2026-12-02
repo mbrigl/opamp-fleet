@@ -1,9 +1,9 @@
-# DEV-timed-waits-need-reasons: A timed wait a change adds to a Rust test without its reason fails the checks
+# DEV-timed-waits-need-reasons: A sleep a change adds to a Rust test without its reason fails the checks
 
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-02
 - **Deciders:** Markus Brigl
-- **Applies to:** `scripts/sensor-timed-waits.sh` and its self-test `scripts/test-sensor-timed-waits.sh`, its runs in `scripts/check-all.sh` and the `checks.yml` workflow, the entry "A test waits for its event, never for a time" of `docs/CONVENTIONS.md`, and every timed wait a change adds to a Rust test under `crates/`
+- **Applies to:** `scripts/sensor-timed-waits.sh` and its self-test `scripts/test-sensor-timed-waits.sh`, its runs in `scripts/check-all.sh` and the `checks.yml` workflow, the entry "A test waits for its event, never for a time" of `docs/CONVENTIONS.md`, and every sleep and `Duration` literal a change adds to a Rust test under `crates/`
 
 ## Context
 
@@ -41,21 +41,25 @@ literals. Most literals were values, not waits:
 - a deadline only a defect reaches, `Instant::now() + Duration::from_secs(10)`;
 - a sleep on a paused tokio clock, or in a fake peer that plays a slow one.
 
-Each of these takes a `// timed: <why>` under this decision. The bound of 200 ms from that review
-was such a value. Its fix shows the form:
+The bound of 200 ms from that review was such a value. Its fix shows the form:
 `// timed: the keep-alive interval and timeout the test drives short, not a wait.`
+A sleep waits for a time by its form, even on a paused clock. A `Duration` literal is a wait only
+now and then.
 
 ## Decision
 
-We will fail the checks on a timed wait that a change adds to a Rust test without its reason, by
-the sensor's `--require`.
+We will fail the checks on a sleep that a change adds to a Rust test without its reason, by the
+sensor's `--require`. A `Duration` literal without its reason stays a report.
 
-1. **`--require`.** With `--require`, the sensor exits 1 when it lists a finding. It names each
-   finding by file and line, as it does without the flag.
-   - Without the flag, it lists the same findings and exits 0.
+1. **`--require`.** With `--require`, the sensor exits 1 when it lists a sleep without its reason.
+   It names each finding by file and line, as it does without the flag.
+   - A sleep is what the sensor's header names: a call of `thread::sleep(`, `time::sleep(` or
+     `sleep_until(`.
+   - A `Duration` literal without its reason is listed and never fails.
+   - Without the flag, the sensor lists the same findings and exits 0.
    - Exit code 2 keeps its meaning. It answers a base or head that does not resolve, an argument
      the sensor does not read, and a root that is no directory.
-   - With nothing to compare, it exits 0 with or without the flag.
+   - With nothing to compare, the sensor exits 0 with or without the flag.
 2. **Where it runs.** `scripts/check-all.sh` and the `checks.yml` workflow must run the sensor
    with `--require`. CI passes the pull request's base, as it does today.
 3. **The reason.** A test author silences a finding with `// timed: <why>` on its line or on a
@@ -68,6 +72,7 @@ the sensor's `--require`.
 5. **The convention.** The entry "A test waits for its event, never for a time" of
    `docs/CONVENTIONS.md` must name this check. It must keep only what the check cannot decide:
    - whether a reason holds;
+   - whether a reported `Duration` literal is a wait that needs its reason;
    - the timed waits the heuristic misses, such as a bare `sleep(` after a `use` or a `Duration`
      held in a constant.
 
@@ -86,10 +91,11 @@ None.
 
 - **Leave it a sensor.** Review then has to run it by hand. Two reviews of 2026-11-30 show that
   this slips.
-- **Fail on sleeps alone, and only report `Duration` literals.** Of the 72 findings above, 20
-  were sleeps, so far fewer false findings would fail. The bound of 200 ms that reached review
-  was a literal, though, and review still asked for its reason. A deadline held in a literal
-  decides how long a test may wait, too.
+- **Fail on every finding, sleeps and `Duration` literals alike.** It would catch a timed bound
+  held in a literal, such as the 200 ms of that review. Its cost is the false findings. Over the
+  merges #224 to #259, it fails 72 findings in 6 of 25 pull requests, up to 30 in one. 52 of them
+  are `Duration` literals, and most of those are values, not waits. Each would take a comment line
+  that says so.
 - **Sharpen the heuristic first.** The sensor could pass a configuration field, a `const`, or an
   `Instant::now() +` deadline. Each rule adds code to a heuristic and lets real waits through
   under the same form. The reason in place costs one comment line and is read where the wait is.
@@ -113,24 +119,27 @@ None.
 - The convention "A test waits for its event, never for a time" in
   [`docs/CONVENTIONS.md`](../CONVENTIONS.md).
 - A run of the sensor over the merges #224 to #259 of `main`, 2026-12-02: 72 findings in six pull
-  requests, 20 of them sleeps.
+  requests, 20 of them sleeps and 52 `Duration` literals.
 - Clippy's `disallowed_methods`:
   <https://rust-lang.github.io/rust-clippy/master/index.html#disallowed_methods>.
 
 ## Consequences
 
-- Positive: a timed wait without its reason fails before review, locally and in CI. The reviewer
-  reads the reason in place and judges only whether it holds.
+- Positive: a sleep without its reason fails before review, locally and in CI. The reviewer reads
+  the reason in place and judges only whether it holds.
+- Positive: a value that is no wait, such as a lease's term, takes no comment line. Of the 72
+  findings over the merges above, 20 would have failed.
 - Positive: the convention shrinks to the judgement no check makes.
-- Negative / trade-offs: every false finding takes a comment line. A change that adds a test with
-  terms, delays, or a fake slow peer carries several `// timed:` lines. Judged by the merges
-  above, about one pull request in four would have needed some, up to 30 in one.
+- Negative / trade-offs: a sleep on a paused tokio clock, or in a fake slow peer, takes a comment
+  line, though it holds on a loaded host.
+- Negative / trade-offs: a timed bound held in a `Duration` literal still passes the check. The
+  sensor lists it, and review judges whether it is a wait. The bound of 200 ms of that review was
+  such a literal.
 - Negative / trade-offs: an author may write a reason that does not hold to silence the check.
   Review judges the reason, as it judges every comment.
 - Negative / trade-offs: the heuristic still misses a bare `sleep(` and a `Duration` held in a
   constant. The convention keeps those for review.
-- Follow-ups: a sharper heuristic for values that are no wait, if the false findings prove costly
-  in practice.
+- Follow-ups: fail on `Duration` literals too, once a sharper heuristic tells a value from a wait.
 
 ## Enforcement
 
@@ -141,9 +150,9 @@ None.
 - With `--require`, a `std::thread::sleep(Duration::from_millis(10))` added to a test without a
   reason exits 1 and names its file and line (clause 1).
 - With `--require`, the same line with `// timed: <why>` right above it exits 0 (clauses 1 and 3).
-- With `--require`, a `// timed:` with no text after it exits 1 (clause 3).
-- With `--require`, a `Duration` literal that is a value, such as a lease's term, exits 1 without
-  a reason and 0 with one (clause 3).
+- With `--require`, a sleep under a `// timed:` with no text after it exits 1 (clause 3).
+- With `--require`, a `Duration` literal without a reason, such as a lease's term, is listed and
+  exits 0 (clause 1).
 - Without `--require`, the finding of the first case exits 0 (clause 1).
 - With `--require`, base and head the same commit exits 0 (clause 1).
 - With `--require`, a sleep a rename carries over and a sleep outside the change exit 0
