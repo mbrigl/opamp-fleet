@@ -269,6 +269,9 @@ jobs:
       # gives it a configuration of its own and fails a CI run without it.
       - name: Install SoftHSM2
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends softhsm2
+      # It reads Cargo's resolve, so it runs where the toolchain is; the jobs below run the check.
+      - name: Self-test the crates the Client platform check tests
+        run: bash scripts/test-check-client-platform.sh
       - name: Build, test and lint the workspace
         run: bash scripts/check-rust.sh
 
@@ -281,7 +284,9 @@ jobs:
   # this workflow, so these two are plain jobs without a 'name:' or a matrix: a ruleset names a
   # check by the job's rendered name, and the job id is what scripts/check-docs.sh compares with
   # the contributing guide.
-  # fleet-tools too: the release packs every Client archive with `opamp-fleetctl`, Windows
+  # The script tests fleet-agent and every workspace crate it builds from, read from Cargo's
+  # resolve, so a crate the Client gains runs here without an edit.
+  # It lints fleet-tools too: the release packs every Client archive with `opamp-fleetctl`, Windows
   # included, and publishes it for macOS (OPS-operator-program-fleetctl).
   client-windows:
     runs-on: windows-latest

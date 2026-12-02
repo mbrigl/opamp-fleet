@@ -281,6 +281,7 @@ run "Build, test and lint" scripts/check-rust.sh
 # runs it on Linux. Each of the others says so and skips where this machine lacks what it needs — a
 # store named in the environment, Zig and cargo-zigbuild, cargo-deny, cargo-fuzz, Go, a throwaway
 # machine, the G-20 stack — and fails instead in a CI run, where a skip would read as a pass.
+run "Client platform check self-test" scripts/test-check-client-platform.sh
 run "Client on its platform" scripts/check-client-platform.sh
 run "Release build of the Client" scripts/check-release-build.sh fleet-agent
 run "Release build of the Server" scripts/check-release-build.sh fleet-server
