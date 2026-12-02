@@ -231,14 +231,46 @@ async fn a_bootstrap_p12_enrols_and_its_key_is_never_written() {
 
 /// A Client that is not enrolled, started with the bootstrap identity an install left it, enrols
 /// with it: its request waits for the operator, who finds its key fingerprint in the Client's log,
-/// and the identity left stays until the issued certificate is stored. Then it is deleted
+/// and the identity left stays until the issued certificate is stored. Then it is deleted, and
+/// only then does its Supervisor start: the stub it runs touches its marker
 /// (CLT-msi-enrols-in-one-step §4).
+///
+/// The marker's absence while the request waits is read once the fingerprint is logged, which the
+/// connection writes after the Engine would have started a Supervisor. A start before the
+/// certificate would most often have touched it by then; one slower than the connection would
+/// slip past this read.
 /// Verifies: CLT-msi-enrols-in-one-step
 #[tokio::test]
 async fn a_service_left_a_bootstrap_identity_enrols_with_it_and_deletes_it() {
     let served = Served::start(600).await;
     let output = served.dir.path().join("client.log");
-    let _client = served.client_left_an_identity(&output);
+    let marker = served.dir.path().join("stub-marker");
+    let program = Path::new(env!("CARGO_BIN_EXE_stub_agent"))
+        .file_name()
+        .expect("the stub has a file name")
+        .to_string_lossy()
+        .into_owned();
+    // Staged where a bare program name resolves, as a package would put it.
+    let program_dir = served.state_dir.join("supervisors/stub/program");
+    std::fs::create_dir_all(&program_dir).expect("program dir");
+    std::fs::copy(env!("CARGO_BIN_EXE_stub_agent"), program_dir.join(&program)).expect("stage");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(
+            program_dir.join(&program),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .expect("executable");
+    }
+    let _client = served.client_left_an_identity(
+        &format!(
+            "[[supervisor]]\ntype = \"command\"\nname = \"stub\"\ncommand = {program:?}\n\
+             args = [\"--touch\", {:?}]\nversion_args = [\"--version\"]\n",
+            marker.to_string_lossy()
+        ),
+        &output,
+    );
     let left = [
         served.state_dir.join(fleet_agent::tls::LEFT_CERT_FILE),
         served.state_dir.join(fleet_agent::tls::LEFT_KEY_FILE),
@@ -263,6 +295,10 @@ async fn a_service_left_a_bootstrap_identity_enrols_with_it_and_deletes_it() {
     )
     .await;
     assert!(held(&served.state_dir).is_none());
+    assert!(
+        !marker.exists(),
+        "no Supervisor runs while the request waits"
+    );
     for file in &left {
         assert!(file.exists(), "{} kept while it waits", file.display());
     }
@@ -274,6 +310,10 @@ async fn a_service_left_a_bootstrap_identity_enrols_with_it_and_deletes_it() {
     .await;
     common::wait_until_within(Duration::from_secs(20), "the left identity deleted", || {
         left.iter().all(|file| !file.exists()).then_some(())
+    })
+    .await;
+    common::wait_until_within(Duration::from_secs(20), "the Supervisor started", || {
+        marker.exists().then_some(())
     })
     .await;
 }

@@ -201,15 +201,16 @@ impl Served {
 
     /// The real Client with no client certificate in its `supervisor.toml`, over `wss`, and the
     /// bootstrap pair left in its state directory as `service install --no-wait` leaves it
-    /// (CLT-msi-enrols-in-one-step §3). What it writes to stdout and stderr goes to `output`.
+    /// (CLT-msi-enrols-in-one-step §3), with `settings` after its top-level keys. What it writes
+    /// to stdout and stderr goes to `output`.
     #[allow(dead_code)] // each integration-test binary uses a different subset of this support
-    pub fn client_left_an_identity(&self, output: &Path) -> ClientUnderTest {
+    pub fn client_left_an_identity(&self, settings: &str, output: &Path) -> ClientUnderTest {
         let pki = self.dir.path();
         let config_path = pki.join("supervisor.toml");
         std::fs::write(
             &config_path,
             format!(
-                "endpoint = \"wss://localhost:{}/v1/opamp\"\nstate_dir = {:?}\n\
+                "endpoint = \"wss://localhost:{}/v1/opamp\"\nstate_dir = {:?}\n{settings}\n\
                  [tls]\nca_file = {:?}\n",
                 self.port,
                 self.state_dir.display().to_string(),
