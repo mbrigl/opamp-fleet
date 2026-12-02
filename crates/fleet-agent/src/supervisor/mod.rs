@@ -742,6 +742,7 @@ mod tests {
     /// And where a kind states no correction, the fleet's policy reaches the Supervisor unchanged
     /// — including for an unwrapped kind, whose block may still override it because no kind exists
     /// there to hold the value.
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn the_fleets_timing_reaches_a_supervisor_that_says_nothing() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -776,6 +777,7 @@ mod tests {
 
     /// The unwrapped kinds are untouched: `command` knows nothing, so its block still says
     /// everything — and a Collector may still pin the port something actually connects to.
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn an_unwrapped_kind_still_says_everything_itself() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1069,6 +1071,7 @@ mod tests {
 
     /// The side-effect-free `installs_packages()` that the startup signature-posture warning reads
     /// (PKG-signed-packages-and-delivery) agrees with the `AcceptsPackages` capability an Agent actually declares.
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn installs_packages_reflects_declared_package_acceptance() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1111,6 +1114,7 @@ mod tests {
     /// live tree arrives by renaming a staging directory over `program/tree`, and a rename cannot
     /// replace a directory something else created and filled — so preparing the program's parent,
     /// which is right for a single file, would make every first install of a tree fail.
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn a_tree_supervisor_prepares_its_root_and_leaves_the_tree_to_the_package() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1140,6 +1144,7 @@ mod tests {
     }
 
     /// The third case of the rule: refused at startup, not resolved against something.
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn a_program_path_that_is_neither_fails_the_build() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1154,6 +1159,7 @@ mod tests {
 
     /// A block that names no program at all is a startup error too — the key moved out of the
     /// plugin's strict parse, and that must not turn a missing one into a default.
+    /// Verifies: CLT-plugins-act-through-the-core
     #[tokio::test]
     async fn a_block_without_a_program_fails_the_build() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1174,6 +1180,7 @@ mod tests {
     /// Startup cannot tell a purge a crash cut short from an operator's deliberate hand edit, and
     /// the destructive reading of that ambiguity would delete an identity and a program that were
     /// not meant to go.
+    /// Verifies: CLT-plugins-act-through-the-core, CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn an_orphaned_supervisor_directory_is_not_reaped_at_startup() {
         let dir = tempfile::tempdir().expect("tempdir");

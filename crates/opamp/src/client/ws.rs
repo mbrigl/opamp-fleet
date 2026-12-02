@@ -786,15 +786,12 @@ mod tests {
     ///
     /// The named address must differ from the one the system would pick, or the test decides
     /// nothing: it is `127.0.0.7`, a second loopback address. Linux and Windows answer on all of
-    /// `127.0.0.0/8`. macOS configures `127.0.0.1` alone, so binding `127.0.0.7` fails there with
-    /// `EADDRNOTAVAIL`. No portable pair exists: `::1` and `127.0.0.1` are of two families, and a
-    /// connection from one never reaches the other. Any other address depends on the host's interfaces.
+    /// `127.0.0.0/8`. macOS configures `127.0.0.1` alone, so the test needs `127.0.0.7` as an
+    /// alias of `lo0` there: `sudo ifconfig lo0 alias 127.0.0.7 up`. The `client-macos` job of CI
+    /// sets it. No portable pair exists: `::1` and `127.0.0.1` are of two families, and a
+    /// connection from one never reaches the other.
     /// Verifies: SRV-instance-opens-chosen-planes
     #[tokio::test]
-    #[cfg_attr(
-        target_os = "macos",
-        ignore = "macOS configures no loopback address besides 127.0.0.1"
-    )]
     async fn a_connection_from_a_named_address_reaches_the_server_from_it() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
@@ -817,7 +814,7 @@ mod tests {
             ),
         )
         .await
-        .expect("connect");
+        .expect("connect from 127.0.0.7; on macOS, `sudo ifconfig lo0 alias 127.0.0.7 up` first");
         let peer = tokio::time::timeout(Duration::from_secs(5), server)
             .await
             .expect("the server accepts in time")

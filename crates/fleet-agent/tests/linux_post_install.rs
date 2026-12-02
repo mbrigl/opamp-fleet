@@ -3,6 +3,9 @@
 //! post-install shows an operator is checked by `cargo test` on every platform. The pre-removal is
 //! also run, on Unix, from a copy whose payload path names a stub that only records its arguments,
 //! so the test touches no installed service.
+//!
+//! Not structural: it runs the maintainer scripts and decides what they show and do, a
+//! behaviour of the packaging, not the code's structure.
 
 use std::path::Path;
 
@@ -64,6 +67,7 @@ fn the_post_install_prints_no_endpoint_the_client_refuses_at_startup() {
 /// `[tls] cert_file` and `key_file`, and nothing the Client does not read; a password it names is
 /// a `bootstrap.p12`'s, never a credential (CLT-accounts-network-and-sysusers §9).
 /// Verifies: SEC-bootstrap-certificates-and-enrolment, CLT-accounts-network-and-sysusers
+/// Verifies: CLT-installed-service-capped-log
 #[test]
 fn the_post_install_steps_ask_for_the_client_identity() {
     let script = post_install();

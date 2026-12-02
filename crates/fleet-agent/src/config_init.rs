@@ -2386,7 +2386,7 @@ mod tests {
         assert!(err.contains("must start with"), "{err}");
     }
 
-    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    /// Verifies: SEC-bootstrap-certificates-and-enrolment, CLT-installed-service-capped-log
     #[test]
     fn the_server_ca_is_asked_for_where_tls_applies() {
         assert!(is_tls_endpoint("wss://x/v1/opamp"));

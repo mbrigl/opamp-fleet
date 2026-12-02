@@ -255,6 +255,7 @@ mod tests {
 
     /// The spec carries the operator's environment, not an empty one. A configuration entry has
     /// to exist first, since the Collector does not run on nothing.
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn the_spec_carries_the_environment() {
         let table: toml::Table =

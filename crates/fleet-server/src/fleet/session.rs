@@ -1331,6 +1331,7 @@ mod tests {
     use std::time::Duration;
 
     /// SRV-fleet-record-agents-hosts. The tidy-up case: a host that was decommissioned, its Agent gone with it.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_disconnected_agent_is_forgotten() {
         let state = forgettable_state();
@@ -1341,6 +1342,7 @@ mod tests {
 
     /// The gate: forgetting a live Agent would drop the hashes that stop the Server re-offering,
     /// so its next exchange re-applies its configuration — and a managed process restarts with it.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn an_agent_that_is_still_reporting_is_refused() {
         let state = forgettable_state();
@@ -1357,6 +1359,7 @@ mod tests {
 
     /// The gatewayed case: the connection is up because it is the *Gateway's*, and the Agent behind
     /// it stopped talking long ago. `connected` alone would refuse this forever.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_connected_agent_that_went_quiet_is_forgotten() {
         let state = forgettable_state();
@@ -1370,6 +1373,7 @@ mod tests {
     /// The case that made the rule test silence rather than staleness (SRV-fleet-record-agents-hosts): an Agent that
     /// promised no heartbeat is never *stale*, and plain-HTTP polling never clears `connected` —
     /// so gating on the flag would have left this row on a dead host permanently unremovable.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_silent_agent_is_forgotten_although_it_can_never_be_stale() {
         let state = forgettable_state();
@@ -1389,6 +1393,7 @@ mod tests {
         assert!(state.forget_agent(&uid).is_ok(), "but it is forgettable");
     }
 
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn forgetting_an_agent_that_was_never_known_says_so() {
         let state = forgettable_state();
@@ -1497,6 +1502,7 @@ mod tests {
 
     /// SRV-fleet-record-agents-hosts: a restored sequence number means the next compressed heartbeat is accepted in
     /// place of a fleet-wide ReportFullState stampede.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_restored_agent_is_not_demanded_a_full_report() {
         let dir = tempfile::tempdir().expect("tempdir").keep();
@@ -1543,6 +1549,7 @@ mod tests {
 
     /// SRV-fleet-record-agents-hosts: forgetting removes the stored record with the row — nothing
     /// remembers under another name.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn forgetting_an_agent_removes_its_stored_record() {
         let dir = tempfile::tempdir().expect("tempdir").keep();
@@ -1563,6 +1570,7 @@ mod tests {
     }
 
     /// SRV-fleet-record-agents-hosts: the persisted record follows a reassigned identity — one record, one file.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_rekeyed_agent_moves_its_stored_record() {
         let dir = tempfile::tempdir().expect("tempdir").keep();
@@ -2298,7 +2306,7 @@ mod tests {
     /// A restart requested while a delivery of the one queued before clears it is not lost: the
     /// request waits for the delivery, which holds the Agent's own lock across its clear, and is
     /// queued after it, so the Agent is sent it next.
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-instance-opens-chosen-planes, SRV-fleet-record-agents-hosts
     #[test]
     fn a_restart_requested_while_a_delivery_clears_one_stays_queued() {
         let dir = tempfile::tempdir().expect("tempdir");

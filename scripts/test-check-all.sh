@@ -129,6 +129,34 @@ expect_exit() {
 d="$(repo full)"
 expect "without --changed everything runs" "$d" "${scripts[*]}" ""
 
+# A green run on a clean tree records the tree for the pre-push hook; a run on a changed tree, and
+# a red run, record nothing.
+d="$(repo green-tree)"
+expect "a green run on a clean tree" "$d" "" "" --changed
+tree="$(git -C "$d" rev-parse 'HEAD^{tree}')"
+if grep -qxF "$tree" "$d/.git/checks-green-trees" 2>/dev/null; then
+  passed=$((passed + 1))
+else
+  failed=$((failed + 1)); echo "FAIL: a green run on a clean tree records its tree for the pre-push hook" >&2
+fi
+d="$(repo green-tree-dirty)"
+echo x > "$d/src/by-file.sh"
+expect "a green run on a changed tree" "$d" "" "" --changed
+if [[ ! -e "$d/.git/checks-green-trees" ]]; then
+  passed=$((passed + 1))
+else
+  failed=$((failed + 1)); echo "FAIL: a green run on a changed tree records no tree" >&2
+fi
+d="$(repo red-tree)"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$d/${checks[0]}"
+g "$d" commit -q -am "a red check"
+expect_exit "a red run on a clean tree" 1 "$d" --changed
+if [[ ! -e "$d/.git/checks-green-trees" ]]; then
+  passed=$((passed + 1))
+else
+  failed=$((failed + 1)); echo "FAIL: a red run records no tree" >&2
+fi
+
 # The bash floor (NUC-checks-are-bash §1): below it the runner stops before any check and names
 # both versions; at it, the guard says nothing.
 # Verifies: NUC-checks-are-bash
@@ -425,6 +453,46 @@ env -i PATH="$rust/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
 check "a structural test that fails ends check-rust.sh" test "$rc" -ne 0
 check "a structural test that fails ends the run before the workspace's build" \
   test "$(tail -1 "$calls")" = "test --workspace --locked --test marked_b"
+
+# A test that reads the tree through "CARGO_MANIFEST_DIR" carries the mark or a line saying why
+# not, or check-rust.sh names it and fails before any cargo run. A test that reads only a fixture
+# it wrote needs neither, and neither does one whose comment names the variable.
+cat > "$rust/crates/a/tests/fixture.rs" <<'RS'
+//! A test of a file it writes; `CARGO_MANIFEST_DIR` is not read here.
+#[test]
+fn reads_its_fixture() {
+    let path = std::env::temp_dir().join("fixture");
+    std::fs::write(&path, "x").unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "x");
+}
+RS
+cat > "$rust/crates/b/tests/left_out.rs" <<'RS'
+//! Runs a script of the tree.
+//!
+//! Not structural: it runs the script and decides what it does.
+fn script() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("run.sh")
+}
+RS
+: > "$calls"
+env -i PATH="$rust/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" CARGO_FAILS=none \
+  bash "$rust/scripts/check-rust.sh" > /dev/null 2>&1; rc=$?
+check "a test of its own fixture and one left out with a reason pass check-rust.sh" test "$rc" -eq 0
+reads='fn source() -> String {\n    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));\n'
+reads+='    std::fs::read_to_string(p.join("src/lib.rs")).unwrap()\n}\n'
+for header in '//! Reads the source.\n' '//! Reads the source.\n//!\n//! Not structural:\n'; do
+  # shellcheck disable=SC2059 # the header and the body are formats of their own
+  printf "$header$reads" > "$rust/crates/a/tests/reads_source.rs"
+  : > "$calls"
+  out="$(env -i PATH="$rust/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" CARGO_FAILS=none \
+    bash "$rust/scripts/check-rust.sh" 2>&1)"; rc=$?
+  case="a test that reads the tree without the mark"
+  [[ "$header" == *Not* ]] && case="a test that reads the tree, left out without a reason,"
+  check "$case fails check-rust.sh" test "$rc" -ne 0
+  check "$case is named" grep -qF "crates/a/tests/reads_source.rs" <<< "$out"
+  check "$case ends the run before any cargo run" test ! -s "$calls"
+done
+rm "$rust/crates/a/tests/reads_source.rs"
 
 d="$(repo jobs-zero)"
 CHECK_ALL_JOBS=0 expect_exit "CHECK_ALL_JOBS=0 exits 2" 2 "$d"

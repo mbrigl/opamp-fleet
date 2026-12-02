@@ -6,7 +6,7 @@
 # and on a schedule, since an advisory can appear without one. Without cargo-deny the check says
 # so and skips, except in a CI run (CI=true), where it fails.
 #
-# Needs cargo-deny (cargo install cargo-deny).
+# Needs cargo-deny, which the Dev Container installs at the version CI installs.
 #
 # Usage:
 #     scripts/check-deny.sh [--root <dir>]
@@ -28,6 +28,14 @@ if ! command -v cargo-deny >/dev/null; then
   fi
   echo "Skipped: cargo-deny is not installed (cargo install cargo-deny)."
   exit 0
+fi
+
+# A container created before a bump of the pin keeps its old binary, which reads the advisory
+# database other than CI; the pin is the one .github/workflows/audit.yml installs.
+pinned="$(grep -oE 'cargo-deny@[0-9][^[:space:],"'\'']*' .github/workflows/audit.yml 2>/dev/null | head -n 1)"
+installed="$(cargo deny --version 2>/dev/null | awk '{ print $2 }')"
+if [[ -n "$pinned" && "${pinned#cargo-deny@}" != "$installed" ]]; then
+  echo "WARNING: cargo-deny $installed is installed, CI installs ${pinned#cargo-deny@}: cargo install --locked $pinned" >&2
 fi
 
 cargo deny check

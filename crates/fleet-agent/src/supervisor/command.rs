@@ -138,6 +138,7 @@ mod tests {
     /// and in an offered Supervisor set before any running process is touched (CLT-server-manages-set-and-logging). Each
     /// message says what supplies the value now, because a block carrying one was written against
     /// a Client that took it.
+    /// Verifies: CLT-plugins-act-through-the-core
     #[test]
     fn the_retired_keys_are_refused_by_name() {
         for (key, line) in [

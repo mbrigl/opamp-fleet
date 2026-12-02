@@ -613,8 +613,20 @@ async fn a_blocked_close_ends_when_cut(close: Close) {
 
 /// Each close frame the endpoint sends of its own accord, `1001`, `1008` and `1009`, races the
 /// application's cut: one its peer does not take ends nothing once the connection is cut.
+///
+/// Not on Windows: there the system tunes both ends' buffers up while the peer reads nothing, and
+/// in CI run 46851920519 they took the 8 MiB of pongs and the `1001` whole, so the close frame
+/// never waited. On Windows the race of a waiting close frame against the cut is then decided by
+/// one unit test on an in-memory socket of fixed size:
+/// `a_1009_close_at_decode_its_peer_does_not_take_ends_when_the_connection_is_cut`. It decides
+/// `close_or_cut`, which all three closes share. The `1001` and `1008` call sites are then not
+/// tested on Windows.
 /// Verifies: SEC-writes-held-to-pace-floor, Q-2
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[cfg_attr(
+    windows,
+    ignore = "Windows tunes its socket buffers up until they hold the pongs and the close frame"
+)]
 async fn a_close_frame_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut() {
     for close in [Close::Away, Close::Policy, Close::Size] {
         a_blocked_close_ends_when_cut(close).await;

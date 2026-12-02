@@ -271,6 +271,7 @@ fn cmp_numeric(a: &str, b: &str) -> std::cmp::Ordering {
 mod tests {
     use super::*;
 
+    // Verifies: OPS-cargo-decides-product-version
     #[test]
     fn takes_apart_the_shapes_this_project_produces() {
         let release = parse("1.2.3").expect("a release");
@@ -292,6 +293,7 @@ mod tests {
 
     /// The failure that prompted OPS-cargo-decides-product-version: a package uploaded as the release number against a
     /// binary that reports the commit it was built from.
+    // Verifies: OPS-cargo-decides-product-version
     #[test]
     fn a_release_matches_the_build_that_carries_it() {
         assert!(same_release("0.1.1", "0.1.1+799e36a"));
@@ -302,6 +304,7 @@ mod tests {
     }
 
     /// SemVer precedence (§11), the ordering the self-update's anti-downgrade check reads.
+    // Verifies: OPS-cargo-decides-product-version
     #[test]
     fn precedence_orders_versions_by_semver_rules() {
         use std::cmp::Ordering;
@@ -345,6 +348,7 @@ mod tests {
         assert!(same_release("0.1.1-dev+799e36a", "0.1.1-dev+deadbee"));
     }
 
+    // Verifies: OPS-cargo-decides-product-version
     #[test]
     fn different_releases_never_match() {
         assert!(!same_release("0.1.1", "0.1.2"));
@@ -353,6 +357,7 @@ mod tests {
 
     /// A Server, or a program reporting about itself, can send values that are not versions at
     /// all. This parser says so rather than guessing.
+    // Verifies: OPS-cargo-decides-product-version
     #[test]
     fn what_is_not_a_version_is_refused() {
         for not_a_version in [
@@ -380,6 +385,7 @@ mod tests {
     /// The self-update turns this string into a directory name (CLT-accounts-network-and-sysusers), so a pre-release or
     /// build metadata that smuggles a path separator or `..` is not a version. Parsing it away is
     /// the gate that stops a crafted Server offer from escaping `versions/`.
+    // Verifies: OPS-cargo-decides-product-version
     #[test]
     fn a_version_that_would_escape_a_path_is_refused() {
         for traversal in [
@@ -467,6 +473,7 @@ mod tests {
     }
 
     /// SemVer rejects leading zeros, and so does the version `build.rs` produces.
+    // Verifies: OPS-cargo-decides-product-version
     #[test]
     fn leading_zeros_are_not_a_version() {
         assert!(parse("01.2.3").is_none());

@@ -444,6 +444,7 @@ mod tests {
 
     /// The os-release parser behind `os.*`, now including `os.build_id` (CLT-agent-reports-and-measures): quotes
     /// stripped, an absent or empty field absent rather than blank.
+    // Verifies: CLT-agent-reports-and-measures
     #[cfg(target_os = "linux")]
     #[test]
     fn os_release_parses_the_fields_the_description_reports() {

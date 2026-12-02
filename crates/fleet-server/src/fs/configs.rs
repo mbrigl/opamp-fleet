@@ -265,6 +265,7 @@ mod tests {
         }
     }
 
+    /// Verifies: SRV-configurations-compose-one-map
     #[test]
     fn a_role_survives_a_reopen() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -3,7 +3,9 @@
 # Build and release hardening check for this repository.
 #
 # What a shipped binary is built from, with which compiler and under which token is decided in a
-# handful of files no test reads. This check reads them and fails on what would loosen it:
+# handful of files no test reads, and so is the cargo-deny a developer checks the supply chain with
+# before a push (clause 8), which this project owns beside the release's pins of clauses 3 and 4.
+# This check reads them and fails on what would loosen it:
 #
 #   1. Checkout: every 'actions/checkout' step of .github/workflows/*.yml|*.yaml sets
 #      'persist-credentials: false'. The token is needed to fetch the code, not afterwards; left in
@@ -22,8 +24,16 @@
 #   6. Release profile: Cargo.toml has a '[profile.release]' with 'overflow-checks = true'.
 #   7. Unsafe code: the crate roots in FORBID_UNSAFE carry '#![forbid(unsafe_code)]'. The roots
 #      not listed (the Client's library and binaries, the Server's binary) hold documented unsafe.
+#   8. One cargo-deny: every 'cargo-deny@<version>' of the workflows and of
+#      .devcontainer/devcontainer.json names the same version, no workflow installs cargo-deny
+#      without one, and a Dev Container installs one where a workflow does. Otherwise
+#      scripts/check-deny.sh skips before a push, or reads the advisory database other than CI. A
+#      tree without the Dev Container has only the workflows. Only the 'cargo-deny@<version>' form
+#      counts. A container created before a bump keeps its old binary; check-deny.sh warns of it.
 #
-# Full-line '#' comments are not read. Pure bash + coreutils/grep/awk. Usage:
+# Full-line '#' comments are not read, nor full-line '//' comments in devcontainer.json; trailing
+# and block comments there are read as content.
+# Pure bash + coreutils/grep/awk. Usage:
 #     scripts/check-build-hardening.sh [--root <dir>]
 # The root defaults to this repository; scripts/test-check-build-hardening.sh passes fixtures.
 # Exit code 0 when the check passes, 1 otherwise, and 2 on an argument it does not read or a
@@ -176,11 +186,40 @@ for crate_root in "${FORBID_UNSAFE[@]}"; do
   fi
 done
 
+# 8. One cargo-deny: '<file>:<line>:<version>' for each pin.
+DEVCONTAINER=".devcontainer/devcontainer.json"
+deny_pins=()
+for wf in "${workflows[@]}"; do
+  while IFS= read -r hit; do
+    deny_pins+=("${wf#"$ROOT"/}:$hit")
+  done < <(uncommented "$wf" | grep -noE 'cargo-deny@[^[:space:],"'\'']+' | sed 's/:cargo-deny@/:/')
+  while IFS=: read -r line _; do
+    add_error "${wf#"$ROOT"/}:$line: installs cargo-deny at no version — write 'cargo-deny@<version>'"
+  done < <(uncommented "$wf" | grep -nE 'cargo-deny([^@[:alnum:]_-]|$)')
+done
+if [[ -f "$ROOT/$DEVCONTAINER" ]]; then
+  container_pins=0
+  while IFS= read -r hit; do
+    deny_pins+=("$DEVCONTAINER:$hit")
+    container_pins=$((container_pins + 1))
+  done < <(sed -E 's#^[[:space:]]*//.*$##' "$ROOT/$DEVCONTAINER" \
+             | grep -noE 'cargo-deny@[^[:space:],"'\'']+' | sed 's/:cargo-deny@/:/')
+  if ((container_pins == 0 && ${#deny_pins[@]} > 0)); then
+    add_error "$DEVCONTAINER: installs no 'cargo-deny@<version>' — scripts/check-deny.sh skips before every push, and only CI finds what it refuses; write 'cargo-deny@<version>'"
+  fi
+fi
+if ((${#deny_pins[@]})); then
+  versions="$(printf '%s\n' "${deny_pins[@]}" | sed 's/.*://' | sort -u)"
+  if (($(wc -l <<< "$versions") > 1)); then
+    add_error "cargo-deny is pinned at more than one version ($(printf '%s, ' "${deny_pins[@]}" | sed 's/, $//')) — a local run reads the advisory database other than CI"
+  fi
+fi
+
 if ((${#errors[@]})); then
   echo "Build hardening check FAILED:" >&2
   printf '  - %s\n' "${errors[@]}" >&2
   exit 1
 fi
 
-echo "Build hardening check passed ($checkouts checkouts without a kept token, the release gated and uncached, the compiler pinned)."
+echo "Build hardening check passed ($checkouts checkouts without a kept token, the release gated and uncached, the compiler pinned, ${#deny_pins[@]} cargo-deny pins at one version)."
 exit 0

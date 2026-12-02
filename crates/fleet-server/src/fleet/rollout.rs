@@ -1153,6 +1153,7 @@ mod tests {
     }
 
     /// SRV-fleet-record-agents-hosts: a queued restart is operator intent and survives the Server restarting.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_queued_restart_survives_a_restart() {
         let dir = tempfile::tempdir().expect("tempdir").keep();

@@ -50,7 +50,8 @@ hyper = { workspace = true, optional = true }
 socket2 = { workspace = true, optional = true }
 
 [dev-dependencies]
-tokio.workspace = true
+# Virtual time, so a test of a queue or a drain decides it when every task waits, not after a wait.
+tokio = { workspace = true, features = ["test-util"] }
 # Reading back what the WebSocket driver logs, such as the delay it drew.
 tracing-subscriber.workspace = true
 tokio-tungstenite.workspace = true

@@ -373,6 +373,7 @@ fn sha256(bytes: &[u8]) -> Vec<u8> {
 /// the operator releases — no one produces an old artifact again, and no publication state is
 /// juggled. An Agent that has reported nothing installed takes either of them; what happens once
 /// it *has* reported is SRV-deployments-and-pinned-rollouts's, tested below.
+/// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn the_act_names_the_version_it_releases() {
     let (server, _scratch) = spawn_with_packages().await;
@@ -731,6 +732,7 @@ async fn a_selector_aims_a_rollout_at_part_of_the_fleet() {
 
 /// The aggregate hash gates re-offering, and it is per Agent: computed over the whole store it
 /// would never match what a targeted Agent was actually sent, and the Server would re-offer for ever.
+/// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn the_aggregate_hash_an_agent_echoes_is_the_one_it_was_offered() {
     let (server, _scratch) = spawn_with_packages().await;
@@ -1329,7 +1331,7 @@ async fn a_set_says_how_many_agents_it_reaches() {
 /// SRV-fleet-record-agents-hosts reaches packages, not just Configurations — which is the case it exists for. A binary
 /// rollout starts on the hosts an operator moved into the canary channel, and moving one in needs no
 /// access to that host.
-/// Verifies: PKG-signed-packages-and-delivery
+/// Verifies: PKG-signed-packages-and-delivery, SRV-fleet-record-agents-hosts
 #[tokio::test]
 async fn a_label_aims_a_set_at_part_of_the_fleet() {
     let (server, _scratch) = spawn_with_packages().await;
@@ -1396,6 +1398,7 @@ async fn a_label_aims_a_set_at_part_of_the_fleet() {
 /// SRV-deployments-and-pinned-rollouts through the API, from the operator's side: a saved Set waits, rolling out an empty
 /// one is refused, the act is its own request — and an assigned Set's entries are immutable
 /// while its Selector stays editable.
+/// Verifies: SRV-deployments-and-pinned-rollouts
 #[tokio::test]
 async fn a_set_waits_until_rolled_out_and_is_immutable_while_assigned() {
     let (server, _scratch) = spawn_with_packages().await;

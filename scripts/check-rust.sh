@@ -20,7 +20,9 @@
 # the fuzzing itself needs nightly and runs in .github/workflows/fuzz.yml.
 #
 # The structural tests run first, so a change they refuse fails before the workspace's build. A
-# structural test is a file of crates/*/tests/ whose first line begins `//! Structural:`.
+# structural test is a file of crates/*/tests/ whose first line begins `//! Structural:`. A test
+# file there that names "CARGO_MANIFEST_DIR" reads the tree, so it carries that mark or a line
+# `//! Not structural: <reason>`; one with neither fails the run before any build.
 #
 # Needs the Rust toolchain of rust-toolchain.toml, and SoftHSM2 for the tests of the keys on a
 # token; the Dev Container provides both.
@@ -56,14 +58,31 @@ trap 'rm -rf "$log" ${SOFTHSM_DIR:+"$SOFTHSM_DIR"}' EXIT
 mapfile -t members < <(sed -n 's/^members *= *\[\(.*\)\]/\1/p' Cargo.toml \
   | tr -d '" ' | tr ',' '\n')
 (( ${#members[@]} )) || { echo "Cargo.toml names no workspace members on one line" >&2; exit 1; }
+# A test that reads the tree through "CARGO_MANIFEST_DIR" and carries neither the mark nor the
+# reason it is left out is named, so a structural test cannot miss the early run unseen.
+structural=() unmarked=()
 for member in "${members[@]}"; do
   for file in "$member"/tests/*.rs; do
+    [[ -f "$file" ]] || continue
     first=""
-    if [[ -f "$file" ]]; then IFS= read -r first < "$file" || true; fi
+    IFS= read -r first < "$file" || true
     if [[ "$first" == "//! Structural:"* ]]; then
-      cargo test --workspace --locked --test "$(basename "$file" .rs)"
+      structural+=("$file")
+    elif grep -qF '"CARGO_MANIFEST_DIR"' "$file" \
+      && ! grep -qE '^//! Not structural:[[:space:]]*[^[:space:]]' "$file"; then
+      unmarked+=("$file")
     fi
   done
+done
+if (( ${#unmarked[@]} )); then
+  for file in "${unmarked[@]}"; do
+    echo "$file reads the tree through CARGO_MANIFEST_DIR: its first line must begin" \
+      "'//! Structural:', or a line '//! Not structural: <reason>' must say why not" >&2
+  done
+  exit 1
+fi
+for file in ${structural[@]+"${structural[@]}"}; do
+  cargo test --workspace --locked --test "$(basename "$file" .rs)"
 done
 cargo build --workspace --locked
 # The tests on the stores run in scripts/check-store.sh, which runs the whole library and the

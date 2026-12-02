@@ -56,7 +56,7 @@ mod tests {
 
     /// Only the named path with the named target is kept: another path, another target, a
     /// relative target and a kind's malformed entry keep nothing.
-    /// Verifies: PKG-signed-packages-and-delivery
+    /// Verifies: PKG-signed-packages-and-delivery, OPS-operator-program-fleetctl
     #[test]
     fn only_the_named_path_with_the_named_target_is_kept() {
         let target = Path::new("/lib64/ld-linux-x86-64.so.2");

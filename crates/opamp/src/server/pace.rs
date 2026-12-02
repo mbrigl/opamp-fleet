@@ -342,8 +342,8 @@ pub(crate) struct Writes {
     /// The task that polls the connection, woken when a body's clock starts, so the stream wrapper
     /// times it.
     waker: AtomicWaker,
-    /// Some clock runs, or the connection is cut: what the stream wrapper reads before it takes
-    /// the lock, so a connection where nothing waits costs it no more than this load.
+    /// Some window awaits a judgement, or the connection is cut. The stream wrapper reads this
+    /// before it takes the lock. A connection where nothing waits costs it no more than this load.
     attention: AtomicBool,
     state: Mutex<WritesState>,
 }
@@ -358,13 +358,10 @@ struct WritesState {
 }
 
 impl WritesState {
-    fn attention(&self) -> bool {
+    fn attention(&self, pace: Pace) -> bool {
         self.cut
-            || self.socket.running.is_some()
-            || self
-                .bodies
-                .values()
-                .any(|body| body.window.running.is_some())
+            || self.socket.unjudged(pace)
+            || self.bodies.values().any(|body| body.window.unjudged(pace))
     }
 }
 
@@ -400,6 +397,16 @@ impl Window {
         }
     }
 
+    /// Its clock runs, or it paused once a whole window had run: either way it awaits a judgement.
+    fn unjudged(&self, pace: Pace) -> bool {
+        self.running.is_some() || self.overdue(pace)
+    }
+
+    /// It paused after its clock had run a whole window, before anything judged it.
+    fn overdue(&self, pace: Pace) -> bool {
+        self.running.is_none() && self.elapsed >= pace.window
+    }
+
     /// When the window ends, if its clock runs.
     fn due(&self, pace: Pace) -> Option<Instant> {
         self.running
@@ -407,12 +414,14 @@ impl Window {
     }
 
     /// Judges the window once its clock has run a whole window by `now`: `false` when the peer
-    /// took less than the floor in it. A judged window is followed by the next, its clock running.
+    /// took less than the floor in it. A window that paused after its clock had run a whole window
+    /// is judged too, not when its clock next runs. A judged window is followed by the next, its
+    /// clock running only if it ran.
     fn judge(&mut self, now: Instant, pace: Pace) -> bool {
-        let Some(since) = self.running else {
-            return true;
-        };
-        if self.elapsed + now.saturating_duration_since(since) < pace.window {
+        let ran = self
+            .running
+            .map_or(Duration::ZERO, |since| now.saturating_duration_since(since));
+        if self.elapsed + ran < pace.window {
             return true;
         }
         if self.taken < pace.min_bytes {
@@ -420,7 +429,7 @@ impl Window {
         }
         *self = Window {
             elapsed: Duration::ZERO,
-            running: Some(now),
+            running: self.running.map(|_| now),
             taken: 0,
         };
         true
@@ -476,7 +485,8 @@ impl Writes {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let changed = change(&mut state);
-        self.attention.store(state.attention(), Ordering::Release);
+        self.attention
+            .store(state.attention(self.pace), Ordering::Release);
         changed
     }
 
@@ -626,7 +636,7 @@ pub(crate) struct WriteFloor(pub(crate) Arc<Writes>);
 /// The largest frame a response body hands hyper at once: a quarter of the floor, so what hyper
 /// has taken of a body is known to the floor's measure, and 16 KiB at most, the default frame of
 /// HTTP/2.
-fn slice_of(pace: Pace) -> usize {
+pub(crate) fn slice_of(pace: Pace) -> usize {
     usize::try_from(pace.min_bytes / 4)
         .unwrap_or(usize::MAX)
         .clamp(1, 16 * 1024)
@@ -638,12 +648,14 @@ pub(crate) async fn responses(request: Request, next: Next) -> Response {
         return next.run(request).await;
     };
     let slice = slice_of(writes.pace);
+    let last_byte_alone = request.version() == axum::http::Version::HTTP_2;
     next.run(request).await.map(|inner| {
         let id = writes.body();
         Body::new(Watched {
             inner,
             rest: Bytes::new(),
             slice,
+            last_byte_alone,
             writes,
             id,
         })
@@ -656,6 +668,19 @@ struct Watched {
     /// What is left of the inner body's last frame, handed on a slice at a time.
     rest: Bytes,
     slice: usize,
+    /// The last byte of each frame of the inner body goes as a frame of its own, over HTTP/2.
+    ///
+    /// hyper hands a frame to h2 once the stream's window has room for one byte of it. Then it
+    /// asks for the next. So when hyper asks past a frame, the window had room for all frames
+    /// before it, and for one byte of it. A frame of one byte was then wholly within the window
+    /// when hyper handed it. Without the split, the frame hyper handed last escapes the measure.
+    /// That happens once the body ends or waits on its source. Its bytes then wait in h2 for a
+    /// window the peer need never open.
+    ///
+    /// A frame is credited as taken when hyper asks past it, one step early: all but one byte of
+    /// it may still wait. So the credit runs at most one slice ahead of the window. It shifts
+    /// credit and does not add to it.
+    last_byte_alone: bool,
     writes: Arc<Writes>,
     id: u64,
 }
@@ -697,8 +722,10 @@ impl hyper::body::Body for Watched {
         } else {
             std::mem::take(&mut this.rest)
         };
-        if data.len() > this.slice {
-            this.rest = data.split_off(this.slice);
+        let kept = usize::from(this.last_byte_alone && data.len() > 1);
+        let handed = this.slice.min(data.len() - kept);
+        if data.len() > handed {
+            this.rest = data.split_off(handed);
         }
         this.writes
             .polled(this.id, &Polled::Data(data.len() as u64));
@@ -747,6 +774,29 @@ mod tests {
             writes.judge(now + pace.window),
             Err(()),
             "the bytes taken before anything waited passed the first window"
+        );
+    }
+
+    /// A body whose clock has run a whole window, and which then waits on its source before the
+    /// connection's task judged the window, is judged on that task's next turn. The timer of the
+    /// window's end has woken that task already. Its clock does not have to run again first.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[tokio::test]
+    async fn a_body_window_paused_after_its_end_is_judged_without_its_clock() {
+        let pace = Pace {
+            window: Duration::from_millis(50),
+            min_bytes: 64 * 1024,
+        };
+        let writes = Writes::new(pace, None, None);
+        let id = writes.body();
+        writes.polled(id, &Polled::Data(1024));
+        // timed: the body's frame waits for the peer a whole window.
+        tokio::time::sleep(pace.window).await;
+        writes.polled(id, &Polled::Source);
+        let mut cx = Context::from_waker(futures_util::task::noop_waker_ref());
+        assert!(
+            writes.watch(&mut None, &mut cx).is_err(),
+            "the window the peer took a kilobyte in passed"
         );
     }
 

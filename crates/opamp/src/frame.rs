@@ -113,6 +113,7 @@ mod tests {
     /// The limit is not what these tests are about; they use the recommended default.
     const LIMIT: usize = DEFAULT_MAX_MESSAGE_SIZE;
 
+    /// Verifies: API-protocol-pinned-interop-checked
     #[test]
     fn round_trips_a_message() {
         let msg = ServerToAgent {
@@ -136,6 +137,7 @@ mod tests {
         assert_eq!(decoded, AgentToServer::default());
     }
 
+    /// Verifies: API-protocol-pinned-interop-checked
     #[test]
     fn rejects_a_non_zero_header() {
         // Header varint 1 followed by an empty payload.
@@ -143,6 +145,7 @@ mod tests {
         assert!(matches!(err, FrameError::UnexpectedHeader(1)));
     }
 
+    /// Verifies: API-protocol-pinned-interop-checked
     #[test]
     fn rejects_a_truncated_header() {
         // 0x80 has the varint continuation bit set but no following byte.

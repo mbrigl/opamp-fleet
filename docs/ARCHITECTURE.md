@@ -13,6 +13,11 @@
 > moves the date; the number is this project's to set; a sensor counts the changes outside
 > `docs/` since the commit that set the date and says when the next is due
 > ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
+>
+> **Last deep design revision:** 2026-12-02. A revision is light unless three revisions have
+> moved the line above since this one moved, or the human asks for a deep one; a deep revision
+> moves this date
+> ([DEV-design-revision-light-by-default §3](adr/DEV-design-revision-light-by-default.md)).
 
 ## Context
 
@@ -340,7 +345,8 @@ nowhere and the test does not exempt it.
   ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)).
   `listen::stalled_writes` records each connection a plane's listener cuts below the write floor
   as `write.stalled` in the audit record
-  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `pki` is
+  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `instance::serve`
+  wires it to each plane under that plane's own name. `pki` is
   `server pki status` and the running Server's warnings before a certificate it depends on ends
   (OPS-operator-program-fleetctl).
 - **Server admission** — `agent_cases::Admission` requires the client certificate on every request

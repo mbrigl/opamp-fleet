@@ -1783,6 +1783,7 @@ mod tests {
     /// The state directory holds the identity and the Server-pushed configuration — which can carry
     /// secret material by path (SRV-configurations-compose-one-map) — so the directories are owner-only and the secret-bearing
     /// files are `0600`, whatever the process umask.
+    /// Verifies: SRV-configurations-compose-one-map
     #[cfg(unix)]
     #[test]
     fn the_state_and_configuration_are_kept_owner_only() {
@@ -2486,6 +2487,7 @@ mod tests {
     }
 
     /// Any other value is handled like `supplementary` and never guessed at (SRV-configurations-compose-one-map).
+    /// Verifies: SRV-configurations-compose-one-map
     #[test]
     fn an_unknown_role_is_treated_like_supplementary() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2501,6 +2503,7 @@ mod tests {
 
     /// The value survives the write, because a kind may define its own vocabulary — the Baseline
     /// defines `role` as *"Agent type-specific"*, which is only usable if the value comes back.
+    /// Verifies: SRV-configurations-compose-one-map
     #[test]
     fn a_roles_value_is_readable_per_entry() {
         let dir = tempfile::tempdir().expect("tempdir");

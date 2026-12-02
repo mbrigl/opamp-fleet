@@ -9,8 +9,8 @@ name: Checks
 # together. A job runs each check after its self-test where it has one, and each script's header
 # says what it checks and which ADR it holds, or that the check is the rule.
 #
-# The sensors report for the reviewer and fail on nothing they count, except the plain rules,
-# which this workflow runs with --require, and the action references once a project runs that
+# The sensors report for the reviewer and fail on nothing they count, except the plain rules and
+# the timed waits, which this workflow runs with --require, and the action references once a project runs that
 # sensor with --require; their self-tests fail like any check's. The sensors job checks out the
 # full history because eight sensors read it. The review binding sensor runs in
 # review-binding.yml, the repository settings sensor on a human's instruction
@@ -21,7 +21,8 @@ name: Checks
 # both (OPS-actions-pinned-by-sha), checked by scripts/check-action-refs.sh --resolve, which reads the tags with git
 # ls-remote; and scripts/check-build-hardening.sh: no checkout keeps the token, the release is gated
 # on advisories and built uncached with pinned tools, and the compiler, the release profile's
-# overflow checks and the crates that forbid unsafe code are as that script lists. It also runs
+# overflow checks and the crates that forbid unsafe code are as that script lists, and the Dev
+# Container installs the cargo-deny the workflows pin. It also runs
 # scripts/check-fuzz-targets.sh: the fuzz matrix, fuzz/Cargo.toml and fuzz/seeds/ name one set.
 #
 # The rust job builds, tests, and lints the Cargo workspace with scripts/check-rust.sh, the commands
@@ -117,6 +118,12 @@ jobs:
         run: bash scripts/test-check-traceability.sh
       - name: Check that accepted decisions and criteria are verified by tests
         run: bash scripts/check-traceability.sh
+      # This project's own check beside the template's: a test an accepted record names carries
+      # that record's marker.
+      - name: Self-test the named test markers check
+        run: bash scripts/test-check-named-test-markers.sh
+      - name: Check that each test an accepted record names carries its marker
+        run: bash scripts/check-named-test-markers.sh
 
   devcontainer:
     runs-on: ubuntu-latest
@@ -171,8 +178,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || (!github.event.forced && github.event.before) || '' }}
       - name: Self-test the timed waits sensor
         run: bash scripts/test-sensor-timed-waits.sh
-      - name: Report the timed waits added to the Rust tests without a reason since the base
-        run: bash scripts/sensor-timed-waits.sh "$BASE"
+      - name: Check the sleeps added to the Rust tests without a reason since the base, and report the rest
+        run: bash scripts/sensor-timed-waits.sh --require "$BASE"
         env:
           BASE: ${{ github.event.pull_request.base.sha || (!github.event.forced && github.event.before) || '' }}
       - name: Self-test the binding ADRs sensor
@@ -269,6 +276,9 @@ jobs:
       # gives it a configuration of its own and fails a CI run without it.
       - name: Install SoftHSM2
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends softhsm2
+      # It needs Cargo, so it runs in the rust job; the client jobs below run the check itself.
+      - name: Self-test the crates the Client platform check tests
+        run: bash scripts/test-check-client-platform.sh
       - name: Build, test and lint the workspace
         run: bash scripts/check-rust.sh
 
@@ -281,7 +291,9 @@ jobs:
   # this workflow, so these two are plain jobs without a 'name:' or a matrix: a ruleset names a
   # check by the job's rendered name, and the job id is what scripts/check-docs.sh compares with
   # the contributing guide.
-  # fleet-tools too: the release packs every Client archive with `opamp-fleetctl`, Windows
+  # The script tests fleet-agent and every workspace crate it builds from, read from Cargo's
+  # resolve, so a crate the Client gains runs here without an edit.
+  # It lints fleet-tools too: the release packs every Client archive with `opamp-fleetctl`, Windows
   # included, and publishes it for macOS (OPS-operator-program-fleetctl).
   client-windows:
     runs-on: windows-latest
@@ -514,6 +526,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # macOS configures 127.0.0.1 alone; opamp's named-address test connects from 127.0.0.7.
+      - name: Alias a second loopback address
+        run: sudo ifconfig lo0 alias 127.0.0.7 up
       - name: Clippy and test
         run: bash scripts/check-client-platform.sh
 

@@ -204,8 +204,9 @@ mod tests {
     /// Verifies: CLT-modes-and-gateway
     #[test]
     fn a_request_is_exactly_one_pem_block() {
-        let one = csr("urn:example:one");
-        let other = csr("urn:example:other");
+        // The PEM writer ends its lines with CRLF on Windows; the cases below edit LF lines.
+        let one = csr("urn:example:one").replace("\r\n", "\n");
+        let other = csr("urn:example:other").replace("\r\n", "\n");
         assert!(der(one.as_bytes()).is_ok());
         assert!(der(format!("\n  {one}\r\n\n").as_bytes()).is_ok());
         assert!(der(one.replace('\n', "\r\n").as_bytes()).is_ok());

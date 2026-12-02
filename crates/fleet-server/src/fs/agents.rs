@@ -378,6 +378,7 @@ mod tests {
 
     /// The round trip the whole decision rests on: what was written is what is restored, wire
     /// types and all.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_record_survives_the_round_trip() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -483,6 +484,7 @@ mod tests {
     }
 
     /// Forgetting removes the file (SRV-fleet-record-agents-hosts extended); removing the absent is not an error.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn remove_deletes_and_tolerates_absence() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -514,6 +516,7 @@ mod tests {
     }
 
     /// The identity reassignment: the record follows the Agent, the old key leaves the store.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn rekey_moves_the_record() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -651,6 +654,7 @@ mod tests {
 
     /// A file that does not parse fails startup loudly rather than being skipped (DEV-six-crates-tokio-axum-socket2's
     /// principle, as every store here applies it).
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn a_corrupt_record_fails_the_load_by_name() {
         let dir = tempfile::tempdir().expect("tempdir");

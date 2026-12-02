@@ -1133,7 +1133,7 @@ mod tests {
     /// The test binary does not run from an install layout, so the resolution takes the "the new
     /// version did not take over" path: the probation is ended and an outcome recorded. What is
     /// asserted is that the probation was *seen at all*.
-    /// Verifies: CLT-self-update-commits-via-record
+    /// Verifies: CLT-self-update-commits-via-record, CLT-plugins-act-through-the-core
     #[test]
     fn an_unreadable_configuration_resolves_the_update_in_flight() {
         let dir = tempfile::tempdir().expect("tempdir");

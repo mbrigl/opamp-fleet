@@ -19,6 +19,9 @@
 //! This test formats each ExeCommand the way msiexec does, splits it under the CRT's documented
 //! rules, and feeds the result to the real CLI parser — pure string handling, so the Windows
 //! failure is caught on every platform.
+//!
+//! Not structural: it decides what Windows makes of the MSI's command lines, a behaviour
+//! of the packaging, not the code's structure.
 
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -22,8 +22,13 @@ skimmed. The design revision drops what prevented nothing
   deadline only a defect reaches. A sleep or a timed budget that holds on an idle host fails on a
   loaded one, and a race the test meant to provoke goes unprovoked on a fast one. A wait that
   must be timed, such as the waiter's own poll, carries its reason as `// timed: <why>`, on its
-  line or on a comment line right above it, which `scripts/sensor-timed-waits.sh` reads in place
-  of listing it.
+  line or on a comment line right above it.
+  `scripts/sensor-timed-waits.sh --require` fails on a sleep a change adds without one, and
+  lists a `Duration` literal without one
+  ([DEV-timed-waits-need-reasons](adr/DEV-timed-waits-need-reasons.md)). Review judges what the
+  check cannot: whether a reason holds, and whether a listed literal is a wait that needs one.
+  Review also catches the waits the sensor misses, a bare `sleep(` after a `use` or a `Duration`
+  held in a constant.
 - **A test fails where what it decides is gone** — before a test is handed off, its author asks
   whether it would still pass without the path or the rule it names. One that takes the same
   answer from two paths decides neither: the test that a Plugin's program runs through the second
@@ -39,15 +44,18 @@ skimmed. The design revision drops what prevented nothing
   configuration parses it and asserts on items and keys. A word moves into a comment: the
   release-workflow test failed on one (a0dc7cd17), and a hand lexer missed test code that a syntax
   tree cuts (d54447ce8). Its first line begins `//! Structural:` and says what it reads, so
-  `scripts/check-rust.sh` runs it before the workspace's build, and a refusal fails early.
+  `scripts/check-rust.sh` runs it before the workspace's build, and a refusal fails early. A test
+  file that names `"CARGO_MANIFEST_DIR"` to read the tree and decides no such rule carries
+  a line `//! Not structural:` with its reason. `check-rust.sh` fails on such a file with neither.
 - **A test runs with the crate it decides** — so that crate's own `cargo test` runs it. The
   at-calls test sat in `fleet-util`, and the Client's tests never ran it (17e0754ef).
 - **A test asks only what every platform its crate's CI runs on gives** — a Client crate's tests
   run on Linux, macOS and Windows. A test refuses a connection at `127.0.0.1:1`, never at a port
-  it freed or bound without listening, and binds only `127.0.0.1` or `::1`. It waits for an event
-  that cannot reverse, never for a first `Pending`, and states the platforms on which a full
-  buffer holds. Each of these passed on Linux and failed on macOS or Windows in #258 (b7b832a21,
-  f9ca7ac9a, e7293c985), or raced under load (97b3f88db, f28bee294).
+  it freed or bound without listening, and binds only `127.0.0.1`, `::1`, or a loopback address
+  the `client-macos` job of `checks.yml` aliases to `lo0`. It waits for an event that cannot
+  reverse, never for a first `Pending`, and states the platforms on which a full buffer holds.
+  Each of these passed on Linux and failed on macOS or Windows in #258 (b7b832a21, f9ca7ac9a,
+  e7293c985), or raced under load (97b3f88db, f28bee294).
 - **A rule two paths apply is one function** — two paths that admit the same input, or derive
   the same value from it, call one function. Two routes, a Gateway and the Server, or a list and
   a view of the same Agent are such paths. A second copy drifts: the path it misses admits what
@@ -64,10 +72,6 @@ skimmed. The design revision drops what prevented nothing
   method of one context that another context calls becomes `pub(super)`. A `pub` method in any
   context's `impl AppState` widens the public interface of `AppState` for every caller of the
   crate.
-- **A context of `fleet` is not named after a module of its crate** — the contexts for Packages
-  and enrolment are `fleet::delivery` and `fleet::approval`, not `packages` and `enrolment`.
-  The crate has modules of those names, and a reader who sees `packages` in a path takes it for
-  the store.
 - **An ADR's Enforcement names the suite a test joins only after finding it** — before an ADR is
   proposed, its author opens the suite its tests will join and names that file. A place the
   author guessed from the module's name cost a rework or a red run in eight tickets of

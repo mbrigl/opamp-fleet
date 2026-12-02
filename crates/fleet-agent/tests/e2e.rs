@@ -201,7 +201,7 @@ fn stage_owned_program(state_dir: &Path, supervisor: &str, program: &str) {
 }
 
 // Verifies: CLT-plugins-act-through-the-core, CLT-modes-and-gateway, G-1, G-6, G-7, G-14
-// Verifies: CLT-plugins-act-through-the-core
+// Verifies: CLT-plugins-act-through-the-core, CLT-server-manages-set-and-logging
 #[tokio::test]
 async fn a_config_change_reaches_both_supervised_agents_over_one_connection() {
     let (server_addr, state, dir) = spawn_server().await;

@@ -1168,6 +1168,7 @@ mod tests {
         assert_eq!(parse(&["client"]).state_dir, None);
     }
 
+    /// Verifies: OPS-cargo-decides-product-version
     #[test]
     fn the_version_flag_reports_the_baked_in_version() {
         let err = Cli::try_parse_from(["client", "--version"]).unwrap_err();

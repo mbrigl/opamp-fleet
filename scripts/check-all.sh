@@ -37,6 +37,11 @@
 #
 # Usage:
 #     scripts/check-all.sh [--changed] [--verbose]   (or: bash scripts/check-all.sh …)
+# A green run on a clean working tree records the tree of HEAD where the pre-push hook keeps the
+# trees the checks passed on, 'checks-green-trees' of the repository's git directory, so a push of
+# that tree does not run the checks a second time. A tree that changed during the run, or a run on
+# a tree with changes or untracked files, records nothing.
+#
 # CHECK_ALL_JOBS=<n> runs at most n checks at once, 1 one after another; the default is the
 # number of processors. FLEET_MIN_FREE_GB=<n> is the free space, in GB, the build needs on the
 # file system of its target directory; the default is 20, and 0 turns the guard off.
@@ -62,6 +67,12 @@ for arg in "$@"; do
     *) echo "check-all: unknown argument '$arg' — usage: scripts/check-all.sh [--changed] [--verbose]" >&2; exit 2 ;;
   esac
 done
+
+# The tree of a clean working tree, read before any check, to record if the run is green.
+green_tree=""
+if [[ -z "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]]; then
+  green_tree="$(git -C "$ROOT" rev-parse -q --verify 'HEAD^{tree}' 2>/dev/null || true)"
+fi
 
 # A full disk fails the build with a linker bus error or ENOSPC, which reads as a failure of the
 # code. So the free space of the file system that holds the target directory is read before any
@@ -214,12 +225,14 @@ run "Readiness script self-test" scripts/test-ready-for-main.sh
 run "Drop script self-test" scripts/test-drop-merged-branch.sh
 run "Traceability self-test" scripts/test-check-traceability.sh
 run "Traceability" scripts/check-traceability.sh
+run "Named test markers self-test" scripts/test-check-named-test-markers.sh
+run "Named test markers" scripts/check-named-test-markers.sh
 run "Dev Container self-test" scripts/test-check-devcontainer.sh
 run "Dev Container" scripts/check-devcontainer.sh
 run "Tests-kept sensor self-test" scripts/test-sensor-tests-kept.sh
 run "Tests-kept sensor" scripts/sensor-tests-kept.sh
 run "Timed waits sensor self-test" scripts/test-sensor-timed-waits.sh
-run "Timed waits sensor" scripts/sensor-timed-waits.sh
+run "Timed waits check" scripts/sensor-timed-waits.sh --require
 run "Binding ADRs sensor self-test" scripts/test-sensor-binding-adrs.sh
 run "Binding ADRs sensor" scripts/sensor-binding-adrs.sh
 run "Plain rules sensor self-test" scripts/test-sensor-plain-rules.sh
@@ -281,6 +294,7 @@ run "Build, test and lint" scripts/check-rust.sh
 # runs it on Linux. Each of the others says so and skips where this machine lacks what it needs — a
 # store named in the environment, Zig and cargo-zigbuild, cargo-deny, cargo-fuzz, Go, a throwaway
 # machine, the G-20 stack — and fails instead in a CI run, where a skip would read as a pass.
+run "Client platform check self-test" scripts/test-check-client-platform.sh
 run "Client on its platform" scripts/check-client-platform.sh
 run "Release build of the Client" scripts/check-release-build.sh fleet-agent
 run "Release build of the Server" scripts/check-release-build.sh fleet-server
@@ -337,5 +351,11 @@ if ((${#failed[@]})); then
   echo "FAILED:" >&2
   printf '  - %s\n' "${failed[@]}" >&2
   exit 1
+fi
+if [[ -n "$green_tree" && -z "$(git -C "$ROOT" status --porcelain 2>/dev/null)" \
+      && "$(git -C "$ROOT" rev-parse -q --verify 'HEAD^{tree}' 2>/dev/null)" == "$green_tree" ]]; then
+  green="$(cd "$ROOT" && cd "$(git rev-parse --git-common-dir)" && pwd)/checks-green-trees"
+  { grep -vxF "$green_tree" "$green" 2>/dev/null | tail -n 49; echo "$green_tree"; } > "$green.$$" \
+    && mv "$green.$$" "$green"
 fi
 echo "All checks passed."

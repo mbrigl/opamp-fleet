@@ -89,6 +89,20 @@ CLT-agent-reports-and-measures, as that record's *Follow-ups* name.
   - `a_download_its_peer_does_not_read_holds_no_blocking_thread` in
     `crates/fleet-agent/src/gateway/cache.rs`, which cites PKG-signed-packages-and-delivery and
     Q-2, since the Gateway's route is outside SEC-writes-held-to-pace-floor;
+- `a_stalled_response_on_the_operator_plane_leaves_one_entry_naming_that_plane` in
+  `crates/fleet-server/tests/mutual_tls.rs`, which ticket 06 of the revision of 2026-12-02 added.
+  It cites SEC-writes-held-to-pace-floor and Q-2;
+- tests ticket 08 of the revision of 2026-12-02 added, each citing SEC-writes-held-to-pace-floor:
+  - `the_last_slice_of_an_http2_body_its_peer_opens_a_byte_at_a_time_is_cut` in
+    `crates/opamp/tests/server_listen.rs`, with Q-2;
+  - `a_session_ended_by_a_revocation_reads_on_after_its_1008_close` in
+    `crates/opamp/src/server.rs`, with SEC-tls13-bounded-input-capped-waits;
+  - `a_1009_close_at_decode_its_peer_does_not_take_ends_when_the_connection_is_cut` in
+    `crates/opamp/src/server.rs`, with Q-2;
+  - `a_body_window_paused_after_its_end_is_judged_without_its_clock` in
+    `crates/opamp/src/server/pace.rs`, with Q-2;
+  - `an_http2_stream_whose_peer_stops_reading_queues_about_two_slices` in
+    `crates/opamp/src/server/listen.rs`, with Q-2, from the review's follow-up;
 - `the_client_binary_records_a_panic_of_its_own` in `crates/fleet-agent/tests/panic_hook.rs`,
   which cites CLT-panic-ends-the-client;
 - `an_http2_peer_that_answers_no_ping_is_dropped` in `crates/opamp/src/server/listen.rs`, which

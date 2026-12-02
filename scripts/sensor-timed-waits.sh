@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 #
 # Sensor: timed waits added to the Rust tests without a reason (NUC-checks-are-bash §4, the sensors
-# the template ships; docs/CONVENTIONS.md, "A test waits for its event, never for a time").
+# the template ships; docs/CONVENTIONS.md, "A test waits for its event, never for a time"), and
+# with '--require' the check that a sleep carries its reason (DEV-timed-waits-need-reasons).
 #
 # Lists, between a base and a head, each added line of a Rust test that waits for a time rather
 # than for its event: a 'thread::sleep(', 'time::sleep(' or 'sleep_until(', and a Duration literal
 # ('Duration::from_secs(5)', 'Duration::new(1, 0)') in a statement with no 'timeout(', no
 # assertion, which compares a time and waits for none, and no call of the waiter, 'wait_until(' or
-# 'wait_until_within(' of crates/fleet-agent/tests/common/mod.rs. It reports and never fails. The
+# 'wait_until_within(' of crates/fleet-agent/tests/common/mod.rs. Without '--require' it reports
+# and never fails. With '--require' it fails on a sleep it lists, and a Duration literal it lists
+# stays a report: a literal is often a value and no wait (DEV-timed-waits-need-reasons). The
 # section stood in the template's scripts/sensor-tests-kept.sh until the design revision of
 # 2026-11-19 moved it here, so that the template's file is the template's again.
 #
@@ -24,14 +27,14 @@
 # statement ends only at a line that ends in ';', '{' or '}', or at a blank line.
 #
 # Pure bash + git + awk. Usage:
-#     scripts/sensor-timed-waits.sh [--root <dir>] [base [head]]
+#     scripts/sensor-timed-waits.sh [--root <dir>] [--require] [base [head]]
 # It reads the repository it lives in, as the checks do; --root names another, as its self-test
 # does with each fixture.
 # Without a base, the merge base of head with origin/main (else main) is used; CI passes the
 # pull request's base. A base of zeros, which a push event reports for a new branch, counts as
 # none. With nothing to compare — on main without a remote, or base and head the same — it says
-# so. Exit code 0 always, except 2 on a base or head that does not resolve, an argument it does
-# not read, or a root that is no directory.
+# so. Exit code 0, 1 with '--require' on a sleep it lists, and 2 on a base or head that does not
+# resolve, an argument it does not read, or a root that is no directory.
 
 set -uo pipefail
 
@@ -43,9 +46,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
-usage="scripts/sensor-timed-waits.sh [--root <dir>] [base [head]]"
+usage="scripts/sensor-timed-waits.sh [--root <dir>] [--require] [base [head]]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 set -- "${ARGS[@]}"
+require=0
+[[ "${1:-}" == "--require" ]] && { require=1; shift; }
 rest_args "${BASH_SOURCE[0]}" "$usage" 2 "$@"
 
 resolve_change "Timed waits sensor" "${1:-}" "${2:-HEAD}" || exit 0
@@ -59,8 +64,8 @@ fi
 # scripts/sensor-tests-kept.sh reads a test path.
 is_test_path() { [[ "${1,,}" =~ (^|/)[^/]*(test|spec)[^/]*(/|$) ]]; }
 
-# timed_candidates prints, for a file as head
-# has it, each line of its test code that would be listed were it added, as 'line<TAB>text'. The
+# timed_candidates prints, for a file as head has it, each line of its test code that would be
+# listed were it added, as 'line<TAB>kind<TAB>text', the kind 'sleep' or 'literal'. The
 # test code is the whole file, or with PART=cfg its '#[cfg(test)]' items: from the attribute to
 # where the item's braces close, or for an item without braces, to its ';' (a 'mod tests;'), or
 # its ',' outside parentheses (a field). Braces and parentheses in a comment, a one-line string or
@@ -85,10 +90,10 @@ timed_candidates() {
     ENVIRON["PART"] == "cfg" { inside = cfg_test(code) }
     ENVIRON["PART"] != "cfg" { inside = 1 }
     inside && !reason {
-      sleep = $0 ~ /(thread::sleep|time::sleep|sleep_until)\(/
+      sleep = code ~ /(thread::sleep|time::sleep|sleep_until)\(/
       literal = code ~ /Duration::(from_[a-z0-9_]+|new)\([ \t]*[0-9]/ \
                 && statement !~ /timeout\(|wait_until(_within)?\(|assert[a-z_]*!/
-      if (sleep || literal) printf "%d\t%s\n", NR, $0
+      if (sleep || literal) printf "%d\t%s\t%s\n", NR, (sleep ? "sleep" : "literal"), $0
     }
     code ~ /[;{}][ \t]*$/ || $0 ~ /^[ \t]*$/ { statement = "" }
 
@@ -131,7 +136,7 @@ timed_candidates() {
 }
 
 # The candidates of each Rust file under crates/ the change adds to or modifies, as
-# 'path<TAB>line<TAB>text': a file under 'crates/*/tests/' or a test path below 'src/' whole, any
+# 'path<TAB>line<TAB>kind<TAB>text': a file under 'crates/*/tests/' or a test path below 'src/' whole, any
 # other only in its #[cfg(test)] items.
 candidates=""
 while IFS= read -r path; do
@@ -140,14 +145,15 @@ while IFS= read -r path; do
      || { [[ "$path" == crates/*/src/* ]] && is_test_path "${path#crates/*/src/}"; }; then
     part=whole
   fi
-  while IFS=$'\t' read -r line text; do
-    candidates+="$path"$'\t'"$line"$'\t'"$text"$'\n'
+  while IFS=$'\t' read -r line kind text; do
+    candidates+="$path"$'\t'"$line"$'\t'"$kind"$'\t'"$text"$'\n'
   done < <(timed_candidates "$path" "$part")
 done < <(git -c core.quotePath=false diff --name-only -M --diff-filter=AMR "$base" "$head" \
            -- 'crates/*.rs')
 
 # The candidates on an added line, read from one diff that pairs a renamed file with its old
-# path, so that the lines a move carries over are not read as added.
+# path, so that the lines a move carries over are not read as added. Each is printed as
+# 'kind<TAB>path:line: text'.
 # The list reaches awk through a file: an environment variable holds at most 128 KiB.
 timed=()
 if [[ -n "$candidates" ]]; then
@@ -160,7 +166,9 @@ if [[ -n "$candidates" ]]; then
            | awk '
                FNR == NR {
                  split($0, cols, "\t")
-                 text[cols[1] SUBSEP cols[2]] = substr($0, length(cols[1] cols[2]) + 3)
+                 key = cols[1] SUBSEP cols[2]
+                 kind[key] = cols[3]
+                 text[key] = substr($0, length(cols[1] cols[2] cols[3]) + 4)
                  next
                }
                /^\+\+\+ / { file = substr($0, 7); sub(/\t$/, "", file); next }
@@ -169,7 +177,7 @@ if [[ -n "$candidates" ]]; then
                }
                /^\+/      {
                  key = file SUBSEP line
-                 if (key in text) printf "%s:%d: %s\n", file, line, text[key]
+                 if (key in text) printf "%s\t%s:%d: %s\n", kind[key], file, line, text[key]
                  line++
                }
              ' "$listed" -)
@@ -181,6 +189,26 @@ if ((${#timed[@]} == 0)); then
   echo "Timed waits sensor ($short_base..$short_head): nothing to report."
   exit 0
 fi
+# With --require a sleep is marked "(fails)"; a Duration literal is listed as it is without it.
+sleeps=0
+listed_lines=()
+for hit in "${timed[@]}"; do
+  if [[ "${hit%%$'\t'*}" == sleep ]]; then
+    sleeps=$((sleeps + 1))
+    if ((require)); then
+      listed_lines+=("timed wait added (fails): ${hit#*$'\t'}")
+      continue
+    fi
+  fi
+  listed_lines+=("timed wait added: ${hit#*$'\t'}")
+done
 echo "Timed waits sensor ($short_base..$short_head): ${#timed[@]} timed wait(s) added to the tests — each waits for its event instead, or carries its reason on the line as '// timed: <why>' (docs/CONVENTIONS.md, \"A test waits for its event, never for a time\"):"
-printf '  - timed wait added: %s\n' "${timed[@]}"
+printf '  - %s\n' "${listed_lines[@]}"
+if ((require && sleeps > 0)); then
+  echo "Timed waits check: $sleeps sleep(s) added to the tests without a reason fail (DEV-timed-waits-need-reasons)."
+  exit 1
+fi
+if ((require)); then
+  echo "Timed waits check passed: no sleep added without a reason; $((${#timed[@]} - sleeps)) Duration literal(s) listed for review (--verbose shows them)."
+fi
 exit 0

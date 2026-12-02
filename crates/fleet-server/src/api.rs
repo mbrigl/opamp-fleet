@@ -26,7 +26,7 @@ use utoipa_axum::routes;
 
 use crate::configs::{self, Configuration, Revision};
 use crate::deployments::{Deployment, DeploymentError};
-use crate::fleet::{self, DeleteError, ForgetError, RestartError, RolloutError};
+use crate::fleet::{self, DeleteError, ForgetError, PlaneName, RestartError, RolloutError};
 use crate::labels::LabelError;
 use crate::operator_cases::{OperatorCases, SignIn};
 use crate::packages::{PackageError, PackageId, PackageSummary, Platform, SignatureState};
@@ -83,7 +83,7 @@ async fn record_act(
     let entry = |event: &str, outcome: &str| {
         Entry::new(event, outcome)
             .peer(peer)
-            .with("plane", "operator")
+            .with("plane", PlaneName::Operator.audited())
             .with("operator", operator.clone())
             .with("method", method.to_string())
             .with("path", path.clone())

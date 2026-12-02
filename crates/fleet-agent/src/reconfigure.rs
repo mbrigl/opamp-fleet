@@ -961,6 +961,7 @@ mod tests {
     /// CLT-server-manages-set-and-logging §1: only the `[[supervisor]]` blocks are read; a full
     /// `supervisor.toml`-shaped document may be offered and exactly its fleet-manageable half takes
     /// effect.
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn foreign_top_level_keys_are_ignored() {
         let offer = offer_of(&[(
@@ -982,6 +983,7 @@ mod tests {
 
     /// A duplicate name is not a foreign key but a genuine ambiguity inside the accepted scope —
     /// within one entry or across two.
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn duplicate_supervisor_names_fail_the_offer() {
         let block = "[[supervisor]]\ntype = \"command\"\nname = \"agent\"\ncommand = \"agent\"\n";
@@ -1012,6 +1014,7 @@ mod tests {
 
     /// A block the startup parser would refuse is refused here, naming the entry — the same
     /// strictness DEV-six-crates-tokio-axum-socket2 asks of the file.
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_malformed_block_names_its_entry() {
         let offer = offer_of(&[(
@@ -1577,6 +1580,7 @@ mod tests {
     /// the machine with arguments of its choosing. It is refused a step earlier and for a broader
     /// reason (CLT-server-manages-set-and-logging) — no block naming a program on the machine parses, from any principal —
     /// but the delivery path must still refuse it, which is what this asserts.
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_server_delivered_block_may_not_name_an_absolute_program() {
         let program = machine_program();
@@ -1599,6 +1603,7 @@ mod tests {
 
     /// The counterpart: a bare file name is a program this Client owns (CLT-server-manages-set-and-logging), so a delivered
     /// block that names one is accepted — the only shape there is.
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_server_delivered_block_naming_a_bare_program_is_accepted() {
         let offer = offer_of(&[(
@@ -1614,6 +1619,7 @@ mod tests {
 
     /// The constraint reaches every plugin's program key: a `collector` block whose `binary` is an
     /// absolute path is the machine's Collector, refused on the delivery path just like `command`.
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn a_delivered_collector_binary_must_be_owned_too() {
         let program = machine_program();
@@ -1634,6 +1640,7 @@ mod tests {
 
     /// The composed map may spread blocks over several entries (one per matching Configuration);
     /// the union is the set, in entry-name order.
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn blocks_are_collected_across_entries_in_name_order() {
         let offer = offer_of(&[
@@ -1809,6 +1816,7 @@ mod tests {
     /// `supervisor.toml` may hold the archive key in cleartext and is created `0600`; the rewrite must
     /// not widen it. Before the fix, writing the temp file at the default umask and renaming it over
     /// the original left the file (and the secret) world-readable after a Server reconfigure.
+    /// Verifies: CLT-server-manages-set-and-logging
     #[cfg(unix)]
     #[test]
     fn the_rewrite_keeps_the_files_restrictive_mode() {
@@ -1847,6 +1855,7 @@ mod tests {
 
     /// A file that does not exist yet is created no wider than the `0600` floor `write_new` uses —
     /// a delivered set that first materializes `supervisor.toml` must not do so world-readable.
+    /// Verifies: CLT-server-manages-set-and-logging
     #[cfg(unix)]
     #[test]
     fn a_freshly_created_file_is_owner_only() {
@@ -2382,6 +2391,7 @@ mod tests {
     /// CLT-server-manages-set-and-logging hardening: the purge never recurses through a symlink planted where a Supervisor's
     /// directory should be — it removes the link, not what it points at. A `name` cannot itself
     /// traverse (CLT-server-manages-set-and-logging), so this is the only way the delete could have escaped, and it does not.
+    /// Verifies: CLT-server-manages-set-and-logging
     #[cfg(unix)]
     #[test]
     fn the_purge_does_not_follow_a_symlink_out_of_the_supervisors_root() {
@@ -2413,6 +2423,7 @@ mod tests {
 
     /// An offer whose entries carry no blocks empties the set: the file keeps its globals and
     /// loses its `[[supervisor]]` blocks.
+    /// Verifies: CLT-server-manages-set-and-logging
     #[test]
     fn an_empty_offer_removes_every_block() {
         let dir = tempfile::tempdir().expect("tempdir");

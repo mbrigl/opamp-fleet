@@ -840,7 +840,7 @@ async fn the_download_route_answers_503_while_the_gateway_holds_no_revocation_li
 /// Host B reports host A's `instance_uid` while A waits for the Server's reply. The `instance_uid`
 /// is A's, bound by A's first report: B's report is answered `403` and never reaches the Server,
 /// the reply goes to A, and B is answered for the artifact exactly as for one nobody was offered.
-/// Verifies: CLT-modes-and-gateway
+/// Verifies: CLT-modes-and-gateway, PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_host_reporting_another_hosts_instance_uid_before_the_reply_is_not_served() {
     let (messages, seen) = tokio::sync::watch::channel(0usize);

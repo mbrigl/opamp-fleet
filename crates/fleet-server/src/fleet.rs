@@ -697,6 +697,25 @@ impl PackageOffering {
     }
 }
 
+/// A plane an instance opens, by its own name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlaneName {
+    /// The Agent plane.
+    Agent,
+    /// The Operator plane.
+    Operator,
+}
+
+impl PlaneName {
+    /// `agent` or `operator`, as an entry of the audit record names the plane.
+    pub(crate) fn audited(self) -> &'static str {
+        match self {
+            PlaneName::Agent => "agent",
+            PlaneName::Operator => "operator",
+        }
+    }
+}
+
 /// Shared state behind every handler: the fleet, the Configuration store, and the push channel
 /// WebSocket loops subscribe to.
 pub struct AppState {
@@ -1104,9 +1123,9 @@ impl AppState {
     /// name, or by the certificate's serial and the role of the CA that issued it. The entry is
     /// handed over without waiting for it to be written, and aggregated as every refusal is
     /// (SEC-writes-held-to-pace-floor §5).
-    pub fn write_stalled(
+    pub(crate) fn write_stalled(
         &self,
-        plane: &str,
+        plane: PlaneName,
         peer: Option<std::net::IpAddr>,
         presented: Option<&Facts>,
         write: &str,
@@ -1114,7 +1133,7 @@ impl AppState {
         let Some(audit) = &self.audit else { return };
         let entry = Entry::new("write.stalled", "cut")
             .peer(peer)
-            .with("plane", plane)
+            .with("plane", plane.audited())
             .with("write", write);
         let entry = match presented {
             Some(facts) => match &facts.host {
@@ -1255,6 +1274,7 @@ mod tests {
 
     /// One missed beat is a lost packet. The budget is three intervals, so a report inside it is
     /// not late.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn an_agent_inside_its_budget_is_not_stale() {
         let mut record = record_with(opamp::proto::AgentCapabilities::ReportsHeartbeat as u64);
@@ -1264,6 +1284,7 @@ mod tests {
 
     /// An Agent that never promised to report periodically is not late, however long it is quiet —
     /// flagging it would train an operator to ignore the flag.
+    /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
     fn an_agent_that_promised_no_heartbeat_never_goes_stale() {
         let mut record = record_with(opamp::proto::AgentCapabilities::ReportsStatus as u64);
@@ -1323,8 +1344,8 @@ mod tests {
             subject_values: SubjectValues::default(),
         };
         let peer = Some("192.0.2.1".parse().expect("ip"));
-        state.write_stalled("agent", peer, Some(&facts(None)), "websocket");
-        state.write_stalled("agent", peer, Some(&facts(Some("h1"))), "response");
+        state.write_stalled(PlaneName::Agent, peer, Some(&facts(None)), "websocket");
+        state.write_stalled(PlaneName::Agent, peer, Some(&facts(Some("h1"))), "response");
 
         let kept = audit.0.lock().expect("kept lock");
         let text = |value: &str| Some(crate::audit::Field::Text(value.to_string()));
@@ -1350,7 +1371,7 @@ mod tests {
 
     /// The offered interval wins over the configured default: it is the period this Server actually
     /// asked for, so it is the one silence should be measured against.
-    /// Verifies: SEC-connection-settings-never-plaintext
+    /// Verifies: SEC-connection-settings-never-plaintext, SRV-fleet-record-agents-hosts
     #[test]
     fn an_offered_heartbeat_interval_sets_the_budget() {
         let dir = tempfile::tempdir().expect("tempdir");

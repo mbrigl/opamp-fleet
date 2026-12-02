@@ -655,6 +655,7 @@ pub(crate) mod tests {
 
     /// SRV-deployments-and-pinned-rollouts: saving only saves. A saved Configuration is composed for nobody until an
     /// assignment pins it, and only the assignment decides what an Agent is offered.
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn a_saved_configuration_reaches_nobody_without_an_assignment() {
         let memory = Memory::default();
@@ -725,6 +726,7 @@ pub(crate) mod tests {
     }
 
     /// SRV-deployments-and-pinned-rollouts: a retained revision lives exactly as long as an assignment references it.
+    /// Verifies: SRV-deployments-and-pinned-rollouts
     #[test]
     fn retain_only_collects_unreferenced_revisions() {
         let memory = Memory::default();
@@ -753,6 +755,7 @@ pub(crate) mod tests {
             .expect("collecting an unknown name is a no-op");
     }
 
+    /// Verifies: SRV-configurations-compose-one-map
     #[test]
     fn the_store_round_trips_and_survives_a_reopen() {
         let memory = Memory::default();
@@ -800,6 +803,7 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: SRV-configurations-compose-one-map
     #[test]
     fn the_store_rejects_bad_names_and_empty_bodies() {
         let memory = Memory::default();
@@ -809,6 +813,7 @@ pub(crate) mod tests {
         assert!(store.put_saved("ok", revision("  \n")).is_err());
     }
 
+    /// Verifies: SRV-configurations-compose-one-map
     #[test]
     fn composition_is_name_sorted_and_hash_stable() {
         let memory = Memory::default();
@@ -834,6 +839,7 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: SRV-configurations-compose-one-map
     #[test]
     fn a_role_travels_into_the_composed_entry_and_into_the_hash() {
         let memory = Memory::default();

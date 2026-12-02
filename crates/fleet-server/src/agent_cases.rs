@@ -21,7 +21,7 @@ use tracing::{debug, info, warn};
 use crate::agent_rate::{Bucket, Subject};
 use crate::audit::{Audit, Entry};
 use crate::enrolment::{Enrolment, Requester, Submitted};
-use crate::fleet::{bad_request, unavailable, AppState, ConnId, Transport};
+use crate::fleet::{bad_request, unavailable, AppState, ConnId, PlaneName, Transport};
 use crate::packages::{PackageId, Platform};
 use crate::revocation::{CertId, Presented, Revocations};
 use crate::throttle::Throttle;
@@ -95,7 +95,7 @@ impl Proofs {
     ) -> Entry {
         let entry = Entry::new("agent_rate.throttled", "throttled")
             .peer(peer)
-            .with("plane", "agent")
+            .with("plane", PlaneName::Agent.audited())
             .with("bucket", bucket.as_str());
         match (&self.host, &self.certificate) {
             (Some(host), _) => entry.with("host", host.clone()),
@@ -362,7 +362,7 @@ impl AgentCases {
                 audit.refusal(
                     Entry::new(event, outcome)
                         .peer(peer)
-                        .with("plane", "agent")
+                        .with("plane", PlaneName::Agent.audited())
                         .with("check", check),
                 );
             }
@@ -422,7 +422,7 @@ impl AgentCases {
             if admission.worth_recording(websocket, peer, serial) {
                 let entry = Entry::new("admission.admitted", "admitted")
                     .peer(peer)
-                    .with("plane", "agent")
+                    .with("plane", PlaneName::Agent.audited())
                     .with("transport", if websocket { "websocket" } else { "http" })
                     .with(
                         "as",
@@ -476,7 +476,7 @@ impl AgentCases {
                 audit.record(
                     Entry::new(event, outcome)
                         .peer(peer)
-                        .with("plane", "agent")
+                        .with("plane", PlaneName::Agent.audited())
                         .with("path", path.to_string()),
                 )
             })
@@ -555,7 +555,7 @@ impl AgentCases {
                 state.audit_refusal(
                     crate::audit::Entry::new("download.refused", "refused")
                         .peer(peer)
-                        .with("plane", "agent")
+                        .with("plane", PlaneName::Agent.audited())
                         .with("check", "not offered")
                         .with("host", host.map(str::to_string))
                         .with(
@@ -618,7 +618,7 @@ impl AgentCases {
                     self.state.audit_refusal(
                         Entry::new("gateway_list.refused", "refused")
                             .peer(peer)
-                            .with("plane", "agent")
+                            .with("plane", PlaneName::Agent.audited())
                             .with("host", host)
                             .with("check", "not a gateway"),
                     );
@@ -638,7 +638,7 @@ impl AgentCases {
             self.state.audit_refusal(
                 Entry::new("package_floors.refused", "refused")
                     .peer(peer)
-                    .with("plane", "agent")
+                    .with("plane", PlaneName::Agent.audited())
                     .with("check", "enrolling"),
             );
             return None;

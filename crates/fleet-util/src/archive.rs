@@ -2467,6 +2467,7 @@ mod tests {
         assert!(err.contains("holds no member"), "{err}");
     }
 
+    /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn extracts_the_named_member_from_a_zip_wherever_the_archive_keeps_it() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2493,6 +2494,7 @@ mod tests {
 
     /// The case PKG-signed-packages-and-delivery §62 adds the format for: a portable zip, taken as published — the
     /// tree lands whole, directory entries and all, with the member outside counted as skipped.
+    /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_zip_tree_lands_whole_with_the_wrapper_directory_dropped() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2591,6 +2593,7 @@ mod tests {
     /// The bomb guard reads the central directory's declared sizes, so a zip that expands past
     /// the budget is refused while it is merely being listed — and a single member is bounded as
     /// it is written, which catches a header that lies small.
+    /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_zip_past_the_budget_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");

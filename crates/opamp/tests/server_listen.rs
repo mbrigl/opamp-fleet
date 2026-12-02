@@ -1328,6 +1328,9 @@ const WRITE_FLOOR: u64 = 64 * 1024;
 /// A response far larger than every buffer between the handler and a peer that reads nothing.
 const LARGE: usize = 16 << 20;
 
+/// The largest frame a response body hands hyper under [`WRITE_FLOOR`]: a quarter of it.
+const SLICE: usize = 16 * 1024;
+
 /// What a listener told of each cut: the peer, the certificate, and what fell below the floor.
 type Told = std::sync::Arc<
     std::sync::Mutex<
@@ -1404,13 +1407,18 @@ impl opamp::server::Handler for Loud {
     }
 }
 
-/// `/large` answers [`LARGE`] bytes at once; `/source` answers a little, waits on its source for
-/// three windows, and answers a little more; the OpAMP endpoint answers through [`Loud`].
+/// `/large` answers [`LARGE`] bytes at once; `/slice` answers half a [`SLICE`] at once; `/source`
+/// answers a little, waits on its source for three windows, and answers a little more; the OpAMP
+/// endpoint answers through [`Loud`].
 fn writing_router(loud: std::sync::Arc<Loud>) -> Router {
     Router::new()
         .route(
             "/large",
             get(|| async { axum::body::Bytes::from(vec![b'x'; LARGE]) }),
+        )
+        .route(
+            "/slice",
+            get(|| async { axum::body::Bytes::from(vec![b's'; SLICE / 2]) }),
         )
         .route(
             "/drip",
@@ -1944,15 +1952,20 @@ async fn each_cut_is_told_to_the_application_with_the_peer() {
     assert_eq!(*write, opamp::server::listen::StalledWrite::WebSocket);
 }
 
-/// A body that waits on its source for a moment before every chunk is still judged by the time it
-/// waits for its peer. An HTTP/2 peer that opens its stream's window far below the floor, a
-/// kilobyte at a time, is cut, though the body waits on its source in every window.
-/// Verifies: SEC-writes-held-to-pace-floor, Q-2
-#[tokio::test]
-async fn a_body_that_waits_on_its_source_before_each_chunk_is_judged_by_its_peer_time() {
+/// An HTTP/2 peer on `port` that asks for `path` with its streams' windows at zero, answers every
+/// SETTINGS and PING, and opens the stream's window and the connection's by `step` bytes four
+/// times a window. It returns the task that reads until the connection ends, and the data bytes
+/// it read.
+async fn slow_http2_peer(
+    port: u16,
+    path: &str,
+    step: u32,
+) -> (
+    tokio::task::JoinHandle<()>,
+    std::sync::Arc<std::sync::atomic::AtomicUsize>,
+) {
     const WINDOW_UPDATE: u8 = 0x8;
-    let writing = spawn_writing();
-    let socket = TcpStream::connect(("127.0.0.1", writing.port))
+    let socket = TcpStream::connect(("127.0.0.1", port))
         .await
         .expect("connect");
     let (mut reader, mut writer) = socket.into_split();
@@ -1964,12 +1977,12 @@ async fn a_body_that_waits_on_its_source_before_each_chunk_is_judged_by_its_peer
         h2::HEADERS,
         h2::END_STREAM_AND_HEADERS,
         1,
-        &h2::get("/drip"),
+        &h2::get(path),
     ));
     writer.write_all(&opening).await.expect("request");
 
     // The reader hands the answers to SETTINGS and PING to the writer, which also opens the
-    // stream's window by a kilobyte four times a window: a sixteenth of the floor.
+    // windows.
     let (answers, mut to_send) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
     let data = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let received = data.clone();
@@ -2009,8 +2022,8 @@ async fn a_body_that_waits_on_its_source_before_each_chunk_is_judged_by_its_peer
                 },
                 // The stream's window and the connection's, so neither closes for good.
                 _ = opening.tick() => {
-                    let mut both = h2::frame(WINDOW_UPDATE, 0, 1, &1024u32.to_be_bytes());
-                    both.extend(h2::frame(WINDOW_UPDATE, 0, 0, &1024u32.to_be_bytes()));
+                    let mut both = h2::frame(WINDOW_UPDATE, 0, 1, &step.to_be_bytes());
+                    both.extend(h2::frame(WINDOW_UPDATE, 0, 0, &step.to_be_bytes()));
                     both
                 }
             };
@@ -2019,9 +2032,44 @@ async fn a_body_that_waits_on_its_source_before_each_chunk_is_judged_by_its_peer
             }
         }
     });
+    (reading, data)
+}
+
+/// A body that waits on its source for a moment before every chunk is still judged by the time it
+/// waits for its peer. An HTTP/2 peer that opens its stream's window far below the floor, a
+/// kilobyte at a time, is cut, though the body waits on its source in every window.
+/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+#[tokio::test]
+async fn a_body_that_waits_on_its_source_before_each_chunk_is_judged_by_its_peer_time() {
+    let writing = spawn_writing();
+    // A kilobyte four times a window: a sixteenth of the floor.
+    let (reading, data) = slow_http2_peer(writing.port, "/drip", 1024).await;
     tokio::time::timeout(Duration::from_secs(30), reading)
         .await
         .expect("the slow peer's connection was kept")
+        .expect("the reader");
+    assert!(
+        data.load(std::sync::atomic::Ordering::SeqCst) > 0,
+        "the peer took nothing: the window never opened"
+    );
+    let told = writing.told.lock().unwrap();
+    assert_eq!(told.len(), 1, "one cut");
+    assert_eq!(told[0].2, opamp::server::listen::StalledWrite::Response);
+}
+
+/// The last slice of an HTTP/2 body is held to the floor as every slice before it. A body of one
+/// slice is that last slice from the start. Its peer opens the stream's window a byte at a time,
+/// far below the floor, and its connection is cut. hyper hands a slice to h2 once the window has
+/// room for one byte of it, and the body ends there. Unmeasured beyond that, the slice would wait
+/// in h2 for a window the peer never opens.
+/// Verifies: SEC-writes-held-to-pace-floor, Q-2
+#[tokio::test]
+async fn the_last_slice_of_an_http2_body_its_peer_opens_a_byte_at_a_time_is_cut() {
+    let writing = spawn_writing();
+    let (reading, data) = slow_http2_peer(writing.port, "/slice", 1).await;
+    tokio::time::timeout(Duration::from_secs(30), reading)
+        .await
+        .expect("the connection of a slice that waits in h2 was kept")
         .expect("the reader");
     assert!(
         data.load(std::sync::atomic::Ordering::SeqCst) > 0,

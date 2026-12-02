@@ -1269,11 +1269,9 @@ mod tests {
             std::fs::set_permissions(&password, std::fs::Permissions::from_mode(0o600))
                 .expect("chmod");
         }
-        // A port nothing listens on.
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .expect("a free port")
-            .port();
+        // Port 1, where nothing listens, so it refuses at once on every system. No test binds it:
+        // no test draws port 1, so it cannot be raced.
+        let port = 1;
         let config = PostgresConfig {
             host: "127.0.0.1".to_string(),
             port,

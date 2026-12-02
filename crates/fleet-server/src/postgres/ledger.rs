@@ -1621,7 +1621,7 @@ mod tests {
     /// each holds while it binds is a hold that waits for the other, not a share both take and
     /// then write, which the database would break as a deadlock
     /// (SRV-instance-opens-chosen-planes §19).
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair
     #[test]
     fn two_binders_of_one_host_bind_both_without_a_deadlock() {
         let Some(test) = TestDatabase::named() else {
@@ -2885,7 +2885,7 @@ mod tests {
     /// which hears nothing, marks it and holds it as stored, and B holds the mark once it hears of
     /// it; a host only a register entry names is marked too (SRV-instance-opens-chosen-planes §19;
     /// SRV-fleet-record-agents-hosts §16).
-    /// Verifies: SRV-instance-opens-chosen-planes
+    /// Verifies: SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair
     #[test]
     fn a_gateway_mark_finds_a_host_another_instance_wrote() {
         let Some(test) = TestDatabase::named() else {
