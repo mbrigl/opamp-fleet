@@ -37,7 +37,7 @@ use rustls::ServerConfig;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 
-use super::pace::{self, Pace, WriteFloor, Writes, MIN_PACE_BYTES, PACE_WINDOW};
+use super::pace::{self, H2Meter, Pace, WriteFloor, Writes, MIN_PACE_BYTES, PACE_WINDOW};
 use crate::endpoint::is_loopback_literal;
 use crate::tls::{certificates, private_key, provider, root_store, server_builder, Identity};
 
@@ -531,8 +531,9 @@ impl Listener {
 ///
 /// An HTTP/2 stream's queue is capped at one slice of `pace`: hyper hands h2 a frame only while
 /// less than a slice waits there, so less than two slices wait at most. That queue is what a
-/// peer can strand behind a SETTINGS frame that lowers its window, after the body ended and left
-/// the floor's measure (SEC-writes-held-to-pace-floor §1). hyper's default is 400 KiB.
+/// peer can strand behind a SETTINGS frame that lowers its window, after the body ended; the
+/// floor then judges it as the stream's tail ([`H2Meter`], SEC-writes-held-to-pace-floor §1).
+/// hyper's default is 400 KiB.
 fn bounded<A>(
     server: Server<SocketAddr, A>,
     header_read_timeout: Duration,
@@ -902,9 +903,9 @@ fn with_connection(
 struct Plain(Slots);
 
 impl Accept<TcpStream, Router> for Plain {
-    type Stream = Counted;
+    type Stream = H2Meter<Counted>;
     type Service = Router;
-    type Future = Pin<Box<dyn Future<Output = io::Result<(Counted, Router)>> + Send>>;
+    type Future = Pin<Box<dyn Future<Output = io::Result<(Self::Stream, Router)>> + Send>>;
 
     fn accept(&self, stream: TcpStream, service: Router) -> Self::Future {
         let peer = stream.peer_addr().ok();
@@ -918,6 +919,7 @@ impl Accept<TcpStream, Router> for Plain {
             Taken::Held(stream) => {
                 let pace = self.0.pace();
                 let floor = stream.floor();
+                let stream = H2Meter::new(stream, floor.clone().map(|WriteFloor(writes)| writes));
                 Box::pin(std::future::ready(Ok((
                     stream,
                     with_connection(service, peer, None, pace, floor),
@@ -943,7 +945,7 @@ struct Tls {
 }
 
 impl Accept<TcpStream, Router> for Tls {
-    type Stream = <RustlsAcceptor as Accept<Counted, ()>>::Stream;
+    type Stream = H2Meter<<RustlsAcceptor as Accept<Counted, ()>>::Stream>;
     type Service = Router;
     type Future = Pin<Box<dyn Future<Output = io::Result<(Self::Stream, Router)>> + Send>>;
 
@@ -997,6 +999,7 @@ impl Accept<TcpStream, Router> for Tls {
                 // preface, whatever ALPN chose (CLT-gateway-bounds-answered-downstreams §6).
                 return Err(answer(stream, slots.answer_within).await);
             }
+            let stream = H2Meter::new(stream, floor.clone().map(|WriteFloor(writes)| writes));
             Ok((
                 stream,
                 with_connection(service, peer, certificate, pace, floor),
@@ -1132,6 +1135,204 @@ mod tests {
             "the body handed {pulled} bytes past a full socket, not less than {bound}"
         );
         drop(peer);
+    }
+
+    /// A stream that holds a served connection to its write floor, as [`Counted`] does a socket.
+    struct Watching<S> {
+        inner: S,
+        writes: Arc<Writes>,
+        timer: Option<Pin<Box<tokio::time::Sleep>>>,
+    }
+
+    impl<S: AsyncRead + Unpin> AsyncRead for Watching<S> {
+        fn poll_read(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &mut ReadBuf<'_>,
+        ) -> Poll<io::Result<()>> {
+            let this = &mut *self;
+            this.writes.watch(&mut this.timer, cx)?;
+            Pin::new(&mut this.inner).poll_read(cx, buf)
+        }
+    }
+
+    impl<S: AsyncWrite + Unpin> AsyncWrite for Watching<S> {
+        fn poll_write(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &[u8],
+        ) -> Poll<io::Result<usize>> {
+            let this = &mut *self;
+            this.writes.watch(&mut this.timer, cx)?;
+            Pin::new(&mut this.inner).poll_write(cx, buf)
+        }
+
+        fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Pin::new(&mut self.inner).poll_flush(cx)
+        }
+
+        fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Pin::new(&mut self.inner).poll_shutdown(cx)
+        }
+    }
+
+    /// What came of one HTTP/2 GET served on a duplex socket of 16 KiB.
+    struct Served {
+        /// The connection ended within three windows of the peer reading again.
+        ended: bool,
+        /// From the request to the end, or to the read's own deadline.
+        lasted: Duration,
+        /// What the peer read.
+        read: usize,
+    }
+
+    const BODY: usize = 40 * 1024;
+
+    /// Serves one GET of a body of [`BODY`] bytes over HTTP/2, with the builder of [`bounded`],
+    /// its pings stretched past the test, and the router's floor layer. The peer opens wide
+    /// windows and reads nothing until the body has ended, so its last frames wait in h2's queue.
+    /// With `strand`, it then lowers its stream window to zero by a SETTINGS frame. With
+    /// `ends_request`, its GET ends by an empty DATA frame instead of its HEADERS, before the
+    /// SETTINGS. Then it reads all there is, and answers nothing.
+    async fn served_h2(strand: bool, ends_request: bool) -> Served {
+        use futures_util::{stream, StreamExt as _};
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+        const SOCKET: usize = 16 * 1024;
+        const CHUNK: usize = 1024;
+        let pace = Pace {
+            window: PACE_WINDOW,
+            min_bytes: MIN_PACE_BYTES,
+        };
+        let (mut peer, served) = tokio::io::duplex(SOCKET);
+        let never = Duration::from_secs(3600);
+        let mut server = bounded(
+            axum_server::bind(SocketAddr::from(([127, 0, 0, 1], 0))),
+            HEADER_READ_TIMEOUT,
+            (never, never),
+            pace,
+        );
+        let builder = server.http_builder().clone();
+        let writes = Arc::new(Writes::new(pace, None, None));
+        let router = Router::new()
+            .route(
+                "/",
+                axum::routing::get(|| async {
+                    let chunks = stream::iter(0..BODY / CHUNK)
+                        .map(|_| Ok::<_, io::Error>(axum::body::Bytes::from(vec![0u8; CHUNK])));
+                    axum::body::Body::from_stream(chunks)
+                }),
+            )
+            .layer(axum::middleware::from_fn(pace::responses))
+            .layer(Extension(WriteFloor(writes.clone())));
+        let stream = Watching {
+            inner: H2Meter::new(served, Some(writes.clone())),
+            writes,
+            timer: None,
+        };
+        tokio::spawn(async move {
+            let _ = builder
+                .serve_connection(
+                    TokioIo::new(stream),
+                    hyper_util::service::TowerToHyperService::new(router),
+                )
+                .await;
+        });
+
+        // The preface, a stream window and a connection window of 16 MiB, and one GET.
+        let mut frames = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".to_vec();
+        frames.extend_from_slice(&[0, 0, 6, 0x4, 0, 0, 0, 0, 0]);
+        frames.extend_from_slice(&[0, 0x4, 0x01, 0, 0, 0]);
+        frames.extend_from_slice(&[0, 0, 4, 0x8, 0, 0, 0, 0, 0]);
+        frames.extend_from_slice(&[0x01, 0, 0, 0]);
+        // `:method GET`, `:scheme http`, `:path /` from the static table, and `:authority a`.
+        let header_block = [0x82, 0x86, 0x84, 0x41, 1, b'a'];
+        let flags = if ends_request { 0x4 } else { 0x5 };
+        frames.extend_from_slice(&[0, 0, header_block.len() as u8, 0x1, flags, 0, 0, 0, 1]);
+        frames.extend_from_slice(&header_block);
+        let began = Instant::now();
+        peer.write_all(&frames).await.expect("write the request");
+        // timed: paused time; it returns only once every task waits and the body has ended.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+
+        if ends_request {
+            peer.write_all(&[0, 0, 0, 0x0, 0x1, 0, 0, 0, 1])
+                .await
+                .expect("end the request");
+        }
+        if strand {
+            // SETTINGS_INITIAL_WINDOW_SIZE of 0.
+            peer.write_all(&[0, 0, 6, 0x4, 0, 0, 0, 0, 0, 0, 0x4, 0, 0, 0, 0])
+                .await
+                .expect("write the SETTINGS");
+        }
+        // timed: paused time; the server reads what the peer sent while its socket is still full.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let mut read = 0;
+        let mut buf = vec![0u8; 64 * 1024];
+        let ended = tokio::time::timeout(3 * PACE_WINDOW, async {
+            loop {
+                match peer.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => read += n,
+                }
+            }
+        })
+        .await
+        .is_ok();
+        Served {
+            ended,
+            lasted: began.elapsed(),
+            read,
+        }
+    }
+
+    /// The connection was cut a window after the body ended, with part of it stranded.
+    fn cut_a_window_after_the_body(served: &Served) {
+        assert!(served.ended, "the connection outlived its stranded tail");
+        // The tail's window runs from the end of the body, at once in paused time.
+        assert!(
+            served.lasted >= PACE_WINDOW && served.lasted < PACE_WINDOW + Duration::from_secs(3),
+            "the connection was cut after {:?}, not a window after the body ended",
+            served.lasted
+        );
+        assert!(
+            served.read < BODY,
+            "the peer read the whole body ({} bytes): nothing was stranded",
+            served.read
+        );
+    }
+
+    /// A peer that strands a response's last frames in h2 is cut by the write floor. Its SETTINGS
+    /// frame lowers its stream window after the body ended. h2 applies the SETTINGS before it
+    /// writes the queue, and the frames wait for a window the peer never opens. Nothing waits on
+    /// the socket and no body is left.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[tokio::test(start_paused = true)]
+    async fn an_http2_peer_that_strands_a_response_behind_a_lowered_window_is_cut() {
+        cut_a_window_after_the_body(&served_h2(true, false).await);
+    }
+
+    /// A peer that ends its own request before it strands the response is cut all the same: its
+    /// END_STREAM ends only its half of the stream.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[tokio::test(start_paused = true)]
+    async fn an_http2_peer_that_ends_its_request_and_strands_the_response_is_cut() {
+        cut_a_window_after_the_body(&served_h2(true, true).await);
+    }
+
+    /// A peer that takes the whole response keeps its connection past three windows: with every
+    /// stream ended, nothing waits for it.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[tokio::test(start_paused = true)]
+    async fn an_http2_peer_that_takes_the_whole_response_keeps_its_connection() {
+        let served = served_h2(false, true).await;
+        assert!(served.read >= BODY, "the peer read {} bytes", served.read);
+        assert!(
+            !served.ended,
+            "the connection ended after {:?}",
+            served.lasted
+        );
     }
 
     /// A listener built without the seam carries the keep-alive bounds the record states: a ping

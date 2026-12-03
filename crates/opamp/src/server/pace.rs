@@ -15,8 +15,9 @@
 //! wait for the peer, it must take [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or the
 //! connection ends ([`Writes`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future as _;
+use std::io;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -327,7 +328,9 @@ impl Messages {
 /// - the socket: a write of the connection the socket did not take, which is where an HTTP/1.1
 ///   response and a WebSocket's messages and close frames wait;
 /// - each response body: a frame it yielded that hyper has not yet taken, which is where a frame
-///   held for HTTP/2 flow control waits.
+///   held for HTTP/2 flow control waits;
+/// - an HTTP/2 stream's tail: what h2 still queues for a stream whose body has ended, until the
+///   stream's last frame is written ([`H2Meter`]).
 ///
 /// Each has windows of its own. A window's clock runs only while bytes wait for the peer: it
 /// pauses while the socket takes what it is offered, and while a body waits on its own source.
@@ -355,13 +358,31 @@ struct WritesState {
     socket: Window,
     bodies: HashMap<u64, BodyWait>,
     next_body: u64,
+    /// The HTTP/2 streams whose response has begun and whose last frame is not yet written.
+    streams: HashSet<u32>,
+    /// The window of the streams' tails: its clock runs while more streams are open than bodies
+    /// are live, and it counts the DATA bytes the connection writes.
+    tail: Window,
 }
 
 impl WritesState {
     fn attention(&self, pace: Pace) -> bool {
         self.cut
             || self.socket.unjudged(pace)
+            || self.tail.unjudged(pace)
             || self.bodies.values().any(|body| body.window.unjudged(pace))
+    }
+
+    /// Runs or pauses the tails' clock to what is open now; `true` when it started. Every body is
+    /// counted from before its stream's response begins, so a stream open beyond the live bodies
+    /// is one whose body has ended while h2 still queues its frames.
+    fn retail(&mut self, now: Instant) -> bool {
+        if self.streams.len() > self.bodies.len() {
+            self.tail.run(now)
+        } else {
+            self.tail.pause(now);
+            false
+        }
     }
 }
 
@@ -511,6 +532,7 @@ impl Writes {
             let id = state.next_body;
             state.next_body += 1;
             state.bodies.insert(id, BodyWait::default());
+            state.retail(Instant::now());
             id
         })
     }
@@ -540,9 +562,31 @@ impl Writes {
         }
     }
 
-    /// Body `id` has ended: nothing of it waits any more.
+    /// Body `id` has ended: nothing of it waits any more in the body. What h2 still queues of it is
+    /// its stream's tail.
     fn ended(&self, id: u64) {
-        self.change(|state| state.bodies.remove(&id));
+        let started =
+            self.change(|state| state.bodies.remove(&id).is_some() && state.retail(Instant::now()));
+        if started {
+            self.waker.wake();
+        }
+    }
+
+    /// What the connection's HTTP/2 frames told: streams whose response began or ended, and DATA
+    /// bytes written. A tail whose clock starts wakes the connection's task, so it is timed.
+    fn framed(&self, opened: &[u32], closed: &[u32], data: u64) {
+        let started = self.change(|state| {
+            state.streams.extend(opened);
+            for id in closed {
+                state.streams.remove(id);
+            }
+            let started = state.retail(Instant::now());
+            state.tail.taken += data;
+            started
+        });
+        if started {
+            self.waker.wake();
+        }
     }
 
     /// Judges every window whose clock has run out by `now`. `Err` once the connection fell below
@@ -553,7 +597,7 @@ impl Writes {
             if state.cut {
                 return Err(false);
             }
-            let mut kept = state.socket.judge(now, pace);
+            let mut kept = state.socket.judge(now, pace) & state.tail.judge(now, pace);
             for body in state.bodies.values_mut() {
                 kept &= body.window.judge(now, pace);
             }
@@ -561,7 +605,8 @@ impl Writes {
                 state.cut = true;
                 return Err(true);
             }
-            Ok(std::iter::once(state.socket.due(pace))
+            Ok([state.socket.due(pace), state.tail.due(pace)]
+                .into_iter()
                 .chain(state.bodies.values().map(|body| body.window.due(pace)))
                 .flatten()
                 .min())
@@ -626,6 +671,238 @@ impl Writes {
             // Judged at its end at the earliest, so each turn ends a window and the loop ends.
             at = Instant::now().max(due);
         }
+    }
+}
+
+/// The preface an HTTP/2 client opens with (RFC 9113 §3.4).
+const H2_PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
+
+/// A served connection's plaintext, read and written through: on an HTTP/2 connection it follows
+/// the frame headers and tells the connection's [`Writes`] which streams' responses are open and
+/// how many DATA bytes the peer was written (SEC-writes-held-to-pace-floor §1). The bytes themselves
+/// are hyper's.
+///
+/// After a response body ends, h2 may still queue its last frames. A peer that lowers its stream
+/// window by a SETTINGS frame strands them there, with nothing waiting on the socket and no body
+/// left to measure. Neither hyper nor h2 tells when a stream's queue has drained. Its last frame
+/// on the wire does, so the floor reads it there.
+///
+/// Over TLS it sits above the TLS stream, where the frames are plain. A connection that does not
+/// open with the HTTP/2 preface is passed through untouched.
+pub(crate) struct H2Meter<S> {
+    inner: S,
+    writes: Option<Arc<Writes>>,
+    /// How much of the preface has arrived; `None` once the connection is known not to be HTTP/2.
+    preface: Option<usize>,
+    read: H2Frames,
+    written: H2Frames,
+}
+
+impl<S> H2Meter<S> {
+    pub(crate) fn new(inner: S, writes: Option<Arc<Writes>>) -> Self {
+        H2Meter {
+            inner,
+            preface: writes.as_ref().map(|_| 0),
+            writes,
+            read: H2Frames {
+                peers: true,
+                ..H2Frames::default()
+            },
+            written: H2Frames::default(),
+        }
+    }
+
+    /// The connection speaks HTTP/2: the peer sent the whole preface.
+    fn http2(&self) -> bool {
+        self.preface == Some(H2_PREFACE.len())
+    }
+
+    fn read(&mut self, mut bytes: &[u8]) {
+        let Some(have) = self.preface else {
+            return;
+        };
+        if have < H2_PREFACE.len() {
+            let take = (H2_PREFACE.len() - have).min(bytes.len());
+            if bytes[..take] != H2_PREFACE[have..have + take] {
+                self.preface = None;
+                return;
+            }
+            self.preface = Some(have + take);
+            bytes = &bytes[take..];
+        }
+        self.read.feed(bytes);
+        self.tell();
+    }
+
+    fn wrote(&mut self, bytes: &[u8]) {
+        if self.http2() {
+            self.written.feed(bytes);
+            self.tell();
+        }
+    }
+
+    fn wrote_vectored(&mut self, bufs: &[io::IoSlice<'_>], mut taken: usize) {
+        for buf in bufs {
+            if taken == 0 {
+                break;
+            }
+            let part = taken.min(buf.len());
+            self.wrote(&buf[..part]);
+            taken -= part;
+        }
+    }
+
+    fn tell(&mut self) {
+        let Some(writes) = &self.writes else {
+            return;
+        };
+        // What the peer sends opens no response, and ends one only by a reset.
+        let mut closed = std::mem::take(&mut self.read.events.closed);
+        self.read.events.opened.clear();
+        self.read.events.data = 0;
+        let events = &mut self.written.events;
+        closed.append(&mut events.closed);
+        if events.opened.is_empty() && closed.is_empty() && events.data == 0 {
+            return;
+        }
+        writes.framed(&events.opened, &closed, events.data);
+        events.opened.clear();
+        events.data = 0;
+    }
+}
+
+/// What a run of frame bytes told, since it was last taken.
+#[derive(Default)]
+struct H2Events {
+    /// Streams whose HEADERS began a response that goes on.
+    opened: Vec<u32>,
+    /// Streams that ended: a frame with END_STREAM, or RST_STREAM.
+    closed: Vec<u32>,
+    /// Payload bytes of DATA frames.
+    data: u64,
+}
+
+/// Where a reader is in a sequence of HTTP/2 frames (RFC 9113 §4.1).
+#[derive(Default)]
+struct H2Frames {
+    header: [u8; 9],
+    have: usize,
+    payload_left: u64,
+    /// The frame being read is DATA.
+    data: bool,
+    /// The stream the frame being read ends, once its payload has passed.
+    ends: Option<u32>,
+    /// The frames are the peer's: its END_STREAM ends only its own half of a stream, while the
+    /// response goes on, so only a RST_STREAM ends one.
+    peers: bool,
+    events: H2Events,
+}
+
+impl H2Frames {
+    const DATA: u8 = 0x0;
+    const HEADERS: u8 = 0x1;
+    const RST_STREAM: u8 = 0x3;
+    const END_STREAM: u8 = 0x1;
+
+    fn feed(&mut self, mut bytes: &[u8]) {
+        while !bytes.is_empty() {
+            if self.payload_left > 0 {
+                let taken = self.payload_left.min(bytes.len() as u64);
+                if self.data {
+                    self.events.data += taken;
+                }
+                self.payload_left -= taken;
+                bytes = &bytes[usize::try_from(taken).unwrap_or(bytes.len())..];
+                if self.payload_left == 0 {
+                    self.frame_done();
+                }
+                continue;
+            }
+            let take = (self.header.len() - self.have).min(bytes.len());
+            self.header[self.have..self.have + take].copy_from_slice(&bytes[..take]);
+            self.have += take;
+            bytes = &bytes[take..];
+            if self.have == self.header.len() {
+                self.have = 0;
+                self.frame_begun();
+            }
+        }
+    }
+
+    fn frame_begun(&mut self) {
+        let [l0, l1, l2, kind, flags, s0, s1, s2, s3] = self.header;
+        self.payload_left = u64::from(u32::from_be_bytes([0, l0, l1, l2]));
+        let stream = u32::from_be_bytes([s0 & 0x7F, s1, s2, s3]);
+        let ends = flags & Self::END_STREAM != 0;
+        self.data = kind == Self::DATA;
+        self.ends = None;
+        match kind {
+            Self::RST_STREAM => self.ends = Some(stream),
+            _ if self.peers => {}
+            Self::DATA | Self::HEADERS if ends => self.ends = Some(stream),
+            Self::HEADERS => self.events.opened.push(stream),
+            _ => {}
+        }
+        if self.payload_left == 0 {
+            self.frame_done();
+        }
+    }
+
+    fn frame_done(&mut self) {
+        if let Some(stream) = self.ends.take() {
+            self.events.closed.push(stream);
+        }
+    }
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for H2Meter<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let before = buf.filled().len();
+        let polled = Pin::new(&mut self.inner).poll_read(cx, buf);
+        self.read(&buf.filled()[before..]);
+        polled
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for H2Meter<S> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        let polled = Pin::new(&mut self.inner).poll_write(cx, buf);
+        if let Poll::Ready(Ok(taken)) = polled {
+            self.wrote(&buf[..taken]);
+        }
+        polled
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+
+    fn poll_write_vectored(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bufs: &[io::IoSlice<'_>],
+    ) -> Poll<std::io::Result<usize>> {
+        let polled = Pin::new(&mut self.inner).poll_write_vectored(cx, bufs);
+        if let Poll::Ready(Ok(taken)) = polled {
+            self.wrote_vectored(bufs, taken);
+        }
+        polled
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.inner.is_write_vectored()
     }
 }
 
@@ -797,6 +1074,112 @@ mod tests {
         assert!(
             writes.watch(&mut None, &mut cx).is_err(),
             "the window the peer took a kilobyte in passed"
+        );
+    }
+
+    /// Feeds `bytes` to a frame reader a byte at a time, as a peer that trickles would take them.
+    fn framed(bytes: &[u8]) -> H2Events {
+        let mut frames = H2Frames::default();
+        for byte in bytes {
+            frames.feed(std::slice::from_ref(byte));
+        }
+        frames.events
+    }
+
+    fn frame(kind: u8, flags: u8, stream: u32, payload: &[u8]) -> Vec<u8> {
+        let len = u32::try_from(payload.len())
+            .expect("a short payload")
+            .to_be_bytes();
+        let mut frame = vec![len[1], len[2], len[3], kind, flags];
+        frame.extend_from_slice(&stream.to_be_bytes());
+        frame.extend_from_slice(payload);
+        frame
+    }
+
+    /// A response opens its stream with HEADERS that do not end it, and its stream ends once the
+    /// whole DATA frame with END_STREAM is written, or a RST_STREAM is. Only DATA payload counts as
+    /// bytes written to the peer: a PING's does not.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[test]
+    fn http2_frames_open_and_end_their_streams() {
+        let mut bytes = frame(H2Frames::HEADERS, 0x4, 1, &[0x88]);
+        bytes.extend(frame(H2Frames::HEADERS, 0x5, 3, &[0x88]));
+        bytes.extend(frame(0x6, 0, 0, &[0; 8]));
+        bytes.extend(frame(H2Frames::DATA, 0, 1, &[7; 10]));
+        let open = framed(&bytes);
+        assert_eq!(open.opened, [1], "HEADERS with END_STREAM open no response");
+        assert_eq!(open.closed, [3]);
+        assert_eq!(open.data, 10, "a PING's payload is no data");
+
+        bytes.extend(frame(H2Frames::DATA, 0x1, 1, &[7; 5]));
+        let mut last = framed(&bytes);
+        assert_eq!(last.closed, [3, 1]);
+        assert_eq!(last.data, 15);
+        bytes.truncate(bytes.len() - 1);
+        last = framed(&bytes);
+        assert_eq!(
+            last.closed,
+            [3],
+            "a stream ends once its last frame is written whole"
+        );
+
+        let reset = framed(&frame(H2Frames::RST_STREAM, 0, 5, &[0, 0, 0, 8]));
+        assert_eq!(reset.closed, [5]);
+    }
+
+    /// The peer's END_STREAM ends only its request: the response goes on, so only the peer's
+    /// RST_STREAM ends a stream for the floor.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[test]
+    fn a_peers_end_stream_leaves_the_response_open() {
+        let mut peer = H2Frames {
+            peers: true,
+            ..H2Frames::default()
+        };
+        peer.feed(&frame(H2Frames::HEADERS, 0x5, 1, &[0x82]));
+        peer.feed(&frame(H2Frames::DATA, 0x1, 3, &[]));
+        assert!(peer.events.opened.is_empty() && peer.events.closed.is_empty());
+        peer.feed(&frame(H2Frames::RST_STREAM, 0, 1, &[0, 0, 0, 8]));
+        assert_eq!(peer.events.closed, [1]);
+    }
+
+    /// A stream whose body has ended while its last frames wait in h2 is held to the floor until
+    /// its last frame is written: with no DATA written for a window, the connection is cut. A tail
+    /// that drains before the window ends is not.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[test]
+    fn a_stream_whose_body_ended_is_judged_until_its_last_frame_is_written() {
+        let pace = Pace {
+            window: Duration::from_secs(60),
+            min_bytes: 64 * 1024,
+        };
+        let stranded = Writes::new(pace, None, None);
+        let id = stranded.body();
+        stranded.framed(&[1], &[], 1024);
+        assert!(
+            matches!(stranded.judge(Instant::now()), Ok(None)),
+            "a stream whose body is live is the body's to judge"
+        );
+        stranded.ended(id);
+        let now = Instant::now();
+        assert!(
+            matches!(stranded.judge(now), Ok(Some(_))),
+            "the tail is timed"
+        );
+        assert_eq!(
+            stranded.judge(now + pace.window),
+            Err(()),
+            "a tail the peer took nothing of for a window passed"
+        );
+
+        let drained = Writes::new(pace, None, None);
+        let id = drained.body();
+        drained.framed(&[1], &[], 0);
+        drained.ended(id);
+        drained.framed(&[], &[1], 1024);
+        assert!(
+            matches!(drained.judge(Instant::now() + pace.window), Ok(None)),
+            "a drained tail leaves nothing to judge"
         );
     }
 
