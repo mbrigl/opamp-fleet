@@ -15,7 +15,7 @@
 //! wait for the peer, it must take [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or the
 //! connection ends ([`Writes`]).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::future::Future as _;
 use std::io;
 use std::net::SocketAddr;
@@ -329,8 +329,8 @@ impl Messages {
 ///   response and a WebSocket's messages and close frames wait;
 /// - each response body: a frame it yielded that hyper has not yet taken, which is where a frame
 ///   held for HTTP/2 flow control waits;
-/// - an HTTP/2 stream's tail: what h2 still queues for a stream whose body has ended, until the
-///   stream's last frame is written ([`H2Meter`]).
+/// - an HTTP/2 stream's tail: what h2 still queues for a stream whose body has ended, behind a
+///   window the peer keeps shut, until the stream's last frame is written ([`H2Meter`]).
 ///
 /// Each has windows of its own. A window's clock runs only while bytes wait for the peer: it
 /// pauses while the socket takes what it is offered, and while a body waits on its own source.
@@ -359,30 +359,51 @@ struct WritesState {
     bodies: HashMap<u64, BodyWait>,
     next_body: u64,
     /// The HTTP/2 streams whose response has begun and whose last frame is not yet written.
-    streams: HashSet<u32>,
-    /// The window of the streams' tails: its clock runs while more streams are open than bodies
-    /// are live, and it counts the DATA bytes the connection writes.
-    tail: Window,
+    streams: HashMap<u32, StreamWait>,
+}
+
+/// What one HTTP/2 stream holds, once its response has begun.
+#[derive(Default)]
+struct StreamWait {
+    /// The peer's flow control holds the stream: its window, or the connection's, is spent.
+    blocked: bool,
+    /// Its clock runs while the stream is blocked and some stream is a tail. It counts the DATA
+    /// bytes written to the stream.
+    window: Window,
 }
 
 impl WritesState {
     fn attention(&self, pace: Pace) -> bool {
         self.cut
             || self.socket.unjudged(pace)
-            || self.tail.unjudged(pace)
             || self.bodies.values().any(|body| body.window.unjudged(pace))
+            || self
+                .streams
+                .values()
+                .any(|stream| stream.window.unjudged(pace))
     }
 
-    /// Runs or pauses the tails' clock to what is open now; `true` when it started. Every body is
-    /// counted from before its stream's response begins, so a stream open beyond the live bodies
-    /// is one whose body has ended while h2 still queues its frames.
+    /// Runs or pauses each stream's clock to what is open and blocked now; `true` when one started.
+    ///
+    /// Every body is counted from before its stream's response begins, so while more streams are
+    /// open than bodies are live, some stream is a tail: its body has ended while h2 still queues
+    /// its frames. Which one neither hyper nor h2 tells. A blocked stream whose body is live
+    /// waits either for the peer, and its body's window judges that too, or on its own source,
+    /// with the peer's window spent all the same. So while a tail is open, every blocked stream
+    /// is judged on its own DATA: a stranded tail fails its own window, whatever the peer takes
+    /// of the others. As many starved streams as bodies have waited on their source a whole window
+    /// are borne ([`Writes::judge`]): each may be such a body's, with nothing of it waiting.
     fn retail(&mut self, now: Instant) -> bool {
-        if self.streams.len() > self.bodies.len() {
-            self.tail.run(now)
-        } else {
-            self.tail.pause(now);
-            false
+        let tails = self.streams.len() > self.bodies.len();
+        let mut started = false;
+        for stream in self.streams.values_mut() {
+            if tails && stream.blocked {
+                started |= stream.window.run(now);
+            } else {
+                stream.window.pause(now);
+            }
         }
+        started
     }
 }
 
@@ -448,12 +469,17 @@ impl Window {
         if self.taken < pace.min_bytes {
             return false;
         }
+        self.next(now);
+        true
+    }
+
+    /// Begins the next window at `now`, its clock running only if it ran.
+    fn next(&mut self, now: Instant) {
         *self = Window {
             elapsed: Duration::ZERO,
             running: self.running.map(|_| now),
             taken: 0,
         };
-        true
     }
 }
 
@@ -463,6 +489,8 @@ struct BodyWait {
     window: Window,
     /// The bytes of the frame it yielded last, until hyper asks for the next.
     held: u64,
+    /// Since when it waits on its own source, with nothing of it waiting for the peer.
+    on_source: Option<Instant>,
 }
 
 /// What a response body's poll came to.
@@ -549,9 +577,11 @@ impl Writes {
             match *polled {
                 Polled::Data(bytes) => {
                     body.held = bytes;
+                    body.on_source = None;
                     bytes > 0 && body.window.run(now)
                 }
                 Polled::Source => {
+                    body.on_source.get_or_insert(now);
                     body.window.pause(now);
                     false
                 }
@@ -572,17 +602,27 @@ impl Writes {
         }
     }
 
-    /// What the connection's HTTP/2 frames told: streams whose response began or ended, and DATA
-    /// bytes written. A tail whose clock starts wakes the connection's task, so it is timed.
-    fn framed(&self, opened: &[u32], closed: &[u32], data: u64) {
+    /// What the connection's HTTP/2 frames told ([`H2Told`]). A stream whose clock starts wakes
+    /// the connection's task, so it is timed.
+    fn framed(&self, told: &H2Told) {
         let started = self.change(|state| {
-            state.streams.extend(opened);
-            for id in closed {
+            for &id in &told.opened {
+                state.streams.entry(id).or_default();
+            }
+            for &(id, bytes) in &told.data {
+                if let Some(stream) = state.streams.get_mut(&id) {
+                    stream.window.taken += bytes;
+                }
+            }
+            for &(id, blocked) in &told.blocked {
+                if let Some(stream) = state.streams.get_mut(&id) {
+                    stream.blocked = blocked;
+                }
+            }
+            for id in &told.closed {
                 state.streams.remove(id);
             }
-            let started = state.retail(Instant::now());
-            state.tail.taken += data;
-            started
+            state.retail(Instant::now())
         });
         if started {
             self.waker.wake();
@@ -597,17 +637,38 @@ impl Writes {
             if state.cut {
                 return Err(false);
             }
-            let mut kept = state.socket.judge(now, pace) & state.tail.judge(now, pace);
+            let mut kept = state.socket.judge(now, pace);
             for body in state.bodies.values_mut() {
                 kept &= body.window.judge(now, pace);
             }
+            // A blocked stream that starved may be one whose body has waited on its own source
+            // all the while, with nothing queued. A body that yielded a frame in that time would
+            // have held it for the spent window, and its bytes waited for the peer. So a starved
+            // stream cuts the connection only when more starved than bodies have waited on their
+            // source a whole window: then one of them held bytes that waited for the peer.
+            let mut starved = 0usize;
+            for stream in state.streams.values_mut() {
+                if !stream.window.judge(now, pace) {
+                    starved += 1;
+                    stream.window.next(now);
+                }
+            }
+            let idle = state
+                .bodies
+                .values()
+                .filter(|body| {
+                    body.on_source
+                        .is_some_and(|since| since + pace.window <= now)
+                })
+                .count();
+            kept &= starved <= idle;
             if !kept {
                 state.cut = true;
                 return Err(true);
             }
-            Ok([state.socket.due(pace), state.tail.due(pace)]
-                .into_iter()
+            Ok(std::iter::once(state.socket.due(pace))
                 .chain(state.bodies.values().map(|body| body.window.due(pace)))
+                .chain(state.streams.values().map(|stream| stream.window.due(pace)))
                 .flatten()
                 .min())
         });
@@ -678,9 +739,10 @@ impl Writes {
 const H2_PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 
 /// A served connection's plaintext, read and written through: on an HTTP/2 connection it follows
-/// the frame headers and tells the connection's [`Writes`] which streams' responses are open and
-/// how many DATA bytes the peer was written (SEC-writes-held-to-pace-floor §1). The bytes themselves
-/// are hyper's.
+/// the frame headers, and the peer's flow-control windows as h2 keeps them. It tells the
+/// connection's [`Writes`] which streams' responses are open, which of them the peer's windows
+/// hold, and how many DATA bytes each was written (SEC-writes-held-to-pace-floor §1). The bytes
+/// themselves are hyper's.
 ///
 /// After a response body ends, h2 may still queue its last frames. A peer that lowers its stream
 /// window by a SETTINGS frame strands them there, with nothing waiting on the socket and no body
@@ -696,6 +758,7 @@ pub(crate) struct H2Meter<S> {
     preface: Option<usize>,
     read: H2Frames,
     written: H2Frames,
+    flow: H2Flow,
 }
 
 impl<S> H2Meter<S> {
@@ -709,7 +772,20 @@ impl<S> H2Meter<S> {
                 ..H2Frames::default()
             },
             written: H2Frames::default(),
+            flow: H2Flow::default(),
         }
+    }
+
+    /// The connection's writes it tells, if any.
+    #[cfg(test)]
+    pub(crate) fn writes(&self) -> Option<&Arc<Writes>> {
+        self.writes.as_ref()
+    }
+
+    /// The stream it reads and writes through.
+    #[cfg(test)]
+    pub(crate) fn get_ref(&self) -> &S {
+        &self.inner
     }
 
     /// The connection speaks HTTP/2: the peer sent the whole preface.
@@ -756,30 +832,31 @@ impl<S> H2Meter<S> {
         let Some(writes) = &self.writes else {
             return;
         };
-        // What the peer sends opens no response, and ends one only by a reset.
-        let mut closed = std::mem::take(&mut self.read.events.closed);
-        self.read.events.opened.clear();
-        self.read.events.data = 0;
-        let events = &mut self.written.events;
-        closed.append(&mut events.closed);
-        if events.opened.is_empty() && closed.is_empty() && events.data == 0 {
-            return;
+        let told = self
+            .flow
+            .apply(&mut self.read.events, &mut self.written.events);
+        if !told.is_empty() {
+            writes.framed(&told);
         }
-        writes.framed(&events.opened, &closed, events.data);
-        events.opened.clear();
-        events.data = 0;
     }
 }
 
 /// What a run of frame bytes told, since it was last taken.
 #[derive(Default)]
 struct H2Events {
-    /// Streams whose HEADERS began a response that goes on.
+    /// The peer's: streams its HEADERS began. Ours: streams whose HEADERS began a response that
+    /// goes on.
     opened: Vec<u32>,
-    /// Streams that ended: a frame with END_STREAM, or RST_STREAM.
+    /// Ours: streams that ended by a frame with END_STREAM, or by RST_STREAM. The peer's: streams
+    /// it reset.
     closed: Vec<u32>,
-    /// Payload bytes of DATA frames.
-    data: u64,
+    /// Ours: the payload bytes of DATA frames, by stream, in the order they were written.
+    data: Vec<(u32, u64)>,
+    /// The peer's: the increments of its WINDOW_UPDATE frames, by stream; stream 0 is the
+    /// connection.
+    updates: Vec<(u32, u32)>,
+    /// The peer's: the SETTINGS_INITIAL_WINDOW_SIZE it set last.
+    initial: Option<u32>,
 }
 
 /// Where a reader is in a sequence of HTTP/2 frames (RFC 9113 §4.1).
@@ -788,12 +865,19 @@ struct H2Frames {
     header: [u8; 9],
     have: usize,
     payload_left: u64,
-    /// The frame being read is DATA.
-    data: bool,
+    /// The type of the frame being read.
+    kind: u8,
+    /// The stream of the frame being read.
+    stream: u32,
     /// The stream the frame being read ends, once its payload has passed.
     ends: Option<u32>,
+    /// One field of the frame being read: a setting of SETTINGS, or the increment of a
+    /// WINDOW_UPDATE, as far as it has arrived.
+    field: [u8; 6],
+    field_have: usize,
     /// The frames are the peer's: its END_STREAM ends only its own half of a stream, while the
-    /// response goes on, so only a RST_STREAM ends one.
+    /// response goes on, so only a RST_STREAM ends one. Its SETTINGS and WINDOW_UPDATE frames set
+    /// the windows of what is written to it.
     peers: bool,
     events: H2Events,
 }
@@ -802,17 +886,22 @@ impl H2Frames {
     const DATA: u8 = 0x0;
     const HEADERS: u8 = 0x1;
     const RST_STREAM: u8 = 0x3;
+    const SETTINGS: u8 = 0x4;
+    const WINDOW_UPDATE: u8 = 0x8;
     const END_STREAM: u8 = 0x1;
+    const ACK: u8 = 0x1;
+    const SETTINGS_INITIAL_WINDOW_SIZE: u16 = 0x4;
 
     fn feed(&mut self, mut bytes: &[u8]) {
         while !bytes.is_empty() {
             if self.payload_left > 0 {
-                let taken = self.payload_left.min(bytes.len() as u64);
-                if self.data {
-                    self.events.data += taken;
-                }
-                self.payload_left -= taken;
-                bytes = &bytes[usize::try_from(taken).unwrap_or(bytes.len())..];
+                let taken = usize::try_from(self.payload_left)
+                    .unwrap_or(usize::MAX)
+                    .min(bytes.len());
+                let (part, rest) = bytes.split_at(taken);
+                self.payload(part);
+                self.payload_left -= taken as u64;
+                bytes = rest;
                 if self.payload_left == 0 {
                     self.frame_done();
                 }
@@ -834,10 +923,15 @@ impl H2Frames {
         self.payload_left = u64::from(u32::from_be_bytes([0, l0, l1, l2]));
         let stream = u32::from_be_bytes([s0 & 0x7F, s1, s2, s3]);
         let ends = flags & Self::END_STREAM != 0;
-        self.data = kind == Self::DATA;
+        self.kind = kind;
+        self.stream = stream;
+        self.field_have = 0;
         self.ends = None;
         match kind {
             Self::RST_STREAM => self.ends = Some(stream),
+            // A SETTINGS frame that acknowledges carries none; skip what it carries anyway.
+            Self::SETTINGS if flags & Self::ACK != 0 => self.kind = u8::MAX,
+            Self::HEADERS if self.peers => self.events.opened.push(stream),
             _ if self.peers => {}
             Self::DATA | Self::HEADERS if ends => self.ends = Some(stream),
             Self::HEADERS => self.events.opened.push(stream),
@@ -848,10 +942,190 @@ impl H2Frames {
         }
     }
 
+    /// A part of the payload of the frame being read.
+    fn payload(&mut self, mut part: &[u8]) {
+        let width = match self.kind {
+            Self::DATA if !self.peers => {
+                let bytes = part.len() as u64;
+                match self.events.data.last_mut() {
+                    Some((stream, data)) if *stream == self.stream => *data += bytes,
+                    _ => self.events.data.push((self.stream, bytes)),
+                }
+                return;
+            }
+            Self::SETTINGS if self.peers => 6,
+            Self::WINDOW_UPDATE if self.peers => 4,
+            _ => return,
+        };
+        while !part.is_empty() {
+            let take = (width - self.field_have).min(part.len());
+            self.field[self.field_have..self.field_have + take].copy_from_slice(&part[..take]);
+            self.field_have += take;
+            part = &part[take..];
+            if self.field_have == width {
+                self.field_have = 0;
+                self.field_done();
+            }
+        }
+    }
+
+    fn field_done(&mut self) {
+        let [f0, f1, f2, f3, f4, f5] = self.field;
+        if self.kind == Self::WINDOW_UPDATE {
+            let increment = u32::from_be_bytes([f0 & 0x7F, f1, f2, f3]);
+            self.events.updates.push((self.stream, increment));
+        } else if u16::from_be_bytes([f0, f1]) == Self::SETTINGS_INITIAL_WINDOW_SIZE {
+            self.events.initial = Some(u32::from_be_bytes([f2, f3, f4, f5]));
+        }
+    }
+
     fn frame_done(&mut self) {
         if let Some(stream) = self.ends.take() {
             self.events.closed.push(stream);
         }
+    }
+}
+
+/// The streams of a connection whose windows the meter keeps at most: those h2 lets the peer have
+/// open at once.
+const H2_STREAMS_KEPT: usize = super::listen::H2_MAX_CONCURRENT_STREAMS as usize;
+
+/// The window RFC 9113 §6.9.2 starts a connection and its streams with.
+const H2_DEFAULT_WINDOW: i64 = 65_535;
+
+/// The peer's flow-control windows for what the connection writes to it, kept as h2 keeps them
+/// (RFC 9113 §6.9): each stream's starts at the peer's initial window size and moves with every
+/// change of that setting, and every window grows by the peer's WINDOW_UPDATE frames and shrinks
+/// by the DATA written.
+struct H2Flow {
+    initial: i64,
+    connection: i64,
+    /// The highest stream the peer has begun; a HEADERS frame on a stream at or below it is
+    /// trailers, or a frame h2 refuses.
+    last_begun: u32,
+    streams: HashMap<u32, Flow>,
+}
+
+impl Default for H2Flow {
+    fn default() -> Self {
+        H2Flow {
+            initial: H2_DEFAULT_WINDOW,
+            connection: H2_DEFAULT_WINDOW,
+            last_begun: 0,
+            streams: HashMap::new(),
+        }
+    }
+}
+
+/// One stream the peer has begun and that has not ended.
+struct Flow {
+    window: i64,
+    /// Its response has begun: what is written to it from here is the floor's.
+    responded: bool,
+    /// A window holds it: its own, or the connection's.
+    blocked: bool,
+    /// It was blocked once, so the floor counts its DATA. Before, no clock of its ran, and a
+    /// window whose clock starts counts only what the peer takes from then.
+    watched: bool,
+}
+
+/// What [`Writes`] is told of a connection's HTTP/2 streams.
+#[derive(Default, Debug)]
+struct H2Told {
+    /// Streams whose response began.
+    opened: Vec<u32>,
+    /// Streams that ended.
+    closed: Vec<u32>,
+    /// Streams the peer's windows now hold, or no longer hold.
+    blocked: Vec<(u32, bool)>,
+    /// DATA bytes written to streams that were ever blocked.
+    data: Vec<(u32, u64)>,
+}
+
+impl H2Told {
+    fn is_empty(&self) -> bool {
+        self.opened.is_empty()
+            && self.closed.is_empty()
+            && self.blocked.is_empty()
+            && self.data.is_empty()
+    }
+}
+
+impl H2Flow {
+    /// Takes what the frames read and written told, and keeps the windows to it.
+    fn apply(&mut self, read: &mut H2Events, written: &mut H2Events) -> H2Told {
+        let mut told = H2Told::default();
+        if let Some(initial) = read.initial.take() {
+            let initial = i64::from(initial);
+            let change = initial - self.initial;
+            self.initial = initial;
+            for flow in self.streams.values_mut() {
+                flow.window += change;
+            }
+        }
+        for id in read.opened.drain(..) {
+            // h2 refuses a stream past the cap and ignores one past its GOAWAY, and neither is
+            // answered: past the cap, the meter keeps no window for them either.
+            if id > self.last_begun {
+                self.last_begun = id;
+                if self.streams.len() >= H2_STREAMS_KEPT {
+                    continue;
+                }
+                self.streams.insert(
+                    id,
+                    Flow {
+                        window: self.initial,
+                        responded: false,
+                        blocked: false,
+                        watched: false,
+                    },
+                );
+            }
+        }
+        for (id, increment) in read.updates.drain(..) {
+            let increment = i64::from(increment);
+            if id == 0 {
+                self.connection += increment;
+            } else if let Some(flow) = self.streams.get_mut(&id) {
+                flow.window += increment;
+            }
+        }
+        for id in written.opened.drain(..) {
+            if let Some(flow) = self.streams.get_mut(&id) {
+                if !flow.responded {
+                    flow.responded = true;
+                    told.opened.push(id);
+                }
+            }
+        }
+        for (id, bytes) in written.data.drain(..) {
+            let spent = i64::try_from(bytes).unwrap_or(i64::MAX);
+            self.connection -= spent;
+            if let Some(flow) = self.streams.get_mut(&id) {
+                flow.window -= spent;
+                if flow.watched {
+                    told.data.push((id, bytes));
+                }
+            }
+        }
+        for id in read.closed.drain(..).chain(written.closed.drain(..)) {
+            if self.streams.remove(&id).is_some_and(|flow| flow.responded) {
+                told.closed.push(id);
+            }
+        }
+        read.data.clear();
+        written.updates.clear();
+        written.initial = None;
+        let starved = self.connection <= 0;
+        for (&id, flow) in &mut self.streams {
+            let blocked = flow.responded && (starved || flow.window <= 0);
+            if blocked != flow.blocked {
+                flow.blocked = blocked;
+                flow.watched |= blocked;
+                told.blocked.push((id, blocked));
+            }
+        }
+        told
     }
 }
 
@@ -1098,7 +1372,7 @@ mod tests {
 
     /// A response opens its stream with HEADERS that do not end it, and its stream ends once the
     /// whole DATA frame with END_STREAM is written, or a RST_STREAM is. Only DATA payload counts as
-    /// bytes written to the peer: a PING's does not.
+    /// bytes written to the peer, by stream: a PING's does not.
     /// Verifies: SEC-writes-held-to-pace-floor, Q-2
     #[test]
     fn http2_frames_open_and_end_their_streams() {
@@ -1109,12 +1383,12 @@ mod tests {
         let open = framed(&bytes);
         assert_eq!(open.opened, [1], "HEADERS with END_STREAM open no response");
         assert_eq!(open.closed, [3]);
-        assert_eq!(open.data, 10, "a PING's payload is no data");
+        assert_eq!(open.data, [(1, 10)], "a PING's payload is no data");
 
         bytes.extend(frame(H2Frames::DATA, 0x1, 1, &[7; 5]));
         let mut last = framed(&bytes);
         assert_eq!(last.closed, [3, 1]);
-        assert_eq!(last.data, 15);
+        assert_eq!(last.data, [(1, 15)]);
         bytes.truncate(bytes.len() - 1);
         last = framed(&bytes);
         assert_eq!(
@@ -1128,7 +1402,7 @@ mod tests {
     }
 
     /// The peer's END_STREAM ends only its request: the response goes on, so only the peer's
-    /// RST_STREAM ends a stream for the floor.
+    /// RST_STREAM ends a stream for the floor. Its HEADERS begin a stream.
     /// Verifies: SEC-writes-held-to-pace-floor, Q-2
     #[test]
     fn a_peers_end_stream_leaves_the_response_open() {
@@ -1138,14 +1412,173 @@ mod tests {
         };
         peer.feed(&frame(H2Frames::HEADERS, 0x5, 1, &[0x82]));
         peer.feed(&frame(H2Frames::DATA, 0x1, 3, &[]));
-        assert!(peer.events.opened.is_empty() && peer.events.closed.is_empty());
+        assert_eq!(peer.events.opened, [1]);
+        assert!(peer.events.closed.is_empty() && peer.events.data.is_empty());
         peer.feed(&frame(H2Frames::RST_STREAM, 0, 1, &[0, 0, 0, 8]));
         assert_eq!(peer.events.closed, [1]);
     }
 
-    /// A stream whose body has ended while its last frames wait in h2 is held to the floor until
-    /// its last frame is written: with no DATA written for a window, the connection is cut. A tail
-    /// that drains before the window ends is not.
+    /// One side of a connection's frames, and the windows they keep.
+    struct Wire {
+        peer: H2Frames,
+        ours: H2Frames,
+        flow: H2Flow,
+    }
+
+    impl Wire {
+        fn new() -> Self {
+            Wire {
+                peer: H2Frames {
+                    peers: true,
+                    ..H2Frames::default()
+                },
+                ours: H2Frames::default(),
+                flow: H2Flow::default(),
+            }
+        }
+
+        /// The peer sends `bytes` a byte at a time, as a peer that trickles would.
+        fn read(&mut self, bytes: &[u8]) -> H2Told {
+            for byte in bytes {
+                self.peer.feed(std::slice::from_ref(byte));
+            }
+            self.flow
+                .apply(&mut self.peer.events, &mut self.ours.events)
+        }
+
+        fn wrote(&mut self, bytes: &[u8]) -> H2Told {
+            self.ours.feed(bytes);
+            self.flow
+                .apply(&mut self.peer.events, &mut self.ours.events)
+        }
+    }
+
+    fn blocked(told: &H2Told) -> Vec<(u32, bool)> {
+        let mut blocked = told.blocked.clone();
+        blocked.sort_unstable();
+        blocked
+    }
+
+    fn setting(id: u16, value: u32) -> Vec<u8> {
+        let mut setting = id.to_be_bytes().to_vec();
+        setting.extend_from_slice(&value.to_be_bytes());
+        setting
+    }
+
+    /// The meter keeps the peer's windows as h2 does: a stream's starts at the initial window
+    /// size and moves with each change of it, and each window grows by WINDOW_UPDATE and shrinks
+    /// by the DATA written. A responding stream is blocked while its window or the connection's is
+    /// spent, and once blocked, the DATA written to it is counted for the floor.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[test]
+    fn the_peers_windows_block_its_streams_as_h2_keeps_them() {
+        let mut wire = Wire::new();
+        let mut request = frame(H2Frames::HEADERS, 0x5, 1, &[0x82]);
+        request.extend(frame(H2Frames::HEADERS, 0x5, 3, &[0x82]));
+        assert!(
+            wire.read(&request).is_empty(),
+            "a request opens no response"
+        );
+        let mut responses = frame(H2Frames::HEADERS, 0x4, 1, &[0x88]);
+        responses.extend(frame(H2Frames::HEADERS, 0x4, 3, &[0x88]));
+        assert_eq!(wire.wrote(&responses).opened, [1, 3]);
+
+        let spent = wire.wrote(&frame(H2Frames::DATA, 0, 1, &vec![0; 65_535]));
+        assert_eq!(
+            blocked(&spent),
+            [(1, true), (3, true)],
+            "the connection's window is spent"
+        );
+        assert!(spent.data.is_empty(), "DATA before a stream blocked");
+
+        let update = frame(H2Frames::WINDOW_UPDATE, 0, 0, &100_000u32.to_be_bytes());
+        assert_eq!(blocked(&wire.read(&update)), [(3, false)]);
+
+        let lowered = frame(
+            H2Frames::SETTINGS,
+            0,
+            0,
+            &setting(H2Frames::SETTINGS_INITIAL_WINDOW_SIZE, 0),
+        );
+        let mut acknowledged = frame(H2Frames::SETTINGS, H2Frames::ACK, 0, &[]);
+        acknowledged.extend(&lowered);
+        assert_eq!(blocked(&wire.read(&acknowledged)), [(3, true)]);
+
+        let opened = frame(H2Frames::WINDOW_UPDATE, 0, 3, &10u32.to_be_bytes());
+        assert_eq!(blocked(&wire.read(&opened)), [(3, false)]);
+        let taken = wire.wrote(&frame(H2Frames::DATA, 0, 3, &[0; 10]));
+        assert_eq!(blocked(&taken), [(3, true)]);
+        assert_eq!(taken.data, [(3, 10)], "a stream once blocked is counted");
+
+        let raised = frame(
+            H2Frames::SETTINGS,
+            0,
+            0,
+            &setting(H2Frames::SETTINGS_INITIAL_WINDOW_SIZE, 100),
+        );
+        assert_eq!(
+            blocked(&wire.read(&raised)),
+            [(3, false)],
+            "a raised initial window opens the stream it had spent"
+        );
+        let trailers = frame(H2Frames::HEADERS, 0x5, 3, &[0x82]);
+        assert!(
+            wire.read(&trailers).is_empty(),
+            "trailers begin no stream and leave its window"
+        );
+        assert_eq!(wire.flow.streams[&3].window, 100);
+
+        let ended = wire.wrote(&frame(H2Frames::DATA, 0x1, 3, &[]));
+        assert_eq!(ended.closed, [3]);
+        let reset = wire.read(&frame(H2Frames::RST_STREAM, 0, 1, &[0, 0, 0, 8]));
+        assert_eq!(reset.closed, [1]);
+        assert!(wire.flow.streams.is_empty());
+    }
+
+    /// A WINDOW_UPDATE the peer sends before the response begins counts toward the stream's
+    /// window, and the meter keeps windows for no more streams than h2 lets the peer have open.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[test]
+    fn the_meter_keeps_windows_for_the_streams_h2_keeps() {
+        let mut wire = Wire::new();
+        let mut early = frame(H2Frames::HEADERS, 0x5, 1, &[0x82]);
+        early.extend(frame(
+            H2Frames::WINDOW_UPDATE,
+            0,
+            1,
+            &1_000u32.to_be_bytes(),
+        ));
+        let _ = wire.read(&early);
+        assert_eq!(wire.flow.streams[&1].window, H2_DEFAULT_WINDOW + 1_000);
+
+        let mut flood = Vec::new();
+        for id in 1..=2 * H2_STREAMS_KEPT as u32 {
+            flood.extend(frame(H2Frames::HEADERS, 0x5, 2 * id + 1, &[0x82]));
+        }
+        wire.peer.feed(&flood);
+        let _ = wire
+            .flow
+            .apply(&mut wire.peer.events, &mut wire.ours.events);
+        assert_eq!(wire.flow.streams.len(), H2_STREAMS_KEPT);
+    }
+
+    fn told(
+        opened: &[u32],
+        closed: &[u32],
+        blocked: &[(u32, bool)],
+        data: &[(u32, u64)],
+    ) -> H2Told {
+        H2Told {
+            opened: opened.to_vec(),
+            closed: closed.to_vec(),
+            blocked: blocked.to_vec(),
+            data: data.to_vec(),
+        }
+    }
+
+    /// A stream whose body has ended while its last frames wait in h2 behind a spent window is held
+    /// to the floor until its last frame is written: with no DATA written to it for a window, the
+    /// connection is cut. A tail that drains before the window ends is not.
     /// Verifies: SEC-writes-held-to-pace-floor, Q-2
     #[test]
     fn a_stream_whose_body_ended_is_judged_until_its_last_frame_is_written() {
@@ -1155,7 +1588,7 @@ mod tests {
         };
         let stranded = Writes::new(pace, None, None);
         let id = stranded.body();
-        stranded.framed(&[1], &[], 1024);
+        stranded.framed(&told(&[1], &[], &[(1, true)], &[]));
         assert!(
             matches!(stranded.judge(Instant::now()), Ok(None)),
             "a stream whose body is live is the body's to judge"
@@ -1174,12 +1607,91 @@ mod tests {
 
         let drained = Writes::new(pace, None, None);
         let id = drained.body();
-        drained.framed(&[1], &[], 0);
+        drained.framed(&told(&[1], &[], &[(1, true)], &[]));
         drained.ended(id);
-        drained.framed(&[], &[1], 1024);
+        drained.framed(&told(&[], &[1], &[], &[(1, 1024)]));
         assert!(
             matches!(drained.judge(Instant::now() + pace.window), Ok(None)),
             "a drained tail leaves nothing to judge"
+        );
+    }
+
+    /// A blocked stream whose body waits on its own source has nothing waiting for the peer: while
+    /// a tail drains above the floor beside it, the connection is kept, though that stream is
+    /// written nothing for a window.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[test]
+    fn a_blocked_stream_whose_body_waits_on_its_source_is_borne() {
+        let pace = Pace {
+            window: Duration::from_secs(60),
+            min_bytes: 64 * 1024,
+        };
+        let writes = Writes::new(pace, None, None);
+        let idle = writes.body();
+        let tail = writes.body();
+        writes.framed(&told(&[1, 3], &[], &[], &[]));
+        writes.polled(idle, &Polled::Source);
+        writes.ended(tail);
+        writes.framed(&told(&[], &[], &[(1, true), (3, true)], &[]));
+        writes.framed(&told(&[], &[], &[], &[(3, 64 * 1024)]));
+        let now = Instant::now() + pace.window;
+        assert!(
+            writes.judge(now).is_ok(),
+            "the stream waiting on its source was cut"
+        );
+        writes.framed(&told(&[], &[], &[], &[(3, 64 * 1024)]));
+        assert!(
+            writes.judge(now + pace.window).is_ok(),
+            "the next window was cut"
+        );
+    }
+
+    /// A peer that strands one stream's tail is cut, however much it takes of another stream:
+    /// each blocked stream is judged on its own DATA. A stream the peer's windows do not hold is
+    /// not judged, whatever it is written.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[test]
+    fn a_stranded_tail_is_cut_whatever_the_peer_takes_of_another_stream() {
+        let pace = Pace {
+            window: Duration::from_secs(60),
+            min_bytes: 64 * 1024,
+        };
+        let writes = Writes::new(pace, None, None);
+        let _live = writes.body();
+        let tail = writes.body();
+        writes.framed(&told(&[1, 3], &[], &[], &[]));
+        writes.ended(tail);
+        writes.framed(&told(&[], &[], &[(3, true)], &[]));
+        let now = Instant::now();
+        // The meter passes no DATA of a stream never blocked; were it passed, it would not count.
+        writes.framed(&told(&[], &[], &[], &[(1, 1 << 20)]));
+        assert_eq!(
+            writes.judge(now + pace.window),
+            Err(()),
+            "the stream the peer reads kept the stranded one"
+        );
+
+        let beside_idle = Writes::new(pace, None, None);
+        let idle = beside_idle.body();
+        let stranded = beside_idle.body();
+        beside_idle.framed(&told(&[1, 3], &[], &[], &[]));
+        beside_idle.polled(idle, &Polled::Source);
+        beside_idle.ended(stranded);
+        beside_idle.framed(&told(&[], &[], &[(1, true), (3, true)], &[]));
+        assert_eq!(
+            beside_idle.judge(Instant::now() + pace.window),
+            Err(()),
+            "two streams starved, and one body waits on its source"
+        );
+
+        let open = Writes::new(pace, None, None);
+        let _live = open.body();
+        let tail = open.body();
+        open.framed(&told(&[1, 3], &[], &[], &[]));
+        open.ended(tail);
+        assert!(
+            matches!(open.judge(Instant::now() + pace.window), Ok(None)),
+            "a tail whose window is open waits on nothing but the socket"
         );
     }
 

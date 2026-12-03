@@ -1058,6 +1058,106 @@ mod tests {
         assert_eq!(u64::from(lowat), MIN_PACE_BYTES);
     }
 
+    /// A slot of one connection, held to the default floor.
+    fn one_slot() -> Slots {
+        Slots::new(
+            1,
+            (PACE_WINDOW, MIN_PACE_BYTES),
+            None,
+            None,
+            None,
+            HEADER_READ_TIMEOUT,
+        )
+    }
+
+    /// The meter of a held connection tells that connection's own writes, the ones its requests
+    /// carry as their floor.
+    fn metered_to_its_floor<S>(stream: &H2Meter<S>, counted: &Counted) {
+        let Some(WriteFloor(floor)) = counted.floor() else {
+            panic!("the held connection has no floor");
+        };
+        let writes = stream.writes().expect("the connection is metered");
+        assert!(
+            Arc::ptr_eq(writes, &floor),
+            "the meter tells other writes than the connection's"
+        );
+    }
+
+    /// The plain acceptor wraps each connection it holds in the HTTP/2 meter, telling the
+    /// connection's own writes, so a tail stranded in h2 is judged on the live path.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[tokio::test]
+    async fn the_plain_acceptor_meters_each_connection_it_holds() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let address = listener.local_addr().expect("address");
+        let _client = TcpStream::connect(address).await.expect("connect");
+        let (accepted, _) = listener.accept().await.expect("accept");
+        let (stream, _) = Plain(one_slot())
+            .accept(accepted, Router::new())
+            .await
+            .expect("held");
+        metered_to_its_floor(&stream, stream.get_ref());
+    }
+
+    /// The TLS acceptor wraps each connection it holds in the HTTP/2 meter above TLS, where the
+    /// frames are plain, telling the connection's own writes.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[tokio::test]
+    async fn the_tls_acceptor_meters_each_connection_it_holds() {
+        crate::tls::install_ring_provider();
+        let key = rcgen::KeyPair::generate().expect("key");
+        let cert = rcgen::CertificateParams::new(vec!["localhost".to_string()])
+            .expect("parameters")
+            .self_signed(&key)
+            .expect("self-sign");
+        let config = ServerTls {
+            identity: Identity {
+                cert_pem: cert.pem().into_bytes(),
+                key_pem: key.serialize_pem().into_bytes().into(),
+            },
+            client_auth: ClientAuth::None,
+        }
+        .rustls_config()
+        .expect("server config");
+        let acceptor = RustlsAcceptor::new(RustlsConfig::from_config(config));
+        let tls = Tls {
+            served: acceptor.clone(),
+            throttled: acceptor,
+            slots: one_slot(),
+        };
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let port = listener.local_addr().expect("address").port();
+        let roots = root_store(cert.pem().as_bytes()).expect("roots");
+        let (done, finished) = std::sync::mpsc::channel::<()>();
+        let client = tokio::task::spawn_blocking(move || {
+            let mut config = crate::tls::client_builder()
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+            config.alpn_protocols = vec![b"h2".to_vec()];
+            let mut tls = rustls::ClientConnection::new(
+                Arc::new(config),
+                "localhost".try_into().expect("name"),
+            )
+            .expect("client");
+            let mut tcp = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+            while tls.is_handshaking() {
+                tls.complete_io(&mut tcp).expect("handshake");
+            }
+            // Held open until the acceptor's side is checked.
+            let _ = finished.recv();
+        });
+        let (accepted, _) = listener.accept().await.expect("accept");
+        let (stream, _) = tls.accept(accepted, Router::new()).await.expect("held");
+        metered_to_its_floor(&stream, stream.get_ref().get_ref().0);
+        drop(done);
+        client.await.expect("the client's thread");
+    }
+
     /// An HTTP/2 stream whose peer opened a wide window and then stopped reading queues less than
     /// two slices in h2, not hyper's default of 400 KiB. The connection is served with the builder
     /// of [`bounded`]. The socket is a duplex of fixed size, so what the body hands past it is the
@@ -1193,8 +1293,10 @@ mod tests {
     /// windows and reads nothing until the body has ended, so its last frames wait in h2's queue.
     /// With `strand`, it then lowers its stream window to zero by a SETTINGS frame. With
     /// `ends_request`, its GET ends by an empty DATA frame instead of its HEADERS, before the
-    /// SETTINGS. Then it reads all there is, and answers nothing.
-    async fn served_h2(strand: bool, ends_request: bool) -> Served {
+    /// SETTINGS. With `beside`, it also GETs a body of 16 KiB every ten seconds on a second
+    /// stream, its first after the first body has ended, and opens that stream's window again past
+    /// the SETTINGS. Then it reads all there is, and answers nothing.
+    async fn served_h2(strand: bool, ends_request: bool, beside: bool) -> Served {
         use futures_util::{stream, StreamExt as _};
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
@@ -1220,6 +1322,20 @@ mod tests {
                 axum::routing::get(|| async {
                     let chunks = stream::iter(0..BODY / CHUNK)
                         .map(|_| Ok::<_, io::Error>(axum::body::Bytes::from(vec![0u8; CHUNK])));
+                    axum::body::Body::from_stream(chunks)
+                }),
+            )
+            .route(
+                "/slow",
+                axum::routing::get(|| async {
+                    let chunks = stream::unfold(0u8, |sent| async move {
+                        // The source's own pace, 96 KiB a window, begins once the first
+                        // stream's body has ended.
+                        // timed: paused time; the pace is the source's, not an event to wait on.
+                        tokio::time::sleep(Duration::from_secs(10)).await;
+                        let chunk = axum::body::Bytes::from(vec![0u8; 16 * 1024]);
+                        (sent < 30).then_some((Ok::<_, io::Error>(chunk), sent + 1))
+                    });
                     axum::body::Body::from_stream(chunks)
                 }),
             )
@@ -1250,6 +1366,14 @@ mod tests {
         let flags = if ends_request { 0x4 } else { 0x5 };
         frames.extend_from_slice(&[0, 0, header_block.len() as u8, 0x1, flags, 0, 0, 0, 1]);
         frames.extend_from_slice(&header_block);
+        if beside {
+            // `:path /slow` as a literal of the static table's name.
+            let header_block = [
+                0x82, 0x86, 0x04, 5, b'/', b's', b'l', b'o', b'w', 0x41, 1, b'a',
+            ];
+            frames.extend_from_slice(&[0, 0, header_block.len() as u8, 0x1, 0x5, 0, 0, 0, 3]);
+            frames.extend_from_slice(&header_block);
+        }
         let began = Instant::now();
         peer.write_all(&frames).await.expect("write the request");
         // timed: paused time; it returns only once every task waits and the body has ended.
@@ -1265,6 +1389,12 @@ mod tests {
             peer.write_all(&[0, 0, 6, 0x4, 0, 0, 0, 0, 0, 0, 0x4, 0, 0, 0, 0])
                 .await
                 .expect("write the SETTINGS");
+        }
+        if beside {
+            // The second stream's window opened by the 16 MiB the SETTINGS took from it.
+            peer.write_all(&[0, 0, 4, 0x8, 0, 0, 0, 0, 3, 0x01, 0, 0, 0])
+                .await
+                .expect("write the WINDOW_UPDATE");
         }
         // timed: paused time; the server reads what the peer sent while its socket is still full.
         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -1310,7 +1440,7 @@ mod tests {
     /// Verifies: SEC-writes-held-to-pace-floor, Q-2
     #[tokio::test(start_paused = true)]
     async fn an_http2_peer_that_strands_a_response_behind_a_lowered_window_is_cut() {
-        cut_a_window_after_the_body(&served_h2(true, false).await);
+        cut_a_window_after_the_body(&served_h2(true, false, false).await);
     }
 
     /// A peer that ends its own request before it strands the response is cut all the same: its
@@ -1318,7 +1448,29 @@ mod tests {
     /// Verifies: SEC-writes-held-to-pace-floor, Q-2
     #[tokio::test(start_paused = true)]
     async fn an_http2_peer_that_ends_its_request_and_strands_the_response_is_cut() {
-        cut_a_window_after_the_body(&served_h2(true, true).await);
+        cut_a_window_after_the_body(&served_h2(true, true, false).await);
+    }
+
+    /// A peer that strands one response is cut, though it takes another on the same connection
+    /// above the floor all the while: each stream the peer's windows hold is judged on its own.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[tokio::test(start_paused = true)]
+    async fn an_http2_peer_that_strands_a_response_while_it_reads_another_is_cut() {
+        let served = served_h2(true, false, true).await;
+        assert!(
+            served.ended,
+            "the stream the peer reads kept the stranded one"
+        );
+        assert!(
+            served.read > BODY,
+            "the peer read {} bytes: the other stream was not read",
+            served.read
+        );
+        assert!(
+            served.lasted < PACE_WINDOW + Duration::from_secs(3),
+            "the connection was cut after {:?}, not a window after the body ended",
+            served.lasted
+        );
     }
 
     /// A peer that takes the whole response keeps its connection past three windows: with every
@@ -1326,7 +1478,7 @@ mod tests {
     /// Verifies: SEC-writes-held-to-pace-floor, Q-2
     #[tokio::test(start_paused = true)]
     async fn an_http2_peer_that_takes_the_whole_response_keeps_its_connection() {
-        let served = served_h2(false, true).await;
+        let served = served_h2(false, true, false).await;
         assert!(served.read >= BODY, "the peer read {} bytes", served.read);
         assert!(
             !served.ended,
