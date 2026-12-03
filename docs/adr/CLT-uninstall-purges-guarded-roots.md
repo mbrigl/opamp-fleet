@@ -151,4 +151,4 @@ These tests carry `Verifies: CLT-uninstall-purges-guarded-roots`:
   - `a_purge_refuses_a_layout_root_the_registration_does_not_name` (clause 6);
   - `a_refused_purge_stops_nothing_and_names_its_reason` (clause 7).
 - [`crates/fleet-agent/src/service/layout.rs`](../../crates/fleet-agent/src/service/layout.rs), on
-  Windows: `a_purge_moves_the_running_program_out_of_the_layout_root` (clauses 2 and 8).
+  Windows: `a_purge_moves_the_running_program_out_of_the_layout_root` (clauses 2, 4 and 8).

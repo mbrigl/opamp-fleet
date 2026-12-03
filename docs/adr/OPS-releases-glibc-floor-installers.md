@@ -441,6 +441,8 @@ release nothing that does not verify. The run ships:
 
 **Out of scope:**
 
+- code signatures inside a file of the release or on the image: Authenticode on the `.msi`, `rpm`
+  and `dpkg` signatures, Apple notarization, a cosign signature;
 - the Client verifying an attestation before a self-update. The fleet's package signature
   ([PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md)) stays the only check on
   that path;

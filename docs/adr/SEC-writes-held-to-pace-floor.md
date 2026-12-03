@@ -103,7 +103,7 @@ refusal in its audit record, aggregated by event and peer address
 ([SEC-append-only-audit-record §4](SEC-append-only-audit-record.md)). The Server has no metrics of
 its own. Its audit record is where a refusal is counted.
 
-**After a close.** The endpoint sends a close frame of its own at a shutdown, below the pace,
+**After a close.** The endpoint sends a close frame of its own at a shutdown, below the read floor,
 past the limit, and when a revocation or an expiry cuts the session. A socket dropped while the peer
 still sends is reset, and the peer then reads the reset instead of the close. RFC 6455 has a
 server close the connection after the closing handshake, or after a time. A peer that keeps

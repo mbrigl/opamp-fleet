@@ -1196,7 +1196,7 @@ mod tests {
 
     /// The view names the platform an Agent is offered packages for as the offer reads it: folded
     /// to the canonical tokens, an identifying copy standing in, empty when it reports neither. The
-    /// Agents tab shows it and the fleet search finds the Agent by it (API-lists-paged-by-cursor, SRV-configurations-compose-one-map).
+    /// Agents tab shows it and the fleet search finds the Agent by it (API-lists-paged-by-cursor, PKG-signed-packages-and-delivery).
     /// Verifies: API-lists-paged-by-cursor, PKG-signed-packages-and-delivery
     #[test]
     fn the_view_names_the_platform_the_offer_reads() {

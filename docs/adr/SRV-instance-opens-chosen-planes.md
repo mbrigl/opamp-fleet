@@ -688,6 +688,9 @@ Operator plane or both, as the `planes` key of its configuration names.
       [SRV-configuration-toml-and-environment §4](SRV-configuration-toml-and-environment.md)).
     - A release that does not know `planes` refuses it as an unknown key
       ([DEV-six-crates-tokio-axum-socket2 §23](DEV-six-crates-tokio-axum-socket2.md)).
+    - The operator must not set `planes` before every instance of the fleet runs a release that
+      knows it. Until then every instance opens both planes, also during a rolling update
+      (clause 16).
 
 23. **An instance that must be alone opens both planes.**
     - With `[database] store = "fs"` there is one Server, and it must open both planes.
@@ -908,6 +911,8 @@ None.
   column, which a migration adds.
 - Negative / trade-offs: every instance needs every file its configuration names, those of the
   plane it does not open among them (clause 25).
+- Negative / trade-offs: a fleet takes up roles in two steps. Every instance first runs a release
+  that knows `planes`, and only then may the operator set it (clause 22).
 - Follow-ups: CA keys every instance can reach; a pool of each plane's own, where combined
   instances need it; a health endpoint.
 
@@ -1504,4 +1509,6 @@ the load test above runs with a balancer that preserves the address. Clause 16 i
 instance's start and at each new lease, by the schema and by the releases the live leases record.
 Clause 3 names the probe the documentation tells an operator to use, and review holds it. The
 instance tests above hold that an instance listens on the port of each plane it opens and on no
-other.
+other. Clause 22 says that the operator must not set `planes` before every instance of the fleet
+runs a release that knows it. The Server cannot decide it. The manual states it, and review holds
+it.

@@ -741,9 +741,14 @@ approved certificate with its decision.
       schema table records it.
     - A database whose schema names a version newer than a Server fails that Server's startup,
       naming both versions. The Server then changes nothing in it.
-    - Migrations 3 to 10 name 0.8.0, so a Server of 0.7.1, which holds no lease, refuses the
-      schema once they are applied
-      ([SRV-instance-opens-chosen-planes §16](SRV-instance-opens-chosen-planes.md)).
+    - Migrations 3 to 10 name release 0.8.0, the release in which several instances share a
+      database.
+      - A Server of 0.7.1 holds no lease, keeps its audit record in files, and leaves the
+        revocation list's version where it was.
+      - It therefore refuses the schema once a Server of 0.8.0 has applied them. It does not serve
+        beside its instances
+        ([SRV-instance-opens-chosen-planes §16](SRV-instance-opens-chosen-planes.md)).
+      - A rollback to 0.7.1 after the upgrade restores the database from its backup.
     - Migration 13 adds the table of the sweeps' marks (clause 14). It names 0.8.0, which reads and
       writes none of them.
     - Migration 14 adds the count of the Agents' records.
@@ -753,11 +758,19 @@ approved certificate with its decision.
       - A new Agent's record is created in one statement, under no other lock. That statement locks
         the count's row and inserts only while the count is below the ceiling.
       - The migration names 0.8.0, whose additions and removals the trigger counts as well.
-    - Migration 20, of 0.8.6, is the one migration that removes anything. It drops the contract
-      pair: the Deployments' `packages` and `configurations` and the Hosts' `instance_uids`.
-      Migration 19 gave the pair defaults and names 0.8.4; migration 20 names 0.8.5.
-    - A Server of 0.7.1 checks its schema only at its start. It holds the exclusive lock of clause
-      23, under the same key, for its whole run.
+    - The contract pair has left the schema. It was the Deployments' `packages` and
+      `configurations` columns, which mirrored their member tables, and the Hosts' `instance_uids`
+      arrays, which the bindings' table replaced. It left in two migrations:
+      - Migration 19, of release 0.8.5, gives each column of the pair a default: `'{}'` for
+        `instance_uids` and `configurations`, `'[]'` for `packages`. It names 0.8.4 as the oldest
+        Server. No statement that release 0.8.5 runs while serving names a column of the pair.
+      - Migration 20, of release 0.8.6, drops the three columns and nothing else. It names 0.8.5
+        as the oldest Server. So an instance of 0.8.6 refuses to start beside a live lease of 0.8.4
+        or older ([SRV-instance-opens-chosen-planes §16](SRV-instance-opens-chosen-planes.md)).
+      - Migration 20 is the one migration that removes anything.
+    - A Server checks its schema only at its own start.
+      - A Server of 0.7.1 holds the exclusive lock of clause 23, under the same key, for its whole
+        run.
       - An instance that shares the database therefore tries that lock, shared and without
         waiting, in the transaction that migrates the schema. It holds the lock until that
         transaction ends.

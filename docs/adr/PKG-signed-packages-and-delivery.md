@@ -1582,7 +1582,8 @@ Each test below carries a `Verifies:` marker citing this decision
   download whose peer stops reading holds no thread of the blocking pool. The Gateway reads each
   chunk from the held file only when the response asks for it.
 - `a_download_its_peer_does_not_read_holds_no_blocking_thread` in
-  [`transport.rs`](../../crates/fleet-server/src/transport.rs) (clause 33). The Server's download
+  [`transport.rs`](../../crates/fleet-server/src/transport.rs) (clause 33, with its thread bound in
+  [SEC-writes-held-to-pace-floor §3](SEC-writes-held-to-pace-floor.md)). The Server's download
   route holds no thread of the blocking pool for a peer that reads nothing.
 
 **The package store** (clauses 1 to 13):

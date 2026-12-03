@@ -228,7 +228,7 @@ Both binaries hold their configuration to a strict parse.
    - Its `AgentState` keeps the Client's decisions over one protocol state machine.
    - Its flows after a reply run in this order: connection settings, certificate, packages, the
      self-update restart, the Supervisor set
-     ([CLT-self-update-one-lifecycle §11](CLT-self-update-one-lifecycle.md)).
+     ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
    - Connection settings come before the certificate because an offer may carry the certificate a
      request asked for. A request queued before the offer is taken in would ride the next
      connection and be signed again.
