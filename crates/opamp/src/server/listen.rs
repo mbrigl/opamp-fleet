@@ -1288,6 +1288,37 @@ mod tests {
 
     const BODY: usize = 40 * 1024;
 
+    /// Serves `router` on one connection over `served`, as a listener does: the builder of
+    /// [`bounded`] with its pings stretched past the test, the router's floor layer, and the
+    /// connection's [`H2Meter`] and watch.
+    fn serve_metered(served: tokio::io::DuplexStream, router: Router, pace: Pace) {
+        let never = Duration::from_secs(3600);
+        let mut server = bounded(
+            axum_server::bind(SocketAddr::from(([127, 0, 0, 1], 0))),
+            HEADER_READ_TIMEOUT,
+            (never, never),
+            pace,
+        );
+        let builder = server.http_builder().clone();
+        let writes = Arc::new(Writes::new(pace, None, None));
+        let router = router
+            .layer(axum::middleware::from_fn(pace::responses))
+            .layer(Extension(WriteFloor(writes.clone())));
+        let stream = Watching {
+            inner: H2Meter::new(served, Some(writes.clone())),
+            writes,
+            timer: None,
+        };
+        tokio::spawn(async move {
+            let _ = builder
+                .serve_connection(
+                    TokioIo::new(stream),
+                    hyper_util::service::TowerToHyperService::new(router),
+                )
+                .await;
+        });
+    }
+
     /// Serves one GET of a body of [`BODY`] bytes over HTTP/2, with the builder of [`bounded`],
     /// its pings stretched past the test, and the router's floor layer. The peer opens wide
     /// windows and reads nothing until the body has ended, so its last frames wait in h2's queue.
@@ -1307,15 +1338,6 @@ mod tests {
             min_bytes: MIN_PACE_BYTES,
         };
         let (mut peer, served) = tokio::io::duplex(SOCKET);
-        let never = Duration::from_secs(3600);
-        let mut server = bounded(
-            axum_server::bind(SocketAddr::from(([127, 0, 0, 1], 0))),
-            HEADER_READ_TIMEOUT,
-            (never, never),
-            pace,
-        );
-        let builder = server.http_builder().clone();
-        let writes = Arc::new(Writes::new(pace, None, None));
         let router = Router::new()
             .route(
                 "/",
@@ -1338,22 +1360,8 @@ mod tests {
                     });
                     axum::body::Body::from_stream(chunks)
                 }),
-            )
-            .layer(axum::middleware::from_fn(pace::responses))
-            .layer(Extension(WriteFloor(writes.clone())));
-        let stream = Watching {
-            inner: H2Meter::new(served, Some(writes.clone())),
-            writes,
-            timer: None,
-        };
-        tokio::spawn(async move {
-            let _ = builder
-                .serve_connection(
-                    TokioIo::new(stream),
-                    hyper_util::service::TowerToHyperService::new(router),
-                )
-                .await;
-        });
+            );
+        serve_metered(served, router, pace);
 
         // The preface, a stream window and a connection window of 16 MiB, and one GET.
         let mut frames = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".to_vec();
@@ -1487,6 +1495,78 @@ mod tests {
         );
     }
 
+    /// h2's own client, not frames written by hand, reads two responses at once, each above the
+    /// floor, through stream windows of 16 KiB that block both streams again and again. It keeps
+    /// its connection past four windows and takes both bodies whole: the meter's mirror of the
+    /// windows holds against the frames an implementation sends.
+    /// Verifies: SEC-writes-held-to-pace-floor, Q-2
+    #[tokio::test(start_paused = true)]
+    async fn a_real_http2_client_reading_above_the_floor_keeps_its_connection() {
+        use futures_util::{stream, StreamExt as _};
+
+        const LONG: usize = 320 * 1024;
+        const CHUNK: usize = 1024;
+        const WINDOW: u32 = 16 * 1024;
+        let pace = Pace {
+            window: PACE_WINDOW,
+            min_bytes: MIN_PACE_BYTES,
+        };
+        let (client, served) = tokio::io::duplex(16 * 1024);
+        let router = Router::new().route(
+            "/",
+            axum::routing::get(|| async {
+                let chunks = stream::iter(0..LONG / CHUNK)
+                    .map(|_| Ok::<_, io::Error>(axum::body::Bytes::from(vec![0u8; CHUNK])));
+                axum::body::Body::from_stream(chunks)
+            }),
+        );
+        serve_metered(served, router, pace);
+
+        let (send, connection) = h2::client::Builder::new()
+            .initial_window_size(WINDOW)
+            .handshake::<_, axum::body::Bytes>(client)
+            .await
+            .expect("handshake");
+        let connection = tokio::spawn(connection);
+        let began = Instant::now();
+        // The slow stream takes 80 KiB a window against a floor of 64 KiB, the fast one 960 KiB.
+        let read = |every: Duration| {
+            let mut send = send.clone();
+            async move {
+                send = send.ready().await.expect("ready");
+                let request = axum::http::Request::get("http://a/")
+                    .body(())
+                    .expect("request");
+                let (response, _) = send.send_request(request, true).expect("send");
+                let mut body = response.await.expect("response").into_body();
+                let mut read = 0;
+                while let Some(data) = body.data().await {
+                    let data = data.expect("the connection stays");
+                    read += data.len();
+                    body.flow_control()
+                        .release_capacity(data.len())
+                        .expect("release");
+                    // timed: paused time; the reader's own pace, not an event to wait on.
+                    tokio::time::sleep(every * data.len() as u32 / WINDOW).await;
+                }
+                read
+            }
+        };
+        let (slow, fast) =
+            tokio::join!(read(Duration::from_secs(12)), read(Duration::from_secs(1)));
+        assert_eq!((slow, fast), (LONG, LONG));
+        assert!(
+            began.elapsed() > 4 * PACE_WINDOW,
+            "the slow stream took {:?}, not past four windows",
+            began.elapsed()
+        );
+        drop(send);
+        connection
+            .await
+            .expect("the connection's task")
+            .expect("the connection ends cleanly");
+    }
+
     /// A listener built without the seam carries the keep-alive bounds the record states: a ping
     /// every 30 seconds, and 20 seconds for its answer.
     /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
@@ -1502,7 +1582,7 @@ mod tests {
 
     /// An HTTP/2 peer that keeps a stream open and answers no ping is dropped once a ping has gone
     /// unanswered for the keep-alive timeout. The two bounds are driven short; the frames are
-    /// written by hand, since the workspace has no HTTP/2 client.
+    /// written by hand, since a client answers every ping itself.
     /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
     #[tokio::test]
     async fn an_http2_peer_that_answers_no_ping_is_dropped() {
