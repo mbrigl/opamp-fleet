@@ -161,8 +161,8 @@ None.
 - Windows Installer: formatted text and the `Secure` property list; `msiexec` logging with `/l*v`.
 - Microsoft C runtime: parsing of command-line arguments, backslashes before a quote.
 - `packaging/install/install.sh`, its `--fleet-files` and `--bootstrap-password-file`.
-- Ticket `docs/plan/revision-2026-11-30/21-zero-touch-install-on-windows.md` and the human's answers
-  of 2026-12-02.
+- Ticket 21 of the design revision of 2026-11-30, "A zero-touch install on Windows enrols the
+  host in one step", and the human's answers of 2026-12-02.
 
 ## Consequences
 
@@ -185,7 +185,16 @@ These tests carry `Verifies: CLT-msi-enrols-in-one-step`:
     `FLEETFILES` and `BOOTSTRAPPASSWORDFILE`. It splits each command line as the C runtime does,
     with a `FLEETFILES` that ends in a backslash and holds a space. It expects `--fleet-files`
     whole, with `--no-wait`, and each flag only where its property is set;
-  - `the_fleet_files_properties_are_secure_and_empty_by_default`.
+  - `the_fleet_files_properties_are_secure_and_empty_by_default`;
+  - `register_service_with_endpoint_survives_the_crt` and `register_service_survives_the_crt`
+    split each registering command line as the C runtime does. Each finds `--endpoint` only where
+    its property is set;
+  - `stop_and_unregister_survive_the_crt` parses the stop and the deregistration as
+    `service stop` and `service uninstall`;
+  - `the_endpoint_dialog_names_the_identity_and_no_credential` reads `EndpointDlg.wxs`. It finds
+    the client certificate, `cert_file`, `key_file` and `%ProgramData%` named, and no credential;
+  - on Windows, `the_appended_dot_resolves_to_the_directory_itself` resolves `C:\dir\.` to
+    `C:\dir`.
 - In [`install_script_windows.rs`](../../crates/fleet-tools/tests/install_script_windows.rs),
   `the_rendered_script_declares_the_fleet_files_and_the_password_file` (clauses 2 and 5).
 - The Windows job of [`checks.yml`](../../.github/workflows/checks.yml), step "install.ps1

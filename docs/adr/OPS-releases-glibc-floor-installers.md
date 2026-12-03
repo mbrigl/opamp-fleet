@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** `.github/workflows/release.yml` (the `version`, `build`, `sbom`, `image` and `publish` jobs, their permissions, the release files they attach, the rendering of the install script and the winget manifest, and the release notes), `packaging/container/Containerfile`, the image `ghcr.io/mbrigl/opamp-fleet-server`, `.github/dependabot.yml`, `crates/fleet-tools/tests/release_workflow.rs`, the names of every release file, the fleet view's reading of an artifact's file name, and every document that tells an operator how to download, check or run a release file or the Server's image (`README.md`, `docs/manual/`, `CHANGELOG.md`)
+- **Applies to:** `.github/workflows/release.yml` (the `version`, `build`, `sbom`, `image` and `publish` jobs, their permissions, the release files they attach, the rendering of the install script and the winget manifest, and the release notes), `packaging/container/Containerfile`, the image `ghcr.io/mbrigl/opamp-fleet-server`, `.github/dependabot.yml`, `crates/fleet-tools/tests/release_workflow.rs`, the floor job of `.github/workflows/ci.yml` and the `scripts/check-glibc-floor.sh` it runs, the names of every release file, the fleet view's reading of an artifact's file name, and every document that tells an operator how to download, check or run a release file or the Server's image (`README.md`, `docs/manual/`, `CHANGELOG.md`)
 
 ## Context
 
@@ -703,10 +703,9 @@ None.
   With no shell in the image, debugging inside it is harder. The `debug` variant of the base serves
   that, locally.
 - Follow-ups: an SBOM attestation per archive; the Client checking an attestation on self-update;
-  SLSA Build Level 3; code signatures for the installers; a health endpoint and a readiness probe
-  on it; a musl build of the Server on `static`; lowering the floor to 2.17 if an operator asks;
-  examples for running the Server in production; whether
-  Dependabot updates the `Containerfile`'s digest.
+  SLSA Build Level 3; a health endpoint and a readiness probe on it; a musl build of the Server on
+  `static`; lowering the floor to 2.17 if an operator asks; examples for running the Server in
+  production; whether Dependabot updates the `Containerfile`'s digest.
 
 ## Enforcement
 

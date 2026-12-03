@@ -434,6 +434,7 @@ telemetry and measures to the destinations the Server offers.
     - `connection_cap` and `slow_reader`, which
       [CLT-gateway-bounds-answered-downstreams §4](CLT-gateway-bounds-answered-downstreams.md)
       adds.
+    - Each reason another record adds.
 
 19. **Each answer of the Gateway's download route is counted once, by its result.**
     - `served`: the Gateway sends bytes of a held artifact, the whole with `200` or the rest with
@@ -1104,8 +1105,9 @@ None.
 - Follow-ups: whether the Server refuses to compile a `[telemetry_offer]` endpoint no Agent will
   accept (an `http://` address off the loopback); surfacing `connection_settings_status` and a
   stopped reporter in the fleet view; watching for upstream settling the offer semantics at the
-  next Baseline bump; whether a process that speaks no OpAMP is handed the Supervisor Endpoint's
-  token at all.
+  next Baseline bump; whether a program that speaks no OpAMP, of a kind that does not decline the
+  Supervisor Endpoint's token, is handed it
+  ([CLT-modes-and-gateway §28](CLT-modes-and-gateway.md) lets a kind decline it).
 
 ## Enforcement
 

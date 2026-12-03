@@ -199,7 +199,7 @@ fn install_args(parsed: cli::Parsed) -> cli::InstallArgs {
     }
 }
 
-/// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+/// Verifies: CLT-installed-service-capped-log, CLT-msi-enrols-in-one-step
 #[test]
 fn register_service_with_endpoint_survives_the_crt() {
     let args = install_args(parse(&exe_commands()["RegisterServiceWithEndpoint"]));
@@ -207,7 +207,7 @@ fn register_service_with_endpoint_survives_the_crt() {
     assert!(!args.interactive);
 }
 
-/// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+/// Verifies: CLT-installed-service-capped-log, CLT-msi-enrols-in-one-step
 #[test]
 fn register_service_survives_the_crt() {
     let args = install_args(parse(&exe_commands()["RegisterService"]));
@@ -341,7 +341,7 @@ fn the_withdrawal_condition_reads_both_spellings_of_off() {
     );
 }
 
-/// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+/// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers, CLT-msi-enrols-in-one-step
 #[test]
 fn stop_and_unregister_survive_the_crt() {
     let commands = exe_commands();
@@ -403,7 +403,7 @@ fn the_msi_stops_and_unregisters_only_on_a_real_removal() {
 /// certificate and its key, as `cert_file` and `key_file`, in the configuration under
 /// `%ProgramData%` — not in the installation folder, which holds only the payload. It mentions no
 /// credential, since the Client reads none.
-/// Verifies: CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers
+/// Verifies: CLT-installed-service-capped-log, CLT-msi-enrols-in-one-step
 #[test]
 fn the_endpoint_dialog_names_the_identity_and_no_credential() {
     let path =

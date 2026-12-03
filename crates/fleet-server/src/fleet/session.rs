@@ -1442,7 +1442,7 @@ mod tests {
     /// Every `Unavailable` — a full enrolment queue, the record ceiling, an audit record that cannot
     /// be written — tells the Agent when to ask again, so it retries instead of giving up or
     /// hammering (SEC-bootstrap-certificates-and-enrolment §9, SEC-append-only-audit-record §5).
-    /// Verifies: SEC-admission-by-client-certificate, SEC-append-only-audit-record, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: SEC-bootstrap-certificates-and-enrolment, SEC-append-only-audit-record, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn unavailable_tells_the_agent_when_to_retry() {
         let reply = unavailable(&[7; 16], "busy");

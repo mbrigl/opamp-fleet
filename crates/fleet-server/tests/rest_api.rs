@@ -2045,7 +2045,7 @@ async fn the_ui_lists_hosts_and_marks_inherited_labels() {
 /// the page writes the one format `opamp-fleetctl package sign --signing-info` reads, and the
 /// fields it reads must be the ones the API serves. A rename on either side breaks here rather than
 /// in an empty column or a signing file with a hole in it.
-/// Verifies: SRV-configurations-compose-one-map, PKG-signed-packages-and-delivery
+/// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_ui_shows_the_sha256_and_carries_the_signing_file_the_api_serves() {
     let server = spawn().await;

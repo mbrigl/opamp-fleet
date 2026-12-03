@@ -1,9 +1,9 @@
 # CLT-plugins-act-through-the-core: A Plugin is an event handler that acts only through the core, over a port of plain data that carries the time, the account and the Plugin's own specification
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-11-28
+- **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, crates/fleet-agent/src/config.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-server-manages-set-and-logging governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-core/tests/dependency_direction.rs
+- **Applies to:** crates/fleet-agent/src/supervisor/ (core, ports, the Plugin port with its inputs and host functions, the core that carries out a host function, process runner with its preflight, version probe and process-group stop, endpoint, placeholders, start, every kind and its manifest), the Client Agent in `build_engine`, the redaction of its reported effective configuration in crates/fleet-agent/src/config_file.rs, crates/fleet-agent/src/config.rs (supervisor_dir, program resolution), the `[[supervisor]]` blocks of supervisor.toml apart from what CLT-server-manages-set-and-logging governs, the `[features]` table of crates/fleet-agent/Cargo.toml, the artifact documents under docs/artifacts/ each wrapped kind adds, the Plugin role in crates/fleet-core/tests/dependency_direction.rs
 
 ## Context
 
@@ -576,6 +576,15 @@ core grants.
       environment.
     - `collector` and `command` name no working directory and no environment for either.
 
+35. **The reported effective configuration carries no secret.**
+    - The Client reports its `supervisor.toml` with every `bearer_token`, `password` and
+      `archive_key` value replaced by `***`.
+    - It replaces every value of an `[auth]` section, whatever its key.
+    - It finds a secret key in every TOML spelling: a table, a dotted or quoted key, an inline
+      table, an array of tables.
+    - It keeps comments, order and layout.
+    - It reports a text that does not parse as one placeholder line.
+
 **Out of scope:**
 - loading a Plugin at run time, as a WebAssembly component or as a shared library (clause 12);
 - any host function that reaches the network, and any host function of a take-over (clauses 4
@@ -1040,4 +1049,4 @@ None.
   - the effective configuration of the Client Agent, in `crates/fleet-agent/src/config_file.rs`:
     `redaction_masks_credential_values_and_keeps_everything_else`,
     `redaction_masks_every_spelling_of_a_secret_value` and
-    `redaction_replaces_text_that_does_not_parse_whole` (clause 2).
+    `redaction_replaces_text_that_does_not_parse_whole` (clause 35).

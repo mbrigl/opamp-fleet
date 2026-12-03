@@ -125,7 +125,11 @@ silent once nothing has arrived on it for one heartbeat interval:
 - how the Server notices an Agent that stopped answering;
 - plain HTTP, which `HTTP_TIMEOUT` already bounds;
 - ending a silent connection on the Supervisor Endpoint and the Gateway's endpoint. There the
-  Agent's end is the one that listens, and it answers pings as clause 7 says.
+  Agent's end is the one that listens, and it answers pings as clause 7 says;
+- a bound on the Gateway's send of an upstream message while something still arrives on that
+  connection, which
+  [CLT-gateway-bounds-answered-downstreams](CLT-gateway-bounds-answered-downstreams.md) leaves
+  open on purpose.
 
 ## Latitude
 
@@ -203,11 +207,15 @@ None.
     it fails.
 - Negative / trade-offs: a connection that is quiet in both directions carries a ping and a pong
   every half interval, a few bytes each.
-- Follow-ups: none. A send blocked on a peer that reads nothing has its bound elsewhere:
+- Follow-ups: none. A send blocked on a peer that reads nothing has its bound elsewhere, or none:
   - on the Server's endpoint, every send races the cut
     ([SEC-writes-held-to-pace-floor §4](SEC-writes-held-to-pace-floor.md));
   - on the Gateway, the hand-over of a Server message to a downstream peer never waits
-    ([CLT-gateway-bounds-answered-downstreams §3](CLT-gateway-bounds-answered-downstreams.md)).
+    ([CLT-gateway-bounds-answered-downstreams §3](CLT-gateway-bounds-answered-downstreams.md));
+  - the Gateway's send of an upstream message ends with its connection once nothing arrives for
+    an interval (clause 1). No bound of its own ends it while something still arrives.
+    [CLT-gateway-bounds-answered-downstreams](CLT-gateway-bounds-answered-downstreams.md) leaves
+    that bound open on purpose.
 
 ## Enforcement
 

@@ -305,7 +305,7 @@ fn without_an_export_section_the_server_opens_no_export_connection() {
 /// With `[audit.export]` naming a receiver, a decision recorded reaches it as an OTLP log record
 /// whose body is the line the store holds, with its sequence number, time and previous hash, on
 /// the path the endpoint names.
-/// Verifies: SEC-append-only-audit-record, SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-append-only-audit-record
 #[test]
 fn a_recorded_decision_reaches_the_export_receiver_as_the_stored_line() {
     let (port, hearing) = receiver();
@@ -460,7 +460,7 @@ fn a_silent_receiver_blocks_no_decision_and_the_dropped_count_reaches_the_record
 /// With `[audit.export]` set, the `OTEL_*` variables in the Server's environment change nothing
 /// the export sends: no header they name reaches the receiver, a credential included, nor the
 /// exporter's own `User-Agent`; the compression they name is not taken up.
-/// Verifies: SEC-append-only-audit-record, SEC-tls13-bounded-input-capped-waits
+/// Verifies: SEC-append-only-audit-record
 #[test]
 fn the_export_sends_no_header_the_environment_names() {
     let (port, hearing) = receiver();

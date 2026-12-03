@@ -1,7 +1,7 @@
 # CLT-uninstall-purges-guarded-roots: `service uninstall --purge` stops the Client first and removes only roots that hold an install
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-11-30
+- **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
 - **Applies to:** `service uninstall` in `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/service/manager.rs`, the stop of the services before a purge, the guard of the roots in `plan_purge`, the removal beneath the roots in `crates/fleet-agent/src/service/layout.rs`, and every document that tells an operator how to remove a Client
 
@@ -74,6 +74,12 @@ once a guard has found that they hold this install.
      nothing.
    - The refusal names the root and the reason.
    - The Client then exits with a failure code.
+8. **A purge waits for each stopped service, and moves its own program out on Windows.**
+   - After each stop, the purge waits up to 60 s for the service to end.
+   - Where one still runs, the purge deregisters nothing, removes nothing, and fails naming it.
+   - On Windows a purge run from inside the layout root moves its running program out of the root.
+   - The program goes into `%TEMP%`, or beside the root where `%TEMP%` lies on another volume.
+   - The purge marks the program for deletion at the next restart and removes the root.
 
 **Out of scope:**
 
@@ -132,7 +138,7 @@ These tests carry `Verifies: CLT-uninstall-purges-guarded-roots`:
   - `a_purge_removes_both_roots_after_deregistering` (clause 2);
   - `a_purge_stops_both_services_before_it_deregisters` (clause 2);
   - `a_purge_whose_stop_fails_deregisters_and_removes_nothing` (clause 2);
-  - `a_purge_waits_for_the_stopped_client_and_fails_where_it_still_runs` (clause 2);
+  - `a_purge_waits_for_the_stopped_client_and_fails_where_it_still_runs` (clauses 2 and 8);
   - `a_purge_leaves_a_configuration_outside_the_roots_and_names_it` (clause 3);
   - `a_purge_does_not_follow_a_link_out_of_a_root` (clause 3);
   - `a_purge_names_what_a_removed_link_led_to` (clause 3);
@@ -145,4 +151,4 @@ These tests carry `Verifies: CLT-uninstall-purges-guarded-roots`:
   - `a_purge_refuses_a_layout_root_the_registration_does_not_name` (clause 6);
   - `a_refused_purge_stops_nothing_and_names_its_reason` (clause 7).
 - [`crates/fleet-agent/src/service/layout.rs`](../../crates/fleet-agent/src/service/layout.rs), on
-  Windows: `a_purge_moves_the_running_program_out_of_the_layout_root` (clauses 2 and 4).
+  Windows: `a_purge_moves_the_running_program_out_of_the_layout_root` (clauses 2, 4 and 8).

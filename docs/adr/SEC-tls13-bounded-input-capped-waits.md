@@ -431,11 +431,14 @@ bound the inputs and the named waits the clauses list.
 
 21. **The Server dials only what its configuration names, for a purpose an ADR in force decides,
     over TLS 1.3.** Each outbound connection runs over the provider of clause 5. Plaintext goes
-    only to a loopback endpoint the configuration names. The ADRs in force give the Server two such
-    purposes: the S3 store
-    ([SRV-state-stores-contract-pair §17](SRV-state-stores-contract-pair.md)) and the PostgreSQL
-    store ([SRV-state-stores-contract-pair §24](SRV-state-stores-contract-pair.md)). The Server
-    sends no request for a package anywhere
+    only to a loopback endpoint the configuration names. The ADRs in force give the Server three
+    such purposes:
+    - the S3 store ([SRV-state-stores-contract-pair §17](SRV-state-stores-contract-pair.md));
+    - the PostgreSQL store
+      ([SRV-state-stores-contract-pair §24](SRV-state-stores-contract-pair.md));
+    - the audit export ([SEC-append-only-audit-record §15](SEC-append-only-audit-record.md)).
+
+    The Server sends no request for a package anywhere
     ([PKG-signed-packages-and-delivery §4](PKG-signed-packages-and-delivery.md)). This clause and
     clause 5 bind the Server's own code. A library the operator has the Server load opens what its
     own configuration names, over its own stack. The ADR that has the Server load it decides
@@ -1049,14 +1052,9 @@ The Server's outbound connections (clause 21):
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
   `the_audit_export_is_off_unless_named_and_never_plaintext_off_the_loopback`.
 - [`crates/fleet-server/tests/audit_export.rs`](../../crates/fleet-server/tests/audit_export.rs):
-  `without_an_export_section_the_server_opens_no_export_connection`,
-  `a_recorded_decision_reaches_the_export_receiver_as_the_stored_line`,
-  `the_export_sends_no_header_the_environment_names` and
+  `without_an_export_section_the_server_opens_no_export_connection` and
   `over_https_the_export_trusts_ca_file_and_speaks_tls_1_3_alone`. The Server dials the receiver
   `[audit.export]` names, and nothing its environment names.
-- [`crates/opamp/src/client/connection.rs`](../../crates/opamp/src/client/connection.rs):
-  `a_probe_of_an_endpoint_that_never_answers_fails_within_the_bound`. The bound on the probe is
-  [API-silent-websocket-is-ended §3](API-silent-websocket-is-ended.md)'s.
 
 The two planes (clauses 7, 8, 9 and 14):
 
@@ -1120,12 +1118,14 @@ Connection setup, the drain, the pace floor, the connection cap and HTTP/2 (clau
   `an_idle_websocket_stays_open`;
   [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   `an_upload_that_stops_is_answered_408_and_leaves_nothing_staged`, on the Operator plane.
-- The ends of a session after a close of clause 3 or clause 18, in
+- The end of a session after its close, in
   [`crates/opamp/src/server.rs`](../../crates/opamp/src/server.rs), each also marked
-  `Verifies: SEC-writes-held-to-pace-floor`:
-  `a_session_ended_by_a_revocation_reads_on_after_its_1008_close`,
-  `a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time` and
-  `a_peer_that_floods_after_the_close_is_dropped_after_the_drain_bytes`.
+  `Verifies: SEC-writes-held-to-pace-floor`. The drain after the close is
+  [SEC-writes-held-to-pace-floor §7](SEC-writes-held-to-pace-floor.md)'s:
+  - `a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time` and
+    `a_peer_that_floods_after_the_close_is_dropped_after_the_drain_bytes`, after the `1009` close
+    of clause 3;
+  - `a_session_ended_by_a_revocation_reads_on_after_its_1008_close`.
 - Clause 17, in [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
   `a_spread_drain_closes_the_sessions_over_its_window` and
   `a_drain_cuts_a_stuck_websocket_session_at_its_deadline`;
@@ -1165,10 +1165,6 @@ Tests of the rate limit (clauses 22 to 29):
   - `a_limit_below_the_heartbeat_for_256_agents_warns_naming_both_keys`: `messages_per_sec = 5`
     with `heartbeat_interval_secs = 30` warns, naming both keys, and starts. The defaults do not
     warn (clause 23).
-- `crates/fleet-server/src/postgres/ledger.rs`:
-  `a_hosts_bound_of_agents_is_counted_in_the_database` and
-  `two_instances_binding_to_one_host_at_once_stop_at_the_bound`. They hold the bound of 256 Agents
-  per host that the `burst` of clause 22 rests on, across instances.
 - `crates/fleet-server/tests/ws_transport.rs`:
   `a_session_past_its_burst_is_answered_unavailable_with_retry_info`. A member sends `burst + 1`
   messages, and the last reply carries `Unavailable`, a `retry_info` of exactly 30 s and the
@@ -1179,7 +1175,8 @@ Tests of the rate limit (clauses 22 to 29):
   `a_poller_past_its_burst_is_answered_unavailable_in_the_body`: a `200` carrying the same
   `ServerToAgent`, never a `429` or a `503` (clause 25).
 - `crates/fleet-server/src/fleet/session.rs`: `unavailable_tells_the_agent_when_to_retry`. Every
-  `Unavailable` of this Server carries a `retry_info` (clause 25).
+  `Unavailable` of this Server carries a `retry_info` of `RETRY_AFTER` and the `instance_uid` it
+  answers (clauses 25, 27).
 - `crates/fleet-server/tests/packages.rs`:
   `a_download_past_the_limit_is_answered_429_after_thirty_seconds`. A member over its rate gets
   `429` with `Retry-After: 30`, and its next download is admitted once the bucket refills. The

@@ -4134,6 +4134,7 @@ mod tests {
     }
 
     /// Repeated refusals are logged once in a while, with how many went unlogged since.
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn refusals_are_logged_sparingly() {
         let start = std::time::Instant::now();
@@ -4826,6 +4827,7 @@ mod tests {
     }
 
     /// A line longer than a message holds arrives in pieces, none lost.
+    /// Verifies: CLT-accounts-network-and-sysusers
     #[tokio::test]
     async fn a_long_line_is_split_not_lost() {
         let data = vec![b'x'; MAX_LINE * 2 + 5];

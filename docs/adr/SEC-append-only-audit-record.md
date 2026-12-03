@@ -1,7 +1,7 @@
 # SEC-append-only-audit-record: An append-only audit record of every security decision, one hash chain per lease, its heads signed with the audit key on the token, exportable
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-11-08
+- **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
 - **Applies to:** the audit port in `crates/fleet-server/src/audit.rs`, its writer and `verify` in `crates/fleet-server/src/audit_log.rs`, its filesystem adapter in `crates/fleet-server/src/fs/audit.rs` and every database adapter beside it, the checkpoints in `crates/fleet-server/src/checkpoint.rs` and `crates/fleet-server/src/postgres/checkpoint.rs`, their column, index and head row in the PostgreSQL schema, the signer port for checkpoints and its PKCS#11 adapter, the advisory lock that elects the signer on PostgreSQL and the connection it is held on, the audit key label each lease records and its startup check in the PostgreSQL adapters, the export in `crates/fleet-server/src/audit_export.rs` and the OpenTelemetry crates it adds to the Server in `crates/fleet-server/Cargo.toml`, every place in `crates/fleet-server/src/` that admits or refuses a peer, issues or revokes a certificate, takes an operator's act or records a package outcome, `server audit-verify`, `server pki status` and the shutdown in `crates/fleet-server/src/main.rs`, the take of a lease in `crates/fleet-server/src/postgres/lease.rs` where it opens and closes chains, the `[audit]` and `[audit.export]` sections of `server.toml` and their parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, and every document that tells an operator how to check the record or what to keep of it
 
@@ -523,6 +523,13 @@ token.
       ([SRV-instance-opens-chosen-planes §16](SRV-instance-opens-chosen-planes.md)).
     - The audit key has no file form (clause 14).
 
+17. **The plain-HTTP peers remembered as recorded are bounded.**
+    - The Server remembers at most 100 000 plain-HTTP peers whose admission it recorded
+      (clause 1).
+    - At the bound it forgets those recorded over an hour ago.
+    - Where it is still at the bound, it forgets all of them.
+    - A forgotten peer is recorded again at its next admission.
+
 **Out of scope:**
 
 - An audit record on the Client, which
@@ -760,6 +767,8 @@ is needed:
   - `an_unmarked_member_asking_for_the_list_leaves_a_refusal` (clause 1).
 - `crates/fleet-server/src/fleet/session.rs`: `unavailable_tells_the_agent_when_to_retry`
   (clause 5).
+- `crates/fleet-server/src/agent_cases.rs`:
+  `the_plain_http_peers_remembered_as_recorded_are_bounded` (clause 17).
 - A failed write on PostgreSQL is kept and written once, whether or not its answer was lost:
   `crates/fleet-server/src/postgres/audit.rs` tests
   `a_write_whose_answer_was_lost_is_not_written_again` and
@@ -961,12 +970,14 @@ Further tests carry `Verifies: SEC-append-only-audit-record`:
   [`crates/fleet-server/tests/stateless_instance.rs`](../../crates/fleet-server/tests/stateless_instance.rs):
   `audit_verify_with_no_schema_named_reads_the_default_and_fails_where_the_record_does_not_hold`.
 
-These tests also carry `Verifies: Q-2`. Each holds a bound on what a flood of refusals or a
-silent receiver can grow:
+These tests also carry `Verifies: Q-2`. Each holds a bound on what a flood of refusals, a silent
+receiver or many polling peers can grow:
 
 - [`audit_log.rs`](../../crates/fleet-server/src/audit_log.rs):
   `a_flood_of_refusals_leaves_room_for_every_other_record`,
   `a_stalled_writer_counts_refusals_for_a_bounded_number_of_peers` and
   `a_throttle_refusal_that_finds_the_channel_full_is_counted_unrecorded` (clauses 4 and 5);
 - [`audit_export.rs`](../../crates/fleet-server/src/audit_export.rs):
-  `a_full_queue_drops_counts_and_writes_the_count_into_the_record` (clause 15).
+  `a_full_queue_drops_counts_and_writes_the_count_into_the_record` (clause 15);
+- [`agent_cases.rs`](../../crates/fleet-server/src/agent_cases.rs):
+  `the_plain_http_peers_remembered_as_recorded_are_bounded` (clause 17).

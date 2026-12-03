@@ -2303,9 +2303,9 @@ mod tests {
     /// A download whose peer takes one chunk and then nothing holds no thread of the blocking
     /// pool while it waits: on a runtime with one blocking thread, a `spawn_blocking` still runs.
     /// Each chunk is read from the held file only when the response asks for it.
-    /// Verifies: PKG-signed-packages-and-delivery, Q-2, SEC-writes-held-to-pace-floor
+    /// Verifies: PKG-signed-packages-and-delivery, Q-2
     #[test]
-    fn a_download_its_peer_does_not_read_holds_no_blocking_thread() {
+    fn a_gateway_download_its_peer_does_not_read_holds_no_blocking_thread() {
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .max_blocking_threads(1)

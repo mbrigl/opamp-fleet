@@ -1,7 +1,7 @@
 # SRV-state-stores-contract-pair: The Server's state lives under one data directory or in PostgreSQL and S3, one store per domain, an approval records its certificate with its decision, and the schema drops a column only a release after none names it
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-11-19
+- **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
 - **Applies to:** every storage port in `crates/fleet-server/src/` (`agent_store.rs`, `configs.rs`, `deployments.rs`, `packages.rs`, `blobs.rs`, `bootstrap.rs`, `enrolment.rs`, `revocation.rs`, `audit.rs`) and every adapter under `crates/fleet-server/src/fs/`, `crates/fleet-server/src/postgres/` and `crates/fleet-server/src/s3.rs`, the embedded schema and its migrations, the wiring in `crates/fleet-server/src/lib.rs` and `crates/fleet-server/src/main.rs`, `data_dir`, the `[blobs]` and `[database]` sections and the `[audit]` keys `max_file_bytes`, `keep_files` and `retain_days` of `server.toml` and their parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, the `server migrate`, `server migrate-to-postgres` and `server blobs-to-s3` commands, the `object_store`, `tokio-postgres`, `deadpool-postgres` and `tokio-postgres-rustls` dependencies in `Cargo.toml` and `deny.toml`, the S3 and PostgreSQL adapters' tests and the CI jobs that run them, the rustfs and postgres services in `observability/compose.yaml` and their forward into the Dev Container, the approval of an enrolment request in `crates/fleet-server/src/fleet/approval.rs` and `crates/fleet-server/src/api.rs` and the audit entries it writes, `docs/ARCHITECTURE.md`, and every document that names where the Server keeps its state
 
@@ -920,6 +920,10 @@ approved certificate with its decision.
       the database without the Server's tables.
     - Moving records back from PostgreSQL to files is not provided.
 
+28. **The Agent adapter keeps its commits only for the reads in flight.** The PostgreSQL Agent
+    adapter notes a commit of this instance only while a read is in flight. It drops each note at
+    or below where the oldest read in flight began. With no read in flight, it keeps none.
+
 **Out of scope:**
 
 - presence, leases and notifying other instances
@@ -1457,6 +1461,11 @@ otherwise.
     `migrate_to_postgres_with_s3_uploads_the_referenced_blobs_and_takes_no_data_dir`;
   - [`tests/migrate_cli.rs`](../../crates/fleet-server/tests/migrate_cli.rs):
     `migrate_to_postgres_takes_a_data_dir_with_the_filesystem_blob_store_alone`.
+- The commits the Agent adapter keeps (clause 28), in
+  [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs):
+  `the_commits_kept_for_reads_in_flight_do_not_grow_without_one`,
+  `under_overlapping_reads_the_commits_kept_follow_the_oldest_read_in_flight` and
+  `a_read_that_ends_first_leaves_what_an_older_read_in_flight_is_decided_by`.
 - Q-2: these tests carry `Verifies: Q-2` beside this record's marker, in
   [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs):
   - `the_count_of_agents_follows_every_addition_and_removal_and_decides_the_ceiling`, which also

@@ -1720,7 +1720,7 @@ mod tests {
 
     /// A Host speaks for at most 256 Agents across instances: with 255 bindings made through A,
     /// B, which took none of them up, binds one more and is refused the next, naming the bound.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, SRV-instance-opens-chosen-planes
+    /// Verifies: SEC-bootstrap-certificates-and-enrolment, SRV-instance-opens-chosen-planes
     #[test]
     fn a_hosts_bound_of_agents_is_counted_in_the_database() {
         use crate::revocation::MAX_UIDS_PER_HOST;
@@ -1756,7 +1756,7 @@ mod tests {
 
     /// Two instances binding to one Host at once wait for each other on its row, so the database
     /// holds the bound of bindings for it and no more.
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, SRV-instance-opens-chosen-planes
+    /// Verifies: SEC-bootstrap-certificates-and-enrolment, SRV-instance-opens-chosen-planes
     #[test]
     fn two_instances_binding_to_one_host_at_once_stop_at_the_bound() {
         use crate::revocation::MAX_UIDS_PER_HOST;

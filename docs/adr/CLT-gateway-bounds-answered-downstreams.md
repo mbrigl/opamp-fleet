@@ -95,8 +95,19 @@ a downstream peer whose queue is full.
 - a cap per downstream host, which
   [CLT-gateway-rate-limits-hosts](CLT-gateway-rate-limits-hosts.md) bounds by rate;
 - the queue's length of 64 messages;
-- a bound on the send of an upstream message, which
-  [API-silent-websocket-is-ended](API-silent-websocket-is-ended.md) leaves open;
+- a bound of its own on the Gateway's send of an upstream message, left open on purpose:
+  - The send waits only while the endpoint upstream reads nothing of the connection.
+  - `opamp`'s endpoint stops reading only while eight messages or the message limit wait, or
+    while it sends
+    ([API-silent-websocket-is-ended §7](API-silent-websocket-is-ended.md)).
+  - A handling that stalls sends nothing and answers no ping. The silence bound of
+    [API-silent-websocket-is-ended §2](API-silent-websocket-is-ended.md) then ends the connection.
+  - A handling that goes on sends its replies and reads again. The send then waits on the
+    Server's own pace.
+  - While the endpoint sends, the Gateway reads on (clause 3). The write floor of
+    [SEC-writes-held-to-pace-floor §1](SEC-writes-held-to-pace-floor.md) bounds that send.
+  - A deadline on the send would refuse a large message on a slow link, the reason
+    SEC-writes-held-to-pace-floor gives against one;
 - the Supervisor Endpoint, which carries the Supervisors of one host;
 - the connections the Server answers past its rate of new connections, which
   [SEC-tls13-bounded-input-capped-waits §4](SEC-tls13-bounded-input-capped-waits.md) governs.
