@@ -1,6 +1,6 @@
 # SEC-writes-held-to-pace-floor: What a listener writes to a peer is held to the pace floor of what it reads, and no wait for a peer holds a thread
 
-- **Status:** ⚪ superseded by DEV-tested-behaviour-into-record
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
 - **Applies to:** every write a listener of `opamp`'s server makes to a peer: the response bodies, the WebSocket sends and close frames of `serve_socket`, and the listener's settings in `crates/opamp/src/server.rs` and `crates/opamp/src/server/`; the package download (`read_chunks`) and the `Outbound` of the Server's `Session` in `crates/fleet-server/src/transport.rs` and `crates/fleet-server/src/agent_cases.rs`; the listeners `crates/fleet-server/src/listen.rs` builds; and the `write.stalled` audit event
@@ -103,6 +103,12 @@ refusal in its audit record, aggregated by event and peer address
 ([SEC-append-only-audit-record §4](SEC-append-only-audit-record.md)). The Server has no metrics of
 its own. Its audit record is where a refusal is counted.
 
+**After a close.** The endpoint sends a close frame of its own at a shutdown, below the pace,
+past the limit, and when a revocation or an expiry cuts the session. A socket dropped while the peer
+still sends is reset, and the peer then reads the reset instead of the close. RFC 6455 has a
+server close the connection after the closing handshake, or after a time. A peer that keeps
+sending after the close would otherwise hold its connection as long as it likes.
+
 The words "nothing has a deadline" of
 [SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md)
 stand beside this record, since a floor is no deadline.
@@ -176,14 +182,20 @@ connection that falls below it.
    - The listener must set `TCP_NOTSENT_LOWAT` on every connection it holds, to `MIN_PACE_BYTES`.
    - It sets the option where `socket2` offers it without unsafe code: on Linux.
    - A socket that refuses the option is logged at debug level and kept.
+7. **After its close frame, the endpoint reads on for a bounded time.**
+   - The endpoint ends its side and discards what the peer still sends.
+   - It drops the socket once the peer ends its side, after `CLOSE_DRAIN_BYTES` (4 MiB), or after
+     `CLOSE_DRAIN_TIME` (1 s).
+   - A cut that ended the session does not shorten this drain.
 
 **Out of scope:**
 
 - a connection with nothing to write, such as an idle keep-alive connection, which
   [SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md) leaves alone;
 - how the Gateway's own download route in `crates/fleet-agent/src/gateway/cache.rs` reads its
-  cached file, which clause 3 does not bind. Its writes are held to the floor by clause 1, since it
-  is served on `opamp`'s listener;
+  cached file, which clause 3 does not bind and
+  [PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md) decides. Its writes are
+  held to the floor by clause 1, since it is served on `opamp`'s listener;
 - the Gateway's refusal measure for a cut on its endpoint
   ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md));
 - recording the read floor's `408` and `1008` in the audit record;
@@ -254,6 +266,8 @@ None.
   `net/core/stream.c`, `sk_stream_write_space` wakes it only once a third of the send buffer is
   free.
 - `socket2` 0.6, `Socket::set_tcp_notsent_lowat`, offered on Linux and Android.
+- RFC 6455, section 7.1.1: a server closes the TCP connection only after the closing handshake,
+  or after a time (clause 7): <https://www.rfc-editor.org/rfc/rfc6455#section-7.1.1>.
 - RFC 9113, section 6.9, HTTP/2 flow control: a receiver controls a stream's window:
   <https://www.rfc-editor.org/rfc/rfc9113#section-6.9>.
 
@@ -336,17 +350,12 @@ These tests carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
   - `a_stalled_response_on_the_operator_plane_leaves_one_entry_naming_that_plane` (clause 5). The
     instance opens both planes, and the one entry names the Operator plane.
 
-`a_download_its_peer_does_not_read_holds_no_blocking_thread` in
-[`crates/fleet-agent/src/gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs) carries
-`Verifies: PKG-signed-packages-and-delivery, Q-2, SEC-writes-held-to-pace-floor`. It decides that
-the Gateway's own download route holds no blocking thread while its peer reads nothing. Clause 3
-does not bind that route (*Out of scope*).
-
 These tests carry `Verifies: SEC-tls13-bounded-input-capped-waits, SEC-writes-held-to-pace-floor`
-and hold the end of a session after a close of clause 4. In
-[`crates/opamp/src/server.rs`](../../crates/opamp/src/server.rs):
+and decide clause 7. They live in [`crates/opamp/src/server.rs`](../../crates/opamp/src/server.rs):
 
-- `a_session_ended_by_a_revocation_reads_on_after_its_1008_close`: the session reads on after its
-  close, and the cut does not drop the socket at once;
-- `a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time`;
-- `a_peer_that_floods_after_the_close_is_dropped_after_the_drain_bytes`.
+- `a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time`: the drain ends after
+  its time;
+- `a_peer_that_floods_after_the_close_is_dropped_after_the_drain_bytes`: the drain ends after its
+  bytes;
+- `a_session_ended_by_a_revocation_reads_on_after_its_1008_close`: the cut of clause 4 does not
+  shorten the drain.

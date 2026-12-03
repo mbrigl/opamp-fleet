@@ -165,7 +165,6 @@ None.
   <https://docs.rs/object_store/latest/object_store/struct.GetOptions.html>.
 - `curl --continue-at -`, the common client-side resume. curl's `--speed-limit` and
   `--speed-time` end a transfer that falls below a pace, which is how it stops a stalled flow.
-- The network review of the branch `feat/client-bounds`, which found the bound counting the body.
 
 ## Consequences
 

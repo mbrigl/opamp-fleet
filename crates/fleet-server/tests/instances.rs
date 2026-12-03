@@ -2912,7 +2912,7 @@ async fn an_enrolment_approved_on_one_instance_is_handed_out_by_the_other() {
 /// Of two instances deciding one enrolment request, B, asked second through its Operator plane,
 /// is answered `409` while A's approval holds the request, to an approval and to a rejection
 /// alike, and `404` once A has decided it, as the manual says.
-/// Verifies: SRV-instance-opens-chosen-planes, SEC-bootstrap-certificates-and-enrolment, SRV-state-stores-contract-pair
+/// Verifies: SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_decision_asked_through_one_instance_while_another_decides_is_answered_409() {
     let Some(schema) = Schema::named() else {

@@ -1,6 +1,6 @@
 # CLT-panic-reported-after-restart: The run after a panic reports it to the Server
 
-- **Status:** ⚪ superseded by DEV-tested-behaviour-into-record
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
 - **Applies to:** the panic hook in `crates/fleet-agent/src/logging.rs`, the start of a run in `crates/fleet-agent/src/service/runtime.rs`, the health of the Client Agent in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's own measures in `crates/fleet-agent/src/telemetry.rs`, and every document that tells an operator where a Client's panic shows
@@ -44,6 +44,9 @@ We will record a panic in the state directory and let the next run report it in 
 4. **A new version ends the report.**
    - A run of another version removes the file.
    - A new panic replaces the file.
+5. **An unreadable panic record is removed.**
+   - A run removes a `last-panic.json` that does not parse as a record or holds more than 1 MiB.
+   - It counts and reports no panic from that file.
 
 **Out of scope:**
 
@@ -88,7 +91,7 @@ These tests carry `Verifies: CLT-panic-reported-after-restart`:
   - `the_client_binary_records_a_panic_of_its_own` (clause 1). It also carries the marker of
     [CLT-panic-ends-the-client](CLT-panic-ends-the-client.md).
 - [`crates/fleet-agent/src/logging.rs`](../../crates/fleet-agent/src/logging.rs):
-  `an_unreadable_record_of_a_panic_is_removed` (clause 2).
+  `an_unreadable_record_of_a_panic_is_removed` (clause 5).
 - [`crates/fleet-agent/src/service/runtime.rs`](../../crates/fleet-agent/src/service/runtime.rs):
   - `a_recorded_panic_is_counted_once` (clause 2);
   - `a_recorded_panic_shows_in_last_error_until_the_version_changes` (clauses 3 and 4).

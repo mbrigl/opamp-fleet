@@ -1,6 +1,6 @@
 # SRV-state-stores-contract-pair: The Server's state lives under one data directory or in PostgreSQL and S3, one store per domain, an approval records its certificate with its decision, and the schema drops a column only a release after none names it
 
-- **Status:** ⚪ superseded by DEV-tested-behaviour-into-record
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
 - **Applies to:** every storage port in `crates/fleet-server/src/` (`agent_store.rs`, `configs.rs`, `deployments.rs`, `packages.rs`, `blobs.rs`, `bootstrap.rs`, `enrolment.rs`, `revocation.rs`, `audit.rs`) and every adapter under `crates/fleet-server/src/fs/`, `crates/fleet-server/src/postgres/` and `crates/fleet-server/src/s3.rs`, the embedded schema and its migrations, the wiring in `crates/fleet-server/src/lib.rs` and `crates/fleet-server/src/main.rs`, `data_dir`, the `[blobs]` and `[database]` sections and the `[audit]` keys `max_file_bytes`, `keep_files` and `retain_days` of `server.toml` and their parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, the `server migrate`, `server migrate-to-postgres` and `server blobs-to-s3` commands, the `object_store`, `tokio-postgres`, `deadpool-postgres` and `tokio-postgres-rustls` dependencies in `Cargo.toml` and `deny.toml`, the S3 and PostgreSQL adapters' tests and the CI jobs that run them, the rustfs and postgres services in `observability/compose.yaml` and their forward into the Dev Container, the approval of an enrolment request in `crates/fleet-server/src/fleet/approval.rs` and `crates/fleet-server/src/api.rs` and the audit entries it writes, `docs/ARCHITECTURE.md`, and every document that names where the Server keeps its state
@@ -741,14 +741,9 @@ approved certificate with its decision.
       schema table records it.
     - A database whose schema names a version newer than a Server fails that Server's startup,
       naming both versions. The Server then changes nothing in it.
-    - Migrations 3 to 10 name release 0.8.0, the release in which several instances share a
-      database.
-      - A Server of 0.7.1 holds no lease, keeps its audit record in files, and leaves the
-        revocation list's version where it was.
-      - It therefore refuses the schema once a Server of 0.8.0 has applied them. It does not serve
-        beside its instances
-        ([SRV-instance-opens-chosen-planes §16](SRV-instance-opens-chosen-planes.md)).
-      - A rollback to 0.7.1 after the upgrade restores the database from its backup.
+    - Migrations 3 to 10 name 0.8.0, so a Server of 0.7.1, which holds no lease, refuses the
+      schema once they are applied
+      ([SRV-instance-opens-chosen-planes §16](SRV-instance-opens-chosen-planes.md)).
     - Migration 13 adds the table of the sweeps' marks (clause 14). It names 0.8.0, which reads and
       writes none of them.
     - Migration 14 adds the count of the Agents' records.
@@ -758,19 +753,11 @@ approved certificate with its decision.
       - A new Agent's record is created in one statement, under no other lock. That statement locks
         the count's row and inserts only while the count is below the ceiling.
       - The migration names 0.8.0, whose additions and removals the trigger counts as well.
-    - The contract pair has left the schema. It was the Deployments' `packages` and
-      `configurations` columns, which mirrored their member tables, and the Hosts' `instance_uids`
-      arrays, which the bindings' table replaced. It left in two migrations:
-      - Migration 19, of release 0.8.5, gives each column of the pair a default: `'{}'` for
-        `instance_uids` and `configurations`, `'[]'` for `packages`. It names 0.8.4 as the oldest
-        Server. No statement that release 0.8.5 runs while serving names a column of the pair.
-      - Migration 20, of release 0.8.6, drops the three columns and nothing else. It names 0.8.5
-        as the oldest Server. So an instance of 0.8.6 refuses to start beside a live lease of 0.8.4
-        or older ([SRV-instance-opens-chosen-planes §16](SRV-instance-opens-chosen-planes.md)).
-      - Migration 20 is the one migration that removes anything.
-    - A Server checks its schema only at its own start.
-      - A Server of 0.7.1 holds the exclusive lock of clause 23, under the same key, for its whole
-        run.
+    - Migration 20, of 0.8.6, is the one migration that removes anything. It drops the contract
+      pair: the Deployments' `packages` and `configurations` and the Hosts' `instance_uids`.
+      Migration 19 gave the pair defaults and names 0.8.4; migration 20 names 0.8.5.
+    - A Server of 0.7.1 checks its schema only at its start. It holds the exclusive lock of clause
+      23, under the same key, for its whole run.
       - An instance that shares the database therefore tries that lock, shared and without
         waiting, in the transaction that migrates the schema. It holds the lock until that
         transaction ends.
@@ -919,6 +906,10 @@ approved certificate with its decision.
     - It prints what it copied. It exits non-zero when it failed to copy all of it, and then leaves
       the database without the Server's tables.
     - Moving records back from PostgreSQL to files is not provided.
+
+28. **The Agent adapter keeps its commits only for the reads in flight.** The PostgreSQL Agent
+    adapter notes a commit of this instance only while a read is in flight. It drops each note at
+    or below where the oldest read in flight began. With no read in flight, it keeps none.
 
 **Out of scope:**
 
@@ -1457,6 +1448,11 @@ otherwise.
     `migrate_to_postgres_with_s3_uploads_the_referenced_blobs_and_takes_no_data_dir`;
   - [`tests/migrate_cli.rs`](../../crates/fleet-server/tests/migrate_cli.rs):
     `migrate_to_postgres_takes_a_data_dir_with_the_filesystem_blob_store_alone`.
+- The commits the Agent adapter keeps (clause 28), in
+  [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs):
+  `the_commits_kept_for_reads_in_flight_do_not_grow_without_one`,
+  `under_overlapping_reads_the_commits_kept_follow_the_oldest_read_in_flight` and
+  `a_read_that_ends_first_leaves_what_an_older_read_in_flight_is_decided_by`.
 - Q-2: these tests carry `Verifies: Q-2` beside this record's marker, in
   [`postgres/agents.rs`](../../crates/fleet-server/src/postgres/agents.rs):
   - `the_count_of_agents_follows_every_addition_and_removal_and_decides_the_ceiling`, which also

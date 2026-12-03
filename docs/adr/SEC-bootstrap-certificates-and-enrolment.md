@@ -791,6 +791,12 @@ Tests that carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   `one_bootstrap_certificate_holds_at_most_its_share_of_the_queue`;
   `crates/fleet-server/src/enrolment.rs` `one_bootstrap_certificate_holds_at_most_its_share`;
   `crates/fleet-server/src/config.rs` `max_pending_per_bootstrap_runs_from_1_to_1024`.
+- Every `Unavailable`, the full enrolment queue's included, carries a `retry_info` (clause 9):
+  `crates/fleet-server/src/fleet/session.rs` `unavailable_tells_the_agent_when_to_retry`.
+- A host speaks for at most 256 `instance_uid`s, counted in the database across instances
+  (clause 11): `crates/fleet-server/src/postgres/ledger.rs`
+  `a_hosts_bound_of_agents_is_counted_in_the_database` and
+  `two_instances_binding_to_one_host_at_once_stop_at_the_bound`.
 - Deleting a revoked entry answers `204`, removes the entry and its PKCS#12 file, writes
   `enrolment.bootstrap_deleted`, and leaves the revocation on the list: the certificate is still
   refused at the handshake. Deleting a valid entry answers `409` and an unknown serial `404`
@@ -889,7 +895,6 @@ Further tests carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
   `an_approval_carries_the_bootstrap_values_or_signs_nothing` and
   `the_default_share_is_a_quarter_of_the_queue`.
 - [`crates/fleet-server/tests/instances.rs`](../../crates/fleet-server/tests/instances.rs):
-  `a_decision_asked_through_one_instance_while_another_decides_is_answered_409`,
   `an_enrolment_approved_on_one_instance_is_handed_out_by_the_other` and
   `the_bound_of_the_enrolment_queue_counts_the_requests_of_every_instance`.
 - [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs):

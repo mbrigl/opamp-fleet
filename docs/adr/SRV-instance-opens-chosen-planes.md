@@ -505,9 +505,8 @@ Operator plane or both, as the `planes` key of its configuration names.
       ([SRV-state-stores-contract-pair §22](SRV-state-stores-contract-pair.md)).
     - An instance fails its start, naming both versions and changing nothing, on a schema that
       names a version newer than its own as the oldest that understands it.
-    - Each lease records the release of its instance. Every lease taken before the migration that
-      adds this record is one of 0.8.0, the release in which several instances first share a
-      database. An instance of 0.8.0 writes no release, so the record names 0.8.0 by default.
+    - Each lease records the release of its instance. A lease of 0.8.0 holds no release, and the
+      record names 0.8.0 by default.
     - An instance also fails its start while a live lease names a release older than the oldest
       Server version the schema names once the instance's own migrations are applied. It names its
       own release and the older one, and changes nothing. That lease's instance would serve on a
@@ -528,13 +527,8 @@ Operator plane or both, as the `planes` key of its configuration names.
       Holding no lease, it writes nothing more, and it exits with a failure.
     - Instances of N and N+1 tell each other of their changes as clause 9 says. A kind N does not
       know counts as a missed notification (clause 10).
-    - The one exception is the release in which several instances first share a database.
-      - The release before it holds no lease, and the migrations of that release name that release
-        as the oldest version. A Server of the release before is therefore refused.
-      - An instance that shares the database neither migrates nor starts while another Server holds
-        the database alone. A Server of 0.7.1 holds it so for its whole run
-        ([SRV-state-stores-contract-pair §22](SRV-state-stores-contract-pair.md)).
-      - That upgrade stops every Server of the release before first.
+    - The one exception is the upgrade from 0.7.1, which holds no lease: it stops every Server of
+      0.7.1 first ([SRV-state-stores-contract-pair §22](SRV-state-stores-contract-pair.md)).
 
     [SRV-state-stores-contract-pair §22](SRV-state-stores-contract-pair.md) decides how an instance
     applies the migrations it lacks.
@@ -625,8 +619,8 @@ Operator plane or both, as the `planes` key of its configuration names.
       or a Package takes it out of every Deployment that holds it, in the transaction that deletes
       it.
       - So no Deployment names a member that another instance deleted, and no crash leaves one.
-      - A member that an earlier release left in a Deployment after its deletion stays until it is
-        taken out of the Deployment.
+      - A member that a Server of 0.8.0 left in a Deployment after deleting it stays until it is
+        taken out.
 
 20. **A fleet that loses an instance comes back spread out.** The Agents of a lost instance
     reconnect as
@@ -694,9 +688,6 @@ Operator plane or both, as the `planes` key of its configuration names.
       [SRV-configuration-toml-and-environment §4](SRV-configuration-toml-and-environment.md)).
     - A release that does not know `planes` refuses it as an unknown key
       ([DEV-six-crates-tokio-axum-socket2 §23](DEV-six-crates-tokio-axum-socket2.md)).
-    - The operator must not set `planes` before every instance of the fleet runs a release that
-      knows it. Until then every instance opens both planes, also during a rolling update
-      (clause 16).
 
 23. **An instance that must be alone opens both planes.**
     - With `[database] store = "fs"` there is one Server, and it must open both planes.
@@ -917,8 +908,6 @@ None.
   column, which a migration adds.
 - Negative / trade-offs: every instance needs every file its configuration names, those of the
   plane it does not open among them (clause 25).
-- Negative / trade-offs: a fleet takes up roles in two steps. Every instance first runs a release
-  that knows `planes`, and only then may the operator set it (clause 22).
 - Follow-ups: CA keys every instance can reach; a pool of each plane's own, where combined
   instances need it; a health endpoint.
 
@@ -1515,6 +1504,4 @@ the load test above runs with a balancer that preserves the address. Clause 16 i
 instance's start and at each new lease, by the schema and by the releases the live leases record.
 Clause 3 names the probe the documentation tells an operator to use, and review holds it. The
 instance tests above hold that an instance listens on the port of each plane it opens and on no
-other. Clause 22 says that the operator must not set `planes` before every instance of the fleet
-runs a release that knows it. The Server cannot decide it. The manual states it, and review holds
-it.
+other.

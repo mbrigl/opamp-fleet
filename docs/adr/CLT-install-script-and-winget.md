@@ -104,8 +104,6 @@ and a winget manifest of its `.msi`.
 
 **Out of scope:**
 
-- a PowerShell install script, which
-  [CLT-install-script-holds-its-msi](CLT-install-script-holds-its-msi.md) decides;
 - apt and yum repositories, Homebrew, Scoop and Chocolatey;
 - installing the `.tar.gz` on a Linux host without `dpkg` or `rpm`;
 - macOS in the install script;

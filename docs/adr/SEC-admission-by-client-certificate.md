@@ -598,9 +598,6 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 - **Per-Agent or per-group credentials.** Rejected: identity management that brushes against the
   authorization and tenancy non-goal, beside a certificate that is already per host, short-lived
   and renewed without an operator.
-- **Keeping the question for the fleet credential at install, as optional, for an older Server
-  that still requires it.** Rejected: the Agent plane reads no credential, and the Server is
-  upgraded first, so a question kept for older Servers would teach a setting nothing reads.
 - **Removing a leftover `[auth]` section at install, or refusing the file there.** Rejected:
   `install` never rewrites a file that exists
   ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)), and refusing the
@@ -889,9 +886,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
   unauthenticated exposure.
 - Negative / trade-offs: a Server refuses to start while `server.toml` keeps `[auth]` or a
   credential key in `[connection_offer]`
-  ([SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)), and the
-  manual says to delete them. An operator tool that posts `{"credential": …}` is answered `400` and
-  has to be changed.
+  ([SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)). An
+  operator tool that posts `{"credential": …}` is answered `400`.
 - Negative / trade-offs: an operator marks each Gateway by hand; until then the first Agents it
   carries bind to the Gateway's host, and the mark is the remedy.
 - Negative / trade-offs: the Server is a CA, and its signing key can mint fleet members.
@@ -1015,8 +1011,6 @@ Where a test below also covers a clause another ADR carries, that ADR is named b
   - `two_certificates_from_one_key_have_two_serials` (clause 26).
 - [`crates/fleet-server/src/fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs):
   `a_host_cannot_report_for_another_hosts_agent` (clause 12; the host,
-  [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
-  `unavailable_tells_the_agent_when_to_retry` (the enrolment queue,
   [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
 -
   [`crates/fleet-agent/tests/certificate_renewal_e2e.rs`](../../crates/fleet-agent/tests/certificate_renewal_e2e.rs):

@@ -410,7 +410,7 @@ mod tests {
             .is_err());
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum-socket2, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: DEV-six-crates-tokio-axum-socket2
     /// The probe of an offered endpoint that accepts the TCP connection and never answers fails
     /// once the bound has passed, rather than holding the session that asked for it
     /// (API-silent-websocket-is-ended §3).

@@ -105,8 +105,6 @@ and let an endpoint reach state only through its own plane's module.
 - an instance that serves one plane alone, which
   [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md) decides, and separate
   programs per plane;
-- renaming the planes. A rename touches the glossary and every ADR that names a plane, so it is a
-  decision of its own;
 - host telemetry in the UI: logs, traces and metrics per host, read from ClickHouse and drawn with
   uPlot. It conflicts with the specification's Non-Goal "Being a telemetry backend" and needs a
   specification change first. If it is taken up, its first check is whether an Agent's own
@@ -153,8 +151,8 @@ and let an endpoint reach state only through its own plane's module.
   touch when an operation is added.
 - Negative / trade-offs: the list of state-holding types in clause 2 is kept by hand in the test;
   a new such type must be added to it.
-- Follow-ups: splitting `AppState` along the same line; renaming the planes; adding
-  the use-case layer to the glossary.
+- Follow-ups: splitting `AppState` along the same line; adding the use-case layer to the
+  glossary.
 
 ## Enforcement
 

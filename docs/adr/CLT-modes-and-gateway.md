@@ -1121,8 +1121,9 @@ These tests carry `Verifies: CLT-modes-and-gateway`. The one marked Q-2 also car
     `a_proven_bootstrap_certificate_is_checked_as_the_handshake_checks_it`.
 
 Clause 23 is decided by `a_bootstrap_subject_is_carried_only_when_well_formed` in
-[`crates/fleet-server/src/ca.rs`](../../crates/fleet-server/src/ca.rs), which carries the marker
-of [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md).
+[`crates/fleet-server/src/ca.rs`](../../crates/fleet-server/src/ca.rs). It carries this record's
+marker and that of
+[SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md).
 
 **Not mechanically decidable:** that no message is synthesised on an Agent's behalf (clauses 9,
 10) is an absence; review holds it.

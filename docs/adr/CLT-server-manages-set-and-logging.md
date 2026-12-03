@@ -1,9 +1,9 @@
 # CLT-server-manages-set-and-logging: The Server manages a Client's Supervisor set and may raise its log level, the host may keep it or one Supervisor's configuration, and a repeated offer is applied once
 
-- **Status:** ⚪ superseded by DEV-tested-behaviour-into-record
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/reconfigure.rs (the Supervisor-set apply), crates/fleet-agent/src/config.rs (the `server_manages_set` and `remote_config_disabled` keys), the capability set and the handling of a received or stored remote configuration of the Client Agent and of a Supervisor's Agent in crates/fleet-agent/src/supervisor/agent.rs and crates/fleet-agent/src/supervisor/agent/remote_config.rs, the delivered-block check (`check_delivered_block`) in crates/fleet-agent/src/supervisor/mod.rs and what each kind states for it, the stored `remote-config.pb` and entry files in crates/fleet-agent/src/storage.rs, the `[supervisors]` section of supervisor.toml (`delivered_env`, `delivered_args`, `server_manages_set` and `remote_config_disabled`), and the `[logging]` table an offered entry may carry
+- **Applies to:** crates/fleet-agent/src/reconfigure.rs (the Supervisor-set apply), crates/fleet-agent/src/config.rs (the `server_manages_set` and `remote_config_disabled` keys), the capability set and the handling of a received or stored remote configuration of the Client Agent and of a Supervisor's Agent in crates/fleet-agent/src/supervisor/agent.rs and crates/fleet-agent/src/supervisor/agent/remote_config.rs, the delivered-block check (`check_delivered_block`) in crates/fleet-agent/src/supervisor/mod.rs and crates/fleet-agent/src/supervisor/delivered.rs and what each kind states for it, the stored `remote-config.pb` and entry files in crates/fleet-agent/src/storage.rs, the `[supervisors]` section of supervisor.toml (`delivered_env`, `delivered_args`, `server_manages_set` and `remote_config_disabled`), and the `[logging]` table an offered entry may carry
 
 ## Context
 
@@ -532,6 +532,21 @@ offered configuration hash once.
     - [PKG-signed-packages-and-delivery §49](PKG-signed-packages-and-delivery.md) treats a package
       hash already installed or in flight the same way.
 
+29. **A delivered value naming a path under the Supervisors' root is refused like the
+    placeholders.**
+    - The Client refuses a new or changed `env` value that names the Supervisors' root or a path
+      under it.
+    - It finds the path in a path list, after an option, and with `.` and `..` resolved.
+    - It matches the root as configured and as an absolute path.
+    - On Windows it compares without regard to case, and `/` and `\` are one separator.
+    - A sibling of the root, the same names further down another path, and a value the running
+      block carries stand.
+
+30. **An offered set whose entries cannot all be stored is refused before anything stops.**
+    - The Client refuses the offer, naming the entry, where an entry's file name is a Windows
+      device name or ends in a dot.
+    - It refuses it, naming both, where two entries map to one file name without regard to case.
+
 **Out of scope:**
 - reconciling a locally edited `[[supervisor]]` set against the last applied offer at startup;
 - an opt-in reaping of orphaned directories;
@@ -792,7 +807,6 @@ None.
   - `a_malformed_block_names_its_entry`;
   - `blocks_are_collected_across_entries_in_name_order`;
   - `a_delivered_block_of_an_unknown_type_is_refused`;
-  - `an_offer_whose_entries_cannot_all_be_stored_is_refused`;
   - `a_server_delivered_block_may_not_name_an_absolute_program`;
   - `a_server_delivered_block_naming_a_bare_program_is_accepted`;
   - `a_delivered_collector_binary_must_be_owned_too`;
@@ -825,12 +839,16 @@ None.
   - `a_delivered_block_keeps_the_environment_it_already_runs_with`;
   - `delivered_arguments_need_the_operators_consent`;
   - `a_delivered_value_may_not_point_into_its_own_directories`;
-  - `a_delivered_value_may_not_name_a_path_under_the_supervisors_root`;
   - `delivered_tables_from_two_entries_keep_their_sub_tables` (clause 12).
-- The search for a path under the Supervisors' root (clause 10), in
-  `crates/fleet-agent/src/supervisor/delivered.rs`:
-  `a_path_is_under_the_root_only_when_it_starts_there` and
-  `a_windows_path_under_the_root_is_found_without_regard_to_case_or_slash`.
+- A path under the Supervisors' root (clause 29):
+  - `a_delivered_value_may_not_name_a_path_under_the_supervisors_root` in
+    `crates/fleet-agent/src/reconfigure.rs`;
+  - `a_path_is_under_the_root_only_when_it_starts_there` and
+    `a_windows_path_under_the_root_is_found_without_regard_to_case_or_slash` in
+    `crates/fleet-agent/src/supervisor/delivered.rs`.
+- Entries that cannot all be stored (clause 30):
+  `an_offer_whose_entries_cannot_all_be_stored_is_refused` in
+  `crates/fleet-agent/src/reconfigure.rs`.
 - The kind that states a file setting tests the confinement of clause 11 by the tests its ADR
   names.
 - The switch `server_manages_set` (clauses 13 to 19):

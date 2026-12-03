@@ -1,6 +1,6 @@
 # PKG-signed-packages-and-delivery: Packages, signatures, and delivery
 
-- **Status:** ⚪ superseded by DEV-tested-behaviour-into-record
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
 - **Applies to:** `crates/fleet-server/src/packages.rs`, `crates/fleet-server/src/fs/packages.rs`, `crates/fleet-server/src/deployments.rs`, the package, signature, Deployment-package routes of `crates/fleet-server/src/api.rs`, the download route of `crates/fleet-server/src/transport.rs` with the handler `download_package`, its guard and artifact in `crates/fleet-server/src/agent_cases.rs`, the package limits and the `[packages]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the package assignment in `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/agent_store.rs`, the `download.refused` audit entry, the platform table in `crates/fleet-core/src/platform.rs` and `crates/opamp/src/attributes.rs`, the `host.arch` the Client reports, the Packages and Deployments tabs of the bundled UI in `crates/fleet-server/static/index.html`, the signing file `opamp-fleet-signing-v1`, the `package sign` command of `opamp-fleetctl` in `crates/fleet-tools/src/package.rs` and `crates/fleet-tools/src/signing.rs`, the Gateway's package cache in `crates/fleet-agent/src/gateway/` and its directory under the Client's `state_dir`, `crates/fleet-agent/src/packages.rs`, `crates/fleet-util/src/archive.rs`, `crates/fleet-agent/src/install.rs`, `crates/fleet-agent/src/supervisor/process.rs`, the `member` a kind states in `KindDefaults` in `crates/fleet-agent/src/supervisor/ports.rs`, the package handling in `crates/fleet-agent/src/supervisor/agent.rs`, the `[packages]` and `[updates]` sections, the `[gateway] package_cache_bytes` key and the `program_path` and `retain_previous_secs` keys of `supervisor.toml` in `crates/fleet-agent/src/config.rs`, `crates/fleet-core/src/package.rs`, the kept-link rule in `crates/fleet-util/src/tree.rs`, and every document that tells an operator how to add, sign or deliver an artifact
@@ -647,8 +647,9 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
       for the requesting host. It logs that at `info`.
     - That line names the host, or that the certificate names none. It names the certificate's
       serial and the requested path without its query.
-    - An offer goes unrecorded when its `instance_uid` is bound to another host. The Gateway logs
-      that at `warn` with both hosts.
+    - The Gateway logs at `warn`, with both hosts, an offer it does not record because its
+      `instance_uid` is bound to another host
+      ([CLT-modes-and-gateway §15](CLT-modes-and-gateway.md)).
     - It aggregates both kinds of line per host. It logs the first five in a minute one by one.
     - It counts the rest of that minute into one line. That line appears when the next minute's
       first line for that host arrives.
@@ -975,6 +976,13 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
       the build stays pure Rust.
     - An upstream that publishes its Windows build as a zip therefore has it travel byte for
       byte. The hash an Agent verifies is upstream's own.
+
+63. **Uploads count while they arrive, and a download waits on no thread.**
+    - The Server counts an upload still arriving against `max_total_package_bytes`.
+    - It removes the staged file of an upload cut off mid-body.
+    - The Gateway reads each chunk of a downstream download from the held file only when the
+      response asks for it.
+    - A download whose peer reads nothing so holds no thread of the blocking pool.
 
 **Out of scope:**
 
@@ -1566,12 +1574,16 @@ Each test below carries a `Verifies:` marker citing this decision
 **Q-2.** These tests carry `Verifies: Q-2` beside this record's marker:
 
 - `an_upload_in_progress_counts_against_the_ceiling_and_a_cancelled_one_leaves_nothing` in
-  [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs) (clause 3). An upload still
-  arriving counts against the store's ceiling. An upload cut off mid-body leaves nothing staged.
-- `a_download_its_peer_does_not_read_holds_no_blocking_thread` in
-  [`gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs) (clause 46). A downstream
+  [`tests/packages.rs`](../../crates/fleet-server/tests/packages.rs) (clauses 3, 63). An upload
+  still arriving counts against the store's ceiling. An upload cut off mid-body leaves nothing
+  staged.
+- `a_gateway_download_its_peer_does_not_read_holds_no_blocking_thread` in
+  [`gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs) (clause 63). A downstream
   download whose peer stops reading holds no thread of the blocking pool. The Gateway reads each
   chunk from the held file only when the response asks for it.
+- `a_download_its_peer_does_not_read_holds_no_blocking_thread` in
+  [`transport.rs`](../../crates/fleet-server/src/transport.rs) (clause 33). The Server's download
+  route holds no thread of the blocking pool for a peer that reads nothing.
 
 **The package store** (clauses 1 to 13):
 
@@ -1600,6 +1612,9 @@ Each test below carries a `Verifies:` marker citing this decision
   `an_asset_platform_folds_through_the_core_table` (clause 6).
 - [`crates/fleet-server/src/listing.rs`](../../crates/fleet-server/src/listing.rs):
   `the_search_finds_an_agent_under_its_canonical_platform` (clauses 6, 14).
+- [`crates/fleet-server/src/fleet/views.rs`](../../crates/fleet-server/src/fleet/views.rs):
+  `the_view_names_the_platform_the_offer_reads` (clauses 6, 14). An Agent's view names its
+  Platform folded as the offer reads it.
 - [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   `an_uploaded_set_is_offered_downloaded_and_gated`,
   `the_artifact_is_served_where_the_agents_are_and_not_on_the_operator_plane`,
@@ -1844,7 +1859,7 @@ Each test below carries a `Verifies:` marker citing this decision
   - `a_deferred_fetch_gives_its_slot_back_while_it_waits` (clause 41).
   - `a_shutdown_ends_a_fetch_that_waits_out_retry_after` (clause 41).
   - `an_artifact_evicted_between_lookup_and_open_is_fetched_again` (clause 45).
-  - `a_download_its_peer_does_not_read_holds_no_blocking_thread` (clause 46, Q-2).
+  - `a_gateway_download_its_peer_does_not_read_holds_no_blocking_thread` (clause 63, Q-2).
 - [`crates/fleet-agent/src/gateway/policy.rs`](../../crates/fleet-agent/src/gateway/policy.rs):
   `the_first_reporting_host_keeps_the_binding` (clause 44). A later report from another host
   leaves the binding of an `instance_uid` where it was.
@@ -1981,10 +1996,14 @@ which no test can observe.
   that does not exist. Review of every change touching `crates/fleet-server/src/packages.rs` and
   `crates/fleet-server/src/api.rs` keeps it.
 - That every download on the Agent is TLS 1.3 is settled by construction in
-  `download_and_verify`. So is that the client certificate reaches only the Server's own origin.
-  Two download clients are built on the Client's TLS settings, and the identified one serves only
-  that origin. No test stands up a TLS source that inspects the handshake. Review of every change
-  to [`packages.rs`](../../crates/fleet-agent/src/packages.rs) keeps both.
+  `download_and_verify`. No test stands up a TLS source that inspects the protocol version.
+- `the_client_certificate_goes_to_the_servers_origin_alone` decides half of the client
+  certificate's reach. The download presents it to the Server's origin, and a redirect elsewhere
+  is refused before that host is reached. That no other path carries it off the origin is settled
+  by construction. Two download clients are built on the Client's TLS settings, and the identified
+  one serves only that origin.
+- Review of every change to [`packages.rs`](../../crates/fleet-agent/src/packages.rs) keeps the
+  TLS version and the construction of the two clients.
 - That the Client names the missing key at startup is a log line in
   [`service/runtime.rs`](../../crates/fleet-agent/src/service/runtime.rs) that no test reads.
 - That the operator compares the hashes before signing (clause 23): the manual states it, and the

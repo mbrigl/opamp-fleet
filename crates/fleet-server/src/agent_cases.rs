@@ -1495,7 +1495,7 @@ mod tests {
     /// The plain-HTTP peers remembered as recorded stay within their bound however many addresses
     /// a peer polls from. The bound is on memory, which no interface shows, so the table is looked
     /// at directly.
-    /// Verifies: Q-2
+    /// Verifies: SEC-append-only-audit-record, Q-2
     #[test]
     fn the_plain_http_peers_remembered_as_recorded_are_bounded() {
         let admission = Admission::open();

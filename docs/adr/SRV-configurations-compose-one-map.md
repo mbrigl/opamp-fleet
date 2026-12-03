@@ -184,17 +184,16 @@ Tests that carry `Verifies: SRV-configurations-compose-one-map`:
   - `the_store_round_trips_and_survives_a_reopen`;
   - `the_store_rejects_bad_names_and_empty_bodies`.
 - [`fs/configs.rs`](../../crates/fleet-server/src/fs/configs.rs): `a_role_survives_a_reopen`.
-- [`fleet/views.rs`](../../crates/fleet-server/src/fleet/views.rs):
-  `the_view_names_the_platform_the_offer_reads`.
 - [`rest_api.rs`](../../crates/fleet-server/tests/rest_api.rs):
   - `configurations_crud_round_trips`;
   - `a_configuration_carries_an_optional_role`;
   - `invalid_configurations_are_rejected_loudly`;
   - `the_openapi_document_describes_the_contract`;
   - `configurations_survive_a_server_restart`;
-  - `every_mutating_operation_of_the_document_names_its_503`;
-  - `the_ui_shows_the_sha256_and_carries_the_signing_file_the_api_serves`;
-  - `the_ui_and_the_enrolment_api_share_their_names`.
+  - `every_mutating_operation_of_the_document_names_its_503`, where the generated document names
+    the answer the Server gives (clause 7);
+  - `the_ui_and_the_enrolment_api_share_their_names`, where the document describes the names the
+    bundled UI reads (clause 7).
 - [`ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
   `a_configuration_role_reaches_the_agent_verbatim`.
 - Client, [`storage.rs`](../../crates/fleet-agent/src/storage.rs) unit tests:
