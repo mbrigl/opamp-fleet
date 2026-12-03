@@ -1,6 +1,6 @@
 # DEV-tested-behaviour-into-record: Behaviour a test decides is stated in the record that governs it
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
 - **Applies to:** the clauses this decision hands to CLT-accounts-network-and-sysusers, CLT-server-manages-set-and-logging, CLT-panic-reported-after-restart, CLT-uninstall-purges-guarded-roots, CLT-plugins-act-through-the-core, PKG-signed-packages-and-delivery, SEC-writes-held-to-pace-floor, SRV-state-stores-contract-pair and SEC-append-only-audit-record, and the tests its Enforcement names
