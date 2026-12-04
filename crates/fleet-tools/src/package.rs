@@ -110,8 +110,9 @@ pub enum Command {
         out: Option<PathBuf>,
         /// The ML-DSA-65 seed file from `keygen --ml-dsa`: sign the artifact with it too, and print
         /// that signature on a second line — the entry's `signature_ml_dsa`
-        /// (PKG-signatures-hybrid-ml-dsa §4).
-        #[arg(long, value_name = "FILE", conflicts_with = "signing_info")]
+        /// (PKG-signatures-hybrid-ml-dsa §4). With --signing-info, sign every entry with both
+        /// keys and write the file as `opamp-fleet-signing-v2` (PKG-signatures-hybrid-ml-dsa §13).
+        #[arg(long, value_name = "FILE")]
         ml_dsa_key: Option<PathBuf>,
     },
     /// Sign a floor and print the signature (hex): below `--version`, no Client takes a package of

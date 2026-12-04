@@ -119,8 +119,8 @@ mod tests {
         assert!(err.to_string().contains(fleet_core::version::current()));
     }
 
-    /// `keygen --ml-dsa` writes the seed to its own default file, and `sign --ml-dsa-key` belongs
-    /// to the artifact form alone (PKG-signatures-hybrid-ml-dsa §4).
+    /// `keygen --ml-dsa` writes the seed to its own default file, and both forms of `sign` take
+    /// `--ml-dsa-key` (PKG-signatures-hybrid-ml-dsa §4 and §13).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
     #[test]
     fn keygen_takes_ml_dsa_and_the_artifact_form_of_sign_takes_its_key() {
@@ -162,7 +162,7 @@ mod tests {
             "k.seed"
         ])
         .is_ok());
-        assert!(sign(&["--signing-info", "s.json", "--ml-dsa-key", "k.seed"]).is_err());
+        assert!(sign(&["--signing-info", "s.json", "--ml-dsa-key", "k.seed"]).is_ok());
     }
 
     /// `sign` has two forms and no mixture of them: the artifact form names the type, the version
