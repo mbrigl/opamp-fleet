@@ -2130,18 +2130,31 @@ async fn put_package_floor(
     };
     match outcome {
         Ok(signature_state) => {
-            info!(
-                agent_type = %agent_type, version = %spec.version,
-                state = signature_state.as_str(), "package floor set"
-            );
-            fill_place(
-                place,
-                floor_entry("set").with("signature_state", signature_state.as_str()),
-            );
-            let floor = crate::floors::Floor::of(spec.version, signature, signature_ml_dsa);
+            let paired = signature_ml_dsa.is_some();
+            let floor = crate::floors::Floor::of(spec.version.clone(), signature, signature_ml_dsa);
             let ml_dsa_state = state
                 .floor_ml_dsa_state(&agent_type, &floor)
                 .unwrap_or(SignatureState::Unchecked);
+            info!(
+                agent_type = %agent_type, version = %spec.version,
+                state = signature_state.as_str(),
+                ml_dsa_state = paired.then_some(ml_dsa_state.as_str()),
+                "package floor set"
+            );
+            let mut entry = floor_entry("set").with("signature_state", signature_state.as_str());
+            // The ML-DSA-65 state stands beside it when that signature was written
+            // (PKG-signatures-hybrid-ml-dsa §6); an invalid one is stored with a warning.
+            if paired {
+                entry = entry.with("signature_ml_dsa_state", ml_dsa_state.as_str());
+                if ml_dsa_state == SignatureState::Invalid {
+                    tracing::warn!(
+                        agent_type = %agent_type, version = %floor.version,
+                        "the floor's ML-DSA-65 signature does not verify against [packages] \
+                         verification_key_ml_dsa — stored and served; each Client's own check decides"
+                    );
+                }
+            }
+            fill_place(place, entry);
             Json(FloorView::of(
                 agent_type,
                 floor,

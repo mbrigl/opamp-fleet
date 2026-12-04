@@ -306,7 +306,26 @@ impl AppState {
             signature,
             signature_ml_dsa,
         )?;
-        info!(set = %id, platform = %platform.tag(), state = state.as_str(), ml_dsa = paired, "package entry signed");
+        // The ML-DSA-65 state stands beside it when that signature was written
+        // (PKG-signatures-hybrid-ml-dsa §6); an invalid one is stored with a warning.
+        let ml_dsa_state = paired
+            .then(|| {
+                self.packages_for_a_route()
+                    .ok()
+                    .and_then(|store| store.signature_ml_dsa_state_of(id, platform))
+            })
+            .flatten();
+        info!(
+            set = %id, platform = %platform.tag(), state = state.as_str(),
+            ml_dsa_state = ml_dsa_state.map(SignatureState::as_str), "package entry signed"
+        );
+        if ml_dsa_state == Some(SignatureState::Invalid) {
+            tracing::warn!(
+                set = %id, platform = %platform.tag(),
+                "the entry's ML-DSA-65 signature does not verify against [packages] \
+                 verification_key_ml_dsa — stored and offered; the Agent's own check decides"
+            );
+        }
         Ok(state)
     }
 

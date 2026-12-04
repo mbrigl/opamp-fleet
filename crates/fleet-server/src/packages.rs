@@ -783,6 +783,22 @@ impl PackageStore {
         self
     }
 
+    /// What the Server finds when it checks the ML-DSA-65 signature of one entry
+    /// (PKG-signatures-hybrid-ml-dsa §6); `None` when there is no such entry.
+    pub fn signature_ml_dsa_state_of(
+        &self,
+        id: &PackageId,
+        platform: &Platform,
+    ) -> Option<SignatureState> {
+        let sets = self.sets.read().expect("sets lock");
+        let entry = sets.get(id)?.entries.get(platform)?;
+        Some(signature_ml_dsa_state(
+            self.ml_dsa_key.as_deref(),
+            id,
+            entry,
+        ))
+    }
+
     /// Every Package, in identity order — the REST list view; never the artifact bytes.
     pub fn list(&self) -> Vec<PackageSummary> {
         self.sets
@@ -2655,6 +2671,15 @@ mod tests {
                     .offer_for_assigned(Some(&set), Some(&hybrid(agent("windows", "amd64", &[]))))
                     .is_some(),
                 "and offered: the Client's check decides"
+            );
+            // What the write's log line reads.
+            assert_eq!(
+                store.signature_ml_dsa_state_of(&set, &windows()),
+                Some(SignatureState::Invalid)
+            );
+            assert_eq!(
+                store.signature_ml_dsa_state_of(&set, &mac),
+                Some(SignatureState::Missing)
             );
         }
         let states = |store: &PackageStore| -> Vec<(SignatureState, SignatureState)> {
