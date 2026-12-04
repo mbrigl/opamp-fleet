@@ -549,6 +549,12 @@ struct AgentResponse {
     /// Absent when at most one claims it.
     #[serde(skip_serializing_if = "Option::is_none")]
     package_conflict: Option<String>,
+    /// Why the Package the claiming Deployment holds for this Agent's type is no candidate for it:
+    /// the Agent reports `opamp_fleet.package.signature = ed25519+ml-dsa-65`, and the entry for its
+    /// Platform carries no ML-DSA-65 signature (PKG-signatures-hybrid-ml-dsa §11). Absent
+    /// otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    package_signature_missing: Option<String>,
     /// What the Agent said about the *offer* rather than about a package it holds — an offer it
     /// refuses outright has no package status to carry the reason, and the Client's own Agent
     /// refusing a package it was not configured to take (CLT-self-update-one-lifecycle) is exactly that case. Empty
@@ -650,6 +656,7 @@ impl From<fleet::AgentView> for AgentResponse {
             available_components: view.available_components,
             packages: view.packages.into_iter().map(Into::into).collect(),
             package_conflict: view.package_conflict,
+            package_signature_missing: view.package_signature_missing,
             package_error: view.package_error,
             transport: view.transport,
             connected: view.connected,
@@ -1416,6 +1423,12 @@ struct PackageEntryView {
     /// (PKG-signed-packages-and-delivery). Feedback only: an `invalid` one is stored and offered, and the Agent's own check
     /// decides.
     signature_state: SignatureStateView,
+    /// The operator's ML-DSA-65 signature over this entry, hex, as `opamp-fleetctl package sign
+    /// --ml-dsa-key` prints it (PKG-signatures-hybrid-ml-dsa §10); absent while the entry carries
+    /// none. An Agent that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` is offered
+    /// the entry only with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    signature_ml_dsa: Option<String>,
 }
 
 /// What the Server found when it checked an entry's signature (PKG-signed-packages-and-delivery).
@@ -1462,6 +1475,7 @@ impl PackageSetView {
                     package_hash: entry.package_hash,
                     signature: entry.signature,
                     signature_state: entry.signature_state.into(),
+                    signature_ml_dsa: entry.signature_ml_dsa,
                 })
                 .collect(),
         }
@@ -1811,6 +1825,12 @@ async fn delete_package_entry(
 /// `opamp-fleetctl package sign` prints it. One signature serves every Deployment that holds the
 /// Package; an entry without one is offered to nobody.
 ///
+/// `signature_ml_dsa`, the operator's ML-DSA-65 signature over the same statement, may stand
+/// beside it (PKG-signatures-hybrid-ml-dsa §10). The pair is written as given: a write without
+/// it removes a stored one. An Agent that reports `opamp_fleet.package.signature =
+/// ed25519+ml-dsa-65` is offered both signatures, and an entry without the ML-DSA-65 one is no
+/// candidate for it; every other Agent is offered the Ed25519 signature alone.
+///
 /// With `[packages] verification_key` set the Server checks it and answers the entry's
 /// `signature_state`. An `invalid` signature is stored all the same: the Server only reports, and
 /// the Agent's own verification decides. Refused while the Package is assigned to an Agent, like
@@ -1828,7 +1848,7 @@ async fn delete_package_entry(
     request_body = SignatureSpec,
     responses(
         (status = 200, description = "The Set, with the signed entry and its signature_state", body = PackageSetView),
-        (status = 400, description = "Invalid identity or platform, or a signature that is empty, not hex, or not 64 bytes", body = ErrorBody),
+        (status = 400, description = "Invalid identity or platform, a signature that is empty, not hex, or not 64 bytes, or an ML-DSA-65 signature that is not hex or not 3309 bytes", body = ErrorBody),
         (status = 404, description = "No such Set or entry, or package delivery is not configured", body = ErrorBody),
         (status = 409, description = "The Set is assigned to an Agent and its entries are immutable", body = ErrorBody),
         (status = 500, description = "The signature could not be persisted", body = ErrorBody),
@@ -1856,7 +1876,24 @@ async fn put_entry_signature(
             );
         }
     };
-    match state.put_package_entry_signature(&id, &platform, signature) {
+    let signature_ml_dsa = match spec
+        .signature_ml_dsa
+        .as_deref()
+        .map(|text| hex::decode(text.trim()))
+    {
+        None => None,
+        Some(Ok(bytes)) => Some(bytes),
+        Some(Err(e)) => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                format!(
+                    "the ML-DSA-65 signature (signature_ml_dsa) must be hex, as `opamp-fleetctl \
+                     package sign --ml-dsa-key` prints it: {e}"
+                ),
+            );
+        }
+    };
+    match state.put_package_entry_signatures(&id, &platform, signature, signature_ml_dsa) {
         Ok(_) => set_response(&state, &id),
         Err(e) => package_error(e),
     }
@@ -2275,6 +2312,13 @@ struct SignatureSpec {
     /// The signature over the entry's statement — the Agent type, the version and the artifact's
     /// SHA-256 — hex-encoded, as `opamp-fleetctl package sign` prints it.
     signature: String,
+    /// The operator's ML-DSA-65 signature over the same statement, hex-encoded, as
+    /// `opamp-fleetctl package sign --ml-dsa-key` prints it (PKG-signatures-hybrid-ml-dsa §10).
+    /// Optional. The pair is written as given, so a write without it removes a stored one. An
+    /// Agent that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` is offered the entry
+    /// only with it.
+    #[serde(default)]
+    signature_ml_dsa: Option<String>,
 }
 
 /// Maps a store refusal onto the status code that says the same thing.

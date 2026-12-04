@@ -119,9 +119,11 @@ impl PackageBackend for PgPackageBackend {
             transaction
                 .execute(
                     "INSERT INTO package_entries (agent_type, version, os, arch, sha256, size, \
-                     signature) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (agent_type, \
-                     version, os, arch) DO UPDATE SET sha256 = EXCLUDED.sha256, \
-                     size = EXCLUDED.size, signature = EXCLUDED.signature",
+                     signature, signature_ml_dsa) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
+                     ON CONFLICT (agent_type, version, os, arch) DO UPDATE SET \
+                     sha256 = EXCLUDED.sha256, size = EXCLUDED.size, \
+                     signature = EXCLUDED.signature, \
+                     signature_ml_dsa = EXCLUDED.signature_ml_dsa",
                     &[
                         &id.agent_type,
                         &id.version,
@@ -129,7 +131,8 @@ impl PackageBackend for PgPackageBackend {
                         &entry.platform.arch,
                         &hex::encode(&entry.content_hash),
                         &signed(entry.size),
-                        &entry.signature,
+                        &entry.ed25519(),
+                        &entry.ml_dsa(),
                     ],
                 )
                 .await
@@ -162,7 +165,16 @@ impl PackageBackend for PgPackageBackend {
         signature: Option<&[u8]>,
     ) -> Result<Signed, PackageError> {
         let (id, platform) = (id.clone(), platform.clone());
-        let (sha256, signature) = (hex::encode(content_hash), signature.map(<[u8]>::to_vec));
+        // The pair is kept as its two halves, a nullable column for the ML-DSA-65 one
+        // (PKG-signatures-hybrid-ml-dsa §10); a write of the Ed25519 signature alone clears it.
+        let (signature, signature_ml_dsa) = match signature {
+            Some(signature) => match fleet_core::package::split_pair(signature) {
+                Some((ed25519, ml_dsa)) => (Some(ed25519.to_vec()), Some(ml_dsa.to_vec())),
+                None => (Some(signature.to_vec()), None),
+            },
+            None => (None, None),
+        };
+        let sha256 = hex::encode(content_hash);
         self.database.run(move |pool| async move {
             let mut client = client(&pool).await?;
             let transaction = client.transaction().await.map_err(sql)?;
@@ -171,8 +183,9 @@ impl PackageBackend for PgPackageBackend {
             }
             let updated = transaction
                 .execute(
-                    "UPDATE package_entries SET signature = $6 WHERE agent_type = $1 \
-                     AND version = $2 AND os = $3 AND arch = $4 AND sha256 = $5",
+                    "UPDATE package_entries SET signature = $6, signature_ml_dsa = $7 \
+                     WHERE agent_type = $1 AND version = $2 AND os = $3 AND arch = $4 \
+                     AND sha256 = $5",
                     &[
                         &id.agent_type,
                         &id.version,
@@ -180,6 +193,7 @@ impl PackageBackend for PgPackageBackend {
                         &platform.arch,
                         &sha256,
                         &signature,
+                        &signature_ml_dsa,
                     ],
                 )
                 .await
@@ -466,7 +480,7 @@ pub(crate) async fn read_all(client: &impl GenericClient) -> Result<Vec<Package>
 }
 
 /// The columns of an entry, in the order [`entry`] reads them.
-const ENTRY: &str = "agent_type, version, os, arch, sha256, size, signature";
+const ENTRY: &str = "agent_type, version, os, arch, sha256, size, signature, signature_ml_dsa";
 
 /// One row of `package_entries`, selected as [`ENTRY`] names its columns. A row that does not
 /// decode — an identity or platform a write would refuse, a hash that is no blob's name, a
@@ -491,6 +505,28 @@ fn entry(row: &tokio_postgres::Row) -> Result<(PackageId, Entry), String> {
             )));
         }
     }
+    // The ML-DSA-65 half stands beside an Ed25519 signature, never alone
+    // (PKG-signatures-hybrid-ml-dsa §10).
+    let ml_dsa: Option<Vec<u8>> = row.get(7);
+    let signature = match (signature, ml_dsa) {
+        (signature, None) => signature,
+        (None, Some(_)) => {
+            return Err(named(
+                "invalid signature_ml_dsa: an ML-DSA-65 signature without an Ed25519 one"
+                    .to_string(),
+            ))
+        }
+        (Some(signature), Some(ml_dsa)) => {
+            if ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN {
+                return Err(named(format!(
+                    "invalid signature_ml_dsa: {} bytes, not {}",
+                    ml_dsa.len(),
+                    fleet_core::package::ML_DSA_65_SIGNATURE_LEN
+                )));
+            }
+            Some([signature, ml_dsa].concat())
+        }
+    };
     Ok((
         id,
         Entry {
@@ -524,7 +560,7 @@ pub(crate) async fn write(client: &impl GenericClient, package: &Package) -> Res
         client
             .execute(
                 "INSERT INTO package_entries (agent_type, version, os, arch, sha256, size, \
-                 signature) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                 signature, signature_ml_dsa) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
                 &[
                     &id.agent_type,
                     &id.version,
@@ -532,7 +568,8 @@ pub(crate) async fn write(client: &impl GenericClient, package: &Package) -> Res
                     &entry.platform.arch,
                     &hex::encode(&entry.content_hash),
                     &signed(entry.size),
-                    &entry.signature,
+                    &entry.ed25519(),
+                    &entry.ml_dsa(),
                 ],
             )
             .await
@@ -713,6 +750,74 @@ mod tests {
         store.remove(&two.id).expect("remove");
         store.remove(&two.id).expect("removing the absent is fine");
         assert_eq!(loaded(&*open()), [shown(&signed)]);
+    }
+
+    /// The pair on either store (PKG-signatures-hybrid-ml-dsa §10): an entry's Ed25519 and
+    /// ML-DSA-65 signatures are written and loaded back as the pair; a write of the Ed25519
+    /// signature alone removes the ML-DSA-65 one; new bytes on the entry remove both.
+    fn pair_contract(open: &dyn Fn() -> Box<dyn PackageBackend>) {
+        let store = open();
+        let one = package("1.2.3", &[("linux", "amd64", 1)]);
+        put(&*store, &one);
+        let linux = Platform::new("linux", "amd64").expect("platform");
+        let pair = [
+            vec![7; ED25519_SIGNATURE_LEN],
+            vec![8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN],
+        ]
+        .concat();
+        let stored = |store: &dyn PackageBackend| -> Option<Vec<u8>> {
+            store.load().expect("load")[0].entries[&linux]
+                .signature
+                .clone()
+        };
+
+        assert!(matches!(
+            store
+                .sign(&one.id, &linux, &[1; 32], Some(&pair))
+                .expect("sign"),
+            Signed::Written
+        ));
+        assert_eq!(stored(&*open()), Some(pair.clone()), "both halves are kept");
+
+        assert!(matches!(
+            store
+                .sign(&one.id, &linux, &[1; 32], Some(&[7; ED25519_SIGNATURE_LEN]))
+                .expect("sign"),
+            Signed::Written
+        ));
+        assert_eq!(
+            stored(&*open()),
+            Some(vec![7; ED25519_SIGNATURE_LEN]),
+            "a write without the ML-DSA-65 signature removes it"
+        );
+
+        store
+            .sign(&one.id, &linux, &[1; 32], Some(&pair))
+            .expect("sign");
+        let mut new_bytes = one.entries[&linux].clone();
+        new_bytes.content_hash = vec![3; 32];
+        new_bytes.signature = None;
+        store
+            .put_entry(&one.id, &new_bytes, present())
+            .expect("new bytes");
+        assert_eq!(stored(&*open()), None, "new bytes remove both");
+    }
+
+    /// Verifies: PKG-signatures-hybrid-ml-dsa, SRV-state-stores-contract-pair
+    #[test]
+    fn the_pair_is_kept_on_the_filesystem() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        pair_contract(&|| Box::new(FsPackageBackend::open(dir.path()).expect("open")));
+    }
+
+    /// Verifies: PKG-signatures-hybrid-ml-dsa, SRV-state-stores-contract-pair
+    #[test]
+    fn the_pair_is_kept_on_postgres() {
+        let Some(test) = TestDatabase::named() else {
+            return;
+        };
+        let database = test.open();
+        pair_contract(&|| Box::new(PgPackageBackend::new(database.clone())));
     }
 
     /// Verifies: G-19, SRV-state-stores-contract-pair

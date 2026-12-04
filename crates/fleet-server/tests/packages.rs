@@ -565,6 +565,68 @@ async fn an_entry_needs_its_set_first() {
     assert_eq!(response.status(), 404);
 }
 
+/// The signature route takes the ML-DSA-65 signature beside the Ed25519 one and shows it on the
+/// entry; a write without it removes it, and one that is not hex or not 3 309 bytes is a `400`
+/// naming it (PKG-signatures-hybrid-ml-dsa §10).
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[tokio::test]
+async fn the_signature_route_takes_the_ml_dsa_signature_beside_the_ed25519_one() {
+    let (server, _scratch) = spawn_with_packages().await;
+    upload(&server, support::AGENT_TYPE, "1.0.0", b"bytes").await;
+    let put = |body: serde_json::Value| {
+        reqwest::Client::new()
+            .put(format!(
+                "{}/entries/{HOST}/signature",
+                set_url(&server, support::AGENT_TYPE, "1.0.0")
+            ))
+            .json(&body)
+            .send()
+    };
+    let entry = || async {
+        let set: serde_json::Value = reqwest::Client::new()
+            .get(set_url(&server, support::AGENT_TYPE, "1.0.0"))
+            .send()
+            .await
+            .expect("get package")
+            .json()
+            .await
+            .expect("json");
+        set["entries"][0].clone()
+    };
+    let ed25519 = "01".repeat(64);
+    let ml_dsa = "02".repeat(3309);
+
+    let response = put(serde_json::json!({ "signature": ed25519, "signature_ml_dsa": ml_dsa }))
+        .await
+        .expect("put");
+    assert_eq!(response.status(), 200);
+    let signed = entry().await;
+    assert_eq!(signed["signature"], ed25519.as_str());
+    assert_eq!(signed["signature_ml_dsa"], ml_dsa.as_str());
+
+    for bad in ["zz", "0202"] {
+        let response = put(serde_json::json!({ "signature": ed25519, "signature_ml_dsa": bad }))
+            .await
+            .expect("put");
+        assert_eq!(response.status(), 400, "{bad}");
+        let why = response.text().await.expect("body");
+        assert!(why.contains("signature_ml_dsa"), "{why}");
+    }
+    assert_eq!(
+        entry().await["signature_ml_dsa"],
+        ml_dsa.as_str(),
+        "a refused write changes nothing"
+    );
+
+    let response = put(serde_json::json!({ "signature": ed25519 }))
+        .await
+        .expect("put");
+    assert_eq!(response.status(), 200);
+    let alone = entry().await;
+    assert_eq!(alone["signature"], ed25519.as_str());
+    assert!(alone.get("signature_ml_dsa").is_none(), "{alone}");
+}
+
 /// A package is a *program*: an `otelcol-contrib` binary weighs hundreds of megabytes, so the
 /// entry route must not be bounded by the framework's 2 MiB default, and the artifact must reach
 /// the Agent unchanged whatever its size.

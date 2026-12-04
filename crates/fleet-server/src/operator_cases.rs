@@ -376,6 +376,19 @@ impl OperatorCases {
 
     /// # Errors
     /// See [`PackageError`].
+    pub fn put_package_entry_signatures(
+        &self,
+        id: &PackageId,
+        platform: &Platform,
+        signature: Vec<u8>,
+        signature_ml_dsa: Option<Vec<u8>>,
+    ) -> Result<SignatureState, PackageError> {
+        self.state
+            .put_package_entry_signatures(id, platform, signature, signature_ml_dsa)
+    }
+
+    /// # Errors
+    /// See [`PackageError`].
     pub fn remove_package_entry_signature(
         &self,
         id: &PackageId,

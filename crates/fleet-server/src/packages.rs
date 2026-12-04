@@ -287,7 +287,46 @@ pub struct Entry {
     /// The operator's Ed25519 signature over the statement for this entry, as `opamp-fleetctl
     /// package sign` makes it. `None` until one is written; new bytes remove it, because a
     /// signature covers the hash (PKG-signed-packages-and-delivery). An entry without one is offered to nobody.
+    ///
+    /// With the operator's ML-DSA-65 signature too, it holds the pair as an Agent that reports
+    /// `opamp_fleet.package.signature = ed25519+ml-dsa-65` is offered it: the 64 bytes of Ed25519,
+    /// then the 3 309 of ML-DSA-65 (PKG-signatures-hybrid-ml-dsa §8 and §10). The stores keep the
+    /// two apart; [`ed25519`](Self::ed25519) and [`ml_dsa`](Self::ml_dsa) read the halves.
     pub signature: Option<Vec<u8>>,
+}
+
+impl Entry {
+    /// The entry's Ed25519 signature, alone or as the first half of its pair.
+    #[must_use]
+    pub fn ed25519(&self) -> Option<&[u8]> {
+        let signature = self.signature.as_deref()?;
+        Some(fleet_core::package::split_pair(signature).map_or(signature, |(ed25519, _)| ed25519))
+    }
+
+    /// The entry's ML-DSA-65 signature, when it carries the pair
+    /// (PKG-signatures-hybrid-ml-dsa §10).
+    #[must_use]
+    pub fn ml_dsa(&self) -> Option<&[u8]> {
+        fleet_core::package::split_pair(self.signature.as_deref()?).map(|(_, ml_dsa)| ml_dsa)
+    }
+}
+
+/// Whether an Agent reports that its Client holds both package keys
+/// (PKG-signatures-hybrid-ml-dsa §7 and §11): it is then offered the pair, and an entry without
+/// an ML-DSA-65 signature is no candidate for it.
+#[must_use]
+pub fn requires_pair(description: Option<&AgentDescription>) -> bool {
+    description.is_some_and(|description| {
+        [
+            &description.identifying_attributes,
+            &description.non_identifying_attributes,
+        ]
+        .into_iter()
+        .any(|list| {
+            opamp::attributes::string_value(list, fleet_core::package::SIGNATURE_ATTRIBUTE)
+                == Some(fleet_core::package::SIGNATURE_HYBRID)
+        })
+    })
 }
 
 /// What the Server found when it checked an entry's signature (PKG-signed-packages-and-delivery) — feedback for the
@@ -318,7 +357,7 @@ impl SignatureState {
 }
 
 /// The length of an Ed25519 signature (RFC 8032).
-pub(crate) const ED25519_SIGNATURE_LEN: usize = 64;
+pub(crate) const ED25519_SIGNATURE_LEN: usize = fleet_core::package::ED25519_SIGNATURE_LEN;
 
 /// The signature check's port (DEV-ports-and-adapters, PKG-signed-packages-and-delivery): whether `signature` is the operator's over
 /// `statement`. The Ed25519 adapter over `[packages] verification_key`
@@ -335,7 +374,7 @@ pub fn signature_state(
     id: &PackageId,
     entry: &Entry,
 ) -> SignatureState {
-    let Some(signature) = entry.signature.as_deref() else {
+    let Some(signature) = entry.ed25519() else {
         return SignatureState::Missing;
     };
     let Some(verifier) = verifier else {
@@ -412,6 +451,8 @@ pub struct EntrySummary {
     pub signature: Option<String>,
     /// What the Server found when it checked that signature (PKG-signed-packages-and-delivery).
     pub signature_state: SignatureState,
+    /// The entry's ML-DSA-65 signature, hex, when it carries one (PKG-signatures-hybrid-ml-dsa §10).
+    pub signature_ml_dsa: Option<String>,
 }
 
 impl PackageSummary {
@@ -427,8 +468,9 @@ impl PackageSummary {
                     size: entry.size,
                     content_hash: hex::encode(&entry.content_hash),
                     package_hash: hex::encode(set.package_hash(entry)),
-                    signature: entry.signature.as_ref().map(hex::encode),
+                    signature: entry.ed25519().map(hex::encode),
                     signature_state: signature_state(key, &set.id, entry),
+                    signature_ml_dsa: entry.ml_dsa().map(hex::encode),
                 })
                 .collect(),
         }
@@ -915,6 +957,23 @@ impl PackageStore {
         platform: &Platform,
         signature: Vec<u8>,
     ) -> Result<SignatureState, PackageError> {
+        self.put_signatures(id, platform, signature, None)
+    }
+
+    /// [`put_signature`](Self::put_signature) with the operator's ML-DSA-65 signature beside the
+    /// Ed25519 one (PKG-signatures-hybrid-ml-dsa §10). The pair is written as given: without
+    /// `signature_ml_dsa` a stored one is removed.
+    ///
+    /// # Errors
+    /// As [`put_signature`](Self::put_signature), and `the ML-DSA-65 signature …` when it is not
+    /// the 3 309 bytes of one (a `400`).
+    pub fn put_signatures(
+        &self,
+        id: &PackageId,
+        platform: &Platform,
+        signature: Vec<u8>,
+        signature_ml_dsa: Option<Vec<u8>>,
+    ) -> Result<SignatureState, PackageError> {
         if signature.is_empty() {
             return Err(PackageError::refused(
                 Refusal::Invalid,
@@ -931,6 +990,27 @@ impl PackageStore {
                 ),
             ));
         }
+        if let Some(ml_dsa) = &signature_ml_dsa {
+            if ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN {
+                return Err(PackageError::refused(
+                    Refusal::Invalid,
+                    format!(
+                        "the ML-DSA-65 signature (signature_ml_dsa) must be the {} bytes of one \
+                         ({} hex characters, as `opamp-fleetctl package sign --ml-dsa-key` \
+                         prints it), not {} bytes",
+                        fleet_core::package::ML_DSA_65_SIGNATURE_LEN,
+                        fleet_core::package::ML_DSA_65_SIGNATURE_LEN * 2,
+                        ml_dsa.len()
+                    ),
+                ));
+            }
+        }
+        // The pair as an Agent with both keys is offered it, Ed25519 first
+        // (PKG-signatures-hybrid-ml-dsa §8).
+        let signature = match signature_ml_dsa {
+            Some(ml_dsa) => [signature, ml_dsa].concat(),
+            None => signature,
+        };
         let _writes = self.writes.lock().expect("writes lock");
         let mut sets = self.sets.write().expect("sets lock");
         let set = sets.get_mut(id).ok_or_else(|| no_set(id))?;
@@ -1304,6 +1384,7 @@ impl PackageStore {
         entry.signature.is_some().then(|| Offerable {
             id: id.clone(),
             platform: platform.clone(),
+            pair: entry.ml_dsa().is_some(),
         })
     }
 
@@ -1335,6 +1416,28 @@ impl PackageStore {
     ) -> Option<PackageId> {
         let sets = self.sets.read().expect("sets lock");
         resolve(&sets, deployment, description, installed).map(|(set, _)| set.id.clone())
+    }
+
+    /// Why the Package `deployment` holds for this Agent's type is no candidate for it for want of
+    /// an ML-DSA-65 signature, or `None`: the Agent reports that its Client holds both keys, and the
+    /// entry for its Platform carries the Ed25519 signature alone or none
+    /// (PKG-signatures-hybrid-ml-dsa §11). What the fleet view says.
+    pub fn pair_missing(
+        &self,
+        deployment: &Deployment,
+        description: Option<&AgentDescription>,
+    ) -> Option<String> {
+        if !requires_pair(description) {
+            return None;
+        }
+        let platform = Platform::reported(description)?;
+        let id = deployment.package_for(reported_agent_type(description)?)?;
+        let sets = self.sets.read().expect("sets lock");
+        let entry = sets.get(id)?.entries.get(&platform)?;
+        entry
+            .ml_dsa()
+            .is_none()
+            .then(|| ml_dsa_missing(id, &platform))
     }
 
     /// Whether an explicit rollout act may release this Package to this Agent: it must exist,
@@ -1380,11 +1483,14 @@ impl PackageStore {
                 set.id.agent_type
             ));
         }
-        if !set.entries.contains_key(&platform) {
+        let Some(entry) = set.entries.get(&platform) else {
             return Err(format!(
                 "set {id} holds no entry for {}-{}, which this Agent reports",
                 platform.os, platform.arch
             ));
+        };
+        if requires_pair(description) && entry.ml_dsa().is_none() {
+            return Err(ml_dsa_missing(id, &platform));
         }
         if !upgrades(set, installed, description) {
             // *Which* of the two versions decided is the operator's first question here (SRV-deployments-and-pinned-rollouts §19):
@@ -1447,7 +1553,15 @@ fn offered_entry<'a>(
         return None;
     }
     let entry = set.entries.get(&platform)?;
-    let signature = entry.signature.as_deref()?;
+    // An Agent with both keys is offered the pair, and nothing where the entry has no ML-DSA-65
+    // signature; every other Agent the Ed25519 signature alone, as before
+    // (PKG-signatures-hybrid-ml-dsa §11).
+    let signature = if requires_pair(description) {
+        entry.ml_dsa()?;
+        entry.signature.as_deref()?
+    } else {
+        entry.ed25519()?
+    };
     Some((set, entry, signature))
 }
 
@@ -1635,6 +1749,9 @@ fn changed_entry(id: &PackageId, platform: &Platform) -> PackageError {
 pub struct Offerable {
     id: PackageId,
     platform: Platform,
+    /// Whether the entry carries the ML-DSA-65 signature an Agent with both keys requires
+    /// (PKG-signatures-hybrid-ml-dsa §11).
+    pair: bool,
 }
 
 impl Offerable {
@@ -1646,7 +1763,9 @@ impl Offerable {
         assigned: Option<&PackageId>,
         description: Option<&AgentDescription>,
     ) -> bool {
-        assigned == Some(&self.id) && fits(description, &self.id, &self.platform)
+        assigned == Some(&self.id)
+            && fits(description, &self.id, &self.platform)
+            && (self.pair || !requires_pair(description))
     }
 }
 
@@ -1760,7 +1879,26 @@ fn resolve<'a>(
         return None;
     }
     let entry = set.entries.get(&platform)?;
+    // No candidate for an Agent that requires the pair while the entry lacks its ML-DSA-65 half
+    // (PKG-signatures-hybrid-ml-dsa §11); the fleet view says why ([`PackageStore::pair_missing`]).
+    if requires_pair(description) && entry.ml_dsa().is_none() {
+        return None;
+    }
     upgrades(set, installed, description).then_some((set, entry))
+}
+
+/// What the fleet view and a refused act say when an entry lacks the ML-DSA-65 signature an Agent
+/// with both keys requires (PKG-signatures-hybrid-ml-dsa §11).
+fn ml_dsa_missing(id: &PackageId, platform: &Platform) -> String {
+    format!(
+        "set {id} is no candidate for this Agent: its entry for {}-{} carries no ML-DSA-65 \
+         signature, and the Agent requires one — it reports {} = {}; sign the entry with both \
+         keys (opamp-fleetctl package sign --ml-dsa-key …)",
+        platform.os,
+        platform.arch,
+        fleet_core::package::SIGNATURE_ATTRIBUTE,
+        fleet_core::package::SIGNATURE_HYBRID,
+    )
 }
 
 /// The Agent type an Agent reports, as `service.name` (CLT-agent-and-gateway-measures) — the identifying attribute the
@@ -1941,6 +2079,163 @@ mod tests {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// An Agent that reports both package keys, as a Client holding them describes itself.
+    fn hybrid(description: AgentDescription) -> AgentDescription {
+        let mut description = description;
+        description
+            .non_identifying_attributes
+            .push(opamp::attributes::string_attr(
+                fleet_core::package::SIGNATURE_ATTRIBUTE,
+                fleet_core::package::SIGNATURE_HYBRID,
+            ));
+        description
+    }
+
+    /// The ML-DSA-65 stand-in of [`sign_all`]: the store offers a pair it has not checked.
+    const ML_DSA: [u8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN] =
+        [2; fleet_core::package::ML_DSA_65_SIGNATURE_LEN];
+
+    /// The signature the offer to `description` carries.
+    fn offered_signature(
+        store: &PackageStore,
+        assigned: &PackageId,
+        description: &AgentDescription,
+    ) -> Option<Vec<u8>> {
+        store
+            .offer_for_assigned(Some(assigned), Some(description))
+            .and_then(|offer| offer.packages.into_values().next())
+            .and_then(|package| package.file)
+            .map(|file| file.signature)
+    }
+
+    /// An Agent with both keys is offered the pair, the 3 373 bytes with Ed25519 first; every
+    /// other Agent the Ed25519 signature alone, as before; both may download it.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn an_agent_with_both_keys_is_offered_the_pair_and_others_the_ed25519_signature_alone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = PackageStore::open(dir.path().to_path_buf()).expect("open");
+        let set = stored_set(&store, "otelcol", "1.0.0", b"bytes");
+        store
+            .put_signatures(&set, &linux(), vec![1; 64], Some(ML_DSA.to_vec()))
+            .expect("the pair");
+        let plain = agent("linux", "amd64", &[]);
+        let both = hybrid(plain.clone());
+
+        let pair = offered_signature(&store, &set, &both).expect("offered");
+        assert_eq!(pair.len(), 3373);
+        assert_eq!(pair[..64], [1; 64], "Ed25519 first");
+        assert_eq!(pair[64..], ML_DSA, "then ML-DSA-65");
+        assert_eq!(
+            offered_signature(&store, &set, &plain),
+            Some(vec![1; 64]),
+            "the Ed25519 signature alone"
+        );
+        assert!(store.offers(Some(&set), Some(&both), &set, &linux()));
+        assert!(store.offers(Some(&set), Some(&plain), &set, &linux()));
+        assert_eq!(
+            candidates(&store, &both),
+            [("otelcol".to_string(), "1.0.0".to_string())]
+        );
+        assert!(store.pair_missing(&channel(&set), Some(&both)).is_none());
+        let summary = store.summary(&set).expect("summary");
+        assert_eq!(summary.entries[0].signature, Some(hex::encode([1; 64])));
+        assert_eq!(
+            summary.entries[0].signature_ml_dsa,
+            Some(hex::encode(ML_DSA))
+        );
+    }
+
+    /// An entry without an ML-DSA-65 signature is no candidate for an Agent with both keys, is
+    /// offered to it nothing, and the fleet view and a refused act say the ML-DSA-65 signature is
+    /// missing; an Agent without the attribute takes it as before.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn an_entry_without_an_ml_dsa_signature_is_no_candidate_for_an_agent_with_both_keys() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = PackageStore::open(dir.path().to_path_buf()).expect("open");
+        let set = stored_set(&store, "otelcol", "1.0.0", b"bytes");
+        sign_all(&store, &set);
+        let plain = agent("linux", "amd64", &[]);
+        let both = hybrid(plain.clone());
+
+        assert!(candidates(&store, &both).is_empty(), "no candidate");
+        assert_eq!(candidates(&store, &plain).len(), 1);
+        assert!(
+            offered_signature(&store, &set, &both).is_none(),
+            "nothing offered"
+        );
+        assert_eq!(offered_signature(&store, &set, &plain), Some(vec![1; 64]));
+        assert!(
+            store.assigned_hash_for(Some(&set), Some(&both)).is_empty(),
+            "nothing to be in sync with"
+        );
+        assert!(
+            !store.offers(Some(&set), Some(&both), &set, &linux()),
+            "no download"
+        );
+        let missing = store
+            .pair_missing(&channel(&set), Some(&both))
+            .expect("the fleet view says why");
+        assert!(missing.contains("ML-DSA-65 signature"), "{missing}");
+        assert!(missing.contains("linux-amd64"), "{missing}");
+        assert!(store.pair_missing(&channel(&set), Some(&plain)).is_none());
+        let refused = store
+            .fits_agent(&set, Some(&both), &InstalledVersions::new())
+            .expect_err("a per-Agent act is refused");
+        assert!(refused.contains("ML-DSA-65 signature"), "{refused}");
+        assert!(store
+            .fits_agent(&set, Some(&plain), &InstalledVersions::new())
+            .is_ok());
+    }
+
+    /// The pair is written as given: a write without the ML-DSA-65 signature removes a stored one,
+    /// new bytes remove both, and an ML-DSA-65 signature of another length is refused. The Server
+    /// checks the Ed25519 half as before.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn the_pair_is_written_as_given_and_new_bytes_remove_both() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = PackageStore::open(dir.path().to_path_buf()).expect("open");
+        let set = stored_set(&store, "otelcol", "1.0.0", b"bytes");
+        let both = hybrid(agent("linux", "amd64", &[]));
+        let refused = store
+            .put_signatures(&set, &linux(), vec![1; 64], Some(vec![2; 64]))
+            .expect_err("not an ML-DSA-65 signature");
+        assert!(
+            refused.message.contains("signature_ml_dsa"),
+            "{}",
+            refused.message
+        );
+        assert!(offered_signature(&store, &set, &both).is_none());
+
+        store
+            .put_signatures(&set, &linux(), vec![1; 64], Some(ML_DSA.to_vec()))
+            .expect("the pair");
+        assert_eq!(
+            offered_signature(&store, &set, &both).map(|s| s.len()),
+            Some(3373)
+        );
+        store
+            .put_signature(&set, &linux(), vec![1; 64])
+            .expect("Ed25519 alone");
+        assert!(
+            offered_signature(&store, &set, &both).is_none(),
+            "the write without it removed the ML-DSA-65 signature"
+        );
+
+        store
+            .put_signatures(&set, &linux(), vec![1; 64], Some(ML_DSA.to_vec()))
+            .expect("the pair");
+        store
+            .put_entry(&set, &linux(), b"other bytes".to_vec())
+            .expect("new bytes");
+        let reopened = PackageStore::open(dir.path().to_path_buf()).expect("reopen");
+        let summary = reopened.summary(&set).expect("summary");
+        assert_eq!(summary.entries[0].signature, None, "new bytes remove both");
+        assert_eq!(summary.entries[0].signature_ml_dsa, None);
     }
 
     /// PKG-signed-packages-and-delivery: the identity is the pair and entries are per platform; PKG-signed-packages-and-delivery: each entry's

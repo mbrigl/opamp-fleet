@@ -314,7 +314,14 @@ impl AppState {
             _ => Waiting::default(),
         };
 
-        AgentView::from_record(
+        // Why the Package the channel holds is no candidate for an Agent that requires both
+        // signatures (PKG-signatures-hybrid-ml-dsa §11).
+        let package_signature_missing = self
+            .packages()
+            .zip(claimed)
+            .and_then(|(store, deployment)| store.pair_missing(deployment, effective.as_deref()));
+
+        let mut view = AgentView::from_record(
             uid,
             record,
             desired.as_ref(),
@@ -323,7 +330,9 @@ impl AppState {
             claiming_deployment,
             waits,
             is_stale(record, self.stale_after(), self.clock.now_ms()),
-        )
+        );
+        view.package_signature_missing = package_signature_missing;
+        view
     }
 }
 
@@ -471,6 +480,11 @@ pub struct AgentView {
     /// Absent when at most one claims it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package_conflict: Option<String>,
+    /// Why the Package the claiming Deployment holds for this Agent's type is no candidate for it:
+    /// the Agent reports that its Client holds both package keys, and the entry for its Platform
+    /// carries no ML-DSA-65 signature (PKG-signatures-hybrid-ml-dsa §11). Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package_signature_missing: Option<String>,
     /// What the Agent said about the *offer* rather than about a package it holds — an offer it
     /// refuses outright has no package status to carry the reason, and the Client's own Agent
     /// refusing a package it was not configured to take (CLT-self-update-one-lifecycle) is exactly that case. Empty
@@ -645,6 +659,7 @@ impl AgentView {
                 })
                 .unwrap_or_default(),
             package_conflict,
+            package_signature_missing: None,
             package_error: record
                 .package_statuses
                 .as_ref()

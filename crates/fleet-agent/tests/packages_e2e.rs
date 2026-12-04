@@ -224,6 +224,114 @@ async fn a_signed_package_is_downloaded_verified_swapped_and_reported_installed(
         .exists());
 }
 
+/// A Client holding both keys reports that it requires both signatures, is offered the pair the
+/// Server builds from the entry's two signatures, verifies both on the staged bytes and installs
+/// the package (PKG-signatures-hybrid-ml-dsa §7, §8 and §11).
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[tokio::test]
+async fn a_package_signed_with_both_keys_is_installed_by_a_client_holding_both() {
+    let artifact = std::fs::read(env!("CARGO_BIN_EXE_stub_agent")).expect("read stub");
+    let rng = ring::rand::SystemRandom::new();
+    let pkcs8 = Ed25519KeyPair::generate_pkcs8(&rng).expect("keygen");
+    let keypair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair");
+    let mut seed = [0u8; 32];
+    ring::rand::SecureRandom::fill(&rng, &mut seed).expect("seed");
+    let ml_dsa = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
+    let statement = fleet_core::package::statement(
+        "managed-agent",
+        "2.0.0",
+        &<sha2::Sha256 as sha2::Digest>::digest(&artifact),
+    );
+    let signature = keypair.sign(&statement).as_ref().to_vec();
+    let signature_ml_dsa = ml_dsa
+        .expanded_key()
+        .sign_randomized(&statement, b"", &mut ml_dsa::common::getrandom::SysRng)
+        .expect("sign")
+        .encode()
+        .to_vec();
+
+    let store_dir = tempfile::tempdir().expect("store dir");
+    let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
+    let set = fleet_server::packages::PackageId::new("managed-agent", "2.0.0").expect("package id");
+    store.create(&set).expect("create package");
+    store
+        .put_entry(&set, &this_host(), artifact.clone())
+        .expect("put entry");
+    let (addr, state, dir) = spawn_server(store).await;
+
+    let state_dir = dir.path().join("client-state");
+    let program_dir = state_dir.join("supervisors/myagent/program");
+    std::fs::create_dir_all(&program_dir).expect("create the program dir");
+    let managed = program_dir.join("managed-agent");
+    std::fs::copy(env!("CARGO_BIN_EXE_stub_agent"), &managed).expect("copy stub");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&managed, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    }
+    let marker = dir.path().join("marker");
+    let toml = format!(
+        concat!(
+            "endpoint = \"ws://{addr}/v1/opamp\"\n",
+            "state_dir = {state:?}\n",
+            "heartbeat_interval_secs = 1\n\n",
+            "[packages]\n",
+            "verification_key = \"{key}\"\n",
+            "verification_key_ml_dsa = \"{ml_dsa_key}\"\n\n",
+            "[[supervisor]]\n",
+            "type = \"command\"\n",
+            "name = \"myagent\"\n",
+            "apply_grace_secs = 1\n",
+            "command = \"managed-agent\"\n",
+            "args = [\"--touch\", {marker:?}]\n",
+        ),
+        addr = addr,
+        state = state_dir.to_string_lossy(),
+        key = hex::encode(keypair.public_key().as_ref()),
+        ml_dsa_key = hex::encode(ml_dsa.expanded_key().verifying_key().encode()),
+        marker = marker.to_string_lossy(),
+    );
+    let config_path = dir.path().join("supervisor.toml");
+    std::fs::write(&config_path, toml + &common::client_identity(dir.path()))
+        .expect("write supervisor.toml");
+
+    let _client = spawn_client(&config_path);
+
+    let deployment = ring_holding_signed(&state, &set, None);
+    state
+        .packages()
+        .expect("package delivery")
+        .put_signatures(&set, &this_host(), signature, Some(signature_ml_dsa))
+        .expect("the pair onto the entry");
+    common::wait_until("the rollout act to reach the agent", || {
+        state
+            .rollout_deployment(&deployment)
+            .ok()
+            .filter(|assigned| *assigned >= 1)
+            .map(|_| ())
+    })
+    .await;
+
+    common::wait_until("the package to be reported Installed", || {
+        let snapshot = state.snapshot();
+        let agent = view(&snapshot, "myagent")?;
+        let package = agent.packages.iter().find(|p| p.name == "managed-agent")?;
+        (package.status == "Installed" && package.version == "2.0.0").then_some(())
+    })
+    .await;
+    let snapshot = state.snapshot();
+    let agent = view(&snapshot, "myagent").expect("the agent");
+    assert_eq!(
+        agent
+            .non_identifying_attributes
+            .get(fleet_core::package::SIGNATURE_ATTRIBUTE)
+            .map(String::as_str),
+        Some(fleet_core::package::SIGNATURE_HYBRID),
+        "the Agent says it requires both signatures"
+    );
+    assert!(marker.exists(), "the swapped binary ran");
+}
+
 /// CLT-plugins-act-through-the-core §33's preflight, reached through the `command` kind's own configuration: `version_args`
 /// is the arguments an operator has declared safe to invoke the program with, so they are also
 /// what proves a *staged* program runs before the running one is stopped.

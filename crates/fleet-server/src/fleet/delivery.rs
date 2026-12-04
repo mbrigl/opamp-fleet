@@ -285,11 +285,28 @@ impl AppState {
         platform: &Platform,
         signature: Vec<u8>,
     ) -> Result<SignatureState, PackageError> {
+        self.put_package_entry_signatures(id, platform, signature, None)
+    }
+
+    /// [`put_package_entry_signature`](Self::put_package_entry_signature) with the operator's
+    /// ML-DSA-65 signature beside the Ed25519 one (PKG-signatures-hybrid-ml-dsa §10). The pair is
+    /// written as given: without `signature_ml_dsa` a stored one is removed.
+    pub fn put_package_entry_signatures(
+        &self,
+        id: &PackageId,
+        platform: &Platform,
+        signature: Vec<u8>,
+        signature_ml_dsa: Option<Vec<u8>>,
+    ) -> Result<SignatureState, PackageError> {
         self.refuse_if_assigned(id)?;
-        let state = self
-            .packages_for_a_route()?
-            .put_signature(id, platform, signature)?;
-        info!(set = %id, platform = %platform.tag(), state = state.as_str(), "package entry signed");
+        let paired = signature_ml_dsa.is_some();
+        let state = self.packages_for_a_route()?.put_signatures(
+            id,
+            platform,
+            signature,
+            signature_ml_dsa,
+        )?;
+        info!(set = %id, platform = %platform.tag(), state = state.as_str(), ml_dsa = paired, "package entry signed");
         Ok(state)
     }
 
