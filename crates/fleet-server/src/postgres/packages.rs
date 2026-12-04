@@ -505,7 +505,8 @@ fn entry(row: &tokio_postgres::Row) -> Result<(PackageId, Entry), String> {
     }
     // The ML-DSA-65 signature stands beside an Ed25519 one (PKG-signatures-hybrid-ml-dsa §10).
     // A Server of 0.8.10 on the same schema removes an Ed25519 signature and leaves the column
-    // it does not know: such a half is read as absent, said once, and fails no load.
+    // it does not know: such a half is read as absent, warned at every load that meets it, and
+    // fails no load.
     let mut signature_ml_dsa: Option<Vec<u8>> = row.get(7);
     if signature_ml_dsa.is_some() && signature.is_none() {
         tracing::warn!(

@@ -39,7 +39,8 @@ carries a date once its tag exists.
   0.8.10 or older offers such a host the Ed25519 signature alone, which it refuses. During a
   rolling update, an instance of 0.8.10 that replaces an entry's bytes or Ed25519 signature
   leaves its ML-DSA-65 signature as it was. A host with both keys then refuses that install, and
-  nothing else changes: write both signatures of such an entry again once every instance runs
+  nothing else changes; the fleet view does not flag such an entry, since it still carries an
+  ML-DSA-65 signature. Write both signatures of such an entry again once every instance runs
   0.8.11. A PostgreSQL row with an ML-DSA-65 signature but no Ed25519 one is read without it. A
   Server rolled back to 0.8.10 on PostgreSQL ignores the column. On the filesystem store it fails
   to open a store that holds an ML-DSA-65 signature: remove those signatures first.
