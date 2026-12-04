@@ -6415,8 +6415,9 @@ fn as_0_8_10() -> &'static [Migration] {
 /// The upgrade from 0.8.0 itself: on the schema 0.8.0 leaves, migrations 1 to 11, with a live lease
 /// as an instance of 0.8.0 takes one, writing no release, two instances of 0.8.1 that start at
 /// once apply migration 12 once beside it and both serve, and that lease reads 0.8.0. They apply
-/// the migrations up to 18, which name 0.8.0, and the lease's planes ([`as_0_8_1`]); migration 19
-/// names 0.8.4, and migration 20 names 0.8.5 (SRV-instance-opens-chosen-planes §16).
+/// the migrations up to 18, which name 0.8.0, the lease's planes and the ML-DSA-65 column this
+/// build's package store reads ([`as_0_8_1`]); migration 19 names 0.8.4, and migration 20 names
+/// 0.8.5 (SRV-instance-opens-chosen-planes §16).
 /// Verifies: SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn this_release_starts_beside_a_live_lease_of_0_8_0_and_migrates_once() {
