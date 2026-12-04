@@ -1951,6 +1951,13 @@ struct FloorSpec {
     /// The operator's signature over the floor's statement — the Agent type and the version —
     /// hex-encoded, as `opamp-fleetctl package floor` prints it.
     signature: String,
+    /// The operator's ML-DSA-65 signature over the same statement, hex-encoded, as
+    /// `opamp-fleetctl package floor --ml-dsa-key` prints it on its second line
+    /// (PKG-signatures-hybrid-ml-dsa §12). Optional. The pair is written as given, so a write
+    /// without it leaves the floor without one. Only a floor with it is served on
+    /// `GET /v1/package-floors/ml-dsa-65`, which a Client holding both keys fetches.
+    #[serde(default)]
+    signature_ml_dsa: Option<String>,
 }
 
 /// One floor as the Server stores it: below `version`, no Client takes a package of `agent_type`
@@ -2015,6 +2022,12 @@ async fn list_package_floors(State(state): State<Arc<OperatorCases>>) -> Respons
 /// Client takes a package of the type, its own update included, once it has fetched the floor.
 /// A floor is raised, or removed and set anew; a version below the one stored is `409`.
 ///
+/// `signature_ml_dsa`, the operator's ML-DSA-65 signature over the same statement, may stand
+/// beside the signature (PKG-signatures-hybrid-ml-dsa §12). The pair is written as given: a write
+/// without it leaves the floor without one. `GET /v1/package-floors/ml-dsa-65` serves only the
+/// floors that carry it, to the Clients that hold both keys; `GET /v1/package-floors` serves every
+/// floor with its Ed25519 signature alone, as before.
+///
 /// With `[packages] verification_key` set the Server checks the signature and answers the floor's
 /// `signature_state`. An `invalid` floor is stored all the same: the Server only reports, and
 /// each Client's own verification decides.
@@ -2026,7 +2039,7 @@ async fn list_package_floors(State(state): State<Arc<OperatorCases>>) -> Respons
     request_body = FloorSpec,
     responses(
         (status = 200, description = "The stored floor, with its signature_state", body = FloorView),
-        (status = 400, description = "An Agent type that is no token, a version that is not SemVer, or a signature that is not hex or not 64 bytes", body = ErrorBody),
+        (status = 400, description = "An Agent type that is no token, a version that is not SemVer, a signature that is not hex or not 64 bytes, or an ML-DSA-65 signature that is not hex or not 3309 bytes", body = ErrorBody),
         (status = 404, description = "Package floors are not configured", body = ErrorBody),
         (status = 409, description = "The version orders below the floor stored for the type", body = ErrorBody),
         (status = 500, description = "The floor could not be persisted", body = ErrorBody),
@@ -2053,6 +2066,23 @@ async fn put_package_floor(
             );
         }
     };
+    let signature_ml_dsa = match spec
+        .signature_ml_dsa
+        .as_deref()
+        .map(|text| hex::decode(text.trim()))
+    {
+        None => None,
+        Some(Ok(bytes)) => Some(bytes),
+        Some(Err(e)) => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                format!(
+                    "the ML-DSA-65 signature (signature_ml_dsa) must be hex, as `opamp-fleetctl \
+                     package floor --ml-dsa-key` prints it: {e}"
+                ),
+            );
+        }
+    };
     // A floor is set only with its entry's place held, so a restore finds every floor raised;
     // only one known to have failed gives the place back unwritten.
     let Ok(place) = state.hold_place() else {
@@ -2063,7 +2093,12 @@ async fn put_package_floor(
             .with("agent_type", agent_type.clone())
             .with("version", spec.version.clone())
     };
-    let Some(outcome) = state.put_floor(&agent_type, &spec.version, signature.clone(), None) else {
+    let Some(outcome) = state.put_floor(
+        &agent_type,
+        &spec.version,
+        signature.clone(),
+        signature_ml_dsa.clone(),
+    ) else {
         return floors_off();
     };
     match outcome {
@@ -2076,7 +2111,7 @@ async fn put_package_floor(
                 place,
                 floor_entry("set").with("signature_state", signature_state.as_str()),
             );
-            let floor = crate::floors::Floor::of(spec.version, signature, None);
+            let floor = crate::floors::Floor::of(spec.version, signature, signature_ml_dsa);
             Json(FloorView::of(agent_type, floor, signature_state)).into_response()
         }
         Err(FloorError::Invalid(e)) => error(StatusCode::BAD_REQUEST, e),
@@ -4219,6 +4254,7 @@ mod tests {
             Json(FloorSpec {
                 version: "2.0.0".to_string(),
                 signature: hex::encode([7u8; 64]),
+                signature_ml_dsa: None,
             }),
         )
         .await;

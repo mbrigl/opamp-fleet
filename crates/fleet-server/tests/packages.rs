@@ -3448,6 +3448,47 @@ async fn a_floor_with_an_ml_dsa_signature_is_served_on_its_own_route() {
     );
 }
 
+/// `PUT /api/v1/package-floors/{agent_type}` takes `signature_ml_dsa` beside the signature: both
+/// are stored, outlive a restart and are listed with the floor's state; one that is not hex or not
+/// 3 309 bytes is refused naming it, and nothing changes.
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[tokio::test]
+async fn a_floor_is_put_with_an_ml_dsa_signature() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let server = spawn_with_floors(dir.path(), &[0; 32], None).await;
+    let ml_dsa = hex::encode([5u8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN]);
+    let put = |server: &TestServer, version: &str, ml_dsa: &str| {
+        reqwest::Client::new()
+            .put(format!(
+                "http://{}/api/v1/package-floors/otelcol",
+                server.rest_addr
+            ))
+            .json(&serde_json::json!({
+                "version": version,
+                "signature": hex::encode([7u8; 64]),
+                "signature_ml_dsa": ml_dsa,
+            }))
+            .send()
+    };
+    let stored = put(&server, "2.0.0", &ml_dsa).await.expect("put");
+    assert_eq!(stored.status(), 200);
+    let view: serde_json::Value = stored.json().await.expect("json");
+    assert_eq!(view["signature_ml_dsa"], ml_dsa.as_str());
+    assert_eq!(view["signature_state"], "invalid");
+    for bad in ["zz".to_string(), hex::encode([5u8; 64])] {
+        let refused = put(&server, "2.1.0", &bad).await.expect("put");
+        assert_eq!(refused.status(), 400);
+        let why = refused.text().await.expect("body");
+        assert!(why.contains("signature_ml_dsa"), "{why}");
+    }
+    let restarted = spawn_with_floors(dir.path(), &[0; 32], None).await;
+    let listed = list_floors(&restarted).await;
+    assert_eq!(listed[0]["version"], "2.0.0", "nothing refused changed it");
+    assert_eq!(listed[0]["signature"], hex::encode([7u8; 64]));
+    assert_eq!(listed[0]["signature_ml_dsa"], ml_dsa.as_str());
+    assert_eq!(listed[0]["signature_state"], "invalid");
+}
+
 /// `GET /api/v1/package-floors`.
 async fn list_floors(server: &TestServer) -> serde_json::Value {
     reqwest::Client::new()
