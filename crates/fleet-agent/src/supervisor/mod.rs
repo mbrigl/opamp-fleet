@@ -1048,19 +1048,14 @@ mod tests {
     }
 
     /// With both package keys every Agent of the Client, its own included, reports the attribute
-    /// that asks for both signatures; with the Ed25519 key alone none does, whatever
-    /// `[attributes]` says (PKG-signatures-hybrid-ml-dsa §7).
+    /// that asks for both signatures; with the Ed25519 key alone none does
+    /// (PKG-signatures-hybrid-ml-dsa §7).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
     #[tokio::test]
     async fn every_agent_of_a_client_with_both_keys_reports_the_hybrid_attribute() {
         let dir = tempfile::tempdir().expect("tempdir");
         let (_tx, shutdown) = shutdown_channel();
-        let claimed = format!(
-            "{}[attributes]\n\"{}\" = \"{}\"\n",
-            config(dir.path(), "managed-agent", None),
-            fleet_core::package::SIGNATURE_ATTRIBUTE,
-            fleet_core::package::SIGNATURE_HYBRID,
-        );
+        let claimed = config(dir.path(), "managed-agent", None);
         let reported = |config: &ClientConfig| -> Vec<Option<String>> {
             let mut engine = build_engine(config, &shutdown, Spawner::Local).expect("build");
             engine

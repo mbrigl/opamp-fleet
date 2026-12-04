@@ -183,9 +183,6 @@ impl Local {
         // against the Managed Process: the fold below leaves it alone.
         let mut operators_keys = Vec::new();
         for (key, value) in &self.configured_attributes {
-            if key == fleet_core::package::SIGNATURE_ATTRIBUTE {
-                continue;
-            }
             let taken = |list: &[KeyValue]| list.iter().any(|kv| kv.key == *key);
             if !taken(&description.identifying_attributes)
                 && !taken(&description.non_identifying_attributes)

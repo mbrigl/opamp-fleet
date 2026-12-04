@@ -675,6 +675,17 @@ fn operator_attributes<'de, D: serde::Deserializer<'de>>(
                 first_leaf(key, &value)
             )));
         }
+        // Which package signatures this Client requires is said by its keys, never by an
+        // attribute (PKG-signatures-hybrid-ml-dsa §7): set by hand, it would ask the Server for a
+        // pair this Client cannot check, or claim a check it does not make.
+        if first_leaf(key.clone(), &value) == fleet_core::package::SIGNATURE_ATTRIBUTE {
+            return Err(D::Error::custom(format!(
+                "[attributes] {:?}: the Client reports this key itself, from the keys it holds — \
+                 set [packages] verification_key_ml_dsa beside verification_key to require both \
+                 signatures. Remove the entry.",
+                fleet_core::package::SIGNATURE_ATTRIBUTE
+            )));
+        }
         match value {
             toml::Value::String(text) => {
                 attributes.insert(key, text);
@@ -3006,5 +3017,25 @@ mod tests {
             .expect("the Ed25519 key alone loads as today")
             .package_key_ml_dsa()
             .is_none());
+    }
+
+    /// `[attributes]` cannot state which package signatures the Client requires, however TOML
+    /// spells the key: the start fails naming it (PKG-signatures-hybrid-ml-dsa §7).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn the_hybrid_attribute_cannot_be_configured() {
+        for text in [
+            "[attributes]\n\"opamp_fleet.package.signature\" = \"ed25519+ml-dsa-65\"\n",
+            "[attributes]\nopamp_fleet.package.signature = \"ed25519+ml-dsa-65\"\n",
+        ] {
+            let err = toml::from_str::<ClientConfig>(text)
+                .expect_err(text)
+                .to_string();
+            assert!(
+                err.contains("opamp_fleet.package.signature"),
+                "{text}: {err}"
+            );
+            assert!(err.contains("verification_key_ml_dsa"), "{text}: {err}");
+        }
     }
 }

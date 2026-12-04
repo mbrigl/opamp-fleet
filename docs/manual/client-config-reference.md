@@ -118,6 +118,8 @@ region = "eu-central"
 - A key starting `supervisor.` fails the start, naming it: quoted, dotted, or under
   `[attributes.supervisor]`. That namespace holds the kinds (`supervisor.kind.*`) and
   `supervisor.package.version`. The Server refuses a label there too.
+- `opamp_fleet.package.signature` fails the start too, quoted or dotted. The Client reports it
+  from its keys ([`verification_key_ml_dsa`](#packages)), and the Server refuses a label with it.
 - An entry for `service.name` or `service.instance.name` is ignored. The Supervisor reports both.
 - To tag **one** Agent, set a Server label (`PUT /api/v1/agents/<uid>/labels`). It applies at once.
   A label on the Client Agent holds for all its Agents, below their own labels.

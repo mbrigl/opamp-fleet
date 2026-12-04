@@ -2086,9 +2086,8 @@ mod tests {
         assert!(entries.iter().all(|entry| entry["check"] == "signature"));
     }
 
-    /// A Client with both keys refuses an offer that is not a pair before anything is downloaded,
-    /// an Ed25519 signature alone included, and names the ML-DSA key; the offer of a pair it
-    /// downloads and verifies. Its own update takes the same path.
+    /// A Client with both keys refuses an Ed25519 signature alone before anything is requested or
+    /// staged, and names the ML-DSA key.
     /// Verifies: PKG-signatures-hybrid-ml-dsa
     #[tokio::test]
     async fn a_client_with_both_keys_refuses_an_ed25519_signature_alone_before_downloading() {
