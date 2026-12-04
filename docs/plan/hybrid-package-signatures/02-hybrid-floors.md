@@ -56,3 +56,34 @@ unattended — the pair check, the key and the store pattern exist after ticket 
 onto the floors. The criteria above decide it. Stop: if an existing floor test has to change, or
 the old route's body would differ by a byte, hand off with a note under `.scratch/` instead of
 adapting the test.
+
+## Stopped (2026-12-04)
+
+The session stopped at the ticket's stop: the `PUT` of
+[PKG-signatures-hybrid-ml-dsa §12](../../adr/PKG-signatures-hybrid-ml-dsa.md) needs
+`signature_ml_dsa` in `FloorSpec` (`crates/fleet-server/src/api.rs`). An existing test builds that
+struct as a literal:
+`an_act_withdrawing_trust_whose_store_answered_an_error_is_recorded_all_the_same` in the same file.
+It would have to gain `signature_ml_dsa: None`. No assertion would change. Every way around it
+renames the OpenAPI schema or adds a test-only handler. The human decides whether that line may
+change.
+
+Landed on the branch:
+
+- `opamp-fleetctl package floor --ml-dsa-key` prints both signatures (criterion 1).
+- Both stores hold a floor's ML-DSA-65 signature. PostgreSQL migration 23 names 0.8.10.
+  `PackageFloors::put_pair` writes the pair. The list shows `signature_ml_dsa`.
+- `GET /v1/package-floors` answers byte for byte as before (criterion 3).
+- `GET /v1/package-floors/ml-dsa-65` answers the floors with both signatures, behind the same
+  admission (criterion 4).
+
+Open:
+
+- `signature_ml_dsa` on the `PUT` (criterion 2), once the human rules on the test above.
+- The Gateway's second route (criterion 5).
+- The Client's fetch of the new route and its pair check (criteria 6 to 8).
+- `docs/manual/rollout.md`, `docs/manual/client-gateway.md` and `CHANGELOG.md`.
+
+The Server keeps a floor's pair in `Floor.signature`, 64 or 3 373 bytes, read through
+`Floor::ed25519` and `Floor::ml_dsa`. A field of its own, as an entry has, would change the `Floor`
+literals of the existing store contract and import tests.
