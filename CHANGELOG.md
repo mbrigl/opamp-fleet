@@ -83,8 +83,9 @@ carries a date once its tag exists.
   `[packages] verification_key_ml_dsa`, the hex ML-DSA-65 public key. With it, each entry and each
   floor reports `signature_ml_dsa_state` `valid` or `invalid`, checked when it is written and when
   the store is loaded; without it, `unchecked`, and `missing` where there is no such signature. An
-  `invalid` one is stored and offered all the same, with a warning in the log at the load. A
-  malformed key fails the start naming it. **What to do:** nothing; to have the Server check the
+  `invalid` one is stored and offered all the same, with a warning in the log at the write and at
+  the load. A floor's `package_floor.set` audit entry names the state. A malformed key fails the
+  start naming it. **What to do:** nothing; to have the Server check the
   second signature, add the ML-DSA-65 public key to its `[packages]`.
 
 ### Fixed
