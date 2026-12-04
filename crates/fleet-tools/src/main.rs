@@ -109,11 +109,11 @@ mod tests {
         );
     }
 
-    /// `pki init` takes the ML-DSA-65 public key in hex, and needs none
+    /// `pki init --ml-dsa` asks for the ML-DSA-65 key pair, and a fleet needs none
     /// (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
     #[test]
-    fn pki_init_takes_the_ml_dsa_public_key() {
+    fn pki_init_takes_ml_dsa() {
         let init = |extra: &[&str]| {
             let mut all = vec![
                 "opamp-fleetctl",
@@ -128,17 +128,12 @@ mod tests {
             ];
             all.extend_from_slice(extra);
             match Cli::try_parse_from(all).expect("parse").tree {
-                Tree::Pki(pki::Command::Init {
-                    ml_dsa_public_key, ..
-                }) => ml_dsa_public_key,
+                Tree::Pki(pki::Command::Init { ml_dsa, .. }) => ml_dsa,
                 _ => panic!("init"),
             }
         };
-        assert_eq!(init(&[]), None);
-        assert_eq!(
-            init(&["--ml-dsa-public-key", "abcd"]).as_deref(),
-            Some("abcd")
-        );
+        assert!(!init(&[]));
+        assert!(init(&["--ml-dsa"]));
     }
 
     // Verifies: OPS-operator-program-fleetctl

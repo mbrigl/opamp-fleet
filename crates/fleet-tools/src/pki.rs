@@ -79,12 +79,12 @@ pub enum Command {
         /// Server host's PKCS#11 token.
         #[arg(long)]
         ca_keys_on_token: bool,
-        /// The ML-DSA-65 public key in hex, as `package keygen --ml-dsa` prints it: written
-        /// beside the Ed25519 one as package-signing-key-ml-dsa.pub and named in
-        /// supervisor.toml.fragment, so a host installed from these files requires both
-        /// signatures (PKG-signatures-hybrid-ml-dsa §5).
-        #[arg(long, value_name = "HEX")]
-        ml_dsa_public_key: Option<String>,
+        /// Make the second, ML-DSA-65 package signing key too: its seed as
+        /// package-signing-key-ml-dsa.seed and its public key as package-signing-key-ml-dsa.pub
+        /// into --offline-dir, the key named in supervisor.toml.fragment, so a host installed from
+        /// these files requires both signatures (PKG-signatures-hybrid-ml-dsa §5).
+        #[arg(long)]
+        ml_dsa: bool,
     },
     /// On the Server host: make the client CA's, the bootstrap CA's and the audit key on its
     /// PKCS#11 token, and the two CA certificates and token.toml.fragment into --out.
@@ -228,7 +228,7 @@ pub fn run(command: Command) -> Result<u8, String> {
             bootstrap_ca_days,
             server_days,
             ca_keys_on_token,
-            ml_dsa_public_key,
+            ml_dsa,
         } => init_with(
             &InitOptions {
                 server_dir,
@@ -243,7 +243,7 @@ pub fn run(command: Command) -> Result<u8, String> {
                 server_days,
                 ca_keys_on_token,
             },
-            ml_dsa_public_key.as_deref(),
+            ml_dsa,
         )?,
         Command::TokenInit {
             token,
@@ -391,30 +391,19 @@ struct Made {
 /// [`init_with`] without an ML-DSA-65 key, as a fleet without one runs `pki init`.
 #[cfg(test)]
 fn init(options: &InitOptions) -> Result<Vec<String>, String> {
-    init_with(options, None)
+    init_with(options, false)
 }
 
 /// `pki init` (OPS-operator-program-fleetctl §7): the three CAs, the server certificate and the package signing
 /// key, split into what the Server host needs — the bootstrap CA's key among it — and what stays
 /// offline, the server CA's key and the package signing key. Returns the lines
-/// to print. Given `ml_dsa_public_key`, the hex ML-DSA-65 public key, it writes that beside the
-/// Ed25519 one as `package-signing-key-ml-dsa.pub` and names it in the host's fragment
+/// to print. With `ml_dsa` it makes the ML-DSA-65 package signing key too, its seed and its
+/// public key beside the Ed25519 ones offline, and names the public key in the host's fragment
 /// (PKG-signatures-hybrid-ml-dsa §5).
 ///
 /// # Errors
-/// Returns the message to print when an option is invalid, the ML-DSA-65 key is none, a file
-/// exists, or writing fails.
-pub fn init_with(
-    options: &InitOptions,
-    ml_dsa_public_key: Option<&str>,
-) -> Result<Vec<String>, String> {
-    let ml_dsa = ml_dsa_public_key
-        .map(|text| {
-            fleet_core::package::ml_dsa_public_key(text)
-                .map(|_| text.trim().to_string())
-                .map_err(|e| format!("--ml-dsa-public-key: {e}"))
-        })
-        .transpose()?;
+/// Returns the message to print when an option is invalid, a file exists, or writing fails.
+pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, String> {
     check_product(&options.product)?;
     options.organization.check()?;
     let names = names(&options.names)?;
@@ -460,6 +449,9 @@ pub fn init_with(
     )?;
     // The package signing key stays with the server CA's (OPS-operator-program-fleetctl §7).
     let (signing_key, verification_key) = crate::package::signing_key()?;
+    let ml_dsa = ml_dsa
+        .then(crate::package::ml_dsa_signing_key)
+        .transpose()?;
 
     let server_path = destination(&options.server_dir, options.server_path.as_deref())?;
     let host_path = destination(&options.offline_dir, options.host_path.as_deref())?;
@@ -490,7 +482,7 @@ pub fn init_with(
         quoted(&host_path, "bootstrap-key.pem"),
         toml::Value::String(verification_key.clone()),
     );
-    if let Some(key) = &ml_dsa {
+    if let Some((_, key)) = &ml_dsa {
         supervisor_toml.push_str(&format!(
             "verification_key_ml_dsa = {}\n",
             toml::Value::String(key.clone())
@@ -520,7 +512,12 @@ pub fn init_with(
         },
         cert("package-signing-key.pub", &format!("{verification_key}\n")),
     ];
-    if let Some(key) = &ml_dsa {
+    if let Some((seed, key)) = ml_dsa {
+        offline_files.push(File {
+            name: "package-signing-key-ml-dsa.seed",
+            contents: seed,
+            key: true,
+        });
         offline_files.push(cert("package-signing-key-ml-dsa.pub", &format!("{key}\n")));
     }
     offline_files.push(cert("supervisor.toml.fragment", &supervisor_toml));
@@ -1317,6 +1314,15 @@ pub(crate) fn write_key(path: &Path, contents: &[u8]) -> Result<(), String> {
 /// Writes a new file; a key is `0600` from the moment it exists, and an existing file is never
 /// replaced (OPS-operator-program-fleetctl §15). The one writer of every private key the tool makes, through
 /// [`write_all`] or [`write_key`]. A write that fails part-way removes what it wrote.
+/// A public file at `path`, never over one that exists: what `package keygen --out <dir>` writes
+/// beside the private key.
+///
+/// # Errors
+/// Returns the message to print when the file exists or cannot be written.
+pub(crate) fn write_public(path: &Path, contents: &str) -> Result<(), String> {
+    write_file(path, contents.as_bytes(), false)
+}
+
 fn write_file(path: &Path, contents: &[u8], key: bool) -> Result<(), String> {
     use std::io::Write as _;
     let mut options = std::fs::OpenOptions::new();
@@ -1483,21 +1489,21 @@ mod tests {
         );
     }
 
-    /// Given the ML-DSA-65 public key, `init` writes it beside the Ed25519 one as
-    /// `package-signing-key-ml-dsa.pub`, and the host's fragment names both; a key that is none
-    /// is refused before anything is written, and without one nothing names it
-    /// (PKG-signatures-hybrid-ml-dsa §5).
+    /// With `--ml-dsa`, `init` makes the ML-DSA-65 key pair offline beside the Ed25519 one: the
+    /// seed owner-only, the public key as `package-signing-key-ml-dsa.pub`, named in the host's
+    /// fragment, and what the seed signs verifies under it; nothing reaches the Server's side, and
+    /// without the flag nothing names it (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
     #[test]
-    fn init_writes_the_ml_dsa_public_key_into_the_fleet_files_when_given_it() {
-        let ml_dsa = hex::encode([0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN]);
+    fn init_with_ml_dsa_makes_the_second_key_pair_into_the_fleet_files() {
         let root = tempfile::tempdir().expect("tempdir");
-        init_with(&options(root.path()), Some(&format!(" {ml_dsa}\n"))).expect("init");
+        init_with(&options(root.path()), true).expect("init");
         let offline = root.path().join("offline");
         assert_eq!(
             files(&offline),
             [
                 "package-signing-key-ml-dsa.pub",
+                "package-signing-key-ml-dsa.seed",
                 "package-signing-key.pk8",
                 "package-signing-key.pub",
                 "server-ca-key.pem",
@@ -1505,10 +1511,21 @@ mod tests {
                 "supervisor.toml.fragment"
             ]
         );
-        assert_eq!(
-            std::fs::read_to_string(offline.join("package-signing-key-ml-dsa.pub")).expect("read"),
-            format!("{ml_dsa}\n")
-        );
+        let seed = std::fs::read(offline.join("package-signing-key-ml-dsa.seed")).expect("read");
+        assert_eq!(seed.len(), 32, "the FIPS 204 seed");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(offline.join("package-signing-key-ml-dsa.seed"))
+                .expect("metadata")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "{mode:o}");
+        }
+        let public =
+            std::fs::read_to_string(offline.join("package-signing-key-ml-dsa.pub")).expect("read");
+        let public = public.strip_suffix('\n').expect("one line");
+        let key = fleet_core::package::ml_dsa_public_key(public).expect("an ML-DSA-65 key");
         let fragment: toml::Table =
             std::fs::read_to_string(offline.join("supervisor.toml.fragment"))
                 .expect("read")
@@ -1516,15 +1533,22 @@ mod tests {
                 .expect("toml");
         assert_eq!(
             fragment["packages"]["verification_key_ml_dsa"].as_str(),
-            Some(&ml_dsa[..])
+            Some(public)
         );
         assert!(fragment["packages"]["verification_key"].as_str().is_some());
-
-        let refused = tempfile::tempdir().expect("tempdir");
-        let err = init_with(&options(refused.path()), Some("abcd")).expect_err("no key");
-        assert!(err.contains("--ml-dsa-public-key"), "{err}");
-        assert!(!refused.path().join("offline").exists());
-        assert!(!refused.path().join("server").exists());
+        let signing = crate::package::ml_dsa_key_of(&seed).expect("a seed");
+        let signature =
+            hex::decode(crate::package::ml_dsa_sign(&signing, b"a statement").expect("sign"))
+                .expect("hex");
+        assert!(
+            fleet_core::package::pair::MlDsa65Key::from_bytes(&key)
+                .expect("key")
+                .verifies(b"a statement", &signature),
+            "the seed signs for the public key"
+        );
+        assert!(files(&root.path().join("server"))
+            .iter()
+            .all(|name| !name.starts_with("package-signing-key")));
 
         let without = tempfile::tempdir().expect("tempdir");
         init(&options(without.path())).expect("init");

@@ -70,7 +70,10 @@ pub enum Command {
     /// ML-DSA-65 key instead, its public key the value for `[packages] verification_key_ml_dsa`.
     Keygen {
         /// Where to write the private key: PKCS#8 for Ed25519, the 32-byte FIPS 204 seed for
-        /// ML-DSA-65. Keep it secret; ideally off the Server host.
+        /// ML-DSA-65. Keep it secret; ideally off the Server host. A directory, such as the
+        /// offline directory of `pki init`, receives the private key and the public key under
+        /// the names of the fleet's files: package-signing-key.pk8 and .pub, or with --ml-dsa
+        /// package-signing-key-ml-dsa.seed and .pub.
         #[arg(
             long,
             default_value = "package-signing-key.pk8",
@@ -213,6 +216,10 @@ pub fn run(command: Command) -> Result<(), String> {
             .build()
             .map_err(|e| format!("cannot start the runtime: {e}"))?
             .block_on(crate::fetch::run(args)),
+        Command::Keygen { out, ml_dsa } if out.is_dir() => {
+            println!("{}", keygen_into(&out, ml_dsa)?);
+            Ok(())
+        }
         Command::Keygen { out, ml_dsa: true } => {
             println!("{}", keygen_ml_dsa(&out)?);
             Ok(())
@@ -533,6 +540,23 @@ fn artifact_signatures(
 /// # Errors
 /// Returns the message to print when no randomness is had or the file cannot be written.
 fn keygen_ml_dsa(out: &Path) -> Result<String, String> {
+    let (seed, public_key) = ml_dsa_signing_key()?;
+    crate::pki::write_key(out, &seed)?;
+    eprintln!(
+        "wrote the ML-DSA-65 private key (its seed) to {} (keep it secret)",
+        out.display()
+    );
+    eprintln!("public key (hex) — set this as the Client's [packages] verification_key_ml_dsa:");
+    Ok(public_key)
+}
+
+/// A new ML-DSA-65 key: its 32-byte FIPS 204 seed, in a buffer wiped on drop, and its public key
+/// in hex (PKG-signatures-hybrid-ml-dsa §4). `keygen --ml-dsa` and `pki init --ml-dsa` both make
+/// it here.
+///
+/// # Errors
+/// Returns the message to print when no randomness is had.
+pub(crate) fn ml_dsa_signing_key() -> Result<(Zeroizing<Vec<u8>>, String), String> {
     use ring::rand::SecureRandom as _;
     let mut seed = Zeroizing::new(vec![0u8; 32]);
     ring::rand::SystemRandom::new()
@@ -544,18 +568,51 @@ fn keygen_ml_dsa(out: &Path) -> Result<String, String> {
             .verifying_key()
             .encode(),
     );
-    crate::pki::write_key(out, &seed)?;
-    eprintln!(
-        "wrote the ML-DSA-65 private key (its seed) to {} (keep it secret)",
-        out.display()
-    );
-    eprintln!("public key (hex) — set this as the Client's [packages] verification_key_ml_dsa:");
+    Ok((seed, public_key))
+}
+
+/// `keygen --out <dir>`: the private key and the public key, under the names of the fleet's files
+/// (`package-signing-key.pk8` and `.pub`, or with `ml_dsa` `package-signing-key-ml-dsa.seed` and
+/// `.pub`), so the public key reaches a file without a shell redirect. Neither is written over a
+/// file. Returns the public key, which is printed as well.
+///
+/// # Errors
+/// Returns the message to print when a file exists or cannot be written.
+fn keygen_into(dir: &Path, ml_dsa: bool) -> Result<String, String> {
+    let (private, public) = if ml_dsa {
+        (
+            "package-signing-key-ml-dsa.seed",
+            "package-signing-key-ml-dsa.pub",
+        )
+    } else {
+        ("package-signing-key.pk8", "package-signing-key.pub")
+    };
+    let public_path = dir.join(public);
+    if public_path.exists() {
+        return Err(format!(
+            "{} exists; nothing was written",
+            public_path.display()
+        ));
+    }
+    let public_key = if ml_dsa {
+        keygen_ml_dsa(&dir.join(private))?
+    } else {
+        let (pkcs8, public_key) = signing_key()?;
+        crate::pki::write_key(&dir.join(private), &pkcs8)?;
+        eprintln!(
+            "wrote the private key to {} (keep it secret)",
+            dir.join(private).display()
+        );
+        public_key
+    };
+    crate::pki::write_public(&public_path, &format!("{public_key}\n"))?;
+    eprintln!("wrote the public key to {}", public_path.display());
     Ok(public_key)
 }
 
 /// The ML-DSA-65 key a 32-byte seed derives. The seed is copied once, into a buffer wiped on
 /// drop; the key wipes itself when it is dropped (SEC-secrets-wiped-client-copies-locked).
-fn ml_dsa_key_of(seed: &[u8]) -> Result<ml_dsa::SigningKey<ml_dsa::MlDsa65>, String> {
+pub(crate) fn ml_dsa_key_of(seed: &[u8]) -> Result<ml_dsa::SigningKey<ml_dsa::MlDsa65>, String> {
     let mut held = Zeroizing::new(ml_dsa::Seed::default());
     if seed.len() != held.len() {
         return Err(format!(
@@ -1119,6 +1176,44 @@ mod tests {
             fleet_core::package::pair::verify_pair(&statement, &pair, &ed25519_public, &public),
             Ok(())
         );
+    }
+
+    /// `keygen --out <dir>` writes the private key and the public key under the fleet files'
+    /// names, for Ed25519 and with `--ml-dsa`, and never over a public key that is there
+    /// (PKG-signatures-hybrid-ml-dsa §5).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn keygen_into_a_directory_writes_both_halves_under_the_fleet_files_names() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for ml_dsa in [false, true] {
+            let printed = keygen_into(dir.path(), ml_dsa).expect("keygen");
+            let (private, public) = if ml_dsa {
+                (
+                    "package-signing-key-ml-dsa.seed",
+                    "package-signing-key-ml-dsa.pub",
+                )
+            } else {
+                ("package-signing-key.pk8", "package-signing-key.pub")
+            };
+            assert!(dir.path().join(private).is_file());
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join(public)).expect("read"),
+                format!("{printed}\n")
+            );
+        }
+        assert!(fleet_core::package::ml_dsa_public_key(
+            &std::fs::read_to_string(dir.path().join("package-signing-key-ml-dsa.pub"))
+                .expect("read")
+        )
+        .is_ok());
+        let again = tempfile::tempdir().expect("tempdir");
+        std::fs::write(again.path().join("package-signing-key-ml-dsa.pub"), "kept").expect("write");
+        let err = keygen_into(again.path(), true).expect_err("a public key is there");
+        assert!(err.contains("exists"), "{err}");
+        assert!(!again
+            .path()
+            .join("package-signing-key-ml-dsa.seed")
+            .exists());
     }
 
     /// `keygen` leaves the key file owner-only and nothing beside it, and refuses to replace a file
