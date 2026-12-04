@@ -176,8 +176,7 @@ Without host access, upload the old content as a new, greater version.
 ### A floor with both signatures
 
 A Client with both keys ([both signatures](#both-signatures)) keeps a floor only when its Ed25519
-and its ML-DSA-65 signature both verify
-([PKG-signatures-hybrid-ml-dsa §9](../adr/PKG-signatures-hybrid-ml-dsa.md)).
+and its ML-DSA-65 signature both verify.
 
 - It fetches `/v1/package-floors/ml-dsa-65` in place of `/v1/package-floors`. The Server serves
   there only the floors that carry both signatures.

@@ -264,8 +264,7 @@ fetch.
   Gateway last fetched from that route. A failed fetch keeps what it held, and is logged.
 - Both stand behind the handshake and the revocation verdict of `/v1/opamp`. An enrolling peer gets
   `403`. Before its first fetch, a route answers `503`.
-- It checks no signature. Each host checks its own
-  ([PKG-signatures-hybrid-ml-dsa §12](../adr/PKG-signatures-hybrid-ml-dsa.md)).
+- It checks no signature. Each host checks its own.
 
 ## What a Gateway does not do
 
