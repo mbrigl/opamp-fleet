@@ -265,6 +265,9 @@ fetch.
 - Both stand behind the handshake and the revocation verdict of `/v1/opamp`. An enrolling peer gets
   `403`. Before its first fetch, a route answers `503`.
 - It checks no signature. Each host checks its own.
+- **Update the Gateway before its hosts get the ML-DSA-65 key.** A Gateway of 0.8.10 or older
+  answers `/v1/package-floors/ml-dsa-65` with `404`. A host with both keys behind it then keeps no
+  new floor until the Gateway is updated. The floors it holds stay.
 
 ## What a Gateway does not do
 

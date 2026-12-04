@@ -56,13 +56,17 @@ carries a date once its tag exists.
   `verification_key_ml_dsa` fetches the new route and keeps a floor only when both signatures
   verify. Its `package-floors.json` keeps its format, so a Client rolled back reads it. The
   PostgreSQL store gains a nullable column, `package_floors.signature_ml_dsa`, at startup.
-  **What to do:** sign each floor with both keys before a host is given the ML-DSA-65 key; such a
-  host keeps no floor signed with Ed25519 alone. During a rolling update, an instance of 0.8.10
-  that raises a floor leaves the ML-DSA-65 signature of the version before. A host with both keys
-  then keeps its old floor, and nothing else changes. Write that floor again with both signatures
-  once every instance runs 0.8.11. A Server rolled back to 0.8.10 on PostgreSQL ignores the
-  column. On the filesystem store it fails to open a floors file that holds an ML-DSA-65
-  signature: write those floors again without it first.
+  **What to do:** update the Server and every Gateway, and sign each floor with both keys, before a
+  host is given the ML-DSA-65 key. Such a host keeps no floor signed with Ed25519 alone. A Server
+  or Gateway of 0.8.10 or older answers the new route `404`, and the host then keeps no new floor
+  until that hop is updated; the floors it holds stay. During a rolling update, an instance of
+  0.8.10 that raises a floor leaves the ML-DSA-65 signature of the version before. A host with both
+  keys then keeps its old floor, and nothing else changes. Write that floor again with both
+  signatures once every instance runs 0.8.11. A Server rolled back to 0.8.10 on PostgreSQL ignores
+  the column. On the filesystem store it fails to open a floors file that holds an ML-DSA-65
+  signature: write those floors again without it first. A floor signature that is not 64 bytes,
+  which no release writes, fails the filesystem store's open; PostgreSQL skips that floor and
+  warns.
 
 ### Fixed
 

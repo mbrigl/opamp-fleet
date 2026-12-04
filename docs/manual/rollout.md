@@ -204,7 +204,9 @@ The public key goes into `[packages] verification_key_ml_dsa` of each Client tha
 both. `sign` prints the Ed25519 signature on the first line and the ML-DSA-65 one on the second.
 Sign each floor with both keys too, with `package floor --ml-dsa-key`: such a Client keeps only a
 floor that carries both
-([keeping old builds off the fleet](tools.md#keeping-old-builds-off-the-fleet)).
+([keeping old builds off the fleet](tools.md#keeping-old-builds-off-the-fleet)). Update the Server
+and every Gateway before a host gets the key: a hop of 0.8.10 or older answers that Client's floor
+route with `404`, and it keeps no new floor until the hop is updated.
 
 ## 4. Give it to the Server
 
