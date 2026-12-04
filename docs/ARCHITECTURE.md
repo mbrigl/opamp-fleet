@@ -114,7 +114,9 @@ Six crates in one workspace
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   version taken apart (`version`), the platform aliases (`platform`), the statements a package
   signature and a floor cover, with the one download range both ends serve (`package`)
-  ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the
+  ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
+  of an Ed25519 and ML-DSA-65 signature pair over them with `ring` and `ml-dsa`, in the adapter
+  `package::pair` ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)), the
   renewal proof (`renewal`) and the bootstrap proof (`bootstrap_proof`) a CSR carries — read from
   a CSR by the adapter `csr` — the host a certificate that names none is taken for, when a
   certificate counts as ending, with its end read and put in the line `pki status` prints by the

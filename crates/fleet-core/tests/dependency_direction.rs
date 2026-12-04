@@ -80,6 +80,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("host", Core),
             ("naming", Core),
             ("package", Core),
+            // The check of a package signature pair, with `ring` and `ml-dsa`
+            // (PKG-signatures-hybrid-ml-dsa).
+            ("package::pair", Adapter),
             // The bootstrap PKCS#12 file (SEC-bootstrap-certificates-and-enrolment): its rule, and its binding to `p12-keystore`.
             ("pkcs12", Core),
             ("pkcs12::file", Adapter),

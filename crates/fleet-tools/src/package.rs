@@ -954,7 +954,7 @@ mod tests {
         assert_eq!(std::fs::read(&seedfile).expect("read"), seed);
 
         // The public key `keygen --ml-dsa` prints is the one the seed derives.
-        let public = fleet_core::package::MlDsa65Key::from_bytes(
+        let public = fleet_core::package::pair::MlDsa65Key::from_bytes(
             &load_ml_dsa_key(&seedfile)
                 .expect("load")
                 .expanded_key()
@@ -964,7 +964,7 @@ mod tests {
         .expect("public key");
         let (_, printed) = ml_dsa_signing_key().expect("a key");
         assert_eq!(printed.len(), 3904, "1952 bytes in hex");
-        assert!(fleet_core::package::MlDsa65Key::from_hex(&printed).is_ok());
+        assert!(fleet_core::package::pair::MlDsa65Key::from_hex(&printed).is_ok());
 
         let (ed25519, ml_dsa) =
             artifact_signatures(&keyfile, Some(&seedfile), "otelcol", "1.0.0", &artifact)
@@ -986,7 +986,7 @@ mod tests {
             .as_ref()
             .to_vec();
         assert_eq!(
-            fleet_core::package::verify_pair(&statement, &pair, &ed25519_public, &public),
+            fleet_core::package::pair::verify_pair(&statement, &pair, &ed25519_public, &public),
             Ok(())
         );
         let (alone, none) =

@@ -969,7 +969,7 @@ fn verify_staged_with(
     staged: &Staged,
     package: &PackageDownload,
     key: &[u8],
-    ml_dsa_key: Option<&fleet_core::package::MlDsa65Key>,
+    ml_dsa_key: Option<&[u8]>,
 ) -> Result<(), String> {
     if staged.content_hash != package.content_hash {
         return Err(refusals.refuse(
@@ -1051,10 +1051,7 @@ fn signature_policy<'a>(signature: &[u8], key: Option<&'a [u8]>) -> Result<&'a [
 /// offer only when its signature is the 3 373 bytes of a pair, the Ed25519 signature first. Any
 /// other length, an Ed25519 signature alone included, is refused before anything is downloaded.
 /// `Ok` is the key the ML-DSA-65 half is then checked against, `None` without one.
-fn pair_policy<'a>(
-    signature: &[u8],
-    key: Option<&'a fleet_core::package::MlDsa65Key>,
-) -> Result<Option<&'a fleet_core::package::MlDsa65Key>, String> {
+fn pair_policy<'a>(signature: &[u8], key: Option<&'a [u8]>) -> Result<Option<&'a [u8]>, String> {
     let Some(key) = key else {
         return Ok(None);
     };
@@ -1071,14 +1068,11 @@ fn pair_policy<'a>(
 }
 
 /// Checks both halves of a pair over `statement`, and names each that fails.
-fn check_pair(
-    statement: &[u8],
-    pair: &[u8],
-    key: &[u8],
-    ml_dsa_key: &fleet_core::package::MlDsa65Key,
-) -> Result<(), String> {
-    use fleet_core::package::PairRefusal;
-    match fleet_core::package::verify_pair(statement, pair, key, ml_dsa_key) {
+fn check_pair(statement: &[u8], pair: &[u8], key: &[u8], ml_dsa_key: &[u8]) -> Result<(), String> {
+    use fleet_core::package::pair::{verify_pair, MlDsa65Key, PairRefusal};
+    let ml_dsa_key = MlDsa65Key::from_bytes(ml_dsa_key)
+        .map_err(|e| format!("[packages] verification_key_ml_dsa: {e}"))?;
+    match verify_pair(statement, pair, key, &ml_dsa_key) {
         Ok(()) => Ok(()),
         Err(PairRefusal::Length(len)) => Err(format!(
             "the artifact's signature is {len} bytes, not the {} of an Ed25519 and an ML-DSA-65 \
@@ -2013,20 +2007,14 @@ mod tests {
     }
 
     /// A fresh ML-DSA-65 key pair: the expanded signing key and the public key a Client holds.
-    fn ml_dsa_keypair() -> (
-        ml_dsa::ExpandedSigningKey<ml_dsa::MlDsa65>,
-        fleet_core::package::MlDsa65Key,
-    ) {
+    fn ml_dsa_keypair() -> (ml_dsa::ExpandedSigningKey<ml_dsa::MlDsa65>, Vec<u8>) {
         use ring::rand::SecureRandom as _;
         let mut seed = [0u8; 32];
         ring::rand::SystemRandom::new()
             .fill(&mut seed)
             .expect("seed");
         let signing = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
-        let public = fleet_core::package::MlDsa65Key::from_bytes(
-            &signing.expanded_key().verifying_key().encode(),
-        )
-        .expect("public key");
+        let public = signing.expanded_key().verifying_key().encode().to_vec();
         (signing.expanded_key().clone(), public)
     }
 

@@ -92,7 +92,7 @@ pub struct ClientConfig {
     /// the second half of a package signature pair is checked against
     /// (PKG-signatures-hybrid-ml-dsa §5). Set only beside [`package_key`](Self::package_key).
     #[serde(skip)]
-    pub package_key_ml_dsa: Option<fleet_core::package::MlDsa65Key>,
+    pub package_key_ml_dsa: Option<Vec<u8>>,
     /// The file's own text with secret values masked (see
     /// [`redact_secrets`](crate::config_file::redact_secrets)), kept from load so the Client's own
     /// Agent can report it as its effective configuration — the file *is* what this Client runs (a
@@ -1324,7 +1324,7 @@ impl ClientConfig {
                     path.display()
                 ));
             }
-            let key = fleet_core::package::MlDsa65Key::from_hex(key_hex).map_err(|e| {
+            let key = fleet_core::package::ml_dsa_public_key(key_hex).map_err(|e| {
                 format!(
                     "{}: [packages].verification_key_ml_dsa is not an ML-DSA-65 public key: {e}",
                     path.display()
@@ -1398,8 +1398,8 @@ impl ClientConfig {
 
     /// The ML-DSA-65 public key the second half of a package signature pair is verified against
     /// (PKG-signatures-hybrid-ml-dsa §5), or `None`. With it, a package needs both signatures.
-    pub fn package_key_ml_dsa(&self) -> Option<&fleet_core::package::MlDsa65Key> {
-        self.package_key_ml_dsa.as_ref()
+    pub fn package_key_ml_dsa(&self) -> Option<&[u8]> {
+        self.package_key_ml_dsa.as_deref()
     }
 
     /// The CA bundle that replaces the built-in roots, when one is configured (SEC-tls13-bounded-input-capped-waits).
@@ -2976,11 +2976,8 @@ mod tests {
         let loaded = ClientConfig::load(&path).expect("both keys load");
         assert_eq!(loaded.package_key(), Some(&[7u8; 32][..]));
         assert_eq!(
-            loaded
-                .package_key_ml_dsa()
-                .expect("the ML-DSA key")
-                .to_bytes(),
-            vec![0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN]
+            loaded.package_key_ml_dsa(),
+            Some(&[0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN][..])
         );
 
         for (body, why) in [
