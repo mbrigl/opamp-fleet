@@ -5,6 +5,10 @@
 //! signs nothing — and every signature is made over [`fleet_core::package::statement`], the same
 //! bytes `package sign` signs from an artifact, so the Client cannot tell the two forms apart.
 //!
+//! Signed with the Ed25519 key alone, the file stays `opamp-fleet-signing-v1`. Signed with the
+//! ML-DSA-65 key beside it, it becomes `opamp-fleet-signing-v2`: the same file with
+//! `signature_ml_dsa` beside `signature` in each entry (PKG-signatures-hybrid-ml-dsa §13).
+//!
 //! What it does **not** do is check a hash against anything: the hashes are the Server's, and
 //! comparing them with upstream's checksums or with the files is the operator's duty (PKG-signed-packages-and-delivery §23).
 //! The tool prints each one as it signs it so the comparison has something to look at.
@@ -14,9 +18,13 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
 
-/// The one format this tool reads and writes. Another value is refused rather than guessed at: a
-/// later format is a new value, never an edit of this one.
+/// The format the UI downloads and the Ed25519 key alone signs. Another value is refused rather
+/// than guessed at: a later format is a new value, never an edit of this one.
 pub const FORMAT: &str = "opamp-fleet-signing-v1";
+
+/// The format of a file signed with both keys: [`FORMAT`] with `signature_ml_dsa` beside
+/// `signature` in each entry (PKG-signatures-hybrid-ml-dsa §13).
+pub const FORMAT_V2: &str = "opamp-fleet-signing-v2";
 
 /// A signing file is a handful of lines per platform; anything near this is not one.
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
@@ -34,7 +42,7 @@ pub struct SigningFile {
     entries: Vec<Entry>,
 }
 
-/// One platform's entry: what the Package holds for it, and once signed, the signature.
+/// One platform's entry: what the Package holds for it, and once signed, the signatures.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Entry {
@@ -43,13 +51,31 @@ struct Entry {
     sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     signature: Option<String>,
+    /// The ML-DSA-65 signature, hex, of a [`FORMAT_V2`] file (PKG-signatures-hybrid-ml-dsa §13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    signature_ml_dsa: Option<String>,
 }
 
-/// Reads and checks a signing file: the format, every hash's shape, and no platform twice.
+/// Reads and checks a signing file to sign with the Ed25519 key alone: the format
+/// [`FORMAT`], every hash's shape, and no platform twice.
 ///
 /// # Errors
 /// Returns what is wrong with the file; nothing has been signed when it does.
 pub fn read(path: &Path) -> Result<SigningFile, String> {
+    read_as(path, false)
+}
+
+/// Reads and checks a signing file to sign with both keys: [`FORMAT`] or [`FORMAT_V2`], every
+/// hash's shape, every ML-DSA-65 signature's shape, and no platform twice
+/// (PKG-signatures-hybrid-ml-dsa §13).
+///
+/// # Errors
+/// Returns what is wrong with the file, naming the entry; nothing has been signed when it does.
+pub fn read_for_both_keys(path: &Path) -> Result<SigningFile, String> {
+    read_as(path, true)
+}
+
+fn read_as(path: &Path, both_keys: bool) -> Result<SigningFile, String> {
     let shown = path.display();
     let size = std::fs::metadata(path)
         .map_err(|e| format!("cannot read {shown}: {e}"))?
@@ -62,17 +88,32 @@ pub fn read(path: &Path) -> Result<SigningFile, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {shown}: {e}"))?;
     let file: SigningFile =
         serde_json::from_str(&text).map_err(|e| format!("{shown} is not a signing file: {e}"))?;
-    file.check().map_err(|e| format!("{shown}: {e}"))?;
+    file.check(both_keys).map_err(|e| format!("{shown}: {e}"))?;
     Ok(file)
 }
 
 impl SigningFile {
-    fn check(&self) -> Result<(), String> {
-        if self.format != FORMAT {
-            return Err(format!(
-                "format {:?} is not {FORMAT:?}, the one this tool signs",
-                self.format
-            ));
+    fn check(&self, both_keys: bool) -> Result<(), String> {
+        match self.format.as_str() {
+            FORMAT => {}
+            FORMAT_V2 if both_keys => {}
+            FORMAT_V2 => {
+                return Err(format!(
+                    "the file is {FORMAT_V2:?}, signed with both keys — give the ML-DSA-65 key \
+                     too, with --ml-dsa-key"
+                ))
+            }
+            other if both_keys => {
+                return Err(format!(
+                    "format {other:?} is neither {FORMAT:?} nor {FORMAT_V2:?}, the ones this tool \
+                     signs"
+                ))
+            }
+            other => {
+                return Err(format!(
+                    "format {other:?} is not {FORMAT:?}, the one this tool signs"
+                ))
+            }
         }
         if self.agent_type.is_empty() || self.version.is_empty() {
             return Err("the agent_type and the version must both be named".to_string());
@@ -100,6 +141,22 @@ impl SigningFile {
                     "{platform}: the sha256 must be 64 lowercase hex characters"
                 ));
             }
+            if let Some(ml_dsa) = &entry.signature_ml_dsa {
+                if self.format != FORMAT_V2 {
+                    return Err(format!(
+                        "{platform}: signature_ml_dsa belongs to {FORMAT_V2:?}, not {:?}",
+                        self.format
+                    ));
+                }
+                let length = fleet_core::package::ML_DSA_65_SIGNATURE_LEN;
+                if hex::decode(ml_dsa).map(|bytes| bytes.len()) != Ok(length) {
+                    return Err(format!(
+                        "{platform}: the signature_ml_dsa must be the {} hex characters of an \
+                         ML-DSA-65 signature",
+                        length * 2
+                    ));
+                }
+            }
             if !seen.insert(platform.clone()) {
                 return Err(format!("{platform} is named twice"));
             }
@@ -107,19 +164,57 @@ impl SigningFile {
         Ok(())
     }
 
+    /// The statement every entry's signatures cover, in entry order, each printed as it is
+    /// about to be signed.
+    fn statements(&self) -> Vec<Vec<u8>> {
+        self.entries
+            .iter()
+            .map(|entry| {
+                // `read` let only 64 lowercase hex characters through.
+                let hash = hex::decode(&entry.sha256).expect("a checked sha256 is hex");
+                eprintln!(
+                    "  signing {}@{} {}/{}  {}",
+                    self.agent_type, self.version, entry.os, entry.arch, entry.sha256
+                );
+                fleet_core::package::statement(&self.agent_type, &self.version, &hash)
+            })
+            .collect()
+    }
+
     /// Signs every entry's statement, replacing a signature it already carried — the same key
     /// gives the same value again (Ed25519 is deterministic), another key's is the one meant.
     pub fn sign(&mut self, key: &Ed25519KeyPair) {
-        for entry in &mut self.entries {
-            // `read` let only 64 lowercase hex characters through.
-            let hash = hex::decode(&entry.sha256).expect("a checked sha256 is hex");
-            let statement = fleet_core::package::statement(&self.agent_type, &self.version, &hash);
-            eprintln!(
-                "  signing {}@{} {}/{}  {}",
-                self.agent_type, self.version, entry.os, entry.arch, entry.sha256
-            );
-            entry.signature = Some(hex::encode(key.sign(&statement).as_ref()));
+        for (entry, statement) in self.statements().iter().enumerate() {
+            self.entries[entry].signature = Some(hex::encode(key.sign(statement).as_ref()));
         }
+    }
+
+    /// Signs every entry's statement with both keys and makes the file [`FORMAT_V2`]
+    /// (PKG-signatures-hybrid-ml-dsa §13), replacing the signatures an entry already carried.
+    /// The ML-DSA-65 signing is hedged, so signing again gives another valid signature.
+    ///
+    /// # Errors
+    /// Returns the message when an ML-DSA-65 signature cannot be made; the file is then left as
+    /// it was read.
+    pub fn sign_with_both(
+        &mut self,
+        key: &Ed25519KeyPair,
+        ml_dsa_key: &ml_dsa::SigningKey<ml_dsa::MlDsa65>,
+    ) -> Result<(), String> {
+        let signed = self
+            .statements()
+            .iter()
+            .map(|statement| {
+                crate::package::ml_dsa_sign(ml_dsa_key, statement)
+                    .map(|ml_dsa| (hex::encode(key.sign(statement).as_ref()), ml_dsa))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        for (entry, (ed25519, ml_dsa)) in self.entries.iter_mut().zip(signed) {
+            entry.signature = Some(ed25519);
+            entry.signature_ml_dsa = Some(ml_dsa);
+        }
+        self.format = FORMAT_V2.to_string();
+        Ok(())
     }
 
     /// Writes the file, signatures and all, in the shape the UI reads back.
@@ -275,5 +370,152 @@ mod tests {
         std::fs::write(&big, vec![b' '; (MAX_FILE_BYTES + 1) as usize]).expect("write");
         let error = read(&big).expect_err("an oversized file is refused unread");
         assert!(error.contains("far smaller"), "{error}");
+    }
+
+    /// A fresh ML-DSA-65 key and its public key, as the Client and the Server decode it.
+    fn ml_dsa_key() -> (
+        ml_dsa::SigningKey<ml_dsa::MlDsa65>,
+        fleet_core::package::pair::MlDsa65Key,
+    ) {
+        use ring::rand::SecureRandom as _;
+        let mut seed = [0u8; 32];
+        ring::rand::SystemRandom::new()
+            .fill(&mut seed)
+            .expect("seed");
+        let key = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
+        let public = fleet_core::package::pair::MlDsa65Key::from_bytes(
+            &key.expanded_key().verifying_key().encode(),
+        )
+        .expect("a public key");
+        (key, public)
+    }
+
+    /// A v1 file signed with the Ed25519 key alone comes out exactly as before the second key
+    /// existed: the same format, the same fields in the same order, no `signature_ml_dsa`, byte
+    /// for byte (PKG-signatures-hybrid-ml-dsa §13).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa, PKG-signed-packages-and-delivery
+    #[test]
+    fn a_v1_file_signed_with_the_ed25519_key_alone_is_written_byte_for_byte_as_before() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = file_with(dir.path(), &downloaded());
+        let key = key();
+
+        let mut file = read(&path).expect("a downloaded file reads");
+        file.sign(&key);
+        let out = dir.path().join("signed.json");
+        file.write(&out).expect("write");
+
+        let signature = |hash: &str| {
+            let statement = fleet_core::package::statement(
+                "supervisor",
+                "0.5.1",
+                &hex::decode(hash).expect("hex"),
+            );
+            hex::encode(key.sign(&statement).as_ref())
+        };
+        let expected = format!(
+            "{{\n  \"format\": \"opamp-fleet-signing-v1\",\n  \"agent_type\": \"supervisor\",\n  \
+             \"version\": \"0.5.1\",\n  \"entries\": [\n    {{\n      \"os\": \"linux\",\n      \
+             \"arch\": \"amd64\",\n      \"sha256\": \"{HASH_A}\",\n      \"signature\": \"{}\"\n    \
+             }},\n    {{\n      \"os\": \"linux\",\n      \"arch\": \"arm64\",\n      \
+             \"sha256\": \"{HASH_B}\",\n      \"signature\": \"{}\"\n    }}\n  ]\n}}\n",
+            signature(HASH_A),
+            signature(HASH_B)
+        );
+        assert_eq!(std::fs::read_to_string(&out).expect("read"), expected);
+    }
+
+    /// With both keys, a v1 file comes back as v2 with both signatures in every entry, and each
+    /// pair verifies over that entry's statement as the Client checks it, and over no other
+    /// entry's. A v2 file reads and signs again (PKG-signatures-hybrid-ml-dsa §3 and §13).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn with_both_keys_every_entry_carries_both_signatures_and_the_file_is_v2() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = file_with(dir.path(), &downloaded());
+        let key = key();
+        let (ml_dsa, ml_dsa_public) = ml_dsa_key();
+
+        let mut file = read_for_both_keys(&path).expect("a downloaded v1 file reads");
+        file.sign_with_both(&key, &ml_dsa).expect("sign");
+        let out = dir.path().join("signed.json");
+        file.write(&out).expect("write");
+
+        let signed: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&out).expect("read")).expect("json");
+        assert_eq!(signed["format"], FORMAT_V2);
+        let statement_of = |hash: &str| {
+            fleet_core::package::statement("supervisor", "0.5.1", &hex::decode(hash).expect("hex"))
+        };
+        for (index, hash) in [HASH_A, HASH_B].iter().enumerate() {
+            let entry = &signed["entries"][index];
+            let mut pair = hex::decode(entry["signature"].as_str().expect("ed25519")).expect("hex");
+            pair.extend(
+                hex::decode(entry["signature_ml_dsa"].as_str().expect("ml-dsa")).expect("hex"),
+            );
+            fleet_core::package::pair::verify_pair(
+                &statement_of(hash),
+                &pair,
+                key.public_key().as_ref(),
+                &ml_dsa_public,
+            )
+            .expect("the Client's pair check accepts it");
+            let other = if index == 0 { HASH_B } else { HASH_A };
+            assert!(
+                fleet_core::package::pair::verify_pair(
+                    &statement_of(other),
+                    &pair,
+                    key.public_key().as_ref(),
+                    &ml_dsa_public,
+                )
+                .is_err(),
+                "a pair holds for its own entry alone"
+            );
+        }
+
+        let mut again = read_for_both_keys(&out).expect("a v2 file reads with both keys");
+        again.sign_with_both(&key, &ml_dsa).expect("sign again");
+        assert!(
+            read(&out).is_err(),
+            "a v2 file is not signed with the Ed25519 key alone"
+        );
+    }
+
+    /// A v2 file whose `signature_ml_dsa` is not the hex of an ML-DSA-65 signature, or a v1 file
+    /// that carries one, is refused at reading, naming the entry — nothing in it reaches a key.
+    /// Without the ML-DSA-65 key, a v2 file is refused naming `--ml-dsa-key`.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn a_malformed_ml_dsa_signature_is_refused_naming_the_entry_before_anything_is_signed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let signed_v2 = |ml_dsa: &str| {
+            let mut v = downloaded();
+            v["format"] = FORMAT_V2.into();
+            v["entries"][1]["signature_ml_dsa"] = ml_dsa.into();
+            v
+        };
+        let length = fleet_core::package::ML_DSA_65_SIGNATURE_LEN * 2;
+        for (case, body) in [
+            ("not hex", signed_v2(&"zz".repeat(length / 2))),
+            ("short", signed_v2(&"ab".repeat(64))),
+            ("long", signed_v2(&"ab".repeat(length / 2 + 1))),
+            ("in a v1 file", {
+                let mut v = signed_v2(&"ab".repeat(length / 2));
+                v["format"] = FORMAT.into();
+                v
+            }),
+        ] {
+            let path = file_with(dir.path(), &body);
+            let error = read_for_both_keys(&path).expect_err(case);
+            assert!(
+                error.contains("linux/arm64") && error.contains("signature_ml_dsa"),
+                "{case}: {error}"
+            );
+        }
+
+        let well_formed = file_with(dir.path(), &signed_v2(&"ab".repeat(length / 2)));
+        read_for_both_keys(&well_formed).expect("a well-formed v2 file reads");
+        let error = read(&well_formed).expect_err("not with the Ed25519 key alone");
+        assert!(error.contains("--ml-dsa-key"), "{error}");
     }
 }

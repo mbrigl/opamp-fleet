@@ -231,9 +231,26 @@ pub fn run(command: Command) -> Result<(), String> {
             key,
             signing_info: Some(path),
             out,
+            ml_dsa_key,
             ..
         } => {
-            // Checked whole before the key is even loaded: a file with one bad entry signs nothing.
+            // Checked whole before a key is even loaded: a file with one bad entry signs nothing.
+            if let Some(ml_dsa_key) = ml_dsa_key {
+                // Both keys make the file v2 (PKG-signatures-hybrid-ml-dsa §13).
+                let mut file = crate::signing::read_for_both_keys(&path)?;
+                let keypair = load_key(&key)?;
+                file.sign_with_both(&keypair, &load_ml_dsa_key(&ml_dsa_key)?)?;
+                let out = out.unwrap_or(path);
+                file.write(&out)?;
+                eprintln!(
+                    "wrote both signatures to {} as {} — import it on the Packages tab. These \
+                     hashes were signed as the file states them; they are only as right as your \
+                     comparison with upstream's checksums or the files.",
+                    out.display(),
+                    crate::signing::FORMAT_V2
+                );
+                return Ok(());
+            }
             let mut file = crate::signing::read(&path)?;
             let keypair = load_key(&key)?;
             file.sign(&keypair);
@@ -567,7 +584,7 @@ fn load_ml_dsa_key(path: &Path) -> Result<ml_dsa::SigningKey<ml_dsa::MlDsa65>, S
 
 /// The ML-DSA-65 signature, hex, over `statement`: the pure variant with an empty context, and
 /// hedged, so signing twice gives two valid signatures (PKG-signatures-hybrid-ml-dsa §1).
-fn ml_dsa_sign(
+pub(crate) fn ml_dsa_sign(
     key: &ml_dsa::SigningKey<ml_dsa::MlDsa65>,
     statement: &[u8],
 ) -> Result<String, String> {
@@ -1030,6 +1047,77 @@ mod tests {
             .expect_err("a PKCS#8 file is no seed");
         assert!(err.contains("keygen --ml-dsa"), "{err}");
         assert!(err.contains(&keyfile.display().to_string()), "{err}");
+    }
+
+    /// `sign --key … --ml-dsa-key … --signing-info …` writes the signing file back as v2 with both
+    /// signatures in each entry, and each pair verifies against the keys `keygen` printed; a key
+    /// that cannot be read leaves the file as it was (PKG-signatures-hybrid-ml-dsa §13).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn sign_with_both_keys_writes_the_signing_file_as_v2_with_both_signatures() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let keyfile = dir.path().join("signing.pk8");
+        let seedfile = dir.path().join("signing-ml-dsa.seed");
+        run(Command::Keygen {
+            out: keyfile.clone(),
+            ml_dsa: false,
+        })
+        .expect("keygen");
+        let public = fleet_core::package::pair::MlDsa65Key::from_hex(
+            &keygen_ml_dsa(&seedfile).expect("keygen --ml-dsa"),
+        )
+        .expect("public key");
+        let hash = "127f9a4866448977b174bc2718e4d53646c7ff571782756837ae9bf1412cfb9e";
+        let downloaded = serde_json::json!({
+            "format": crate::signing::FORMAT,
+            "agent_type": "otelcol",
+            "version": "1.19.0",
+            "entries": [{ "os": "linux", "arch": "amd64", "sha256": hash }]
+        })
+        .to_string();
+        let file = dir.path().join("signing.json");
+        std::fs::write(&file, &downloaded).expect("write");
+        let sign = |ml_dsa_key: PathBuf| {
+            run(Command::Sign {
+                key: keyfile.clone(),
+                signing_info: Some(file.clone()),
+                out: None,
+                agent_type: None,
+                version: None,
+                artifact: None,
+                ml_dsa_key: Some(ml_dsa_key),
+            })
+        };
+
+        let err = sign(keyfile.clone()).expect_err("a PKCS#8 file is no seed");
+        assert!(err.contains("keygen --ml-dsa"), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read"),
+            downloaded,
+            "nothing was written"
+        );
+
+        sign(seedfile).expect("sign with both keys");
+        let signed: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).expect("read")).expect("json");
+        assert_eq!(signed["format"], crate::signing::FORMAT_V2);
+        let entry = &signed["entries"][0];
+        let pair = [
+            hex::decode(entry["signature"].as_str().expect("ed25519")).expect("hex"),
+            hex::decode(entry["signature_ml_dsa"].as_str().expect("ml-dsa")).expect("hex"),
+        ]
+        .concat();
+        let statement =
+            fleet_core::package::statement("otelcol", "1.19.0", &hex::decode(hash).expect("hex"));
+        let ed25519_public = load_key(&keyfile)
+            .expect("load")
+            .public_key()
+            .as_ref()
+            .to_vec();
+        assert_eq!(
+            fleet_core::package::pair::verify_pair(&statement, &pair, &ed25519_public, &public),
+            Ok(())
+        );
     }
 
     /// `keygen` leaves the key file owner-only and nothing beside it, and refuses to replace a file
