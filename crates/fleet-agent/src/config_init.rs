@@ -127,17 +127,33 @@ impl Beside {
             }
             (None, pair) => pair,
         };
-        let verification_key = file(VERIFICATION_KEY_FILE).and_then(|path| {
-            let key = std::fs::read_to_string(&path)
-                .map(|text| text.trim().to_string())
-                .unwrap_or_default();
-            if key.len() == 64 && key.chars().all(|c| c.is_ascii_hexdigit()) {
-                Some(key)
-            } else {
+        // A key file's text, trimmed, a UTF-8 byte order mark dropped. Text that is not UTF-8 is
+        // most likely UTF-16, which Windows PowerShell 5.1's `>` writes.
+        let read_key = |path: &Path| -> Result<String, String> {
+            let text = std::fs::read_to_string(path).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::InvalidData {
+                    format!(
+                        "{} is not UTF-8 text — UTF-16 text, as Windows PowerShell's `>` writes \
+                         it, is not read; save it as ASCII",
+                        path.display()
+                    )
+                } else {
+                    format!("cannot read {}: {e}", path.display())
+                }
+            })?;
+            Ok(text.trim_start_matches('\u{feff}').trim().to_string())
+        };
+        let verification_key = file(VERIFICATION_KEY_FILE).and_then(|path| match read_key(&path) {
+            Ok(key) if key.len() == 64 && key.chars().all(|c| c.is_ascii_hexdigit()) => Some(key),
+            Ok(_) => {
                 warnings.push(format!(
                     "{} holds no hex Ed25519 public key; not used",
                     path.display()
                 ));
+                None
+            }
+            Err(why) => {
+                warnings.push(format!("{why}; not used"));
                 None
             }
         });
@@ -145,18 +161,23 @@ impl Beside {
         // with Ed25519 alone, which the fleet files said it must not (PKG-signatures-hybrid-ml-dsa §5).
         let verification_key_ml_dsa = file(VERIFICATION_KEY_ML_DSA_FILE).map(|path| {
             if verification_key.is_none() {
+                let ed25519 = dir.join(VERIFICATION_KEY_FILE);
+                let state = if ed25519.is_file() {
+                    "beside no usable"
+                } else {
+                    "without the"
+                };
                 return Err(format!(
-                    "{} lies there without the Ed25519 package verification key {} — the \
-                     ML-DSA-65 key is required beside it, never in its place: add \
-                     {VERIFICATION_KEY_FILE}, or remove {VERIFICATION_KEY_ML_DSA_FILE}",
+                    "{} lies there {state} Ed25519 package verification key {} — the ML-DSA-65 \
+                     key is required beside it, never in its place: put a hex Ed25519 public key \
+                     into {VERIFICATION_KEY_FILE}, or remove {VERIFICATION_KEY_ML_DSA_FILE}",
                     path.display(),
-                    dir.join(VERIFICATION_KEY_FILE).display()
+                    ed25519.display()
                 ));
             }
-            let text = std::fs::read_to_string(&path)
-                .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            let text = read_key(&path)?;
             fleet_core::package::ml_dsa_public_key(&text)
-                .map(|_| text.trim().to_string())
+                .map(|_| text)
                 .map_err(|e| format!("{} holds no ML-DSA-65 public key: {e}", path.display()))
         });
         Beside {
@@ -646,10 +667,24 @@ fn ml_dsa_taken(
         .packages
         .as_ref()
         .is_some_and(|p| p.verification_key_ml_dsa.is_some());
-    if held
-        || answers.verification_key.is_none()
-        || answers.verification_key != beside.verification_key
-    {
+    let same = match (&answers.verification_key, &beside.verification_key) {
+        (Some(answered), Some(found)) => answered.eq_ignore_ascii_case(found),
+        _ => false,
+    };
+    let why_not = if held {
+        Some("the configuration names a verification_key_ml_dsa of its own, which is kept")
+    } else if answers.verification_key.is_none() {
+        Some("no package verification key was answered, so no package is taken at all")
+    } else if !same {
+        Some(
+            "the package verification key answered is not the one in package-signing-key.pub; \
+             add verification_key_ml_dsa by hand if this host is to require both signatures",
+        )
+    } else {
+        None
+    };
+    if let Some(why) = why_not {
+        println!("not taking {VERIFICATION_KEY_ML_DSA_FILE}: {why}");
         return Ok(None);
     }
     println!("took the ML-DSA-65 package verification key from {VERIFICATION_KEY_ML_DSA_FILE}");
@@ -709,10 +744,8 @@ pub fn run_with_endpoint(
     beside: &Beside,
 ) -> Result<Written, String> {
     beside.report();
-    // Before a kept file too: fleet files that would install a host short of what they say stop
-    // every install that reads them (PKG-signatures-hybrid-ml-dsa §5).
-    let ml_dsa = beside.verification_key_ml_dsa()?;
     if keeping_existing(path) {
+        warn_kept_without_ml_dsa(path, beside);
         return Ok(Written {
             named_over_kept: Some(endpoint.trim().to_string()),
             ..Written::default()
@@ -721,6 +754,9 @@ pub fn run_with_endpoint(
     // Before the file is created, not after: an install that wrote an unusable file and then failed
     // to load it would leave the operator correcting a file they never typed.
     validate_endpoint(endpoint)?;
+    // A new file is never written short of what the fleet files say
+    // (PKG-signatures-hybrid-ml-dsa §5).
+    let ml_dsa = beside.verification_key_ml_dsa()?;
     let endpoint = endpoint.trim().to_string();
     // Trust and package keys belong to a Server reached over TLS; a loopback `ws://` has neither.
     let tls = is_tls_endpoint(&endpoint);
@@ -754,6 +790,41 @@ pub fn run_with_endpoint(
         named_over_kept: None,
         offered: Offered::default(),
     })
+}
+
+/// Says what a kept configuration does not take from `package-signing-key-ml-dsa.pub`: a kept
+/// file is never failed on nor changed, so a host installed before moves only by an edit
+/// (PKG-signatures-hybrid-ml-dsa §5).
+fn warn_kept_without_ml_dsa(path: &Path, beside: &Beside) {
+    match beside.verification_key_ml_dsa() {
+        Ok(None) => {}
+        Err(why) => println!("warning: {why}; the kept configuration is not changed"),
+        Ok(Some(_)) => {
+            let names_it = crate::config_file::read_held(path)
+                .ok()
+                .and_then(|bytes| {
+                    std::str::from_utf8(&bytes)
+                        .ok()?
+                        .parse::<toml::Table>()
+                        .ok()
+                })
+                .is_some_and(|doc| {
+                    doc.get("packages")
+                        .and_then(|p| p.get("verification_key_ml_dsa"))
+                        .is_some()
+                });
+            if !names_it {
+                println!(
+                    "warning: {VERIFICATION_KEY_ML_DSA_FILE} lies among the fleet's files, and the \
+                     kept {} names no verification_key_ml_dsa: this host still takes packages \
+                     signed with Ed25519 alone. Add the key to [packages] by hand and restart \
+                     the service (docs/manual/client-config-reference.md, \"Moving a host to \
+                     both signatures\")",
+                    path.display()
+                );
+            }
+        }
+    }
 }
 
 /// Whether a configuration is already there — in which case an installer's answer keeps it.
@@ -1841,8 +1912,8 @@ mod tests {
     }
 
     /// `package-signing-key-ml-dsa.pub` without a usable `package-signing-key.pub`, or holding no
-    /// ML-DSA-65 key, fails an install before anything is written, naming what is wrong — over a
-    /// file that exists too (PKG-signatures-hybrid-ml-dsa §5).
+    /// ML-DSA-65 key, fails an install that writes a new file before anything is written, naming
+    /// what is wrong (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
     #[test]
     fn an_ml_dsa_key_without_the_ed25519_key_or_malformed_fails_the_install() {
@@ -1879,10 +1950,82 @@ mod tests {
                     .is_none(),
                 "nothing is written"
             );
-
-            std::fs::write(&path, "endpoint = \"wss://kept.example/v1/opamp\"\n").expect("write");
-            assert!(run_with_endpoint(&path, endpoint, true, &beside).is_err());
         }
+    }
+
+    /// A kept configuration is neither failed on nor changed by `package-signing-key-ml-dsa.pub`,
+    /// broken or not; the install only warns (PKG-signatures-hybrid-ml-dsa §5).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn a_kept_configuration_is_left_byte_for_byte_whatever_the_ml_dsa_file_says() {
+        let kept = "endpoint = \"wss://kept.example/v1/opamp\" # mine\n\n[packages]\n\
+                    verification_key = \"7752550dc567225658fcb0a91322f52497b26c2a65cfc4cff14145fcf8857d4b\"\n";
+        for (ed25519, ml_dsa) in [
+            (Some(KEY_HEX), ml_dsa_hex()),
+            (None, ml_dsa_hex()),
+            (Some(KEY_HEX), "abcd".to_string()),
+        ] {
+            let program = tempfile::tempdir().expect("tempdir");
+            if let Some(key) = ed25519 {
+                std::fs::write(program.path().join(VERIFICATION_KEY_FILE), key).expect("write");
+            }
+            std::fs::write(program.path().join(VERIFICATION_KEY_ML_DSA_FILE), &ml_dsa)
+                .expect("write");
+            let beside = Beside::in_dir(program.path());
+            let data = tempfile::tempdir().expect("tempdir");
+            let path = data.path().join(FILE_NAME);
+            std::fs::write(&path, kept).expect("write");
+            let written =
+                run_with_endpoint(&path, "wss://fleet.example.com/v1/opamp", true, &beside)
+                    .expect("a kept file is no failure");
+            assert_eq!(written.answered, None);
+            assert_eq!(std::fs::read_to_string(&path).expect("read"), kept);
+        }
+    }
+
+    /// A key file with a UTF-8 byte order mark is read without it; UTF-16 text is named as such
+    /// and fails a new file (PKG-signatures-hybrid-ml-dsa §5).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn a_key_file_with_a_byte_order_mark_is_read_and_utf16_is_named() {
+        let program = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            program.path().join(VERIFICATION_KEY_FILE),
+            format!("\u{feff}{KEY_HEX}\r\n"),
+        )
+        .expect("write");
+        std::fs::write(
+            program.path().join(VERIFICATION_KEY_ML_DSA_FILE),
+            format!("\u{feff}{}\r\n", ml_dsa_hex()),
+        )
+        .expect("write");
+        let beside = Beside::in_dir(program.path());
+        assert_eq!(beside.verification_key.as_deref(), Some(KEY_HEX));
+        assert_eq!(
+            beside.verification_key_ml_dsa().expect("a key"),
+            Some(&ml_dsa_hex()[..])
+        );
+
+        let utf16: Vec<u8> = [0xff, 0xfe]
+            .into_iter()
+            .chain(ml_dsa_hex().encode_utf16().flat_map(u16::to_le_bytes))
+            .collect();
+        std::fs::write(program.path().join(VERIFICATION_KEY_ML_DSA_FILE), utf16).expect("write");
+        let err = Beside::in_dir(program.path())
+            .verification_key_ml_dsa()
+            .expect_err("UTF-16");
+        assert!(err.contains("UTF-16") && err.contains("ASCII"), "{err}");
+
+        std::fs::write(program.path().join(VERIFICATION_KEY_FILE), "not a key").expect("write");
+        std::fs::write(
+            program.path().join(VERIFICATION_KEY_ML_DSA_FILE),
+            ml_dsa_hex(),
+        )
+        .expect("write");
+        let err = Beside::in_dir(program.path())
+            .verification_key_ml_dsa()
+            .expect_err("unusable Ed25519 key");
+        assert!(err.contains("no usable Ed25519"), "{err}");
     }
 
     /// The questionnaire takes the ML-DSA-65 key from the fleet files only beside the Ed25519 key
