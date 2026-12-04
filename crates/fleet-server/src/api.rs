@@ -1842,7 +1842,9 @@ async fn delete_package_entry(
 /// candidate for it; every other Agent is offered the Ed25519 signature alone.
 ///
 /// With `[packages] verification_key` set the Server checks it and answers the entry's
-/// `signature_state`. An `invalid` signature is stored all the same: the Server only reports, and
+/// `signature_state`; with `[packages] verification_key_ml_dsa` set it checks the ML-DSA-65 one
+/// and answers its `signature_ml_dsa_state` (PKG-signatures-hybrid-ml-dsa §6). An `invalid`
+/// signature is stored all the same: the Server only reports, and
 /// the Agent's own verification decides. Refused while the Package is assigned to an Agent, like
 /// any other write to its entries (SRV-deployments-and-pinned-rollouts).
 #[utoipa::path(
@@ -1857,7 +1859,7 @@ async fn delete_package_entry(
     ),
     request_body = SignatureSpec,
     responses(
-        (status = 200, description = "The Set, with the signed entry and its signature_state", body = PackageSetView),
+        (status = 200, description = "The Set, with the signed entry, its signature_state and its signature_ml_dsa_state", body = PackageSetView),
         (status = 400, description = "Invalid identity or platform, a signature that is empty, not hex, or not 64 bytes, or an ML-DSA-65 signature that is not hex or not 3309 bytes", body = ErrorBody),
         (status = 404, description = "No such Set or entry, or package delivery is not configured", body = ErrorBody),
         (status = 409, description = "The Set is assigned to an Agent and its entries are immutable", body = ErrorBody),
@@ -2024,7 +2026,7 @@ fn floors_off() -> Response {
     path = "/api/v1/package-floors",
     tag = "packages",
     responses(
-        (status = 200, description = "Every floor, by Agent type, with its signature_state", body = Vec<FloorView>),
+        (status = 200, description = "Every floor, by Agent type, with its signature_state and its signature_ml_dsa_state", body = Vec<FloorView>),
         (status = 404, description = "Package floors are not configured", body = ErrorBody)
     )
 )]
@@ -2052,8 +2054,10 @@ async fn list_package_floors(State(state): State<Arc<OperatorCases>>) -> Respons
 /// floor with its Ed25519 signature alone, as before.
 ///
 /// With `[packages] verification_key` set the Server checks the signature and answers the floor's
-/// `signature_state`. An `invalid` floor is stored all the same: the Server only reports, and
-/// each Client's own verification decides.
+/// `signature_state`; with `[packages] verification_key_ml_dsa` set it checks the ML-DSA-65 one
+/// and answers its `signature_ml_dsa_state` (PKG-signatures-hybrid-ml-dsa §6). An `invalid`
+/// floor is stored all the same: the Server only reports, and each Client's own verification
+/// decides.
 #[utoipa::path(
     put,
     path = "/api/v1/package-floors/{agent_type}",
@@ -2061,7 +2065,7 @@ async fn list_package_floors(State(state): State<Arc<OperatorCases>>) -> Respons
     params(("agent_type" = String, Path, description = "The Agent type")),
     request_body = FloorSpec,
     responses(
-        (status = 200, description = "The stored floor, with its signature_state", body = FloorView),
+        (status = 200, description = "The stored floor, with its signature_state and its signature_ml_dsa_state", body = FloorView),
         (status = 400, description = "An Agent type that is no token, a version that is not SemVer, a signature that is not hex or not 64 bytes, or an ML-DSA-65 signature that is not hex or not 3309 bytes", body = ErrorBody),
         (status = 404, description = "Package floors are not configured", body = ErrorBody),
         (status = 409, description = "The version orders below the floor stored for the type", body = ErrorBody),
