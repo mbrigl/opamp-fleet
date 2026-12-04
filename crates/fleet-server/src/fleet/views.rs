@@ -735,6 +735,57 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
 
+    /// The fleet view says why a Package is no candidate for an Agent that requires both
+    /// signatures: the entry for its Platform carries no ML-DSA-65 signature. Once it does, the
+    /// Package waits for the press; an Agent without the attribute is never told
+    /// (PKG-signatures-hybrid-ml-dsa §11).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn the_view_says_the_ml_dsa_signature_is_missing_for_an_agent_with_both_keys() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, _, id) = delivering_fleet(dir.path());
+        let described = |hybrid: bool| {
+            let attr = opamp::attributes::string_attr;
+            let mut non_identifying = vec![attr("os.type", "linux"), attr("host.arch", "amd64")];
+            if hybrid {
+                non_identifying.push(attr(
+                    fleet_core::package::SIGNATURE_ATTRIBUTE,
+                    fleet_core::package::SIGNATURE_HYBRID,
+                ));
+            }
+            let mut record = record_with(0);
+            record.description = Some(AgentDescription {
+                identifying_attributes: vec![attr("service.name", "otelcol")],
+                non_identifying_attributes: non_identifying,
+            });
+            insert(&state, record)
+        };
+        let both = described(true);
+        let plain = described(false);
+
+        let missing = view(&state, &both)
+            .package_signature_missing
+            .expect("the view says why");
+        assert!(missing.contains("ML-DSA-65 signature"), "{missing}");
+        assert!(
+            view(&state, &both).pending_packages.is_empty(),
+            "no candidate"
+        );
+        assert!(view(&state, &plain).package_signature_missing.is_none());
+        assert_eq!(view(&state, &plain).pending_packages.len(), 1);
+
+        state
+            .put_package_entry_signatures(
+                &id,
+                &linux(),
+                vec![1; 64],
+                Some(vec![2; fleet_core::package::ML_DSA_65_SIGNATURE_LEN]),
+            )
+            .expect("the pair");
+        assert!(view(&state, &both).package_signature_missing.is_none());
+        assert_eq!(view(&state, &both).pending_packages.len(), 1);
+    }
+
     /// What an operator sees while a package is on the wire. A status the view does not know
     /// reads as "Unknown", which is worse than useless during a rollout — so `Downloading` and
     /// its progress are part of the view, and the progress belongs to that status alone.
