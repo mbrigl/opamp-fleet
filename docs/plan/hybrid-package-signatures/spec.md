@@ -35,12 +35,13 @@ decision and its reasons are
 - **Migration:** none for stored data. An entry or a floor without an ML-DSA signature is read as
   one without; both stores gain an optional field. A host moves by getting the key, by a reinstall
   with the new fleet file or by an edit of its `supervisor.toml`.
-- **Server rollback:** the new fields bind the Server's version. The PostgreSQL migration that adds
-  the column names 0.8.11 as its oldest Server, so the migrated schema refuses every older Server.
-  An older Server would write an entry and leave the ML-DSA column as it was. No rolling upgrade
-  crosses 0.8.11, and a rollback below it needs the database restored. The filesystem store writes
-  `signature_ml_dsa_hex` only when an entry carries one. An older Server refuses that unknown
-  field when it opens the store.
+- **Rolling update and rollback:** the PostgreSQL migration names the release before as its oldest
+  Server, as every migration does. An instance of that release ignores the column. When it
+  replaces an entry's bytes or Ed25519 signature, it leaves the ML-DSA half as it was. A host with
+  both keys then refuses that install, and the operator writes the pair again after the update. A
+  row with an ML-DSA half but no Ed25519 signature is read without the half. The filesystem store
+  writes `signature_ml_dsa_hex` only when an entry carries one, and an older Server refuses that
+  unknown field when it opens the store.
 
 ## Goals served
 

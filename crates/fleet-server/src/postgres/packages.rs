@@ -503,16 +503,20 @@ fn entry(row: &tokio_postgres::Row) -> Result<(PackageId, Entry), String> {
             )));
         }
     }
-    // The ML-DSA-65 signature stands beside an Ed25519 one, never alone
-    // (PKG-signatures-hybrid-ml-dsa §10).
-    let signature_ml_dsa: Option<Vec<u8>> = row.get(7);
+    // The ML-DSA-65 signature stands beside an Ed25519 one (PKG-signatures-hybrid-ml-dsa §10).
+    // A Server of 0.8.10 on the same schema removes an Ed25519 signature and leaves the column
+    // it does not know: such a half is read as absent, said once, and fails no load.
+    let mut signature_ml_dsa: Option<Vec<u8>> = row.get(7);
+    if signature_ml_dsa.is_some() && signature.is_none() {
+        tracing::warn!(
+            package = %id,
+            platform = %platform.tag(),
+            "an ML-DSA-65 signature without an Ed25519 one is read as absent — an older Server \
+             removed the Ed25519 signature; sign the entry with both keys again"
+        );
+        signature_ml_dsa = None;
+    }
     if let Some(ml_dsa) = &signature_ml_dsa {
-        if signature.is_none() {
-            return Err(named(
-                "invalid signature_ml_dsa: an ML-DSA-65 signature without an Ed25519 one"
-                    .to_string(),
-            ));
-        }
         if ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN {
             return Err(named(format!(
                 "invalid signature_ml_dsa: {} bytes, not {}",
@@ -834,6 +838,30 @@ mod tests {
         };
         let database = test.open();
         contract(&|| Box::new(PgPackageBackend::new(database.clone())));
+    }
+
+    /// A row a Server of 0.8.10 leaves on the shared schema, its Ed25519 signature removed and the
+    /// ML-DSA-65 one it does not know left behind, loads: the ML-DSA-65 half is read as absent
+    /// (PKG-signatures-hybrid-ml-dsa §10). Runs only where a database is named.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn an_ml_dsa_signature_an_older_server_left_alone_is_read_as_absent() {
+        let Some(test) = TestDatabase::named() else {
+            return;
+        };
+        let backend = PgPackageBackend::new(test.open());
+        test.sql(&format!(
+            "INSERT INTO packages (agent_type, version) VALUES ('otelcol', '1.0.0'); \
+             INSERT INTO package_entries (agent_type, version, os, arch, sha256, size, signature, \
+             signature_ml_dsa) VALUES ('otelcol', '1.0.0', 'linux', 'amd64', '{sha}', 1, NULL, \
+             decode('{ml_dsa}', 'hex'))",
+            sha = "ab".repeat(32),
+            ml_dsa = "02".repeat(fleet_core::package::ML_DSA_65_SIGNATURE_LEN),
+        ));
+        let loaded = backend.load().expect("the store loads");
+        let entry = &loaded[0].entries[&Platform::new("linux", "amd64").expect("platform")];
+        assert_eq!(entry.signature, None);
+        assert_eq!(entry.signature_ml_dsa, None, "the half is read as absent");
     }
 
     /// Rows an older Server stored under `linux/arm` and `linux/armv7` load, and so does a row

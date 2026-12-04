@@ -36,12 +36,13 @@ carries a date once its tag exists.
   The PostgreSQL store gains a nullable column, `package_entries.signature_ml_dsa`, at startup.
   **What to do:** nothing, unless a host is to require both signatures: then sign every entry with
   both keys first, and add the public key to that host's `supervisor.toml` after. A Server of
-  0.8.10 or older offers such a host the Ed25519 signature alone, which it refuses. **Before the
-  upgrade:** once a Server of 0.8.11 has migrated a PostgreSQL database, the schema refuses every
-  Server older than 0.8.11. Stop the instances of older releases before the first one of 0.8.11
-  starts; no rolling upgrade crosses this release. A rollback below 0.8.11 needs the database
-  restored from before the upgrade. A Server rolled back to 0.8.10 also fails to open a
-  filesystem store that holds an ML-DSA-65 signature: remove those signatures first.
+  0.8.10 or older offers such a host the Ed25519 signature alone, which it refuses. During a
+  rolling update, an instance of 0.8.10 that replaces an entry's bytes or Ed25519 signature
+  leaves its ML-DSA-65 signature as it was. A host with both keys then refuses that install, and
+  nothing else changes: write both signatures of such an entry again once every instance runs
+  0.8.11. A PostgreSQL row with an ML-DSA-65 signature but no Ed25519 one is read without it. A
+  Server rolled back to 0.8.10 on PostgreSQL ignores the column. On the filesystem store it fails
+  to open a store that holds an ML-DSA-65 signature: remove those signatures first.
 
 ### Fixed
 
