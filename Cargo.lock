@@ -2144,6 +2144,7 @@ dependencies = [
  "axum-server",
  "flate2",
  "futures-util",
+ "h2",
  "hyper",
  "hyper-util",
  "prost",

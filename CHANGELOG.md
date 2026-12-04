@@ -17,6 +17,17 @@ carries a date once its tag exists.
 
 ## [0.8.11]
 
+### Fixed
+
+- **An HTTP/2 response its peer strands behind a lowered window ends its connection**
+  ([SEC-writes-held-to-pace-floor §1](docs/adr/SEC-writes-held-to-pace-floor.md)). After a
+  response body ended, h2 could still queue its last frames. A peer that then lowered its stream
+  window by a SETTINGS frame left them waiting for a window it never opened, and held the
+  connection with them for as long as it liked. Each listener now reads the HTTP/2 frames it
+  writes and the flow-control windows its peer sets. A stream whose body has ended is held to the
+  write floor on its own until its last frame is written. The connection ends a window after its
+  peer stops taking that stream, however much it takes of the others.
+
 ## [0.8.10] - 2026-12-03
 
 Nothing a running deployment sees changed. The release carries the decision record restated, and

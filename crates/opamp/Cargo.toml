@@ -60,6 +60,8 @@ reqwest.workspace = true
 rustls.workspace = true
 # Generating certificates for the TLS tests, rather than pasting fixtures that expire.
 rcgen.workspace = true
+# A real HTTP/2 client the write floor is held against.
+h2.workspace = true
 
 [[test]]
 name = "server_endpoint"
