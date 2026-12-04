@@ -258,8 +258,10 @@ Tests that will cite this record with `Verifies: PKG-signatures-hybrid-ml-dsa`:
 - in `crates/fleet-server/src/packages.rs`, that an Agent with the attribute is offered both
   signatures, an entry without an ML-DSA signature is no candidate for it, and any other Agent is
   offered the Ed25519 signature alone;
-- in `crates/fleet-server/src/transport.rs`, that `GET /v1/package-floors` answers exactly the body
-  of today and `GET /v1/package-floors/ml-dsa-65` the floors with both signatures;
+- in `crates/fleet-server/tests/packages.rs`, that `GET /v1/package-floors` answers exactly the
+  body of today and `GET /v1/package-floors/ml-dsa-65` the floors with both signatures, and in
+  `crates/fleet-server/tests/mutual_tls.rs`, that the second route stands behind the admission of
+  the first;
 - in `crates/fleet-tools/src/signing.rs`, that a v2 file signed with both keys verifies with both
   and a v1 file is read and written as today.
 
