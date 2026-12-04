@@ -92,6 +92,7 @@ managed host; the two `.fragment` files name them there. Left out, they name the
 | | `server-ca-key.pem` | nowhere: keep it offline, to sign the next server certificate | **yes** |
 | | `package-signing-key.pk8` | nowhere: keep it offline, to sign every package ([step 3](#3-make-the-package-signing-key)) | **yes** |
 | | `package-signing-key.pub` | the public half in hex: every Client's `[packages] verification_key` | no |
+| | `package-signing-key-ml-dsa.pub` | only with `--ml-dsa-public-key`: the ML-DSA-65 key in hex, every Client's `[packages] verification_key_ml_dsa` ([step 3](#3-make-the-package-signing-key)) | no |
 | | `supervisor.toml.fragment` | every new Client's `supervisor.toml`, merged in; it names `bootstrap.pem` and `bootstrap-key.pem`, the pair `pki p12-extract` takes out of the `bootstrap.p12` the Server issues ([step 4](#4-configure-and-install-a-client)), and the package verification key | no |
 
 The directories are created `0700` and every key `0600`. `pki init` refuses to write over a file
@@ -286,6 +287,23 @@ $ opamp-fleetctl package keygen --out fleet-signing.pk8
 3b6a27bc…
 ```
 
+**Both signatures.** A fleet whose hosts are to require an ML-DSA-65 signature beside the Ed25519
+one ([both signatures](client-packages.md#both-signatures)) has a second key pair. `package
+keygen --ml-dsa` makes it and prints its public key, which goes into the offline directory as
+`package-signing-key-ml-dsa.pub`:
+
+```console
+$ opamp-fleetctl package keygen --ml-dsa --out fleet-offline/package-signing-key-ml-dsa.seed \
+      > fleet-offline/package-signing-key-ml-dsa.pub
+```
+
+Keep the seed file as you keep `package-signing-key.pk8`. Every host installed from the fleet's
+files then requires both signatures. `supervisor.toml.fragment` does not name the key: add
+`verification_key_ml_dsa = "<the key>"` under its `[packages]` by hand. A fleet set up anew gets
+both from `pki init --ml-dsa-public-key <hex>`, given a key made before it. A host installed
+before moves by an edit of its `supervisor.toml`
+([moving a host](client-config-reference.md#packages)).
+
 ## 4. Configure and install a Client
 
 Each managed host needs `server-ca.pem` from `--offline-dir` and a bootstrap certificate with its
@@ -325,9 +343,9 @@ names them, `opamp-fleetctl pki p12-extract bootstrap.p12 --out <dir>` writes it
 
 Copy `server-ca.pem` and `bootstrap.p12` — or `server-ca.pem` and the extracted pair, the key
 readable by root only — to the host, together with `package-signing-key.pub` from the offline
-directory. The simplest place is the directory you run
-the Client's program from: the install looks there first, offers what it finds as its answers, and
-takes it without a question when it is not interactive
+directory, and `package-signing-key-ml-dsa.pub` where the fleet requires both signatures. The
+simplest place is the directory you run the Client's program from: the install looks there first,
+offers what it finds as its answers, and takes it without a question when it is not interactive
 ([Files beside the program](client-install.md#files-beside-the-program)). Anywhere else, such as the
 `--host-path` you gave (`/etc/opamp/` above), you name them yourself; `supervisor.toml.fragment`
 holds the `[tls]` section that names them there.

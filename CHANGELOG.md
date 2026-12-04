@@ -88,6 +88,22 @@ carries a date once its tag exists.
   loaded too. A floor's `package_floor.set` audit entry names the state when an ML-DSA-65
   signature was written. A malformed key fails the start naming it. **What to do:** nothing; to
   have the Server check the second signature, add the ML-DSA-65 public key to its `[packages]`.
+- **A new host can require both signatures from its first start**
+  ([PKG-signatures-hybrid-ml-dsa §5](docs/adr/PKG-signatures-hybrid-ml-dsa.md)). The fleet's files
+  may hold `package-signing-key-ml-dsa.pub`, the hex ML-DSA-65 public key, beside
+  `package-signing-key.pub`. `service install --endpoint`, and with it `install.sh`, the `.msi`
+  with `FLEETFILES`, `install.ps1 -FleetFiles` and winget, writes it into the new
+  `supervisor.toml` as `[packages] verification_key_ml_dsa`, so the Client requires both
+  signatures when it first starts. `--interactive` takes it unasked beside the Ed25519 key it
+  offered from the same directory. The file without a usable `package-signing-key.pub` beside it,
+  or holding no ML-DSA-65 key, fails the install before anything is written, naming the file; an
+  install that keeps an existing `supervisor.toml` fails on it too. `opamp-fleetctl pki init
+  --ml-dsa-public-key <hex>` writes the file into the offline directory and names the key in
+  `supervisor.toml.fragment`. An answer that removes the Ed25519 key in the questionnaire now
+  removes `verification_key_ml_dsa` with it. **What to do:** nothing; a fleet directory without
+  the file installs as before. To move a host installed before, add the key to its
+  `supervisor.toml` and restart it, after updating the Server and the Gateways and signing with
+  both keys.
 
 ### Fixed
 

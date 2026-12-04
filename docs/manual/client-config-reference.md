@@ -169,6 +169,28 @@ rollback_retry_secs = 21600
 **Not here:** which artifact a Supervisor gets is a Deployment's decision, and downloads come only
 from the Client's own origin.
 
+**Moving a host to both signatures.** An install writes `verification_key_ml_dsa` from
+`package-signing-key-ml-dsa.pub` among the fleet's files
+([Files beside the program](client-install.md#files-beside-the-program)); an installed host keeps
+its file and moves by an edit of it:
+
+1. Update the Server and every Gateway the host reaches, and sign each Package and floor it is to
+   take with both keys ([both signatures](client-packages.md#both-signatures)). Until then the
+   host takes no package and keeps no new floor.
+2. Add the line under `[packages]`, beside `verification_key`, with the public key
+   `opamp-fleetctl package keygen --ml-dsa` printed:
+
+   ```toml
+   [packages]
+   verification_key = "<hex-encoded Ed25519 public key>"
+   verification_key_ml_dsa = "<hex-encoded ML-DSA-65 public key>"
+   ```
+
+3. Restart the service. A key set alone, or malformed, fails the start naming it.
+
+Its Agents then report `opamp_fleet.package.signature = ed25519+ml-dsa-65`, and the Server sends
+them both signatures. Deleting the line and restarting returns the host to Ed25519 alone.
+
 **Every install writes `self_update`** into the file it creates:
 
 | Path | Writes |

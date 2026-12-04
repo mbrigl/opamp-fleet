@@ -90,6 +90,7 @@ SCM's own refusal.
 | `bootstrap.pem` + `bootstrap-key.pem` | the bootstrap pair | enrols with them and waits for approval. One alone is ignored with a warning. |
 | `bootstrap.p12` | the bootstrap pair in one file | enrols with it, under the password `--bootstrap-password-file` reads. Beside a PEM file, neither identity is used. |
 | `package-signing-key.pub` | the package verification key | writes it as `[packages] verification_key`. A file without a 64-digit hex key is ignored with a warning. |
+| `package-signing-key-ml-dsa.pub` | not asked: taken beside the package verification key it offered | writes it as `[packages] verification_key_ml_dsa`, and the Client requires [both signatures](client-packages.md#both-signatures). Without a usable `package-signing-key.pub` beside it, or without a hex ML-DSA-65 key in it, the install fails before it writes anything, naming the file. |
 
 ```console
 $ cd /root/fleet-files && sudo ./opamp-fleet service install --endpoint wss://fleet.example.com:4320/v1/opamp
