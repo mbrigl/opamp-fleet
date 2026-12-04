@@ -300,7 +300,7 @@ impl AppState {
     ) -> Result<SignatureState, PackageError> {
         self.refuse_if_assigned(id)?;
         let paired = signature_ml_dsa.is_some();
-        let state = self.packages_for_a_route()?.put_signatures(
+        let (state, ml_dsa_state) = self.packages_for_a_route()?.put_signatures(
             id,
             platform,
             signature,
@@ -308,13 +308,7 @@ impl AppState {
         )?;
         // The ML-DSA-65 state stands beside it when that signature was written
         // (PKG-signatures-hybrid-ml-dsa §6); an invalid one is stored with a warning.
-        let ml_dsa_state = paired
-            .then(|| {
-                self.packages_for_a_route()
-                    .ok()
-                    .and_then(|store| store.signature_ml_dsa_state_of(id, platform))
-            })
-            .flatten();
+        let ml_dsa_state = paired.then_some(ml_dsa_state);
         info!(
             set = %id, platform = %platform.tag(), state = state.as_str(),
             ml_dsa_state = ml_dsa_state.map(SignatureState::as_str), "package entry signed"

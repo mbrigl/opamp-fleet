@@ -783,22 +783,6 @@ impl PackageStore {
         self
     }
 
-    /// What the Server finds when it checks the ML-DSA-65 signature of one entry
-    /// (PKG-signatures-hybrid-ml-dsa §6); `None` when there is no such entry.
-    pub fn signature_ml_dsa_state_of(
-        &self,
-        id: &PackageId,
-        platform: &Platform,
-    ) -> Option<SignatureState> {
-        let sets = self.sets.read().expect("sets lock");
-        let entry = sets.get(id)?.entries.get(platform)?;
-        Some(signature_ml_dsa_state(
-            self.ml_dsa_key.as_deref(),
-            id,
-            entry,
-        ))
-    }
-
     /// Every Package, in identity order — the REST list view; never the artifact bytes.
     pub fn list(&self) -> Vec<PackageSummary> {
         self.sets
@@ -1018,11 +1002,14 @@ impl PackageStore {
         signature: Vec<u8>,
     ) -> Result<SignatureState, PackageError> {
         self.put_signatures(id, platform, signature, None)
+            .map(|(state, _)| state)
     }
 
     /// [`put_signature`](Self::put_signature) with the operator's ML-DSA-65 signature beside the
     /// Ed25519 one (PKG-signatures-hybrid-ml-dsa §10). The pair is written as given: without
-    /// `signature_ml_dsa` a stored one is removed.
+    /// `signature_ml_dsa` a stored one is removed. Answers what the Server found for each
+    /// signature: the Ed25519 one's state, then the ML-DSA-65 one's
+    /// ([`signature_ml_dsa_state`], PKG-signatures-hybrid-ml-dsa §6).
     ///
     /// # Errors
     /// As [`put_signature`](Self::put_signature), and `the ML-DSA-65 signature …` when it is not
@@ -1033,7 +1020,7 @@ impl PackageStore {
         platform: &Platform,
         signature: Vec<u8>,
         signature_ml_dsa: Option<Vec<u8>>,
-    ) -> Result<SignatureState, PackageError> {
+    ) -> Result<(SignatureState, SignatureState), PackageError> {
         if signature.is_empty() {
             return Err(PackageError::refused(
                 Refusal::Invalid,
@@ -1082,7 +1069,10 @@ impl PackageStore {
             Signed::Written => {
                 entry.signature = Some(signature);
                 entry.signature_ml_dsa = signature_ml_dsa;
-                Ok(signature_state(self.key.as_deref(), id, entry))
+                Ok((
+                    signature_state(self.key.as_deref(), id, entry),
+                    signature_ml_dsa_state(self.ml_dsa_key.as_deref(), id, entry),
+                ))
             }
             Signed::Changed(stored) => Err(take_up(set, id, platform, stored)),
         }
@@ -2645,24 +2635,28 @@ mod tests {
             let statement = |bytes: &[u8]| {
                 fleet_core::package::statement("otelcol", "1.0.0", &Sha256::digest(bytes))
             };
-            store
-                .put_signatures(
+            assert_eq!(
+                store.put_signatures(
                     &set,
                     &linux(),
                     vec![1; 64],
                     Some(ml_dsa_sign(&statement(b"linux"))),
-                )
-                .expect("a valid pair is stored");
+                ),
+                Ok((SignatureState::Unchecked, SignatureState::Valid)),
+                "the write answers both states"
+            );
             // A signature over other bytes than the entry holds, as an instance of 0.8.10 leaves
             // one when it replaces the bytes, does not verify for this entry.
-            store
-                .put_signatures(
+            assert_eq!(
+                store.put_signatures(
                     &set,
                     &windows(),
                     vec![1; 64],
                     Some(ml_dsa_sign(&statement(b"the bytes before"))),
-                )
-                .expect("an invalid one is stored, never refused");
+                ),
+                Ok((SignatureState::Unchecked, SignatureState::Invalid)),
+                "an invalid one is stored, never refused"
+            );
             store
                 .put_signature(&set, &mac, vec![1; 64])
                 .expect("Ed25519 alone");
@@ -2671,15 +2665,6 @@ mod tests {
                     .offer_for_assigned(Some(&set), Some(&hybrid(agent("windows", "amd64", &[]))))
                     .is_some(),
                 "and offered: the Client's check decides"
-            );
-            // What the write's log line reads.
-            assert_eq!(
-                store.signature_ml_dsa_state_of(&set, &windows()),
-                Some(SignatureState::Invalid)
-            );
-            assert_eq!(
-                store.signature_ml_dsa_state_of(&set, &mac),
-                Some(SignatureState::Missing)
             );
         }
         let states = |store: &PackageStore| -> Vec<(SignatureState, SignatureState)> {
