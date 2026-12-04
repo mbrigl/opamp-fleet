@@ -25,6 +25,13 @@ pub struct Migration {
     pub sql: &'static str,
 }
 
+/// How many of [`MIGRATIONS`] the releases 0.8.7 to 0.8.10 shipped: the migrations up to 0.8.10,
+/// whose newest names 0.8.5. A test that replays an instance of such a release, or of 0.8.5 or
+/// 0.8.6 on that schema, hands it these, not this release's migrations, whose newest names a
+/// later oldest Server.
+#[doc(hidden)]
+pub const UP_TO_0_8_10: usize = 21;
+
 /// The table that records every migration applied.
 pub const SCHEMA_TABLE: &str = "fleet_schema";
 
@@ -1036,6 +1043,15 @@ mod tests {
         );
         assert_eq!(compare("0.10.0", "0.9.0"), Ordering::Greater);
         assert_eq!(compare("not-a-version", "99.0.0"), Ordering::Greater);
+    }
+
+    /// The migrations up to 0.8.10, which the tests replaying an older instance hand it, end with
+    /// the one that names 0.8.5; the next names 0.8.10.
+    /// Verifies: SRV-instance-opens-chosen-planes
+    #[test]
+    fn the_migrations_up_to_0_8_10_end_where_0_8_10_did() {
+        assert_eq!(MIGRATIONS[UP_TO_0_8_10 - 1].oldest_server, "0.8.5");
+        assert_eq!(MIGRATIONS[UP_TO_0_8_10].oldest_server, "0.8.10");
     }
 
     /// A migration only adds (SRV-state-stores-contract-pair §22): nothing in the embedded schema drops, renames or

@@ -17,7 +17,7 @@ use std::time::Duration;
 use fleet_server::config::{LeaseTimes, OpenPlanes, PostgresConfig};
 use fleet_server::enrolment::Enrolment;
 use fleet_server::floors::PackageFloors;
-use fleet_server::postgres::schema::{Migration, MIGRATIONS};
+use fleet_server::postgres::schema::{Migration, MIGRATIONS, UP_TO_0_8_10};
 use fleet_server::postgres::{Database, Opening};
 use fleet_server::revocation::{CertId, Revocations};
 use fleet_server::Records;
@@ -6370,19 +6370,44 @@ fn two_releases_on() -> &'static [Migration] {
 }
 
 /// The schema an instance of 0.8.1 runs on in a test of this build: migrations 1 to 18, which name
-/// 0.8.0, and the column of the lease's planes, which this build writes with every lease
-/// (SRV-instance-opens-chosen-planes §26), as step 19 that names 0.8.0 too. The steps 19 and 20 of
+/// 0.8.0, and the columns this build reads and writes that later steps add, each as a step that
+/// names 0.8.0 too: the lease's planes, which it writes with every lease
+/// (SRV-instance-opens-chosen-planes §26), as step 19, and an entry's ML-DSA-65 signature, which
+/// its package store reads (PKG-signatures-hybrid-ml-dsa §10), as step 20. The steps 19 and 20 of
 /// the real schema name 0.8.4 and 0.8.5, so 0.8.1 does not apply them.
 fn as_0_8_1() -> &'static [Migration] {
     let mut migrations = MIGRATIONS[..18].to_vec();
-    let planes = MIGRATIONS
+    for (version, added) in [
+        (19, "ADD COLUMN planes"),
+        (20, "ADD COLUMN signature_ml_dsa"),
+    ] {
+        let column = MIGRATIONS
+            .iter()
+            .find(|migration| migration.sql.contains(added))
+            .expect("a column this build uses");
+        migrations.push(Migration {
+            version,
+            oldest_server: "0.8.0",
+            sql: column.sql,
+        });
+    }
+    Box::leak(migrations.into_boxed_slice())
+}
+
+/// The schema an instance of 0.8.10 runs on in a test of this build: the migrations up to 0.8.10,
+/// whose newest names 0.8.5, and the column of an entry's ML-DSA-65 signature, which this build's
+/// package store reads (PKG-signatures-hybrid-ml-dsa §10), as step 22 that names 0.8.5 too. The
+/// real step 22 names 0.8.10.
+fn as_0_8_10() -> &'static [Migration] {
+    let mut migrations = MIGRATIONS[..UP_TO_0_8_10].to_vec();
+    let column = MIGRATIONS
         .iter()
-        .find(|migration| migration.sql.contains("ADD COLUMN planes"))
-        .expect("the column of the lease's planes");
+        .find(|migration| migration.sql.contains("ADD COLUMN signature_ml_dsa"))
+        .expect("the column of an entry's ML-DSA-65 signature");
     migrations.push(Migration {
-        version: 19,
-        oldest_server: "0.8.0",
-        sql: planes.sql,
+        version: i32::try_from(UP_TO_0_8_10 + 1).expect("few"),
+        oldest_server: "0.8.5",
+        sql: column.sql,
     });
     Box::leak(migrations.into_boxed_slice())
 }
@@ -6445,12 +6470,12 @@ async fn this_release_starts_beside_a_live_lease_of_0_8_0_and_migrates_once() {
 }
 
 /// The schema of the next patch release: this release's migrations and one more, which names
-/// 0.8.5, so the instances of 0.8.5 serve on what it leaves.
+/// 0.8.10, so the instances of 0.8.10 serve on what it leaves.
 fn the_next_patch_release() -> &'static [Migration] {
     let mut migrations = MIGRATIONS.to_vec();
     migrations.push(Migration {
         version: i32::try_from(migrations.len() + 1).expect("few"),
-        oldest_server: "0.8.5",
+        oldest_server: "0.8.10",
         sql: "CREATE TABLE fleet_test_next (n integer)",
     });
     Box::leak(migrations.into_boxed_slice())
@@ -6469,14 +6494,17 @@ async fn two_versions_serve_side_by_side_and_the_newer_migrates_once() {
     let pki = Pki::new();
     let config = || schema.config_on(schema.config.port);
     let next = the_next_patch_release();
-    let older = Instance::start_as(&pki, &schema, config(), "0.8.5", MIGRATIONS).await;
+    // N is 0.8.10 on its schema ([`as_0_8_10`]); N+1 is 0.8.11 on this release's migrations and
+    // one more that names 0.8.10, which the two apply beside it.
+    let as_0_8_10 = as_0_8_10();
+    let older = Instance::start_as(&pki, &schema, config(), "0.8.10", as_0_8_10).await;
     assert_eq!(
         schema.query("SELECT max(version)::text FROM fleet_schema"),
-        [MIGRATIONS.len().to_string()]
+        [as_0_8_10.len().to_string()]
     );
     let (newer, other) = tokio::join!(
-        Instance::start_as(&pki, &schema, config(), "0.8.6", next),
-        Instance::start_as(&pki, &schema, config(), "0.8.6", next),
+        Instance::start_as(&pki, &schema, config(), "0.8.11", next),
+        Instance::start_as(&pki, &schema, config(), "0.8.11", next),
     );
     assert_eq!(
         schema.query(&format!(
@@ -6493,7 +6521,7 @@ async fn two_versions_serve_side_by_side_and_the_newer_migrates_once() {
     releases.sort();
     assert_eq!(
         releases,
-        ["0.8.5", "0.8.6", "0.8.6"],
+        ["0.8.10", "0.8.11", "0.8.11"],
         "each lease names its release"
     );
 
@@ -6544,7 +6572,7 @@ async fn an_instance_whose_lease_lapsed_while_a_newer_server_migrated_stops_at_i
             Opening {
                 schema: Some(&name),
                 release: "0.8.5",
-                migrations: Some(MIGRATIONS),
+                migrations: Some(&MIGRATIONS[..UP_TO_0_8_10]),
                 ..Opening::default()
             },
         )
