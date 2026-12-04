@@ -225,12 +225,14 @@ pub const MIGRATIONS: &[Migration] = &[
         oldest_server: "0.8.5",
         sql: LEASE_PLANES,
     },
-    // A nullable column only added. A Server of 0.8.5 names it in no statement and offers each
-    // entry's Ed25519 signature alone, which an Agent with both keys refuses before downloading,
-    // so it serves on what this leaves (PKG-signatures-hybrid-ml-dsa §10).
+    // A nullable column only added, which names 0.8.11, the release that adds it. A Server before
+    // it would write an entry's Ed25519 signature, or new bytes, and leave the ML-DSA-65 one
+    // beside them: a row the load refuses, or a pair no longer written as given. So it does not
+    // serve beside this one (PKG-signatures-hybrid-ml-dsa §10,
+    // SRV-instance-opens-chosen-planes §16).
     Migration {
         version: 22,
-        oldest_server: "0.8.5",
+        oldest_server: "0.8.11",
         sql: PACKAGE_ENTRY_ML_DSA,
     },
 ];
@@ -1015,17 +1017,23 @@ mod tests {
         // The lease's planes name 0.8.5 too: a Server of 0.8.5 names the column nowhere, and its
         // leases take the default (SRV-instance-opens-chosen-planes §26).
         assert_eq!(MIGRATIONS[20].oldest_server, "0.8.5", "migration 21");
-        // The entry's ML-DSA-65 signature names 0.8.5 too: a Server of 0.8.5 names the column
-        // nowhere (PKG-signatures-hybrid-ml-dsa §10).
-        assert_eq!(MIGRATIONS[21].oldest_server, "0.8.5", "migration 22");
+        // The entry's ML-DSA-65 signature names 0.8.11, the release that adds it: an older
+        // Server would write an entry and leave the column as it was
+        // (PKG-signatures-hybrid-ml-dsa §10).
+        assert_eq!(MIGRATIONS[21].oldest_server, "0.8.11", "migration 22");
+        assert_eq!(
+            compare(MIGRATIONS[21].oldest_server, "0.8.10"),
+            Ordering::Greater,
+            "a Server of 0.8.10 refuses the schema migration 22 leaves"
+        );
         assert_eq!(
             MIGRATIONS.len(),
             22,
             "migrations 11 to 18 name 0.8.0, the audit key's label of SEC-append-only-audit-record, the \
              checkpoints of the audit record and the indexes of the pin counts among them, \
              migration 19, the contract pair's defaults, names 0.8.4, migration 20, its drop, \
-             migration 21, the lease's planes, and migration 22, the entry's ML-DSA-65 \
-             signature, name 0.8.5"
+             and migration 21, the lease's planes, name 0.8.5, and migration 22, the \
+             entry's ML-DSA-65 signature, names 0.8.11"
         );
         assert!(
             LEASE_RELEASE.contains(&format!("DEFAULT '{RELEASE_BEFORE_THE_RECORD}'")),
