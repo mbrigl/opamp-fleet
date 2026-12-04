@@ -205,16 +205,7 @@ pub fn run(command: Command) -> Result<(), String> {
             .map_err(|e| format!("cannot start the runtime: {e}"))?
             .block_on(crate::fetch::run(args)),
         Command::Keygen { out, ml_dsa: true } => {
-            let (seed, public_key) = ml_dsa_signing_key()?;
-            crate::pki::write_key(&out, seed.as_slice())?;
-            eprintln!(
-                "wrote the ML-DSA-65 private key (its seed) to {} (keep it secret)",
-                out.display()
-            );
-            eprintln!(
-                "public key (hex) — set this as the Client's [packages] verification_key_ml_dsa:"
-            );
-            println!("{public_key}");
+            println!("{}", keygen_ml_dsa(&out)?);
             Ok(())
         }
         Command::Keygen { out, .. } => {
@@ -502,29 +493,47 @@ fn artifact_signatures(
     Ok((hex::encode(keypair.sign(&statement).as_ref()), ml_dsa))
 }
 
-/// A new ML-DSA-65 package signing key (PKG-signatures-hybrid-ml-dsa §4): the private key as its
-/// 32-byte FIPS 204 seed, wiped when it is dropped (SEC-secrets-wiped-client-copies-locked), and
-/// its public half in hex, the form `[packages] verification_key_ml_dsa` takes.
+/// `keygen --ml-dsa`: writes a new ML-DSA-65 package signing key to `out` and answers its public
+/// key in hex, the form `[packages] verification_key_ml_dsa` takes and what the command prints
+/// (PKG-signatures-hybrid-ml-dsa §4). The private key is its 32-byte FIPS 204 seed, held in a
+/// buffer wiped on drop (SEC-secrets-wiped-client-copies-locked).
 ///
 /// # Errors
-/// Returns the message to print when no randomness is had for the seed.
-fn ml_dsa_signing_key() -> Result<(Zeroizing<[u8; 32]>, String), String> {
+/// Returns the message to print when no randomness is had or the file cannot be written.
+fn keygen_ml_dsa(out: &Path) -> Result<String, String> {
     use ring::rand::SecureRandom as _;
-    let mut seed = Zeroizing::new([0u8; 32]);
+    let mut seed = Zeroizing::new(vec![0u8; 32]);
     ring::rand::SystemRandom::new()
         .fill(seed.as_mut_slice())
         .map_err(|_| "cannot generate a key".to_string())?;
-    let key = ml_dsa_key_of(&seed);
-    Ok((
-        seed,
-        hex::encode(key.expanded_key().verifying_key().encode()),
-    ))
+    let public_key = hex::encode(
+        ml_dsa_key_of(&seed)?
+            .expanded_key()
+            .verifying_key()
+            .encode(),
+    );
+    crate::pki::write_key(out, &seed)?;
+    eprintln!(
+        "wrote the ML-DSA-65 private key (its seed) to {} (keep it secret)",
+        out.display()
+    );
+    eprintln!("public key (hex) — set this as the Client's [packages] verification_key_ml_dsa:");
+    Ok(public_key)
 }
 
-/// The ML-DSA-65 key a seed derives; the key wipes itself when it is dropped.
-fn ml_dsa_key_of(seed: &[u8; 32]) -> ml_dsa::SigningKey<ml_dsa::MlDsa65> {
-    let seed = Zeroizing::new(ml_dsa::Seed::from(*seed));
-    ml_dsa::SigningKey::from_seed(&seed)
+/// The ML-DSA-65 key a 32-byte seed derives. The seed is copied once, into a buffer wiped on
+/// drop; the key wipes itself when it is dropped (SEC-secrets-wiped-client-copies-locked).
+fn ml_dsa_key_of(seed: &[u8]) -> Result<ml_dsa::SigningKey<ml_dsa::MlDsa65>, String> {
+    let mut held = Zeroizing::new(ml_dsa::Seed::default());
+    if seed.len() != held.len() {
+        return Err(format!(
+            "a seed is {} bytes, not {}",
+            held.len(),
+            seed.len()
+        ));
+    }
+    held.copy_from_slice(seed);
+    Ok(ml_dsa::SigningKey::from_seed(&held))
 }
 
 /// The ML-DSA-65 key a seed file from `keygen --ml-dsa` holds.
@@ -532,15 +541,14 @@ fn load_ml_dsa_key(path: &Path) -> Result<ml_dsa::SigningKey<ml_dsa::MlDsa65>, S
     let bytes = std::fs::read(path)
         .map(Zeroizing::new)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let seed = Zeroizing::new(<[u8; 32]>::try_from(bytes.as_slice()).map_err(|_| {
+    ml_dsa_key_of(&bytes).map_err(|_| {
         format!(
             "{} is not an ML-DSA-65 key from `opamp-fleetctl package keygen --ml-dsa`: it \
              holds {} bytes, not the 32 of a seed",
             path.display(),
             bytes.len()
         )
-    })?);
-    Ok(ml_dsa_key_of(&seed))
+    })
 }
 
 /// The ML-DSA-65 signature, hex, over `statement`: the pure variant with an empty context, and
@@ -929,11 +937,9 @@ mod tests {
             ml_dsa: false,
         })
         .expect("keygen");
-        run(Command::Keygen {
-            out: seedfile.clone(),
-            ml_dsa: true,
-        })
-        .expect("keygen --ml-dsa");
+        // What `run(Command::Keygen { ml_dsa: true, .. })` prints, the line alone.
+        let printed = keygen_ml_dsa(&seedfile).expect("keygen --ml-dsa");
+        assert_eq!(printed.len(), 3904, "1952 bytes in hex");
         let seed = std::fs::read(&seedfile).expect("read");
         assert_eq!(seed.len(), 32, "the FIPS 204 seed");
         #[cfg(unix)]
@@ -953,18 +959,8 @@ mod tests {
         assert!(err.contains("never replaced"), "{err}");
         assert_eq!(std::fs::read(&seedfile).expect("read"), seed);
 
-        // The public key `keygen --ml-dsa` prints is the one the seed derives.
-        let public = fleet_core::package::pair::MlDsa65Key::from_bytes(
-            &load_ml_dsa_key(&seedfile)
-                .expect("load")
-                .expanded_key()
-                .verifying_key()
-                .encode(),
-        )
-        .expect("public key");
-        let (_, printed) = ml_dsa_signing_key().expect("a key");
-        assert_eq!(printed.len(), 3904, "1952 bytes in hex");
-        assert!(fleet_core::package::pair::MlDsa65Key::from_hex(&printed).is_ok());
+        // The signature `sign --ml-dsa-key` makes verifies against the key `keygen` printed.
+        let public = fleet_core::package::pair::MlDsa65Key::from_hex(&printed).expect("public key");
 
         let (ed25519, ml_dsa) =
             artifact_signatures(&keyfile, Some(&seedfile), "otelcol", "1.0.0", &artifact)
