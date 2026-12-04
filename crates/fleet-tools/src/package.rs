@@ -496,7 +496,7 @@ fn artifact_signatures(
     artifact: &Path,
 ) -> Result<(String, Option<String>), String> {
     require_semver(version)?;
-    let keypair = load_key(&key.to_path_buf())?;
+    let keypair = load_key(key)?;
     let ml_dsa = ml_dsa_key.map(load_ml_dsa_key).transpose()?;
     let bytes =
         std::fs::read(artifact).map_err(|e| format!("cannot read {}: {e}", artifact.display()))?;
@@ -620,7 +620,7 @@ fn floor_signatures(
              signed"
         ));
     }
-    let keypair = load_key(&key.to_path_buf())?;
+    let keypair = load_key(key)?;
     let ml_dsa = ml_dsa_key.map(load_ml_dsa_key).transpose()?;
     let statement = fleet_core::package::floor_statement(agent_type, version);
     let ml_dsa = ml_dsa
@@ -629,7 +629,7 @@ fn floor_signatures(
     Ok((hex::encode(keypair.sign(&statement).as_ref()), ml_dsa))
 }
 
-fn load_key(path: &PathBuf) -> Result<Ed25519KeyPair, String> {
+fn load_key(path: &Path) -> Result<Ed25519KeyPair, String> {
     // Wiped once `ring` holds the key (SEC-secrets-wiped-client-copies-locked).
     let pkcs8 = std::fs::read(path)
         .map(Zeroizing::new)
