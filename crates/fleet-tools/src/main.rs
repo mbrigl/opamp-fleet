@@ -109,6 +109,38 @@ mod tests {
         );
     }
 
+    /// `pki init` takes the ML-DSA-65 public key in hex, and needs none
+    /// (PKG-signatures-hybrid-ml-dsa §5).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn pki_init_takes_the_ml_dsa_public_key() {
+        let init = |extra: &[&str]| {
+            let mut all = vec![
+                "opamp-fleetctl",
+                "pki",
+                "init",
+                "--server-dir",
+                "s",
+                "--offline-dir",
+                "o",
+                "--name",
+                "fleet.example.com",
+            ];
+            all.extend_from_slice(extra);
+            match Cli::try_parse_from(all).expect("parse").tree {
+                Tree::Pki(pki::Command::Init {
+                    ml_dsa_public_key, ..
+                }) => ml_dsa_public_key,
+                _ => panic!("init"),
+            }
+        };
+        assert_eq!(init(&[]), None);
+        assert_eq!(
+            init(&["--ml-dsa-public-key", "abcd"]).as_deref(),
+            Some("abcd")
+        );
+    }
+
     // Verifies: OPS-operator-program-fleetctl
     #[test]
     fn the_version_flag_reports_the_baked_version() {
