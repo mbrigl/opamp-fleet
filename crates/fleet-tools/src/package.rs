@@ -46,6 +46,9 @@
 //!      -H 'content-type: application/json' --data "{\"version\": \"3.0.0\", \"signature\": \"$sig\"}"
 //! ```
 //!
+//! With `--ml-dsa-key fleet-signing-ml-dsa.seed`, `floor` prints the ML-DSA-65 signature on a
+//! second line, the floor's `signature_ml_dsa` (PKG-signatures-hybrid-ml-dsa §12).
+//!
 //! Script-friendly: the hex output (public key, signature, or SHA-256) goes to stdout alone;
 //! status messages go to stderr.
 
@@ -125,6 +128,11 @@ pub enum Command {
         /// version alone.
         #[arg(long)]
         version: String,
+        /// The ML-DSA-65 seed file from `keygen --ml-dsa`: sign the floor with it too, and print
+        /// that signature on a second line — the floor's `signature_ml_dsa`
+        /// (PKG-signatures-hybrid-ml-dsa §13).
+        #[arg(long, value_name = "FILE")]
+        ml_dsa_key: Option<PathBuf>,
     },
     /// Print the public key (hex) of an existing private key.
     PublicKey {
@@ -269,8 +277,14 @@ pub fn run(command: Command) -> Result<(), String> {
             key,
             agent_type,
             version,
+            ml_dsa_key,
         } => {
-            println!("{}", floor_signature(&key, &agent_type, &version)?);
+            let (signature, ml_dsa) =
+                floor_signatures(&key, ml_dsa_key.as_deref(), &agent_type, &version)?;
+            println!("{signature}");
+            if let Some(ml_dsa) = ml_dsa {
+                println!("{ml_dsa}");
+            }
             Ok(())
         }
         Command::PublicKey { key } => {
@@ -583,7 +597,22 @@ pub(crate) fn require_semver(version: &str) -> Result<(), String> {
 /// The signature, hex, over the floor statement of `agent_type` at `version`
 /// (`fleet_core::package::floor_statement`, PKG-versions-high-water-mark-floor §14). A version that is not SemVer is
 /// refused before the key is read, as `sign` refuses it (PKG-versions-high-water-mark-floor §4).
-fn floor_signature(key: &PathBuf, agent_type: &str, version: &str) -> Result<String, String> {
+#[cfg(test)]
+fn floor_signature(key: &Path, agent_type: &str, version: &str) -> Result<String, String> {
+    floor_signatures(key, None, agent_type, version).map(|(signature, _)| signature)
+}
+
+/// The signatures, hex, over the floor statement of `agent_type` at `version`: the Ed25519 one
+/// with the PKCS#8 key `key`, and with the seed file `ml_dsa_key` the ML-DSA-65 one over the same
+/// statement (PKG-versions-high-water-mark-floor §14, PKG-signatures-hybrid-ml-dsa §2). A version
+/// that is not SemVer is refused before either key is read, as `sign` refuses it
+/// (PKG-versions-high-water-mark-floor §4).
+fn floor_signatures(
+    key: &Path,
+    ml_dsa_key: Option<&Path>,
+    agent_type: &str,
+    version: &str,
+) -> Result<(String, Option<String>), String> {
     if !fleet_core::version::is_semver(version) {
         return Err(format!(
             "the version {version:?} is not SemVer — a floor is a SemVer 2.0.0 version (for \
@@ -591,9 +620,13 @@ fn floor_signature(key: &PathBuf, agent_type: &str, version: &str) -> Result<Str
              signed"
         ));
     }
-    let keypair = load_key(key)?;
+    let keypair = load_key(&key.to_path_buf())?;
+    let ml_dsa = ml_dsa_key.map(load_ml_dsa_key).transpose()?;
     let statement = fleet_core::package::floor_statement(agent_type, version);
-    Ok(hex::encode(keypair.sign(&statement).as_ref()))
+    let ml_dsa = ml_dsa
+        .map(|key| ml_dsa_sign(&key, &statement))
+        .transpose()?;
+    Ok((hex::encode(keypair.sign(&statement).as_ref()), ml_dsa))
 }
 
 fn load_key(path: &PathBuf) -> Result<Ed25519KeyPair, String> {
@@ -1079,5 +1112,68 @@ mod tests {
             "{refused}"
         );
         assert!(!refused.contains("no-such.key"), "{refused}");
+    }
+
+    /// `package floor --ml-dsa-key` signs the floor statement with both keys, and the two verify
+    /// as the pair a Client with both keys keeps; without the seed file it signs with Ed25519
+    /// alone, as before.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn floor_with_the_ml_dsa_key_signs_the_floor_statement_with_both() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let keyfile = dir.path().join("signing.pk8");
+        let seedfile = dir.path().join("signing-ml-dsa.seed");
+        run(Command::Keygen {
+            out: keyfile.clone(),
+            ml_dsa: false,
+        })
+        .expect("keygen");
+        let public = fleet_core::package::pair::MlDsa65Key::from_hex(
+            &keygen_ml_dsa(&seedfile).expect("keygen --ml-dsa"),
+        )
+        .expect("public key");
+        let ed25519_public = load_key(&keyfile)
+            .expect("load")
+            .public_key()
+            .as_ref()
+            .to_vec();
+
+        let (ed25519, ml_dsa) = floor_signatures(&keyfile, Some(&seedfile), "otelcol", "2.0.0")
+            .expect("signed with both");
+        let pair = [
+            hex::decode(&ed25519).expect("hex"),
+            hex::decode(ml_dsa.expect("the ML-DSA-65 signature too")).expect("hex"),
+        ]
+        .concat();
+        let verify = |agent_type: &str, version: &str| {
+            fleet_core::package::pair::verify_pair(
+                &fleet_core::package::floor_statement(agent_type, version),
+                &pair,
+                &ed25519_public,
+                &public,
+            )
+        };
+        assert_eq!(verify("otelcol", "2.0.0"), Ok(()));
+        assert!(
+            verify("otelcol", "2.0.1").is_err(),
+            "for this version alone"
+        );
+        assert!(
+            fleet_core::package::pair::verify_pair(
+                &fleet_core::package::statement("otelcol", "2.0.0", &[0; 32]),
+                &pair,
+                &ed25519_public,
+                &public,
+            )
+            .is_err(),
+            "a floor pair is no package pair"
+        );
+
+        let (alone, none) = floor_signatures(&keyfile, None, "otelcol", "2.0.0").expect("signed");
+        assert_eq!(alone.len(), 128);
+        assert!(none.is_none(), "without --ml-dsa-key, Ed25519 alone");
+        let err = floor_signatures(&keyfile, Some(&keyfile), "otelcol", "2.0.0")
+            .expect_err("a PKCS#8 file is no seed");
+        assert!(err.contains("keygen --ml-dsa"), "{err}");
     }
 }
