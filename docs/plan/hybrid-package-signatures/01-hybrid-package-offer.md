@@ -49,8 +49,17 @@ is offered and installs exactly as today. The Server stores the second signature
   `crates/fleet-server/src/api.rs`, `crates/fleet-tools/src/package.rs`,
   `crates/fleet-tools/src/signing.rs`, the OpenAPI description, `docs/manual/client-packages.md`,
   `docs/manual/rollout.md`, `CHANGELOG.md`.
-- The record: [PKG-signatures-hybrid-ml-dsa](../../adr/PKG-signatures-hybrid-ml-dsa.md) clauses 1–8,
-  10 and 11.
+- The record:
+  [PKG-signatures-hybrid-ml-dsa §1](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §2](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §3](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §4](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §5](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §6](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §7](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §8](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §10](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §11](../../adr/PKG-signatures-hybrid-ml-dsa.md).
 - Golden path: the Ed25519 check `check_signature` of the Client's package module and its offer
   tests; the Server's signature write and its `signature_state`; `package keygen` and the artifact
   form of `package sign`.

@@ -32,8 +32,10 @@ refuses. The fleet view shows which Agents carry the attribute.
   `crates/fleet-server/src/config.rs`, `crates/fleet-server/src/packages.rs`,
   `crates/fleet-server/static/index.html`, the OpenAPI description, `docs/manual/server.md`,
   `docs/manual/rollout.md`, `docs/manual/tools.md`, `CHANGELOG.md`.
-- The record: [PKG-signatures-hybrid-ml-dsa](../../adr/PKG-signatures-hybrid-ml-dsa.md) clauses 6,
-  10 and 13;
+- The record:
+  [PKG-signatures-hybrid-ml-dsa §6](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §10](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §13](../../adr/PKG-signatures-hybrid-ml-dsa.md);
   [PKG-signed-packages-and-delivery §19](../../adr/PKG-signed-packages-and-delivery.md) to
   [PKG-signed-packages-and-delivery §24](../../adr/PKG-signed-packages-and-delivery.md).
 - Golden path: the v1 signing file and its import on the Packages tab; the Server's Ed25519

@@ -36,8 +36,10 @@ only when both verify, writing the kept file in today's format.
   `crates/fleet-server/src/transport.rs`, `crates/fleet-server/src/api.rs`,
   `crates/fleet-tools/src/package.rs`, the OpenAPI description, `docs/manual/rollout.md`,
   `docs/manual/client-gateway.md`, `CHANGELOG.md`.
-- The record: [PKG-signatures-hybrid-ml-dsa](../../adr/PKG-signatures-hybrid-ml-dsa.md) clauses 3,
-  9 and 12;
+- The record:
+  [PKG-signatures-hybrid-ml-dsa §3](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §9](../../adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §12](../../adr/PKG-signatures-hybrid-ml-dsa.md);
   [PKG-versions-high-water-mark-floor §14](../../adr/PKG-versions-high-water-mark-floor.md) to
   [PKG-versions-high-water-mark-floor §17](../../adr/PKG-versions-high-water-mark-floor.md).
 - Golden path: the existing floor route, the Gateway's relay of it, and `FloorFile`'s fetch.

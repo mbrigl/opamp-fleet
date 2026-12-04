@@ -31,7 +31,7 @@ existing host by an edit of its file, and H20 says this step is taken.
   `packaging/linux/postinst`, `docs/manual/setup.md`, `docs/manual/client-install-packages.md`,
   `docs/manual/client-config-reference.md`, `docs/HARDENING.md`, `docs/CONFORMANCE.md`,
   `CHANGELOG.md`.
-- The record: [PKG-signatures-hybrid-ml-dsa](../../adr/PKG-signatures-hybrid-ml-dsa.md) clause 5;
+- The record: [PKG-signatures-hybrid-ml-dsa §5](../../adr/PKG-signatures-hybrid-ml-dsa.md);
   [CLT-install-script-and-winget](../../adr/CLT-install-script-and-winget.md),
   [CLT-msi-enrols-in-one-step](../../adr/CLT-msi-enrols-in-one-step.md).
 - Golden path: how `package-signing-key.pub` travels from the fleet files into `supervisor.toml`.
