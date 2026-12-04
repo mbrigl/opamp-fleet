@@ -99,6 +99,10 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 # Ed25519 verification of downloaded package artifacts (PKG-signed-packages-and-delivery) — the same ring already vendored
 # for TLS, used directly, so no new crypto backend enters the build.
 ring = "0.17"
+# The second package and floor signature, ML-DSA-65 of FIPS 204 beside Ed25519 (PKG-signatures-hybrid-ml-dsa §1):
+# RustCrypto's pure-Rust implementation, so no C library enters the build; never older than 0.1.1,
+# which carries the fix of CVE-2026-24850.
+ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc"] }
 # Operators' Basic passwords are kept as Argon2id hashes, never in clear (SEC-admission-by-client-certificate); the
 # RustCrypto implementation, pure Rust, no system library.
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
