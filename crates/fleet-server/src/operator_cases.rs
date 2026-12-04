@@ -400,16 +400,18 @@ impl OperatorCases {
         self.state.floors().map(|floors| floors.list())
     }
 
-    /// Stores a floor; `None` where floors are not configured.
+    /// Stores a floor with its signature and, when given, its ML-DSA-65 signature; `None` where
+    /// floors are not configured.
     pub fn put_floor(
         &self,
         agent_type: &str,
         version: &str,
         signature: Vec<u8>,
+        signature_ml_dsa: Option<Vec<u8>>,
     ) -> Option<Result<SignatureState, FloorError>> {
         self.state
             .floors()
-            .map(|floors| floors.put(agent_type, version, signature))
+            .map(|floors| floors.put_pair(agent_type, version, signature, signature_ml_dsa))
     }
 
     /// Removes a floor; `None` where floors are not configured.

@@ -634,6 +634,42 @@ impl AgentCases {
     /// enrolling host, which is no member yet. Each Client checks the signatures itself, so the
     /// Server serves what it stores whatever its own check found.
     pub(crate) fn package_floors(&self, enrolling: bool, peer: Option<IpAddr>) -> Option<String> {
+        self.served_floors(enrolling, peer, |floor| {
+            Some(serde_json::json!({
+                "version": floor.version,
+                "signature": hex::encode(floor.ed25519()),
+            }))
+        })
+    }
+
+    /// The floors that carry both signatures, for every admitted member
+    /// (PKG-signatures-hybrid-ml-dsa §12): a JSON object that maps an Agent type to its version,
+    /// its signature and its ML-DSA-65 signature, each in hex. A floor without an ML-DSA-65
+    /// signature is left out; refused as [`package_floors`](Self::package_floors) refuses.
+    pub(crate) fn package_floor_pairs(
+        &self,
+        enrolling: bool,
+        peer: Option<IpAddr>,
+    ) -> Option<String> {
+        self.served_floors(enrolling, peer, |floor| {
+            floor.ml_dsa().map(|ml_dsa| {
+                serde_json::json!({
+                    "version": floor.version,
+                    "signature": hex::encode(floor.ed25519()),
+                    "signature_ml_dsa": hex::encode(ml_dsa),
+                })
+            })
+        })
+    }
+
+    /// The floors as `served` writes each, the ones it answers `None` for left out; `None`,
+    /// audited, for an enrolling host.
+    fn served_floors(
+        &self,
+        enrolling: bool,
+        peer: Option<IpAddr>,
+        served: impl Fn(&crate::floors::Floor) -> Option<serde_json::Value>,
+    ) -> Option<String> {
         if enrolling {
             self.state.audit_refusal(
                 Entry::new("package_floors.refused", "refused")
@@ -649,15 +685,7 @@ impl AgentCases {
             .map(|floors| floors.all())
             .unwrap_or_default()
             .into_iter()
-            .map(|(agent_type, floor)| {
-                (
-                    agent_type,
-                    serde_json::json!({
-                        "version": floor.version,
-                        "signature": hex::encode(floor.signature),
-                    }),
-                )
-            })
+            .filter_map(|(agent_type, floor)| served(&floor).map(|value| (agent_type, value)))
             .collect();
         Some(serde_json::Value::Object(floors).to_string())
     }

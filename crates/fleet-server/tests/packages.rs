@@ -3371,6 +3371,83 @@ async fn put_floor(
         .expect("put floor")
 }
 
+/// A floor stored with an ML-DSA-65 signature is listed with it beside its state. The Agent plane
+/// answers `GET /v1/package-floors` byte for byte as before, every floor with its Ed25519
+/// signature alone, and `GET /v1/package-floors/ml-dsa-65` with the floors that carry both, the
+/// others left out. A write without the ML-DSA-65 signature takes the floor off the second route.
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[tokio::test]
+async fn a_floor_with_an_ml_dsa_signature_is_served_on_its_own_route() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let server = spawn_with_floors(dir.path(), &[0; 32], None).await;
+    let ml_dsa = vec![5u8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN];
+    let floors = server.state.floors().expect("armed").clone();
+    floors
+        .put_pair("otelcol", "2.0.0", vec![7; 64], Some(ml_dsa.clone()))
+        .expect("put");
+    assert_eq!(
+        put_floor(&server, "promtail", "3.0.0", &[8; 64])
+            .await
+            .status(),
+        200
+    );
+
+    let listed = list_floors(&server).await;
+    assert_eq!(listed[0]["agent_type"], "otelcol");
+    assert_eq!(listed[0]["signature"], hex::encode([7u8; 64]));
+    assert_eq!(listed[0]["signature_ml_dsa"], hex::encode(&ml_dsa));
+    assert_eq!(listed[0]["signature_state"], "invalid");
+    assert!(listed[1].get("signature_ml_dsa").is_none(), "{listed}");
+
+    let fetch = |path: &'static str| {
+        let url = format!("http://{}{path}", server.addr);
+        async move {
+            reqwest::Client::new()
+                .get(url)
+                .send()
+                .await
+                .expect("fetch")
+                .text()
+                .await
+                .expect("body")
+        }
+    };
+    assert_eq!(
+        fetch("/v1/package-floors").await,
+        format!(
+            "{{\"otelcol\":{{\"signature\":\"{}\",\"version\":\"2.0.0\"}},\
+             \"promtail\":{{\"signature\":\"{}\",\"version\":\"3.0.0\"}}}}",
+            hex::encode([7u8; 64]),
+            hex::encode([8u8; 64]),
+        ),
+        "the body of before"
+    );
+    let pairs: serde_json::Value =
+        serde_json::from_str(&fetch("/v1/package-floors/ml-dsa-65").await).expect("json");
+    assert_eq!(
+        pairs,
+        serde_json::json!({
+            "otelcol": {
+                "version": "2.0.0",
+                "signature": hex::encode([7u8; 64]),
+                "signature_ml_dsa": hex::encode(&ml_dsa),
+            }
+        })
+    );
+
+    assert_eq!(
+        put_floor(&server, "otelcol", "2.0.0", &[7; 64])
+            .await
+            .status(),
+        200
+    );
+    assert_eq!(
+        fetch("/v1/package-floors/ml-dsa-65").await,
+        "{}",
+        "written without it"
+    );
+}
+
 /// `GET /api/v1/package-floors`.
 async fn list_floors(server: &TestServer) -> serde_json::Value {
     reqwest::Client::new()

@@ -10,14 +10,47 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
+use fleet_core::package::ML_DSA_65_SIGNATURE_LEN;
+
 use crate::packages::{PackageId, SignatureState, SignatureVerifier, ED25519_SIGNATURE_LEN};
 
 /// One stored floor: the version and the operator's signature over its statement
 /// (`fleet_core::package::floor_statement`, PKG-versions-high-water-mark-floor §14).
+///
+/// `signature` is the Ed25519 signature alone, 64 bytes, or the pair a Client with both keys
+/// checks, Ed25519 then ML-DSA-65, [`PAIR_LEN`](fleet_core::package::PAIR_LEN) bytes
+/// (PKG-signatures-hybrid-ml-dsa §12). The halves are read through [`Floor::ed25519`] and
+/// [`Floor::ml_dsa`]; each store keeps them apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Floor {
     pub version: String,
     pub signature: Vec<u8>,
+}
+
+impl Floor {
+    /// The Ed25519 signature: what `GET /v1/package-floors` serves and the Server checks.
+    #[must_use]
+    pub fn ed25519(&self) -> &[u8] {
+        fleet_core::package::split_pair(&self.signature)
+            .map_or(&self.signature[..], |(ed25519, _)| ed25519)
+    }
+
+    /// The ML-DSA-65 signature, when the floor carries one.
+    #[must_use]
+    pub fn ml_dsa(&self) -> Option<&[u8]> {
+        fleet_core::package::split_pair(&self.signature).map(|(_, ml_dsa)| ml_dsa)
+    }
+
+    /// The floor at `version` with the Ed25519 signature `ed25519` and, when given, the ML-DSA-65
+    /// signature `ml_dsa`, as a store reads them apart.
+    #[must_use]
+    pub fn of(version: String, ed25519: Vec<u8>, ml_dsa: Option<Vec<u8>>) -> Self {
+        let signature = match ml_dsa {
+            Some(ml_dsa) => [ed25519, ml_dsa].concat(),
+            None => ed25519,
+        };
+        Floor { version, signature }
+    }
 }
 
 /// The floors' store (SRV-state-stores-contract-pair): the filesystem adapter keeps them in
@@ -78,7 +111,8 @@ pub(crate) fn below(version: &str, stored: &str) -> bool {
 /// Why a floor was not stored.
 #[derive(Debug, PartialEq, Eq)]
 pub enum FloorError {
-    /// The type is not an Agent type, the version not SemVer, or the signature not 64 bytes.
+    /// The type is not an Agent type, the version not SemVer, the signature not 64 bytes, or the
+    /// ML-DSA-65 signature not 3 309.
     Invalid(String),
     /// The version orders below the floor stored for the type, which it names.
     Lower(String),
@@ -126,7 +160,7 @@ impl PackageFloors {
             return SignatureState::Unchecked;
         };
         let statement = fleet_core::package::floor_statement(agent_type, &floor.version);
-        if verifier.verifies(&statement, &floor.signature) {
+        if verifier.verifies(&statement, floor.ed25519()) {
             SignatureState::Valid
         } else {
             SignatureState::Invalid
@@ -164,19 +198,37 @@ impl PackageFloors {
         self.floors.lock().expect("floors lock").clone()
     }
 
-    /// Stores the floor of `agent_type` at `version` with `signature`, and says what its check
-    /// found. An `Invalid` one is stored all the same: the Server's key may lag behind the
-    /// operator's, and the Client's check decides (PKG-versions-high-water-mark-floor §15).
+    /// Stores the floor of `agent_type` at `version` with the Ed25519 `signature` alone, as
+    /// [`put_pair`](Self::put_pair) does without an ML-DSA-65 signature.
     ///
     /// # Errors
-    /// [`FloorError::Invalid`] for a type, version or signature a floor cannot have,
-    /// [`FloorError::Lower`] for a version below the one stored, [`FloorError::Store`] when the
-    /// floor could not be persisted; nothing is changed then.
+    /// As [`put_pair`](Self::put_pair).
     pub fn put(
         &self,
         agent_type: &str,
         version: &str,
         signature: Vec<u8>,
+    ) -> Result<SignatureState, FloorError> {
+        self.put_pair(agent_type, version, signature, None)
+    }
+
+    /// Stores the floor of `agent_type` at `version` with `signature` and, when given, the
+    /// ML-DSA-65 signature `signature_ml_dsa`, and says what the check of `signature` found. The
+    /// pair is written as given, so a floor written without `signature_ml_dsa` carries none
+    /// (PKG-signatures-hybrid-ml-dsa §12). An `Invalid` one is stored all the same: the Server's
+    /// key may lag behind the operator's, and the Client's check decides
+    /// (PKG-versions-high-water-mark-floor §15).
+    ///
+    /// # Errors
+    /// [`FloorError::Invalid`] for a type, version or signature a floor cannot have,
+    /// [`FloorError::Lower`] for a version below the one stored, [`FloorError::Store`] when the
+    /// floor could not be persisted; nothing is changed then.
+    pub fn put_pair(
+        &self,
+        agent_type: &str,
+        version: &str,
+        signature: Vec<u8>,
+        signature_ml_dsa: Option<Vec<u8>>,
     ) -> Result<SignatureState, FloorError> {
         PackageId::new(agent_type, version).map_err(FloorError::Invalid)?;
         if signature.len() != ED25519_SIGNATURE_LEN {
@@ -186,11 +238,18 @@ impl PackageFloors {
                 signature.len()
             )));
         }
+        if let Some(ml_dsa) = &signature_ml_dsa {
+            if ml_dsa.len() != ML_DSA_65_SIGNATURE_LEN {
+                return Err(FloorError::Invalid(format!(
+                    "the ML-DSA-65 signature (signature_ml_dsa) of a floor is \
+                     {ML_DSA_65_SIGNATURE_LEN} bytes, as `opamp-fleetctl package floor \
+                     --ml-dsa-key` prints it in hex; this one is {}",
+                    ml_dsa.len()
+                )));
+            }
+        }
         let mut floors = self.floors.lock().expect("floors lock");
-        let floor = Floor {
-            version: version.to_string(),
-            signature,
-        };
+        let floor = Floor::of(version.to_string(), signature, signature_ml_dsa);
         // The store decides, not what this instance holds: another may have raised the floor, or
         // removed it, since this one read it.
         match self
@@ -326,5 +385,49 @@ pub(crate) mod tests {
             "a package signature is no floor, and it is stored all the same"
         );
         assert_eq!(floors.list()[0].2, SignatureState::Invalid);
+    }
+
+    /// A floor holds an ML-DSA-65 signature beside its Ed25519 one, written as given: a write
+    /// without it leaves the floor without one, one of another length is refused and changes
+    /// nothing, and the Server's check reads the Ed25519 signature alone.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn a_floor_holds_an_ml_dsa_signature_written_as_given() {
+        use ring::signature::{Ed25519KeyPair, KeyPair as _};
+        let pkcs8 = Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).expect("key");
+        let keypair = Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).expect("keypair");
+        let floors = PackageFloors::open(Box::new(Memory::default()))
+            .expect("open")
+            .with_verifier(Some(Box::new(crate::config::Ed25519Verifier::new(
+                keypair.public_key().as_ref().to_vec(),
+            ))));
+        let good = keypair
+            .sign(&fleet_core::package::floor_statement("otelcol", "2.0.0"))
+            .as_ref()
+            .to_vec();
+        let ml_dsa = vec![9; ML_DSA_65_SIGNATURE_LEN];
+        assert_eq!(
+            floors.put_pair("otelcol", "2.0.0", good.clone(), Some(ml_dsa.clone())),
+            Ok(SignatureState::Valid),
+            "the Ed25519 half is checked"
+        );
+        let held = floors.all()["otelcol"].clone();
+        assert_eq!(held.ed25519(), &good[..]);
+        assert_eq!(held.ml_dsa(), Some(&ml_dsa[..]));
+        assert_eq!(floors.list()[0].1, held);
+
+        for short in [vec![9; ML_DSA_65_SIGNATURE_LEN - 1], Vec::new()] {
+            let refused = floors.put_pair("otelcol", "2.1.0", good.clone(), Some(short));
+            assert!(
+                matches!(&refused, Err(FloorError::Invalid(why)) if why.contains("signature_ml_dsa")),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(floors.all()["otelcol"], held, "nothing changed");
+
+        floors.put("otelcol", "2.0.0", good.clone()).expect("put");
+        let alone = floors.all()["otelcol"].clone();
+        assert_eq!(alone.ml_dsa(), None, "a write without it removes it");
+        assert_eq!(alone.ed25519(), &good[..]);
     }
 }

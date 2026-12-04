@@ -32,7 +32,8 @@ impl FsFloorStore {
                     agent_type,
                     FloorMeta {
                         version: floor.version.clone(),
-                        signature: hex::encode(&floor.signature),
+                        signature: hex::encode(floor.ed25519()),
+                        signature_ml_dsa: floor.ml_dsa().map(hex::encode),
                     },
                 )
             })
@@ -42,12 +43,16 @@ impl FsFloorStore {
     }
 }
 
-/// One floor as the file holds it, the signature in hex.
+/// One floor as the file holds it, the signatures in hex. The ML-DSA-65 one is written only when
+/// the floor carries one (PKG-signatures-hybrid-ml-dsa §12), so a file of floors without one is
+/// what the release before wrote; that release refuses a file that names it.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FloorMeta {
     version: String,
     signature: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    signature_ml_dsa: Option<String>,
 }
 
 impl FloorStore for FsFloorStore {
@@ -68,13 +73,31 @@ impl FloorStore for FsFloorStore {
                         self.path.display()
                     )
                 })?;
-                Ok((
-                    agent_type,
-                    Floor {
-                        version: meta.version,
-                        signature,
-                    },
-                ))
+                let ml_dsa = meta
+                    .signature_ml_dsa
+                    .map(|text| {
+                        let ml_dsa = hex::decode(&text).map_err(|e| e.to_string())?;
+                        if signature.len() != fleet_core::package::ED25519_SIGNATURE_LEN
+                            || ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN
+                        {
+                            return Err(format!(
+                                "a pair of {} and {} bytes, not {} and {}",
+                                signature.len(),
+                                ml_dsa.len(),
+                                fleet_core::package::ED25519_SIGNATURE_LEN,
+                                fleet_core::package::ML_DSA_65_SIGNATURE_LEN
+                            ));
+                        }
+                        Ok(ml_dsa)
+                    })
+                    .transpose()
+                    .map_err(|e| {
+                        format!(
+                            "cannot parse {}: the signature_ml_dsa of {agent_type:?}: {e}",
+                            self.path.display()
+                        )
+                    })?;
+                Ok((agent_type, Floor::of(meta.version, signature, ml_dsa)))
             })
             .collect()
     }

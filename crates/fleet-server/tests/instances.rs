@@ -6372,14 +6372,16 @@ fn two_releases_on() -> &'static [Migration] {
 /// The schema an instance of 0.8.1 runs on in a test of this build: migrations 1 to 18, which name
 /// 0.8.0, and the columns this build reads and writes that later steps add, each as a step that
 /// names 0.8.0 too: the lease's planes, which it writes with every lease
-/// (SRV-instance-opens-chosen-planes §26), as step 19, and an entry's ML-DSA-65 signature, which
-/// its package store reads (PKG-signatures-hybrid-ml-dsa §10), as step 20. The steps 19 and 20 of
-/// the real schema name 0.8.4 and 0.8.5, so 0.8.1 does not apply them.
+/// (SRV-instance-opens-chosen-planes §26), as step 19, an entry's ML-DSA-65 signature, which
+/// its package store reads (PKG-signatures-hybrid-ml-dsa §10), as step 20, and a floor's, which its
+/// floor store reads (PKG-signatures-hybrid-ml-dsa §12), as step 21. The steps 19 to 21 of the
+/// real schema name 0.8.4 and 0.8.5, so 0.8.1 does not apply them.
 fn as_0_8_1() -> &'static [Migration] {
     let mut migrations = MIGRATIONS[..18].to_vec();
     for (version, added) in [
         (19, "ADD COLUMN planes"),
-        (20, "ADD COLUMN signature_ml_dsa"),
+        (20, "package_entries ADD COLUMN signature_ml_dsa"),
+        (21, "package_floors ADD COLUMN signature_ml_dsa"),
     ] {
         let column = MIGRATIONS
             .iter()
@@ -6395,29 +6397,35 @@ fn as_0_8_1() -> &'static [Migration] {
 }
 
 /// The schema an instance of 0.8.10 runs on in a test of this build: the migrations up to 0.8.10,
-/// whose newest names 0.8.5, and the column of an entry's ML-DSA-65 signature, which this build's
-/// package store reads (PKG-signatures-hybrid-ml-dsa §10), as step 22 that names 0.8.5 too. The
-/// real step 22 names 0.8.10.
+/// whose newest names 0.8.5, and the columns of the ML-DSA-65 signatures of an entry and of a
+/// floor, which this build's package and floor stores read (PKG-signatures-hybrid-ml-dsa §10 and
+/// §12), as steps 22 and 23 that name 0.8.5 too. The real steps 22 and 23 name 0.8.10.
 fn as_0_8_10() -> &'static [Migration] {
     let mut migrations = MIGRATIONS[..UP_TO_0_8_10].to_vec();
-    let column = MIGRATIONS
-        .iter()
-        .find(|migration| migration.sql.contains("ADD COLUMN signature_ml_dsa"))
-        .expect("the column of an entry's ML-DSA-65 signature");
-    migrations.push(Migration {
-        version: i32::try_from(UP_TO_0_8_10 + 1).expect("few"),
-        oldest_server: "0.8.5",
-        sql: column.sql,
-    });
+    for table in ["package_entries", "package_floors"] {
+        let column = MIGRATIONS
+            .iter()
+            .find(|migration| {
+                migration
+                    .sql
+                    .contains(&format!("{table} ADD COLUMN signature_ml_dsa"))
+            })
+            .expect("the column of an ML-DSA-65 signature");
+        migrations.push(Migration {
+            version: i32::try_from(migrations.len() + 1).expect("few"),
+            oldest_server: "0.8.5",
+            sql: column.sql,
+        });
+    }
     Box::leak(migrations.into_boxed_slice())
 }
 
 /// The upgrade from 0.8.0 itself: on the schema 0.8.0 leaves, migrations 1 to 11, with a live lease
 /// as an instance of 0.8.0 takes one, writing no release, two instances of 0.8.1 that start at
 /// once apply migration 12 once beside it and both serve, and that lease reads 0.8.0. They apply
-/// the migrations up to 18, which name 0.8.0, the lease's planes and the ML-DSA-65 column this
-/// build's package store reads ([`as_0_8_1`]); migration 19 names 0.8.4, and migration 20 names
-/// 0.8.5 (SRV-instance-opens-chosen-planes §16).
+/// the migrations up to 18, which name 0.8.0, the lease's planes and the ML-DSA-65 columns this
+/// build's package and floor stores read ([`as_0_8_1`]); migration 19 names 0.8.4, and migration
+/// 20 names 0.8.5 (SRV-instance-opens-chosen-planes §16).
 /// Verifies: SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn this_release_starts_beside_a_live_lease_of_0_8_0_and_migrates_once() {

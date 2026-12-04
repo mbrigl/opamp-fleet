@@ -1967,14 +1967,20 @@ struct FloorView {
     /// verification_key`. Feedback only: an `invalid` floor is stored and served, and each
     /// Client's own check decides. Never `missing`: a floor carries its signature.
     signature_state: SignatureStateView,
+    /// The operator's ML-DSA-65 signature over the floor, hex (PKG-signatures-hybrid-ml-dsa §12);
+    /// absent while the floor carries none. A Client holding both keys keeps the floor only with
+    /// it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signature_ml_dsa: Option<String>,
 }
 
 impl FloorView {
     fn of(agent_type: String, floor: crate::floors::Floor, state: SignatureState) -> Self {
         FloorView {
             agent_type,
+            signature: hex::encode(floor.ed25519()),
+            signature_ml_dsa: floor.ml_dsa().map(hex::encode),
             version: floor.version,
-            signature: hex::encode(floor.signature),
             signature_state: state.into(),
         }
     }
@@ -2057,7 +2063,7 @@ async fn put_package_floor(
             .with("agent_type", agent_type.clone())
             .with("version", spec.version.clone())
     };
-    let Some(outcome) = state.put_floor(&agent_type, &spec.version, signature.clone()) else {
+    let Some(outcome) = state.put_floor(&agent_type, &spec.version, signature.clone(), None) else {
         return floors_off();
     };
     match outcome {
@@ -2070,10 +2076,7 @@ async fn put_package_floor(
                 place,
                 floor_entry("set").with("signature_state", signature_state.as_str()),
             );
-            let floor = crate::floors::Floor {
-                version: spec.version,
-                signature,
-            };
+            let floor = crate::floors::Floor::of(spec.version, signature, None);
             Json(FloorView::of(agent_type, floor, signature_state)).into_response()
         }
         Err(FloorError::Invalid(e)) => error(StatusCode::BAD_REQUEST, e),

@@ -242,7 +242,23 @@ pub const MIGRATIONS: &[Migration] = &[
         oldest_server: "0.8.10",
         sql: PACKAGE_ENTRY_ML_DSA,
     },
+    // A nullable column only added, naming 0.8.10, the release before it. A Server of 0.8.10
+    // names the column in no statement. Raising a floor, it leaves the ML-DSA-65 signature of the
+    // version before: a host with both keys then refuses to keep that floor, and keeps the one it
+    // held (PKG-signatures-hybrid-ml-dsa §12, SRV-instance-opens-chosen-planes §16).
+    Migration {
+        version: 23,
+        oldest_server: "0.8.10",
+        sql: PACKAGE_FLOOR_ML_DSA,
+    },
 ];
+
+/// The operator's ML-DSA-65 signature of a floor beside its Ed25519 one
+/// (PKG-signatures-hybrid-ml-dsa §12): `NULL` while the floor carries none, which every floor
+/// written before it does.
+const PACKAGE_FLOOR_ML_DSA: &str = "
+ALTER TABLE package_floors ADD COLUMN signature_ml_dsa bytea;
+";
 
 /// The operator's ML-DSA-65 signature of an entry beside its Ed25519 one
 /// (PKG-signatures-hybrid-ml-dsa §10): `NULL` while the entry carries none, which every entry
@@ -1028,14 +1044,16 @@ mod tests {
         // it, so the instances of 0.8.10 still serve beside it
         // (SRV-instance-opens-chosen-planes §16).
         assert_eq!(MIGRATIONS[21].oldest_server, "0.8.10", "migration 22");
+        // So does the floor's (PKG-signatures-hybrid-ml-dsa §12).
+        assert_eq!(MIGRATIONS[22].oldest_server, "0.8.10", "migration 23");
         assert_eq!(
             MIGRATIONS.len(),
-            22,
+            23,
             "migrations 11 to 18 name 0.8.0, the audit key's label of SEC-append-only-audit-record, the \
              checkpoints of the audit record and the indexes of the pin counts among them, \
              migration 19, the contract pair's defaults, names 0.8.4, migration 20, its drop, \
-             and migration 21, the lease's planes, name 0.8.5, and migration 22, the \
-             entry's ML-DSA-65 signature, names 0.8.10"
+             and migration 21, the lease's planes, name 0.8.5, and migrations 22 and 23, the \
+             ML-DSA-65 signatures of an entry and of a floor, name 0.8.10"
         );
         assert!(
             LEASE_RELEASE.contains(&format!("DEFAULT '{RELEASE_BEFORE_THE_RECORD}'")),
