@@ -86,8 +86,10 @@ only when both signatures verify.
      key. A malformed key fails the start naming it.
    - It takes effect only together with `verification_key`. Set alone, it fails the start.
    - The fleet files carry it as `package-signing-key-ml-dsa.pub`. The installers write it into
-     `supervisor.toml` as they write `package-signing-key.pub`, and `opamp-fleetctl` writes it into
-     the fleet files when it is given one.
+     `supervisor.toml` as they write `package-signing-key.pub`.
+   - `opamp-fleetctl pki init --ml-dsa` makes the ML-DSA-65 key pair as it makes the Ed25519 one.
+     It writes the seed and `package-signing-key-ml-dsa.pub` into the offline directory, and the
+     public key into `supervisor.toml.fragment`.
    - The Server never sets, offers or changes it. A host gets it by an install or by an edit of
      its own file. Removing it is the host operator's decision and returns that host to Ed25519
      alone.
