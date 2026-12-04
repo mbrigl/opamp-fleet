@@ -287,33 +287,20 @@ pub struct Entry {
     /// The operator's Ed25519 signature over the statement for this entry, as `opamp-fleetctl
     /// package sign` makes it. `None` until one is written; new bytes remove it, because a
     /// signature covers the hash (PKG-signed-packages-and-delivery). An entry without one is offered to nobody.
-    ///
-    /// With the operator's ML-DSA-65 signature too, it holds the pair as an Agent that reports
-    /// `opamp_fleet.package.signature = ed25519+ml-dsa-65` is offered it: the 64 bytes of Ed25519,
-    /// then the 3 309 of ML-DSA-65 (PKG-signatures-hybrid-ml-dsa §8 and §10). The stores keep the
-    /// two apart; [`ed25519`](Self::ed25519) and [`ml_dsa`](Self::ml_dsa) read the halves.
     pub signature: Option<Vec<u8>>,
-}
-
-impl Entry {
-    /// The entry's Ed25519 signature, alone or as the first half of its pair.
-    #[must_use]
-    pub fn ed25519(&self) -> Option<&[u8]> {
-        let signature = self.signature.as_deref()?;
-        Some(fleet_core::package::split_pair(signature).map_or(signature, |(ed25519, _)| ed25519))
-    }
-
-    /// The entry's ML-DSA-65 signature, when it carries the pair
-    /// (PKG-signatures-hybrid-ml-dsa §10).
-    #[must_use]
-    pub fn ml_dsa(&self) -> Option<&[u8]> {
-        fleet_core::package::split_pair(self.signature.as_deref()?).map(|(_, ml_dsa)| ml_dsa)
-    }
+    /// The operator's ML-DSA-65 signature over the same statement, as `opamp-fleetctl package
+    /// sign --ml-dsa-key` makes it (PKG-signatures-hybrid-ml-dsa §10). `None` until one is written
+    /// beside the Ed25519 one; a write of the Ed25519 one alone removes it, and so do new bytes.
+    /// An Agent that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` is offered the
+    /// entry only with it.
+    pub signature_ml_dsa: Option<Vec<u8>>,
 }
 
 /// Whether an Agent reports that its Client holds both package keys
 /// (PKG-signatures-hybrid-ml-dsa §7 and §11): it is then offered the pair, and an entry without
-/// an ML-DSA-65 signature is no candidate for it.
+/// an ML-DSA-65 signature is no candidate for it. Read from the effective description, where only
+/// the Agent's report can carry the key: a label with it is refused, and a stored one is ignored
+/// ([`crate::labels::is_reserved_label`]).
 #[must_use]
 pub fn requires_pair(description: Option<&AgentDescription>) -> bool {
     description.is_some_and(|description| {
@@ -367,7 +354,7 @@ pub fn signature_state(
     id: &PackageId,
     entry: &Entry,
 ) -> SignatureState {
-    let Some(signature) = entry.ed25519() else {
+    let Some(signature) = entry.signature.as_deref() else {
         return SignatureState::Missing;
     };
     let Some(verifier) = verifier else {
@@ -461,9 +448,9 @@ impl PackageSummary {
                     size: entry.size,
                     content_hash: hex::encode(&entry.content_hash),
                     package_hash: hex::encode(set.package_hash(entry)),
-                    signature: entry.ed25519().map(hex::encode),
+                    signature: entry.signature.as_deref().map(hex::encode),
                     signature_state: signature_state(key, &set.id, entry),
-                    signature_ml_dsa: entry.ml_dsa().map(hex::encode),
+                    signature_ml_dsa: entry.signature_ml_dsa.as_deref().map(hex::encode),
                 })
                 .collect(),
         }
@@ -495,13 +482,16 @@ pub trait PackageBackend: Send + Sync {
     /// Writes or, with `None`, clears the signature of the entry for `platform` — only while the
     /// stored entry still names the bytes `content_hash`, since a signature covers that hash
     /// (PKG-signed-packages-and-delivery). Another instance may have replaced or removed the entry since this one read
-    /// it: then nothing is written, and the entry as stored is answered.
+    /// it: then nothing is written, and the entry as stored is answered. `signature_ml_dsa` is
+    /// written beside it as given, so `None` clears a stored one (PKG-signatures-hybrid-ml-dsa
+    /// §10).
     fn sign(
         &self,
         id: &PackageId,
         platform: &Platform,
         content_hash: &[u8],
         signature: Option<&[u8]>,
+        signature_ml_dsa: Option<&[u8]>,
     ) -> Result<Signed, PackageError>;
 
     /// Removes the entry of one platform; removing what is absent is not an error.
@@ -899,6 +889,7 @@ impl PackageStore {
                         // New bytes take the old signature with them: it covered the old hash
                         // (PKG-signed-packages-and-delivery).
                         signature: None,
+                        signature_ml_dsa: None,
                     },
                     stored,
                 );
@@ -998,12 +989,6 @@ impl PackageStore {
                 ));
             }
         }
-        // The pair as an Agent with both keys is offered it, Ed25519 first
-        // (PKG-signatures-hybrid-ml-dsa §8).
-        let signature = match signature_ml_dsa {
-            Some(ml_dsa) => [signature, ml_dsa].concat(),
-            None => signature,
-        };
         let _writes = self.writes.lock().expect("writes lock");
         let mut sets = self.sets.write().expect("sets lock");
         let set = sets.get_mut(id).ok_or_else(|| no_set(id))?;
@@ -1011,12 +996,16 @@ impl PackageStore {
             .entries
             .get_mut(platform)
             .ok_or_else(|| no_entry(id, platform))?;
-        match self
-            .backend
-            .sign(id, platform, &entry.content_hash, Some(&signature))?
-        {
+        match self.backend.sign(
+            id,
+            platform,
+            &entry.content_hash,
+            Some(&signature),
+            signature_ml_dsa.as_deref(),
+        )? {
             Signed::Written => {
                 entry.signature = Some(signature);
+                entry.signature_ml_dsa = signature_ml_dsa;
                 Ok(signature_state(self.key.as_deref(), id, entry))
             }
             Signed::Changed(stored) => Err(take_up(set, id, platform, stored)),
@@ -1042,9 +1031,13 @@ impl PackageStore {
         if entry.signature.is_none() {
             return Ok(false);
         }
-        match self.backend.sign(id, platform, &entry.content_hash, None)? {
+        match self
+            .backend
+            .sign(id, platform, &entry.content_hash, None, None)?
+        {
             Signed::Written => {
                 entry.signature = None;
+                entry.signature_ml_dsa = None;
                 Ok(true)
             }
             Signed::Changed(stored) => Err(take_up(set, id, platform, stored)),
@@ -1348,7 +1341,7 @@ impl PackageStore {
         Some(PackagesAvailable {
             packages: [(
                 set.id.agent_type.clone(),
-                set.to_available(entry, signature),
+                set.to_available(entry, &signature),
             )]
             .into(),
             all_packages_hash: aggregate_hash(set, entry),
@@ -1377,7 +1370,7 @@ impl PackageStore {
         entry.signature.is_some().then(|| Offerable {
             id: id.clone(),
             platform: platform.clone(),
-            pair: entry.ml_dsa().is_some(),
+            pair: entry.signature_ml_dsa.as_deref().is_some(),
         })
     }
 
@@ -1428,7 +1421,7 @@ impl PackageStore {
         let sets = self.sets.read().expect("sets lock");
         let entry = sets.get(id)?.entries.get(&platform)?;
         entry
-            .ml_dsa()
+            .signature_ml_dsa
             .is_none()
             .then(|| ml_dsa_missing(id, &platform))
     }
@@ -1482,7 +1475,7 @@ impl PackageStore {
                 platform.os, platform.arch
             ));
         };
-        if requires_pair(description) && entry.ml_dsa().is_none() {
+        if requires_pair(description) && entry.signature_ml_dsa.as_deref().is_none() {
             return Err(ml_dsa_missing(id, &platform));
         }
         if !upgrades(set, installed, description) {
@@ -1539,21 +1532,21 @@ fn offered_entry<'a>(
     sets: &'a BTreeMap<PackageId, Package>,
     assigned: Option<&PackageId>,
     description: Option<&AgentDescription>,
-) -> Option<(&'a Package, &'a Entry, &'a [u8])> {
+) -> Option<(&'a Package, &'a Entry, Vec<u8>)> {
     let set = sets.get(assigned?)?;
     let platform = Platform::reported(description)?;
     if !fits(description, &set.id, &platform) {
         return None;
     }
     let entry = set.entries.get(&platform)?;
-    // An Agent with both keys is offered the pair, and nothing where the entry has no ML-DSA-65
-    // signature; every other Agent the Ed25519 signature alone, as before
-    // (PKG-signatures-hybrid-ml-dsa §11).
+    // An Agent with both keys is offered the pair, Ed25519 first, and nothing where the entry has
+    // no ML-DSA-65 signature; every other Agent the Ed25519 signature alone, as before
+    // (PKG-signatures-hybrid-ml-dsa §8 and §11).
+    let ed25519 = entry.signature.as_deref()?;
     let signature = if requires_pair(description) {
-        entry.ml_dsa()?;
-        entry.signature.as_deref()?
+        [ed25519, entry.signature_ml_dsa.as_deref()?].concat()
     } else {
-        entry.ed25519()?
+        ed25519.to_vec()
     };
     Some((set, entry, signature))
 }
@@ -1874,7 +1867,7 @@ fn resolve<'a>(
     let entry = set.entries.get(&platform)?;
     // No candidate for an Agent that requires the pair while the entry lacks its ML-DSA-65 half
     // (PKG-signatures-hybrid-ml-dsa §11); the fleet view says why ([`PackageStore::pair_missing`]).
-    if requires_pair(description) && entry.ml_dsa().is_none() {
+    if requires_pair(description) && entry.signature_ml_dsa.as_deref().is_none() {
         return None;
     }
     upgrades(set, installed, description).then_some((set, entry))
@@ -3643,8 +3636,10 @@ mod tests {
             platform: &Platform,
             content_hash: &[u8],
             signature: Option<&[u8]>,
+            signature_ml_dsa: Option<&[u8]>,
         ) -> Result<Signed, PackageError> {
-            self.inner.sign(id, platform, content_hash, signature)
+            self.inner
+                .sign(id, platform, content_hash, signature, signature_ml_dsa)
         }
         fn remove_entry(&self, id: &PackageId, platform: &Platform) -> Result<(), PackageError> {
             self.inner.remove_entry(id, platform)

@@ -364,18 +364,6 @@ impl OperatorCases {
 
     /// # Errors
     /// See [`PackageError`].
-    pub fn put_package_entry_signature(
-        &self,
-        id: &PackageId,
-        platform: &Platform,
-        signature: Vec<u8>,
-    ) -> Result<SignatureState, PackageError> {
-        self.state
-            .put_package_entry_signature(id, platform, signature)
-    }
-
-    /// # Errors
-    /// See [`PackageError`].
     pub fn put_package_entry_signatures(
         &self,
         id: &PackageId,

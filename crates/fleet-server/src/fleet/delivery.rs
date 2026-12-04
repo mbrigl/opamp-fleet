@@ -750,8 +750,10 @@ mod tests {
             platform: &Platform,
             content_hash: &[u8],
             signature: Option<&[u8]>,
+            signature_ml_dsa: Option<&[u8]>,
         ) -> Result<crate::packages::Signed, crate::packages::PackageError> {
-            self.inner.sign(id, platform, content_hash, signature)
+            self.inner
+                .sign(id, platform, content_hash, signature, signature_ml_dsa)
         }
         fn remove_entry(
             &self,
