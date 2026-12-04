@@ -153,6 +153,7 @@ the Server.
 | Fetched | from the endpoint, at the first reply after start, hourly, and before deciding an offer when the last fetch is over a minute old |
 | Behind a Gateway | the Gateway's copy, refreshed at its start and hourly; while its fetches fail, it keeps what it holds |
 | Kept | per type, the highest that verifies against `verification_key`, in `<state_dir>/package-floors.json`, owner-only |
+| With both keys | fetched from `/v1/package-floors/ml-dsa-65` and kept only when both signatures verify ([below](#a-floor-with-both-signatures)) |
 | Ignored | a floor that does not verify, or one lower than the kept one; both are logged |
 | A failed fetch | keeps the floors held |
 | A Supervisor offer below the floor | refused before download, `InstallFailed`, naming both versions. The stricter of mark and floor decides. |
@@ -171,6 +172,22 @@ the Server.
 have not kept it. Stop the Client, remove the type's entry from `package-floors.json` or delete the
 file, and start it.
 Without host access, upload the old content as a new, greater version.
+
+### A floor with both signatures
+
+A Client with both keys ([both signatures](#both-signatures)) keeps a floor only when its Ed25519
+and its ML-DSA-65 signature both verify
+([PKG-signatures-hybrid-ml-dsa §9](../adr/PKG-signatures-hybrid-ml-dsa.md)).
+
+- It fetches `/v1/package-floors/ml-dsa-65` in place of `/v1/package-floors`. The Server serves
+  there only the floors that carry both signatures.
+- A floor whose pair does not verify is ignored and logged, as is one with an Ed25519 signature
+  alone.
+- `package-floors.json` keeps its format: the version and the Ed25519 signature. A floor is
+  verified when it is kept, so a Client rolled back to a release before reads the file.
+- Sign each floor with both keys: `opamp-fleetctl package floor --ml-dsa-key`
+  ([the tools](tools.md#keeping-old-builds-off-the-fleet)). A host with both keys takes no floor
+  signed with Ed25519 alone.
 
 ## Package updates: rollback and retention
 

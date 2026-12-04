@@ -283,6 +283,7 @@ $ sig=$(opamp-fleetctl package sign --key fleet-signing.pk8 --agent-type promtai
 | `sign --key <file> --agent-type <type> --version <version> <artifact>` | the signature (hex) | the body of the entry's signature route, `PUT /api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}/signature`. It covers the type, the version and the artifact's SHA-256 together, so it holds for that Package alone |
 | `sign … --ml-dsa-key <file> <artifact>` | the Ed25519 signature, then the ML-DSA-65 one on a second line (hex) | the body of the same route with both: `signature` and `signature_ml_dsa`. Both cover the same statement |
 | `floor --key <file> --agent-type <type> --version <version>` | the signature (hex) | the body of `PUT /api/v1/package-floors/{agent_type}`, with the version: no Client takes a package of the type below it any more, its own update included — see [Keeping old builds off the fleet](#keeping-old-builds-off-the-fleet) |
+| `floor … --ml-dsa-key <file>` | the Ed25519 signature, then the ML-DSA-65 one on a second line (hex) | the body of the same route with both: `signature` and `signature_ml_dsa`. A Client with both keys keeps the floor only with both |
 | `public-key --key <file>` | the public key (hex) | recovering it from an existing private key |
 | `sign --key <file> --signing-info <file> [--out <file>]` | the signing file, with every entry signed | a Package's **Signing info** from the Packages tab, signed whole and imported there — see [Signing a whole Package at once](#signing-a-whole-package-at-once) |
 | `sha256 <artifact>` | the SHA-256 (hex) | comparing a file you hold with the `content_hash` the Server shows for its entry, before you sign |
@@ -323,6 +324,22 @@ any offer below it, its own update included; what a host already runs keeps runn
 raised, or removed and set anew: a `PUT` below the stored one is answered `409`. Removing it on
 the Server does not lower what a Client kept — only its host does
 ([A signed floor](client-packages.md#a-signed-floor)).
+
+A host with both keys keeps only a floor signed with both
+([A floor with both signatures](client-packages.md#a-floor-with-both-signatures)). Sign it with the
+second key too, and give the Server both:
+
+```console
+$ { read -r sig; read -r sig_ml_dsa; } < <(opamp-fleetctl package floor --key fleet-signing.pk8 \
+      --ml-dsa-key fleet-signing-ml-dsa.seed --agent-type promtail --version 3.0.0)
+$ curl --cacert ca.pem -X PUT -H 'Content-Type: application/json' \
+       -d "{\"version\": \"3.0.0\", \"signature\": \"$sig\", \"signature_ml_dsa\": \"$sig_ml_dsa\"}" \
+       https://<server>:4321/api/v1/package-floors/promtail
+```
+
+A write without `signature_ml_dsa` leaves the floor without one. The Server lists it beside
+`signature_state` and serves it on `/v1/package-floors/ml-dsa-65`; `/v1/package-floors` answers
+as before, with the Ed25519 signature alone.
 
 ### Signing a whole Package at once
 

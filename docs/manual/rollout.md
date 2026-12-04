@@ -202,6 +202,9 @@ $ { read -r sig; read -r sig_ml_dsa; } < <(opamp-fleetctl package sign --key fle
 The private key file holds the 32-byte seed the key derives from; keep it as you keep the first.
 The public key goes into `[packages] verification_key_ml_dsa` of each Client that is to require
 both. `sign` prints the Ed25519 signature on the first line and the ML-DSA-65 one on the second.
+Sign each floor with both keys too, with `package floor --ml-dsa-key`: such a Client keeps only a
+floor that carries both
+([keeping old builds off the fleet](tools.md#keeping-old-builds-off-the-fleet)).
 
 ## 4. Give it to the Server
 

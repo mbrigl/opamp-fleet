@@ -44,6 +44,25 @@ carries a date once its tag exists.
   0.8.11. A PostgreSQL row with an ML-DSA-65 signature but no Ed25519 one is read without it. A
   Server rolled back to 0.8.10 on PostgreSQL ignores the column. On the filesystem store it fails
   to open a store that holds an ML-DSA-65 signature: remove those signatures first.
+- **A floor can carry an ML-DSA-65 signature, and a Client with both keys keeps only such a floor**
+  ([PKG-signatures-hybrid-ml-dsa §9](docs/adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §12](docs/adr/PKG-signatures-hybrid-ml-dsa.md)).
+  `opamp-fleetctl package floor --ml-dsa-key <file>` prints the ML-DSA-65 signature on a second
+  line. Give it as `signature_ml_dsa` beside `signature` on
+  `PUT /api/v1/package-floors/{agent_type}`; a write without it leaves the floor without one, and
+  the list shows it. The Agent plane, and each Gateway, serves
+  `GET /v1/package-floors/ml-dsa-65` with the floors that carry both signatures.
+  `GET /v1/package-floors` answers exactly as before. A Client that names
+  `verification_key_ml_dsa` fetches the new route and keeps a floor only when both signatures
+  verify. Its `package-floors.json` keeps its format, so a Client rolled back reads it. The
+  PostgreSQL store gains a nullable column, `package_floors.signature_ml_dsa`, at startup.
+  **What to do:** sign each floor with both keys before a host is given the ML-DSA-65 key; such a
+  host keeps no floor signed with Ed25519 alone. During a rolling update, an instance of 0.8.10
+  that raises a floor leaves the ML-DSA-65 signature of the version before. A host with both keys
+  then keeps its old floor, and nothing else changes. Write that floor again with both signatures
+  once every instance runs 0.8.11. A Server rolled back to 0.8.10 on PostgreSQL ignores the
+  column. On the filesystem store it fails to open a floors file that holds an ML-DSA-65
+  signature: write those floors again without it first.
 
 ### Fixed
 
