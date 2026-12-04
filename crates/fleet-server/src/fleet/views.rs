@@ -1076,6 +1076,20 @@ mod tests {
             ]
         );
         assert_eq!(values.service_names, ["fleet-agent", "otelcol"]);
+
+        // A label stored under a key no label may set, as one written before the key was
+        // reserved, matches nothing: only a report can say a Client requires both signatures
+        // (PKG-signatures-hybrid-ml-dsa §11).
+        let hybrid = (
+            fleet_core::package::SIGNATURE_ATTRIBUTE,
+            fleet_core::package::SIGNATURE_HYBRID,
+        );
+        label_unchecked(state, &B2, &[hybrid]);
+        assert_eq!(
+            only(selector(&[hybrid])),
+            [],
+            "a stored reserved label matches nothing"
+        );
     }
 
     /// A fleet whose clock is `now`, its host register and its records on files in `dir`.
