@@ -208,6 +208,9 @@ struct Local {
     /// Operator-defined attributes from `supervisor.toml` (SRV-configurations-compose-one-map), reported as non-identifying
     /// attributes so Selectors can target them. Reported attributes win on key collision.
     configured_attributes: Vec<(String, String)>,
+    /// Whether this Client holds both package keys, and this Agent therefore reports
+    /// `opamp_fleet.package.signature = ed25519+ml-dsa-65` (PKG-signatures-hybrid-ml-dsa §7).
+    hybrid_signatures: bool,
     /// The deployment's `service.namespace`, when it has one. The Baseline asks for it "if it is
     /// used in the environment where the Agent runs" — which only an operator knows, so it is
     /// configured rather than detected, and absent until it is set.
@@ -335,6 +338,7 @@ impl AgentState {
                 package_error: String::new(),
                 offer_error: String::new(),
                 configured_attributes: Vec::new(),
+                hybrid_signatures: false,
                 namespace: None,
                 package_status_owed: false,
                 high_water: None,

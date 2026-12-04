@@ -121,6 +121,10 @@ pub async fn download_and_verify_patiently(
     // Refused before a byte is fetched: no key, or no signature to check with it (PKG-signed-packages-and-delivery).
     let key = signature_policy(&package.signature, config.package_key())
         .map_err(|e| refusals.refuse(package, "signature", e))?;
+    // With both keys, an offer that is not a pair is refused before a byte too: an Ed25519
+    // signature alone is what a stripped pair looks like (PKG-signatures-hybrid-ml-dsa §8).
+    let ml_dsa_key = pair_policy(&package.signature, config.package_key_ml_dsa())
+        .map_err(|e| refusals.refuse(package, "signature", e))?;
     let url = resolve_url(&package.download_url, &config.endpoint)?;
     let origin = ServerOrigin::new(config)?;
     // Every request goes to this Client's own Server origin (PKG-signed-packages-and-delivery), which is where its
@@ -172,7 +176,7 @@ pub async fn download_and_verify_patiently(
     // on and "it failed to install" must be able to say which of the two.
     drop(download);
     let verify = tracing::info_span!("verify", bytes = staged.len).entered();
-    if let Err(e) = verify_staged(&refusals, &staged, package, key) {
+    if let Err(e) = verify_staged_with(&refusals, &staged, package, key, ml_dsa_key) {
         let _ = std::fs::remove_file(&path);
         return Err(e);
     }
@@ -948,11 +952,24 @@ pub(crate) async fn hash_file(path: &Path) -> Result<Staged, String> {
 /// does not verify.
 /// A refusal is on the audit record of `refusals`, with the check that refused
 /// (SEC-client-audit-record-chained §1).
+#[cfg(test)]
 fn verify_staged(
     refusals: &Refusals<'_>,
     staged: &Staged,
     package: &PackageDownload,
     key: &[u8],
+) -> Result<(), String> {
+    verify_staged_with(refusals, staged, package, key, None)
+}
+
+/// [`verify_staged`], and with an ML-DSA-65 key the pair: both signatures must verify over the
+/// same statement (PKG-signatures-hybrid-ml-dsa §3 and §8).
+fn verify_staged_with(
+    refusals: &Refusals<'_>,
+    staged: &Staged,
+    package: &PackageDownload,
+    key: &[u8],
+    ml_dsa_key: Option<&fleet_core::package::MlDsa65Key>,
 ) -> Result<(), String> {
     if staged.content_hash != package.content_hash {
         return Err(refusals.refuse(
@@ -963,8 +980,11 @@ fn verify_staged(
     }
     let statement =
         fleet_core::package::statement(&package.name, &package.version, &package.content_hash);
-    check_signature(&statement, &package.signature, key)
-        .map_err(|e| refusals.refuse(package, "signature", e))
+    match ml_dsa_key {
+        Some(ml_dsa_key) => check_pair(&statement, &package.signature, key, ml_dsa_key),
+        None => check_signature(&statement, &package.signature, key),
+    }
+    .map_err(|e| refusals.refuse(package, "signature", e))
 }
 
 /// Where the refusals of a download are recorded: the state directory's audit record, under the
@@ -1025,6 +1045,61 @@ fn signature_policy<'a>(signature: &[u8], key: Option<&'a [u8]>) -> Result<&'a [
         return Err("refusing the package: the offer carries no signature".to_string());
     }
     Ok(key)
+}
+
+/// The pair policy (PKG-signatures-hybrid-ml-dsa §8): a Client holding an ML-DSA-65 key takes an
+/// offer only when its signature is the 3 373 bytes of a pair, the Ed25519 signature first. Any
+/// other length, an Ed25519 signature alone included, is refused before anything is downloaded.
+/// `Ok` is the key the ML-DSA-65 half is then checked against, `None` without one.
+fn pair_policy<'a>(
+    signature: &[u8],
+    key: Option<&'a fleet_core::package::MlDsa65Key>,
+) -> Result<Option<&'a fleet_core::package::MlDsa65Key>, String> {
+    let Some(key) = key else {
+        return Ok(None);
+    };
+    if signature.len() != fleet_core::package::PAIR_LEN {
+        return Err(format!(
+            "refusing the package: [packages] verification_key_ml_dsa is set, so a package must \
+             carry an Ed25519 and an ML-DSA-65 signature ({} bytes), and the offer carries {} — \
+             sign the entry with both keys (opamp-fleetctl package sign --ml-dsa-key …)",
+            fleet_core::package::PAIR_LEN,
+            signature.len()
+        ));
+    }
+    Ok(Some(key))
+}
+
+/// Checks both halves of a pair over `statement`, and names each that fails.
+fn check_pair(
+    statement: &[u8],
+    pair: &[u8],
+    key: &[u8],
+    ml_dsa_key: &fleet_core::package::MlDsa65Key,
+) -> Result<(), String> {
+    use fleet_core::package::PairRefusal;
+    match fleet_core::package::verify_pair(statement, pair, key, ml_dsa_key) {
+        Ok(()) => Ok(()),
+        Err(PairRefusal::Length(len)) => Err(format!(
+            "the artifact's signature is {len} bytes, not the {} of an Ed25519 and an ML-DSA-65 \
+             signature",
+            fleet_core::package::PAIR_LEN
+        )),
+        Err(PairRefusal::Invalid { ed25519, ml_dsa_65 }) => {
+            let failed = match (ed25519, ml_dsa_65) {
+                (true, true) => {
+                    "Ed25519 and ML-DSA-65 signatures are invalid against [packages] \
+                     verification_key and verification_key_ml_dsa"
+                }
+                (true, false) => "Ed25519 signature is invalid against [packages] verification_key",
+                _ => "ML-DSA-65 signature is invalid against [packages] verification_key_ml_dsa",
+            };
+            Err(format!(
+                "the artifact's {failed} — both signatures must cover the Agent type, the version \
+                 and the SHA-256 (opamp-fleetctl package sign --ml-dsa-key …)"
+            ))
+        }
+    }
 }
 
 fn check_signature(bytes: &[u8], signature: &[u8], key: &[u8]) -> Result<(), String> {
@@ -1935,6 +2010,143 @@ mod tests {
             vec![None, Some("bytes=100000-".to_string())]
         );
         assert_eq!(progress.downloaded(), artifact.len() as u64);
+    }
+
+    /// A fresh ML-DSA-65 key pair: the expanded signing key and the public key a Client holds.
+    fn ml_dsa_keypair() -> (
+        ml_dsa::ExpandedSigningKey<ml_dsa::MlDsa65>,
+        fleet_core::package::MlDsa65Key,
+    ) {
+        use ring::rand::SecureRandom as _;
+        let mut seed = [0u8; 32];
+        ring::rand::SystemRandom::new()
+            .fill(&mut seed)
+            .expect("seed");
+        let signing = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
+        let public = fleet_core::package::MlDsa65Key::from_bytes(
+            &signing.expanded_key().verifying_key().encode(),
+        )
+        .expect("public key");
+        (signing.expanded_key().clone(), public)
+    }
+
+    /// The pair over `statement` as the Server offers it: Ed25519 first, then ML-DSA-65.
+    fn pair(
+        ed25519: &ring::signature::Ed25519KeyPair,
+        ml_dsa: &ml_dsa::ExpandedSigningKey<ml_dsa::MlDsa65>,
+        statement: &[u8],
+    ) -> Vec<u8> {
+        let second = ml_dsa
+            .sign_randomized(statement, b"", &mut ml_dsa::common::getrandom::SysRng)
+            .expect("sign")
+            .encode();
+        [ed25519.sign(statement).as_ref(), second.as_slice()].concat()
+    }
+
+    /// A Client with both keys takes an artifact whose two signatures verify over its statement,
+    /// and refuses one where either fails, naming which; the refusal is on the audit record.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn a_client_with_both_keys_takes_a_pair_and_refuses_either_half() {
+        let (ed25519, public) = keypair();
+        let (ml_dsa, ml_dsa_public) = ml_dsa_keypair();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (_, staged) = stage(&dir, b"the-binary");
+        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
+        let hash = staged.content_hash.clone();
+        let statement = fleet_core::package::statement("otelcol", "1.0.0", &hash);
+        let signed = pair(&ed25519, &ml_dsa, &statement);
+        assert_eq!(signed.len(), 3373);
+        let check = |signature: Vec<u8>| {
+            verify_staged_with(
+                &record,
+                &staged,
+                &offer(hash.clone(), signature),
+                &public,
+                Some(&ml_dsa_public),
+            )
+        };
+        assert_eq!(check(signed.clone()), Ok(()));
+
+        let mut bad_ed25519 = signed.clone();
+        bad_ed25519[0] ^= 0xff;
+        let refused = check(bad_ed25519).expect_err("the Ed25519 half fails");
+        assert!(
+            refused.contains("Ed25519 signature is invalid"),
+            "{refused}"
+        );
+
+        let mut bad_ml_dsa = signed.clone();
+        bad_ml_dsa[100] ^= 0xff;
+        let refused = check(bad_ml_dsa).expect_err("the ML-DSA-65 half fails");
+        assert!(
+            refused.contains("ML-DSA-65 signature is invalid"),
+            "{refused}"
+        );
+        assert!(refused.contains("verification_key_ml_dsa"), "{refused}");
+
+        let other = pair(
+            &ed25519,
+            &ml_dsa,
+            &fleet_core::package::statement("otelcol", "1.0.1", &hash),
+        );
+        let refused = check(other).expect_err("both cover the version");
+        assert!(refused.contains("Ed25519 and ML-DSA-65"), "{refused}");
+
+        let entries = crate::audit::entries(dir.path());
+        assert_eq!(entries.len(), 3, "{entries:#?}");
+        assert!(entries.iter().all(|entry| entry["check"] == "signature"));
+    }
+
+    /// A Client with both keys refuses an offer that is not a pair before anything is downloaded,
+    /// an Ed25519 signature alone included, and names the ML-DSA key; the offer of a pair it
+    /// downloads and verifies. Its own update takes the same path.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[tokio::test]
+    async fn a_client_with_both_keys_refuses_an_ed25519_signature_alone_before_downloading() {
+        let artifact = resumed_artifact();
+        let (server, requests) = flaky(artifact.clone(), Vec::new()).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let staging = dir.path().join("packages");
+        let (mut config, alone) = resuming_client(server, dir.path(), &artifact);
+        let (_, ml_dsa_public) = ml_dsa_keypair();
+        config.package_key_ml_dsa = Some(ml_dsa_public);
+
+        let refused =
+            download_and_verify_patiently(&alone, &config, &staging, &Progress::default(), SHORT)
+                .await
+                .expect_err("an Ed25519 signature alone is refused");
+        assert!(refused.contains("verification_key_ml_dsa"), "{refused}");
+        assert!(refused.contains("carries 64"), "{refused}");
+        assert!(
+            requests.lock().expect("requests").is_empty(),
+            "nothing was requested"
+        );
+        assert!(staged_files(&staging).is_empty());
+    }
+
+    /// The pair downloads and verifies on the staged bytes for a Client with both keys.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[tokio::test]
+    async fn a_client_with_both_keys_downloads_and_verifies_a_pair() {
+        opamp::tls::install_ring_provider();
+        let artifact = resumed_artifact();
+        let (server, _) = flaky(artifact.clone(), Vec::new()).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let staging = dir.path().join("packages");
+        let (ed25519, public) = keypair();
+        let (ml_dsa, ml_dsa_public) = ml_dsa_keypair();
+        let (mut config, mut package) = resuming_client(server, dir.path(), &artifact);
+        config.package_key = Some(public);
+        config.package_key_ml_dsa = Some(ml_dsa_public);
+        let statement = fleet_core::package::statement("otelcol", "1.0.0", &package.content_hash);
+        package.signature = pair(&ed25519, &ml_dsa, &statement);
+
+        let path =
+            download_and_verify_patiently(&package, &config, &staging, &Progress::default(), SHORT)
+                .await
+                .expect("both signatures verify");
+        assert!(std::fs::read(&path).expect("staged") == artifact);
     }
 
     /// A `200` to a range is the whole artifact again: the file restarts rather than taking it as

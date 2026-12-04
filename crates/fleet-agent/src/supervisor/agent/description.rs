@@ -68,6 +68,15 @@ impl AgentState {
         self
     }
 
+    /// States that this Client holds both package keys (PKG-signatures-hybrid-ml-dsa §7): the
+    /// Agent then reports `opamp_fleet.package.signature = ed25519+ml-dsa-65`, so the Server sends
+    /// it both signatures. `false`, the default, reports no such attribute.
+    #[must_use]
+    pub fn with_hybrid_signatures(mut self, hybrid: bool) -> Self {
+        self.local.hybrid_signatures = hybrid;
+        self
+    }
+
     /// Attaches the deployment's `service.namespace`, reported by every Agent this Client presents.
     /// `None` — the default — reports nothing, which is what the Baseline's "if it is used in the
     /// environment" amounts to for a deployment that does not use one.
@@ -156,6 +165,15 @@ impl Local {
                 ));
             }
         }
+        // Which signatures this Client requires of a package (PKG-signatures-hybrid-ml-dsa §7):
+        // the Client's statement from the keys it holds, never the operator's or a process's. A
+        // key only `[attributes]` could set would ask for a pair this Client cannot check.
+        if self.hybrid_signatures {
+            non_identifying_attributes.push(string_attr(
+                fleet_core::package::SIGNATURE_ATTRIBUTE,
+                fleet_core::package::SIGNATURE_HYBRID,
+            ));
+        }
         let mut description = AgentDescription {
             identifying_attributes,
             non_identifying_attributes,
@@ -165,6 +183,9 @@ impl Local {
         // against the Managed Process: the fold below leaves it alone.
         let mut operators_keys = Vec::new();
         for (key, value) in &self.configured_attributes {
+            if key == fleet_core::package::SIGNATURE_ATTRIBUTE {
+                continue;
+            }
             let taken = |list: &[KeyValue]| list.iter().any(|kv| kv.key == *key);
             if !taken(&description.identifying_attributes)
                 && !taken(&description.non_identifying_attributes)

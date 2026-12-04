@@ -174,6 +174,7 @@ pub fn build_engine(
         self_state
             .map_err(|e| format!("cannot restore the agent state: {e}"))?
             .with_attributes(kind_attributes(config.agent_attributes(None)))
+            .with_hybrid_signatures(config.package_key_ml_dsa().is_some())
             .with_namespace(config.service_namespace.clone()),
     );
     // Consenting to be updated takes one package, the one named after this Client's Agent type —
@@ -404,6 +405,7 @@ pub fn start_supervisor(
         state
             .map_err(|e| format!("cannot restore the state of {:?}: {e}", block.name))?
             .with_attributes(config.agent_attributes(Some(block)))
+            .with_hybrid_signatures(config.package_key_ml_dsa().is_some())
             .with_namespace(config.service_namespace.clone())
             .with_high_water(marks.clone()),
     );
@@ -1043,6 +1045,57 @@ mod tests {
             panic!("a program on the machine must be refused at startup");
         };
         assert!(err.contains("only programs it installs"), "{err}");
+    }
+
+    /// With both package keys every Agent of the Client, its own included, reports the attribute
+    /// that asks for both signatures; with the Ed25519 key alone none does, whatever
+    /// `[attributes]` says (PKG-signatures-hybrid-ml-dsa §7).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[tokio::test]
+    async fn every_agent_of_a_client_with_both_keys_reports_the_hybrid_attribute() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (_tx, shutdown) = shutdown_channel();
+        let claimed = format!(
+            "{}[attributes]\n\"{}\" = \"{}\"\n",
+            config(dir.path(), "managed-agent", None),
+            fleet_core::package::SIGNATURE_ATTRIBUTE,
+            fleet_core::package::SIGNATURE_HYBRID,
+        );
+        let reported = |config: &ClientConfig| -> Vec<Option<String>> {
+            let mut engine = build_engine(config, &shutdown, Spawner::Local).expect("build");
+            engine
+                .poll_reports()
+                .iter()
+                .map(|report| {
+                    let description = report.agent_description.as_ref().expect("description");
+                    opamp::attributes::string_value(
+                        &description.non_identifying_attributes,
+                        fleet_core::package::SIGNATURE_ATTRIBUTE,
+                    )
+                    .map(str::to_string)
+                })
+                .collect()
+        };
+
+        let mut hybrid = keyed(toml::from_str(&claimed).expect("parse"));
+        hybrid.package_key_ml_dsa = Some(
+            fleet_core::package::MlDsa65Key::from_bytes(
+                &[0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN],
+            )
+            .expect("key"),
+        );
+        let both = reported(&hybrid);
+        assert_eq!(both.len(), 2, "the Client's own Agent and the Supervisor's");
+        assert!(
+            both.iter()
+                .all(|value| value.as_deref() == Some(fleet_core::package::SIGNATURE_HYBRID)),
+            "{both:?}"
+        );
+
+        let ed25519 = keyed(toml::from_str(&claimed).expect("parse"));
+        let alone = reported(&ed25519);
+        assert_eq!(alone.len(), 2);
+        assert!(alone.iter().all(Option::is_none), "{alone:?}");
     }
 
     /// Without the operator's verification key, no Agent of this Client takes packages — neither a
