@@ -73,18 +73,25 @@ impl FloorStore for FsFloorStore {
                         self.path.display()
                     )
                 })?;
+                // No write of any release stores another length, and its bytes would otherwise
+                // read as a pair.
+                if signature.len() != fleet_core::package::ED25519_SIGNATURE_LEN {
+                    return Err(format!(
+                        "cannot parse {}: the signature of {agent_type:?} is {} bytes, not the {} \
+                         of an Ed25519 signature",
+                        self.path.display(),
+                        signature.len(),
+                        fleet_core::package::ED25519_SIGNATURE_LEN
+                    ));
+                }
                 let ml_dsa = meta
                     .signature_ml_dsa
                     .map(|text| {
                         let ml_dsa = hex::decode(&text).map_err(|e| e.to_string())?;
-                        if signature.len() != fleet_core::package::ED25519_SIGNATURE_LEN
-                            || ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN
-                        {
+                        if ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN {
                             return Err(format!(
-                                "a pair of {} and {} bytes, not {} and {}",
-                                signature.len(),
+                                "{} bytes, not the {} of an ML-DSA-65 signature",
                                 ml_dsa.len(),
-                                fleet_core::package::ED25519_SIGNATURE_LEN,
                                 fleet_core::package::ML_DSA_65_SIGNATURE_LEN
                             ));
                         }

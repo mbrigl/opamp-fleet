@@ -73,9 +73,11 @@ impl FloorStore for PgFloorStore {
                         "the floor of {agent_type} kept changing under the write; try again"
                     ));
                 };
-                let (_, stored) = floor_of(&row);
-                if below(&floor.version, &stored.version) {
-                    return Ok(Put::Lower(stored));
+                // A stored floor no Client can verify holds nothing: any write replaces it.
+                if let Some((_, stored)) = floor_of(&row) {
+                    if below(&floor.version, &stored.version) {
+                        return Ok(Put::Lower(stored));
+                    }
                 }
                 write(&transaction, &agent_type, &floor).await?;
                 break;
@@ -120,7 +122,7 @@ pub(crate) async fn read_all(
         .await
         .map_err(sql)?
         .iter()
-        .map(floor_of)
+        .filter_map(floor_of)
         .collect())
 }
 
@@ -128,15 +130,24 @@ pub(crate) async fn read_all(
 /// 0.8.10 names `signature_ml_dsa` in no statement: raising a floor it leaves the ML-DSA-65
 /// signature of the version before, which a Client with both keys then refuses to keep
 /// (PKG-signatures-hybrid-ml-dsa §12). A half whose length is not a signature's is read as
-/// absent, and warned of, rather than failing every floor.
-fn floor_of(row: &tokio_postgres::Row) -> (String, Floor) {
+/// absent, and warned of, rather than failing every floor. A row whose Ed25519 signature is not
+/// 64 bytes, which no write of any release stores, is not read at all, and warned of: no Client
+/// verifies it, and its bytes would otherwise read as a pair.
+fn floor_of(row: &tokio_postgres::Row) -> Option<(String, Floor)> {
     let agent_type: String = row.get(0);
     let signature: Vec<u8> = row.get(2);
+    if signature.len() != fleet_core::package::ED25519_SIGNATURE_LEN {
+        tracing::warn!(
+            agent_type,
+            ed25519 = signature.len(),
+            "the floor is not read: its signature is not the 64 bytes of an Ed25519 one; write \
+             the floor again"
+        );
+        return None;
+    }
     let mut ml_dsa: Option<Vec<u8>> = row.get(3);
     if let Some(half) = &ml_dsa {
-        if signature.len() != fleet_core::package::ED25519_SIGNATURE_LEN
-            || half.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN
-        {
+        if half.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN {
             tracing::warn!(
                 agent_type,
                 ed25519 = signature.len(),
@@ -148,7 +159,7 @@ fn floor_of(row: &tokio_postgres::Row) -> (String, Floor) {
         }
     }
     let floor = Floor::of(row.get(1), signature, ml_dsa);
-    (agent_type, floor)
+    Some((agent_type, floor))
 }
 
 /// The Ed25519 and the ML-DSA-65 signature of `floor`, as the columns hold them.
@@ -365,6 +376,79 @@ mod tests {
         );
         assert_eq!(loaded["promtail"].ml_dsa(), None, "read as absent");
         assert_eq!(loaded["promtail"].ed25519(), &[8; 64][..]);
+    }
+
+    /// A floors file whose Ed25519 signature is not 64 bytes, a pair's length included, or whose
+    /// ML-DSA-65 signature is not 3 309, fails the open naming the type: none reads as a pair.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn a_floors_file_with_a_signature_of_another_length_is_refused() {
+        let ml_dsa = hex::encode([5u8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN]);
+        for (what, signature, half) in [
+            (
+                "a pair's length alone",
+                hex::encode([7u8; fleet_core::package::PAIR_LEN]),
+                None,
+            ),
+            ("63 bytes", hex::encode([7u8; 63]), None),
+            (
+                "63 bytes beside a half",
+                hex::encode([7u8; 63]),
+                Some(ml_dsa.clone()),
+            ),
+            (
+                "a half of 64 bytes",
+                hex::encode([7u8; 64]),
+                Some(hex::encode([5u8; 64])),
+            ),
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let mut floor = serde_json::json!({"version": "2.0.0", "signature": signature});
+            if let Some(half) = half {
+                floor["signature_ml_dsa"] = half.into();
+            }
+            std::fs::write(
+                dir.path().join("package-floors.json"),
+                serde_json::json!({ "otelcol": floor }).to_string(),
+            )
+            .expect("write");
+            let error = PackageFloors::open(Box::new(FsFloorStore::open(dir.path())))
+                .map(|_| ())
+                .expect_err(what);
+            assert!(error.contains("\"otelcol\""), "{what}: {error}");
+        }
+    }
+
+    /// A row whose Ed25519 signature is not 64 bytes, a pair's length included, is not read, and
+    /// a write replaces it; a half of another length beside a good signature is read as absent.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn a_floor_row_with_a_signature_of_another_length_is_not_read_as_a_pair() {
+        let Some(test) = TestDatabase::named() else {
+            return;
+        };
+        let database = test.open();
+        test.sql(&format!(
+            "INSERT INTO package_floors (agent_type, version, signature, signature_ml_dsa) VALUES \
+             ('pair-long', '2.0.0', decode('{pair}', 'hex'), NULL), \
+             ('short', '2.0.0', decode('{short}', 'hex'), decode('{ml_dsa}', 'hex')), \
+             ('half', '2.0.0', decode('{good}', 'hex'), decode('{good}', 'hex'))",
+            pair = "07".repeat(fleet_core::package::PAIR_LEN),
+            short = "07".repeat(63),
+            good = "07".repeat(64),
+            ml_dsa = "05".repeat(fleet_core::package::ML_DSA_65_SIGNATURE_LEN),
+        ));
+        let store = PgFloorStore::new(database.clone());
+        let loaded = store.load().expect("load");
+        assert_eq!(loaded.keys().collect::<Vec<_>>(), ["half"]);
+        assert_eq!(loaded["half"].ml_dsa(), None, "read as absent");
+        assert_eq!(loaded["half"].ed25519(), &[7; 64][..]);
+        let floor = Floor {
+            version: "1.0.0".to_string(),
+            signature: vec![9; 64],
+        };
+        assert_eq!(store.put("pair-long", &floor), Ok(Put::Stored));
+        assert_eq!(store.load().expect("load").get("pair-long"), Some(&floor));
     }
 
     /// Verifies: PKG-versions-high-water-mark-floor
