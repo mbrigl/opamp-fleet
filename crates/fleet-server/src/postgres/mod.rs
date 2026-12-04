@@ -2739,7 +2739,7 @@ mod tests {
             Opening {
                 schema: Some(&test.schema),
                 release: "0.8.5",
-                migrations: Some(schema::MIGRATIONS),
+                migrations: Some(&schema::MIGRATIONS[..AS_OF_0_8_6]),
                 ..Opening::default()
             },
         )
@@ -2798,6 +2798,10 @@ mod tests {
         );
     }
 
+    /// How many migrations 0.8.6 shipped: the tests that replay a 0.8.5 or 0.8.6 instance hand it
+    /// those, not the migrations of this release, whose newest names a later oldest Server.
+    const AS_OF_0_8_6: usize = 21;
+
     /// A live lease as a Server of `release` takes one, the release written.
     fn lease_of(test: &TestDatabase, release: &str) -> String {
         let id = lease::new_instance_id().expect("an id");
@@ -2812,7 +2816,7 @@ mod tests {
 
     /// An instance whose migrations name the oldest Server a live lease's release is, or older,
     /// serves beside it: a newer patch release of 0.8 beside a lease of 0.8.5, which the newest
-    /// migration names.
+    /// migration of 0.8.6 names.
     /// Verifies: SRV-instance-opens-chosen-planes
     #[test]
     fn a_patch_release_serves_beside_a_lease_of_the_release_its_migrations_name() {
@@ -2826,7 +2830,7 @@ mod tests {
             Opening {
                 schema: Some(&test.schema),
                 release: "0.8.6",
-                migrations: Some(schema::MIGRATIONS),
+                migrations: Some(&schema::MIGRATIONS[..AS_OF_0_8_6]),
                 ..Opening::default()
             },
         )
@@ -2841,6 +2845,33 @@ mod tests {
             releases,
             [[Some("0.8.5".to_string())], [Some("0.8.6".to_string())]]
         );
+    }
+
+    /// This release serves beside a live lease of the release before it, which its newest
+    /// migration names as the oldest Server (SRV-instance-opens-chosen-planes §16): 0.8.11 beside
+    /// 0.8.10, over the column migration 22 adds (PKG-signatures-hybrid-ml-dsa §10).
+    /// Verifies: SRV-instance-opens-chosen-planes
+    #[test]
+    fn this_release_serves_beside_a_lease_of_the_release_before_it() {
+        let Some(test) = TestDatabase::named() else {
+            return;
+        };
+        drop(test.shared());
+        lease_of(&test, "0.8.10");
+        let next = Database::open(
+            &test.config(),
+            Opening {
+                schema: Some(&test.schema),
+                release: "0.8.11",
+                migrations: Some(schema::MIGRATIONS),
+                ..Opening::default()
+            },
+        )
+        .expect("0.8.11 beside 0.8.10");
+        next
+            // timed: a lease term, not a wait
+            .take_lease("host-next", Duration::from_secs(3600), &Terms::default())
+            .expect("serves");
     }
 
     /// An instance of 0.8.6 refuses to start beside a live lease of a release older than 0.8.5,
@@ -2873,7 +2904,7 @@ mod tests {
         let schema_rows =
             || test.rows("SELECT version, oldest_server FROM fleet_schema ORDER BY version");
         let before = schema_rows();
-        let err = open_as("0.8.6", schema::MIGRATIONS)
+        let err = open_as("0.8.6", &schema::MIGRATIONS[..AS_OF_0_8_6])
             .map(|_| ())
             .expect_err("a live lease of 0.8.4");
         for named in ["0.8.4", "0.8.5", "0.8.6", held.as_str()] {
@@ -2883,7 +2914,7 @@ mod tests {
 
         test.sql(&format!("DELETE FROM leases WHERE instance_id = '{held}'"));
         lease_of(&test, "0.8.5");
-        let newer = open_as("0.8.6", schema::MIGRATIONS).expect("beside 0.8.5");
+        let newer = open_as("0.8.6", &schema::MIGRATIONS[..AS_OF_0_8_6]).expect("beside 0.8.5");
         newer
             // timed: a lease term, not a wait
             .take_lease("host-0.8.6", Duration::from_secs(3600), &Terms::default())
