@@ -31,12 +31,17 @@ carries a date once its tag exists.
   `opamp_fleet.package.signature = ed25519+ml-dsa-65`, and the Server offers them both
   signatures. An entry without the ML-DSA-65 one is no candidate for them, and the fleet view's
   `package_signature_missing` says so. The key set alone, or malformed, fails the start. A Client
-  without it, and every Agent without the attribute, sees nothing change. The PostgreSQL store
-  gains a nullable column, `package_entries.signature_ml_dsa`, at startup. **What to do:**
-  nothing, unless a host is to require both signatures: then sign every entry with both keys
-  first, and add the public key to that host's `supervisor.toml` after. A Server of 0.8.10 or
-  older offers such a host the Ed25519 signature alone, which it refuses. A Server rolled back to
-  0.8.10 fails to open a filesystem store that holds an ML-DSA-65 signature.
+  without it, and every Agent without the attribute, sees nothing change. Neither `[attributes]`
+  nor a Server label may set the attribute: the Client's start fails, and the label is refused.
+  The PostgreSQL store gains a nullable column, `package_entries.signature_ml_dsa`, at startup.
+  **What to do:** nothing, unless a host is to require both signatures: then sign every entry with
+  both keys first, and add the public key to that host's `supervisor.toml` after. A Server of
+  0.8.10 or older offers such a host the Ed25519 signature alone, which it refuses. **Before the
+  upgrade:** once a Server of 0.8.11 has migrated a PostgreSQL database, the schema refuses every
+  Server older than 0.8.11. Stop the instances of older releases before the first one of 0.8.11
+  starts; no rolling upgrade crosses this release. A rollback below 0.8.11 needs the database
+  restored from before the upgrade. A Server rolled back to 0.8.10 also fails to open a
+  filesystem store that holds an ML-DSA-65 signature: remove those signatures first.
 
 ### Fixed
 
