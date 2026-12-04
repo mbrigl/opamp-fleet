@@ -17,6 +17,27 @@ carries a date once its tag exists.
 
 ## [0.8.11]
 
+### Added
+
+- **A Client can require an ML-DSA-65 signature beside the Ed25519 one**
+  ([PKG-signatures-hybrid-ml-dsa](docs/adr/PKG-signatures-hybrid-ml-dsa.md)). A quantum computer
+  forges Ed25519; it cannot forge ML-DSA-65 of FIPS 204. Make a second key with
+  `opamp-fleetctl package keygen --ml-dsa`, and sign each artifact with both keys:
+  `opamp-fleetctl package sign --ml-dsa-key <file>` prints the ML-DSA-65 signature on a second
+  line. Give it to the entry as `signature_ml_dsa` beside `signature` on
+  `PUT …/entries/{os}/{arch}/signature`; a write without it removes a stored one. A Client whose
+  `[packages]` names `verification_key_ml_dsa` beside `verification_key` takes a package, its own
+  update included, only when both signatures verify. Its Agents report
+  `opamp_fleet.package.signature = ed25519+ml-dsa-65`, and the Server offers them both
+  signatures. An entry without the ML-DSA-65 one is no candidate for them, and the fleet view's
+  `package_signature_missing` says so. The key set alone, or malformed, fails the start. A Client
+  without it, and every Agent without the attribute, sees nothing change. The PostgreSQL store
+  gains a nullable column, `package_entries.signature_ml_dsa`, at startup. **What to do:**
+  nothing, unless a host is to require both signatures: then sign every entry with both keys
+  first, and add the public key to that host's `supervisor.toml` after. A Server of 0.8.10 or
+  older offers such a host the Ed25519 signature alone, which it refuses. A Server rolled back to
+  0.8.10 fails to open a filesystem store that holds an ML-DSA-65 signature.
+
 ### Fixed
 
 - **An HTTP/2 response its peer strands behind a lowered window ends its connection**

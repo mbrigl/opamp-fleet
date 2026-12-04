@@ -188,6 +188,21 @@ private key off the Server host.
 The download route requires the Client's certificate, and the content hash and this signature are
 what protect an installed binary.
 
+**Both signatures.** A Client whose `[packages]` also names `verification_key_ml_dsa` requires an
+ML-DSA-65 signature beside the Ed25519 one ([both signatures](client-packages.md#both-signatures)).
+Make the second key once, and sign each artifact with both keys:
+
+```console
+$ opamp-fleetctl package keygen --ml-dsa --out fleet-signing-ml-dsa.seed  # prints the public key
+$ { read -r sig; read -r sig_ml_dsa; } < <(opamp-fleetctl package sign --key fleet-signing.pk8 \
+      --ml-dsa-key fleet-signing-ml-dsa.seed --agent-type promtail --version 3.0.0 \
+      promtail-3.0.0.tar.gz)
+```
+
+The private key file holds the 32-byte seed the key derives from; keep it as you keep the first.
+The public key goes into `[packages] verification_key_ml_dsa` of each Client that is to require
+both. `sign` prints the Ed25519 signature on the first line and the ML-DSA-65 one on the second.
+
 ## 4. Give it to the Server
 
 Create the **Package** — its identity is the Agent type and the version, and nothing else — then
@@ -228,11 +243,25 @@ $ curl --cacert ca.pem -X PUT -H 'Content-Type: application/json' -d "{\"signatu
        https://127.0.0.1:4321/api/v1/packages/promtail/3.0.0/entries/linux/amd64/signature
 ```
 
+With both signatures, the body carries the second as `signature_ml_dsa`:
+
+```console
+$ curl --cacert ca.pem -X PUT -H 'Content-Type: application/json' \
+       -d "{\"signature\": \"$sig\", \"signature_ml_dsa\": \"$sig_ml_dsa\"}" \
+       https://127.0.0.1:4321/api/v1/packages/promtail/3.0.0/entries/linux/amd64/signature
+```
+
+The pair is written as given: a write without `signature_ml_dsa` removes a stored one. An Agent
+that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` is offered both signatures. An
+entry without the ML-DSA-65 one is no candidate for such an Agent, and its row in the fleet view
+says the signature is missing (`package_signature_missing`). Every other Agent is offered the
+Ed25519 signature alone, as before.
+
 The answer shows the entry's `signature_state`: `valid` or `invalid` when the Server holds
 `[packages] verification_key`, `unchecked` when it does not. An `invalid` one is stored and shown as
 a warning, never refused — each Client's own check decides — but a Client with the right key will
 refuse that artifact, so fix it before the rollout. Uploading new bytes to an entry removes its
-signature: it covered the old hash.
+signatures: they covered the old hash.
 
 Their values are what an Agent reports as `os.type` and `host.arch` — `linux`, `darwin`, `windows`
 and `amd64`, `arm64`. The tokens off an upstream release file name work too (`macos` is `darwin`,

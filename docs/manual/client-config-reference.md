@@ -37,6 +37,7 @@ Rules of the file:
 | | `cert_file`, `key_file` | required | |
 | [`[packages]`](#packages) | `self_update` | `true` | |
 | | `verification_key` | unset: no package is taken | |
+| | `verification_key_ml_dsa` | unset: Ed25519 alone | fails startup without `verification_key` |
 | | `archive_key` | unset | |
 | | `probation_deadline_secs` | `1800` (30 minutes) | fails startup |
 | | `rollback_retry_secs` | `21600` (six hours) | turns the retry off |
@@ -148,6 +149,7 @@ region = "eu-central"
 [packages]
 self_update = true
 verification_key = "<hex-encoded Ed25519 public key>"
+verification_key_ml_dsa = "<hex-encoded ML-DSA-65 public key>"
 archive_key = "the key an encrypted .7z was packed with"
 probation_deadline_secs = 1800
 rollback_retry_secs = 21600
@@ -157,6 +159,7 @@ rollback_retry_secs = 21600
 |---|---|
 | `self_update` | Consent for the Server to replace this Client. An absent key or section consents. `false` withdraws it; Supervisors still take packages. Needs `verification_key`. [More](client-self-update.md). |
 | `verification_key` | **Required to take any package.** Each artifact's Ed25519 signature must verify against it. Without it no Agent declares `AcceptsPackages`, and the start says so once. An offer anyway is refused before download, `InstallFailed`, naming the key. A malformed key fails the start. Make it with `opamp-fleetctl package keygen` ([the Server](server.md#packages-and-deployments-distributing-software)). |
+| `verification_key_ml_dsa` | With it, each artifact's ML-DSA-65 signature must verify against it as well, the Client's own update included. Every Agent then reports `opamp_fleet.package.signature = ed25519+ml-dsa-65`, and an offer without both signatures is refused before download. Valid only beside `verification_key`. Set alone, or malformed, it fails the start naming the key. The Server never sets it. Make it with `opamp-fleetctl package keygen --ml-dsa` ([both signatures](client-packages.md#both-signatures)). |
 | `archive_key` | Opens an encrypted `.7z`. One secret for the fleet. The Server never learns it; the artifact opens only on the host that runs it. |
 | `probation_deadline_secs` | How long a new Client version has, from the switch, to commit. The new version reads it from its own file. |
 | `rollback_retry_secs` | How long after a rollback the Client asks once more for the rolled-back version. A second rollback is final. |
