@@ -364,7 +364,9 @@ pub struct InstallArgs {
     // SEC-bootstrap-certificates-and-enrolment.
     /// Look for the fleet's files in this directory instead of beside the program:
     /// `server-ca.pem`, `package-signing-key.pub`, and the bootstrap identity — `bootstrap.pem` with
-    /// `bootstrap-key.pem`, or `bootstrap.p12`.
+    /// `bootstrap-key.pem`, or `bootstrap.p12`. A `package-signing-key-ml-dsa.pub` beside
+    /// `package-signing-key.pub` is written too, and the Client then requires both signatures;
+    /// without `package-signing-key.pub` it fails the install.
     ///
     /// What a host installed from a `.deb` or `.rpm` needs: its program lies where nobody puts
     /// these files. The install never looks in both places.

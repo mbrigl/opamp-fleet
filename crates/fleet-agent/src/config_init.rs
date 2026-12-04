@@ -41,6 +41,10 @@ pub const BOOTSTRAP_KEY_FILE: &str = "bootstrap-key.pem";
 /// The package verification key, in hex, the install looks for beside its program (CLT-installed-service-capped-log).
 pub const VERIFICATION_KEY_FILE: &str = "package-signing-key.pub";
 
+/// The ML-DSA-65 package verification key, in hex, the install looks for beside
+/// [`VERIFICATION_KEY_FILE`] (PKG-signatures-hybrid-ml-dsa §5).
+pub const VERIFICATION_KEY_ML_DSA_FILE: &str = "package-signing-key-ml-dsa.pub";
+
 /// The bootstrap certificate and its key in one password-protected file, which the install looks
 /// for beside its program (SEC-bootstrap-certificates-and-enrolment §14).
 pub const BOOTSTRAP_P12_FILE: &str = fleet_core::pkcs12::FILE_NAME;
@@ -56,6 +60,9 @@ pub struct Beside {
     pub bootstrap: Option<BootstrapFiles>,
     /// The content of `package-signing-key.pub`, when it is a key.
     pub verification_key: Option<String>,
+    /// The content of `package-signing-key-ml-dsa.pub` when it is a key beside the Ed25519 one,
+    /// or why the install must not go on (PKG-signatures-hybrid-ml-dsa §5).
+    verification_key_ml_dsa: Option<Result<String, String>>,
     /// What was there and not taken, each said once by the install.
     pub warnings: Vec<String>,
 }
@@ -134,12 +141,44 @@ impl Beside {
                 None
             }
         });
+        // Never dropped with a warning: a host installed without it would take a package signed
+        // with Ed25519 alone, which the fleet files said it must not (PKG-signatures-hybrid-ml-dsa §5).
+        let verification_key_ml_dsa = file(VERIFICATION_KEY_ML_DSA_FILE).map(|path| {
+            if verification_key.is_none() {
+                return Err(format!(
+                    "{} lies there without the Ed25519 package verification key {} — the \
+                     ML-DSA-65 key is required beside it, never in its place: add \
+                     {VERIFICATION_KEY_FILE}, or remove {VERIFICATION_KEY_ML_DSA_FILE}",
+                    path.display(),
+                    dir.join(VERIFICATION_KEY_FILE).display()
+                ));
+            }
+            let text = std::fs::read_to_string(&path)
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            fleet_core::package::ml_dsa_public_key(&text)
+                .map(|_| text.trim().to_string())
+                .map_err(|e| format!("{} holds no ML-DSA-65 public key: {e}", path.display()))
+        });
         Beside {
             ca_file: file(SERVER_CA_FILE),
             bootstrap,
             verification_key,
+            verification_key_ml_dsa,
             warnings,
         }
+    }
+
+    /// The hex ML-DSA-65 key of `package-signing-key-ml-dsa.pub`, `None` where there is none
+    /// (PKG-signatures-hybrid-ml-dsa §5).
+    ///
+    /// # Errors
+    /// Returns an error naming the files when the key lies there without the Ed25519 key, or the
+    /// file holds no key.
+    pub fn verification_key_ml_dsa(&self) -> Result<Option<&str>, String> {
+        self.verification_key_ml_dsa
+            .as_ref()
+            .map(|key| key.as_deref().map_err(Clone::clone))
+            .transpose()
     }
 
     /// The bootstrap identity a non-interactive install enrols with (SEC-bootstrap-certificates-and-enrolment §18): the one
@@ -382,7 +421,9 @@ pub fn run(
         );
     }
     beside.report();
+    beside.verification_key_ml_dsa()?;
     let (answers, bootstrap) = ask(current, enrolled, beside, password, account)?;
+    let ml_dsa = ml_dsa_taken(&answers, current, beside)?;
     let offered = Offered::of(current);
     let (answers, answered) = copy_ca_beside(answers, path, account.0, Some(account.1), &offered)?;
     report_copy(&answered);
@@ -393,10 +434,17 @@ pub fn run(
         let bytes = crate::config_file::read_held(path)?;
         let text = std::str::from_utf8(&bytes)
             .map_err(|_| format!("cannot read {}: not UTF-8 text", path.display()))?;
-        let edited = zeroize::Zeroizing::new(edit(text, &answers)?);
+        let mut edited = zeroize::Zeroizing::new(edit(text, &answers)?);
+        if let Some(key) = &ml_dsa {
+            edited = zeroize::Zeroizing::new(with_ml_dsa_key(&edited, key)?);
+        }
         replace(path, &edited)?;
     } else {
-        write_new(path, &render(&answers))?;
+        let mut rendered = render(&answers);
+        if let Some(key) = &ml_dsa {
+            rendered = with_ml_dsa_key(&rendered, key)?;
+        }
+        write_new(path, &rendered)?;
     }
     println!("wrote {}", path.display());
     Ok(Written {
@@ -570,9 +618,55 @@ pub fn edit(text: &str, answers: &Answers) -> Result<String, String> {
                 .and_then(toml_edit::Item::as_table_like_mut)
             {
                 packages.remove("verification_key");
+                // Alone it would fail the start; without the Ed25519 key nothing is installed
+                // anyway (PKG-signatures-hybrid-ml-dsa §5).
+                packages.remove("verification_key_ml_dsa");
             }
         }
     }
+    Ok(doc.to_string())
+}
+
+/// The ML-DSA-65 key the questionnaire takes from the fleet files, unasked: only where the
+/// answered Ed25519 key is the one beside it, and the file names no ML-DSA-65 key of its own,
+/// which an edit keeps (PKG-signatures-hybrid-ml-dsa §5). A key of 3 904 hex digits is no
+/// question to put to an operator.
+///
+/// # Errors
+/// Returns what [`Beside::verification_key_ml_dsa`] returns.
+fn ml_dsa_taken(
+    answers: &Answers,
+    current: &ClientConfig,
+    beside: &Beside,
+) -> Result<Option<String>, String> {
+    let Some(key) = beside.verification_key_ml_dsa()? else {
+        return Ok(None);
+    };
+    let held = current
+        .packages
+        .as_ref()
+        .is_some_and(|p| p.verification_key_ml_dsa.is_some());
+    if held
+        || answers.verification_key.is_none()
+        || answers.verification_key != beside.verification_key
+    {
+        return Ok(None);
+    }
+    println!("took the ML-DSA-65 package verification key from {VERIFICATION_KEY_ML_DSA_FILE}");
+    Ok(Some(key.to_string()))
+}
+
+/// `text` with `[packages] verification_key_ml_dsa` set to `key`, everything else kept as
+/// written (PKG-signatures-hybrid-ml-dsa §5).
+///
+/// # Errors
+/// Returns an error if the text is not TOML, or names `[packages]` as something other than a
+/// table.
+fn with_ml_dsa_key(text: &str, key: &str) -> Result<String, String> {
+    let mut doc: toml_edit::DocumentMut = text
+        .parse()
+        .map_err(|e| format!("cannot parse the configuration: {e}"))?;
+    table(&mut doc, "packages")?.insert("verification_key_ml_dsa", toml_edit::value(key));
     Ok(doc.to_string())
 }
 
@@ -615,6 +709,9 @@ pub fn run_with_endpoint(
     beside: &Beside,
 ) -> Result<Written, String> {
     beside.report();
+    // Before a kept file too: fleet files that would install a host short of what they say stop
+    // every install that reads them (PKG-signatures-hybrid-ml-dsa §5).
+    let ml_dsa = beside.verification_key_ml_dsa()?;
     if keeping_existing(path) {
         return Ok(Written {
             named_over_kept: Some(endpoint.trim().to_string()),
@@ -637,10 +734,19 @@ pub fn run_with_endpoint(
     if let Some(key) = &answers.verification_key {
         println!("took the package verification key {key} from beside the program");
     }
+    // Beside the Ed25519 key, which it was checked to stand beside (PKG-signatures-hybrid-ml-dsa §5).
+    let ml_dsa = ml_dsa.filter(|_| tls);
+    if ml_dsa.is_some() {
+        println!("took the ML-DSA-65 package verification key from beside the program");
+    }
     // The CA beside the program is the administrator's, in none of the account's directories.
     let (answers, answered) = copy_ca_beside(answers, path, &[], None, &Offered::default())?;
     report_copy(&answered);
-    write_new(path, &render(&answers))?;
+    let mut rendered = render(&answers);
+    if let Some(key) = ml_dsa {
+        rendered = with_ml_dsa_key(&rendered, key)?;
+    }
+    write_new(path, &rendered)?;
     println!("wrote {} for {}", path.display(), answers.endpoint);
     Ok(Written {
         bootstrap: None,
@@ -1676,6 +1782,168 @@ mod tests {
         let loaded = ClientConfig::load(&path).expect("loads");
         assert!(loaded.tls.and_then(|t| t.ca_file).is_none());
         assert!(loaded.packages.and_then(|p| p.verification_key).is_none());
+    }
+
+    /// The hex of an ML-DSA-65 public key: every encoding of its length is one.
+    fn ml_dsa_hex() -> String {
+        hex::encode([0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN])
+    }
+
+    /// With `package-signing-key-ml-dsa.pub` beside `package-signing-key.pub`, `--endpoint`
+    /// writes both keys, and the Client that loads the file holds the key that makes every Agent
+    /// report the hybrid attribute; a loopback `ws://` takes neither, and without the new file
+    /// nothing names it (PKG-signatures-hybrid-ml-dsa §5).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn an_endpoint_install_writes_both_package_keys_from_the_fleet_files() {
+        let program = tempfile::tempdir().expect("tempdir");
+        fleet_files(program.path());
+        std::fs::write(
+            program.path().join(VERIFICATION_KEY_ML_DSA_FILE),
+            format!("{}\n", ml_dsa_hex()),
+        )
+        .expect("write");
+        let beside = Beside::in_dir(program.path());
+        assert!(beside.warnings.is_empty(), "{:?}", beside.warnings);
+
+        let data = tempfile::tempdir().expect("tempdir");
+        let path = data.path().join(FILE_NAME);
+        run_with_endpoint(&path, "wss://fleet.example.com/v1/opamp", true, &beside).expect("write");
+        let loaded = ClientConfig::load(&path).expect("loads");
+        assert_eq!(
+            loaded.package_key(),
+            Some(&hex::decode(KEY_HEX).expect("hex")[..])
+        );
+        assert_eq!(
+            loaded.package_key_ml_dsa,
+            Some(vec![0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN]),
+            "the key the Client reports opamp_fleet.package.signature for"
+        );
+
+        let loopback = tempfile::tempdir().expect("tempdir");
+        let path = loopback.path().join(FILE_NAME);
+        run_with_endpoint(&path, "ws://127.0.0.1:4320/v1/opamp", true, &beside).expect("write");
+        let loaded = ClientConfig::load(&path).expect("loads");
+        assert!(loaded.package_key_ml_dsa.is_none());
+
+        std::fs::remove_file(program.path().join(VERIFICATION_KEY_ML_DSA_FILE)).expect("remove");
+        let ed25519_alone = tempfile::tempdir().expect("tempdir");
+        let path = ed25519_alone.path().join(FILE_NAME);
+        run_with_endpoint(
+            &path,
+            "wss://fleet.example.com/v1/opamp",
+            true,
+            &Beside::in_dir(program.path()),
+        )
+        .expect("write");
+        let text = std::fs::read_to_string(&path).expect("read");
+        assert!(!text.contains("verification_key_ml_dsa"), "{text}");
+    }
+
+    /// `package-signing-key-ml-dsa.pub` without a usable `package-signing-key.pub`, or holding no
+    /// ML-DSA-65 key, fails an install before anything is written, naming what is wrong — over a
+    /// file that exists too (PKG-signatures-hybrid-ml-dsa §5).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn an_ml_dsa_key_without_the_ed25519_key_or_malformed_fails_the_install() {
+        let endpoint = "wss://fleet.example.com/v1/opamp";
+        for (ed25519, ml_dsa, said) in [
+            (None, ml_dsa_hex(), VERIFICATION_KEY_FILE),
+            (Some("not a key"), ml_dsa_hex(), VERIFICATION_KEY_FILE),
+            (
+                Some(KEY_HEX),
+                "abcd".to_string(),
+                VERIFICATION_KEY_ML_DSA_FILE,
+            ),
+        ] {
+            let program = tempfile::tempdir().expect("tempdir");
+            std::fs::write(program.path().join(SERVER_CA_FILE), ca_pem()).expect("write");
+            if let Some(key) = ed25519 {
+                std::fs::write(program.path().join(VERIFICATION_KEY_FILE), key).expect("write");
+            }
+            std::fs::write(program.path().join(VERIFICATION_KEY_ML_DSA_FILE), &ml_dsa)
+                .expect("write");
+            let beside = Beside::in_dir(program.path());
+
+            let data = tempfile::tempdir().expect("tempdir");
+            let path = data.path().join(FILE_NAME);
+            let err = run_with_endpoint(&path, endpoint, true, &beside).expect_err("refused");
+            assert!(err.contains(said), "{ed25519:?}: {err}");
+            if said == VERIFICATION_KEY_FILE {
+                assert!(err.contains("Ed25519"), "{err}");
+            }
+            assert!(
+                std::fs::read_dir(data.path())
+                    .expect("read")
+                    .next()
+                    .is_none(),
+                "nothing is written"
+            );
+
+            std::fs::write(&path, "endpoint = \"wss://kept.example/v1/opamp\"\n").expect("write");
+            assert!(run_with_endpoint(&path, endpoint, true, &beside).is_err());
+        }
+    }
+
+    /// The questionnaire takes the ML-DSA-65 key from the fleet files only beside the Ed25519 key
+    /// it was answered from there, and only into a file that names none; an edit that removes the
+    /// Ed25519 key removes the ML-DSA-65 key with it (PKG-signatures-hybrid-ml-dsa §5).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn the_questionnaire_takes_the_ml_dsa_key_only_beside_the_ed25519_key_it_offered() {
+        let program = tempfile::tempdir().expect("tempdir");
+        fleet_files(program.path());
+        std::fs::write(
+            program.path().join(VERIFICATION_KEY_ML_DSA_FILE),
+            ml_dsa_hex(),
+        )
+        .expect("write");
+        let beside = Beside::in_dir(program.path());
+        let fresh = ClientConfig::default();
+        let offered = Answers {
+            verification_key: Some(KEY_HEX.to_string()),
+            ..answers()
+        };
+        let taken = ml_dsa_taken(&offered, &fresh, &beside).expect("checked");
+        assert_eq!(taken.as_deref(), Some(&ml_dsa_hex()[..]));
+        let another = Answers {
+            verification_key: Some(hex::encode([7u8; 32])),
+            ..answers()
+        };
+        assert_eq!(
+            ml_dsa_taken(&another, &fresh, &beside).expect("checked"),
+            None
+        );
+        assert_eq!(
+            ml_dsa_taken(&answers(), &fresh, &beside).expect("checked"),
+            None
+        );
+        let held = ClientConfig {
+            packages: Some(crate::config::PackagesConfig {
+                verification_key_ml_dsa: Some("held".to_string()),
+                ..crate::config::PackagesConfig::default()
+            }),
+            ..ClientConfig::default()
+        };
+        assert_eq!(
+            ml_dsa_taken(&offered, &held, &beside).expect("checked"),
+            None
+        );
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(FILE_NAME);
+        let rendered = with_ml_dsa_key(&render(&offered), &ml_dsa_hex()).expect("set");
+        write_new(&path, &rendered).expect("write");
+        let loaded = ClientConfig::load(&path).expect("the rendered file loads");
+        assert!(loaded.package_key_ml_dsa.is_some());
+
+        let edited = edit(&rendered, &answers()).expect("edit");
+        let doc: toml::Table = toml::from_str(&edited).expect("still TOML");
+        assert!(doc["packages"].get("verification_key").is_none());
+        assert!(
+            doc["packages"].get("verification_key_ml_dsa").is_none(),
+            "{edited}"
+        );
     }
 
     /// Unasked, the pair beside the program enrols a Client over TLS that holds no issued
