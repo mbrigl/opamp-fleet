@@ -317,15 +317,8 @@ impl Entry {
 #[must_use]
 pub fn requires_pair(description: Option<&AgentDescription>) -> bool {
     description.is_some_and(|description| {
-        [
-            &description.identifying_attributes,
-            &description.non_identifying_attributes,
-        ]
-        .into_iter()
-        .any(|list| {
-            opamp::attributes::string_value(list, fleet_core::package::SIGNATURE_ATTRIBUTE)
-                == Some(fleet_core::package::SIGNATURE_HYBRID)
-        })
+        opamp::attributes::reported(description, fleet_core::package::SIGNATURE_ATTRIBUTE)
+            == Some(fleet_core::package::SIGNATURE_HYBRID)
     })
 }
 
