@@ -96,14 +96,17 @@ carries a date once its tag exists.
   `supervisor.toml` as `[packages] verification_key_ml_dsa`, so the Client requires both
   signatures when it first starts. `--interactive` takes it unasked beside the Ed25519 key it
   offered from the same directory. The file without a usable `package-signing-key.pub` beside it,
-  or holding no ML-DSA-65 key, fails the install before anything is written, naming the file; an
-  install that keeps an existing `supervisor.toml` fails on it too. `opamp-fleetctl pki init
-  --ml-dsa-public-key <hex>` writes the file into the offline directory and names the key in
-  `supervisor.toml.fragment`. An answer that removes the Ed25519 key in the questionnaire now
-  removes `verification_key_ml_dsa` with it. **What to do:** nothing; a fleet directory without
-  the file installs as before. To move a host installed before, add the key to its
-  `supervisor.toml` and restart it, after updating the Server and the Gateways and signing with
-  both keys.
+  or holding no ML-DSA-65 key, fails the install before anything is written, naming the file. An
+  install that keeps an existing `supervisor.toml` leaves it unchanged and only warns. A key file
+  may start with a UTF-8 byte order mark; UTF-16 text is named as such. `opamp-fleetctl pki init
+  --ml-dsa` makes the ML-DSA-65 key pair with the rest, its seed and its public key in the offline
+  directory, and names the key in `supervisor.toml.fragment`. `opamp-fleetctl package keygen --out
+  <dir>` writes the private key and the public key into a directory under the fleet files' names.
+  An answer that removes the Ed25519 key in the questionnaire now removes
+  `verification_key_ml_dsa` with it. **What to do:** nothing; a fleet directory without the file
+  installs as before. Before a host gets the key, update the Server and every Gateway and sign
+  every entry and floor with both keys: such a host refuses an offer without both, its own update
+  included. To move a host installed before, add the key to its `supervisor.toml` and restart it.
 
 ### Fixed
 

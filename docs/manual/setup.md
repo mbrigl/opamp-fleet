@@ -92,7 +92,8 @@ managed host; the two `.fragment` files name them there. Left out, they name the
 | | `server-ca-key.pem` | nowhere: keep it offline, to sign the next server certificate | **yes** |
 | | `package-signing-key.pk8` | nowhere: keep it offline, to sign every package ([step 3](#3-make-the-package-signing-key)) | **yes** |
 | | `package-signing-key.pub` | the public half in hex: every Client's `[packages] verification_key` | no |
-| | `package-signing-key-ml-dsa.pub` | only with `--ml-dsa-public-key`: the ML-DSA-65 key in hex, every Client's `[packages] verification_key_ml_dsa` ([step 3](#3-make-the-package-signing-key)) | no |
+| | `package-signing-key-ml-dsa.seed` | only with `--ml-dsa`: nowhere, keep it offline, to sign every package with the second key ([step 3](#3-make-the-package-signing-key)) | **yes** |
+| | `package-signing-key-ml-dsa.pub` | only with `--ml-dsa`: the ML-DSA-65 public key in hex, every Client's `[packages] verification_key_ml_dsa` | no |
 | | `supervisor.toml.fragment` | every new Client's `supervisor.toml`, merged in; it names `bootstrap.pem` and `bootstrap-key.pem`, the pair `pki p12-extract` takes out of the `bootstrap.p12` the Server issues ([step 4](#4-configure-and-install-a-client)), and the package verification key | no |
 
 The directories are created `0700` and every key `0600`. `pki init` refuses to write over a file
@@ -288,20 +289,23 @@ $ opamp-fleetctl package keygen --out fleet-signing.pk8
 ```
 
 **Both signatures.** A fleet whose hosts are to require an ML-DSA-65 signature beside the Ed25519
-one ([both signatures](client-packages.md#both-signatures)) has a second key pair. `package
-keygen --ml-dsa` makes it and prints its public key, which goes into the offline directory as
-`package-signing-key-ml-dsa.pub`:
+one ([both signatures](client-packages.md#both-signatures)) has a second key pair.
+`pki init --ml-dsa` makes it with the rest: `package-signing-key-ml-dsa.seed` and
+`package-signing-key-ml-dsa.pub` in the offline directory, the public key named in
+`supervisor.toml.fragment`. For a fleet made already, `package keygen` writes both files into the
+offline directory; add `verification_key_ml_dsa = "<the key>"` under the fragment's `[packages]`
+by hand:
 
 ```console
-$ opamp-fleetctl package keygen --ml-dsa --out fleet-offline/package-signing-key-ml-dsa.seed \
-      > fleet-offline/package-signing-key-ml-dsa.pub
+$ opamp-fleetctl package keygen --ml-dsa --out fleet-offline
 ```
 
-Keep the seed file as you keep `package-signing-key.pk8`. Every host installed from the fleet's
-files then requires both signatures. `supervisor.toml.fragment` does not name the key: add
-`verification_key_ml_dsa = "<the key>"` under its `[packages]` by hand. A fleet set up anew gets
-both from `pki init --ml-dsa-public-key <hex>`, given a key made before it. A host installed
-before moves by an edit of its `supervisor.toml`
+Keep the seed file as you keep `package-signing-key.pk8`. Before a host gets the public key,
+whether among the fleet's files or by an edit, update the Server and every Gateway to this
+release, and sign every Package entry and floor the host is to take with both keys. A host that
+requires both signatures refuses every offer that lacks one, its own update included, and keeps no
+floor signed with Ed25519 alone. Leave `package-signing-key-ml-dsa.pub` out of the files you copy
+to a host until then. A host installed before moves by an edit of its `supervisor.toml`
 ([moving a host](client-config-reference.md#packages)).
 
 ## 4. Configure and install a Client
