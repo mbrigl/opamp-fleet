@@ -1401,7 +1401,12 @@
         invalid: ["amber", "⚠ ML-DSA-65 invalid", "the ML-DSA-65 signature does not verify against the Server's [packages] verification_key_ml_dsa — it is kept and offered, and every client that requires both signatures refuses it; sign the entry with both keys again"],
         unchecked: ["gray", "ML-DSA-65 signed", "signed with ML-DSA-65; the Server holds no verification_key_ml_dsa to check it with, so only the clients do"],
       };
+      // A fleet uses ML-DSA-65 once any entry carries such a signature; until then its missing
+      // pill would only be noise on every entry.
+      const mlDsaInUse = () => packages.some((p) => (p.entries || []).some((e) =>
+        e.signature_ml_dsa_state && e.signature_ml_dsa_state !== "missing"));
       function mlDsaPill(e) {
+        if ((!e.signature_ml_dsa_state || e.signature_ml_dsa_state === "missing") && !mlDsaInUse()) return "";
         const [tone, label, why] = ML_DSA_STATES[e.signature_ml_dsa_state] || ML_DSA_STATES.missing;
         return `<span class="pill ${tone}" title="${esc(why)}">${label}</span>`;
       }
@@ -1751,7 +1756,10 @@
           const body = await res.json().catch(() => ({}));
           if (!res.ok) { lines.push(`${platform}: ${body.error || `HTTP ${res.status}`}`); continue; }
           const stored = (body.entries || []).find((x) => x.os === e.os && x.arch === e.arch);
-          lines.push(`${platform}: recorded — ${stored ? `Ed25519 ${stored.signature_state}, ML-DSA-65 ${stored.signature_ml_dsa_state}` : "stored"}`);
+          // A v2 entry without its ML-DSA-65 signature is written with Ed25519 alone, which
+          // removes a stored ML-DSA-65 one: the result names it.
+          const lone = bothKeys && !e.signature_ml_dsa ? ` — the file carries no signature_ml_dsa for ${platform}, so it was written with Ed25519 alone` : "";
+          lines.push(`${platform}: recorded — ${stored ? `Ed25519 ${stored.signature_state}, ML-DSA-65 ${stored.signature_ml_dsa_state}` : "stored"}${lone}`);
         }
         $("set-sig-result").textContent = `${key}\n${lines.join("\n")}`;
         $("set-sig-file").value = "";
