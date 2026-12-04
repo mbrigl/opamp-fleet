@@ -324,17 +324,19 @@ it, and the running Server warns before it ends.
 
 ### `[packages]`
 
-Optional. The operator's public package-signing key, against which the Server checks every entry's
-signature — as feedback, never as a gate.
+Optional. The operator's public package-signing keys, against which the Server checks every
+entry's signatures — as feedback, never as a gate.
 
 ```toml
 [packages]
 verification_key = "<hex-encoded Ed25519 public key>"
+verification_key_ml_dsa = "<hex-encoded ML-DSA-65 public key>"
 ```
 
 | Key | Default | Meaning |
 |---|---|---|
 | `verification_key` | unset | The hex-encoded Ed25519 public key — the same value as the Clients' `[packages] verification_key`, as `opamp-fleetctl package keygen` prints it. With it, each entry's signature is checked when it is written and when the store is loaded, and each floor's when it is written and when it is listed, and reported `valid` or `invalid`; without it, `unchecked`. An `invalid` signature is stored and offered all the same: each Client's own check decides what is installed. A key that is not hex, or not 32 bytes, fails startup naming it. |
+| `verification_key_ml_dsa` | unset | The hex-encoded ML-DSA-65 public key — the same value as the Clients' `[packages] verification_key_ml_dsa`, as `opamp-fleetctl package keygen --ml-dsa` prints it. With it, each entry's and each floor's ML-DSA-65 signature is checked as `verification_key` checks the Ed25519 one, and reported `valid` or `invalid` in `signature_ml_dsa_state`; without it, `unchecked`, and `missing` where there is no such signature. An `invalid` one is stored and offered all the same, with a warning in the log when the store is loaded. A key that is not hex, or not 1 952 bytes, fails startup naming it. |
 
 ### `[blobs]`
 
@@ -2489,6 +2491,11 @@ shown on the Packages tab as a warning — **the Server only reports**, and each
 decides. A Client with the right key refuses that artifact, so the warning is the moment to sign
 the entry again.
 
+Beside it, each entry reports its `signature_ml_dsa_state` with the same four values: `missing`
+without an ML-DSA-65 signature, `valid` or `invalid` when `[packages] verification_key_ml_dsa` is
+set, `unchecked` when it is not. An ML-DSA-65 signature over other bytes than the entry holds is
+`invalid`, and a Client with both keys refuses that artifact. The Packages tab shows both states.
+
 A Package is one file, `data_dir/packages/<agent type>@<version>.json`, naming each entry's
 artifact by its SHA-256; the bytes are `data_dir/blobs/<sha256>`. Two entries with identical bytes
 share one blob, and a blob goes when the last entry naming it does. Every blob is hashed again at
@@ -2526,7 +2533,9 @@ below it, its own update included ([the Client](client-packages.md#a-signed-floo
   floor of its type is `409`; a version that is not SemVer, or a signature that is not 64 bytes of
   hex, is `400`.
 - **The Server only reports.** With `[packages] verification_key` set, a floor is answered `valid`
-  or `invalid` in its `signature_state`, and stored either way; each Client's check decides.
+  or `invalid` in its `signature_state`, and stored either way; each Client's check decides. With
+  `[packages] verification_key_ml_dsa` set, its `signature_ml_dsa_state` is answered the same way;
+  it is `missing` for a floor without an ML-DSA-65 signature.
 - **`DELETE` only stops serving it.** A Client that has kept a floor keeps it; only its host lowers
   it. A floor set too high is therefore lowered host by host — or, needing no host access, by
   publishing the old content as a new, greater version.
@@ -3279,8 +3288,8 @@ The standing offer carries no `tls` and no `proxy`: there is no configuration su
   guarded by `[rest.auth]` and `[admission_throttle]`.
 - **It does not fetch packages from anywhere.** Every artifact is uploaded to it; it makes no
   outbound request for a package and holds no credential for a source.
-- **It does not refuse an invalid signature.** With `[packages] verification_key` it reports one;
-  each Client's own check decides what is installed.
+- **It does not refuse an invalid signature.** With `[packages] verification_key` or
+  `verification_key_ml_dsa` it reports one; each Client's own check decides what is installed.
 - **It does not install itself as a service.** Run it under whatever supervises services on the
   host — the Client is the end that ships its own service integration.
 - **It has no user model and no multi-tenancy.** One Server manages one fleet.

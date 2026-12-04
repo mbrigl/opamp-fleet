@@ -260,13 +260,21 @@ The pair is written as given: a write without `signature_ml_dsa` removes a store
 that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` is offered both signatures. An
 entry without the ML-DSA-65 one is no candidate for such an Agent, and its row in the fleet view
 says the signature is missing (`package_signature_missing`). Every other Agent is offered the
-Ed25519 signature alone, as before.
+Ed25519 signature alone, as before. The **Agents** tab marks an Agent that requires both
+signatures, and says when its Package lacks the ML-DSA-65 one.
 
 The answer shows the entry's `signature_state`: `valid` or `invalid` when the Server holds
 `[packages] verification_key`, `unchecked` when it does not. An `invalid` one is stored and shown as
 a warning, never refused — each Client's own check decides — but a Client with the right key will
 refuse that artifact, so fix it before the rollout. Uploading new bytes to an entry removes its
 signatures: they covered the old hash.
+
+Beside it stands the entry's `signature_ml_dsa_state`: `missing` without an ML-DSA-65 signature,
+`valid` or `invalid` when the Server holds `[packages] verification_key_ml_dsa`, `unchecked` when
+it does not. An `invalid` one is stored and offered as well, and every Client with both keys
+refuses that artifact. Give the Server the ML-DSA-65 public key too, and it shows such an entry
+before a host refuses it. A whole Package at once is signed with both keys through its signing
+file ([signing a whole Package at once](tools.md#signing-a-whole-package-at-once)).
 
 Their values are what an Agent reports as `os.type` and `host.arch` — `linux`, `darwin`, `windows`
 and `amd64`, `arm64`. The tokens off an upstream release file name work too (`macos` is `darwin`,

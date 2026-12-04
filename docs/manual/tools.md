@@ -286,6 +286,7 @@ $ sig=$(opamp-fleetctl package sign --key fleet-signing.pk8 --agent-type promtai
 | `floor … --ml-dsa-key <file>` | the Ed25519 signature, then the ML-DSA-65 one on a second line (hex) | the body of the same route with both: `signature` and `signature_ml_dsa`. A Client with both keys keeps the floor only with both |
 | `public-key --key <file>` | the public key (hex) | recovering it from an existing private key |
 | `sign --key <file> --signing-info <file> [--out <file>]` | the signing file, with every entry signed | a Package's **Signing info** from the Packages tab, signed whole and imported there — see [Signing a whole Package at once](#signing-a-whole-package-at-once) |
+| `sign --key <file> --ml-dsa-key <file> --signing-info <file> [--out <file>]` | the signing file as `opamp-fleet-signing-v2`, with both signatures in every entry | the same, for a fleet whose Clients require both signatures |
 | `sha256 <artifact>` | the SHA-256 (hex) | comparing a file you hold with the `content_hash` the Server shows for its entry, before you sign |
 
 Both forms of `sign`, and `floor`, sign only a SemVer 2.0.0 version. A `--version`, or a signing
@@ -302,7 +303,9 @@ offers no entry that carries no signature, and refuses to roll out a Deployment 
 with an unsigned entry. Give every Client the same public key, and sign every entry of every
 Package you release. Give the Server the same public key too (`[packages] verification_key` in
 `server.toml`) and it reports each signature `valid` or `invalid` before any Client sees it — as
-feedback only: an `invalid` one is stored and offered, and each Client decides.
+feedback only: an `invalid` one is stored and offered, and each Client decides. The same holds for
+the ML-DSA-65 key as `[packages] verification_key_ml_dsa`: the Server then reports each
+`signature_ml_dsa_state` the same way.
 
 ### Keeping old builds off the fleet
 
@@ -381,11 +384,28 @@ carry them in one file:
    platform named twice or a field the format does not define signs nothing. Signing a file
    again with the same key gives the same signatures.
 
+   For a fleet whose Clients require both signatures, give the ML-DSA-65 key too:
+
+   ```console
+   $ opamp-fleetctl package sign --key fleet-signing.pk8 --ml-dsa-key fleet-signing-ml-dsa.seed \
+         --signing-info supervisor_1.2.3_signing.json
+   ```
+
+   Every entry then gains `signature_ml_dsa` beside `signature`, and the file becomes
+   `"format": "opamp-fleet-signing-v2"`. Such a file signs again only with both keys. A
+   `signature_ml_dsa` that is not the 6 618 hex characters of an ML-DSA-65 signature signs nothing,
+   and the error names its entry. ML-DSA-65 signing is hedged: signing again gives other ML-DSA-65
+   signatures, each as valid as the last.
+
 4. In the **Packages** tab, select any Package, choose the signed file and press **Import signing
    file**. Each signature goes to the entry of the Package the file names with its platform and
-   SHA-256, one request each; one whose hash is not that entry's is skipped. Each platform's
+   SHA-256, one request each; one whose hash is not that entry's is skipped. An
+   `opamp-fleet-signing-v2` file writes both signatures of each entry together. Each platform's
    answer is listed with its `signature_state`: `valid` or `invalid` when the Server holds
-   `[packages] verification_key`, `unchecked` when it does not.
+   `[packages] verification_key`, `unchecked` when it does not. Beside it stands the
+   `signature_ml_dsa_state`: `missing` without an ML-DSA-65 signature, otherwise `valid`,
+   `invalid` or `unchecked` by `[packages] verification_key_ml_dsa`. The entry's row on the tab
+   shows both.
 
 One import serves every Deployment that holds the Package: the signature is the entry's, and it
 covers the type, the version and the hash, not a Deployment.

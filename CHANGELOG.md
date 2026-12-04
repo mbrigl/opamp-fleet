@@ -39,11 +39,12 @@ carries a date once its tag exists.
   0.8.10 or older offers such a host the Ed25519 signature alone, which it refuses. During a
   rolling update, an instance of 0.8.10 that replaces an entry's bytes or Ed25519 signature
   leaves its ML-DSA-65 signature as it was. A host with both keys then refuses that install, and
-  nothing else changes; the fleet view does not flag such an entry, since it still carries an
-  ML-DSA-65 signature. Write both signatures of such an entry again once every instance runs
-  0.8.11. A PostgreSQL row with an ML-DSA-65 signature but no Ed25519 one is read without it. A
-  Server rolled back to 0.8.10 on PostgreSQL ignores the column. On the filesystem store it fails
-  to open a store that holds an ML-DSA-65 signature: remove those signatures first.
+  nothing else changes. A Server that holds `[packages] verification_key_ml_dsa` reports an
+  ML-DSA-65 signature over bytes the entry no longer holds as `signature_ml_dsa_state` `invalid`;
+  without that key nothing flags it. Write both signatures of such an entry again once every
+  instance runs 0.8.11. A PostgreSQL row with an ML-DSA-65 signature but no Ed25519 one is read
+  without it. A Server rolled back to 0.8.10 on PostgreSQL ignores the column. On the filesystem
+  store it fails to open a store that holds an ML-DSA-65 signature: remove those signatures first.
 - **A floor can carry an ML-DSA-65 signature, and a Client with both keys keeps only such a floor**
   ([PKG-signatures-hybrid-ml-dsa §9](docs/adr/PKG-signatures-hybrid-ml-dsa.md),
   [PKG-signatures-hybrid-ml-dsa §12](docs/adr/PKG-signatures-hybrid-ml-dsa.md)).
@@ -61,12 +62,30 @@ carries a date once its tag exists.
   or Gateway of 0.8.10 or older answers the new route `404`, and the host then keeps no new floor
   until that hop is updated; the floors it holds stay. During a rolling update, an instance of
   0.8.10 that raises a floor leaves the ML-DSA-65 signature of the version before. A host with both
-  keys then keeps its old floor, and nothing else changes. Write that floor again with both
+  keys then keeps its old floor, and nothing else changes. A Server that holds
+  `[packages] verification_key_ml_dsa` reports that floor's `signature_ml_dsa_state` `invalid`.
+  Write that floor again with both
   signatures once every instance runs 0.8.11. A Server rolled back to 0.8.10 on PostgreSQL ignores
   the column. On the filesystem store it fails to open a floors file that holds an ML-DSA-65
   signature: write those floors again without it first. A floor signature that is not 64 bytes,
   which no release writes, fails the filesystem store's open; PostgreSQL skips that floor and
   warns.
+- **A whole Package is signed with both keys at once, and the Server checks the second signature**
+  ([PKG-signatures-hybrid-ml-dsa §6](docs/adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §13](docs/adr/PKG-signatures-hybrid-ml-dsa.md)).
+  `opamp-fleetctl package sign --key <file> --ml-dsa-key <file> --signing-info <file>` signs
+  every entry of a signing file with both keys and writes it as `opamp-fleet-signing-v2`, with
+  `signature_ml_dsa` beside `signature`. Without `--ml-dsa-key` it reads and writes
+  `opamp-fleet-signing-v1` exactly as before, and refuses a v2 file. The Packages tab imports both
+  formats, writes each entry's pair, and shows each entry's ML-DSA-65 state beside the Ed25519
+  one; its Sign field takes the ML-DSA-65 signature too, where it used to remove a stored one. The
+  Agents tab marks an Agent that requires both signatures. `server.toml` may name
+  `[packages] verification_key_ml_dsa`, the hex ML-DSA-65 public key. With it, each entry and each
+  floor reports `signature_ml_dsa_state` `valid` or `invalid`, checked when it is written and when
+  the store is loaded; without it, `unchecked`, and `missing` where there is no such signature. An
+  `invalid` one is stored and offered all the same, with a warning in the log at the load. A
+  malformed key fails the start naming it. **What to do:** nothing; to have the Server check the
+  second signature, add the ML-DSA-65 public key to its `[packages]`.
 
 ### Fixed
 
