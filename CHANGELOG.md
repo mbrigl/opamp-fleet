@@ -78,15 +78,16 @@ carries a date once its tag exists.
   `signature_ml_dsa` beside `signature`. Without `--ml-dsa-key` it reads and writes
   `opamp-fleet-signing-v1` exactly as before, and refuses a v2 file. The Packages tab imports both
   formats, writes each entry's pair, and shows each entry's ML-DSA-65 state beside the Ed25519
-  one; its Sign field takes the ML-DSA-65 signature too, where it used to remove a stored one. The
-  Agents tab marks an Agent that requires both signatures. `server.toml` may name
-  `[packages] verification_key_ml_dsa`, the hex ML-DSA-65 public key. With it, each entry and each
-  floor reports `signature_ml_dsa_state` `valid` or `invalid`, checked when it is written and when
-  the store is loaded; without it, `unchecked`, and `missing` where there is no such signature. An
-  `invalid` one is stored and offered all the same, with a warning in the log at the write and at
-  the load. A floor's `package_floor.set` audit entry names the state. A malformed key fails the
-  start naming it. **What to do:** nothing; to have the Server check the
-  second signature, add the ML-DSA-65 public key to its `[packages]`.
+  one; its Sign field takes an ML-DSA-65 signature beside the Ed25519 one. The Agents tab marks an
+  Agent that requires both signatures. `server.toml` may name `[packages] verification_key_ml_dsa`,
+  the hex ML-DSA-65 public key. With it, each entry and each floor reports
+  `signature_ml_dsa_state` `valid` or `invalid`; without it, `unchecked`, and `missing` where
+  there is no such signature. An entry's is checked when it is written and when the store is
+  loaded, a floor's when it is written and when it is listed. An `invalid` one is stored and
+  offered all the same. The log warns when one is written, and for an entry when the store is
+  loaded too. A floor's `package_floor.set` audit entry names the state when an ML-DSA-65
+  signature was written. A malformed key fails the start naming it. **What to do:** nothing; to
+  have the Server check the second signature, add the ML-DSA-65 public key to its `[packages]`.
 
 ### Fixed
 
