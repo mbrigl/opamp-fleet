@@ -95,6 +95,13 @@ pub fn verifies_pair(
     ) else {
         return false;
     };
+    // Each half by its own length, as the Server takes them: two halves of other lengths that
+    // add up to a pair's are no pair.
+    if ed25519.len() != fleet_core::package::ED25519_SIGNATURE_LEN
+        || ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN
+    {
+        return false;
+    }
     fleet_core::version::is_semver(&floor.version)
         && fleet_core::package::pair::verify_pair(
             &fleet_core::package::floor_statement(agent_type, &floor.version),
@@ -688,6 +695,39 @@ mod tests {
             Ok(Some("2.0.0".to_string())),
             "a Client without the ML-DSA-65 key reads it"
         );
+    }
+
+    /// Each half is held to its own length: a valid pair split at another byte, which adds up to
+    /// the same bytes, does not verify.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn a_floor_pair_split_at_another_byte_does_not_verify() {
+        let operator = keypair();
+        let (ml_dsa, ml_dsa_public) = ml_dsa_keypair();
+        let key = fleet_core::package::pair::MlDsa65Key::from_bytes(&ml_dsa_public).expect("key");
+        let good = signed_pair(&operator, &ml_dsa, "otelcol", "2.0.0");
+        assert!(verifies_pair(
+            operator.public_key().as_ref(),
+            &key,
+            "otelcol",
+            &good
+        ));
+        let bytes = [
+            hex::decode(&good.signature).expect("hex"),
+            hex::decode(&good.signature_ml_dsa).expect("hex"),
+        ]
+        .concat();
+        for at in [63, 65, 0] {
+            let shifted = FloorPair {
+                version: good.version.clone(),
+                signature: hex::encode(&bytes[..at]),
+                signature_ml_dsa: hex::encode(&bytes[at..]),
+            };
+            assert!(
+                !verifies_pair(operator.public_key().as_ref(), &key, "otelcol", &shifted),
+                "split at {at}"
+            );
+        }
     }
 
     /// A Client with both keys fetches [`PATH_ML_DSA`], not [`PATH`], and keeps what verifies
