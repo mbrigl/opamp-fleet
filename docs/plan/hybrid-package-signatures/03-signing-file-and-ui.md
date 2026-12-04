@@ -51,3 +51,28 @@ refuses. The fleet view shows which Agents carry the attribute.
 unattended — every piece copies an Ed25519 counterpart that exists, and the criteria decide it.
 Stop: if a v1 file signed with the Ed25519 key alone would come out differing from today's, hand
 off with a note under `.scratch/`.
+
+## Stopped (2026-12-04)
+
+The session stopped at an existing test. The command line of
+`sign --key … --ml-dsa-key … --signing-info …` of
+[PKG-signatures-hybrid-ml-dsa §13](../../adr/PKG-signatures-hybrid-ml-dsa.md) needs the
+`conflicts_with = "signing_info"` of `--ml-dsa-key` in `crates/fleet-tools/src/package.rs` gone.
+Ticket 01 pinned that conflict in `crates/fleet-tools/src/main.rs`: the last assertion of
+`keygen_takes_ml_dsa_and_the_artifact_form_of_sign_takes_its_key` expects the two flags together to
+be refused. That assertion would have to expect them accepted. The human decides whether it may
+change.
+
+Landed on the branch:
+
+- The signing file reads and writes `opamp-fleet-signing-v2`, and `package::run` signs a signing
+  file with both keys when it is given the ML-DSA-65 key (criteria 1 and 3). A v1 file signed
+  with the Ed25519 key alone comes out byte for byte as before, and a test pins it (criterion 2).
+- `[packages] verification_key_ml_dsa` in `server.toml`, and `signature_ml_dsa_state` on every
+  entry and floor (criteria 4 and 5).
+- The Packages tab imports v1 and v2 and shows both states; the Agents tab marks an Agent with
+  the attribute (criteria 6 and 7).
+- The manual, the changelog and the OpenAPI text, written for the command line as the decision
+  states it.
+
+Open: the two lines above, once the human rules on the assertion.
