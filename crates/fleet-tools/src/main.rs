@@ -119,6 +119,52 @@ mod tests {
         assert!(err.to_string().contains(fleet_core::version::current()));
     }
 
+    /// `keygen --ml-dsa` writes the seed to its own default file, and `sign --ml-dsa-key` belongs
+    /// to the artifact form alone (PKG-signatures-hybrid-ml-dsa §4).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn keygen_takes_ml_dsa_and_the_artifact_form_of_sign_takes_its_key() {
+        let keygen = |args: &[&str]| {
+            let mut all = vec!["opamp-fleetctl", "package", "keygen"];
+            all.extend_from_slice(args);
+            match Cli::try_parse_from(all).expect("parse").tree {
+                Tree::Package(package::Command::Keygen { out, ml_dsa }) => (out, ml_dsa),
+                _ => panic!("keygen"),
+            }
+        };
+        assert_eq!(
+            keygen(&[]),
+            (std::path::PathBuf::from("package-signing-key.pk8"), false)
+        );
+        assert_eq!(
+            keygen(&["--ml-dsa"]),
+            (
+                std::path::PathBuf::from("package-signing-key-ml-dsa.seed"),
+                true
+            )
+        );
+        assert_eq!(
+            keygen(&["--ml-dsa", "--out", "k.seed"]),
+            (std::path::PathBuf::from("k.seed"), true)
+        );
+        let sign = |args: &[&str]| {
+            let mut all = vec!["opamp-fleetctl", "package", "sign", "--key", "k.pk8"];
+            all.extend_from_slice(args);
+            Cli::try_parse_from(all)
+        };
+        assert!(sign(&[
+            "--agent-type",
+            "a",
+            "--version",
+            "1",
+            "art",
+            "--ml-dsa-key",
+            "k.seed"
+        ])
+        .is_ok());
+        assert!(sign(&["--signing-info", "s.json", "--ml-dsa-key", "k.seed"]).is_err());
+    }
+
     /// `sign` has two forms and no mixture of them: the artifact form names the type, the version
     /// and the file; the signing-file form names the file alone, since the type and version are in
     /// it. A mixture would leave a reader guessing which statement got signed.
