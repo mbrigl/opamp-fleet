@@ -126,6 +126,9 @@ pub struct PackageFloors {
     floors: Mutex<BTreeMap<String, Floor>>,
     /// The operator's public key, `[packages] verification_key`, when the Server holds it.
     verifier: Option<Box<dyn SignatureVerifier>>,
+    /// The operator's ML-DSA-65 public key, `[packages] verification_key_ml_dsa`, when the Server
+    /// holds it (PKG-signatures-hybrid-ml-dsa §6).
+    ml_dsa_verifier: Option<Box<dyn SignatureVerifier>>,
 }
 
 impl PackageFloors {
@@ -144,6 +147,7 @@ impl PackageFloors {
             store,
             floors: Mutex::new(floors),
             verifier: None,
+            ml_dsa_verifier: None,
         })
     }
 
@@ -152,6 +156,33 @@ impl PackageFloors {
     pub fn with_verifier(mut self, verifier: Option<Box<dyn SignatureVerifier>>) -> Self {
         self.verifier = verifier;
         self
+    }
+
+    /// Checks every floor's ML-DSA-65 signature against the operator's second public key
+    /// (PKG-signatures-hybrid-ml-dsa §6) — feedback only.
+    #[must_use]
+    pub fn with_ml_dsa_verifier(mut self, verifier: Option<Box<dyn SignatureVerifier>>) -> Self {
+        self.ml_dsa_verifier = verifier;
+        self
+    }
+
+    /// What the Server found when it checked the ML-DSA-65 signature of the floor of
+    /// `agent_type` (PKG-signatures-hybrid-ml-dsa §6): `Missing` without one, `Unchecked` without
+    /// a key. One over another version, as an instance of 0.8.10 leaves it when it raises the
+    /// floor, is `Invalid`.
+    pub fn ml_dsa_state(&self, agent_type: &str, floor: &Floor) -> SignatureState {
+        let Some(signature) = floor.ml_dsa() else {
+            return SignatureState::Missing;
+        };
+        let Some(verifier) = &self.ml_dsa_verifier else {
+            return SignatureState::Unchecked;
+        };
+        let statement = fleet_core::package::floor_statement(agent_type, &floor.version);
+        if verifier.verifies(&statement, signature) {
+            SignatureState::Valid
+        } else {
+            SignatureState::Invalid
+        }
     }
 
     /// What the Server found when it checked the floor of `agent_type`: `Unchecked` without a key.
@@ -429,5 +460,61 @@ pub(crate) mod tests {
         let alone = floors.all()["otelcol"].clone();
         assert_eq!(alone.ml_dsa(), None, "a write without it removes it");
         assert_eq!(alone.ed25519(), &good[..]);
+    }
+
+    /// With the ML-DSA-65 key, each floor's ML-DSA-65 signature is reported valid or invalid and
+    /// stored either way: one over the version before, as an instance of 0.8.10 leaves it when it
+    /// raises the floor, is invalid. A floor without one is missing; without the key, one is
+    /// unchecked (PKG-signatures-hybrid-ml-dsa §6).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn a_floor_ml_dsa_signature_is_checked_and_never_refused() {
+        use ring::rand::SecureRandom as _;
+        let mut seed = [0u8; 32];
+        ring::rand::SystemRandom::new()
+            .fill(&mut seed)
+            .expect("seed");
+        let key = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
+        let public = fleet_core::package::pair::MlDsa65Key::from_bytes(
+            &key.expanded_key().verifying_key().encode(),
+        )
+        .expect("public key");
+        let sign = |version: &str| {
+            key.expanded_key()
+                .sign_randomized(
+                    &fleet_core::package::floor_statement("otelcol", version),
+                    b"",
+                    &mut ml_dsa::common::getrandom::SysRng,
+                )
+                .expect("sign")
+                .encode()
+                .to_vec()
+        };
+        let floors = PackageFloors::open(Box::new(Memory::default()))
+            .expect("open")
+            .with_ml_dsa_verifier(Some(Box::new(crate::config::MlDsa65Verifier::new(public))));
+        let state = |floors: &PackageFloors| {
+            let (agent_type, floor, _) = floors.list().remove(0);
+            floors.ml_dsa_state(&agent_type, &floor)
+        };
+
+        floors
+            .put_pair("otelcol", "2.0.0", vec![1; 64], Some(sign("2.0.0")))
+            .expect("put");
+        assert_eq!(state(&floors), SignatureState::Valid);
+        floors
+            .put_pair("otelcol", "2.1.0", vec![1; 64], Some(sign("2.0.0")))
+            .expect("an invalid one is stored, never refused");
+        assert_eq!(state(&floors), SignatureState::Invalid);
+        assert!(floors.all()["otelcol"].ml_dsa().is_some(), "and kept");
+        floors.put("otelcol", "2.1.0", vec![1; 64]).expect("put");
+        assert_eq!(state(&floors), SignatureState::Missing);
+
+        floors
+            .put_pair("otelcol", "2.1.0", vec![1; 64], Some(sign("2.1.0")))
+            .expect("put");
+        let keyless =
+            PackageFloors::open(Box::new(Memory(Mutex::new(floors.all())))).expect("open");
+        assert_eq!(state(&keyless), SignatureState::Unchecked);
     }
 }

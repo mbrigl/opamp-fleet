@@ -1429,20 +1429,29 @@ struct PackageEntryView {
     /// the entry only with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     signature_ml_dsa: Option<String>,
+    /// What the Server found when it checked that ML-DSA-65 signature against `[packages]
+    /// verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §6 and §10): `missing` while the
+    /// entry carries none, `unchecked` while the Server holds no such key. Feedback only: an
+    /// `invalid` one is stored and offered, and the Agent's own check decides. One that covers
+    /// other bytes than the entry holds is `invalid`.
+    signature_ml_dsa_state: SignatureStateView,
 }
 
-/// What the Server found when it checked an entry's signature (PKG-signed-packages-and-delivery).
+/// What the Server found when it checked a signature (PKG-signed-packages-and-delivery,
+/// PKG-signatures-hybrid-ml-dsa §10): an Ed25519 one against `[packages] verification_key`, an
+/// ML-DSA-65 one against `[packages] verification_key_ml_dsa`.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 enum SignatureStateView {
-    /// The entry carries no signature; it is offered to nobody.
+    /// The entry carries no such signature. Without the Ed25519 one it is offered to nobody;
+    /// without the ML-DSA-65 one, to no Agent that requires both.
     Missing,
-    /// The signature verifies against the Server's `[packages] verification_key`.
+    /// The signature verifies against the Server's key for it.
     Valid,
     /// The signature does not verify against that key. Stored, shown as a warning, and never
     /// refused: the Agent's check decides.
     Invalid,
-    /// The entry carries a signature and the Server holds no key to check it with.
+    /// The signature is there, and the Server holds no key to check it with.
     Unchecked,
 }
 
@@ -1476,6 +1485,7 @@ impl PackageSetView {
                     signature: entry.signature,
                     signature_state: entry.signature_state.into(),
                     signature_ml_dsa: entry.signature_ml_dsa,
+                    signature_ml_dsa_state: entry.signature_ml_dsa_state.into(),
                 })
                 .collect(),
         }
@@ -1979,16 +1989,27 @@ struct FloorView {
     /// it.
     #[serde(skip_serializing_if = "Option::is_none")]
     signature_ml_dsa: Option<String>,
+    /// What the Server found when it checked that ML-DSA-65 signature against `[packages]
+    /// verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §6): `missing` while the floor
+    /// carries none, `unchecked` while the Server holds no such key. Feedback only, as
+    /// `signature_state` is. One over another version is `invalid`.
+    signature_ml_dsa_state: SignatureStateView,
 }
 
 impl FloorView {
-    fn of(agent_type: String, floor: crate::floors::Floor, state: SignatureState) -> Self {
+    fn of(
+        agent_type: String,
+        floor: crate::floors::Floor,
+        state: SignatureState,
+        ml_dsa_state: SignatureState,
+    ) -> Self {
         FloorView {
             agent_type,
             signature: hex::encode(floor.ed25519()),
             signature_ml_dsa: floor.ml_dsa().map(hex::encode),
             version: floor.version,
             signature_state: state.into(),
+            signature_ml_dsa_state: ml_dsa_state.into(),
         }
     }
 }
@@ -2013,7 +2034,9 @@ async fn list_package_floors(State(state): State<Arc<OperatorCases>>) -> Respons
     };
     let list: Vec<FloorView> = floors
         .into_iter()
-        .map(|(agent_type, floor, state)| FloorView::of(agent_type, floor, state))
+        .map(|(agent_type, floor, state, ml_dsa_state)| {
+            FloorView::of(agent_type, floor, state, ml_dsa_state)
+        })
         .collect();
     Json(list).into_response()
 }
@@ -2112,7 +2135,16 @@ async fn put_package_floor(
                 floor_entry("set").with("signature_state", signature_state.as_str()),
             );
             let floor = crate::floors::Floor::of(spec.version, signature, signature_ml_dsa);
-            Json(FloorView::of(agent_type, floor, signature_state)).into_response()
+            let ml_dsa_state = state
+                .floor_ml_dsa_state(&agent_type, &floor)
+                .unwrap_or(SignatureState::Unchecked);
+            Json(FloorView::of(
+                agent_type,
+                floor,
+                signature_state,
+                ml_dsa_state,
+            ))
+            .into_response()
         }
         Err(FloorError::Invalid(e)) => error(StatusCode::BAD_REQUEST, e),
         Err(FloorError::Lower(stored)) => error(

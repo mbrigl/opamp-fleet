@@ -369,6 +369,30 @@ pub fn signature_state(
     }
 }
 
+/// Checks one entry's ML-DSA-65 signature over the same statement with `verifier`, the operator's
+/// second public key when the Server holds it (PKG-signatures-hybrid-ml-dsa §6 and §10). The
+/// states are those of [`signature_state`]. An ML-DSA-65 signature that covers other bytes than
+/// the entry holds, as an instance of 0.8.10 leaves one when it replaces the bytes, is `Invalid`.
+pub fn signature_ml_dsa_state(
+    verifier: Option<&dyn SignatureVerifier>,
+    id: &PackageId,
+    entry: &Entry,
+) -> SignatureState {
+    let Some(signature) = entry.signature_ml_dsa.as_deref() else {
+        return SignatureState::Missing;
+    };
+    let Some(verifier) = verifier else {
+        return SignatureState::Unchecked;
+    };
+    let statement =
+        fleet_core::package::statement(&id.agent_type, &id.version, &entry.content_hash);
+    if verifier.verifies(&statement, signature) {
+        SignatureState::Valid
+    } else {
+        SignatureState::Invalid
+    }
+}
+
 impl Package {
     /// The per-package hash the Agent compares to decide whether to download: over the fields that
     /// identify the offer (type, version) and the content. Framed length-prefixed so no boundary
@@ -433,10 +457,17 @@ pub struct EntrySummary {
     pub signature_state: SignatureState,
     /// The entry's ML-DSA-65 signature, hex, when it carries one (PKG-signatures-hybrid-ml-dsa §10).
     pub signature_ml_dsa: Option<String>,
+    /// What the Server found when it checked that ML-DSA-65 signature
+    /// (PKG-signatures-hybrid-ml-dsa §10).
+    pub signature_ml_dsa_state: SignatureState,
 }
 
 impl PackageSummary {
-    fn of(set: &Package, key: Option<&dyn SignatureVerifier>) -> Self {
+    fn of(
+        set: &Package,
+        key: Option<&dyn SignatureVerifier>,
+        ml_dsa_key: Option<&dyn SignatureVerifier>,
+    ) -> Self {
         PackageSummary {
             id: set.id.clone(),
             entries: set
@@ -451,6 +482,7 @@ impl PackageSummary {
                     signature: entry.signature.as_deref().map(hex::encode),
                     signature_state: signature_state(key, &set.id, entry),
                     signature_ml_dsa: entry.signature_ml_dsa.as_deref().map(hex::encode),
+                    signature_ml_dsa_state: signature_ml_dsa_state(ml_dsa_key, &set.id, entry),
                 })
                 .collect(),
         }
@@ -621,6 +653,9 @@ pub struct PackageStore {
     /// The check against the operator's public key, `[packages] verification_key` (PKG-signed-packages-and-delivery).
     /// Each entry's signature is reported by it; `None` reports every signature `unchecked`.
     key: Option<Box<dyn SignatureVerifier>>,
+    /// The check against the operator's second public key, `[packages] verification_key_ml_dsa`
+    /// (PKG-signatures-hybrid-ml-dsa §6); `None` reports every ML-DSA-65 signature `unchecked`.
+    ml_dsa_key: Option<Box<dyn SignatureVerifier>>,
 }
 
 impl PackageStore {
@@ -688,6 +723,7 @@ impl PackageStore {
             unmarked: Mutex::new(Vec::new()),
             clock,
             key: None,
+            ml_dsa_key: None,
         };
         // A blob no entry names is deleted at startup (SRV-state-stores-contract-pair §13): an upload whose entry
         // was never written, or an entry whose deletion stopped short of its blob.
@@ -723,13 +759,37 @@ impl PackageStore {
         self
     }
 
+    /// Arms the check of the ML-DSA-65 signatures with the operator's second public key
+    /// (PKG-signatures-hybrid-ml-dsa §6), and checks every stored one against it now, as the store
+    /// is loaded: an `invalid` one is logged and kept, because the Server only reports — the
+    /// Agent's own verification decides.
+    #[must_use]
+    pub fn with_ml_dsa_verifier(mut self, key: Option<Box<dyn SignatureVerifier>>) -> Self {
+        self.ml_dsa_key = key;
+        for set in self.sets.read().expect("sets lock").values() {
+            for entry in set.entries.values() {
+                if signature_ml_dsa_state(self.ml_dsa_key.as_deref(), &set.id, entry)
+                    == SignatureState::Invalid
+                {
+                    tracing::warn!(
+                        package = %set.id,
+                        platform = %entry.platform.tag(),
+                        "the stored ML-DSA-65 signature does not verify against [packages] \
+                         verification_key_ml_dsa — kept and offered; the Agent's own check decides"
+                    );
+                }
+            }
+        }
+        self
+    }
+
     /// Every Package, in identity order — the REST list view; never the artifact bytes.
     pub fn list(&self) -> Vec<PackageSummary> {
         self.sets
             .read()
             .expect("sets lock")
             .values()
-            .map(|set| PackageSummary::of(set, self.key.as_deref()))
+            .map(|set| PackageSummary::of(set, self.key.as_deref(), self.ml_dsa_key.as_deref()))
             .collect()
     }
 
@@ -739,7 +799,7 @@ impl PackageStore {
             .read()
             .expect("sets lock")
             .get(id)
-            .map(|set| PackageSummary::of(set, self.key.as_deref()))
+            .map(|set| PackageSummary::of(set, self.key.as_deref(), self.ml_dsa_key.as_deref()))
     }
 
     /// The artifact of one entry, for the download to stream: its SHA-256 and its size. `None`
@@ -2525,6 +2585,126 @@ mod tests {
             states(&keyless),
             [SignatureState::Unchecked, SignatureState::Unchecked]
         );
+    }
+
+    /// With the operator's ML-DSA-65 public key the Server reports an ML-DSA-65 signature over the
+    /// statement `valid` and any other `invalid` — and stores and offers both; an entry without
+    /// one is `missing`, and without the key every one is `unchecked`. The state is checked again
+    /// when the store is reopened, and the Ed25519 state beside it is untouched
+    /// (PKG-signatures-hybrid-ml-dsa §6 and §10).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn the_server_checks_an_ml_dsa_signature_against_its_key_and_only_reports() {
+        let (ml_dsa, public) = ml_dsa_keys();
+        let verifier = || -> Option<Box<dyn SignatureVerifier>> {
+            Some(Box::new(crate::config::MlDsa65Verifier::new(
+                public.clone(),
+            )))
+        };
+        let ml_dsa_sign = |statement: &[u8]| {
+            ml_dsa
+                .expanded_key()
+                .sign_randomized(statement, b"", &mut ml_dsa::common::getrandom::SysRng)
+                .expect("sign")
+                .encode()
+                .to_vec()
+        };
+        let dir = tempfile::tempdir().expect("tempdir");
+        let set = id("otelcol", "1.0.0");
+        let mac = Platform::new("darwin", "arm64").expect("platform");
+        {
+            let store = PackageStore::open(dir.path().to_path_buf())
+                .expect("open")
+                .with_ml_dsa_verifier(verifier());
+            store.create(&set).expect("create");
+            for (platform, bytes) in [
+                (linux(), "linux"),
+                (windows(), "windows"),
+                (mac.clone(), "mac"),
+            ] {
+                store
+                    .put_entry(&set, &platform, bytes.as_bytes().to_vec())
+                    .expect("entry");
+            }
+            let statement = |bytes: &[u8]| {
+                fleet_core::package::statement("otelcol", "1.0.0", &Sha256::digest(bytes))
+            };
+            store
+                .put_signatures(
+                    &set,
+                    &linux(),
+                    vec![1; 64],
+                    Some(ml_dsa_sign(&statement(b"linux"))),
+                )
+                .expect("a valid pair is stored");
+            // A signature over other bytes than the entry holds, as an instance of 0.8.10 leaves
+            // one when it replaces the bytes, does not verify for this entry.
+            store
+                .put_signatures(
+                    &set,
+                    &windows(),
+                    vec![1; 64],
+                    Some(ml_dsa_sign(&statement(b"the bytes before"))),
+                )
+                .expect("an invalid one is stored, never refused");
+            store
+                .put_signature(&set, &mac, vec![1; 64])
+                .expect("Ed25519 alone");
+            assert!(
+                store
+                    .offer_for_assigned(Some(&set), Some(&hybrid(agent("windows", "amd64", &[]))))
+                    .is_some(),
+                "and offered: the Client's check decides"
+            );
+        }
+        let states = |store: &PackageStore| -> Vec<(SignatureState, SignatureState)> {
+            store
+                .summary(&set)
+                .expect("summary")
+                .entries
+                .iter()
+                .map(|entry| (entry.signature_state, entry.signature_ml_dsa_state))
+                .collect()
+        };
+        let reopened = PackageStore::open(dir.path().to_path_buf())
+            .expect("reopen")
+            .with_ml_dsa_verifier(verifier());
+        // In platform order: darwin, linux, windows.
+        assert_eq!(
+            states(&reopened),
+            [
+                (SignatureState::Unchecked, SignatureState::Missing),
+                (SignatureState::Unchecked, SignatureState::Valid),
+                (SignatureState::Unchecked, SignatureState::Invalid),
+            ]
+        );
+        let keyless = PackageStore::open(dir.path().to_path_buf()).expect("reopen");
+        assert_eq!(
+            states(&keyless),
+            [
+                (SignatureState::Unchecked, SignatureState::Missing),
+                (SignatureState::Unchecked, SignatureState::Unchecked),
+                (SignatureState::Unchecked, SignatureState::Unchecked),
+            ]
+        );
+    }
+
+    /// A fresh ML-DSA-65 key and its public key, as `[packages] verification_key_ml_dsa` gives it.
+    fn ml_dsa_keys() -> (
+        ml_dsa::SigningKey<ml_dsa::MlDsa65>,
+        fleet_core::package::pair::MlDsa65Key,
+    ) {
+        use ring::rand::SecureRandom as _;
+        let mut seed = [0u8; 32];
+        ring::rand::SystemRandom::new()
+            .fill(&mut seed)
+            .expect("seed");
+        let key = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
+        let public = fleet_core::package::pair::MlDsa65Key::from_bytes(
+            &key.expanded_key().verifying_key().encode(),
+        )
+        .expect("a public key");
+        (key, public)
     }
 
     /// The gate an explicit rollout act runs (SRV-deployments-and-pinned-rollouts): the Package must hold entries and fit the

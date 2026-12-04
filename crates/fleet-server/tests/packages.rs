@@ -2036,6 +2036,118 @@ async fn with_a_verification_key_the_server_reports_valid_and_invalid_and_stores
     assert!(entries[1]["signature"].is_string(), "and stored");
 }
 
+/// With `[packages] verification_key_ml_dsa` the signature route answers each entry's
+/// `signature_ml_dsa_state`: `valid` for an ML-DSA-65 signature over the statement, `invalid` for
+/// one over other bytes — stored all the same, because the Server only reports — and `missing`
+/// for an entry signed with Ed25519 alone (PKG-signatures-hybrid-ml-dsa §6 and §10).
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[tokio::test]
+async fn with_an_ml_dsa_key_the_server_reports_each_entrys_ml_dsa_state_and_stores_it() {
+    use ring::rand::SecureRandom as _;
+    let mut seed = [0u8; 32];
+    ring::rand::SystemRandom::new()
+        .fill(&mut seed)
+        .expect("seed");
+    let ml_dsa = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
+    let public = fleet_core::package::pair::MlDsa65Key::from_bytes(
+        &ml_dsa.expanded_key().verifying_key().encode(),
+    )
+    .expect("public key");
+    opamp::tls::install_ring_provider();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = PackageStore::open(dir.path().join("packages"))
+        .expect("store")
+        .with_ml_dsa_verifier(Some(Box::new(fleet_server::config::MlDsa65Verifier::new(
+            public,
+        ))));
+    let state = Arc::new(
+        AppState::new(dir.path().join("fleet-configs"))
+            .expect("configs")
+            .with_packages(Some(
+                PackageOffering::new(&dir.path().join("packages"), store).expect("deployments"),
+            )),
+    );
+    let (addr, rest_addr) =
+        support::serve(state.clone(), fleet_server::agent_cases::Admission::open()).await;
+    let server = TestServer {
+        addr,
+        rest_addr,
+        state,
+        _dir: dir,
+    };
+
+    create_set(&server, support::AGENT_TYPE, "1.0.0").await;
+    for platform in ["linux/amd64", "linux/arm64", "windows/amd64"] {
+        let response = upload_entry(
+            &server,
+            support::AGENT_TYPE,
+            "1.0.0",
+            platform,
+            platform.as_bytes(),
+        )
+        .await;
+        assert_eq!(response.status(), 200);
+    }
+    let ml_dsa_sign = |bytes: &[u8]| {
+        let statement =
+            fleet_core::package::statement(support::AGENT_TYPE, "1.0.0", &sha256(bytes));
+        hex::encode(
+            ml_dsa
+                .expanded_key()
+                .sign_randomized(&statement, b"", &mut ml_dsa::common::getrandom::SysRng)
+                .expect("sign")
+                .encode(),
+        )
+    };
+    let ed25519 = "01".repeat(64);
+    for (os, arch, body, expected) in [
+        (
+            "linux",
+            "amd64",
+            serde_json::json!({ "signature": ed25519, "signature_ml_dsa": ml_dsa_sign(b"linux/amd64") }),
+            "valid",
+        ),
+        (
+            "linux",
+            "arm64",
+            serde_json::json!({ "signature": ed25519, "signature_ml_dsa": ml_dsa_sign(b"the bytes before") }),
+            "invalid",
+        ),
+        (
+            "windows",
+            "amd64",
+            serde_json::json!({ "signature": ed25519 }),
+            "missing",
+        ),
+    ] {
+        let response = reqwest::Client::new()
+            .put(format!(
+                "{}/entries/{os}/{arch}/signature",
+                set_url(&server, support::AGENT_TYPE, "1.0.0")
+            ))
+            .json(&body)
+            .send()
+            .await
+            .expect("put");
+        assert_eq!(response.status(), 200, "{os}/{arch}: never refused");
+        let set: serde_json::Value = response.json().await.expect("json");
+        let entry = set["entries"]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .find(|entry| entry["os"] == os && entry["arch"] == arch)
+            .expect("the entry")
+            .clone();
+        assert_eq!(entry["signature_ml_dsa_state"], expected, "{os}/{arch}");
+        assert_eq!(entry["signature_state"], "unchecked", "{os}/{arch}");
+        assert_eq!(
+            entry["signature_ml_dsa"].is_string(),
+            expected != "missing",
+            "{os}/{arch}: stored as given"
+        );
+    }
+}
+
 /// Has `stable` hold `version` and signs its entry with a fixed signature.
 async fn hold_and_sign(server: &TestServer, version: &str) {
     let held = reqwest::Client::new()

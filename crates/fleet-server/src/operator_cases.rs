@@ -393,11 +393,29 @@ impl OperatorCases {
         self.state.floors().is_some()
     }
 
-    /// Every floor, by Agent type, with its signature state; `None` where floors are not
-    /// configured.
+    /// Every floor, by Agent type, with the state of its signature and of its ML-DSA-65 one;
+    /// `None` where floors are not configured.
     #[must_use]
-    pub fn floors(&self) -> Option<Vec<(String, Floor, SignatureState)>> {
-        self.state.floors().map(|floors| floors.list())
+    pub fn floors(&self) -> Option<Vec<(String, Floor, SignatureState, SignatureState)>> {
+        self.state.floors().map(|floors| {
+            floors
+                .list()
+                .into_iter()
+                .map(|(agent_type, floor, state)| {
+                    let ml_dsa = floors.ml_dsa_state(&agent_type, &floor);
+                    (agent_type, floor, state, ml_dsa)
+                })
+                .collect()
+        })
+    }
+
+    /// The state of the ML-DSA-65 signature of `floor`, the floor of `agent_type`
+    /// (PKG-signatures-hybrid-ml-dsa §6); `None` where floors are not configured.
+    #[must_use]
+    pub fn floor_ml_dsa_state(&self, agent_type: &str, floor: &Floor) -> Option<SignatureState> {
+        self.state
+            .floors()
+            .map(|floors| floors.ml_dsa_state(agent_type, floor))
     }
 
     /// Stores a floor with its signature and, when given, its ML-DSA-65 signature; `None` where

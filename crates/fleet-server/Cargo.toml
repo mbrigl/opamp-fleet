@@ -85,3 +85,6 @@ tempfile = "3"
 syn.workspace = true
 quote.workspace = true
 proc-macro2.workspace = true
+# The tests sign the ML-DSA-65 signatures the Server checks with `[packages]
+# verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §6).
+ml-dsa = { workspace = true, features = ["getrandom"] }

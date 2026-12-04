@@ -357,9 +357,30 @@ pub struct PackagesConfig {
     /// The hex-encoded Ed25519 public key, in the format the Client's `[packages]
     /// verification_key` uses. Absent, every signature is reported `unchecked`.
     pub verification_key: Option<String>,
+    /// The hex-encoded ML-DSA-65 public key, in the format the Client's `[packages]
+    /// verification_key_ml_dsa` uses (PKG-signatures-hybrid-ml-dsa §6). Absent, every ML-DSA-65
+    /// signature is reported `unchecked`.
+    pub verification_key_ml_dsa: Option<String>,
 }
 
 impl PackagesConfig {
+    /// The decoded ML-DSA-65 key, or `None` when none is set (PKG-signatures-hybrid-ml-dsa §6).
+    ///
+    /// # Errors
+    /// Returns an error naming the key when it is not hex or not the 1 952 bytes of an ML-DSA-65
+    /// public key.
+    pub fn verification_key_ml_dsa(
+        &self,
+    ) -> Result<Option<fleet_core::package::pair::MlDsa65Key>, String> {
+        self.verification_key_ml_dsa
+            .as_deref()
+            .map(|text| {
+                fleet_core::package::pair::MlDsa65Key::from_hex(text)
+                    .map_err(|e| format!("[packages] verification_key_ml_dsa: {e}"))
+            })
+            .transpose()
+    }
+
     /// The decoded key, or `None` when none is set.
     ///
     /// # Errors
@@ -897,6 +918,25 @@ impl crate::packages::SignatureVerifier for Ed25519Verifier {
         ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, &self.0)
             .verify(statement, signature)
             .is_ok()
+    }
+}
+
+/// The ML-DSA-65 adapter behind [`SignatureVerifier`](crate::packages::SignatureVerifier): the
+/// operator's second public key from `[packages] verification_key_ml_dsa`, checked with the core's
+/// pair check, the one the Client verifies with (PKG-signatures-hybrid-ml-dsa §3 and §6).
+pub struct MlDsa65Verifier(fleet_core::package::pair::MlDsa65Key);
+
+impl MlDsa65Verifier {
+    /// `key` is the decoded public key, as [`PackagesConfig::verification_key_ml_dsa`] gives it.
+    #[must_use]
+    pub fn new(key: fleet_core::package::pair::MlDsa65Key) -> Self {
+        MlDsa65Verifier(key)
+    }
+}
+
+impl crate::packages::SignatureVerifier for MlDsa65Verifier {
+    fn verifies(&self, statement: &[u8], signature: &[u8]) -> bool {
+        self.0.verifies(statement, signature)
     }
 }
 
@@ -1667,6 +1707,7 @@ impl ServerConfig {
         }
         // A malformed key fails startup, not the first signature it would have checked (PKG-signed-packages-and-delivery).
         self.packages.verification_key()?;
+        self.packages.verification_key_ml_dsa()?;
         self.blobs.check()?;
         self.database.check()?;
         if self.data_dir.is_some() && self.keeps_nothing_on_disk() {
@@ -2373,6 +2414,45 @@ mod tests {
         let refused = toml::from_str::<ServerConfig>("[packages]\nallowed_sources = []\n")
             .expect_err("the section takes nothing else");
         assert!(refused.to_string().contains("allowed_sources"), "{refused}");
+    }
+
+    /// `[packages] verification_key_ml_dsa` is the operator's ML-DSA-65 public key, hex, as the
+    /// Client's key of the same name: absent by default, decoded when given, and a malformed one
+    /// fails startup naming it (PKG-signatures-hybrid-ml-dsa §6).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn a_malformed_ml_dsa_verification_key_fails_startup() {
+        let cfg: ServerConfig = toml::from_str("").expect("parse");
+        assert!(cfg
+            .packages
+            .verification_key_ml_dsa()
+            .expect("unset")
+            .is_none());
+        let key = "ab".repeat(fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN);
+        let cfg: ServerConfig = toml::from_str(&format!(
+            "[packages]\nverification_key_ml_dsa = \"{key}\"\n"
+        ))
+        .expect("parse");
+        assert_eq!(
+            cfg.packages
+                .verification_key_ml_dsa()
+                .expect("well-formed")
+                .expect("set")
+                .to_bytes(),
+            vec![0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN]
+        );
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("server.toml");
+        for malformed in ["not-hex".to_string(), "ab".repeat(32)] {
+            std::fs::write(
+                &path,
+                format!("[packages]\nverification_key_ml_dsa = \"{malformed}\"\n"),
+            )
+            .expect("write");
+            let err = ServerConfig::load(&path).expect_err("a malformed key fails startup");
+            assert!(err.contains("[packages] verification_key_ml_dsa"), "{err}");
+        }
     }
 
     /// Every package is offered as a path, so a leftover `advertised_url` is named and refused
