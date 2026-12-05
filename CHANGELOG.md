@@ -139,6 +139,17 @@ carries a date once its tag exists.
   reads fails such a handshake ([tldr.fail](https://tldr.fail/)): fix or bypass it, or run a build
   without the feature, since no setting turns the hybrid off.
 
+### Changed
+
+- **Every TLS connection prefers AES-256-GCM, and the Server and the Gateway choose the suite**
+  ([SEC-suites-prefer-256-bit-keys](docs/adr/SEC-suites-prefer-256-bit-keys.md)). The suites with
+  a 256-bit key now come first: AES-256-GCM, then ChaCha20-Poly1305, then AES-128-GCM. A quantum
+  computer halves the strength of a key against search, and a 256-bit key keeps 128 bits of it.
+  Both planes and a Gateway's endpoint now choose by this order rather than by the client's, so a
+  client that lists AES-128-GCM first, as Go's TLS does, gets AES-256-GCM. This holds in every
+  build, with `post-quantum` and without. **What to do:** nothing. No suite was removed, and a peer
+  that offers only AES-128-GCM or only ChaCha20-Poly1305 connects as before.
+
 ### Fixed
 
 - **An HTTP/2 response its peer strands behind a lowered window ends its connection**

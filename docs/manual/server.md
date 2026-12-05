@@ -3181,6 +3181,12 @@ three TLS 1.3 suites of the `ring` provider; a peer that speaks only TLS 1.2 can
 use `wss://` or `https://` endpoints, and Clients trusting a private CA set `ca_file` in their own
 `[tls]` section.
 
+**Which suite a connection takes.** The Server prefers the suites with a 256-bit key, which keep
+their margin against a later quantum computer: AES-256-GCM first, then ChaCha20-Poly1305, then
+AES-128-GCM. It chooses by this order, not by the client's, so a client that lists AES-128-GCM
+first still gets AES-256-GCM when it offers it. A client that offers only AES-128-GCM still
+connects. The order holds in every build, and no setting changes it.
+
 **Post-quantum key exchange.** A Server built with the `post-quantum` feature, as the released
 image is, also offers the hybrid key exchange X25519MLKEM768: ML-KEM-768 beside X25519, so a
 connection recorded today stays confidential against a later quantum computer. The Server takes

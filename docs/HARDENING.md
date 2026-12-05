@@ -67,7 +67,9 @@ has:
   (DEV-six-crates-tokio-axum-socket2,
   SEC-tls13-bounded-input-capped-waits): the process-wide
   provider carries the three TLS 1.3 suites and no other, every configuration pins TLS 1.3, and a
-  peer offering only TLS 1.2 fails the handshake. Plaintext is accepted on `127.0.0.1` and `::1`
+  peer offering only TLS 1.2 fails the handshake. The suites with a 256-bit key come first,
+  AES-256-GCM before ChaCha20-Poly1305, and every listener chooses by that order
+  (SEC-suites-prefer-256-bit-keys). Plaintext is accepted on `127.0.0.1` and `::1`
   alone and refused at startup anywhere else.
 - **A certificate in the handshake, and enrolment by approval**
   (SEC-admission-by-client-certificate, CLT-modes-and-gateway): every Agent presents a client
@@ -383,7 +385,12 @@ Ed25519, and RSA where an operator's CA or a Server certificate uses it) are cla
 the package and floor signatures of a host that holds the Ed25519 key alone. A large quantum
 computer breaks all of them. The key exchange matters first, because traffic recorded today can be
 decrypted later; a signature can only be forged once such a computer exists. The symmetric suites
-and hashes (AES-GCM, ChaCha20-Poly1305, SHA-256/384) are not affected in the same way. OpAMP
+and hashes (AES-GCM, ChaCha20-Poly1305, SHA-256/384) are not broken by it; Grover's search halves
+the strength of their keys at most. A 256-bit key keeps 128 bits of it, so every connection
+prefers AES-256-GCM, then ChaCha20-Poly1305, and takes AES-128-GCM only from a peer that offers
+nothing else; every listener chooses by that order, in every build
+([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). CNSA 2.0 asks for
+AES-256; NIST holds AES-128 safe for decades, so AES-128-GCM stays for the peer that needs it. OpAMP
 prescribes no algorithm — the CSR and certificates are PEM, the content hash is opaque and the
 signature is Agent specific — so no step breaks the specification; what limits each step is what
 the peers support. It goes in three steps, each hybrid so a classical peer still connects:
