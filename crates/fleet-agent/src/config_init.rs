@@ -1996,6 +1996,61 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).expect("read"), kept);
     }
 
+    /// Built without the `post-quantum` feature, the questionnaire's pure step refuses
+    /// `package-signing-key-ml-dsa.pub` naming the feature, even beside the Ed25519 key it was
+    /// answered from; the questionnaire itself needs a terminal, and checks the same before it
+    /// asks (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn without_the_post_quantum_feature_the_questionnaire_refuses_the_ml_dsa_file() {
+        let program = tempfile::tempdir().expect("tempdir");
+        fleet_files(program.path());
+        std::fs::write(
+            program.path().join(VERIFICATION_KEY_ML_DSA_FILE),
+            ml_dsa_hex(),
+        )
+        .expect("write");
+        let beside = Beside::in_dir(program.path());
+        let offered = Answers {
+            verification_key: Some(KEY_HEX.to_string()),
+            ..answers()
+        };
+        let err = ml_dsa_taken(&offered, &ClientConfig::default(), &beside)
+            .expect_err("never taken without the feature");
+        assert!(err.contains(VERIFICATION_KEY_ML_DSA_FILE), "{err}");
+        assert!(err.contains("post-quantum"), "{err}");
+    }
+
+    /// The Ed25519 key file is read without a leading UTF-8 byte order mark and a trailing CRLF;
+    /// UTF-16 text is not used, and the warning names it (PKG-signed-packages-and-delivery).
+    /// Verifies: PKG-signed-packages-and-delivery
+    #[test]
+    fn an_ed25519_key_file_with_a_byte_order_mark_is_read_and_utf16_is_named() {
+        let program = tempfile::tempdir().expect("tempdir");
+        let key = program.path().join(VERIFICATION_KEY_FILE);
+        std::fs::write(&key, format!("\u{feff}{KEY_HEX}\r\n")).expect("write");
+        let beside = Beside::in_dir(program.path());
+        assert_eq!(beside.verification_key.as_deref(), Some(KEY_HEX));
+        assert!(beside.warnings.is_empty(), "{:?}", beside.warnings);
+
+        let utf16: Vec<u8> = [0xff, 0xfe]
+            .into_iter()
+            .chain(KEY_HEX.encode_utf16().flat_map(u16::to_le_bytes))
+            .collect();
+        std::fs::write(&key, utf16).expect("write");
+        let beside = Beside::in_dir(program.path());
+        assert_eq!(beside.verification_key, None);
+        assert!(
+            beside
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("UTF-16") && warning.contains("not used")),
+            "{:?}",
+            beside.warnings
+        );
+    }
+
     /// A kept configuration is neither failed on nor changed by `package-signing-key-ml-dsa.pub`,
     /// broken or not; the install only warns (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
