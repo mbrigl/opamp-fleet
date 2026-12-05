@@ -40,7 +40,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use fleet_agent::service::manager::{service_name, NativeService, RESTART_DELAY_SECS};
-use fleet_agent::service::{ServiceControl, ServiceLevel, ServiceState};
+use fleet_agent::service::{ServiceLevel, ServiceState};
 use fleet_server::fleet::{AgentView, AppState};
 
 /// The operator's name for this Agent — written as `name` in the `supervisor.toml` below and

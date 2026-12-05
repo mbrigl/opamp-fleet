@@ -8,9 +8,7 @@ use fleet_agent::cli::{self, Command, ConfigArgs, InstallArgs, ServiceAction};
 use fleet_agent::config::ClientConfig;
 use fleet_agent::config_init;
 use fleet_agent::service::runtime::{self, RunSpec};
-use fleet_agent::service::{
-    enrol, layout, manager, run_as, windows_rights, ServiceControl, ServiceLevel,
-};
+use fleet_agent::service::{enrol, layout, manager, run_as, windows_rights, ServiceLevel};
 use fleet_agent::update;
 
 fn main() {
