@@ -1,6 +1,6 @@
 # PKG-signatures-hybrid-ml-dsa: Packages and floors are signed with ML-DSA-65 beside Ed25519, and a Client holding both keys requires both
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-04
 - **Deciders:** Markus Brigl
 - **Applies to:** the signature check of a package offer in `crates/fleet-agent/src/packages.rs`, the floors' fetch and check in `crates/fleet-agent/src/floors.rs`, the self-update's check in `crates/fleet-agent/src/update/`, the `[packages]` section of `supervisor.toml` in `crates/fleet-agent/src/config.rs` and the fleet files read in `crates/fleet-agent/src/config_init.rs`, the Agent description a Client reports, the entry signatures and the offer in `crates/fleet-server/src/packages.rs` and its stores, the floors in `crates/fleet-server/src/floors.rs` and its stores, the signature and floor routes of `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/transport.rs`, the `[packages]` section of `server.toml`, the Gateway's floor routes in `crates/fleet-agent/src/gateway/`, the Packages tab of `crates/fleet-server/static/index.html`, the signing files and the `package keygen`, `package sign` and `package floor` commands in `crates/fleet-tools/`, the fleet files written in `crates/fleet-tools/src/pki.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-core`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, `deny.toml`, and every document that tells an operator how to make, distribute or check a signing key
