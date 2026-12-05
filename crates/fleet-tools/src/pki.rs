@@ -404,6 +404,11 @@ fn init(options: &InitOptions) -> Result<Vec<String>, String> {
 /// # Errors
 /// Returns the message to print when an option is invalid, a file exists, or writing fails.
 pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, String> {
+    // Refused before anything is made (PKG-signatures-hybrid-ml-dsa §14).
+    #[cfg(not(feature = "post-quantum"))]
+    if ml_dsa {
+        return Err(crate::package::without_post_quantum("pki init --ml-dsa"));
+    }
     check_product(&options.product)?;
     options.organization.check()?;
     let names = names(&options.names)?;
@@ -1494,6 +1499,7 @@ mod tests {
     /// fragment, and what the seed signs verifies under it; nothing reaches the Server's side, and
     /// without the flag nothing names it (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn init_with_ml_dsa_makes_the_second_key_pair_into_the_fleet_files() {
         let root = tempfile::tempdir().expect("tempdir");

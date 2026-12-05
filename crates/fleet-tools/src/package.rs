@@ -60,6 +60,8 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 /// The commands of `opamp-fleetctl package` (PKG-versions-high-water-mark-floor §22).
+/// The ML-DSA options stay in every build, so a build without the `post-quantum` feature refuses
+/// each by name rather than as an unknown argument (PKG-signatures-hybrid-ml-dsa §14).
 #[derive(Subcommand)]
 pub enum Command {
     /// Fetch a release of a known agent, verify it against upstream's checksum, and optionally
@@ -203,11 +205,55 @@ pub enum Format {
 #[cfg(test)]
 use fleet_util::archive;
 
+#[cfg(not(feature = "post-quantum"))]
+impl Command {
+    /// The ML-DSA option this command was given, which a build without the `post-quantum`
+    /// feature refuses (PKG-signatures-hybrid-ml-dsa §14).
+    fn ml_dsa_option(&self) -> Option<&'static str> {
+        match self {
+            Command::Keygen { ml_dsa: true, .. } => Some("keygen --ml-dsa"),
+            Command::Sign {
+                ml_dsa_key: Some(_),
+                ..
+            } => Some("sign --ml-dsa-key"),
+            Command::Floor {
+                ml_dsa_key: Some(_),
+                ..
+            } => Some("floor --ml-dsa-key"),
+            _ => None,
+        }
+    }
+}
+
+/// What a build without the `post-quantum` feature answers an ML-DSA option: it carries no
+/// ML-DSA-65 code (PKG-signatures-hybrid-ml-dsa §14).
+#[cfg(not(feature = "post-quantum"))]
+pub(crate) fn without_post_quantum(option: &str) -> String {
+    format!(
+        "{option}: this opamp-fleetctl is built without the post-quantum feature and makes no \
+         ML-DSA-65 key or signature — use a release build, or build with --features post-quantum"
+    )
+}
+
+/// The ML-DSA-65 signing key of `keygen --ml-dsa` (PKG-signatures-hybrid-ml-dsa §4).
+#[cfg(feature = "post-quantum")]
+pub(crate) type MlDsaKey = ml_dsa::SigningKey<ml_dsa::MlDsa65>;
+
+/// A build without the `post-quantum` feature holds no ML-DSA-65 key: no value of this type
+/// exists (PKG-signatures-hybrid-ml-dsa §14).
+#[cfg(not(feature = "post-quantum"))]
+pub(crate) enum MlDsaKey {}
+
 /// Runs one `package` command.
 ///
 /// # Errors
 /// Returns the message to print when the command fails.
 pub fn run(command: Command) -> Result<(), String> {
+    // Refused before any file is read or written (PKG-signatures-hybrid-ml-dsa §14).
+    #[cfg(not(feature = "post-quantum"))]
+    if let Some(option) = command.ml_dsa_option() {
+        return Err(without_post_quantum(option));
+    }
     match command {
         // One thread: fetching is a sequence of downloads with a question between them, and the
         // prompts block by nature — there is nothing for a multi-threaded runtime to overlap.
@@ -556,6 +602,7 @@ fn keygen_ml_dsa(out: &Path) -> Result<String, String> {
 ///
 /// # Errors
 /// Returns the message to print when no randomness is had.
+#[cfg(feature = "post-quantum")]
 pub(crate) fn ml_dsa_signing_key() -> Result<(Zeroizing<Vec<u8>>, String), String> {
     use ring::rand::SecureRandom as _;
     let mut seed = Zeroizing::new(vec![0u8; 32]);
@@ -612,7 +659,8 @@ fn keygen_into(dir: &Path, ml_dsa: bool) -> Result<String, String> {
 
 /// The ML-DSA-65 key a 32-byte seed derives. The seed is copied once, into a buffer wiped on
 /// drop; the key wipes itself when it is dropped (SEC-secrets-wiped-client-copies-locked).
-pub(crate) fn ml_dsa_key_of(seed: &[u8]) -> Result<ml_dsa::SigningKey<ml_dsa::MlDsa65>, String> {
+#[cfg(feature = "post-quantum")]
+pub(crate) fn ml_dsa_key_of(seed: &[u8]) -> Result<MlDsaKey, String> {
     let mut held = Zeroizing::new(ml_dsa::Seed::default());
     if seed.len() != held.len() {
         return Err(format!(
@@ -626,7 +674,8 @@ pub(crate) fn ml_dsa_key_of(seed: &[u8]) -> Result<ml_dsa::SigningKey<ml_dsa::Ml
 }
 
 /// The ML-DSA-65 key a seed file from `keygen --ml-dsa` holds.
-fn load_ml_dsa_key(path: &Path) -> Result<ml_dsa::SigningKey<ml_dsa::MlDsa65>, String> {
+#[cfg(feature = "post-quantum")]
+fn load_ml_dsa_key(path: &Path) -> Result<MlDsaKey, String> {
     let bytes = std::fs::read(path)
         .map(Zeroizing::new)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
@@ -642,14 +691,29 @@ fn load_ml_dsa_key(path: &Path) -> Result<ml_dsa::SigningKey<ml_dsa::MlDsa65>, S
 
 /// The ML-DSA-65 signature, hex, over `statement`: the pure variant with an empty context, and
 /// hedged, so signing twice gives two valid signatures (PKG-signatures-hybrid-ml-dsa §1).
-pub(crate) fn ml_dsa_sign(
-    key: &ml_dsa::SigningKey<ml_dsa::MlDsa65>,
-    statement: &[u8],
-) -> Result<String, String> {
+#[cfg(feature = "post-quantum")]
+pub(crate) fn ml_dsa_sign(key: &MlDsaKey, statement: &[u8]) -> Result<String, String> {
     key.expanded_key()
         .sign_randomized(statement, b"", &mut ml_dsa::common::getrandom::SysRng)
         .map(|signature| hex::encode(signature.encode()))
         .map_err(|_| "cannot make the ML-DSA-65 signature".to_string())
+}
+
+/// Without the `post-quantum` feature no ML-DSA-65 key is made, read or used; the options that
+/// would reach these are refused first (PKG-signatures-hybrid-ml-dsa §14).
+#[cfg(not(feature = "post-quantum"))]
+pub(crate) fn ml_dsa_signing_key() -> Result<(Zeroizing<Vec<u8>>, String), String> {
+    Err(without_post_quantum("an ML-DSA-65 key"))
+}
+
+#[cfg(not(feature = "post-quantum"))]
+fn load_ml_dsa_key(path: &Path) -> Result<MlDsaKey, String> {
+    Err(without_post_quantum(&path.display().to_string()))
+}
+
+#[cfg(not(feature = "post-quantum"))]
+pub(crate) fn ml_dsa_sign(key: &MlDsaKey, _: &[u8]) -> Result<String, String> {
+    match *key {}
 }
 
 /// Refuses a Package version that is not SemVer (PKG-versions-high-water-mark-floor §2 and §4), naming it — the
@@ -1033,6 +1097,7 @@ mod tests {
     /// --ml-dsa-key` over an artifact gives an Ed25519 and an ML-DSA-65 signature that verify as
     /// the pair a Client with both keys requires, and a file that is no seed is refused naming it.
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn keygen_ml_dsa_writes_a_seed_and_sign_makes_a_pair_the_client_check_accepts() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1111,6 +1176,7 @@ mod tests {
     /// signatures in each entry, and each pair verifies against the keys `keygen` printed; a key
     /// that cannot be read leaves the file as it was (PKG-signatures-hybrid-ml-dsa §13).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn sign_with_both_keys_writes_the_signing_file_as_v2_with_both_signatures() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1182,6 +1248,7 @@ mod tests {
     /// names, for Ed25519 and with `--ml-dsa`, and never over a public key that is there
     /// (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn keygen_into_a_directory_writes_both_halves_under_the_fleet_files_names() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1302,6 +1369,7 @@ mod tests {
     /// as the pair a Client with both keys keeps; without the seed file it signs with Ed25519
     /// alone, as before.
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn floor_with_the_ml_dsa_key_signs_the_floor_statement_with_both() {
         let dir = tempfile::tempdir().expect("tempdir");

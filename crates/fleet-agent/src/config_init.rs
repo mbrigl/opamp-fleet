@@ -160,6 +160,16 @@ impl Beside {
         // Never dropped with a warning: a host installed without it would take a package signed
         // with Ed25519 alone, which the fleet files said it must not (PKG-signatures-hybrid-ml-dsa §5).
         let verification_key_ml_dsa = file(VERIFICATION_KEY_ML_DSA_FILE).map(|path| {
+            // Nor taken by a build that cannot check the second signature: the host would be
+            // installed on Ed25519 alone (PKG-signatures-hybrid-ml-dsa §14).
+            if !cfg!(feature = "post-quantum") {
+                return Err(format!(
+                    "{} lies there, and this Client is built without the post-quantum feature, \
+                     so it cannot require both signatures — install a release build, build with \
+                     --features post-quantum, or remove {VERIFICATION_KEY_ML_DSA_FILE}",
+                    path.display()
+                ));
+            }
             if verification_key.is_none() {
                 let ed25519 = dir.join(VERIFICATION_KEY_FILE);
                 let state = if ed25519.is_file() {
@@ -1865,6 +1875,7 @@ mod tests {
     /// report the hybrid attribute; a loopback `ws://` takes neither, and without the new file
     /// nothing names it (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_endpoint_install_writes_both_package_keys_from_the_fleet_files() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -1915,6 +1926,7 @@ mod tests {
     /// ML-DSA-65 key, fails an install that writes a new file before anything is written, naming
     /// what is wrong (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_key_without_the_ed25519_key_or_malformed_fails_the_install() {
         let endpoint = "wss://fleet.example.com/v1/opamp";
@@ -1953,6 +1965,37 @@ mod tests {
         }
     }
 
+    /// Built without the `post-quantum` feature, `package-signing-key-ml-dsa.pub` among the fleet
+    /// files fails an install that writes a new file, naming the feature, before anything is
+    /// written; a kept file stays as it is, the install only warning (PKG-signatures-hybrid-ml-dsa
+    /// §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn without_the_post_quantum_feature_the_ml_dsa_file_fails_a_new_install() {
+        let program = tempfile::tempdir().expect("tempdir");
+        fleet_files(program.path());
+        std::fs::write(
+            program.path().join(VERIFICATION_KEY_ML_DSA_FILE),
+            ml_dsa_hex(),
+        )
+        .expect("write");
+        let beside = Beside::in_dir(program.path());
+        let data = tempfile::tempdir().expect("tempdir");
+        let path = data.path().join(FILE_NAME);
+        let err = run_with_endpoint(&path, "wss://fleet.example.com/v1/opamp", true, &beside)
+            .expect_err("no host on Ed25519 alone");
+        assert!(err.contains(VERIFICATION_KEY_ML_DSA_FILE), "{err}");
+        assert!(err.contains("post-quantum"), "{err}");
+        assert!(!path.exists(), "nothing is written");
+
+        let kept = "endpoint = \"wss://kept.example/v1/opamp\"\n";
+        std::fs::write(&path, kept).expect("write");
+        run_with_endpoint(&path, "wss://fleet.example.com/v1/opamp", true, &beside)
+            .expect("a kept file is kept");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), kept);
+    }
+
     /// A kept configuration is neither failed on nor changed by `package-signing-key-ml-dsa.pub`,
     /// broken or not; the install only warns (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
@@ -1986,6 +2029,7 @@ mod tests {
     /// A key file with a UTF-8 byte order mark is read without it; UTF-16 text is named as such
     /// and fails a new file (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_key_file_with_a_byte_order_mark_is_read_and_utf16_is_named() {
         let program = tempfile::tempdir().expect("tempdir");
@@ -2032,6 +2076,7 @@ mod tests {
     /// it was answered from there, and only into a file that names none; an edit that removes the
     /// Ed25519 key removes the ML-DSA-65 key with it (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn the_questionnaire_takes_the_ml_dsa_key_only_beside_the_ed25519_key_it_offered() {
         let program = tempfile::tempdir().expect("tempdir");

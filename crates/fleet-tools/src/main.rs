@@ -192,6 +192,60 @@ mod tests {
         assert!(sign(&["--signing-info", "s.json", "--ml-dsa-key", "k.seed"]).is_ok());
     }
 
+    /// Built without the `post-quantum` feature, every ML-DSA option still parses and is then
+    /// refused naming the option and the feature, before anything is read or written
+    /// (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn without_the_post_quantum_feature_every_ml_dsa_option_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        // A temporary directory's path holds no blank, so a line splits into the arguments.
+        let d = dir.path().display();
+        for (line, option) in [
+            (format!("package keygen --ml-dsa --out {d}/k.seed"), "keygen --ml-dsa"),
+            (
+                format!(
+                    "package sign --key {d}/k.pk8 --agent-type a --version 1.0.0 {d}/artifact \
+                     --ml-dsa-key {d}/k.seed"
+                ),
+                "sign --ml-dsa-key",
+            ),
+            (
+                format!("package sign --key {d}/k.pk8 --signing-info {d}/s.json --ml-dsa-key {d}/k.seed"),
+                "sign --ml-dsa-key",
+            ),
+            (
+                format!(
+                    "package floor --key {d}/k.pk8 --agent-type a --version 1.0.0 \
+                     --ml-dsa-key {d}/k.seed"
+                ),
+                "floor --ml-dsa-key",
+            ),
+            (
+                format!(
+                    "pki init --server-dir {d}/s --offline-dir {d}/o --name fleet.example.com \
+                     --ml-dsa"
+                ),
+                "pki init --ml-dsa",
+            ),
+        ] {
+            let args = std::iter::once("opamp-fleetctl").chain(line.split_whitespace());
+            let parsed = Cli::try_parse_from(args).unwrap_or_else(|e| panic!("{line}: {e}"));
+            let error = match parsed.tree {
+                Tree::Package(command) => package::run(command).expect_err(option),
+                Tree::Pki(command) => pki::run(command).expect_err(option),
+            };
+            assert!(error.contains(option), "{line}: {error}");
+            assert!(error.contains("post-quantum"), "{line}: {error}");
+            assert_eq!(
+                std::fs::read_dir(dir.path()).expect("read_dir").count(),
+                0,
+                "{line} wrote nothing"
+            );
+        }
+    }
+
     /// `sign` has two forms and no mixture of them: the artifact form names the type, the version
     /// and the file; the signing-file form names the file alone, since the type and version are in
     /// it. A mixture would leave a reader guessing which statement got signed.

@@ -369,6 +369,7 @@ impl PackagesConfig {
     /// # Errors
     /// Returns an error naming the key when it is not hex or not the 1 952 bytes of an ML-DSA-65
     /// public key.
+    #[cfg(feature = "post-quantum")]
     pub fn verification_key_ml_dsa(
         &self,
     ) -> Result<Option<fleet_core::package::pair::MlDsa65Key>, String> {
@@ -379,6 +380,28 @@ impl PackagesConfig {
                     .map_err(|e| format!("[packages] verification_key_ml_dsa: {e}"))
             })
             .transpose()
+    }
+
+    /// Whether the ML-DSA-65 key may stand in this build: a build without the `post-quantum`
+    /// feature has no check to hold it to, so a key named there fails the start
+    /// (PKG-signatures-hybrid-ml-dsa §14). With the feature, whether it decodes.
+    ///
+    /// # Errors
+    /// Returns an error naming the key and the feature, or what is wrong with the key.
+    pub fn check_ml_dsa_key(&self) -> Result<(), String> {
+        #[cfg(feature = "post-quantum")]
+        self.verification_key_ml_dsa()?;
+        #[cfg(not(feature = "post-quantum"))]
+        if self.verification_key_ml_dsa.is_some() {
+            return Err(
+                "[packages] verification_key_ml_dsa is set, and this Server is built without the \
+                 post-quantum feature, so it cannot check an ML-DSA-65 signature — run a release \
+                 build, build with --features post-quantum, or remove the key; without it the \
+                 signatures are still stored and offered, each reported unchecked"
+                    .to_string(),
+            );
+        }
+        Ok(())
     }
 
     /// The decoded key, or `None` when none is set.
@@ -923,9 +946,12 @@ impl crate::packages::SignatureVerifier for Ed25519Verifier {
 
 /// The ML-DSA-65 adapter behind [`SignatureVerifier`](crate::packages::SignatureVerifier): the
 /// operator's second public key from `[packages] verification_key_ml_dsa`, checked with the core's
-/// pair check, the one the Client verifies with (PKG-signatures-hybrid-ml-dsa §3 and §6).
+/// pair check, the one the Client verifies with (PKG-signatures-hybrid-ml-dsa §3 and §6). Only in
+/// a build with the `post-quantum` feature (PKG-signatures-hybrid-ml-dsa §14).
+#[cfg(feature = "post-quantum")]
 pub struct MlDsa65Verifier(fleet_core::package::pair::MlDsa65Key);
 
+#[cfg(feature = "post-quantum")]
 impl MlDsa65Verifier {
     /// `key` is the decoded public key, as [`PackagesConfig::verification_key_ml_dsa`] gives it.
     #[must_use]
@@ -934,6 +960,7 @@ impl MlDsa65Verifier {
     }
 }
 
+#[cfg(feature = "post-quantum")]
 impl crate::packages::SignatureVerifier for MlDsa65Verifier {
     fn verifies(&self, statement: &[u8], signature: &[u8]) -> bool {
         self.0.verifies(statement, signature)
@@ -1707,7 +1734,7 @@ impl ServerConfig {
         }
         // A malformed key fails startup, not the first signature it would have checked (PKG-signed-packages-and-delivery).
         self.packages.verification_key()?;
-        self.packages.verification_key_ml_dsa()?;
+        self.packages.check_ml_dsa_key()?;
         self.blobs.check()?;
         self.database.check()?;
         if self.data_dir.is_some() && self.keeps_nothing_on_disk() {
@@ -2420,6 +2447,7 @@ mod tests {
     /// Client's key of the same name: absent by default, decoded when given, and a malformed one
     /// fails startup naming it (PKG-signatures-hybrid-ml-dsa §6).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_malformed_ml_dsa_verification_key_fails_startup() {
         let cfg: ServerConfig = toml::from_str("").expect("parse");
@@ -2453,6 +2481,28 @@ mod tests {
             let err = ServerConfig::load(&path).expect_err("a malformed key fails startup");
             assert!(err.contains("[packages] verification_key_ml_dsa"), "{err}");
         }
+    }
+
+    /// Compiled without the `post-quantum` feature, `[packages] verification_key_ml_dsa` fails
+    /// startup naming the key and the feature, a well-formed key included; unset, the Server
+    /// starts (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn without_the_post_quantum_feature_an_ml_dsa_key_fails_startup() {
+        let cfg: ServerConfig = toml::from_str("").expect("parse");
+        assert_eq!(cfg.packages.check_ml_dsa_key(), Ok(()));
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("server.toml");
+        let key = "ab".repeat(fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN);
+        std::fs::write(
+            &path,
+            format!("[packages]\nverification_key_ml_dsa = \"{key}\"\n"),
+        )
+        .expect("write");
+        let err = ServerConfig::load(&path).expect_err("the key fails startup");
+        assert!(err.contains("[packages] verification_key_ml_dsa"), "{err}");
+        assert!(err.contains("post-quantum"), "{err}");
     }
 
     /// Every package is offered as a path, so a leftover `advertised_url` is named and refused

@@ -1327,6 +1327,17 @@ impl ClientConfig {
             .as_ref()
             .and_then(|p| p.verification_key_ml_dsa.as_ref())
         {
+            // A build without ML-DSA cannot check the second signature, and a host that names
+            // the key must not take a package on Ed25519 alone (PKG-signatures-hybrid-ml-dsa §14).
+            if !cfg!(feature = "post-quantum") {
+                return Err(format!(
+                    "{}: [packages].verification_key_ml_dsa is set, and this Client is built \
+                     without the post-quantum feature, so it cannot check an ML-DSA-65 \
+                     signature — install a release build, build with --features post-quantum, \
+                     or remove the key",
+                    path.display()
+                ));
+            }
             if config.package_key.is_none() {
                 return Err(format!(
                     "{}: [packages].verification_key_ml_dsa is set without \
@@ -2972,6 +2983,7 @@ mod tests {
     /// `verification_key_ml_dsa` loads beside `verification_key` as the ML-DSA-65 key; alone, or
     /// malformed, it fails the start naming the key (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_key_loads_only_beside_the_ed25519_key_and_only_well_formed() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3017,6 +3029,36 @@ mod tests {
             .expect("the Ed25519 key alone loads as today")
             .package_key_ml_dsa()
             .is_none());
+    }
+
+    /// Compiled without the `post-quantum` feature, `verification_key_ml_dsa` fails the start
+    /// naming the key and the feature, a well-formed key beside the Ed25519 one included; the
+    /// Ed25519 key alone loads as before (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn without_the_post_quantum_feature_an_ml_dsa_key_fails_the_start() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let ml_dsa = "ab".repeat(fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN);
+        let ed25519 = "07".repeat(32);
+        for body in [
+            format!("verification_key = \"{ed25519}\"\nverification_key_ml_dsa = \"{ml_dsa}\""),
+            format!("verification_key_ml_dsa = \"{ml_dsa}\""),
+        ] {
+            std::fs::write(&path, format!("[packages]\n{body}\n")).expect("write");
+            let err = ClientConfig::load(&path).expect_err(&body);
+            assert!(err.contains("verification_key_ml_dsa"), "{body}: {err}");
+            assert!(err.contains("post-quantum"), "{body}: {err}");
+        }
+        std::fs::write(
+            &path,
+            format!("[packages]\nverification_key = \"{ed25519}\"\n"),
+        )
+        .expect("write");
+        let loaded = ClientConfig::load(&path).expect("the Ed25519 key alone loads");
+        assert_eq!(loaded.package_key(), Some(&[7u8; 32][..]));
+        assert!(loaded.package_key_ml_dsa().is_none());
     }
 
     /// `[attributes]` cannot state which package signatures the Client requires, however TOML

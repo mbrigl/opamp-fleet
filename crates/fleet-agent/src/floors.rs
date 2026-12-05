@@ -82,6 +82,7 @@ pub fn parse_pairs(body: &[u8]) -> Result<FloorPairs, String> {
 /// Whether `floor` is the operator's for `agent_type` by both keys: its version SemVer, its
 /// Ed25519 signature one `key` verifies and its ML-DSA-65 signature one `ml_dsa_key` verifies,
 /// both over the floor statement (PKG-signatures-hybrid-ml-dsa §3 and §9).
+#[cfg(feature = "post-quantum")]
 #[must_use]
 pub fn verifies_pair(
     key: &[u8],
@@ -226,6 +227,7 @@ impl FloorFile {
     /// above the one kept, as [`take`](Self::take) does for one signature. The file keeps its
     /// format: the version and the Ed25519 signature, so a Client of the release before reads it
     /// (PKG-signatures-hybrid-ml-dsa §9). Nothing is kept without both keys.
+    #[cfg(feature = "post-quantum")]
     pub fn take_pairs(&self, served: FloorPairs) {
         let (Some(key), Some(ml_dsa_key)) = (&self.key, &self.ml_dsa_key) else {
             return;
@@ -308,22 +310,23 @@ impl FloorFile {
     /// Fetches the floors from `config`'s endpoint and keeps what verifies (PKG-versions-high-water-mark-floor §17). A
     /// failed fetch keeps the floors held, and is logged. Nothing is fetched without a key. With
     /// the ML-DSA-65 key too, the floors with both signatures are fetched from [`PATH_ML_DSA`]
-    /// (PKG-signatures-hybrid-ml-dsa §9).
+    /// (PKG-signatures-hybrid-ml-dsa §9). A build without the `post-quantum` feature fetches the
+    /// floors with one signature alone (PKG-signatures-hybrid-ml-dsa §14).
     pub async fn update(&self, config: &ClientConfig) {
         if self.key.is_none() {
             return;
         }
         *self.fetched.lock().expect("fetched lock") = Some(Instant::now());
-        let fetched = if self.ml_dsa_key.is_some() {
-            fetch_from(config, PATH_ML_DSA)
+        let fetched = match self.ml_dsa_key {
+            #[cfg(feature = "post-quantum")]
+            Some(_) => fetch_from(config, PATH_ML_DSA)
                 .await
                 .and_then(|body| parse_pairs(&body))
-                .map(|served| self.take_pairs(served))
-        } else {
-            fetch(config)
+                .map(|served| self.take_pairs(served)),
+            _ => fetch(config)
                 .await
                 .and_then(|body| parse(&body))
-                .map(|served| self.take(served))
+                .map(|served| self.take(served)),
         };
         if let Err(e) = fetched {
             warn!(
@@ -594,6 +597,7 @@ mod tests {
     }
 
     /// A fresh ML-DSA-65 key pair: the expanded signing key and the raw public key.
+    #[cfg(feature = "post-quantum")]
     fn ml_dsa_keypair() -> (ml_dsa::ExpandedSigningKey<ml_dsa::MlDsa65>, Vec<u8>) {
         use ring::rand::SecureRandom as _;
         let mut seed = [0u8; 32];
@@ -606,6 +610,7 @@ mod tests {
     }
 
     /// The floor of `agent_type` at `version` with both signatures, as [`PATH_ML_DSA`] serves it.
+    #[cfg(feature = "post-quantum")]
     fn signed_pair(
         keypair: &Ed25519KeyPair,
         ml_dsa: &ml_dsa::ExpandedSigningKey<ml_dsa::MlDsa65>,
@@ -624,6 +629,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "post-quantum")]
     fn hybrid_file(dir: &Path, keypair: &Ed25519KeyPair, ml_dsa_public: &[u8]) -> FloorFile {
         file(dir, keypair).with_ml_dsa_key(Some(ml_dsa_public.to_vec()))
     }
@@ -632,6 +638,7 @@ mod tests {
     /// fails, nor one with an Ed25519 signature alone. The kept file holds the version and the
     /// Ed25519 signature, as the release before writes it, so that release reads it.
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_client_with_both_keys_keeps_a_floor_only_when_both_signatures_verify() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -700,6 +707,7 @@ mod tests {
     /// Each half is held to its own length: a valid pair split at another byte, which adds up to
     /// the same bytes, does not verify.
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_floor_pair_split_at_another_byte_does_not_verify() {
         let operator = keypair();
@@ -733,6 +741,7 @@ mod tests {
     /// A Client with both keys fetches [`PATH_ML_DSA`], not [`PATH`], and keeps what verifies
     /// there; a Client with the Ed25519 key alone fetches [`PATH`] as before.
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[tokio::test]
     async fn a_client_with_both_keys_fetches_the_floors_with_both_signatures() {
         opamp::tls::install_ring_provider();
@@ -777,5 +786,58 @@ mod tests {
         let floors = file(alone_dir.path(), &operator);
         floors.update(&config).await;
         assert_eq!(floors.floor("otelcol"), Ok(Some("3.0.0".to_string())));
+    }
+
+    /// Built without the `post-quantum` feature, a floor file handed an ML-DSA-65 key all the same
+    /// never fetches [`PATH_ML_DSA`]: it fetches [`PATH`], and keeps nothing from it with that key
+    /// (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(not(feature = "post-quantum"))]
+    #[tokio::test]
+    async fn without_the_post_quantum_feature_the_floors_with_both_signatures_are_never_fetched() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        opamp::tls::install_ring_provider();
+        let operator = keypair();
+        let alone = Floors::from([("otelcol".to_string(), signed(&operator, "otelcol", "3.0.0"))]);
+        let hits = std::sync::Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
+        let (plain, pairs) = (std::sync::Arc::clone(&hits), std::sync::Arc::clone(&hits));
+        let app = axum::Router::new()
+            .route(
+                PATH,
+                axum::routing::get(move || {
+                    plain[0].fetch_add(1, Ordering::SeqCst);
+                    let alone = alone.clone();
+                    async move { axum::Json(alone) }
+                }),
+            )
+            .route(
+                PATH_ML_DSA,
+                axum::routing::get(move || {
+                    pairs[1].fetch_add(1, Ordering::SeqCst);
+                    async move { axum::Json(FloorPairs::new()) }
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let server = listener.local_addr().expect("addr");
+        tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(crate::config_init::FILE_NAME);
+        std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n")).expect("write");
+        let config = ClientConfig::load(&path).expect("config");
+
+        let floors = file(dir.path(), &operator).with_ml_dsa_key(Some(vec![
+            0xab;
+            fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN
+        ]));
+        floors.update(&config).await;
+        assert_eq!(
+            hits[0].load(Ordering::SeqCst),
+            1,
+            "the floors with one signature"
+        );
+        assert_eq!(hits[1].load(Ordering::SeqCst), 0, "never the pairs");
+        assert_eq!(floors.floor("otelcol"), Ok(None));
     }
 }

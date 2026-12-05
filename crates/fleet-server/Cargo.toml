@@ -12,6 +12,13 @@ publish.workspace = true
 name = "server"
 path = "src/main.rs"
 
+[features]
+# PKG-signatures-hybrid-ml-dsa §14: the check of ML-DSA-65 signatures against `[packages]
+# verification_key_ml_dsa` only in a build with this feature, off by default and on in the release
+# artifacts. Without it the key fails the start, and the signatures are still stored, offered and
+# served as bytes.
+post-quantum = ["fleet-core/post-quantum"]
+
 [dependencies]
 opamp = { workspace = true, features = ["server"] }
 # The PKCS#11 primitives the Server and the operator program share (SEC-admission-by-client-certificate).

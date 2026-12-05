@@ -1438,6 +1438,7 @@ async fn a_self_update_whose_signature_does_not_verify_is_refused_and_the_client
 /// ML-DSA-65 signature, stages nothing and keeps running the version it runs
 /// (PKG-signatures-hybrid-ml-dsa §8).
 /// Verifies: PKG-signatures-hybrid-ml-dsa
+#[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn a_self_update_to_a_client_with_both_keys_requires_both_signatures() {
     let _serial = one_at_a_time().await;

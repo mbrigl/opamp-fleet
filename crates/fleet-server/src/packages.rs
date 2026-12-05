@@ -2200,6 +2200,35 @@ mod tests {
         );
     }
 
+    /// Built without the `post-quantum` feature, the Server still stores the pair, offers it to
+    /// an Agent with both keys and the Ed25519 signature alone to any other, and reports the
+    /// ML-DSA-65 signature `unchecked`, as written and when the store is reopened; an ML-DSA-65
+    /// signature of another length is still refused (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn without_the_post_quantum_feature_the_pair_is_offered_as_bytes_and_unchecked() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = PackageStore::open(dir.path().to_path_buf()).expect("open");
+        let set = stored_set(&store, "otelcol", "1.0.0", b"bytes");
+        assert_eq!(
+            store.put_signatures(&set, &linux(), vec![1; 64], Some(ML_DSA.to_vec())),
+            Ok((SignatureState::Unchecked, SignatureState::Unchecked))
+        );
+        assert!(store
+            .put_signatures(&set, &linux(), vec![1; 64], Some(vec![2; 64]))
+            .is_err());
+        let plain = agent("linux", "amd64", &[]);
+        let both = hybrid(plain.clone());
+        let pair = offered_signature(&store, &set, &both).expect("offered");
+        assert_eq!(pair, [&[1; 64][..], &ML_DSA[..]].concat());
+        assert_eq!(offered_signature(&store, &set, &plain), Some(vec![1; 64]));
+        let reopened = PackageStore::open(dir.path().to_path_buf()).expect("reopen");
+        let entry = &reopened.summary(&set).expect("summary").entries[0];
+        assert_eq!(entry.signature_ml_dsa_state, SignatureState::Unchecked);
+        assert_eq!(entry.signature_ml_dsa, Some(hex::encode(ML_DSA)));
+    }
+
     /// An entry without an ML-DSA-65 signature is no candidate for an Agent with both keys, is
     /// offered to it nothing, and the fleet view and a refused act say the ML-DSA-65 signature is
     /// missing; an Agent without the attribute takes it as before.
@@ -2599,6 +2628,7 @@ mod tests {
     /// when the store is reopened, and the Ed25519 state beside it is untouched
     /// (PKG-signatures-hybrid-ml-dsa §6 and §10).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn the_server_checks_an_ml_dsa_signature_against_its_key_and_only_reports() {
         let (ml_dsa, public) = ml_dsa_keys();
@@ -2700,6 +2730,7 @@ mod tests {
     }
 
     /// A fresh ML-DSA-65 key and its public key, as `[packages] verification_key_ml_dsa` gives it.
+    #[cfg(feature = "post-quantum")]
     fn ml_dsa_keys() -> (
         ml_dsa::SigningKey<ml_dsa::MlDsa65>,
         fleet_core::package::pair::MlDsa65Key,

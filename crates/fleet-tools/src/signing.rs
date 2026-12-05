@@ -199,7 +199,7 @@ impl SigningFile {
     pub fn sign_with_both(
         &mut self,
         key: &Ed25519KeyPair,
-        ml_dsa_key: &ml_dsa::SigningKey<ml_dsa::MlDsa65>,
+        ml_dsa_key: &crate::package::MlDsaKey,
     ) -> Result<(), String> {
         let signed = self
             .statements()
@@ -373,6 +373,7 @@ mod tests {
     }
 
     /// A fresh ML-DSA-65 key and its public key, as the Client and the Server decode it.
+    #[cfg(feature = "post-quantum")]
     fn ml_dsa_key() -> (
         ml_dsa::SigningKey<ml_dsa::MlDsa65>,
         fleet_core::package::pair::MlDsa65Key,
@@ -429,6 +430,7 @@ mod tests {
     /// pair verifies over that entry's statement as the Client checks it, and over no other
     /// entry's. A v2 file reads and signs again (PKG-signatures-hybrid-ml-dsa §3 and §13).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn with_both_keys_every_entry_carries_both_signatures_and_the_file_is_v2() {
         let dir = tempfile::tempdir().expect("tempdir");

@@ -13,6 +13,12 @@ publish.workspace = true
 name = "opamp-fleetctl"
 path = "src/main.rs"
 
+[features]
+# PKG-signatures-hybrid-ml-dsa §14: the ML-DSA-65 key and signature only in a build with this
+# feature, off by default and on in the release artifacts. Without it every ML-DSA option is
+# refused, naming the feature.
+post-quantum = ["dep:ml-dsa", "fleet-core/post-quantum"]
+
 [dependencies]
 clap.workspace = true
 # The ring provider every binary installs at startup (DEV-six-crates-tokio-axum-socket2, SEC-tls13-bounded-input-capped-waits).
@@ -37,8 +43,9 @@ tar.workspace = true
 ring.workspace = true
 # PKG-signatures-hybrid-ml-dsa: `keygen --ml-dsa` and `sign --ml-dsa-key` make the second key and
 # signature, hedged with the system's randomness; the key wipes itself when it is dropped
-# (SEC-secrets-wiped-client-copies-locked). Only the operator program signs, so only it turns these on.
-ml-dsa = { workspace = true, features = ["getrandom", "zeroize"] }
+# (SEC-secrets-wiped-client-copies-locked). Only the operator program signs, so only it turns these on,
+# and only in a build with the `post-quantum` feature (PKG-signatures-hybrid-ml-dsa §14).
+ml-dsa = { workspace = true, features = ["getrandom", "zeroize"], optional = true }
 sha2.workspace = true
 # Every hash, key, and signature these tools print is hex — the form the REST API and
 # `supervisor.toml` take them in.

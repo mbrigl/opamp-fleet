@@ -815,7 +815,9 @@ async fn serve() {
     // The floor of each Agent type (PKG-versions-high-water-mark-floor), checked against the same key as the package
     // signatures, and served to every member.
     // Beside it, the ML-DSA-65 key the second signature of each is checked against
-    // (PKG-signatures-hybrid-ml-dsa §6).
+    // (PKG-signatures-hybrid-ml-dsa §6). A build without the `post-quantum` feature has none, and
+    // reports each ML-DSA-65 signature unchecked (PKG-signatures-hybrid-ml-dsa §14).
+    #[cfg(feature = "post-quantum")]
     let ml_dsa_key = match config.packages.verification_key_ml_dsa() {
         Ok(key) => key,
         Err(e) => {
@@ -823,14 +825,18 @@ async fn serve() {
             std::process::exit(1);
         }
     };
+    #[cfg(feature = "post-quantum")]
     if ml_dsa_key.is_some() {
         info!("checking ML-DSA-65 package signatures against [packages] verification_key_ml_dsa");
     }
-    let ml_dsa_verifier = || {
-        ml_dsa_key.clone().map(|key| {
+    let ml_dsa_verifier = || -> Option<Box<dyn fleet_server::packages::SignatureVerifier>> {
+        #[cfg(feature = "post-quantum")]
+        return ml_dsa_key.clone().map(|key| {
             Box::new(fleet_server::config::MlDsa65Verifier::new(key))
                 as Box<dyn fleet_server::packages::SignatureVerifier>
-        })
+        });
+        #[cfg(not(feature = "post-quantum"))]
+        None
     };
     let floors = match config.packages.verification_key().and_then(|key| {
         fleet_server::floors::PackageFloors::open(records.floors()).map(|floors| {
