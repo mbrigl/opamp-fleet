@@ -13,22 +13,25 @@ computer. The authentication of the link does not, and the operator has no way t
 
 An operator adds an ML-DSA server CA and an ML-DSA client CA to the fleet, beside the classical
 ones, and gives the Server and each Gateway an ML-DSA certificate. They then give each host the
-ML-DSA server CA in its `server-ca.pem`. From then on that host's Client reaches its Server only
-over the ML-DSA chain. At its next ordinary renewal it asks for an ML-DSA-65 certificate, so both
-ends of its connection are authenticated with ML-DSA. Foreign agents and hosts without the new
-anchor keep the classical chain. When `server pki status` shows that no Host the operator cares
-for still holds a classical certificate, the operator retires the classical client CA with one
-`opamp-fleetctl pki` command and a restart. The decision and its reasons are
-[SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md).
+ML-DSA server CA in its `server-ca.pem`. From then on that host's Client accepts only the ML-DSA
+chain on every connection its trust file verifies. At its next ordinary renewal it asks for an
+ML-DSA-65 certificate, so both ends of its connection are authenticated with ML-DSA. A host whose
+certificate the Server did not sign moves only after an operator approves it. Foreign agents and
+hosts without the new anchor keep the classical chain. When `server pki status` shows that no
+Host the operator cares for still holds a classical certificate, the operator retires the
+classical client CA with one `opamp-fleetctl pki` command and a restart. The decision and its
+reasons are [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md).
 
 ## Existing behaviour
 
 - **What changes:** the TLS provider of a build with `post-quantum`, which verifies and signs
   ML-DSA; the Agent plane's and a Gateway's listener, which hold a second chain and choose per
-  handshake; the Client's trust, which names its ML-DSA anchors and then accepts nothing else from
-  its Server's origin; the key a Client makes for a request; the Server's signing, which picks the
-  CA by the request's key kind; the configuration keys `_ml_dsa` in `[tls]`, `[client_ca]` and
-  `[gateway.tls]`; `server pki status`; the `pki` commands of `opamp-fleetctl`; the fleet's files.
+  handshake; the Client's trust, which names its ML-DSA anchors and then accepts nothing else on
+  a connection it verifies; the key a Client makes for a request; the Server's signing, which
+  picks the CA by the request's key kind and sends a move without a known predecessor to the
+  pending queue; the configuration keys `_ml_dsa` in `[tls]`, `[client_ca]` and
+  `[gateway.tls]`; `server pki status` and the Server's watch, which read every CA of a bundle;
+  the `pki` commands of `opamp-fleetctl`; the fleet's files.
 - **What must stay:** everything a default build does, and everything a build with the feature
   does for a peer without an ML-DSA anchor. A foreign agent, the Go interop agent, a Client whose
   `server-ca.pem` holds the classical CA alone, the Operator plane and enrolment with a bootstrap
@@ -40,16 +43,19 @@ for still holds a classical certificate, the operator retires the classical clie
   issuer, which tells the kinds apart. A fleet moves in this order, and the manual says so:
   1. the operator adds the ML-DSA set with `pki add-ml-dsa`;
   2. the Server takes its ML-DSA pair and the ML-DSA client CA, and restarts;
-  3. each Gateway takes its ML-DSA pair and the ML-DSA client CA, and restarts;
-  4. each host takes the new `server-ca.pem`, by an edit or a reinstall, and moves at its next
-     renewal;
+  3. each Gateway and each package mirror takes its ML-DSA pair, each Gateway the ML-DSA client
+     CA, and each restarts;
+  4. each host takes the new `server-ca.pem`, by an edit of its copy or a reinstall, restarts,
+     and moves at its next renewal;
   5. the operator retires the classical client CA, once `server pki status` says it may.
   A host given the anchor before its hop serves the ML-DSA chain cannot connect until the hop
   does. Taking the anchor out of its file reverses that.
 - **Rolling update and rollback:** a Server release before this one refuses the `_ml_dsa` keys
-  as unknown. Rolling back the Server means removing them first; the ML-DSA host certificates
-  then fail the handshake, so a rollback after hosts moved strands them until they re-enrol.
-  The manual says so.
+  as unknown. Rolling back the Server means removing them first. Every host that holds the
+  ML-DSA anchor is then cut off at once, because it accepts no classical chain. Every host that
+  holds an ML-DSA certificate stays cut off until it enrols again. A Client downgraded to a build
+  that cannot load its ML-DSA pair refuses to start, so its self-update's probation rolls it
+  back. The manual says all of this.
 
 ## Goals served
 
@@ -79,6 +85,9 @@ for still holds a classical certificate, the operator retires the classical clie
    Server and behind a Gateway.
 10. As an operator who builds without `post-quantum`, I want nothing to change, so that my
     build carries no ML-DSA code.
+11. As an operator, I want a host whose certificate the Server did not sign to wait for my
+    approval before it moves to ML-DSA, so that a certificate minted with a recovered classical
+    key cannot outlive the retirement.
 
 ## Implementation decisions
 
@@ -94,12 +103,20 @@ for still holds a classical certificate, the operator retires the classical clie
   a renewal or bootstrap proof, verify ML-DSA through it. `rcgen` keeps the classical paths.
 - The Server's signer port keeps its shape. Behind it the local CA holds one or two keys and
   routes a request by its key kind. A PKCS#11 key stays classical.
-- The Client decides the key kind of a new request by its trust file at the moment it makes the
-  request. Nothing else changes in its renewal, its proof, or its verification by connecting.
-- `server pki status` opens the configured store read-only, as the migration commands do, and
-  reads the register of signed certificates and the Hosts.
+- The Client decides the key kind of a new request by the trust it loaded for the connection
+  the request travels on, the same trust the chain rule reads. Nothing else changes in its
+  renewal, its proof, or its verification by connecting.
+- The Server signs an ML-DSA renewal only from a predecessor in its register. Any other ML-DSA
+  request from a member joins the pending queue under the certificate it renews, outside the
+  enrolment window too, and the existing approval routes decide it.
+- The verifiers take ML-DSA-65 alone; ML-DSA-44 and ML-DSA-87 are refused everywhere.
+- `server pki status` opens the configured store read-only, as the migration commands open it,
+  and reads the register of signed certificates and the Hosts. Hosts still on a classical
+  certificate do not change its exit code; a store it cannot read makes it warn and exit `1`.
 - The new `pki` commands follow the rules of the existing ones: nothing overwritten, nothing half
-  written, keys `0600`.
+  written, keys `0600`. An ML-DSA file is named as its classical twin with `-ml-dsa`; the bundles
+  are `server-cas.pem` and `client-cas.pem`. With the classical CAs on a token, `token-init
+  --ml-dsa` makes the ML-DSA client CA as files and writes the client bundle.
 - The ML-DSA PKCS#8 form is the `seed` form `ml-dsa` writes.
 
 ## Testing decisions
@@ -110,9 +127,9 @@ for still holds a classical certificate, the operator retires the classical clie
   e2e against a real Server, and the Gateway through its e2e and revocation tests. Each runs in
   the build with the feature; the default build runs the existing suite unchanged.
 - The Go interop test checks that the Go agent still gets the classical chain.
-- Every new reader of untrusted bytes gets a fuzz target: an ML-DSA request, an ML-DSA
-  certificate and its issuer check, a renewal proof with an ML-DSA signature, and the verifier's
-  public key and signature.
+- Every new reader of untrusted bytes gets a fuzz target: the verifier's public key and
+  signature (with the tracer bullet), an ML-DSA request, an ML-DSA certificate and its issuer
+  check, and a renewal proof with an ML-DSA signature (with `fleet-core`).
 
 ## Out of scope
 
@@ -125,7 +142,8 @@ for still holds a classical certificate, the operator retires the classical clie
 ## ADR impact
 
 - New, proposed: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md).
-  It must be accepted before ticket 01 starts.
+  It must be accepted before ticket 01 starts. It narrows the records below rather than
+  superseding them, and the next normalization consolidates them.
 - Narrowed by it, binding the rest unchanged:
   [SEC-tls13-bounded-input-capped-waits](../../adr/SEC-tls13-bounded-input-capped-waits.md),
   [DEV-six-crates-tokio-axum-socket2](../../adr/DEV-six-crates-tokio-axum-socket2.md),
