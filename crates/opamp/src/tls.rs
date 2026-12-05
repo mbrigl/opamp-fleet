@@ -21,6 +21,10 @@ pub const PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::
 /// The ring provider with the three TLS 1.3 suites and nothing else (DEV-six-crates-tokio-axum-socket2). A provider without
 /// a TLS 1.2 suite cannot negotiate TLS 1.2, whoever builds the configuration from it.
 ///
+/// The suites with a 256-bit key come first, AES-256-GCM before ChaCha20-Poly1305, and
+/// AES-128-GCM last, in every build: a 256-bit key keeps a 128-bit margin against Grover's search
+/// (SEC-suites-prefer-256-bit-keys §1). Moving AES-128-GCM up is not a harmless tidy-up.
+///
 /// With the `post-quantum` feature its key exchange groups start with `X25519MLKEM768`, before
 /// ring's X25519, P-256 and P-384, which stay for a classical peer
 /// (SEC-key-exchange-hybrid-ml-kem §5).
@@ -33,8 +37,8 @@ pub fn provider() -> CryptoProvider {
     let mut provider = CryptoProvider {
         cipher_suites: vec![
             TLS13_AES_256_GCM_SHA384,
-            TLS13_AES_128_GCM_SHA256,
             TLS13_CHACHA20_POLY1305_SHA256,
+            TLS13_AES_128_GCM_SHA256,
         ],
         ..rustls::crypto::ring::default_provider()
     };
@@ -253,6 +257,27 @@ mod tests {
             .cipher_suites
             .iter()
             .all(|suite| suite.version() == &rustls::version::TLS13));
+    }
+
+    /// The two suites with a 256-bit key come first, AES-256-GCM before ChaCha20-Poly1305, and
+    /// AES-128-GCM last — in a build with the feature and without.
+    /// Verifies: SEC-suites-prefer-256-bit-keys
+    #[test]
+    fn the_provider_prefers_the_suites_with_256_bit_keys() {
+        use rustls::CipherSuite;
+        let suites: Vec<CipherSuite> = provider()
+            .cipher_suites
+            .iter()
+            .map(|suite| suite.suite())
+            .collect();
+        assert_eq!(
+            suites,
+            [
+                CipherSuite::TLS13_AES_256_GCM_SHA384,
+                CipherSuite::TLS13_CHACHA20_POLY1305_SHA256,
+                CipherSuite::TLS13_AES_128_GCM_SHA256,
+            ]
+        );
     }
 
     /// A default build offers ring's groups alone, and no hybrid.
