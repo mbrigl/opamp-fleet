@@ -5,14 +5,16 @@
 `server pki status` opens the configured store read-only and reads the register. For each client
 CA it prints the number of valid host certificates it issued. For each classical client CA it
 names each Host that still holds a valid certificate of it, with the Agents that Host speaks for.
-It says that certificates the Server did not sign are not counted. Those Hosts do not change its
-exit code; a store it cannot read makes it warn and exit `1` at least, while it still prints the
+It names each pending move and marks a second move from one certificate. It says that
+certificates the Server did not sign are not counted. Those Hosts and pending moves change no exit
+code; a store it cannot read makes it warn and exit `1` at least, while it still prints the
 certificates' ends. `opamp-fleetctl pki retire-classical-client-ca` writes a client CA file
 without the classical client CAs and a `[client_ca]` fragment without the classical key,
 overwriting nothing. After the operator puts that file into the Server's and each Gateway's
 `client_ca_file` and removes the classical key, a classical certificate fails the handshake and a
 classical request is refused. The manual states the window until the retirement and that foreign
-agents without an ML-DSA certificate then lose access. H20's third step is marked taken, and
+agents without an ML-DSA certificate then lose access, and that an operator credential taken over
+the classical Operator plane still admits a host after it. H20's third step is marked taken, and
 `docs/CONFORMANCE.md` names the signature scheme.
 
 ## Acceptance criteria
@@ -20,11 +22,14 @@ agents without an ML-DSA certificate then lose access. H20's third step is marke
 - [ ] Given a fleet with Hosts on both kinds, when `server pki status` runs, then it prints the
       counts per client CA and names each Host holding a classical certificate with its Agents,
       and its exit code is that of the certificates' ends alone.
+- [ ] Given a pending move and a second move from one certificate, when `server pki status` runs,
+      then it names both, marks the second, and its exit code is that of the certificates' ends
+      alone.
 - [ ] Given a fleet with no classical certificate left in the register, when `server pki status`
       runs, then it says so for each classical client CA and says that certificates the Server
       did not sign are not counted.
 - [ ] Given a store `server pki status` cannot read, when it runs, then it prints the ends,
-      warns naming the store, and exits `1` or `2`.
+      warns naming the store, and exits `1`, or `2` when a certificate has ended.
 - [ ] Given a Server directory with both client CAs, when `pki retire-classical-client-ca` runs,
       then it writes the file and the fragment under new names and overwrites nothing.
 - [ ] Given a Server and a Gateway restarted on that file and fragment, when a classical client
@@ -55,8 +60,8 @@ agents without an ML-DSA certificate then lose access. H20's third step is marke
 
 ## Blocked by
 
-- docs/plan/certificates-ml-dsa/06-gateway-both-legs.md
-- docs/plan/certificates-ml-dsa/07-fleetctl-ml-dsa-set.md
+- docs/plan/certificates-ml-dsa/07-gateway-both-legs.md
+- docs/plan/certificates-ml-dsa/08-fleetctl-ml-dsa-set.md
 
 ## Mode
 

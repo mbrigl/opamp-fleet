@@ -9,8 +9,11 @@ token-init --ml-dsa` makes the classical client CA on the token and the ML-DSA c
 (`client-ca-ml-dsa.pem`, `client-ca-ml-dsa-key.pem`), and writes `client-cas.pem`. `pki
 server-cert --ml-dsa` signs an ML-DSA server certificate for the Server or a Gateway. `pki
 add-ml-dsa` adds the set to an existing fleet, writing `server-cas.pem`, `client-cas.pem` and
-fragments and overwriting nothing. `pki status` reads every CA of the bundle. The manual tells the
-operator the order of the move and what a rollback costs.
+fragments and overwriting nothing. `pki status` reads every CA of the bundle. The manual's page on
+the move names the order of clause 11 of the record (the Server, then each Gateway, then the
+hosts), the edit of a host's copied `server-ca.pem`, that third-party mirrors and the Client's own
+telemetry need no ML-DSA chain, and that a Server rollback cuts off every host that holds the
+anchor. The human reviews that page; no test reads its prose.
 
 ## Acceptance criteria
 
@@ -34,9 +37,8 @@ operator the order of the move and what a rollback costs.
       when it runs, then it prints the end of both.
 - [ ] Given a build without the feature, when any `--ml-dsa` option or `add-ml-dsa` is used, then
       it is refused naming the feature.
-- [ ] Given the manual's page on the move, when an operator reads it, then it names the order of
-      clause 11 of the record, the edit of a host's copied `server-ca.pem`, and that a Server
-      rollback cuts off every host that holds the anchor.
+- [ ] Given each new command, when it writes, then every directory it creates is `0700` and every
+      key it writes is `0600`.
 - [ ] Given every existing `pki` test, when it runs in both builds, then it passes unchanged.
 
 ## Read first

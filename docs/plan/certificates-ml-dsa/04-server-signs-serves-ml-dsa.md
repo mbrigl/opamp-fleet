@@ -1,4 +1,4 @@
-# Ticket: The Server serves both chains, signs by key kind, and queues a move without a known predecessor
+# Ticket: The Server serves both chains and signs a request with the CA of its key's kind
 
 ## What to build
 
@@ -7,8 +7,9 @@ cert_file_ml_dsa` and `key_file_ml_dsa`, with the startup refusals of the record
 serves both chains and verifies both kinds of client certificate; the Operator plane is
 unchanged. The local CA signs a request for an ML-DSA-65 key with the ML-DSA client CA and a
 classical request with the classical one, and answers `BadRequest` where the kind has no CA. It
-signs an ML-DSA renewal only from a predecessor in its register; any other ML-DSA request from a
-member joins the pending queue for an operator. The member check, the revocation list, the
+signs the first move of a certificate its register holds, matched by issuer, serial and the
+SHA-256 of its public key. Until ticket 05 queues them, it answers every other move
+`BadRequest`, so nothing it should not sign is signed. The member check, the revocation list, the
 Gateways' list and the audit of a signature hold for ML-DSA certificates. `server pki status`
 and the running Server's watch read every CA of a bundle and the new files.
 
@@ -21,12 +22,10 @@ and the running Server's watch read every CA of a bundle and the new files.
 - [ ] Given a classical member whose certificate the Server signed, when its renewal request
       carries an ML-DSA-65 key and a proof signed with its classical key, then the Server signs it
       with the ML-DSA CA for that host, and the register names the predecessor.
-- [ ] Given a member whose certificate an operator provisioned, when it sends an ML-DSA renewal
-      request, then the request joins the pending queue under that certificate, with no window
-      open, and is signed only once an operator approves it, carrying the host and subject values
-      a renewal carries.
-- [ ] Given that request rejected, when the member sends it again, then it is refused as a
-      rejected key is today, and the member keeps its certificate.
+- [ ] Given a member whose certificate the register holds by issuer and serial with another
+      public key, when it sends an ML-DSA renewal request, then the Server signs nothing.
+- [ ] Given a member whose certificate an operator provisioned, or a certificate that already
+      moved once, when it sends an ML-DSA renewal request, then the Server signs nothing.
 - [ ] Given a renewal proof signed with an ML-DSA-65 key, when the Server checks it, then it
       holds, and the predecessor chain in the register follows it.
 - [ ] Given a request of a kind with no CA configured, or for an ML-DSA-44 or ML-DSA-87 key, when
@@ -50,7 +49,7 @@ and the running Server's watch read every CA of a bundle and the new files.
 
 - Touches: `crates/fleet-server/src/config.rs`, `crates/fleet-server/src/tls.rs`,
   `crates/fleet-server/src/ca.rs`, `crates/fleet-server/src/fleet/approval.rs`,
-  `crates/fleet-server/src/enrolment.rs`, `crates/fleet-server/src/pki.rs`,
+  `crates/fleet-server/src/revocation.rs`, `crates/fleet-server/src/pki.rs`,
   `crates/fleet-core/src/ending/read.rs`, `crates/fleet-server/src/listen.rs`,
   `crates/fleet-server/Cargo.toml`, `config/server.toml`,
   `crates/fleet-server/tests/mutual_tls.rs`, `crates/fleet-server/tests/pki_cli.rs`,
@@ -64,13 +63,12 @@ and the running Server's watch read every CA of a bundle and the new files.
   [SEC-admission-by-client-certificate §28](../../adr/SEC-admission-by-client-certificate.md),
   [SEC-admission-by-client-certificate §38](../../adr/SEC-admission-by-client-certificate.md) and
   [SEC-admission-by-client-certificate §40](../../adr/SEC-admission-by-client-certificate.md);
-  [SEC-bootstrap-certificates-and-enrolment §9](../../adr/SEC-bootstrap-certificates-and-enrolment.md)
-  to
   [SEC-bootstrap-certificates-and-enrolment §11](../../adr/SEC-bootstrap-certificates-and-enrolment.md);
+  [SRV-state-stores-contract-pair §9](../../adr/SRV-state-stores-contract-pair.md);
   [OPS-operator-program-fleetctl §6](../../adr/OPS-operator-program-fleetctl.md) and
   [OPS-operator-program-fleetctl §21](../../adr/OPS-operator-program-fleetctl.md).
 - Golden path: how `[client_ca]` loads its key and how `server_tls` builds the Agent plane's
-  material; the existing rotation to new CA keys; the pending queue of enrolment.
+  material; the existing rotation to new CA keys.
 - Seam: the Server's mutual-TLS, renewal and enrolment tests, and the unit tests of `ca.rs`.
 
 ## Blocked by

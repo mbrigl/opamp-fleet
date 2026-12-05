@@ -20,9 +20,12 @@ floors over the ML-DSA chain alone.
       Gateway, then the Gateway refuses it after its next fetch of the list.
 - [ ] Given an enrolling peer behind the Gateway with the ML-DSA anchor, when its request is
       approved, then it receives an ML-DSA certificate through the Gateway.
+- [ ] Given a host behind the Gateway whose move waits in the pending queue, when an operator
+      approves it, then the host receives its ML-DSA certificate through the Gateway, and when an
+      operator rejects it, the host keeps its connection and its certificate.
 - [ ] Given the Gateway's own file with the ML-DSA anchor, when it fetches an artifact for its
-      package cache, the revocation list and the floors, then each connection runs over the
-      ML-DSA chain, and a source with the classical chain alone is refused.
+      package cache, the revocation list and the floors from the Server, then each connection
+      runs over the ML-DSA chain, and a Server with the classical chain alone is refused.
 - [ ] Given `[gateway.tls]` with an ML-DSA pair whose key is not ML-DSA-65 or does not match, with
       no ML-DSA CA in `client_ca_file`, or in a build without the feature, when the Gateway
       starts, then it refuses, naming the keys.
@@ -41,14 +44,14 @@ floors over the ML-DSA chain alone.
   `crates/fleet-agent/tests/gateway_package_cache.rs`, `docs/manual/client-gateway.md`,
   `CHANGELOG.md`.
 - The record: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md)
-  clauses 4, 7 to 11 and 15; [CLT-modes-and-gateway §4](../../adr/CLT-modes-and-gateway.md) and
+  clauses 4, 7 to 11, 14 and 15; [CLT-modes-and-gateway §4](../../adr/CLT-modes-and-gateway.md) and
   [CLT-modes-and-gateway §11](../../adr/CLT-modes-and-gateway.md).
 - Golden path: the Server's Agent plane after ticket 04, and the Gateway's `server_tls`.
 - Seam: the Gateway e2e tests.
 
 ## Blocked by
 
-- docs/plan/certificates-ml-dsa/05-client-moves-at-renewal.md
+- docs/plan/certificates-ml-dsa/06-client-moves-at-renewal.md
 
 ## Mode
 

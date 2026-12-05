@@ -26,16 +26,20 @@ reasons are [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-cha
 
 - **What changes:** the TLS provider of a build with `post-quantum`, which verifies and signs
   ML-DSA; the Agent plane's and a Gateway's listener, which hold a second chain and choose per
-  handshake; the Client's trust, which names its ML-DSA anchors and then accepts nothing else on
-  a connection it verifies; the key a Client makes for a request; the Server's signing, which
-  picks the CA by the request's key kind and sends a move without a known predecessor to the
-  pending queue; the configuration keys `_ml_dsa` in `[tls]`, `[client_ca]` and
-  `[gateway.tls]`; `server pki status` and the Server's watch, which read every CA of a bundle;
-  the `pki` commands of `opamp-fleetctl`; the fleet's files.
+  handshake; the Client's trust, which names its ML-DSA anchors and then accepts nothing else
+  from its Server; the key a Client makes for a request; the Server's signing, which picks the CA
+  by the request's key kind and sends a move without a known predecessor, or a second move, to
+  the pending queue; the listing of that queue, which gains a `kind`; the configuration keys
+  `_ml_dsa` in `[tls]`, `[client_ca]` and `[gateway.tls]`; `server pki status` and the Server's
+  watch, which read every CA of a bundle; the `pki` commands of `opamp-fleetctl`; the fleet's
+  files.
 - **What must stay:** everything a default build does, and everything a build with the feature
   does for a peer without an ML-DSA anchor. A foreign agent, the Go interop agent, a Client whose
   `server-ca.pem` holds the classical CA alone, the Operator plane and enrolment with a bootstrap
-  certificate all see the classical chain as today. The tests that pin this are the TLS tests of
+  certificate all see the classical chain as today. A host with the anchor still enrols with its
+  classical bootstrap certificate, over the ML-DSA server chain. A Client's own telemetry and a
+  download from a third-party mirror accept the classical chain as today. The tests that pin
+  this are the TLS tests of
   `opamp`, the Server's mutual-TLS, enrolment and renewal tests, the Client's CSR and renewal
   tests, the Gateway's TLS, enrolment and revocation tests, the `pki` tests of both programs, and
   the Go interop test. They must pass unchanged in both builds.
@@ -43,8 +47,8 @@ reasons are [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-cha
   issuer, which tells the kinds apart. A fleet moves in this order, and the manual says so:
   1. the operator adds the ML-DSA set with `pki add-ml-dsa`;
   2. the Server takes its ML-DSA pair and the ML-DSA client CA, and restarts;
-  3. each Gateway and each package mirror takes its ML-DSA pair, each Gateway the ML-DSA client
-     CA, and each restarts;
+  3. each Gateway takes its ML-DSA pair and the ML-DSA client CA, and restarts. Third-party
+     mirrors and telemetry collectors need nothing;
   4. each host takes the new `server-ca.pem`, by an edit of its copy or a reinstall, restarts,
      and moves at its next renewal;
   5. the operator retires the classical client CA, once `server pki status` says it may.
@@ -106,9 +110,16 @@ reasons are [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-cha
 - The Client decides the key kind of a new request by the trust it loaded for the connection
   the request travels on, the same trust the chain rule reads. Nothing else changes in its
   renewal, its proof, or its verification by connecting.
-- The Server signs an ML-DSA renewal only from a predecessor in its register. Any other ML-DSA
-  request from a member joins the pending queue under the certificate it renews, outside the
-  enrolment window too, and the existing approval routes decide it.
+- The Server signs a move at once only as the first move from a predecessor its register holds,
+  matched by issuer, serial and the SHA-256 of its public key. Any other move joins the pending
+  queue under the certificate it renews, outside the enrolment window too. One certificate holds
+  one entry, a newer move replacing the older, and the entry expires when that certificate ends.
+  The existing approval routes decide it; a rejection closes no connection. The listing marks
+  each entry's `kind`, and the audit names it. Ticket 04 refuses what it does not sign, and
+  ticket 05 brings the queue.
+- The strict chain rule covers OpAMP with every candidate endpoint, downloads and floors from the
+  Server's origin, and a Gateway's fetches from the Server. The Client's own telemetry and
+  third-party mirrors are exempt.
 - The verifiers take ML-DSA-65 alone; ML-DSA-44 and ML-DSA-87 are refused everywhere.
 - `server pki status` opens the configured store read-only, as the migration commands open it,
   and reads the register of signed certificates and the Hosts. Hosts still on a classical
@@ -137,7 +148,9 @@ reasons are [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-cha
 - ML-DSA bootstrap certificates, and ML-DSA keys on a token;
 - retiring the classical server CA;
 - a Server-side pin that refuses a classical certificate to a Host that held an ML-DSA one;
-- delivering a trust anchor through the Server.
+- delivering a trust anchor through the Server;
+- rotating the ML-DSA client CA, and post-quantum authentication of the Operator plane, which
+  stay follow-ups of the record.
 
 ## ADR impact
 
