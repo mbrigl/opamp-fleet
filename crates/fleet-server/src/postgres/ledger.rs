@@ -709,7 +709,8 @@ pub(crate) async fn write_bindings(
 
 /// The whole ledger. A row that does not decode fails, naming it.
 /// The columns of a register entry, in the order [`issued_of`] reads them.
-const ISSUED_COLUMNS: &str = "issuer, serial, issuer_name, subject, key_fingerprint, not_after_ms, \
+const ISSUED_COLUMNS: &str =
+    "issuer, serial, issuer_name, subject, key_fingerprint, not_after_ms, \
      host, subject_values, instance_uid, predecessor_issuer, predecessor_serial, issued_ms";
 
 /// A register entry from a row of [`ISSUED_COLUMNS`].

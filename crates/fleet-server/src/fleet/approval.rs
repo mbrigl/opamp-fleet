@@ -151,7 +151,12 @@ impl AppState {
                 if gateway {
                     return Err(NEEDS_A_PROOF.to_string().into());
                 }
-                (Some(presented.id.clone()), host, subject, UseCase::MemberCsr)
+                (
+                    Some(presented.id.clone()),
+                    host,
+                    subject,
+                    UseCase::MemberCsr,
+                )
             }
             None => (
                 None,
@@ -333,7 +338,9 @@ impl AppState {
             // here ignored the undeclared capability, so it is a client error.
             None => Ok(Err("this Server issues no client certificates".to_string())),
             Some(ca) => match String::from_utf8(csr)
-                .map_err(|_| Refusal::from("the certificate signing request is not PEM".to_string()))
+                .map_err(|_| {
+                    Refusal::from("the certificate signing request is not PEM".to_string())
+                })
                 .and_then(|csr| {
                     // The message's own instance_uid, before any re-key (SEC-admission-by-client-certificate).
                     ca.check_claims(&csr, sender)?;
@@ -824,7 +831,11 @@ mod tests {
 
     /// A certificate the client CA signs for a key of its own, for `host` with `subject`, not yet
     /// in the register, and that key.
-    fn signed_for(state: &AppState, host: &str, subject: &SubjectValues) -> (Signed, rcgen::KeyPair) {
+    fn signed_for(
+        state: &AppState,
+        host: &str,
+        subject: &SubjectValues,
+    ) -> (Signed, rcgen::KeyPair) {
         let key = rcgen::KeyPair::generate().expect("key");
         let csr = rcgen::CertificateParams::new(Vec::<String>::new())
             .expect("params")
@@ -946,7 +957,9 @@ mod tests {
 
         let refused = Err(Refusal::BadRequest(RENEWS_A_TWIN.to_string()));
         assert_eq!(
-            state.renews(ca, &renewing(&twin.pem, &twin_key), None).map(|_| ()),
+            state
+                .renews(ca, &renewing(&twin.pem, &twin_key), None)
+                .map(|_| ()),
             refused
         );
         assert_eq!(
@@ -985,9 +998,8 @@ mod tests {
             (renewing(&signed.pem, &key), None),
             (plain_request(), Some(presented(&signed))),
         ] {
-            let (predecessor, host, subject, _) = state
-                .renews(ca, &csr, presented.as_ref())
-                .expect("renews");
+            let (predecessor, host, subject, _) =
+                state.renews(ca, &csr, presented.as_ref()).expect("renews");
             assert_eq!(predecessor.as_ref(), Some(&signed.facts.id));
             assert_eq!(host, "host-registered");
             assert_eq!(subject, organization("Registered GmbH"));
@@ -1036,8 +1048,7 @@ mod tests {
         }
 
         let csr = renewing(&own.pem, &own_key);
-        let (predecessor, host, subject, use_case) =
-            state.renews(ca, &csr, None).expect("renews");
+        let (predecessor, host, subject, use_case) = state.renews(ca, &csr, None).expect("renews");
         assert_eq!(host, "host-h");
         let renewed = ca.sign(&csr, &host, &subject, use_case).expect("sign");
         state
