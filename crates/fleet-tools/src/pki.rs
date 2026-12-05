@@ -1608,11 +1608,7 @@ mod tests {
             for name in files(&dir).into_iter().filter(|n| n.ends_with("-key.pem")) {
                 let pem = std::fs::read_to_string(dir.join(&name)).expect("read");
                 let key = KeyPair::from_pem(&pem).expect("key");
-                assert!(
-                    key.algorithm() == &rcgen::PKCS_ECDSA_P256_SHA256,
-                    "{name} is {:?}",
-                    key.algorithm()
-                );
+                assert_eq!(key.algorithm(), &rcgen::PKCS_ECDSA_P256_SHA256, "{name}");
                 keys.push(name);
             }
         }
