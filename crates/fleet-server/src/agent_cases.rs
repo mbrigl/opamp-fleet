@@ -66,6 +66,9 @@ pub struct Proofs {
     /// The certificate's subject values, which a Host made at its first report carries
     /// (SRV-fleet-record-agents-hosts §15).
     pub subject_values: crate::revocation::SubjectValues,
+    /// The SHA-256 of the certificate's public key, empty without a certificate
+    /// (SEC-agent-plane-ml-dsa-chains §14).
+    pub key_fingerprint: String,
 }
 
 impl Proofs {
@@ -454,6 +457,10 @@ impl AgentCases {
                 .as_ref()
                 .map(|facts| facts.subject_values.clone())
                 .unwrap_or_default(),
+            key_fingerprint: presented
+                .as_ref()
+                .map(|facts| facts.key_fingerprint.clone())
+                .unwrap_or_default(),
             certificate: presented.map(|facts| (facts.id, facts.not_after_ms)),
         };
         Ok((classified, proofs))
@@ -507,6 +514,10 @@ impl AgentCases {
             subject_values: facts
                 .as_ref()
                 .map(|facts| facts.subject_values.clone())
+                .unwrap_or_default(),
+            key_fingerprint: facts
+                .as_ref()
+                .map(|facts| facts.key_fingerprint.clone())
                 .unwrap_or_default(),
             certificate: facts.map(|facts| (facts.id, facts.not_after_ms)),
         });
@@ -1090,6 +1101,7 @@ impl AgentCases {
                 host: carrier.proofs.host.clone(),
                 subject_values: carrier.proofs.subject_values.clone(),
                 not_after_ms: *not_after_ms,
+                key_fingerprint: carrier.proofs.key_fingerprint.clone(),
             });
         // The report reads and writes the store, so it runs off the runtime's workers: a
         // handshake, another connection's message and a ping never wait for it.

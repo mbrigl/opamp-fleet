@@ -3,8 +3,7 @@
 //! the cross-platform service lifecycle ([`manager`]), and the questionnaire's enrolment
 //! ([`enrol`]). The Windows SCM runtime shim joins as a `cfg(windows)` submodule.
 //!
-//! The [`ServiceControl`] trait is the deliberate seam: a future self-update stops, switches, and
-//! starts the service through these three calls only, never through service internals.
+//! [`manager::NativeService`] starts, stops and reports the installed service.
 
 pub mod enrol;
 pub mod layout;
@@ -50,58 +49,14 @@ impl ServiceState {
     }
 }
 
-/// The narrow lifecycle seam (CLT-installed-service-capped-log): everything a future updater needs, and nothing more.
-pub trait ServiceControl {
-    /// Start the installed service.
-    ///
-    /// # Errors
-    /// Returns an error if the platform manager refuses.
-    fn start(&self) -> Result<(), String>;
-
-    /// Stop the installed service (and keep it stopped — the restart policy only covers
-    /// crashes, never explicit stops).
-    ///
-    /// # Errors
-    /// Returns an error if the platform manager refuses.
-    fn stop(&self) -> Result<(), String>;
-
-    /// The service's current state.
-    ///
-    /// # Errors
-    /// Returns an error if the platform manager cannot be queried.
-    fn state(&self) -> Result<ServiceState, String>;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The seam must stay object-safe and implementable by a test double — that is the contract
-    /// the future updater's tests rely on.
-    struct FakeControl(std::cell::Cell<ServiceState>);
-
-    impl ServiceControl for FakeControl {
-        fn start(&self) -> Result<(), String> {
-            self.0.set(ServiceState::Running);
-            Ok(())
-        }
-        fn stop(&self) -> Result<(), String> {
-            self.0.set(ServiceState::Stopped);
-            Ok(())
-        }
-        fn state(&self) -> Result<ServiceState, String> {
-            Ok(self.0.get())
-        }
-    }
-
     #[test]
-    fn the_seam_is_object_safe_and_fakeable() {
-        let fake = FakeControl(std::cell::Cell::new(ServiceState::Stopped));
-        let control: &dyn ServiceControl = &fake;
-        control.start().expect("start");
-        assert_eq!(control.state().expect("state"), ServiceState::Running);
-        control.stop().expect("stop");
-        assert_eq!(control.state().expect("state"), ServiceState::Stopped);
+    fn a_state_reads_as_its_description() {
         assert_eq!(ServiceState::NotInstalled.describe(), "not installed");
+        assert_eq!(ServiceState::Stopped.describe(), "installed, stopped");
+        assert_eq!(ServiceState::Running.describe(), "running");
     }
 }

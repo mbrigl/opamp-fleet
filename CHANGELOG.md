@@ -149,6 +149,26 @@ carries a date once its tag exists.
   client that lists AES-128-GCM first, as Go's TLS does, gets AES-256-GCM. This holds in every
   build, with `post-quantum` and without. **What to do:** nothing. No suite was removed, and a peer
   that offers only AES-128-GCM or only ChaCha20-Poly1305 connects as before.
+- **Security: a renewal carries on what the register holds, not what the certificate claims**
+  ([SEC-agent-plane-ml-dsa-chains §14](docs/adr/SEC-agent-plane-ml-dsa-chains.md)). Whoever
+  recovers the client CA's key can mint a certificate with the issuer and serial of a real host's
+  certificate under a key of their own, or one that names a real host. Three rules now hold for
+  every renewal, in every build. A renewal of a certificate whose issuer and serial the register
+  holds under another key is refused with `BadRequest`, and nothing is signed. A renewal of a
+  registered certificate takes its host and subject values from the register. A renewal of a
+  certificate the register does not hold takes the host derived from its issuer and serial, even
+  when the certificate names a host, so it neither lands under that host nor counts toward its
+  three certificates. On PostgreSQL the database is asked before a certificate counts as outside
+  the register, and a renewal is answered `Unavailable`, which the Client retries, while it cannot
+  be read. **What to do:** nothing for hosts whose certificates the Server signed. A
+  certificate you provisioned yourself that names a host id lands under a new host at its first
+  renewal, a new entry in the fleet view. A Gateway on such a certificate admits nobody after that
+  renewal until you mark its new host as a Gateway; mark it at once, or have the Gateway enrol
+  before the upgrade.
+- **A leftover `[packages] allowed_sources` is refused as an unknown key**
+  ([PKG-signed-packages-and-delivery §51](docs/adr/PKG-signed-packages-and-delivery.md)). The
+  Client's start still fails on it, now with ``unknown field `allowed_sources` `` in place of a
+  message of its own. **What to do:** nothing; a file without the key is not affected.
 
 ### Fixed
 
@@ -160,6 +180,12 @@ carries a date once its tag exists.
   writes and the flow-control windows its peer sets. A stream whose body has ended is held to the
   write floor on its own until its last frame is written. The connection ends a window after its
   peer stops taking that stream, however much it takes of the others.
+- **Every key the fleet makes stays ECDSA P-256**
+  ([OPS-operator-program-fleetctl §5](docs/adr/OPS-operator-program-fleetctl.md),
+  [SEC-bootstrap-certificates-and-enrolment §3](docs/adr/SEC-bootstrap-certificates-and-enrolment.md)).
+  rcgen 0.14.11 makes P-384 keys by default, where 0.14.10 made P-256 keys. `opamp-fleetctl pki`,
+  the Server's bootstrap certificates, and the Client's certificate request now name P-256. A key
+  made by an earlier release was P-256 already, so nothing has to be done.
 
 ## [0.8.10] - 2026-12-03
 

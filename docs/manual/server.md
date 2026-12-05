@@ -1596,9 +1596,15 @@ enrolment request of a host behind it (see
 **A certificate names its host.** The Server puts `urn:opamp-fleet:host:<id>` into every
 certificate it signs: a host is minted when an operator approves an enrolment, a certificate an
 operator provisioned is given one on its first renewal, and every renewal keeps it — the Client
-proves with its current key which certificate it renews, through a Gateway too. An Agent belongs
-to the host that first reported it, until it is forgotten or that host's last certificate has
-ended: a connection with another host's certificate that reports for it is given an
+proves with its current key which certificate it renews, through a Gateway too. A renewal of a
+certificate the Server signed takes the host and the subject values from its register of the
+certificates it signed, never from the certificate. A certificate the register does not hold, one
+you provisioned, renews under the host derived from its issuer and serial, even when it names a
+host id, and carries on its own subject values. A renewal of a
+certificate whose issuer and serial the register holds under another key is refused. A Gateway
+on a certificate you provisioned therefore needs its new host marked after its first renewal.
+An Agent belongs to the host that first reported it, until it is forgotten or that host's last
+certificate has ended: a connection with another host's certificate that reports for it is given an
 `instance_uid` of its own instead. A host holds at most three valid
 certificates. A Gateway carries other hosts' Agents, so mark it once its certificate names a
 host. **A Gateway admits nobody until its host is marked:** only a marked host is handed the
@@ -1635,7 +1641,8 @@ organization identifier. A host certificate the Server issues carries the values
 certificate the host enrolled with, and every renewal carries them on unchanged (see
 [Bootstrap certificates](#bootstrap-certificates-issued-by-the-server)); a Host's values change
 only when it enrols again. A certificate an operator provisioned with a host id makes its Host at
-its first report, with the values of that certificate. Each Host records how long it is valid:
+its first report, with the values of that certificate; its first renewal lands under a Host of its
+own, derived from its issuer and serial. Each Host records how long it is valid:
 the latest end of a certificate naming it that the Server issued or that the host presented, moved
 forward by every issuance and every connection. Once that has passed, nobody can speak as the host
 again, so a Host that is not marked as a Gateway is forgotten, and every Agent bound to it is

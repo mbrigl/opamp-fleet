@@ -16,7 +16,7 @@ use service_manager::{
     ServiceManagerKind, ServiceStartCtx, ServiceStatus, ServiceStatusCtx, ServiceUninstallCtx,
 };
 
-use super::{layout, ServiceControl, ServiceLevel, ServiceState};
+use super::{layout, ServiceLevel, ServiceState};
 use crate::product::{PRODUCT_NAME, PRODUCT_TITLE};
 
 /// Restart after a failure, never after a clean stop (CLT-installed-service-capped-log) — with a delay so a Client that
@@ -2557,10 +2557,10 @@ fn remove_socket_dir(socket: &Path) -> Result<(), String> {
         .ok_or_else(|| left(socket, std::io::Error::other("names no file")))?;
     // unlinkat(2) follows no link at the name; only an empty directory is removed.
     gone(fleet_util::nofollow::at::unlink(held.as_raw_fd(), &file)).map_err(|e| left(socket, e))?;
-    gone(crate::storage::handle::rmdir(parent.as_raw_fd(), &name)).map_err(|e| left(dir, e))
+    gone(fleet_util::nofollow::at::rmdir(parent.as_raw_fd(), &name)).map_err(|e| left(dir, e))
 }
 
-/// The installed service, implementing the [`ServiceControl`] seam.
+/// The installed service: what `service start`, `stop` and `status` act on.
 pub struct NativeService {
     level: ServiceLevel,
     /// The service manager of the host; a test's own in its place.
@@ -2675,8 +2675,12 @@ fn stopped(agents: bool) -> Vec<ServiceLabel> {
 }
 
 /// The state is the Client's.
-impl ServiceControl for NativeService {
-    fn start(&self) -> Result<(), String> {
+impl NativeService {
+    /// Starts the installed service.
+    ///
+    /// # Errors
+    /// Returns an error if the platform manager refuses.
+    pub fn start(&self) -> Result<(), String> {
         for label in started((self.agents_registered)(self.level), PULLED_IN) {
             let which = if label == agents_label() {
                 "the second service"
@@ -2697,7 +2701,12 @@ impl ServiceControl for NativeService {
         Ok(())
     }
 
-    fn stop(&self) -> Result<(), String> {
+    /// Stops the installed service and keeps it stopped: the restart policy covers crashes, never
+    /// an explicit stop.
+    ///
+    /// # Errors
+    /// Returns an error if the platform manager refuses.
+    pub fn stop(&self) -> Result<(), String> {
         let mut result = Ok(());
         // Each one even when the one before failed: a stop leaves nothing running it can stop.
         for label in stopped((self.agents_registered)(self.level)) {
@@ -2719,7 +2728,11 @@ impl ServiceControl for NativeService {
         result
     }
 
-    fn state(&self) -> Result<ServiceState, String> {
+    /// The service's current state.
+    ///
+    /// # Errors
+    /// Returns an error if the platform manager cannot be queried.
+    pub fn state(&self) -> Result<ServiceState, String> {
         let status = (self.manager)(self.level)?
             .status(ServiceStatusCtx { label: label() })
             .map_err(|e| format!("cannot query the service status: {e}"))?;

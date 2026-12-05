@@ -62,7 +62,7 @@ flowchart TD
 | `[tls] cert_file and key_file are required` | Give the Client a certificate and key: one the client CA issued, or a bootstrap pair to [enrol](client-connection.md#enrolment-the-first-certificate) with. |
 | an endpoint refused as plaintext | `ws://` and `http://` work only to `127.0.0.1` or `::1`. Use `wss://` or `https://`, with `[tls] ca_file` for a private CA. |
 | `[gateway.tls] is required`, or its `client_ca_file` | A Gateway serves over mutual TLS only. Give it `cert_file`, `key_file` and `client_ca_file`. |
-| `[packages] allowed_sources is removed` | Delete it. Downloads come only from the Client's own origin. |
+| ``unknown field `allowed_sources` `` | Delete it. Downloads come only from the Client's own origin. |
 | a zero in a bound | See the `0` column of [the reference](client-config-reference.md#every-key-at-a-glance). |
 
 ## More cases

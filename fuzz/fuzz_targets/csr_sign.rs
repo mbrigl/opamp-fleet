@@ -13,7 +13,7 @@ fn ca() -> &'static ClientCa {
     static CA: OnceLock<(ClientCa, tempfile::TempDir)> = OnceLock::new();
     &CA.get_or_init(|| {
         let dir = tempfile::tempdir().expect("tempdir");
-        let key = rcgen::KeyPair::generate().expect("key");
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("key");
         let mut params = rcgen::CertificateParams::new(vec!["fuzz-ca".to_string()]).expect("ca");
         params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
         let cert = params.self_signed(&key).expect("self-sign");

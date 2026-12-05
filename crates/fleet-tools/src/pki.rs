@@ -959,7 +959,9 @@ fn authority(
     organization: &Organization,
     days: u32,
 ) -> Result<(String, Zeroizing<String>, Authority), String> {
-    let key = KeyPair::generate().map_err(|e| format!("cannot make a key: {e}"))?;
+    // P-256 by name (OPS-operator-program-fleetctl §5): rcgen's default is P-384 since 0.14.11.
+    let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+        .map_err(|e| format!("cannot make a key: {e}"))?;
     let (not_before, not_after, _) = life(days, None)?;
     let mut params = CertificateParams::default();
     params.distinguished_name = subject(organization, common_name);
@@ -1026,7 +1028,9 @@ fn server_certificate(
 /// Signs a server certificate's leaf: `CA:FALSE`, `digitalSignature`, `serverAuth`, a random
 /// serial, and a life that never reaches past the CA's end (OPS-operator-program-fleetctl §13).
 fn leaf(mut params: CertificateParams, ca: &Authority, days: u32) -> Result<Made, String> {
-    let key = KeyPair::generate().map_err(|e| format!("cannot make a key: {e}"))?;
+    // P-256 by name (OPS-operator-program-fleetctl §5): rcgen's default is P-384 since 0.14.11.
+    let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+        .map_err(|e| format!("cannot make a key: {e}"))?;
     let (not_before, not_after, cut) = life(days, Some(ca.end))?;
     let serial = issue::leaf(&mut params, Role::Server)?;
     params.not_before = not_before;
@@ -1589,6 +1593,35 @@ mod tests {
                 assert_eq!(mode, expected, "{name}");
             }
         }
+    }
+
+    // Every key `pki init` writes to a PEM file, the three CAs' and the server certificate's, is
+    // ECDSA P-256 whatever rcgen's default is (OPS-operator-program-fleetctl §5).
+    // Verifies: OPS-operator-program-fleetctl
+    #[test]
+    fn every_key_init_makes_is_ecdsa_p256() {
+        let root = tempfile::tempdir().expect("tempdir");
+        init(&options(root.path())).expect("init");
+        let mut keys = Vec::new();
+        for dir in ["server", "offline"] {
+            let dir = root.path().join(dir);
+            for name in files(&dir).into_iter().filter(|n| n.ends_with("-key.pem")) {
+                let pem = std::fs::read_to_string(dir.join(&name)).expect("read");
+                let key = KeyPair::from_pem(&pem).expect("key");
+                assert_eq!(key.algorithm(), &rcgen::PKCS_ECDSA_P256_SHA256, "{name}");
+                keys.push(name);
+            }
+        }
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "bootstrap-ca-key.pem",
+                "client-ca-key.pem",
+                "server-ca-key.pem",
+                "server-key.pem"
+            ]
+        );
     }
 
     // Verifies: OPS-operator-program-fleetctl

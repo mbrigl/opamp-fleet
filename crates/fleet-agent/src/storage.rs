@@ -823,34 +823,6 @@ pub(crate) mod handle {
         Ok(unsafe { st.assume_init() })
     }
 
-    /// The entry `name` in `dir` itself, a link as a link.
-    pub(crate) fn lstat_at(dir: RawFd, name: &CStr) -> io::Result<libc::stat> {
-        let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
-        // SAFETY: a valid descriptor, a NUL-terminated name and room for one `stat`.
-        let rc = unsafe {
-            libc::fstatat(
-                dir,
-                name.as_ptr(),
-                st.as_mut_ptr(),
-                libc::AT_SYMLINK_NOFOLLOW,
-            )
-        };
-        if rc != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: `fstatat` succeeded and filled it.
-        Ok(unsafe { st.assume_init() })
-    }
-
-    /// Removes the empty directory `name` in `dir`.
-    pub(crate) fn rmdir(dir: RawFd, name: &CStr) -> io::Result<()> {
-        // SAFETY: a valid descriptor and a NUL-terminated name; only an empty directory goes.
-        if unsafe { libc::unlinkat(dir, name.as_ptr(), libc::AT_REMOVEDIR) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(())
-    }
-
     /// Whether `st` is of the file type `kind` (`S_IFDIR`, `S_IFREG`, `S_IFLNK`).
     pub(crate) fn is(st: &libc::stat, kind: libc::mode_t) -> bool {
         st.st_mode & libc::S_IFMT == kind
@@ -968,7 +940,7 @@ pub(crate) mod handle {
         trusted: libc::uid_t,
         hops: &mut u32,
     ) -> io::Result<OwnedFd> {
-        let st = match lstat_at(dir.as_raw_fd(), name) {
+        let st = match at::lstat(dir.as_raw_fd(), name) {
             Ok(st) => st,
             Err(e) if e.raw_os_error() == Some(libc::ENOENT) => {
                 return step(dir, name, flags, made)
@@ -1049,7 +1021,7 @@ pub(crate) mod handle {
     /// Why `name` in `dir` was not opened as a directory beneath `root`: a link, which is never
     /// followed there, or something that is no directory.
     fn refused(dir: &OwnedFd, name: &CStr, root: &Path, error: io::Error) -> io::Error {
-        let what = match lstat_at(dir.as_raw_fd(), name) {
+        let what = match at::lstat(dir.as_raw_fd(), name) {
             Ok(st) if is(&st, libc::S_IFLNK) => {
                 format!(
                     "is a link, and no link beneath {} is followed",
@@ -1099,7 +1071,7 @@ pub(crate) mod handle {
     /// Returns the first entry that cannot be removed.
     pub(crate) fn remove_tree_at(dir: &OwnedFd, name: &CStr, path: &Path) -> io::Result<()> {
         let named = |e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", path.display()));
-        let st = lstat_at(dir.as_raw_fd(), name).map_err(named)?;
+        let st = at::lstat(dir.as_raw_fd(), name).map_err(named)?;
         if !is(&st, libc::S_IFDIR) {
             return at::unlink(dir.as_raw_fd(), name).map_err(named);
         }
@@ -1125,7 +1097,7 @@ pub(crate) mod handle {
             }
         }
         drop(inner);
-        rmdir(dir.as_raw_fd(), name).map_err(named)
+        at::rmdir(dir.as_raw_fd(), name).map_err(named)
     }
 
     /// Gives what `handle` holds to `group` at `mode`: the group first, since a change of group
@@ -1233,7 +1205,7 @@ pub(crate) mod handle {
             let child = path.join(OsStr::from_bytes(name.as_bytes()));
             let named =
                 |e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", child.display()));
-            let st = lstat_at(dir.as_raw_fd(), &name).map_err(named)?;
+            let st = at::lstat(dir.as_raw_fd(), &name).map_err(named)?;
             let flags = if is(&st, libc::S_IFDIR) {
                 DIRECTORY
             } else if is(&st, libc::S_IFREG) && st.st_nlink == 1 {
@@ -1267,7 +1239,7 @@ pub(crate) mod handle {
                 return;
             };
             for name in names {
-                let Ok(st) = lstat_at(dir.as_raw_fd(), &name) else {
+                let Ok(st) = at::lstat(dir.as_raw_fd(), &name) else {
                     continue;
                 };
                 if !is(&st, libc::S_IFDIR) || st.st_uid != me {
@@ -1318,7 +1290,7 @@ pub(crate) mod handle {
         me: libc::uid_t,
         path: &Path,
     ) -> io::Result<()> {
-        let st = lstat_at(dir.as_raw_fd(), name)?;
+        let st = at::lstat(dir.as_raw_fd(), name)?;
         if st.st_uid != me {
             return Ok(());
         }

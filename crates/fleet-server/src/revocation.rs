@@ -147,6 +147,9 @@ pub struct Presented {
     pub subject_values: SubjectValues,
     /// Its `not_after`: every admission moves its Host's valid until forward to it (SRV-fleet-record-agents-hosts §15).
     pub not_after_ms: u64,
+    /// The SHA-256 of its public key, which a renewal of it must match in the register
+    /// (SEC-agent-plane-ml-dsa-chains §14).
+    pub key_fingerprint: String,
 }
 
 /// A Host: what a client certificate's host id names (SEC-bootstrap-certificates-and-enrolment §11, SRV-fleet-record-agents-hosts §15).
@@ -301,6 +304,17 @@ pub trait LedgerStore: Send + Sync {
     /// # Errors
     /// Returns an error when a ledger exists but cannot be read.
     fn load(&self) -> Result<Ledger, String>;
+
+    /// The one register entry of `id` as stored now, which another instance may have written a
+    /// moment ago. A store that is its only writer answers `None`: what the Server holds in
+    /// memory is all it holds (SEC-agent-plane-ml-dsa-chains §14).
+    ///
+    /// # Errors
+    /// Returns an error when the store cannot be read.
+    fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+        let _ = id;
+        Ok(None)
+    }
 
     /// Writes one register entry.
     ///
@@ -1014,6 +1028,20 @@ impl Revocations {
             .issued
             .get(id)
             .cloned()
+    }
+
+    /// The register entry of a certificate as this instance holds it, else as the store holds it
+    /// now, since another instance may have registered it a moment ago: what a renewal carries
+    /// on from (SEC-agent-plane-ml-dsa-chains §14).
+    ///
+    /// # Errors
+    /// Returns an error when the store cannot be read; the certificate is then not known to be
+    /// outside the register.
+    pub fn registered(&self, id: &CertId) -> Result<Option<Issued>, String> {
+        match self.issued_entry(id) {
+            Some(entry) => Ok(Some(entry)),
+            None => self.store.read_issued(id),
+        }
     }
 
     /// Records a certificate the client CA signed, before it is handed out (SRV-state-stores-contract-pair §9).

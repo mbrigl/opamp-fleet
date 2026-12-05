@@ -88,26 +88,31 @@ impl AppState {
     /// host is marked as a Gateway (CLT-modes-and-gateway §18). A bootstrap proof makes the request an
     /// enrolment, which a member does not make (CLT-modes-and-gateway §25) — unless it proves the very
     /// certificate the connection presented: a Client cannot tell a certificate an operator
-    /// provisioned from a bootstrap certificate, and proves whichever it holds. A certificate that
-    /// names no host — one an operator provisioned — gets a host derived from its issuer and
-    /// serial, the same on every retry.
+    /// provisioned from a bootstrap certificate, and proves whichever it holds. The host and the
+    /// values come from the register, as [`carried_on`](Self::carried_on) says.
     fn renews(
         &self,
         ca: &dyn CertificateSigner,
         csr: &str,
         presented: Option<&Presented>,
-    ) -> Result<(Option<CertId>, String, SubjectValues, UseCase), String> {
-        let derived = |id: &CertId| fleet_core::host::derived(&id.issuer, &id.serial);
+    ) -> Result<(Option<CertId>, String, SubjectValues, UseCase), Refusal> {
         if let Some(old) = ca.renewal_proof(csr)? {
             if self
                 .revocations
                 .as_ref()
                 .is_some_and(|revocations| revocations.is_certificate_revoked(&old.id))
             {
-                return Err("the certificate this request renews is revoked".to_string());
+                return Err("the certificate this request renews is revoked"
+                    .to_string()
+                    .into());
             }
-            let host = old.host.clone().unwrap_or_else(|| derived(&old.id));
-            return Ok((Some(old.id), host, old.subject_values, UseCase::Renewal));
+            let (host, subject) = self.carried_on(
+                &old.id,
+                &old.key_fingerprint,
+                old.host.as_deref(),
+                &old.subject_values,
+            )?;
+            return Ok((Some(old.id), host, subject, UseCase::Renewal));
         }
         // A proof of the certificate presented is that certificate's renewal, and without a
         // certificate presented — `Admission::open`, which no Server serves — nothing is enrolled.
@@ -117,32 +122,39 @@ impl AppState {
         };
         Ok(match presented {
             Some(presented) => {
-                let host = presented
-                    .host
-                    .clone()
-                    .unwrap_or_else(|| derived(&presented.id));
+                let (host, subject) = self.carried_on(
+                    &presented.id,
+                    &presented.key_fingerprint,
+                    presented.host.as_deref(),
+                    &presented.subject_values,
+                )?;
                 // Behind a Gateway the presented certificate is the Gateway's, and its host carries
                 // the mark: a CSR without a proof would hand the Gateway's powers to whoever sent
-                // it (CLT-modes-and-gateway §18).
-                let gateway = self
-                    .revocations
-                    .as_ref()
-                    .is_some_and(|revocations| revocations.is_gateway(&host));
+                // it (CLT-modes-and-gateway §18). The host the certificate names is asked too, as
+                // the connection speaks for it: a Gateway on a certificate an operator provisioned
+                // is marked under that host, while its renewal lands under the derived one.
+                let named = presented.host.clone().unwrap_or_else(|| {
+                    fleet_core::host::derived(&presented.id.issuer, &presented.id.serial)
+                });
+                let gateway = self.revocations.as_ref().is_some_and(|revocations| {
+                    revocations.is_gateway(&host) || revocations.is_gateway(&named)
+                });
                 if enrols {
                     return Err(if gateway {
                         "a bootstrap proof through a Gateway is an enrolment request, not a renewal"
                             .to_string()
                     } else {
                         MEMBER_DOES_NOT_ENROL.to_string()
-                    });
+                    }
+                    .into());
                 }
                 if gateway {
-                    return Err(NEEDS_A_PROOF.to_string());
+                    return Err(NEEDS_A_PROOF.to_string().into());
                 }
                 (
                     Some(presented.id.clone()),
                     host,
-                    presented.subject_values.clone(),
+                    subject,
                     UseCase::MemberCsr,
                 )
             }
@@ -153,6 +165,44 @@ impl AppState {
                 UseCase::MemberCsr,
             ),
         })
+    }
+
+    /// The host and the subject values a renewal of the certificate `id` carries on, in every
+    /// build (SEC-agent-plane-ml-dsa-chains §14). A certificate the register holds carries on the
+    /// register entry's, whatever it names itself, and one the register holds under another key
+    /// is a twin, minted with the client CA's key, and refused. A certificate the register does
+    /// not hold, one an operator provisioned or one minted, gets the host derived from its issuer
+    /// and serial, the same on every retry, whatever its SAN names, so it neither lands under a
+    /// real host nor counts toward that host's bound (SEC-bootstrap-certificates-and-enrolment §11),
+    /// and carries on the values it names. The register is asked as the store holds it now, as
+    /// another instance may have registered it a moment ago; a store that cannot be read is
+    /// answered `Unavailable`, never taken for a register without it. A state without a
+    /// register, which no Server runs but `Admission::open` serves, carries on the host the
+    /// certificate names, `named`, as it holds nothing to check it against.
+    fn carried_on(
+        &self,
+        id: &CertId,
+        key_fingerprint: &str,
+        named: Option<&str>,
+        values: &SubjectValues,
+    ) -> Result<(String, SubjectValues), Refusal> {
+        let derived = || fleet_core::host::derived(&id.issuer, &id.serial);
+        let Some(revocations) = &self.revocations else {
+            return Ok((named.map_or_else(derived, str::to_string), values.clone()));
+        };
+        let entry = revocations.registered(id).map_err(|e| {
+            Refusal::Unavailable(format!("cannot read the register for a renewal: {e}"))
+        })?;
+        match entry {
+            Some(entry) if entry.facts.key_fingerprint != key_fingerprint => {
+                Err(RENEWS_A_TWIN.to_string().into())
+            }
+            Some(entry) => Ok((
+                entry.facts.host.unwrap_or_else(derived),
+                entry.facts.subject_values,
+            )),
+            None => Ok((derived(), values.clone())),
+        }
     }
 
     /// Approves one pending enrolment request: the client CA signs it (SEC-bootstrap-certificates-and-enrolment §10), with
@@ -288,7 +338,9 @@ impl AppState {
             // here ignored the undeclared capability, so it is a client error.
             None => Ok(Err("this Server issues no client certificates".to_string())),
             Some(ca) => match String::from_utf8(csr)
-                .map_err(|_| "the certificate signing request is not PEM".to_string())
+                .map_err(|_| {
+                    Refusal::from("the certificate signing request is not PEM".to_string())
+                })
                 .and_then(|csr| {
                     // The message's own instance_uid, before any re-key (SEC-admission-by-client-certificate).
                     ca.check_claims(&csr, sender)?;
@@ -296,7 +348,8 @@ impl AppState {
                         self.renews(ca.as_ref(), &csr, presented)?;
                     Ok((ca.sign(&csr, &host, &subject, use_case)?, predecessor))
                 }) {
-                Err(e) => Ok(Err(e)),
+                Err(Refusal::BadRequest(e)) => Ok(Err(e)),
+                Err(Refusal::Unavailable(e)) => Err(e),
                 Ok((signed, predecessor)) => self
                     .record_issued(&signed, sender, predecessor)
                     .map(|()| Ok(signed)),
@@ -318,7 +371,7 @@ impl AppState {
                 });
             }
             Err(e) => {
-                warn!(agent = %uid, error = %e, "held back a certificate: the audit record is unavailable");
+                warn!(agent = %uid, error = %e, "held back a certificate: a record it needs is unavailable");
                 unavailable(ending.reported.as_bytes(), &e)
             }
             Ok(Err(e)) => {
@@ -451,6 +504,26 @@ pub const MEMBER_DOES_NOT_ENROL: &str =
 /// What a CSR with neither proof over a Gateway's certificate is answered (CLT-modes-and-gateway §18).
 pub const NEEDS_A_PROOF: &str =
     "a certificate requested through a Gateway needs a renewal proof or a bootstrap proof";
+
+/// Why a certificate request is not signed: `BadRequest`, which the Agent does not retry as it
+/// is, or `Unavailable`, a record the Server cannot read or write now, which it retries
+/// (SEC-append-only-audit-record §5).
+#[derive(Debug, PartialEq, Eq)]
+enum Refusal {
+    BadRequest(String),
+    Unavailable(String),
+}
+
+impl From<String> for Refusal {
+    fn from(why: String) -> Self {
+        Self::BadRequest(why)
+    }
+}
+
+/// What a renewal of a twin is told: a certificate whose issuer and serial the register holds
+/// under another key (SEC-agent-plane-ml-dsa-chains §14).
+pub const RENEWS_A_TWIN: &str =
+    "the certificate this request renews is registered under another key";
 
 /// How long an Agent told `Unavailable` waits before it asks again.
 pub const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
@@ -747,5 +820,355 @@ mod tests {
             Ok(0),
             "once"
         );
+    }
+
+    // ---- A renewal carries on what the register holds, in every build (SEC-agent-plane-ml-dsa-chains §14) ----
+
+    /// The client CA of a fleet `enrolling_fleet` made.
+    fn ca_of(state: &AppState) -> &dyn CertificateSigner {
+        state.client_ca.as_deref().expect("client CA")
+    }
+
+    /// A certificate the client CA signs for a key of its own, for `host` with `subject`, not yet
+    /// in the register, and that key.
+    fn signed_for(
+        state: &AppState,
+        host: &str,
+        subject: &SubjectValues,
+    ) -> (Signed, rcgen::KeyPair) {
+        let key = rcgen::KeyPair::generate().expect("key");
+        let csr = rcgen::CertificateParams::new(Vec::<String>::new())
+            .expect("params")
+            .serialize_request(&key)
+            .expect("csr")
+            .pem()
+            .expect("pem");
+        let signed = ca_of(state)
+            .sign(&csr, host, subject, UseCase::MemberCsr)
+            .expect("sign");
+        (signed, key)
+    }
+
+    /// Enters `facts` in the register as an approval would, under an `instance_uid` of its own.
+    fn register(state: &AppState, facts: Facts, uid: u8) {
+        state
+            .revocations
+            .as_ref()
+            .expect("register")
+            .record(facts, &[uid; 16], None)
+            .expect("registered");
+    }
+
+    /// A request for a new key that proves, with `old_key`, the certificate `old_pem`.
+    fn renewing(old_pem: &str, old_key: &rcgen::KeyPair) -> String {
+        use base64::Engine as _;
+        use rcgen::{PublicKeyData as _, SigningKey as _};
+        use sha2::{Digest, Sha256};
+        let new_key = rcgen::KeyPair::generate().expect("new key");
+        let old_der = opamp::tls::certificates(old_pem.as_bytes()).expect("pem");
+        let signature = old_key
+            .sign(&fleet_core::renewal::statement(&Sha256::digest(
+                new_key.subject_public_key_info(),
+            )))
+            .expect("sign");
+        let proof = format!(
+            "{}{}",
+            fleet_core::renewal::URI_PREFIX,
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(fleet_core::renewal::encode(
+                old_der.first().expect("one certificate"),
+                &signature
+            ))
+        );
+        let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+        params
+            .subject_alt_names
+            .push(rcgen::SanType::URI(proof.try_into().expect("uri")));
+        params
+            .serialize_request(&new_key)
+            .expect("csr")
+            .pem()
+            .expect("pem")
+    }
+
+    /// A request for a new key without a proof, which renews the certificate presented.
+    fn plain_request() -> String {
+        rcgen::CertificateParams::new(Vec::<String>::new())
+            .expect("params")
+            .serialize_request(&rcgen::KeyPair::generate().expect("key"))
+            .expect("csr")
+            .pem()
+            .expect("pem")
+    }
+
+    /// A twin of `of`: the issuer and serial of `of`, signed with the client CA's key in `dir` as
+    /// one who recovered it would, for `host` under a key of its own, and that key.
+    fn twin(dir: &std::path::Path, of: &Signed, host: &str) -> (Signed, rcgen::KeyPair) {
+        use x509_parser::prelude::FromDer as _;
+        let ca_pem = std::fs::read_to_string(dir.join("client-ca.pem")).expect("ca");
+        let ca_key = rcgen::KeyPair::from_pem(
+            &std::fs::read_to_string(dir.join("client-ca-key.pem")).expect("ca key"),
+        )
+        .expect("ca key");
+        let issuer = rcgen::Issuer::from_ca_cert_pem(&ca_pem, ca_key).expect("issuer");
+        let der = opamp::tls::certificates(of.pem.as_bytes()).expect("pem");
+        let (_, cert) = x509_parser::certificate::X509Certificate::from_der(
+            der.first().expect("one certificate"),
+        )
+        .expect("parse");
+        let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+        params.serial_number = Some(rcgen::SerialNumber::from(cert.raw_serial().to_vec()));
+        params.subject_alt_names.push(rcgen::SanType::URI(
+            format!("{}{host}", fleet_core::x509::HOST_URI_PREFIX)
+                .try_into()
+                .expect("uri"),
+        ));
+        params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ClientAuth];
+        let key = rcgen::KeyPair::generate().expect("twin key");
+        let pem = params.signed_by(&key, &issuer).expect("twin").pem();
+        let facts = read_certificate(&pem).expect("facts");
+        assert_eq!(facts.id, of.facts.id, "a twin holds the issuer and serial");
+        assert_ne!(facts.key_fingerprint, of.facts.key_fingerprint);
+        (Signed { pem, facts }, key)
+    }
+
+    /// The certificate `signed`, as a connection presents it.
+    fn presented(signed: &Signed) -> Presented {
+        Presented {
+            id: signed.facts.id.clone(),
+            host: signed.facts.host.clone(),
+            subject_values: signed.facts.subject_values.clone(),
+            not_after_ms: signed.facts.not_after_ms,
+            key_fingerprint: signed.facts.key_fingerprint.clone(),
+        }
+    }
+
+    /// A twin, a certificate under a registered issuer and serial with another key, is refused
+    /// at its renewal, by its proof and presented, and nothing is signed; the certificate the
+    /// register holds still renews.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn a_renewal_of_a_twin_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, _, _) = enrolling_fleet(dir.path());
+        let (real, real_key) = signed_for(&state, "host-real", &organization("Kunde GmbH"));
+        register(&state, real.facts.clone(), 1);
+        let (twin, twin_key) = twin(dir.path(), &real, "host-real");
+        let ca = ca_of(&state);
+
+        let refused = Err(Refusal::BadRequest(RENEWS_A_TWIN.to_string()));
+        assert_eq!(
+            state
+                .renews(ca, &renewing(&twin.pem, &twin_key), None)
+                .map(|_| ()),
+            refused
+        );
+        assert_eq!(
+            state
+                .renews(ca, &plain_request(), Some(&presented(&twin)))
+                .map(|_| ()),
+            refused
+        );
+        let (_, host, subject, _) = state
+            .renews(ca, &renewing(&real.pem, &real_key), None)
+            .expect("the registered certificate renews");
+        assert_eq!(host, "host-real");
+        assert_eq!(subject, organization("Kunde GmbH"));
+        assert_eq!(
+            state.revocations.as_ref().expect("register").issued().len(),
+            1,
+            "nothing signed"
+        );
+    }
+
+    /// A renewal of a registered certificate carries on the Host and the subject values of its
+    /// register entry, not the ones the certificate names, by its proof and presented.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn a_renewal_carries_on_the_host_and_values_the_register_holds() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, _, _) = enrolling_fleet(dir.path());
+        let (signed, key) = signed_for(&state, "host-named", &organization("Named GmbH"));
+        let mut entry = signed.facts.clone();
+        entry.host = Some("host-registered".to_string());
+        entry.subject_values = organization("Registered GmbH");
+        register(&state, entry, 1);
+        let ca = ca_of(&state);
+
+        for (csr, presented) in [
+            (renewing(&signed.pem, &key), None),
+            (plain_request(), Some(presented(&signed))),
+        ] {
+            let (predecessor, host, subject, _) =
+                state.renews(ca, &csr, presented.as_ref()).expect("renews");
+            assert_eq!(predecessor.as_ref(), Some(&signed.facts.id));
+            assert_eq!(host, "host-registered");
+            assert_eq!(subject, organization("Registered GmbH"));
+        }
+    }
+
+    /// A certificate outside the register that names a registered Host renews under the Host
+    /// derived from its issuer and serial, by its proof and presented, so it neither lands under
+    /// that Host nor counts toward its bound: the Host's own renewal is signed after three such.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: SEC-bootstrap-certificates-and-enrolment
+    #[test]
+    fn a_renewal_outside_the_register_lands_under_its_derived_host() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, _, _) = enrolling_fleet(dir.path());
+        let revocations = state.revocations.as_ref().expect("register").clone();
+        let (own, own_key) = signed_for(&state, "host-h", &SubjectValues::default());
+        register(&state, own.facts.clone(), 1);
+        let ca = ca_of(&state);
+        let live = |name: &str| {
+            revocations
+                .hosts()
+                .into_iter()
+                .find(|(host, _, _)| host == name)
+                .map_or(0, |(_, _, live)| live)
+        };
+
+        for uid in 2..5u8 {
+            let (minted, minted_key) = signed_for(&state, "host-h", &organization("Minted"));
+            let derived =
+                fleet_core::host::derived(&minted.facts.id.issuer, &minted.facts.id.serial);
+            let presented_path = state
+                .renews(ca, &plain_request(), Some(&presented(&minted)))
+                .expect("renews");
+            assert_eq!(presented_path.1, derived);
+            let csr = renewing(&minted.pem, &minted_key);
+            let (predecessor, host, subject, use_case) =
+                state.renews(ca, &csr, None).expect("renews");
+            assert_eq!(host, derived, "never the Host its SAN names");
+            assert_eq!(subject, organization("Minted"));
+            let renewed = ca.sign(&csr, &host, &subject, use_case).expect("sign");
+            state
+                .record_issued(&renewed, &[uid; 16], predecessor)
+                .expect("recorded");
+            assert_eq!(live("host-h"), 1, "the Host's count is unchanged");
+        }
+
+        let csr = renewing(&own.pem, &own_key);
+        let (predecessor, host, subject, use_case) = state.renews(ca, &csr, None).expect("renews");
+        assert_eq!(host, "host-h");
+        let renewed = ca.sign(&csr, &host, &subject, use_case).expect("sign");
+        state
+            .record_issued(&renewed, &[1; 16], predecessor)
+            .expect("the Host's own renewal is signed");
+        assert_eq!(live("host-h"), 2);
+    }
+
+    /// A register on files that other instances share, as far as one entry goes: what
+    /// `elsewhere` holds is what another instance registered, or a store that cannot be read.
+    struct Shared {
+        files: crate::fs::FsLedgerStore,
+        elsewhere: std::sync::Mutex<Result<Option<crate::revocation::Issued>, String>>,
+    }
+
+    impl crate::revocation::LedgerStore for Shared {
+        fn load(&self) -> Result<crate::revocation::Ledger, String> {
+            self.files.load()
+        }
+        fn read_issued(&self, id: &CertId) -> Result<Option<crate::revocation::Issued>, String> {
+            let elsewhere = self.elsewhere.lock().expect("lock").clone()?;
+            Ok(elsewhere.filter(|entry| &entry.facts.id == id))
+        }
+        fn put_issued(&self, issued: &crate::revocation::Issued) -> Result<(), String> {
+            self.files.put_issued(issued)
+        }
+        fn remove_issued(&self, id: &CertId, now_ms: u64) -> Result<bool, String> {
+            self.files.remove_issued(id, now_ms)
+        }
+        fn add_revocation(
+            &self,
+            entry: &crate::revocation::Revocation,
+            bound: usize,
+        ) -> Result<crate::revocation::Added, String> {
+            self.files.add_revocation(entry, bound)
+        }
+        fn remove_revocation(&self, id: &str) -> Result<bool, String> {
+            self.files.remove_revocation(id)
+        }
+        fn save_hosts(
+            &self,
+            hosts: &std::collections::BTreeMap<String, crate::revocation::Host>,
+        ) -> Result<(), String> {
+            self.files.save_hosts(hosts)
+        }
+    }
+
+    /// The fleet of `enrolling_fleet` on a register `Shared` with other instances, `elsewhere`
+    /// what the store answers for one entry this instance does not hold.
+    fn on_a_shared_register(
+        dir: &std::path::Path,
+        elsewhere: Result<Option<crate::revocation::Issued>, String>,
+    ) -> AppState {
+        let (state, _, _) = enrolling_fleet(dir);
+        let store = Shared {
+            files: crate::fs::FsLedgerStore::open(dir).expect("ledger"),
+            elsewhere: std::sync::Mutex::new(elsewhere),
+        };
+        state.with_revocations(Some(Arc::new(
+            crate::revocation::Revocations::open(
+                Box::new(store),
+                Arc::new(crate::clock::SystemClock),
+                Vec::new(),
+            )
+            .expect("revocations"),
+        )))
+    }
+
+    /// A certificate another instance registered a moment ago, which this instance does not
+    /// hold yet, is asked of the store: it carries on its register entry's Host, and its twin is
+    /// refused. A store that cannot be read is answered `Unavailable`, which the Agent retries,
+    /// and nothing is signed: it is never taken for a register without the certificate.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn a_renewal_asks_a_shared_register_and_waits_while_it_cannot_be_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, _, _) = enrolling_fleet(dir.path());
+        let (real, real_key) = signed_for(&state, "host-real", &organization("Kunde GmbH"));
+        let (twin, twin_key) = twin(dir.path(), &real, "host-real");
+        let elsewhere = crate::revocation::Issued {
+            facts: real.facts.clone(),
+            instance_uid: hex::encode([1; 16]),
+            predecessor: None,
+            issued_ms: now_ms(),
+        };
+        drop(state);
+
+        let state = on_a_shared_register(dir.path(), Ok(Some(elsewhere)));
+        let ca = ca_of(&state);
+        assert!(state
+            .revocations
+            .as_ref()
+            .expect("register")
+            .issued_entry(&real.facts.id)
+            .is_none());
+        let (_, host, subject, _) = state
+            .renews(ca, &renewing(&real.pem, &real_key), None)
+            .expect("renews");
+        assert_eq!(host, "host-real");
+        assert_eq!(subject, organization("Kunde GmbH"));
+        assert_eq!(
+            state
+                .renews(ca, &renewing(&twin.pem, &twin_key), None)
+                .map(|_| ()),
+            Err(Refusal::BadRequest(RENEWS_A_TWIN.to_string()))
+        );
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = on_a_shared_register(dir.path(), Err("the database is away".to_string()));
+        let (minted, minted_key) = signed_for(&state, "host-real", &SubjectValues::default());
+        let ca = ca_of(&state);
+        for presented in [None, Some(presented(&minted))] {
+            let csr = match presented {
+                None => renewing(&minted.pem, &minted_key),
+                Some(_) => plain_request(),
+            };
+            assert!(matches!(
+                state.renews(ca, &csr, presented.as_ref()),
+                Err(Refusal::Unavailable(why)) if why.contains("the database is away")
+            ));
+        }
     }
 }
