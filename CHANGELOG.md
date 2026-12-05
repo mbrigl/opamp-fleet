@@ -131,8 +131,9 @@ carries a date once its tag exists.
   group it got before, without a HelloRetryRequest, and none is refused. The ClientHello of such a
   build is about 1.2 KB larger. `cargo deny` now checks the five targets the release builds
   alone. **What to do:** nothing. A program built from source needs `--features post-quantum` to
-  offer the hybrid; a middlebox that drops a ClientHello larger than one packet breaks such a
-  connection, and has to be fixed or bypassed.
+  offer the hybrid. A middlebox that drops a ClientHello larger than one packet breaks such a
+  connection: fix or bypass it, or run a build without the feature, since no setting turns the
+  hybrid off.
 
 ### Fixed
 
