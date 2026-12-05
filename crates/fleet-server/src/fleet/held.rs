@@ -3101,6 +3101,7 @@ mod tests {
         let (old, new) = (state.connection_id(), state.connection_id());
         let until = |not_after_ms| Presented {
             not_after_ms,
+            key_fingerprint: String::new(),
             ..of_host("edge-1")
         };
         state.process_presented(
@@ -3161,6 +3162,7 @@ mod tests {
         *closing.lock().expect("closing") = Some(new);
         let until = |not_after_ms| Presented {
             not_after_ms,
+            key_fingerprint: String::new(),
             ..of_host("edge-1")
         };
         state.process_presented(

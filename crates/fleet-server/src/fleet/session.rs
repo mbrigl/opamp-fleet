@@ -1612,6 +1612,7 @@ mod tests {
             host: Some(host.to_string()),
             subject_values: crate::revocation::SubjectValues::default(),
             not_after_ms: u64::MAX,
+            key_fingerprint: String::new(),
         };
         let victim = InstanceUid::default();
         let own = state.process_presented(
@@ -1701,6 +1702,7 @@ mod tests {
             host: Some(host.to_string()),
             subject_values: crate::revocation::SubjectValues::default(),
             not_after_ms: u64::MAX,
+            key_fingerprint: String::new(),
         };
         let uid = InstanceUid::default();
         let message = || AgentToServer {
@@ -1761,6 +1763,7 @@ mod tests {
             host: Some(host.to_string()),
             subject_values: crate::revocation::SubjectValues::default(),
             not_after_ms: u64::MAX,
+            key_fingerprint: String::new(),
         };
         let first = InstanceUid::default();
         let accepted = state.process_presented(

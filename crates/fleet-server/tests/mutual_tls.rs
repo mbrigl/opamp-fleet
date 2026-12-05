@@ -2203,7 +2203,9 @@ fn issued(reply: opamp::proto::ServerToAgent) -> Option<String> {
 
 /// Over a Gateway's certificate a CSR without a renewal proof is refused and signs nothing, so a
 /// member behind the Gateway cannot take on the Gateway's host and its mark; a CSR whose proof
-/// names a downstream certificate is still issued, to that certificate's host.
+/// names a downstream certificate is still issued, to that certificate's host. That certificate
+/// was provisioned, so the register does not hold it, and its host is the one derived from its
+/// issuer and serial, never the one it names (SEC-agent-plane-ml-dsa-chains §14).
 /// Verifies: CLT-modes-and-gateway
 #[tokio::test]
 async fn a_csr_over_a_gateways_certificate_needs_a_renewal_proof() {
@@ -2255,9 +2257,11 @@ async fn a_csr_over_a_gateways_certificate_needs_a_renewal_proof() {
             opamp::tls::certificates(renewed.as_bytes()).expect("pem")[0].as_ref()
         )
         .expect("facts")
-        .host
-        .as_deref(),
-        Some("h-1"),
+        .host,
+        Some(fleet_core::host::derived(
+            &cert_id(&member_cert).issuer,
+            &cert_id(&member_cert).serial
+        )),
         "the proven certificate's host, never the Gateway's"
     );
 

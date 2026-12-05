@@ -117,6 +117,7 @@ pub(super) fn report_listed(
             host: Some(host.to_string()),
             subject_values: subject,
             not_after_ms: u64::MAX,
+            key_fingerprint: String::new(),
         }),
     );
 }
@@ -302,6 +303,7 @@ pub(super) fn report_over(
             host: Some(host.to_string()),
             subject_values: subject,
             not_after_ms: u64::MAX,
+            key_fingerprint: String::new(),
         }),
     )
 }
@@ -698,6 +700,7 @@ pub(super) fn of_host(host: &str) -> Presented {
         host: Some(host.to_string()),
         subject_values: crate::revocation::SubjectValues::default(),
         not_after_ms: u64::MAX,
+        key_fingerprint: String::new(),
     }
 }
 

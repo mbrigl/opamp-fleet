@@ -147,6 +147,9 @@ pub struct Presented {
     pub subject_values: SubjectValues,
     /// Its `not_after`: every admission moves its Host's valid until forward to it (SRV-fleet-record-agents-hosts §15).
     pub not_after_ms: u64,
+    /// The SHA-256 of its public key, which a renewal of it must match in the register
+    /// (SEC-agent-plane-ml-dsa-chains §14).
+    pub key_fingerprint: String,
 }
 
 /// A Host: what a client certificate's host id names (SEC-bootstrap-certificates-and-enrolment §11, SRV-fleet-record-agents-hosts §15).

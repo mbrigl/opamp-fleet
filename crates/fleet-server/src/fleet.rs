@@ -1677,6 +1677,7 @@ mod tests {
                     host: Some("h1".to_string()),
                     subject_values: organization("Kunde GmbH"),
                     not_after_ms: u64::MAX,
+                    key_fingerprint: String::new(),
                 }),
             )
             .uid

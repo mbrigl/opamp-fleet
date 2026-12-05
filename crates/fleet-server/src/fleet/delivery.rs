@@ -601,6 +601,7 @@ mod tests {
                 host: Some(host.to_string()),
                 subject_values: crate::revocation::SubjectValues::default(),
                 not_after_ms: u64::MAX,
+                key_fingerprint: String::new(),
             }),
         )
     }
@@ -629,6 +630,7 @@ mod tests {
                 host: Some("h2".to_string()),
                 subject_values: crate::revocation::SubjectValues::default(),
                 not_after_ms: u64::MAX,
+                key_fingerprint: String::new(),
             }),
         );
 
@@ -681,6 +683,7 @@ mod tests {
                 host: Some("h1".to_string()),
                 subject_values: crate::revocation::SubjectValues::default(),
                 not_after_ms: u64::MAX,
+                key_fingerprint: String::new(),
             }),
         );
         assert!(reply.reply.packages_available.is_none(), "no offer");
