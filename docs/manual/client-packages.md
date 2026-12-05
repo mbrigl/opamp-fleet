@@ -56,6 +56,9 @@ Ed25519 stays beside it because the ML-DSA code is young.
 - Both signatures are checked on the downloaded bytes before the artifact is opened. The status of
   a refusal names the signature that does not verify.
 - A Client without the key sees and does exactly what it did before.
+- The key needs a Client built with the `post-quantum` feature. Every release artifact is; a
+  Client built from source without `--features post-quantum` fails its start on the key, naming
+  the feature.
 
 The key is the host's own. The Server never sets it; the host's operator adds it to
 `supervisor.toml` ([the key](client-config-reference.md#packages)). Removing it returns the host to

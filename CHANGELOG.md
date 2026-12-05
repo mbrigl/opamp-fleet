@@ -107,6 +107,19 @@ carries a date once its tag exists.
   installs as before. Before a host gets the key, update the Server and every Gateway and sign
   every entry and floor with both keys: such a host refuses an offer without both, its own update
   included. To move a host installed before, add the key to its `supervisor.toml` and restart it.
+- **ML-DSA-65 is in a build only with the `post-quantum` feature, and every release artifact has
+  it** ([PKG-signatures-hybrid-ml-dsa §14](docs/adr/PKG-signatures-hybrid-ml-dsa.md)). The Cargo
+  feature `post-quantum` of `fleet-agent`, `fleet-server` and `fleet-tools` is off by default; a
+  build without it carries no ML-DSA code. The released Client, Server image, `opamp-fleetctl`
+  and installers are built with it. Built without it, the Client fails its start on `[packages]
+  verification_key_ml_dsa` naming the feature, never reports `opamp_fleet.package.signature` and
+  fetches `GET /v1/package-floors` alone; `service install` fails on
+  `package-signing-key-ml-dsa.pub` for a new `supervisor.toml` and only warns for a kept one. The
+  Server built without it fails its start on its own `verification_key_ml_dsa`, and still stores,
+  offers and serves ML-DSA-65 signatures, each reported `unchecked`. `opamp-fleetctl` built
+  without it refuses `keygen --ml-dsa`, `sign --ml-dsa-key`, `floor --ml-dsa-key` and `pki init
+  --ml-dsa`. **What to do:** nothing with the released artifacts. A program built from source
+  needs `--features post-quantum` to hold or check an ML-DSA-65 key.
 
 ### Fixed
 

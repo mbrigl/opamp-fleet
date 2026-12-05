@@ -393,7 +393,8 @@ the peers support. It goes in three steps, each hybrid so a classical peer still
    ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). A host whose
    `supervisor.toml` names both keys, from its first install through the fleet's files or by an
    edit, requires both signatures on every package and floor, its own update included; a host with
-   the Ed25519 key alone is served as before;
+   the Ed25519 key alone is served as before. ML-DSA is only in a build with the `post-quantum`
+   feature, off by default and on in every release artifact;
 3. the certificates as ML-DSA chains beside the classical ones, once peers verify them — **open**.
 
 **Cost of the open steps:** a TLS provider other than ring, which brings a C library built from

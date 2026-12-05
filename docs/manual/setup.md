@@ -126,10 +126,12 @@ CA's end, with a notice. `pki init` makes no bootstrap certificate: the Server i
 A release ships the Server as a container image, not as a binary of its own
 ([In a container](server.md#in-a-container)); the configuration below is the same there, mounted
 into the container. To run it as a process on the host instead, build the Server from a checkout,
-on a Linux machine, then copy it to the Server host and give it an account of its own:
+on a Linux machine, then copy it to the Server host and give it an account of its own. The
+`post-quantum` feature, which every release artifact has, brings ML-DSA-65 into the build; a build
+without it carries none and refuses `[packages] verification_key_ml_dsa`:
 
 ```console
-$ cargo build --release -p fleet-server                 # writes target/release/server
+$ cargo build --release -p fleet-server --features post-quantum   # writes target/release/server
 $ sudo install -m 755 server /usr/local/bin/server    # on the Server host, after copying it there
 $ sudo useradd --system --no-create-home --shell /usr/sbin/nologin opamp-fleet-server
 ```

@@ -206,10 +206,12 @@ own](#planes-on-instances-of-their-own)). The `debug` variant of the base, which
 inspecting a problem locally; it is not published.
 
 To build the image yourself from a checkout, on a system whose glibc is no newer than Debian 13's,
-copy the binary under the name the Containerfile expects:
+copy the binary under the name the Containerfile expects. The `post-quantum` feature, which the
+released image has, lets the Server check ML-DSA-65 signatures; without it the build carries no
+ML-DSA code:
 
 ```console
-$ cargo build --release -p fleet-server --bin server
+$ cargo build --release -p fleet-server --bin server --features post-quantum
 $ mkdir -p image && cp target/release/server image/server-linux-amd64
 $ docker buildx build --platform linux/amd64 --load -t opamp-fleet-server:dev \
     -f packaging/container/Containerfile image
@@ -336,7 +338,7 @@ verification_key_ml_dsa = "<hex-encoded ML-DSA-65 public key>"
 | Key | Default | Meaning |
 |---|---|---|
 | `verification_key` | unset | The hex-encoded Ed25519 public key — the same value as the Clients' `[packages] verification_key`, as `opamp-fleetctl package keygen` prints it. With it, each entry's signature is checked when it is written and when the store is loaded, and each floor's when it is written and when it is listed, and reported `valid` or `invalid`; without it, `unchecked`. An `invalid` signature is stored and offered all the same: each Client's own check decides what is installed. A key that is not hex, or not 32 bytes, fails startup naming it. |
-| `verification_key_ml_dsa` | unset | The hex-encoded ML-DSA-65 public key — the same value as the Clients' `[packages] verification_key_ml_dsa`, as `opamp-fleetctl package keygen --ml-dsa` prints it. With it, each entry's and each floor's ML-DSA-65 signature is checked as `verification_key` checks the Ed25519 one, and reported `valid` or `invalid` in `signature_ml_dsa_state`; without it, `unchecked`, and `missing` where there is no such signature. An entry's is checked when it is written and when the store is loaded, a floor's when it is written and when it is listed. An `invalid` one is stored and offered all the same; the log warns when one is written, and for an entry when the store is loaded too. The audit entry of a floor written with an ML-DSA-65 signature names its state. A key that is not hex, or not 1 952 bytes, fails startup naming it. |
+| `verification_key_ml_dsa` | unset | The hex-encoded ML-DSA-65 public key — the same value as the Clients' `[packages] verification_key_ml_dsa`, as `opamp-fleetctl package keygen --ml-dsa` prints it. With it, each entry's and each floor's ML-DSA-65 signature is checked as `verification_key` checks the Ed25519 one, and reported `valid` or `invalid` in `signature_ml_dsa_state`; without it, `unchecked`, and `missing` where there is no such signature. An entry's is checked when it is written and when the store is loaded, a floor's when it is written and when it is listed. An `invalid` one is stored and offered all the same; the log warns when one is written, and for an entry when the store is loaded too. The audit entry of a floor written with an ML-DSA-65 signature names its state. A key that is not hex, or not 1 952 bytes, fails startup naming it. The key needs a Server built with the `post-quantum` feature, as the released image is; built without it, the key fails startup naming the feature, and every ML-DSA-65 signature is still stored, offered and served, reported `unchecked`. |
 
 ### `[blobs]`
 
