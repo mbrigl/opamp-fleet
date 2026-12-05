@@ -55,50 +55,66 @@ fn secret(ml_kem: &[u8], x25519: &[u8]) -> SharedSecret {
     SharedSecret::from(both)
 }
 
+/// The client's half from a key generation seed `d ‖ z`: an ML-KEM-768 key pair and an X25519
+/// key pair; the share is the encapsulation key, then the X25519 share.
+fn start_from(
+    seed: &Zeroizing<[u8; libcrux_ml_kem::KEY_GENERATION_SEED_SIZE]>,
+) -> Result<Box<Active>, Error> {
+    let classical = X25519.start()?;
+    let (private_key, public_key) = mlkem768::generate_key_pair(**seed).into_parts();
+    let mut share = Vec::with_capacity(ENCAPSULATION_KEY_LEN + X25519_LEN);
+    share.extend_from_slice(public_key.as_slice());
+    share.extend_from_slice(classical.pub_key());
+    // The key is copied into its wiped buffer where the box already holds it, so no move of the
+    // buffer leaves a copy behind; the array libcrux returned is wiped after.
+    let mut active = Box::new(Active {
+        classical,
+        private_key: Zeroizing::new([0; PRIVATE_KEY_LEN]),
+        share,
+    });
+    active.private_key.copy_from_slice(private_key.as_slice());
+    let mut raw: [u8; PRIVATE_KEY_LEN] = private_key.into();
+    raw.zeroize();
+    Ok(active)
+}
+
+/// The server's half with the encapsulation randomness `m`: it checks the encapsulation key as
+/// FIPS 203 asks, encapsulates to it, and completes X25519 against the client's X25519 share.
+fn start_and_complete_from(
+    client_share: &[u8],
+    m: &Zeroizing<[u8; libcrux_ml_kem::ENCAPS_SEED_SIZE]>,
+) -> Result<CompletedKeyExchange, Error> {
+    if client_share.len() != ENCAPSULATION_KEY_LEN + X25519_LEN {
+        return Err(invalid_share());
+    }
+    let (encapsulation_key, x25519_share) = client_share.split_at(ENCAPSULATION_KEY_LEN);
+    let encapsulation_key =
+        mlkem768::MlKem768PublicKey::try_from(encapsulation_key).map_err(|_| invalid_share())?;
+    if !mlkem768::validate_public_key(&encapsulation_key) {
+        return Err(invalid_share());
+    }
+    let classical = X25519.start_and_complete(x25519_share)?;
+    let (ciphertext, ml_kem) = mlkem768::encapsulate(&encapsulation_key, **m);
+    let ml_kem = Zeroizing::new(ml_kem);
+    let mut share = Vec::with_capacity(CIPHERTEXT_LEN + X25519_LEN);
+    share.extend_from_slice(ciphertext.as_slice());
+    share.extend_from_slice(&classical.pub_key);
+    Ok(CompletedKeyExchange {
+        group: NamedGroup::X25519MLKEM768,
+        pub_key: share,
+        secret: secret(ml_kem.as_ref(), classical.secret.secret_bytes()),
+    })
+}
+
 impl SupportedKxGroup for X25519MlKem768 {
-    /// The client's half: an ML-KEM-768 key pair and an X25519 key pair; the share is the
-    /// encapsulation key, then the X25519 share.
+    /// The client's half, from a seed of the system's random source.
     fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, Error> {
-        let classical = X25519.start()?;
-        let seed = random::<{ libcrux_ml_kem::KEY_GENERATION_SEED_SIZE }>()?;
-        let (private_key, public_key) = mlkem768::generate_key_pair(*seed).into_parts();
-        let mut raw: [u8; PRIVATE_KEY_LEN] = private_key.into();
-        let private_key = Zeroizing::new(raw.to_vec());
-        raw.zeroize();
-        let mut share = Vec::with_capacity(ENCAPSULATION_KEY_LEN + X25519_LEN);
-        share.extend_from_slice(public_key.as_slice());
-        share.extend_from_slice(classical.pub_key());
-        Ok(Box::new(Active {
-            classical,
-            private_key,
-            share,
-        }))
+        Ok(start_from(&random()?)?)
     }
 
-    /// The server's half: it checks the encapsulation key as FIPS 203 asks, encapsulates to it,
-    /// and completes X25519 against the client's X25519 share.
+    /// The server's half, with randomness from the system's random source.
     fn start_and_complete(&self, client_share: &[u8]) -> Result<CompletedKeyExchange, Error> {
-        if client_share.len() != ENCAPSULATION_KEY_LEN + X25519_LEN {
-            return Err(invalid_share());
-        }
-        let (encapsulation_key, x25519_share) = client_share.split_at(ENCAPSULATION_KEY_LEN);
-        let encapsulation_key = mlkem768::MlKem768PublicKey::try_from(encapsulation_key)
-            .map_err(|_| invalid_share())?;
-        if !mlkem768::validate_public_key(&encapsulation_key) {
-            return Err(invalid_share());
-        }
-        let classical = X25519.start_and_complete(x25519_share)?;
-        let seed = random::<{ libcrux_ml_kem::ENCAPS_SEED_SIZE }>()?;
-        let (ciphertext, ml_kem) = mlkem768::encapsulate(&encapsulation_key, *seed);
-        let ml_kem = Zeroizing::new(ml_kem);
-        let mut share = Vec::with_capacity(CIPHERTEXT_LEN + X25519_LEN);
-        share.extend_from_slice(ciphertext.as_slice());
-        share.extend_from_slice(&classical.pub_key);
-        Ok(CompletedKeyExchange {
-            group: self.name(),
-            pub_key: share,
-            secret: secret(ml_kem.as_ref(), classical.secret.secret_bytes()),
-        })
+        start_and_complete_from(client_share, &random()?)
     }
 
     fn ffdhe_group(&self) -> Option<FfdheGroup<'static>> {
@@ -117,7 +133,7 @@ impl SupportedKxGroup for X25519MlKem768 {
 /// A client's key exchange in progress: its X25519 half, its ML-KEM private key, and its share.
 struct Active {
     classical: Box<dyn ActiveKeyExchange>,
-    private_key: Zeroizing<Vec<u8>>,
+    private_key: Zeroizing<[u8; PRIVATE_KEY_LEN]>,
     share: Vec<u8>,
 }
 
@@ -131,8 +147,7 @@ impl ActiveKeyExchange for Active {
         let (ciphertext, x25519_share) = server_share.split_at(CIPHERTEXT_LEN);
         let ciphertext =
             mlkem768::MlKem768Ciphertext::try_from(ciphertext).map_err(|_| invalid_share())?;
-        let private_key = mlkem768::MlKem768PrivateKey::try_from(self.private_key.as_slice())
-            .map_err(|_| Error::General("an ML-KEM private key of another length".into()))?;
+        let private_key = mlkem768::MlKem768PrivateKey::from(&*self.private_key);
         let ml_kem = Zeroizing::new(mlkem768::decapsulate(&private_key, &ciphertext));
         let mut raw: [u8; PRIVATE_KEY_LEN] = private_key.into();
         raw.zeroize();
@@ -228,6 +243,84 @@ mod tests {
         let secret = client.complete(&server_share).expect("client completes");
         let want = [ml_kem.as_slice(), classical.secret.secret_bytes()].concat();
         assert_eq!(secret.secret_bytes(), want.as_slice());
+    }
+
+    // Two ML-KEM-768 vectors from a source independent of libcrux: NIST's ACVP vectors for
+    // FIPS 203, `gen-val/json-files/ML-KEM-keyGen-FIPS203/internalProjection.json` and
+    // `ML-KEM-encapDecap-FIPS203/internalProjection.json` of usnistgov/ACVP-Server at commit
+    // `c719d09ba78c`, test case 26 of the ML-KEM-768 group of each. The outputs longer than 32
+    // bytes stand as their SHA-256; the encapsulation key, an input, stands whole in its file.
+
+    /// Key generation: the seed `d ‖ z`, and the keys it gives.
+    const KEYGEN_D: &str = "662f991d44c84d2580dd89393968ec2ddd33b905195c3596ec5293cd714f78cb";
+    const KEYGEN_Z: &str = "c843f5583d31b7593c28859da3a127764d124352b6a7cc5b87d74ffc22894e05";
+    const KEYGEN_EK_SHA256: &str =
+        "1d36fae0368a910719b0a7f18524d0c4d4bad9f531a6b83d1b61ad2c37e1b165";
+    const KEYGEN_DK_SHA256: &str =
+        "c9080ab64d442e821563837d4212f611ee0f7cdeca271e7f9623a4c7dd2c5a6a";
+    /// Encapsulation: the key, the randomness `m`, and the ciphertext and secret they give.
+    const ENCAPS_EK: &str = include_str!("acvp-ml-kem-768-encapsulation-key.hex");
+    const ENCAPS_M: &str = "e6fdbf2bfa64beeac0fc8b546bdf79004a222e0aa372258f1f403246603258de";
+    const ENCAPS_C_SHA256: &str =
+        "bae62bf4f1e6fbdab0942c3fba15d785e21b7eec37d82ed4bfce24baddc91a70";
+    const ENCAPS_K: &str = "35ef26ba6059871449db4367b76aac203869e75362f6e6af7864af6e0de22c88";
+
+    fn unhex<const N: usize>(hex: &str) -> [u8; N] {
+        let hex = hex.trim();
+        let mut bytes = [0; N];
+        assert_eq!(hex.len(), 2 * N, "{N} bytes of hex");
+        for (i, byte) in bytes.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("hex");
+        }
+        bytes
+    }
+
+    fn sha256(bytes: &[u8]) -> [u8; 32] {
+        ring::digest::digest(&ring::digest::SHA256, bytes)
+            .as_ref()
+            .try_into()
+            .expect("32 bytes")
+    }
+
+    /// The group's key generation, given the vector's seed, gives the vector's keys, and its
+    /// client share starts with that encapsulation key.
+    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    #[test]
+    fn the_client_half_generates_the_keys_of_an_acvp_vector() {
+        let mut seed = Zeroizing::new([0; 64]);
+        seed[..32].copy_from_slice(&unhex::<32>(KEYGEN_D));
+        seed[32..].copy_from_slice(&unhex::<32>(KEYGEN_Z));
+        let client = start_from(&seed).expect("client half");
+        assert_eq!(sha256(&client.share[..1184]), unhex(KEYGEN_EK_SHA256));
+        assert_eq!(sha256(client.private_key.as_ref()), unhex(KEYGEN_DK_SHA256));
+    }
+
+    /// The group's encapsulation, given the vector's key and randomness, gives the vector's
+    /// ciphertext first in the server share and the vector's secret first in the hybrid one.
+    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    #[test]
+    fn the_server_half_encapsulates_as_an_acvp_vector_does() {
+        let x25519 = X25519.start().expect("x25519");
+        let client_share = [&unhex::<1184>(ENCAPS_EK)[..], x25519.pub_key()].concat();
+        let m = Zeroizing::new(unhex::<32>(ENCAPS_M));
+        let server = start_and_complete_from(&client_share, &m).expect("server half");
+        assert_eq!(sha256(&server.pub_key[..1088]), unhex(ENCAPS_C_SHA256));
+        assert_eq!(server.secret.secret_bytes()[..32], unhex::<32>(ENCAPS_K));
+    }
+
+    /// A client whose keys match the key generation vector decapsulates what the server half
+    /// encapsulated to it to the same secret.
+    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    #[test]
+    fn the_client_half_of_an_acvp_key_decapsulates_the_server_halfs_secret() {
+        let mut seed = Zeroizing::new([0; 64]);
+        seed[..32].copy_from_slice(&unhex::<32>(KEYGEN_D));
+        seed[32..].copy_from_slice(&unhex::<32>(KEYGEN_Z));
+        let client = start_from(&seed).expect("client half");
+        let m = Zeroizing::new(unhex::<32>(ENCAPS_M));
+        let server = start_and_complete_from(&client.share, &m).expect("server half");
+        let secret = client.complete(&server.pub_key).expect("client completes");
+        assert_eq!(secret.secret_bytes(), server.secret.secret_bytes());
     }
 
     /// Verifies: SEC-key-exchange-hybrid-ml-kem

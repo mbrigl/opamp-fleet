@@ -1375,3 +1375,33 @@ fn the_post_quantum_feature_of_each_shipped_program_turns_on_the_hybrid_key_exch
         );
     }
 }
+
+/// Every cargo command run in the checkout keeps libcrux-ml-kem on its formally verified portable
+/// code on aarch64: `.cargo/config.toml` sets `LIBCRUX_DISABLE_SIMD128`, forced over the
+/// environment, and the release runs cargo from the checkout's root, where cargo reads that file
+/// (SEC-key-exchange-hybrid-ml-kem §4).
+/// Verifies: SEC-key-exchange-hybrid-ml-kem
+#[test]
+fn cargo_config_keeps_libcrux_off_its_unverified_neon_code() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cargo/config.toml");
+    let config =
+        std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let env = config
+        .split_once("\n[env]\n")
+        .map(|(_, rest)| rest.split("\n[").next().unwrap_or(rest))
+        .expect(".cargo/config.toml has an [env] table");
+    assert!(
+        env.lines()
+            .any(|line| line == r#"LIBCRUX_DISABLE_SIMD128 = { value = "1", force = true }"#),
+        "{env}"
+    );
+    let workflow = workflow();
+    assert!(
+        !workflow.contains("working-directory"),
+        "the release runs cargo from the root"
+    );
+    assert!(
+        !workflow.contains("--manifest-path"),
+        "the release runs cargo from the root"
+    );
+}
