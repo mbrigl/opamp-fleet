@@ -570,11 +570,6 @@ pub struct PackagesConfig {
     /// signature, and each must verify. Valid only beside `verification_key`. The Server never
     /// sets it.
     pub verification_key_ml_dsa: Option<String>,
-    /// `allowed_sources`, which PKG-signed-packages-and-delivery removed: a package is downloaded only from this Client's
-    /// own Server origin. Read only so that [`ClientConfig::checked`] can refuse it by name — a
-    /// list an operator believes is in force, and is not, is worse than a failed start.
-    #[serde(default, rename = "allowed_sources")]
-    pub leftover_allowed_sources: Option<serde::de::IgnoredAny>,
     /// The key that opens an encrypted `.7z` package artifact (PKG-signed-packages-and-delivery). Unset means artifacts are
     /// expected unencrypted; an encrypted one then fails to install, naming this key.
     ///
@@ -630,7 +625,6 @@ impl std::fmt::Debug for PackagesConfig {
             .field("self_update", &self.self_update)
             .field("verification_key", &self.verification_key)
             .field("verification_key_ml_dsa", &self.verification_key_ml_dsa)
-            .field("leftover_allowed_sources", &self.leftover_allowed_sources)
             .field(
                 "archive_key",
                 &self.archive_key.as_ref().map(|_| "<redacted>"),
@@ -717,7 +711,6 @@ impl Default for PackagesConfig {
             self_update: default_self_update(),
             verification_key: None,
             verification_key_ml_dsa: None,
-            leftover_allowed_sources: None,
             archive_key: None,
             probation_deadline_secs: default_probation_deadline_secs(),
             rollback_retry_secs: default_rollback_retry_secs(),
@@ -1271,18 +1264,6 @@ impl ClientConfig {
                 "{}: [self_update] is no longer read — the consent is `self_update` in [packages] \
                  (true by default, `self_update = false` withdraws it), and the package is always \
                  this Client's own Agent type. Replace the section with that key.",
-                path.display()
-            ));
-        }
-        if config
-            .packages
-            .as_ref()
-            .is_some_and(|p| p.leftover_allowed_sources.is_some())
-        {
-            return Err(format!(
-                "{}: [packages] allowed_sources is removed — this Client downloads a package only \
-                 from its own Server's origin, and every artifact is uploaded to the Server \
-                 (PKG-signed-packages-and-delivery). Remove the key.",
                 path.display()
             ));
         }
@@ -1861,7 +1842,7 @@ mod tests {
         }
     }
 
-    /// `[packages] allowed_sources` fails the load whatever it holds, naming the key as removed:
+    /// `[packages] allowed_sources` fails the load whatever it holds, naming the key as unknown:
     /// ignored, it would be a list an operator believes is in force and is not (PKG-signed-packages-and-delivery §51).
     /// Verifies: PKG-signed-packages-and-delivery
     #[test]
@@ -1874,10 +1855,7 @@ mod tests {
         ] {
             std::fs::write(&path, packages).expect("write");
             let err = ClientConfig::load(&path).expect_err(packages);
-            assert!(
-                err.contains("[packages] allowed_sources is removed"),
-                "{err}"
-            );
+            assert!(err.contains("unknown field `allowed_sources`"), "{err}");
         }
     }
 
