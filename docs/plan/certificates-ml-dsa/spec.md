@@ -91,12 +91,12 @@ reasons are [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-cha
 
 ## Implementation decisions
 
-- The ML-DSA verifier for the three parameter sets, the ML-DSA-65 key loading and signing, the
+- The ML-DSA-65 verifier, the ML-DSA-65 key loading and signing, the
   listener's choice of chain, and the Client's naming of its anchors and its refusal of a
   classical chain live in `opamp`'s TLS module, behind its `post-quantum` feature. Every rustls
-  configuration and every reqwest client built from the process provider so gains them. A
-  connection to the Server's origin over `https://` takes a rustls configuration `opamp` builds,
-  so the naming and the refusal hold there too.
+  configuration and every reqwest client built from the process provider so gains them. Every
+  `https://` connection verified against `[tls] ca_file` takes a rustls configuration `opamp`
+  builds, so the naming and the refusal hold there too.
 - `fleet-core` holds one key type for a host or CA key, classical or ML-DSA-65, with its PEM,
   public key, signature and fingerprint. It reads ML-DSA requests and certificates and builds
   ML-DSA certificates with `x509-cert`. The check that a CA issued a certificate, and the check of
