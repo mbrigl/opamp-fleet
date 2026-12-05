@@ -24,9 +24,10 @@ Five facts shape the decision:
   keeps about 64 bits of that strength against a large quantum computer, a 256-bit key about 128.
   AES-256-GCM and ChaCha20-Poly1305 both take a 256-bit key; AES-128-GCM takes a 128-bit one.
 - **CNSA 2.0 requires AES-256.** NSA's Commercial National Security Algorithm Suite 2.0 names AES
-  with 256-bit keys for every classification level. Its TLS profile, an Internet-Draft by NSA's
-  Center for Cybersecurity Standards, requires a client to offer `TLS_AES_256_GCM_SHA384` first and
-  a server to select it when the client offers it.
+  with 256-bit keys, by its TLS profile and public summaries; NSA's own documents were not read
+  first-hand. The profile is an Internet-Draft from NSA's Center for Cybersecurity Standards. It
+  requires a client to offer `TLS_AES_256_GCM_SHA384` first, and a server to select it when the
+  client offers it.
 - **NIST holds AES-128 to be safe for decades.** Its post-quantum FAQ argues that Grover's search
   parallelizes badly, so the speed-up is far smaller than the square root suggests. NIST asks for
   no move to longer keys today. This is the counterpoint, and it is why the record keeps AES-128
@@ -100,9 +101,15 @@ None.
   connected.
 - **Server order, but honour a client whose first suite is ChaCha20-Poly1305.** Such a client
   signals hardware without AES instructions; Go orders ChaCha20-Poly1305 first exactly then. rustls
-  0.23.46 has no such setting. A listener would have to read every ClientHello and choose among
-  configurations, in the acceptor of both planes and the Gateway. That complexity is not warranted
-  before a fleet reports such hosts.
+  0.23.46 has no such setting, and a `ResolvesServerCert` sees the ClientHello but chooses only the
+  certificate, never the suite. The change would sit in one place, the single TLS acceptor in
+  `Listener::serve`, which both planes and the Gateway share. It would cost:
+  - swapping `axum-server`'s `RustlsAcceptor` for `tokio_rustls::LazyConfigAcceptor`, which reads
+    the ClientHello before it picks a configuration;
+  - a direct dependency on `tokio-rustls`, today only beneath `axum-server`;
+  - holding the handshake deadline again, which `RustlsAcceptor` holds today.
+
+  That cost is not warranted before a fleet reports such hosts.
 - **The order only with the `post-quantum` feature.** The feature exists to keep a dependency out
   of a default build. The order adds none. Tying it to the feature would make a default build and a
   release artifact disagree on the suite for no saving.
@@ -113,10 +120,11 @@ None.
   *The Commercial National Security Algorithm Suite 2.0 and Quantum Computing FAQ* (CSI, version of
   December 2024),
   [media.defense.gov](https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF).
-  The server refused the automated fetch on 2026-12-05 (HTTP 403). The requirement "AES with
-  256-bit keys, all classification levels" is read through the TLS profile below, whose authors
-  are NSA's, and the suite's public summaries.
-- A. Becker, M. Jenkins (NSA Center for Cybersecurity Standards),
+  The server refused the automated fetch on 2026-12-05 (HTTP 403), so neither was read
+  first-hand. That CNSA 2.0 asks for AES with 256-bit keys at every classification level is taken
+  from the TLS profile below and from the suite's public summaries, not from NSA's wording.
+- A. Becker (contributed while employed at NSA's Center for Cybersecurity Standards), M. Jenkins
+  (NSA Center for Cybersecurity Standards),
   [*Commercial National Security Algorithm (CNSA) Suite Profile for TLS 1.3*](https://www.ietf.org/archive/id/draft-becker-cnsa2-tls-profile-06.html),
   draft-becker-cnsa2-tls-profile-06, 30 October 2026, Informational, read 2026-12-05. Section 4
   names AES with 256-bit keys in GCM. Section 7.1: a client must offer `TLS_AES_256_GCM_SHA384`
@@ -156,7 +164,8 @@ None.
 - Negative / trade-offs: a Go client on hardware without AES instructions prefers ChaCha20-Poly1305
   and now gets AES-256-GCM. Go's software AES is not constant time, so such a client is open to a
   timing side channel on its own host that ChaCha20-Poly1305 would have avoided. This project's own
-  Client uses `ring`'s constant-time software AES on such hardware, and so is not affected.
+  Client uses `ring`'s constant-time software AES on such hardware, and so is not affected. The
+  human chose the listener's own order on 2026-12-05 and accepted this trade-off.
 - Follow-ups: whether a listener honours a client whose first suite is ChaCha20-Poly1305, once
   rustls offers such a setting or a fleet reports hosts without AES instructions. Whether the
   CNSA 2.0 profile, once it is a standard, warrants a mode that offers AES-256-GCM alone.
