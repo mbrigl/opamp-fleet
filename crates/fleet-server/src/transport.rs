@@ -51,6 +51,10 @@ pub const GATEWAY_REVOCATIONS_PATH: &str = fleet_core::revocation_list::PATH;
 /// Where every member fetches the floor of each Agent type (PKG-versions-high-water-mark-floor §15).
 pub const PACKAGE_FLOORS_PATH: &str = "/v1/package-floors";
 
+/// Where a member that holds both package keys fetches the floors that carry both signatures
+/// (PKG-signatures-hybrid-ml-dsa §12).
+pub const PACKAGE_FLOOR_PAIRS_PATH: &str = "/v1/package-floors/ml-dsa-65";
+
 /// The Agent plane's OpAMP endpoint and its two member routes, guarded by admission when
 /// `cases` requires it.
 pub fn router(cases: Arc<AgentCases>) -> Router {
@@ -62,6 +66,10 @@ pub fn router(cases: Arc<AgentCases>) -> Router {
             axum::routing::get(gateway_revocations),
         )
         .route(PACKAGE_FLOORS_PATH, axum::routing::get(package_floors))
+        .route(
+            PACKAGE_FLOOR_PAIRS_PATH,
+            axum::routing::get(package_floor_pairs),
+        )
         .with_state(cases.clone());
     let fleet = Fleet(cases.clone());
     let mut router = opamp::server::router(Arc::new(fleet), settings).merge(gateways);
@@ -294,7 +302,22 @@ async fn package_floors(State(cases): State<Arc<AgentCases>>, request: Request) 
         request.extensions().get::<Peer>(),
         Some(Peer::Enrolling { .. })
     );
-    match cases.package_floors(enrolling, peer_ip(&request)) {
+    floors_answer(cases.package_floors(enrolling, peer_ip(&request)))
+}
+
+/// The floors that carry both signatures, for every admitted member that holds both keys
+/// (PKG-signatures-hybrid-ml-dsa §12). Admitted and refused as [`package_floors`] is.
+async fn package_floor_pairs(State(cases): State<Arc<AgentCases>>, request: Request) -> Response {
+    let enrolling = matches!(
+        request.extensions().get::<Peer>(),
+        Some(Peer::Enrolling { .. })
+    );
+    floors_answer(cases.package_floor_pairs(enrolling, peer_ip(&request)))
+}
+
+/// The answer of a floors route: the body, or `403` for an enrolling host.
+fn floors_answer(body: Option<String>) -> Response {
+    match body {
         None => (
             StatusCode::FORBIDDEN,
             "the package floors are for members of the fleet",

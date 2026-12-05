@@ -206,10 +206,12 @@ own](#planes-on-instances-of-their-own)). The `debug` variant of the base, which
 inspecting a problem locally; it is not published.
 
 To build the image yourself from a checkout, on a system whose glibc is no newer than Debian 13's,
-copy the binary under the name the Containerfile expects:
+copy the binary under the name the Containerfile expects. The `post-quantum` feature, which the
+released image has, lets the Server check ML-DSA-65 signatures and offer the post-quantum TLS key
+exchange ([TLS](#tls)); without it the build carries no ML-DSA and no ML-KEM code:
 
 ```console
-$ cargo build --release -p fleet-server --bin server
+$ cargo build --release -p fleet-server --bin server --features post-quantum
 $ mkdir -p image && cp target/release/server image/server-linux-amd64
 $ docker buildx build --platform linux/amd64 --load -t opamp-fleet-server:dev \
     -f packaging/container/Containerfile image
@@ -324,17 +326,19 @@ it, and the running Server warns before it ends.
 
 ### `[packages]`
 
-Optional. The operator's public package-signing key, against which the Server checks every entry's
-signature — as feedback, never as a gate.
+Optional. The operator's public package-signing keys, against which the Server checks every
+entry's signatures — as feedback, never as a gate.
 
 ```toml
 [packages]
 verification_key = "<hex-encoded Ed25519 public key>"
+verification_key_ml_dsa = "<hex-encoded ML-DSA-65 public key>"
 ```
 
 | Key | Default | Meaning |
 |---|---|---|
 | `verification_key` | unset | The hex-encoded Ed25519 public key — the same value as the Clients' `[packages] verification_key`, as `opamp-fleetctl package keygen` prints it. With it, each entry's signature is checked when it is written and when the store is loaded, and each floor's when it is written and when it is listed, and reported `valid` or `invalid`; without it, `unchecked`. An `invalid` signature is stored and offered all the same: each Client's own check decides what is installed. A key that is not hex, or not 32 bytes, fails startup naming it. |
+| `verification_key_ml_dsa` | unset | The hex-encoded ML-DSA-65 public key — the same value as the Clients' `[packages] verification_key_ml_dsa`, as `opamp-fleetctl package keygen --ml-dsa` prints it. With it, each entry's and each floor's ML-DSA-65 signature is checked as `verification_key` checks the Ed25519 one, and reported `valid` or `invalid` in `signature_ml_dsa_state`; without it, `unchecked`, and `missing` where there is no such signature. An entry's is checked when it is written and when the store is loaded, a floor's when it is written and when it is listed. An `invalid` one is stored and offered all the same; the log warns when one is written, and for an entry when the store is loaded too. The audit entry of a floor written with an ML-DSA-65 signature names its state. A key that is not hex, or not 1 952 bytes, fails startup naming it. The key needs a Server built with the `post-quantum` feature, as the released image is; built without it, the key fails startup naming the feature, and every ML-DSA-65 signature is still stored, offered and served, reported `unchecked`. |
 
 ### `[blobs]`
 
@@ -2489,6 +2493,11 @@ shown on the Packages tab as a warning — **the Server only reports**, and each
 decides. A Client with the right key refuses that artifact, so the warning is the moment to sign
 the entry again.
 
+Beside it, each entry reports its `signature_ml_dsa_state` with the same four values: `missing`
+without an ML-DSA-65 signature, `valid` or `invalid` when `[packages] verification_key_ml_dsa` is
+set, `unchecked` when it is not. An ML-DSA-65 signature over other bytes than the entry holds is
+`invalid`, and a Client with both keys refuses that artifact. The Packages tab shows both states.
+
 A Package is one file, `data_dir/packages/<agent type>@<version>.json`, naming each entry's
 artifact by its SHA-256; the bytes are `data_dir/blobs/<sha256>`. Two entries with identical bytes
 share one blob, and a blob goes when the last entry naming it does. Every blob is hashed again at
@@ -2526,7 +2535,9 @@ below it, its own update included ([the Client](client-packages.md#a-signed-floo
   floor of its type is `409`; a version that is not SemVer, or a signature that is not 64 bytes of
   hex, is `400`.
 - **The Server only reports.** With `[packages] verification_key` set, a floor is answered `valid`
-  or `invalid` in its `signature_state`, and stored either way; each Client's check decides.
+  or `invalid` in its `signature_state`, and stored either way; each Client's check decides. With
+  `[packages] verification_key_ml_dsa` set, its `signature_ml_dsa_state` is answered the same way;
+  it is `missing` for a floor without an ML-DSA-65 signature.
 - **`DELETE` only stops serving it.** A Client that has kept a floor keeps it; only its host lowers
   it. A floor set too high is therefore lowered host by host — or, needing no host access, by
   publishing the old content as a new, greater version.
@@ -2794,16 +2805,16 @@ when [`[rest.auth]`](#the-operator-plane-restauth) is configured, needs Basic cr
 | `GET /api/v1/configurations/{name}` | One Configuration. |
 | `PUT /api/v1/configurations/{name}` | Create it, or replace its saved revision. Body: `{"body": "…", "service_name": "…", "role": "…"}` — `role` may be omitted; without `service_name` it is refused `400`, as is a `selector`. **Distributes nothing**. |
 | `DELETE /api/v1/configurations/{name}` | Remove it, and take it out of every Deployment that holds it. `409` while an Agent's assignment pins it, saying how many. |
-| `GET /api/v1/packages` | Every stored Package (never the artifact bytes), each with its entries — their hash, size, signature and `signature_state` — and the Deployments that hold it. |
+| `GET /api/v1/packages` | Every stored Package (never the artifact bytes), each with its entries — their hash, size, signature and `signature_state`, and their ML-DSA-65 signature where there is one, with its `signature_ml_dsa_state` — and the Deployments that hold it. |
 | `PUT /api/v1/packages/{agent_type}/{version}` | Create a Package. The body has no writable field — `{}`. **Distributes nothing**. The version is SemVer 2.0.0: any other is answered `400`, naming it — `1.19.0` for upstream's `1.19`. |
 | `GET /api/v1/packages/{agent_type}/{version}` | One Package. |
 | `PUT /api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}` | Upload one platform's artifact (the raw body); new bytes remove the entry's signature. `409` while the Package is rolled out to an Agent. The signature is written through the entry's signature route. |
-| `PUT` / `DELETE /api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}/signature` | Record or remove that entry's Ed25519 signature. Body: `{"signature": "<hex>"}`. `404` for an entry that does not exist, `400` for an empty or malformed signature, `409` while the Package is rolled out to an Agent, and `409` when another Server instance has replaced or removed the entry since this one read it: nothing is written, the Package read again through the same instance shows what the entry holds now, and the signature for those bytes is accepted. The answer is the Package, with the entry's `signature_state`. |
+| `PUT` / `DELETE /api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}/signature` | Record or remove that entry's Ed25519 signature, and with it, optionally, its ML-DSA-65 one. Body: `{"signature": "<hex>"}`, or `{"signature": "<hex>", "signature_ml_dsa": "<hex>"}`; the pair is written as given, so a body without `signature_ml_dsa` removes a stored one, and `DELETE` removes both. `404` for an entry that does not exist, `400` for an empty or malformed signature, `409` while the Package is rolled out to an Agent, and `409` when another Server instance has replaced or removed the entry since this one read it: nothing is written, the Package read again through the same instance shows what the entry holds now, and the signature for those bytes is accepted. The answer is the Package, with the entry's `signature_state` and `signature_ml_dsa_state`. |
 | `DELETE /api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}` | Remove one entry. `409` while the Package is rolled out to an Agent. |
 | `DELETE /api/v1/packages/{agent_type}/{version}` | Remove the Package, and take it out of every Deployment that holds it. `409` while an Agent's assignment pins it, saying how many. Uninstalls nothing. |
 | `GET /api/v1/packages/{agent_type}/{version}/file?os=…&arch=…` | The artifact bytes — where an offered `download_url` points. **The one route on the Agent plane** (`:4320`), and never guarded by `[rest.auth]`: it is not in the OpenAPI document for the same reason. It requires a client certificate from the client CA in the handshake; a bootstrap certificate is answered `401`. It serves only an artifact offered to an Agent the host speaks for, and answers every other request `404`, as for an artifact that does not exist. |
-| `GET /api/v1/package-floors` | Every floor the operator signed, one per Agent type, each with its version, signature and `signature_state` — see [A floor keeps every older build off the fleet](#a-floor-keeps-every-older-build-off-the-fleet). |
-| `PUT` / `DELETE /api/v1/package-floors/{agent_type}` | Store or remove the floor of that Agent type. `PUT` body: `{"version": "…", "signature": "<hex>"}`, as `opamp-fleetctl package floor` prints it; `409` for a version below the stored floor, `400` for one that is not SemVer or a signature that is not 64 bytes of hex. `DELETE` is `404` for a type without a floor, and lowers no floor a Client has kept. Every member fetches them all at `GET /v1/package-floors` on the Agent plane. |
+| `GET /api/v1/package-floors` | Every floor the operator signed, one per Agent type, each with its version, signature and `signature_state`, and its ML-DSA-65 signature where there is one, with its `signature_ml_dsa_state` — see [A floor keeps every older build off the fleet](#a-floor-keeps-every-older-build-off-the-fleet). |
+| `PUT` / `DELETE /api/v1/package-floors/{agent_type}` | Store or remove the floor of that Agent type. `PUT` body: `{"version": "…", "signature": "<hex>"}`, as `opamp-fleetctl package floor` prints it, with `"signature_ml_dsa": "<hex>"` beside it as `floor --ml-dsa-key` prints it on its second line; `409` for a version below the stored floor, `400` for one that is not SemVer or a signature that is not 64 bytes of hex. `DELETE` is `404` for a type without a floor, and lowers no floor a Client has kept. Every member fetches them all at `GET /v1/package-floors` on the Agent plane. |
 | `GET /api/v1/deployments` | Every Deployment, with its channel, its Packages, its Configurations, and the three reach counts. |
 | `PUT /api/v1/deployments/{name}` | Create one or re-aim it. Body: `{"selector": {…}}` — **never empty** (`400`). **Distributes nothing**. |
 | `GET` / `DELETE /api/v1/deployments/{name}` | One Deployment; `DELETE` is `409` while an Agent's assignment names it, saying how many, and uninstalls nothing. |
@@ -3170,6 +3181,24 @@ three TLS 1.3 suites of the `ring` provider; a peer that speaks only TLS 1.2 can
 use `wss://` or `https://` endpoints, and Clients trusting a private CA set `ca_file` in their own
 `[tls]` section.
 
+**Which suite a connection takes.** The Server prefers the suites with a 256-bit key, which keep
+their margin against a later quantum computer: AES-256-GCM first, then ChaCha20-Poly1305, then
+AES-128-GCM. It chooses by this order, not by the client's, so a client that lists AES-128-GCM
+first still gets AES-256-GCM when it offers it. A client that offers only AES-128-GCM still
+connects. A client without AES hardware that prefers ChaCha20-Poly1305, such as a Go program on
+an older ARM or MIPS board, now gets AES-256-GCM too. The order holds in every build, and no
+setting changes it.
+
+**Post-quantum key exchange.** A Server built with the `post-quantum` feature, as the released
+image is, also offers the hybrid key exchange X25519MLKEM768: ML-KEM-768 beside X25519, so a
+connection recorded today stays confidential against a later quantum computer. The Server takes
+the group in the peer's order, so a peer that lists the hybrid first gets it: a Client built with
+the feature, Chrome from version 131 on the Operator plane, a Go client from Go 1.24. Every other
+peer gets X25519, P-256 or P-384 as before; one that takes X25519 needs no extra round trip.
+Nothing is configured, and no peer is refused for lacking it. The Server's own connections out, to
+its stores, mirrors and telemetry, offer it first the same way. A build without the feature offers
+the classical groups alone.
+
 The same section names the CA a **client certificate** must chain to:
 see [Mutual TLS](#mutual-tls-proving-who-is-on-the-connection).
 
@@ -3279,8 +3308,8 @@ The standing offer carries no `tls` and no `proxy`: there is no configuration su
   guarded by `[rest.auth]` and `[admission_throttle]`.
 - **It does not fetch packages from anywhere.** Every artifact is uploaded to it; it makes no
   outbound request for a package and holds no credential for a source.
-- **It does not refuse an invalid signature.** With `[packages] verification_key` it reports one;
-  each Client's own check decides what is installed.
+- **It does not refuse an invalid signature.** With `[packages] verification_key` or
+  `verification_key_ml_dsa` it reports one; each Client's own check decides what is installed.
 - **It does not install itself as a service.** Run it under whatever supervises services on the
   host — the Client is the end that ships its own service integration.
 - **It has no user model and no multi-tenancy.** One Server manages one fleet.

@@ -156,6 +156,10 @@ the offer. So `Installed` means the new version has committed. The commit also s
   moves back. The cause survives a restart and a crash during the rollback.
 - Each rollback counts in `opamp_fleet.self_update.results` with `update.outcome` `rolled_back`.
   The `reason` of the audit entry carries the same text.
+- **A version that refuses the host's `supervisor.toml` fails each start**, and after three it
+  rolls back. A build without the `post-quantum` feature, offered to a host whose `[packages]`
+  names `verification_key_ml_dsa`, is one: offer such hosts release artifacts, or a build with the
+  feature.
 - **A Server outage longer than the deadline rolls hosts back**, though the build was fine. The
   retry takes them forward again. Raise `probation_deadline_secs` where such outages are routine.
 

@@ -166,8 +166,11 @@ max_package_size_bytes = 1073741824
 # Packages tab and GET /api/v1/packages report it valid or invalid; without it every signature is
 # reported unchecked. FEEDBACK ONLY: an invalid signature is stored and offered all the same — each
 # Client's own check is what decides. A malformed key fails startup.
+# verification_key_ml_dsa is the second, ML-DSA-65 key the same way — the Clients' key of that
+# name (`opamp-fleetctl package keygen --ml-dsa` prints it) — reported as signature_ml_dsa_state.
 # [packages]
 # verification_key = "<hex-encoded Ed25519 public key>"
+# verification_key_ml_dsa = "<hex-encoded ML-DSA-65 public key>"
 
 # Where the artifacts' bytes are kept. Optional; the default, "fs", keeps one file per artifact
 # under data_dir/blobs/. "s3" keeps one object per artifact in a bucket of an S3-compatible store,

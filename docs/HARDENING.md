@@ -67,7 +67,9 @@ has:
   (DEV-six-crates-tokio-axum-socket2,
   SEC-tls13-bounded-input-capped-waits): the process-wide
   provider carries the three TLS 1.3 suites and no other, every configuration pins TLS 1.3, and a
-  peer offering only TLS 1.2 fails the handshake. Plaintext is accepted on `127.0.0.1` and `::1`
+  peer offering only TLS 1.2 fails the handshake. The suites with a 256-bit key come first,
+  AES-256-GCM before ChaCha20-Poly1305, and every listener chooses by that order
+  (SEC-suites-prefer-256-bit-keys). Plaintext is accepted on `127.0.0.1` and `::1`
   alone and refused at startup anywhere else.
 - **A certificate in the handshake, and enrolment by approval**
   (SEC-admission-by-client-certificate, CLT-modes-and-gateway): every Agent presents a client
@@ -377,40 +379,53 @@ marks in that section are the same three states seen per *surface* rather than p
 
 ## Post-quantum cryptography
 
-🔴 **H20 — Move the link's cryptography to post-quantum algorithms, in hybrid steps.**
-Every asymmetric algorithm on the link is classical: the TLS key exchange (X25519, P-256, P-384),
-the certificates and CSRs (ECDSA P-256 and P-384, Ed25519, and RSA where an operator's CA or a
-Server certificate uses it) and the package and floor signatures (Ed25519). A large quantum
+🟡 **H20 — Move the link's cryptography to post-quantum algorithms, in hybrid steps.**
+The TLS key exchange (X25519, P-256, P-384) and the certificates and CSRs (ECDSA P-256 and P-384,
+Ed25519, and RSA where an operator's CA or a Server certificate uses it) are classical, and so are
+the package and floor signatures of a host that holds the Ed25519 key alone. A large quantum
 computer breaks all of them. The key exchange matters first, because traffic recorded today can be
 decrypted later; a signature can only be forged once such a computer exists. The symmetric suites
-and hashes (AES-GCM, ChaCha20-Poly1305, SHA-256/384) are not affected in the same way. OpAMP
+and hashes (AES-GCM, ChaCha20-Poly1305, SHA-256/384) are not broken by it; Grover's search halves
+the strength of their keys at most. A 256-bit key keeps 128 bits of it, so every connection
+offers AES-256-GCM first, then ChaCha20-Poly1305, then AES-128-GCM, in every build. This
+project's listeners choose by that order, and take AES-128-GCM only from a peer that offers
+nothing else. As a client, this project leaves the choice to the server: a third-party server
+that applies its own order may still pick AES-128-GCM
+([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). CNSA 2.0 asks for
+AES-256; NIST holds AES-128 safe for decades, so AES-128-GCM stays for the peer that needs it. OpAMP
 prescribes no algorithm — the CSR and certificates are PEM, the content hash is opaque and the
 signature is Agent specific — so no step breaks the specification; what limits each step is what
-the peers support. It could go in three steps, each hybrid so a classical peer still connects: the
-key exchange as X25519MLKEM768 with X25519 beside it; the package and floor signatures as Ed25519
-together with ML-DSA; the certificates as ML-DSA chains beside the classical ones, once peers
-verify them.
-**Cost:** a TLS provider other than ring, which brings a C library built from source into the
-build and the supply chain; a larger ClientHello on every connection; and ML-DSA signatures of
-several kilobytes where an Ed25519 one is 64 bytes, in every package entry and every floor, whose
-formats and bounds are sized for Ed25519 today.
-**To work out:** the TLS provider — ring offers no ML-KEM and no ML-DSA, rustls offers the hybrid
-key exchange with aws-lc-rs, which
+the peers support. It goes in three steps, each hybrid so a classical peer still connects:
+
+1. the key exchange as X25519MLKEM768 with X25519 beside it — **taken**
+   ([SEC-key-exchange-hybrid-ml-kem](adr/SEC-key-exchange-hybrid-ml-kem.md)). A build with the
+   `post-quantum` feature, every release artifact among them, offers the hybrid first on every
+   connection built from `opamp::tls::provider()`, and X25519, P-256 and P-384 beside it; a
+   classical peer that takes X25519 connects without a HelloRetryRequest, one that takes only
+   P-256 or P-384 with one, as before. ML-KEM-768 is Cryspen's `libcrux-ml-kem`: its portable and
+   AVX2 code is formally verified, its NEON code is not, so every aarch64 build takes the portable
+   code by a setting in `.cargo/config.toml`; constant time is best-effort, and the crate is not
+   independently audited. X25519 and everything else stay on ring. Nothing requires the hybrid;
+2. the package and floor signatures as Ed25519 together with ML-DSA-65 — **taken**
+   ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). A host whose
+   `supervisor.toml` names both keys, from its first install through the fleet's files or by an
+   edit, requires both signatures on every package and floor, its own update included; a host with
+   the Ed25519 key alone is served as before. ML-DSA is only in a build with the `post-quantum`
+   feature, off by default and on in every release artifact;
+3. the certificates as ML-DSA chains beside the classical ones, once peers verify them — **open**.
+
+**Cost of the steps taken:** a ClientHello about 1.2 KB larger in a build with the feature until
+rustls remembers the server's group, one ML-KEM-768 operation on each side of a hybrid handshake,
+the portable speed of ML-KEM on aarch64, and a key exchange group this project holds itself until
+rustls ships one without aws-lc-rs.
+**Cost of the open step:** certificates and CSRs of several kilobytes, and an ML-DSA signature
+verifier in the TLS stack, which ring does not have.
+**To work out:** what has to be true before the certificates move — ML-DSA in TLS 1.3 as a
+standard, issuance through rcgen, verification in the other OpAMP implementations, and a browser on
+the Operator plane; and which crate verifies ML-DSA in the handshake, since rustls offers it only
+with aws-lc-rs, which
 [SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md) rejects and
-`deny.toml` bans, and a pure-Rust ML-KEM in a key-exchange group built here would be unaudited; how
-a Client that knows only Ed25519 keeps verifying a package and a floor while the signature grows;
-where the Client's second verification key lives; and what has to be true before the certificates
-move — ML-DSA in TLS 1.3 as a standard, issuance through rcgen, verification in the other OpAMP
-implementations, and a browser on the Operator plane. It would supersede
-SEC-tls13-bounded-input-capped-waits (the TLS provider),
-[PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md) (the package
-signature), [PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md) (the
-floor's signature) and
-[SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)
-(its stores' TLS without
-aws-lc-rs), and touch
-[CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md),
-whose self-update rests on the package signature.
+`deny.toml` bans.
 
 ## The channels that put code on the host
 
@@ -480,7 +495,6 @@ measure that has not been taken.
 Each open measure adds a row here — its number, and the observable that proves it — and leaves
 with the measure when it moves up into [What already holds](#what-already-holds).
 
-- **H20** — the key exchange: a connection between a Client and the Server negotiates
-  X25519MLKEM768, and one with a peer that offers only X25519 still connects. The signatures: a
-  package and a floor signed both ways verify on a Client that knows only Ed25519 and on one that
-  knows ML-DSA. The certificates: a peer that verifies only classical chains still connects.
+- **H20** — the certificates: a peer that verifies only classical chains still connects. The key
+  exchange and the signatures, taken, are held by the tests SEC-key-exchange-hybrid-ml-kem and
+  PKG-signatures-hybrid-ml-dsa name.

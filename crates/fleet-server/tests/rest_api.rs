@@ -2104,6 +2104,72 @@ async fn the_ui_shows_the_sha256_and_carries_the_signing_file_the_api_serves() {
     }
 }
 
+/// The Packages tab imports a signing file signed with both keys, `opamp-fleet-signing-v2`, by
+/// writing each entry's pair through its signature route, and shows both signature states; the
+/// Agents tab shows which Agents require both signatures and why a package is no candidate for one
+/// (PKG-signatures-hybrid-ml-dsa §10, §11 and §13). The page uses the names the API serves; a rename on
+/// either side breaks here rather than in a pill that never shows. What the page does with them
+/// is not run here: it is one embedded page with no frontend toolchain to run it in.
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[tokio::test]
+async fn the_ui_imports_a_signing_file_with_both_signatures_and_shows_both_states() {
+    let server = spawn().await;
+    let client = reqwest::Client::new();
+    let html = client
+        .get(url(server.rest_addr, "/"))
+        .send()
+        .await
+        .expect("get the UI")
+        .text()
+        .await
+        .expect("html");
+    for needle in [
+        "\"opamp-fleet-signing-v2\"",
+        "info.format === SIGNING_FORMAT_V2",
+        "JSON.stringify({ signature: e.signature, signature_ml_dsa: e.signature_ml_dsa })",
+        "stored.signature_ml_dsa_state",
+        "e.signature_ml_dsa_state",
+        "{ signature, signature_ml_dsa: mlDsa }",
+        "a.package_signature_missing",
+        "[\"opamp_fleet.package.signature\"] === \"ed25519+ml-dsa-65\"",
+    ] {
+        assert!(
+            html.contains(needle),
+            "the UI no longer contains {needle:?}"
+        );
+    }
+    assert!(
+        html.contains(&format!(
+            "[\"{}\"] === \"{}\"",
+            fleet_core::package::SIGNATURE_ATTRIBUTE,
+            fleet_core::package::SIGNATURE_HYBRID
+        )),
+        "the UI reads the attribute the Client reports"
+    );
+
+    let document: serde_json::Value = client
+        .get(url(server.rest_addr, "/api/v1/openapi.json"))
+        .send()
+        .await
+        .expect("get the document")
+        .json()
+        .await
+        .expect("json");
+    let schemas = &document["components"]["schemas"];
+    for (schema, field) in [
+        ("PackageEntryView", "signature_ml_dsa"),
+        ("PackageEntryView", "signature_ml_dsa_state"),
+        ("SignatureSpec", "signature_ml_dsa"),
+        ("FloorView", "signature_ml_dsa_state"),
+        ("AgentView", "package_signature_missing"),
+    ] {
+        assert!(
+            schemas[schema]["properties"][field].is_object(),
+            "{schema} no longer carries {field}"
+        );
+    }
+}
+
 /// The bundled UI is a client of the REST API and nothing more (SRV-deployments-and-pinned-rollouts §24), so its
 /// Enrolments tab depends on the names the enrolment routes share with it: the routes it calls and
 /// the fields it shows and sends, the requested key's fingerprint above all — what SEC-bootstrap-certificates-and-enrolment §10 lists

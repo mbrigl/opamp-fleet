@@ -1558,6 +1558,74 @@ async fn the_floors_are_handed_to_a_member_and_refused_to_a_revoked_certificate(
     );
 }
 
+/// The floors that carry both signatures stand behind the same admission: a member is handed
+/// them, a revoked certificate is refused `401`, and an enrolling host `403`.
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[tokio::test]
+async fn the_floor_pairs_are_admitted_as_the_floors_are() {
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let served = serve(
+        &pki,
+        Setup {
+            floors: true,
+            bootstrap: Some(&bootstrap),
+            ..revocations_setup(&pki)
+        },
+    )
+    .await;
+    let ml_dsa = [5u8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN];
+    served
+        .state
+        .floors()
+        .expect("armed")
+        .put_pair("otelcol", "2.0.0", vec![7; 64], Some(ml_dsa.to_vec()))
+        .expect("put");
+    let pairs = served
+        .endpoint
+        .replace("/v1/opamp", "/v1/package-floors/ml-dsa-65");
+    let (cert, key) = pki.issue("edge-01");
+    let http = client(&served.ca_pem, Some((&cert, &key)));
+    let response = http.get(&pairs).send().await.expect("send");
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+    let body: serde_json::Value = response.json().await.expect("json");
+    assert_eq!(
+        body,
+        serde_json::json!({
+            "otelcol": {
+                "version": "2.0.0",
+                "signature": hex::encode([7u8; 64]),
+                "signature_ml_dsa": hex::encode(ml_dsa),
+            }
+        })
+    );
+
+    let opened = client(&served.ca_pem, None)
+        .post(operator(&served, "/api/v1/enrolment/window"))
+        .json(&serde_json::json!({ "open_for_secs": 600 }))
+        .send()
+        .await
+        .expect("open window");
+    assert_eq!(opened.status(), 200);
+    let (bootstrap_cert, bootstrap_key) = bootstrap.issue_bootstrap("bootstrap");
+    let enrolling = client(&served.ca_pem, Some((&bootstrap_cert, &bootstrap_key)));
+    assert_eq!(
+        enrolling.get(&pairs).send().await.expect("send").status(),
+        reqwest::StatusCode::FORBIDDEN
+    );
+
+    served
+        .revocations
+        .as_ref()
+        .expect("armed")
+        .revoke_certificate("client", &cert_id(&cert).serial)
+        .expect("revoke");
+    assert_eq!(
+        http.get(&pairs).send().await.expect("send").status(),
+        reqwest::StatusCode::UNAUTHORIZED
+    );
+}
+
 /// An enrolling host is no member yet: with the window open, its bootstrap certificate is admitted
 /// to `/v1/opamp` but refused the floors `403`.
 /// Verifies: PKG-versions-high-water-mark-floor

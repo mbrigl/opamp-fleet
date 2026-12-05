@@ -364,14 +364,15 @@ impl OperatorCases {
 
     /// # Errors
     /// See [`PackageError`].
-    pub fn put_package_entry_signature(
+    pub fn put_package_entry_signatures(
         &self,
         id: &PackageId,
         platform: &Platform,
         signature: Vec<u8>,
+        signature_ml_dsa: Option<Vec<u8>>,
     ) -> Result<SignatureState, PackageError> {
         self.state
-            .put_package_entry_signature(id, platform, signature)
+            .put_package_entry_signatures(id, platform, signature, signature_ml_dsa)
     }
 
     /// # Errors
@@ -392,23 +393,43 @@ impl OperatorCases {
         self.state.floors().is_some()
     }
 
-    /// Every floor, by Agent type, with its signature state; `None` where floors are not
-    /// configured.
+    /// Every floor, by Agent type, with the state of its signature and of its ML-DSA-65 one;
+    /// `None` where floors are not configured.
     #[must_use]
-    pub fn floors(&self) -> Option<Vec<(String, Floor, SignatureState)>> {
-        self.state.floors().map(|floors| floors.list())
+    pub fn floors(&self) -> Option<Vec<(String, Floor, SignatureState, SignatureState)>> {
+        self.state.floors().map(|floors| {
+            floors
+                .list()
+                .into_iter()
+                .map(|(agent_type, floor, state)| {
+                    let ml_dsa = floors.ml_dsa_state(&agent_type, &floor);
+                    (agent_type, floor, state, ml_dsa)
+                })
+                .collect()
+        })
     }
 
-    /// Stores a floor; `None` where floors are not configured.
+    /// The state of the ML-DSA-65 signature of `floor`, the floor of `agent_type`
+    /// (PKG-signatures-hybrid-ml-dsa §6); `None` where floors are not configured.
+    #[must_use]
+    pub fn floor_ml_dsa_state(&self, agent_type: &str, floor: &Floor) -> Option<SignatureState> {
+        self.state
+            .floors()
+            .map(|floors| floors.ml_dsa_state(agent_type, floor))
+    }
+
+    /// Stores a floor with its signature and, when given, its ML-DSA-65 signature; `None` where
+    /// floors are not configured.
     pub fn put_floor(
         &self,
         agent_type: &str,
         version: &str,
         signature: Vec<u8>,
+        signature_ml_dsa: Option<Vec<u8>>,
     ) -> Option<Result<SignatureState, FloorError>> {
         self.state
             .floors()
-            .map(|floors| floors.put(agent_type, version, signature))
+            .map(|floors| floors.put_pair(agent_type, version, signature, signature_ml_dsa))
     }
 
     /// Removes a floor; `None` where floors are not configured.

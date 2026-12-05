@@ -565,6 +565,68 @@ async fn an_entry_needs_its_set_first() {
     assert_eq!(response.status(), 404);
 }
 
+/// The signature route takes the ML-DSA-65 signature beside the Ed25519 one and shows it on the
+/// entry; a write without it removes it, and one that is not hex or not 3 309 bytes is a `400`
+/// naming it (PKG-signatures-hybrid-ml-dsa §10).
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[tokio::test]
+async fn the_signature_route_takes_the_ml_dsa_signature_beside_the_ed25519_one() {
+    let (server, _scratch) = spawn_with_packages().await;
+    upload(&server, support::AGENT_TYPE, "1.0.0", b"bytes").await;
+    let put = |body: serde_json::Value| {
+        reqwest::Client::new()
+            .put(format!(
+                "{}/entries/{HOST}/signature",
+                set_url(&server, support::AGENT_TYPE, "1.0.0")
+            ))
+            .json(&body)
+            .send()
+    };
+    let entry = || async {
+        let set: serde_json::Value = reqwest::Client::new()
+            .get(set_url(&server, support::AGENT_TYPE, "1.0.0"))
+            .send()
+            .await
+            .expect("get package")
+            .json()
+            .await
+            .expect("json");
+        set["entries"][0].clone()
+    };
+    let ed25519 = "01".repeat(64);
+    let ml_dsa = "02".repeat(3309);
+
+    let response = put(serde_json::json!({ "signature": ed25519, "signature_ml_dsa": ml_dsa }))
+        .await
+        .expect("put");
+    assert_eq!(response.status(), 200);
+    let signed = entry().await;
+    assert_eq!(signed["signature"], ed25519.as_str());
+    assert_eq!(signed["signature_ml_dsa"], ml_dsa.as_str());
+
+    for bad in ["zz", "0202"] {
+        let response = put(serde_json::json!({ "signature": ed25519, "signature_ml_dsa": bad }))
+            .await
+            .expect("put");
+        assert_eq!(response.status(), 400, "{bad}");
+        let why = response.text().await.expect("body");
+        assert!(why.contains("signature_ml_dsa"), "{why}");
+    }
+    assert_eq!(
+        entry().await["signature_ml_dsa"],
+        ml_dsa.as_str(),
+        "a refused write changes nothing"
+    );
+
+    let response = put(serde_json::json!({ "signature": ed25519 }))
+        .await
+        .expect("put");
+    assert_eq!(response.status(), 200);
+    let alone = entry().await;
+    assert_eq!(alone["signature"], ed25519.as_str());
+    assert!(alone.get("signature_ml_dsa").is_none(), "{alone}");
+}
+
 /// A package is a *program*: an `otelcol-contrib` binary weighs hundreds of megabytes, so the
 /// entry route must not be bounded by the framework's 2 MiB default, and the artifact must reach
 /// the Agent unchanged whatever its size.
@@ -1974,6 +2036,119 @@ async fn with_a_verification_key_the_server_reports_valid_and_invalid_and_stores
     assert!(entries[1]["signature"].is_string(), "and stored");
 }
 
+/// With `[packages] verification_key_ml_dsa` the signature route answers each entry's
+/// `signature_ml_dsa_state`: `valid` for an ML-DSA-65 signature over the statement, `invalid` for
+/// one over other bytes — stored all the same, because the Server only reports — and `missing`
+/// for an entry signed with Ed25519 alone (PKG-signatures-hybrid-ml-dsa §6 and §10).
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[cfg(feature = "post-quantum")]
+#[tokio::test]
+async fn with_an_ml_dsa_key_the_server_reports_each_entrys_ml_dsa_state_and_stores_it() {
+    use ring::rand::SecureRandom as _;
+    let mut seed = [0u8; 32];
+    ring::rand::SystemRandom::new()
+        .fill(&mut seed)
+        .expect("seed");
+    let ml_dsa = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
+    let public = fleet_core::package::pair::MlDsa65Key::from_bytes(
+        &ml_dsa.expanded_key().verifying_key().encode(),
+    )
+    .expect("public key");
+    opamp::tls::install_ring_provider();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = PackageStore::open(dir.path().join("packages"))
+        .expect("store")
+        .with_ml_dsa_verifier(Some(Box::new(fleet_server::config::MlDsa65Verifier::new(
+            public,
+        ))));
+    let state = Arc::new(
+        AppState::new(dir.path().join("fleet-configs"))
+            .expect("configs")
+            .with_packages(Some(
+                PackageOffering::new(&dir.path().join("packages"), store).expect("deployments"),
+            )),
+    );
+    let (addr, rest_addr) =
+        support::serve(state.clone(), fleet_server::agent_cases::Admission::open()).await;
+    let server = TestServer {
+        addr,
+        rest_addr,
+        state,
+        _dir: dir,
+    };
+
+    create_set(&server, support::AGENT_TYPE, "1.0.0").await;
+    for platform in ["linux/amd64", "linux/arm64", "windows/amd64"] {
+        let response = upload_entry(
+            &server,
+            support::AGENT_TYPE,
+            "1.0.0",
+            platform,
+            platform.as_bytes(),
+        )
+        .await;
+        assert_eq!(response.status(), 200);
+    }
+    let ml_dsa_sign = |bytes: &[u8]| {
+        let statement =
+            fleet_core::package::statement(support::AGENT_TYPE, "1.0.0", &sha256(bytes));
+        hex::encode(
+            ml_dsa
+                .expanded_key()
+                .sign_randomized(&statement, b"", &mut ml_dsa::common::getrandom::SysRng)
+                .expect("sign")
+                .encode(),
+        )
+    };
+    let ed25519 = "01".repeat(64);
+    for (os, arch, body, expected) in [
+        (
+            "linux",
+            "amd64",
+            serde_json::json!({ "signature": ed25519, "signature_ml_dsa": ml_dsa_sign(b"linux/amd64") }),
+            "valid",
+        ),
+        (
+            "linux",
+            "arm64",
+            serde_json::json!({ "signature": ed25519, "signature_ml_dsa": ml_dsa_sign(b"the bytes before") }),
+            "invalid",
+        ),
+        (
+            "windows",
+            "amd64",
+            serde_json::json!({ "signature": ed25519 }),
+            "missing",
+        ),
+    ] {
+        let response = reqwest::Client::new()
+            .put(format!(
+                "{}/entries/{os}/{arch}/signature",
+                set_url(&server, support::AGENT_TYPE, "1.0.0")
+            ))
+            .json(&body)
+            .send()
+            .await
+            .expect("put");
+        assert_eq!(response.status(), 200, "{os}/{arch}: never refused");
+        let set: serde_json::Value = response.json().await.expect("json");
+        let entry = set["entries"]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .find(|entry| entry["os"] == os && entry["arch"] == arch)
+            .expect("the entry")
+            .clone();
+        assert_eq!(entry["signature_ml_dsa_state"], expected, "{os}/{arch}");
+        assert_eq!(entry["signature_state"], "unchecked", "{os}/{arch}");
+        assert_eq!(
+            entry["signature_ml_dsa"].is_string(),
+            expected != "missing",
+            "{os}/{arch}: stored as given"
+        );
+    }
+}
+
 /// Has `stable` hold `version` and signs its entry with a fixed signature.
 async fn hold_and_sign(server: &TestServer, version: &str) {
     let held = reqwest::Client::new()
@@ -3307,6 +3482,124 @@ async fn put_floor(
         .send()
         .await
         .expect("put floor")
+}
+
+/// A floor stored with an ML-DSA-65 signature is listed with it beside its state. The Agent plane
+/// answers `GET /v1/package-floors` byte for byte as before, every floor with its Ed25519
+/// signature alone, and `GET /v1/package-floors/ml-dsa-65` with the floors that carry both, the
+/// others left out. A write without the ML-DSA-65 signature takes the floor off the second route.
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[tokio::test]
+async fn a_floor_with_an_ml_dsa_signature_is_served_on_its_own_route() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let server = spawn_with_floors(dir.path(), &[0; 32], None).await;
+    let ml_dsa = vec![5u8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN];
+    let floors = server.state.floors().expect("armed").clone();
+    floors
+        .put_pair("otelcol", "2.0.0", vec![7; 64], Some(ml_dsa.clone()))
+        .expect("put");
+    assert_eq!(
+        put_floor(&server, "promtail", "3.0.0", &[8; 64])
+            .await
+            .status(),
+        200
+    );
+
+    let listed = list_floors(&server).await;
+    assert_eq!(listed[0]["agent_type"], "otelcol");
+    assert_eq!(listed[0]["signature"], hex::encode([7u8; 64]));
+    assert_eq!(listed[0]["signature_ml_dsa"], hex::encode(&ml_dsa));
+    assert_eq!(listed[0]["signature_state"], "invalid");
+    assert!(listed[1].get("signature_ml_dsa").is_none(), "{listed}");
+
+    let fetch = |path: &'static str| {
+        let url = format!("http://{}{path}", server.addr);
+        async move {
+            reqwest::Client::new()
+                .get(url)
+                .send()
+                .await
+                .expect("fetch")
+                .text()
+                .await
+                .expect("body")
+        }
+    };
+    assert_eq!(
+        fetch("/v1/package-floors").await,
+        format!(
+            "{{\"otelcol\":{{\"signature\":\"{}\",\"version\":\"2.0.0\"}},\
+             \"promtail\":{{\"signature\":\"{}\",\"version\":\"3.0.0\"}}}}",
+            hex::encode([7u8; 64]),
+            hex::encode([8u8; 64]),
+        ),
+        "the body of before"
+    );
+    let pairs: serde_json::Value =
+        serde_json::from_str(&fetch("/v1/package-floors/ml-dsa-65").await).expect("json");
+    assert_eq!(
+        pairs,
+        serde_json::json!({
+            "otelcol": {
+                "version": "2.0.0",
+                "signature": hex::encode([7u8; 64]),
+                "signature_ml_dsa": hex::encode(&ml_dsa),
+            }
+        })
+    );
+
+    assert_eq!(
+        put_floor(&server, "otelcol", "2.0.0", &[7; 64])
+            .await
+            .status(),
+        200
+    );
+    assert_eq!(
+        fetch("/v1/package-floors/ml-dsa-65").await,
+        "{}",
+        "written without it"
+    );
+}
+
+/// `PUT /api/v1/package-floors/{agent_type}` takes `signature_ml_dsa` beside the signature: both
+/// are stored, outlive a restart and are listed with the floor's state; one that is not hex or not
+/// 3 309 bytes is refused naming it, and nothing changes.
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[tokio::test]
+async fn a_floor_is_put_with_an_ml_dsa_signature() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let server = spawn_with_floors(dir.path(), &[0; 32], None).await;
+    let ml_dsa = hex::encode([5u8; fleet_core::package::ML_DSA_65_SIGNATURE_LEN]);
+    let put = |server: &TestServer, version: &str, ml_dsa: &str| {
+        reqwest::Client::new()
+            .put(format!(
+                "http://{}/api/v1/package-floors/otelcol",
+                server.rest_addr
+            ))
+            .json(&serde_json::json!({
+                "version": version,
+                "signature": hex::encode([7u8; 64]),
+                "signature_ml_dsa": ml_dsa,
+            }))
+            .send()
+    };
+    let stored = put(&server, "2.0.0", &ml_dsa).await.expect("put");
+    assert_eq!(stored.status(), 200);
+    let view: serde_json::Value = stored.json().await.expect("json");
+    assert_eq!(view["signature_ml_dsa"], ml_dsa.as_str());
+    assert_eq!(view["signature_state"], "invalid");
+    for bad in ["zz".to_string(), hex::encode([5u8; 64])] {
+        let refused = put(&server, "2.1.0", &bad).await.expect("put");
+        assert_eq!(refused.status(), 400);
+        let why = refused.text().await.expect("body");
+        assert!(why.contains("signature_ml_dsa"), "{why}");
+    }
+    let restarted = spawn_with_floors(dir.path(), &[0; 32], None).await;
+    let listed = list_floors(&restarted).await;
+    assert_eq!(listed[0]["version"], "2.0.0", "nothing refused changed it");
+    assert_eq!(listed[0]["signature"], hex::encode([7u8; 64]));
+    assert_eq!(listed[0]["signature_ml_dsa"], ml_dsa.as_str());
+    assert_eq!(listed[0]["signature_state"], "invalid");
 }
 
 /// `GET /api/v1/package-floors`.

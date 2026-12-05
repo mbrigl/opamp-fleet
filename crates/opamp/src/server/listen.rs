@@ -239,6 +239,10 @@ impl ServerTls {
         // `RustlsConfig::from_config` leaves ALPN to the caller, unlike the from-PEM constructors,
         // and without it every HTTP/2 client fails the negotiation.
         config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        // rustls follows the client's order by default, and a Go client puts AES-128-GCM first;
+        // the listener's own order puts the suites with a 256-bit key first
+        // (SEC-suites-prefer-256-bit-keys §3).
+        config.ignore_client_order = true;
         Ok(Arc::new(config))
     }
 }
@@ -336,9 +340,14 @@ impl Listener {
     }
 
     /// Serves TLS with `config`, usually built by [`ServerTls::rustls_config`].
+    ///
+    /// The listener chooses the suite by its own order, whatever `config` says, so every TLS
+    /// listener prefers the suites with a 256-bit key (SEC-suites-prefer-256-bit-keys §3).
     #[must_use]
     pub fn with_tls(mut self, config: Arc<ServerConfig>) -> Self {
-        self.tls = Some(config);
+        let mut config = Arc::unwrap_or_clone(config);
+        config.ignore_client_order = true;
+        self.tls = Some(Arc::new(config));
         self
     }
 
@@ -1650,5 +1659,193 @@ mod tests {
         .await;
         assert!(pinged, "the listener sent no ping");
         assert!(ended.is_ok(), "a peer that answers no ping was kept");
+    }
+
+    /// A listener's configuration for a fresh self-signed certificate, and the PEM of that
+    /// certificate for a client to trust.
+    fn suite_listener() -> (Arc<ServerConfig>, String) {
+        let key = rcgen::KeyPair::generate().expect("key");
+        let cert = rcgen::CertificateParams::new(vec!["localhost".to_string()])
+            .expect("parameters")
+            .self_signed(&key)
+            .expect("self-sign");
+        let config = ServerTls {
+            identity: Identity {
+                cert_pem: cert.pem().into_bytes(),
+                key_pem: key.serialize_pem().into_bytes().into(),
+            },
+            client_auth: ClientAuth::None,
+        }
+        .rustls_config()
+        .expect("server config");
+        (config, cert.pem())
+    }
+
+    /// A client of this project's provider whose suites are `suites`, in that order, or the
+    /// provider's own when `suites` is empty.
+    fn suite_client(
+        trusted: &str,
+        suites: &[rustls::SupportedCipherSuite],
+    ) -> Arc<rustls::ClientConfig> {
+        let mut provider = crate::tls::provider();
+        if !suites.is_empty() {
+            provider.cipher_suites = suites.to_vec();
+        }
+        Arc::new(
+            rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+                .with_protocol_versions(crate::tls::PROTOCOL_VERSIONS)
+                .expect("TLS 1.3")
+                .with_root_certificates(root_store(trusted.as_bytes()).expect("roots"))
+                .with_no_client_auth(),
+        )
+    }
+
+    /// The suite a client and a listener agree on, the handshake run in memory.
+    fn negotiated_suite(
+        client: Arc<rustls::ClientConfig>,
+        server: Arc<ServerConfig>,
+    ) -> rustls::CipherSuite {
+        let name = rustls::pki_types::ServerName::try_from("localhost").expect("name");
+        let mut client = rustls::ClientConnection::new(client, name).expect("client");
+        let mut server = rustls::ServerConnection::new(server).expect("server");
+        while client.is_handshaking() || server.is_handshaking() {
+            let mut progressed = false;
+            while client.wants_write() {
+                let mut flight = Vec::new();
+                client.write_tls(&mut flight).expect("client writes");
+                server
+                    .read_tls(&mut flight.as_slice())
+                    .expect("server reads");
+                server.process_new_packets().expect("server accepts");
+                progressed = true;
+            }
+            while server.wants_write() {
+                let mut flight = Vec::new();
+                server.write_tls(&mut flight).expect("server writes");
+                client
+                    .read_tls(&mut flight.as_slice())
+                    .expect("client reads");
+                client.process_new_packets().expect("client accepts");
+                progressed = true;
+            }
+            assert!(progressed, "the handshake stalled");
+        }
+        let suite = client
+            .negotiated_cipher_suite()
+            .expect("client suite")
+            .suite();
+        assert_eq!(
+            server
+                .negotiated_cipher_suite()
+                .expect("server suite")
+                .suite(),
+            suite
+        );
+        suite
+    }
+
+    /// Verifies: SEC-suites-prefer-256-bit-keys
+    #[test]
+    fn this_projects_client_and_listener_negotiate_aes_256_gcm() {
+        let (server, trusted) = suite_listener();
+        assert_eq!(
+            negotiated_suite(suite_client(&trusted, &[]), server),
+            rustls::CipherSuite::TLS13_AES_256_GCM_SHA384
+        );
+    }
+
+    /// A client that puts AES-128-GCM first, as Go's `crypto/tls` does on hardware with AES
+    /// instructions, still gets AES-256-GCM: the listener chooses by its own order.
+    /// Verifies: SEC-suites-prefer-256-bit-keys
+    #[test]
+    fn a_client_preferring_aes_128_gcm_gets_aes_256_gcm() {
+        use rustls::crypto::ring::cipher_suite::{
+            TLS13_AES_128_GCM_SHA256, TLS13_AES_256_GCM_SHA384, TLS13_CHACHA20_POLY1305_SHA256,
+        };
+        let (server, trusted) = suite_listener();
+        let client = suite_client(
+            &trusted,
+            &[
+                TLS13_AES_128_GCM_SHA256,
+                TLS13_AES_256_GCM_SHA384,
+                TLS13_CHACHA20_POLY1305_SHA256,
+            ],
+        );
+        assert_eq!(
+            negotiated_suite(client, server),
+            rustls::CipherSuite::TLS13_AES_256_GCM_SHA384
+        );
+    }
+
+    /// Without AES-256-GCM in the offer, the other suite with a 256-bit key comes before
+    /// AES-128-GCM, whatever the client's order.
+    /// Verifies: SEC-suites-prefer-256-bit-keys
+    #[test]
+    fn a_client_without_aes_256_gcm_gets_chacha20_poly1305_before_aes_128_gcm() {
+        use rustls::crypto::ring::cipher_suite::{
+            TLS13_AES_128_GCM_SHA256, TLS13_CHACHA20_POLY1305_SHA256,
+        };
+        let (server, trusted) = suite_listener();
+        let client = suite_client(
+            &trusted,
+            &[TLS13_AES_128_GCM_SHA256, TLS13_CHACHA20_POLY1305_SHA256],
+        );
+        assert_eq!(
+            negotiated_suite(client, server),
+            rustls::CipherSuite::TLS13_CHACHA20_POLY1305_SHA256
+        );
+    }
+
+    /// The order removes no suite: a peer that offers AES-128-GCM alone still connects.
+    /// Verifies: SEC-suites-prefer-256-bit-keys
+    #[test]
+    fn a_client_offering_aes_128_gcm_alone_still_connects() {
+        use rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256;
+        let (server, trusted) = suite_listener();
+        let client = suite_client(&trusted, &[TLS13_AES_128_GCM_SHA256]);
+        assert_eq!(
+            negotiated_suite(client, server),
+            rustls::CipherSuite::TLS13_AES_128_GCM_SHA256
+        );
+    }
+
+    /// A TLS listener chooses by its own order whatever configuration it is handed, even one built
+    /// elsewhere that follows the client's order: a client in Go's order still gets AES-256-GCM.
+    /// Verifies: SEC-suites-prefer-256-bit-keys
+    #[tokio::test]
+    async fn a_tls_listener_chooses_by_its_own_order_whatever_configuration_it_is_given() {
+        use rustls::crypto::ring::cipher_suite::{
+            TLS13_AES_128_GCM_SHA256, TLS13_AES_256_GCM_SHA384, TLS13_CHACHA20_POLY1305_SHA256,
+        };
+        let (config, trusted) = suite_listener();
+        let mut config = (*config).clone();
+        config.ignore_client_order = false;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let address = listener.local_addr().expect("address");
+        tokio::spawn(
+            Listener::new(listener, Handle::new())
+                .with_tls(Arc::new(config))
+                .serve(Router::new()),
+        );
+        let client = suite_client(
+            &trusted,
+            &[
+                TLS13_AES_128_GCM_SHA256,
+                TLS13_AES_256_GCM_SHA384,
+                TLS13_CHACHA20_POLY1305_SHA256,
+            ],
+        );
+        let suite = tokio::task::spawn_blocking(move || {
+            let name = rustls::pki_types::ServerName::try_from("localhost").expect("name");
+            let mut connection = rustls::ClientConnection::new(client, name).expect("client");
+            let mut stream = std::net::TcpStream::connect(address).expect("connect");
+            while connection.is_handshaking() {
+                connection.complete_io(&mut stream).expect("handshake");
+            }
+            connection.negotiated_cipher_suite().expect("suite").suite()
+        })
+        .await
+        .expect("client task");
+        assert_eq!(suite, rustls::CipherSuite::TLS13_AES_256_GCM_SHA384);
     }
 }

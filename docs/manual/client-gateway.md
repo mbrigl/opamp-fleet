@@ -19,6 +19,7 @@ every Agent a connection of its own.
 | Rate per host behind it | 10 messages a second, burst 300 |
 | Package cache | `<state_dir>/gateway-packages`, at most `package_cache_bytes`, default 10 GiB |
 | Revocation list | fetched every 30 s; without one younger than 300 s every peer gets `503` |
+| Package floors | `/v1/package-floors` and `/v1/package-floors/ml-dsa-65`, each fetched at its start and hourly ([below](#package-floors)) |
 | Enrolment | relayed for hosts on `https://`, with `bootstrap_ca_file` set |
 
 Every key, default and zero: [the reference](client-config-reference.md#every-key-at-a-glance).
@@ -247,6 +248,26 @@ start and hourly. The Client's own connection and Supervisors go on.
 
 **To recover:** find out why it was refused. Remove the file and restart the Client. Each Agent is
 then bound again by the next report for it, from whichever host sends one first.
+
+## Package floors
+
+A Gateway hands the hosts behind it the signed floors of its Server
+([A signed floor](client-packages.md#a-signed-floor)). It serves two routes, each from its own
+fetch.
+
+| Route | Holds | Asked by |
+|---|---|---|
+| `/v1/package-floors` | every floor, with its Ed25519 signature | a Client with `verification_key` alone |
+| `/v1/package-floors/ml-dsa-65` | the floors that carry both signatures | a Client that also names `verification_key_ml_dsa` |
+
+- It fetches each route from its Server at its start and once an hour. Each route answers what the
+  Gateway last fetched from that route. A failed fetch keeps what it held, and is logged.
+- Both stand behind the handshake and the revocation verdict of `/v1/opamp`. An enrolling peer gets
+  `403`. Before its first fetch, a route answers `503`.
+- It checks no signature. Each host checks its own.
+- **Update the Gateway before its hosts get the ML-DSA-65 key.** A Gateway of 0.8.10 or older
+  answers `/v1/package-floors/ml-dsa-65` with `404`. A host with both keys behind it then keeps no
+  new floor until the Gateway is updated. The floors it holds stay.
 
 ## What a Gateway does not do
 

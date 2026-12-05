@@ -19,7 +19,10 @@
 //! certificate (SRV-fleet-record-agents-hosts §18 and §20). **Nor can a label speak in a Supervisor's**:
 //! `supervisor.*` is what a Supervisor states about its Client and the Package it installed
 //! (CLT-agent-and-gateway-measures §10), and a label is refused there as in
-//! `fleet.*` (SRV-fleet-record-agents-hosts §20). A label already stored
+//! `fleet.*` (SRV-fleet-record-agents-hosts §20). **Nor can a label say which package signatures
+//! a Client requires**: `opamp_fleet.package.signature` is what a Client holding both keys reports
+//! (PKG-signatures-hybrid-ml-dsa §7 and §11), and a label that set it would have an Ed25519-only
+//! Client offered a pair it cannot check. A label already stored
 //! with a key in either space is ignored: it enters no effective description and nothing inherits
 //! it, and the fleet row lists it as ignored.
 
@@ -32,9 +35,12 @@ use opamp::proto::AgentDescription;
 pub const RESERVED_PREFIX: &str = "fleet.";
 
 /// Whether a label key is in a space no label may speak in: the Server's `fleet.` or a Supervisor's
-/// `supervisor.` (SRV-fleet-record-agents-hosts §20).
+/// `supervisor.` (SRV-fleet-record-agents-hosts §20), or the key that says which package
+/// signatures a Client requires, which only the Agent reports (PKG-signatures-hybrid-ml-dsa §11).
 pub fn is_reserved_label(key: &str) -> bool {
-    key.starts_with(RESERVED_PREFIX) || key.starts_with(opamp::attributes::SUPERVISOR_PREFIX)
+    key.starts_with(RESERVED_PREFIX)
+        || key.starts_with(opamp::attributes::SUPERVISOR_PREFIX)
+        || key == fleet_core::package::SIGNATURE_ATTRIBUTE
 }
 
 /// The labels a Client Agent's group inherits (SRV-fleet-record-agents-hosts §19): its own, without the ones in
@@ -88,6 +94,13 @@ pub fn check_pairs(set: &BTreeMap<String, String>) -> Result<(), String> {
                  those keys, the kinds its Client carries and the version of the Package it \
                  installed; choose another key",
                 opamp::attributes::SUPERVISOR_PREFIX
+            ));
+        }
+        if key == fleet_core::package::SIGNATURE_ATTRIBUTE {
+            return Err(format!(
+                "label {key:?} is the Client's own statement of which package signatures it \
+                 requires — a Client holding both keys reports it, and a label cannot set it; \
+                 set [packages] verification_key_ml_dsa on the host instead"
             ));
         }
         if value.trim().is_empty() {
@@ -305,6 +318,37 @@ mod tests {
         assert!(crate::deployments::matches(
             &labels(&[("os.type", "linux")]),
             Some(&effective)
+        ));
+    }
+
+    /// Only the Agent says which package signatures its Client requires: a label with the key is
+    /// refused, and one stored anyway, own or inherited, does not make the Agent require both
+    /// (PKG-signatures-hybrid-ml-dsa §11).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn a_label_cannot_make_an_agent_require_both_signatures() {
+        let key = fleet_core::package::SIGNATURE_ATTRIBUTE;
+        let hybrid = labels(&[(key, fleet_core::package::SIGNATURE_HYBRID)]);
+        let refused = check_pairs(&hybrid).expect_err("the key is the Client's");
+        assert!(refused.contains(key), "{refused}");
+        assert!(inheritable(&hybrid).is_empty());
+
+        let plain = described(&[("os.type", "linux")]);
+        for (own, inherited) in [(&hybrid, &NONE), (&NONE, &hybrid)] {
+            let effective = effective_description(&Sources {
+                host: &NONE,
+                reported: Some(&plain),
+                own,
+                inherited,
+            });
+            assert!(
+                !crate::packages::requires_pair(effective.as_ref()),
+                "a stored label is ignored"
+            );
+        }
+        let reported = described(&[(key, fleet_core::package::SIGNATURE_HYBRID)]);
+        assert!(crate::packages::requires_pair(
+            with_labels(Some(&reported), &NONE).as_ref()
         ));
     }
 

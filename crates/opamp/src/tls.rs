@@ -12,29 +12,47 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::SupportedProtocolVersion;
 use zeroize::Zeroizing;
 
+#[cfg(feature = "post-quantum")]
+mod x25519_mlkem768;
+
 /// The one protocol version either side speaks (specification Q-3).
 pub const PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::TLS13];
 
 /// The ring provider with the three TLS 1.3 suites and nothing else (DEV-six-crates-tokio-axum-socket2). A provider without
 /// a TLS 1.2 suite cannot negotiate TLS 1.2, whoever builds the configuration from it.
+///
+/// The suites with a 256-bit key come first, AES-256-GCM before ChaCha20-Poly1305, and
+/// AES-128-GCM last, in every build: a 256-bit key keeps a 128-bit margin against Grover's search
+/// (SEC-suites-prefer-256-bit-keys §1). Moving AES-128-GCM up is not a harmless tidy-up.
+///
+/// With the `post-quantum` feature its key exchange groups start with `X25519MLKEM768`, before
+/// ring's X25519, P-256 and P-384, which stay for a classical peer
+/// (SEC-key-exchange-hybrid-ml-kem §5).
 #[must_use]
 pub fn provider() -> CryptoProvider {
     use rustls::crypto::ring::cipher_suite::{
         TLS13_AES_128_GCM_SHA256, TLS13_AES_256_GCM_SHA384, TLS13_CHACHA20_POLY1305_SHA256,
     };
-    CryptoProvider {
+    #[cfg_attr(not(feature = "post-quantum"), allow(unused_mut))]
+    let mut provider = CryptoProvider {
         cipher_suites: vec![
             TLS13_AES_256_GCM_SHA384,
-            TLS13_AES_128_GCM_SHA256,
             TLS13_CHACHA20_POLY1305_SHA256,
+            TLS13_AES_128_GCM_SHA256,
         ],
         ..rustls::crypto::ring::default_provider()
-    }
+    };
+    #[cfg(feature = "post-quantum")]
+    provider
+        .kx_groups
+        .insert(0, x25519_mlkem768::X25519MLKEM768);
+    provider
 }
 
 /// Installs [`provider`] as the process-wide rustls provider — ring, never a system library
-/// (SEC-tls13-bounded-input-capped-waits) — once; later calls are no-ops. A binary calls it at startup, before anything builds
-/// a TLS client. reqwest's `rustls-no-provider` feature refuses to build a client without a process
+/// (SEC-tls13-bounded-input-capped-waits), with the hybrid key exchange of `libcrux-ml-kem` in
+/// front of ring's groups in a build with `post-quantum` (SEC-key-exchange-hybrid-ml-kem) — once;
+/// later calls are no-ops. A binary calls it at startup, before anything builds a TLS client. reqwest's `rustls-no-provider` feature refuses to build a client without a process
 /// provider, which is the guarantee that keeps aws-lc-rs and its cmake out of the build; and since
 /// reqwest builds its own configuration from this provider, it speaks TLS 1.3 alone too.
 pub fn install_ring_provider() {
@@ -239,6 +257,62 @@ mod tests {
             .cipher_suites
             .iter()
             .all(|suite| suite.version() == &rustls::version::TLS13));
+    }
+
+    /// The two suites with a 256-bit key come first, AES-256-GCM before ChaCha20-Poly1305, and
+    /// AES-128-GCM last — in a build with the feature and without.
+    /// Verifies: SEC-suites-prefer-256-bit-keys
+    #[test]
+    fn the_provider_prefers_the_suites_with_256_bit_keys() {
+        use rustls::CipherSuite;
+        let suites: Vec<CipherSuite> = provider()
+            .cipher_suites
+            .iter()
+            .map(|suite| suite.suite())
+            .collect();
+        assert_eq!(
+            suites,
+            [
+                CipherSuite::TLS13_AES_256_GCM_SHA384,
+                CipherSuite::TLS13_CHACHA20_POLY1305_SHA256,
+                CipherSuite::TLS13_AES_128_GCM_SHA256,
+            ]
+        );
+    }
+
+    /// A default build offers ring's groups alone, and no hybrid.
+    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn a_default_build_offers_no_hybrid_group() {
+        use rustls::NamedGroup;
+        let groups: Vec<NamedGroup> = provider().kx_groups.iter().map(|g| g.name()).collect();
+        assert_eq!(
+            groups,
+            [
+                NamedGroup::X25519,
+                NamedGroup::secp256r1,
+                NamedGroup::secp384r1
+            ]
+        );
+    }
+
+    /// A build with the feature offers the hybrid first, and ring's groups beside it.
+    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn a_build_with_the_feature_offers_the_hybrid_first_and_x25519_beside_it() {
+        use rustls::NamedGroup;
+        let groups: Vec<NamedGroup> = provider().kx_groups.iter().map(|g| g.name()).collect();
+        assert_eq!(
+            groups,
+            [
+                NamedGroup::X25519MLKEM768,
+                NamedGroup::X25519,
+                NamedGroup::secp256r1,
+                NamedGroup::secp384r1
+            ]
+        );
     }
 
     /// A key file that holds no key is an error, not an empty identity.

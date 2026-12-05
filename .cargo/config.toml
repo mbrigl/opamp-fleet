@@ -1,0 +1,11 @@
+# Settings every cargo command run in this checkout takes, the release, CI and a build from source
+# among them.
+
+[env]
+# libcrux-ml-kem, the ML-KEM-768 of the hybrid TLS key exchange (SEC-key-exchange-hybrid-ml-kem
+# §4), has its portable and AVX2 code formally verified, not its NEON code. Its build scripts, and
+# those of libcrux-intrinsics and libcrux-sha3, turn the NEON code on for every aarch64 build
+# unless this is set, so every aarch64 build takes the verified portable code. `force` keeps an
+# environment that sets it otherwise from turning NEON back on. The test
+# `cargo_config_keeps_libcrux_off_its_unverified_neon_code` holds it.
+LIBCRUX_DISABLE_SIMD128 = { value = "1", force = true }

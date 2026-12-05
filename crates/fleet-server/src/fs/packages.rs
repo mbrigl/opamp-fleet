@@ -102,6 +102,30 @@ fn parse(stem: &str, path: &Path, text: &str) -> Result<Package, String> {
                 ));
             }
         }
+        // The ML-DSA-65 signature stands beside an Ed25519 one, never alone, and is held to its
+        // length as a write is (PKG-signatures-hybrid-ml-dsa §10).
+        let signature_ml_dsa = entry
+            .signature_ml_dsa_hex
+            .map(hex::decode)
+            .transpose()
+            .map_err(|e| format!("invalid signature_ml_dsa_hex in {}: {e}", path.display()))?;
+        if let Some(ml_dsa) = &signature_ml_dsa {
+            if signature.is_none() {
+                return Err(format!(
+                    "invalid signature_ml_dsa_hex in {}: an ML-DSA-65 signature without an \
+                     Ed25519 one",
+                    path.display()
+                ));
+            }
+            if ml_dsa.len() != fleet_core::package::ML_DSA_65_SIGNATURE_LEN {
+                return Err(format!(
+                    "invalid signature_ml_dsa_hex in {}: {} bytes, not {}",
+                    path.display(),
+                    ml_dsa.len(),
+                    fleet_core::package::ML_DSA_65_SIGNATURE_LEN
+                ));
+            }
+        }
         // Of two spellings that fold onto one platform, the one stored under the canonical
         // spelling is served, else the first in the file, as the database store chooses.
         let spelling = (entry.os.clone(), entry.arch.clone());
@@ -123,6 +147,7 @@ fn parse(stem: &str, path: &Path, text: &str) -> Result<Package, String> {
                 content_hash,
                 size: entry.size,
                 signature,
+                signature_ml_dsa,
             },
         );
     }
@@ -183,6 +208,7 @@ impl PackageBackend for FsPackageBackend {
         platform: &Platform,
         content_hash: &[u8],
         signature: Option<&[u8]>,
+        signature_ml_dsa: Option<&[u8]>,
     ) -> Result<Signed, PackageError> {
         if self.read(id)?.is_none() {
             return Ok(Signed::Changed(None));
@@ -191,6 +217,7 @@ impl PackageBackend for FsPackageBackend {
             self.amend(id, |package| match package.entries.get_mut(platform) {
                 Some(entry) if entry.content_hash == content_hash => {
                     entry.signature = signature.map(<[u8]>::to_vec);
+                    entry.signature_ml_dsa = signature_ml_dsa.map(<[u8]>::to_vec);
                     (true, Signed::Written)
                 }
                 stored => (false, Signed::Changed(stored.cloned())),
@@ -239,6 +266,10 @@ struct EntryMeta {
     /// The operator's Ed25519 signature over this entry, hex (PKG-signed-packages-and-delivery); absent while unsigned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     signature_hex: Option<String>,
+    /// The operator's ML-DSA-65 signature over this entry, hex (PKG-signatures-hybrid-ml-dsa §10);
+    /// absent while the entry carries none, so an entry without one is written as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    signature_ml_dsa_hex: Option<String>,
 }
 
 impl PackageMeta {
@@ -255,6 +286,7 @@ impl PackageMeta {
                     sha256: hex::encode(&entry.content_hash),
                     size: entry.size,
                     signature_hex: entry.signature.as_ref().map(hex::encode),
+                    signature_ml_dsa_hex: entry.signature_ml_dsa.as_ref().map(hex::encode),
                 })
                 .collect(),
         }

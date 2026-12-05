@@ -1432,3 +1432,113 @@ async fn a_self_update_whose_signature_does_not_verify_is_refused_and_the_client
         .collect();
     assert!(staged.is_empty(), "nothing was staged: {staged:?}");
 }
+
+/// A Client holding both keys checks its own update as it checks any package: offered a pair
+/// whose ML-DSA-65 half does not verify, it fails the self-update with `InstallFailed` naming the
+/// ML-DSA-65 signature, stages nothing and keeps running the version it runs
+/// (PKG-signatures-hybrid-ml-dsa §8).
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[cfg(feature = "post-quantum")]
+#[tokio::test]
+async fn a_self_update_to_a_client_with_both_keys_requires_both_signatures() {
+    let _serial = one_at_a_time().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
+
+    let artifact = std::fs::read(&client).expect("read the client binary");
+    let content_hash = <sha2::Sha256 as sha2::Digest>::digest(&artifact);
+    let store_dir = tempfile::tempdir().expect("store dir");
+    let store = PackageStore::open(store_dir.path().to_path_buf()).expect("store");
+    let set =
+        fleet_server::packages::PackageId::new("supervisor", NEWER_VERSION).expect("package id");
+    store.create(&set).expect("create package");
+    store
+        .put_entry(&set, &this_host(), artifact)
+        .expect("put entry");
+
+    let (addr, state) = spawn_server(store).await;
+    let root = dir.path().join("install");
+    let program = install_layout(&root, &client);
+    let previous = std::fs::canonicalize(root.join("current")).expect("current resolves");
+    let state_dir = dir.path().join("client-state");
+    let config = dir.path().join("supervisor.toml");
+    let mut seed = [0u8; 32];
+    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut seed).expect("seed");
+    let ml_dsa = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
+    std::fs::write(
+        &config,
+        config_toml(addr, &state_dir)
+            + &format!(
+                "verification_key_ml_dsa = \"{}\"\n",
+                hex::encode(ml_dsa.expanded_key().verifying_key().encode())
+            )
+            + &common::client_identity(dir.path()),
+    )
+    .expect("write config");
+
+    let mut service = Supervised::start(&program, &config);
+
+    // The Ed25519 half is the operator's over this artifact; the ML-DSA-65 half is over other
+    // bytes.
+    let statement = fleet_core::package::statement(&set.agent_type, &set.version, &content_hash);
+    let other = fleet_core::package::statement(
+        &set.agent_type,
+        &set.version,
+        &<sha2::Sha256 as sha2::Digest>::digest(b"another artifact"),
+    );
+    let signature = signing_key().0.sign(&statement).as_ref().to_vec();
+    let signature_ml_dsa = ml_dsa
+        .expanded_key()
+        .sign_randomized(&other, b"", &mut ml_dsa::common::getrandom::SysRng)
+        .expect("sign")
+        .encode()
+        .to_vec();
+    let ring = ring_holding_signed(&state, &set, None);
+    state
+        .packages()
+        .expect("package delivery")
+        .put_signatures(&set, &this_host(), signature, Some(signature_ml_dsa))
+        .expect("the pair onto the entry");
+    common::wait_until_within(SLOW_DEADLINE, "the rollout act to reach the agent", || {
+        service.tend();
+        state
+            .rollout_deployment(&ring)
+            .ok()
+            .filter(|assigned| *assigned >= 1)
+            .map(|_| ())
+    })
+    .await;
+
+    let error = common::wait_until_within(
+        SLOW_DEADLINE,
+        "the self-update to be reported InstallFailed",
+        || {
+            service.tend();
+            let snapshot = state.snapshot();
+            let agent = view(&snapshot, "self-updating-client")?;
+            let package = agent.packages.iter().find(|p| p.name == "supervisor")?;
+            (package.status == "InstallFailed").then(|| package.error.clone())
+        },
+    )
+    .await;
+    assert!(
+        error.contains("ML-DSA-65 signature is invalid"),
+        "the failure names the ML-DSA-65 signature: {error:?}"
+    );
+    assert!(
+        service.exits.is_empty(),
+        "a refused package is not a reason to restart: exits {:?}",
+        service.exits
+    );
+    assert_eq!(
+        std::fs::canonicalize(root.join("current")).expect("current resolves"),
+        previous,
+        "nothing was pointed anywhere else"
+    );
+    let staged: Vec<_> = std::fs::read_dir(root.join("versions"))
+        .expect("versions")
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_name().to_string_lossy().contains(NEWER_VERSION))
+        .collect();
+    assert!(staged.is_empty(), "nothing was staged: {staged:?}");
+}

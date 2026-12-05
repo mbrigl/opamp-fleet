@@ -281,15 +281,17 @@ pub async fn run_on_timed(
     tokio::spawn(write_reports(cache.clone(), shutdown.clone()));
     // The floors, fetched when the Gateway starts and once an hour, and handed down as last
     // fetched (PKG-versions-high-water-mark-floor §16).
-    let relayed = floors::Relayed::default();
+    // Both routes, each from its own fetch (PKG-signatures-hybrid-ml-dsa §12).
+    let (relayed, pairs) = (floors::Relayed::default(), floors::Relayed::pairs());
     tokio::spawn(floors::refresh(
-        relayed.clone(),
+        vec![relayed.clone(), pairs.clone()],
         config.clone(),
         shutdown.clone(),
         timings.floors_refresh,
     ));
     let floors = Arc::new(floors::Downstream {
         relayed,
+        pairs,
         revocations: revocations.clone(),
         members: members.clone(),
     });

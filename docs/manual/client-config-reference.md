@@ -37,6 +37,7 @@ Rules of the file:
 | | `cert_file`, `key_file` | required | |
 | [`[packages]`](#packages) | `self_update` | `true` | |
 | | `verification_key` | unset: no package is taken | |
+| | `verification_key_ml_dsa` | unset: Ed25519 alone | fails startup without `verification_key` |
 | | `archive_key` | unset | |
 | | `probation_deadline_secs` | `1800` (30 minutes) | fails startup |
 | | `rollback_retry_secs` | `21600` (six hours) | turns the retry off |
@@ -117,6 +118,8 @@ region = "eu-central"
 - A key starting `supervisor.` fails the start, naming it: quoted, dotted, or under
   `[attributes.supervisor]`. That namespace holds the kinds (`supervisor.kind.*`) and
   `supervisor.package.version`. The Server refuses a label there too.
+- `opamp_fleet.package.signature` fails the start too, quoted or dotted. The Client reports it
+  from its keys ([`verification_key_ml_dsa`](#packages)), and the Server refuses a label with it.
 - An entry for `service.name` or `service.instance.name` is ignored. The Supervisor reports both.
 - To tag **one** Agent, set a Server label (`PUT /api/v1/agents/<uid>/labels`). It applies at once.
   A label on the Client Agent holds for all its Agents, below their own labels.
@@ -148,6 +151,7 @@ region = "eu-central"
 [packages]
 self_update = true
 verification_key = "<hex-encoded Ed25519 public key>"
+verification_key_ml_dsa = "<hex-encoded ML-DSA-65 public key>"
 archive_key = "the key an encrypted .7z was packed with"
 probation_deadline_secs = 1800
 rollback_retry_secs = 21600
@@ -157,12 +161,35 @@ rollback_retry_secs = 21600
 |---|---|
 | `self_update` | Consent for the Server to replace this Client. An absent key or section consents. `false` withdraws it; Supervisors still take packages. Needs `verification_key`. [More](client-self-update.md). |
 | `verification_key` | **Required to take any package.** Each artifact's Ed25519 signature must verify against it. Without it no Agent declares `AcceptsPackages`, and the start says so once. An offer anyway is refused before download, `InstallFailed`, naming the key. A malformed key fails the start. Make it with `opamp-fleetctl package keygen` ([the Server](server.md#packages-and-deployments-distributing-software)). |
+| `verification_key_ml_dsa` | With it, each artifact's ML-DSA-65 signature must verify against it as well, the Client's own update included. Every Agent then reports `opamp_fleet.package.signature = ed25519+ml-dsa-65`, and an offer without both signatures is refused before download. Valid only beside `verification_key`. Set alone, or malformed, it fails the start naming the key. It needs a Client built with the `post-quantum` feature, as every release artifact is; built without it, the Client fails the start naming the feature, and an install fails on `package-signing-key-ml-dsa.pub` for a new file. A self-update to such a build fails each start and rolls back ([probation](client-self-update.md#probation-commit-or-rollback)): give a host with the key release artifacts, or a build with the feature. The Server never sets it. Make it with `opamp-fleetctl package keygen --ml-dsa` ([both signatures](client-packages.md#both-signatures)). |
 | `archive_key` | Opens an encrypted `.7z`. One secret for the fleet. The Server never learns it; the artifact opens only on the host that runs it. |
 | `probation_deadline_secs` | How long a new Client version has, from the switch, to commit. The new version reads it from its own file. |
 | `rollback_retry_secs` | How long after a rollback the Client asks once more for the rolled-back version. A second rollback is final. |
 
 **Not here:** which artifact a Supervisor gets is a Deployment's decision, and downloads come only
 from the Client's own origin.
+
+**Moving a host to both signatures.** An install writes `verification_key_ml_dsa` from
+`package-signing-key-ml-dsa.pub` among the fleet's files
+([Files beside the program](client-install.md#files-beside-the-program)); an installed host keeps
+its file and moves by an edit of it:
+
+1. Update the Server and every Gateway the host reaches, and sign each Package and floor it is to
+   take with both keys ([both signatures](client-packages.md#both-signatures)). Until then the
+   host takes no package and keeps no new floor.
+2. Add the line under `[packages]`, beside `verification_key`, with the public key
+   `opamp-fleetctl package keygen --ml-dsa` printed:
+
+   ```toml
+   [packages]
+   verification_key = "<hex-encoded Ed25519 public key>"
+   verification_key_ml_dsa = "<hex-encoded ML-DSA-65 public key>"
+   ```
+
+3. Restart the service. A key set alone, or malformed, fails the start naming it.
+
+Its Agents then report `opamp_fleet.package.signature = ed25519+ml-dsa-65`, and the Server sends
+them both signatures. Deleting the line and restarting returns the host to Ed25519 alone.
 
 **Every install writes `self_update`** into the file it creates:
 

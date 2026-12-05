@@ -17,6 +17,139 @@ carries a date once its tag exists.
 
 ## [0.8.11]
 
+### Added
+
+- **A Client can require an ML-DSA-65 signature beside the Ed25519 one**
+  ([PKG-signatures-hybrid-ml-dsa](docs/adr/PKG-signatures-hybrid-ml-dsa.md)). A quantum computer
+  forges Ed25519; it cannot forge ML-DSA-65 of FIPS 204. Make a second key with
+  `opamp-fleetctl package keygen --ml-dsa`, and sign each artifact with both keys:
+  `opamp-fleetctl package sign --ml-dsa-key <file>` prints the ML-DSA-65 signature on a second
+  line. Give it to the entry as `signature_ml_dsa` beside `signature` on
+  `PUT …/entries/{os}/{arch}/signature`; a write without it removes a stored one. A Client whose
+  `[packages]` names `verification_key_ml_dsa` beside `verification_key` takes a package, its own
+  update included, only when both signatures verify. Its Agents report
+  `opamp_fleet.package.signature = ed25519+ml-dsa-65`, and the Server offers them both
+  signatures. An entry without the ML-DSA-65 one is no candidate for them, and the fleet view's
+  `package_signature_missing` says so. The key set alone, or malformed, fails the start. A Client
+  without it, and every Agent without the attribute, sees nothing change. Neither `[attributes]`
+  nor a Server label may set the attribute: the Client's start fails, and the label is refused.
+  The PostgreSQL store gains a nullable column, `package_entries.signature_ml_dsa`, at startup.
+  **What to do:** nothing, unless a host is to require both signatures: then sign every entry with
+  both keys first, and add the public key to that host's `supervisor.toml` after. A Server of
+  0.8.10 or older offers such a host the Ed25519 signature alone, which it refuses. During a
+  rolling update, an instance of 0.8.10 that replaces an entry's bytes or Ed25519 signature
+  leaves its ML-DSA-65 signature as it was. A host with both keys then refuses that install, and
+  nothing else changes. A Server that holds `[packages] verification_key_ml_dsa` reports an
+  ML-DSA-65 signature over bytes the entry no longer holds as `signature_ml_dsa_state` `invalid`;
+  without that key nothing flags it. Write both signatures of such an entry again once every
+  instance runs 0.8.11. A PostgreSQL row with an ML-DSA-65 signature but no Ed25519 one is read
+  without it. A Server rolled back to 0.8.10 on PostgreSQL ignores the column. On the filesystem
+  store it fails to open a store that holds an ML-DSA-65 signature: remove those signatures first.
+- **A floor can carry an ML-DSA-65 signature, and a Client with both keys keeps only such a floor**
+  ([PKG-signatures-hybrid-ml-dsa §9](docs/adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §12](docs/adr/PKG-signatures-hybrid-ml-dsa.md)).
+  `opamp-fleetctl package floor --ml-dsa-key <file>` prints the ML-DSA-65 signature on a second
+  line. Give it as `signature_ml_dsa` beside `signature` on
+  `PUT /api/v1/package-floors/{agent_type}`; a write without it leaves the floor without one, and
+  the list shows it. The Agent plane, and each Gateway, serves
+  `GET /v1/package-floors/ml-dsa-65` with the floors that carry both signatures.
+  `GET /v1/package-floors` answers exactly as before. A Client that names
+  `verification_key_ml_dsa` fetches the new route and keeps a floor only when both signatures
+  verify. Its `package-floors.json` keeps its format, so a Client rolled back reads it. The
+  PostgreSQL store gains a nullable column, `package_floors.signature_ml_dsa`, at startup.
+  **What to do:** update the Server and every Gateway, and sign each floor with both keys, before a
+  host is given the ML-DSA-65 key. Such a host keeps no floor signed with Ed25519 alone. A Server
+  or Gateway of 0.8.10 or older answers the new route `404`, and the host then keeps no new floor
+  until that hop is updated; the floors it holds stay. During a rolling update, an instance of
+  0.8.10 that raises a floor leaves the ML-DSA-65 signature of the version before. A host with both
+  keys then keeps its old floor, and nothing else changes. A Server that holds
+  `[packages] verification_key_ml_dsa` reports that floor's `signature_ml_dsa_state` `invalid`.
+  Write that floor again with both
+  signatures once every instance runs 0.8.11. A Server rolled back to 0.8.10 on PostgreSQL ignores
+  the column. On the filesystem store it fails to open a floors file that holds an ML-DSA-65
+  signature: write those floors again without it first. A floor signature that is not 64 bytes,
+  which no release writes, fails the filesystem store's open; PostgreSQL skips that floor and
+  warns.
+- **A whole Package is signed with both keys at once, and the Server checks the second signature**
+  ([PKG-signatures-hybrid-ml-dsa §6](docs/adr/PKG-signatures-hybrid-ml-dsa.md),
+  [PKG-signatures-hybrid-ml-dsa §13](docs/adr/PKG-signatures-hybrid-ml-dsa.md)).
+  `opamp-fleetctl package sign --key <file> --ml-dsa-key <file> --signing-info <file>` signs
+  every entry of a signing file with both keys and writes it as `opamp-fleet-signing-v2`, with
+  `signature_ml_dsa` beside `signature`. Without `--ml-dsa-key` it reads and writes
+  `opamp-fleet-signing-v1` exactly as before, and refuses a v2 file. The Packages tab imports both
+  formats, writes each entry's pair, and shows each entry's ML-DSA-65 state beside the Ed25519
+  one; its Sign field takes an ML-DSA-65 signature beside the Ed25519 one. The Agents tab marks an
+  Agent that requires both signatures. `server.toml` may name `[packages] verification_key_ml_dsa`,
+  the hex ML-DSA-65 public key. With it, each entry and each floor reports
+  `signature_ml_dsa_state` `valid` or `invalid`; without it, `unchecked`, and `missing` where
+  there is no such signature. An entry's is checked when it is written and when the store is
+  loaded, a floor's when it is written and when it is listed. An `invalid` one is stored and
+  offered all the same. The log warns when one is written, and for an entry when the store is
+  loaded too. A floor's `package_floor.set` audit entry names the state when an ML-DSA-65
+  signature was written. A malformed key fails the start naming it. **What to do:** nothing; to
+  have the Server check the second signature, add the ML-DSA-65 public key to its `[packages]`.
+- **A new host can require both signatures from its first start**
+  ([PKG-signatures-hybrid-ml-dsa §5](docs/adr/PKG-signatures-hybrid-ml-dsa.md)). The fleet's files
+  may hold `package-signing-key-ml-dsa.pub`, the hex ML-DSA-65 public key, beside
+  `package-signing-key.pub`. `service install --endpoint`, and with it `install.sh`, the `.msi`
+  with `FLEETFILES`, `install.ps1 -FleetFiles` and winget, writes it into the new
+  `supervisor.toml` as `[packages] verification_key_ml_dsa`, so the Client requires both
+  signatures when it first starts. `--interactive` takes it unasked beside the Ed25519 key it
+  offered from the same directory. The file without a usable `package-signing-key.pub` beside it,
+  or holding no ML-DSA-65 key, fails the install before anything is written, naming the file. An
+  install that keeps an existing `supervisor.toml` leaves it unchanged and only warns. A key file
+  may start with a UTF-8 byte order mark; UTF-16 text is named as such. `opamp-fleetctl pki init
+  --ml-dsa` makes the ML-DSA-65 key pair with the rest, its seed and its public key in the offline
+  directory, and names the key in `supervisor.toml.fragment`. `opamp-fleetctl package keygen --out
+  <dir>` writes the private key and the public key into a directory under the fleet files' names.
+  An answer that removes the Ed25519 key in the questionnaire now removes
+  `verification_key_ml_dsa` with it. **What to do:** nothing; a fleet directory without the file
+  installs as before. Before a host gets the key, update the Server and every Gateway and sign
+  every entry and floor with both keys: such a host refuses an offer without both, its own update
+  included. To move a host installed before, add the key to its `supervisor.toml` and restart it.
+- **ML-DSA-65 is in a build only with the `post-quantum` feature, and every release artifact has
+  it** ([PKG-signatures-hybrid-ml-dsa §14](docs/adr/PKG-signatures-hybrid-ml-dsa.md)). The Cargo
+  feature `post-quantum` of `fleet-agent`, `fleet-server` and `fleet-tools` is off by default; a
+  build without it carries no ML-DSA code. The released Client, Server image, `opamp-fleetctl`
+  and installers are built with it. Built without it, the Client fails its start on `[packages]
+  verification_key_ml_dsa` naming the feature, never reports `opamp_fleet.package.signature` and
+  fetches `GET /v1/package-floors` alone; `service install` fails on
+  `package-signing-key-ml-dsa.pub` for a new `supervisor.toml` and only warns for a kept one. The
+  Server built without it fails its start on its own `verification_key_ml_dsa`, and still stores,
+  offers and serves ML-DSA-65 signatures, each reported `unchecked`. `opamp-fleetctl` built
+  without it refuses `keygen --ml-dsa`, `sign --ml-dsa-key`, `floor --ml-dsa-key` and `pki init
+  --ml-dsa`. **What to do:** nothing with the released artifacts. A program built from source
+  needs `--features post-quantum` to hold or check an ML-DSA-65 key.
+- **Outbound connections offer a post-quantum key exchange first, and the Server takes it from a
+  peer that lists it first**
+  ([SEC-key-exchange-hybrid-ml-kem](docs/adr/SEC-key-exchange-hybrid-ml-kem.md)). A build with
+  the `post-quantum` feature, as every release artifact is, offers the hybrid TLS 1.3 key exchange
+  X25519MLKEM768 of RFC 10024 before X25519, P-256 and P-384: ML-KEM-768 beside X25519, so a
+  connection recorded today stays confidential against a later quantum computer. The Client, the
+  Gateway, `opamp-fleetctl` and the Server's connections to its stores, mirrors and telemetry
+  offer it first. The Agent plane, the Operator plane and a Gateway's listener take the group in
+  the peer's order, so a peer that lists the hybrid first gets it: a Client of this release,
+  Chrome from version 131, Go from 1.24. Every other peer gets the classical group it got before
+  and none is refused; one that takes X25519 needs no HelloRetryRequest. A ClientHello of such a
+  build is about 1.2 KB larger until rustls remembers the group the server took. The aarch64
+  builds take ML-KEM's formally verified portable code in place of its NEON code. `cargo deny` now
+  checks the five targets the release builds alone. **What to do:** nothing. A program built from
+  source needs `--features post-quantum` to offer the hybrid, and has to be built from the checkout
+  so it takes `.cargo/config.toml`. A peer that cannot read a ClientHello split over several TCP
+  reads fails such a handshake ([tldr.fail](https://tldr.fail/)): fix or bypass it, or run a build
+  without the feature, since no setting turns the hybrid off.
+
+### Changed
+
+- **Every TLS connection prefers AES-256-GCM, and the Server and the Gateway choose the suite**
+  ([SEC-suites-prefer-256-bit-keys](docs/adr/SEC-suites-prefer-256-bit-keys.md)). The suites with
+  a 256-bit key now come first: AES-256-GCM, then ChaCha20-Poly1305, then AES-128-GCM. A quantum
+  computer halves the strength of a key against search, and a 256-bit key keeps 128 bits of it.
+  Both planes and a Gateway's endpoint now choose by this order rather than by the client's, so a
+  client that lists AES-128-GCM first, as Go's TLS does, gets AES-256-GCM. This holds in every
+  build, with `post-quantum` and without. **What to do:** nothing. No suite was removed, and a peer
+  that offers only AES-128-GCM or only ChaCha20-Poly1305 connects as before.
+
 ### Fixed
 
 - **An HTTP/2 response its peer strands behind a lowered window ends its connection**

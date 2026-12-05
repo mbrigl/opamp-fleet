@@ -88,6 +88,11 @@ pub struct ClientConfig {
     /// signature is checked against. Set from the file at load; not itself a file key.
     #[serde(skip)]
     pub package_key: Option<Vec<u8>>,
+    /// The `[packages].verification_key_ml_dsa` decoded once at load — the ML-DSA-65 public key
+    /// the second half of a package signature pair is checked against
+    /// (PKG-signatures-hybrid-ml-dsa §5). Set only beside [`package_key`](Self::package_key).
+    #[serde(skip)]
+    pub package_key_ml_dsa: Option<Vec<u8>>,
     /// The file's own text with secret values masked (see
     /// [`redact_secrets`](crate::config_file::redact_secrets)), kept from load so the Client's own
     /// Agent can report it as its effective configuration — the file *is* what this Client runs (a
@@ -560,6 +565,11 @@ pub struct PackagesConfig {
     /// it; without it this Client takes no packages at all, its own self-update included
     /// (PKG-signed-packages-and-delivery, CLT-self-update-one-lifecycle).
     pub verification_key: Option<String>,
+    /// Hex-encoded ML-DSA-65 public key (PKG-signatures-hybrid-ml-dsa §5). With it every offered
+    /// package, this Client's own update included, must carry both an Ed25519 and an ML-DSA-65
+    /// signature, and each must verify. Valid only beside `verification_key`. The Server never
+    /// sets it.
+    pub verification_key_ml_dsa: Option<String>,
     /// `allowed_sources`, which PKG-signed-packages-and-delivery removed: a package is downloaded only from this Client's
     /// own Server origin. Read only so that [`ClientConfig::checked`] can refuse it by name — a
     /// list an operator believes is in force, and is not, is worse than a failed start.
@@ -619,6 +629,7 @@ impl std::fmt::Debug for PackagesConfig {
         f.debug_struct("PackagesConfig")
             .field("self_update", &self.self_update)
             .field("verification_key", &self.verification_key)
+            .field("verification_key_ml_dsa", &self.verification_key_ml_dsa)
             .field("leftover_allowed_sources", &self.leftover_allowed_sources)
             .field(
                 "archive_key",
@@ -664,6 +675,17 @@ fn operator_attributes<'de, D: serde::Deserializer<'de>>(
                 first_leaf(key, &value)
             )));
         }
+        // Which package signatures this Client requires is said by its keys, never by an
+        // attribute (PKG-signatures-hybrid-ml-dsa §7): set by hand, it would ask the Server for a
+        // pair this Client cannot check, or claim a check it does not make.
+        if first_leaf(key.clone(), &value) == fleet_core::package::SIGNATURE_ATTRIBUTE {
+            return Err(D::Error::custom(format!(
+                "[attributes] {:?}: the Client reports this key itself, from the keys it holds — \
+                 set [packages] verification_key_ml_dsa beside verification_key to require both \
+                 signatures. Remove the entry.",
+                fleet_core::package::SIGNATURE_ATTRIBUTE
+            )));
+        }
         match value {
             toml::Value::String(text) => {
                 attributes.insert(key, text);
@@ -694,6 +716,7 @@ impl Default for PackagesConfig {
         PackagesConfig {
             self_update: default_self_update(),
             verification_key: None,
+            verification_key_ml_dsa: None,
             leftover_allowed_sources: None,
             archive_key: None,
             probation_deadline_secs: default_probation_deadline_secs(),
@@ -1161,6 +1184,7 @@ impl Default for ClientConfig {
             packages: None,
             leftover_self_update: None,
             package_key: None,
+            package_key_ml_dsa: None,
             source: None,
             path: None,
             state_dir_as_written: default_state_dir(),
@@ -1295,6 +1319,41 @@ impl ClientConfig {
             })?;
             config.package_key = Some(key);
         }
+        // The ML-DSA-65 key is decoded at load too, and only stands beside the Ed25519 one: alone
+        // it would say both signatures are required where no package is taken at all
+        // (PKG-signatures-hybrid-ml-dsa §5).
+        if let Some(key_hex) = config
+            .packages
+            .as_ref()
+            .and_then(|p| p.verification_key_ml_dsa.as_ref())
+        {
+            // A build without ML-DSA cannot check the second signature, and a host that names
+            // the key must not take a package on Ed25519 alone (PKG-signatures-hybrid-ml-dsa §14).
+            if !cfg!(feature = "post-quantum") {
+                return Err(format!(
+                    "{}: [packages].verification_key_ml_dsa is set, and this Client is built \
+                     without the post-quantum feature, so it cannot check an ML-DSA-65 \
+                     signature — install a release build, build with --features post-quantum, \
+                     or remove the key",
+                    path.display()
+                ));
+            }
+            if config.package_key.is_none() {
+                return Err(format!(
+                    "{}: [packages].verification_key_ml_dsa is set without \
+                     [packages].verification_key — the ML-DSA-65 key is required beside the \
+                     Ed25519 one, never in its place",
+                    path.display()
+                ));
+            }
+            let key = fleet_core::package::ml_dsa_public_key(key_hex).map_err(|e| {
+                format!(
+                    "{}: [packages].verification_key_ml_dsa is not an ML-DSA-65 public key: {e}",
+                    path.display()
+                )
+            })?;
+            config.package_key_ml_dsa = Some(key);
+        }
         // A limit of zero would refuse every message, and the Baseline knows no "unlimited": the
         // limit is mandatory, so a value that cannot carry a message fails startup.
         if config.max_message_size_bytes == 0 {
@@ -1357,6 +1416,12 @@ impl ClientConfig {
     /// The Ed25519 public key package signatures are verified against (PKG-signed-packages-and-delivery), or `None`.
     pub fn package_key(&self) -> Option<&[u8]> {
         self.package_key.as_deref()
+    }
+
+    /// The ML-DSA-65 public key the second half of a package signature pair is verified against
+    /// (PKG-signatures-hybrid-ml-dsa §5), or `None`. With it, a package needs both signatures.
+    pub fn package_key_ml_dsa(&self) -> Option<&[u8]> {
+        self.package_key_ml_dsa.as_deref()
     }
 
     /// The CA bundle that replaces the built-in roots, when one is configured (SEC-tls13-bounded-input-capped-waits).
@@ -2913,5 +2978,106 @@ mod tests {
             .expect("defaults")
             .source
             .is_none());
+    }
+
+    /// `verification_key_ml_dsa` loads beside `verification_key` as the ML-DSA-65 key; alone, or
+    /// malformed, it fails the start naming the key (PKG-signatures-hybrid-ml-dsa §5).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn an_ml_dsa_key_loads_only_beside_the_ed25519_key_and_only_well_formed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let ml_dsa = "ab".repeat(fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN);
+        let ed25519 = "07".repeat(32);
+
+        std::fs::write(
+            &path,
+            format!("[packages]\nverification_key = \"{ed25519}\"\nverification_key_ml_dsa = \"{ml_dsa}\"\n"),
+        )
+        .expect("write");
+        let loaded = ClientConfig::load(&path).expect("both keys load");
+        assert_eq!(loaded.package_key(), Some(&[7u8; 32][..]));
+        assert_eq!(
+            loaded.package_key_ml_dsa(),
+            Some(&[0xab; fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN][..])
+        );
+
+        for (body, why) in [
+            (format!("verification_key_ml_dsa = \"{ml_dsa}\""), "without"),
+            (
+                format!("verification_key = \"{ed25519}\"\nverification_key_ml_dsa = \"abcd\""),
+                "1952",
+            ),
+            (
+                format!("verification_key = \"{ed25519}\"\nverification_key_ml_dsa = \"zz\""),
+                "hex",
+            ),
+        ] {
+            std::fs::write(&path, format!("[packages]\n{body}\n")).expect("write");
+            let err = ClientConfig::load(&path).expect_err(&body);
+            assert!(err.contains("verification_key_ml_dsa"), "{body}: {err}");
+            assert!(err.contains(why), "{body}: {err}");
+        }
+
+        std::fs::write(
+            &path,
+            format!("[packages]\nverification_key = \"{ed25519}\"\n"),
+        )
+        .expect("write");
+        assert!(ClientConfig::load(&path)
+            .expect("the Ed25519 key alone loads as today")
+            .package_key_ml_dsa()
+            .is_none());
+    }
+
+    /// Compiled without the `post-quantum` feature, `verification_key_ml_dsa` fails the start
+    /// naming the key and the feature, a well-formed key beside the Ed25519 one included; the
+    /// Ed25519 key alone loads as before (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn without_the_post_quantum_feature_an_ml_dsa_key_fails_the_start() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let ml_dsa = "ab".repeat(fleet_core::package::ML_DSA_65_PUBLIC_KEY_LEN);
+        let ed25519 = "07".repeat(32);
+        for body in [
+            format!("verification_key = \"{ed25519}\"\nverification_key_ml_dsa = \"{ml_dsa}\""),
+            format!("verification_key_ml_dsa = \"{ml_dsa}\""),
+        ] {
+            std::fs::write(&path, format!("[packages]\n{body}\n")).expect("write");
+            let err = ClientConfig::load(&path).expect_err(&body);
+            assert!(err.contains("verification_key_ml_dsa"), "{body}: {err}");
+            assert!(err.contains("post-quantum"), "{body}: {err}");
+        }
+        std::fs::write(
+            &path,
+            format!("[packages]\nverification_key = \"{ed25519}\"\n"),
+        )
+        .expect("write");
+        let loaded = ClientConfig::load(&path).expect("the Ed25519 key alone loads");
+        assert_eq!(loaded.package_key(), Some(&[7u8; 32][..]));
+        assert!(loaded.package_key_ml_dsa().is_none());
+    }
+
+    /// `[attributes]` cannot state which package signatures the Client requires, however TOML
+    /// spells the key: the start fails naming it (PKG-signatures-hybrid-ml-dsa §7).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn the_hybrid_attribute_cannot_be_configured() {
+        for text in [
+            "[attributes]\n\"opamp_fleet.package.signature\" = \"ed25519+ml-dsa-65\"\n",
+            "[attributes]\nopamp_fleet.package.signature = \"ed25519+ml-dsa-65\"\n",
+        ] {
+            let err = toml::from_str::<ClientConfig>(text)
+                .expect_err(text)
+                .to_string();
+            assert!(
+                err.contains("opamp_fleet.package.signature"),
+                "{text}: {err}"
+            );
+            assert!(err.contains("verification_key_ml_dsa"), "{text}: {err}");
+        }
     }
 }

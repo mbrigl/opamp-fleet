@@ -3,7 +3,9 @@
 # Builds one shipped program in its release profile: the 'release-build' job of
 # .github/workflows/ci.yml runs it for the Client on Linux, Windows, and macOS and for the Server
 # on Linux, the platforms each ships on (docs/SPECIFICATION.md). It shows on every pull request
-# that a release would build; the release itself builds in .github/workflows/release.yml.
+# that a release would build; the release itself builds in .github/workflows/release.yml. It builds
+# with the post-quantum feature, as the release does (PKG-signatures-hybrid-ml-dsa §14); the default
+# build is scripts/check-rust.sh's.
 # scripts/check-all.sh runs it for both programs on the local platform.
 #
 # Needs the Rust toolchain of rust-toolchain.toml.
@@ -29,4 +31,4 @@ case "${1:-}" in
 esac
 command -v cargo >/dev/null || { echo "cargo is required (rust-toolchain.toml names the toolchain)" >&2; exit 1; }
 
-cargo build -p "$1" --release --locked
+cargo build -p "$1" --release --locked --features post-quantum
