@@ -3185,7 +3185,9 @@ use `wss://` or `https://` endpoints, and Clients trusting a private CA set `ca_
 their margin against a later quantum computer: AES-256-GCM first, then ChaCha20-Poly1305, then
 AES-128-GCM. It chooses by this order, not by the client's, so a client that lists AES-128-GCM
 first still gets AES-256-GCM when it offers it. A client that offers only AES-128-GCM still
-connects. The order holds in every build, and no setting changes it.
+connects. A client without AES hardware that prefers ChaCha20-Poly1305, such as a Go program on
+an older ARM or MIPS board, now gets AES-256-GCM too. The order holds in every build, and no
+setting changes it.
 
 **Post-quantum key exchange.** A Server built with the `post-quantum` feature, as the released
 image is, also offers the hybrid key exchange X25519MLKEM768: ML-KEM-768 beside X25519, so a

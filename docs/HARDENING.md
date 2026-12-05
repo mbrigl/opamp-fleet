@@ -387,8 +387,10 @@ computer breaks all of them. The key exchange matters first, because traffic rec
 decrypted later; a signature can only be forged once such a computer exists. The symmetric suites
 and hashes (AES-GCM, ChaCha20-Poly1305, SHA-256/384) are not broken by it; Grover's search halves
 the strength of their keys at most. A 256-bit key keeps 128 bits of it, so every connection
-prefers AES-256-GCM, then ChaCha20-Poly1305, and takes AES-128-GCM only from a peer that offers
-nothing else; every listener chooses by that order, in every build
+offers AES-256-GCM first, then ChaCha20-Poly1305, then AES-128-GCM, in every build. This
+project's listeners choose by that order, and take AES-128-GCM only from a peer that offers
+nothing else. As a client, this project leaves the choice to the server: a third-party server
+that applies its own order may still pick AES-128-GCM
 ([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). CNSA 2.0 asks for
 AES-256; NIST holds AES-128 safe for decades, so AES-128-GCM stays for the peer that needs it. OpAMP
 prescribes no algorithm — the CSR and certificates are PEM, the content hash is opaque and the
