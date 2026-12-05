@@ -112,6 +112,10 @@ Six crates in one workspace
   `tls` reads PEM and installs the ring provider. It reads no file and knows nothing of this
   project. With the `post-quantum` feature, `tls::x25519_mlkem768` adds the hybrid key exchange
   X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`, X25519 from ring.
+  With the same feature, `tls::ml_dsa` verifies ML-DSA-65 under `0x0905` beside ring's
+  algorithms and loads an ML-DSA-65 key, with `ml-dsa`; a listener then holds a second, ML-DSA
+  identity and presents it to a peer that names its CA
+  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   version taken apart (`version`), the platform aliases (`platform`), the statements a package
   signature and a floor cover, with the one download range both ends serve (`package`)

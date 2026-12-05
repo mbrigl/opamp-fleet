@@ -64,6 +64,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The hybrid key exchange, with `libcrux-ml-kem` and `ring`
             // (SEC-key-exchange-hybrid-ml-kem).
             ("tls::x25519_mlkem768", Adapter),
+            // ML-DSA-65 in the TLS provider, with `ml-dsa`, `ring` and rustls' traits
+            // (SEC-agent-plane-ml-dsa-chains).
+            ("tls::ml_dsa", Adapter),
             // The WebSocket configuration both ends share, with `tungstenite`.
             ("websocket", Adapter),
         ],
