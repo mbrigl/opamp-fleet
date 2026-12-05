@@ -11,13 +11,14 @@ move at once when the register holds the renewed certificate, matched by issuer,
 SHA-256 of its public key, and that certificate's chain of predecessors goes back to an enrolment an
 operator approved. Until ticket 05 queues them, it answers every other move `BadRequest`, so nothing
 it should not sign is signed. It answers `BadRequest` to an ML-DSA renewal of an ML-DSA certificate
-the register does not hold. In every build, the default one included, it refuses a renewal of
-either kind whose renewed certificate's issuer and serial the register holds under another key
-fingerprint, and it takes a registered certificate's Host and subject values from the register,
-not from the certificate. That hardens today's classical renewal and gets a security entry under
-*Changed* in the changelog. The member check, the revocation list, the Gateways' list and the audit
-of a signature hold for ML-DSA certificates. `server pki status` and the running Server's watch read
-every CA of a bundle and the new files.
+the register does not hold. In every build, the default one included, it refuses a renewal of either
+kind whose renewed certificate's issuer and serial the register holds under another key fingerprint,
+and it takes a registered certificate's Host and subject values from the register, not from the
+certificate. A renewal of a certificate the register does not hold takes the Host derived from its
+issuer and serial, never the Host its SAN names. These harden today's classical renewal and get a
+security entry under *Changed* in the changelog. The member check, the revocation list, the
+Gateways' list and the audit of a signature hold for ML-DSA certificates. `server pki status` and
+the running Server's watch read every CA of a bundle and the new files.
 
 ## Acceptance criteria
 
@@ -34,9 +35,16 @@ every CA of a bundle and the new files.
       answers `BadRequest` and signs nothing; and the same holds in a build with the feature.
 - [ ] Given a twin, when its holder sends an ML-DSA renewal request, then the Server answers
       `BadRequest`, so no move can follow from a twin's renewal.
-- [ ] Given a registered certificate whose SAN names another Host or whose subject differs from
-      its register entry, when it is renewed, then the new certificate carries the Host and
-      subject values of the register entry.
+- [ ] Given a register fixture whose entry names another Host and other subject values than the
+      certificate it holds, signed with the client CA's key and the holder's key both at hand,
+      when that certificate is renewed, then the new certificate carries the Host and subject
+      values of the register entry.
+- [ ] Given a default build and a certificate minted outside the register whose SAN names a
+      registered Host H, when it is renewed classically, then the new certificate lands under the
+      Host derived from the minted certificate's issuer and serial, not under H, and H's count of
+      valid certificates is unchanged; and the same holds with the feature.
+- [ ] Given H holding one valid certificate and three minted certificates naming H renewed
+      classically, when H's own Client renews, then H's renewal is signed.
 - [ ] Given a certificate minted outside the register, renewed once classically and signed at
       once as today, when the renewed certificate's holder sends a move, then the Server signs
       nothing, as the chain is not rooted in an approved enrolment.
@@ -76,7 +84,8 @@ every CA of a bundle and the new files.
   `crates/fleet-server/tests/mutual_tls.rs`, `crates/fleet-server/tests/pki_cli.rs`,
   `crates/fleet-agent/tests/interop_opamp_go.rs`, `docs/manual/server.md`,
   `docs/ARCHITECTURE.md`, `CHANGELOG.md` (a security entry under *Changed* for the twin refusal,
-  in every build).
+  the register-sourced Host and subject values and the derived Host of a certificate outside the
+  register, each in every build).
 - The record: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md)
   clauses 4 to 10, 14 and 21;
   [SEC-admission-by-client-certificate §5](../../adr/SEC-admission-by-client-certificate.md) to

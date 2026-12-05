@@ -36,16 +36,19 @@ reasons are [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-cha
   a `kind` and the renewed certificate; the configuration keys `_ml_dsa` in `[tls]`, `[client_ca]`
   and `[gateway.tls]`; `server pki status` and the Server's watch, which read every CA of a bundle;
   the `pki` commands of `opamp-fleetctl`; the fleet's files.
-- **What must stay:** everything a default build does but the refusal of a twin's renewal, and
-  everything a build with the feature does for a peer without an ML-DSA anchor. A foreign agent, the
-  Go interop agent, a Client whose `server-ca.pem` holds the classical CA alone, the Operator plane
-  and enrolment with a bootstrap certificate all see the classical chain as today. A host with the
-  anchor still enrols with its classical bootstrap certificate, over the ML-DSA server chain. A
-  Client's own telemetry and a download from a third-party mirror accept the classical chain as
-  today. The tests that pin this are the TLS tests of `opamp`, the Server's mutual-TLS, enrolment
-  and renewal tests, the Client's CSR and renewal tests, the Gateway's TLS, enrolment and revocation
-  tests, the `pki` tests of both programs, and the Go interop test. They must pass in both builds,
-  unchanged but for the fields the pending queue's listing gains.
+- **What must stay:** everything a default build does but three changes to the classical renewal: a
+  twin's renewal is refused, a registered certificate's Host and subject values come from the
+  register, and a certificate outside the register renews under the Host derived from its issuer and
+  serial, never its SAN's. Also everything a build with the feature does for a peer without an
+  ML-DSA anchor. A foreign agent, the Go interop agent, a Client whose `server-ca.pem` holds the
+  classical CA alone, the Operator plane and enrolment with a bootstrap certificate all see the
+  classical chain as today. A host with the anchor still enrols with its classical bootstrap
+  certificate, over the ML-DSA server chain. A Client's own telemetry and a download from a
+  third-party mirror accept the classical chain as today. The tests that pin this are the TLS tests
+  of `opamp`, the Server's mutual-TLS, enrolment and renewal tests, the Client's CSR and renewal
+  tests, the Gateway's TLS, enrolment and revocation tests, the `pki` tests of both programs, and
+  the Go interop test. They must pass in both builds, unchanged but for the fields the pending
+  queue's listing gains.
 - **Migration:** the register keeps its shape; it already names each certificate's issuer,
   which tells the kinds apart. The pending queue's entries gain their `kind`, the renewed
   certificate and its end, in `data_dir/enrolment.json` and in the PostgreSQL table. An entry
@@ -132,8 +135,10 @@ reasons are [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-cha
   once, and ticket 05 brings the queue.
 - In every build, a renewal of either kind whose renewed certificate's issuer and serial the
   register holds under another key fingerprint is refused, and a registered certificate's Host
-  and subject values come from the register. This changes today's classical renewal; it lands
-  with ticket 04 and needs no feature.
+  and subject values come from the register. A renewal of a certificate the register does not
+  hold takes the Host derived from its issuer and serial, never its SAN's; an offline-provisioned
+  certificate naming a Host so lands under a new Host after its first renewal. These change
+  today's classical renewal; they land with ticket 04 and need no feature.
 - The strict chain rule covers OpAMP with every candidate endpoint, downloads and floors from the
   Server's origin, and a Gateway's fetches from the Server. The Client's own telemetry and
   third-party mirrors are exempt.
