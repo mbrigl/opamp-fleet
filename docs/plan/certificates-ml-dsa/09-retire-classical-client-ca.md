@@ -53,11 +53,11 @@ scheme.
   `crates/fleet-server/tests/mutual_tls.rs`, `crates/fleet-agent/tests/gateway_revocation_e2e.rs`,
   `docs/manual/server.md`, `docs/manual/upgrade.md`, `docs/HARDENING.md`, `docs/CONFORMANCE.md`,
   `docs/ARCHITECTURE.md`, `CHANGELOG.md`.
-- The record: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md)
-  clauses 19 and 20;
+- The record: [SEC-agent-plane-ml-dsa-chains §19](../../adr/SEC-agent-plane-ml-dsa-chains.md) and
+  [SEC-agent-plane-ml-dsa-chains §20](../../adr/SEC-agent-plane-ml-dsa-chains.md);
   [OPS-operator-program-fleetctl §22](../../adr/OPS-operator-program-fleetctl.md);
-  [SRV-state-stores-contract-pair](../../adr/SRV-state-stores-contract-pair.md) on the register
-  and the Hosts.
+  [SRV-state-stores-contract-pair](../../adr/SRV-state-stores-contract-pair.md) on the register and
+  the Hosts.
 - Golden path: `server pki status` as it stands, and how `migrate-to-postgres` opens a store from
   the configuration.
 - Seam: the Server's `pki` CLI test, its mutual-TLS test, and the Gateway's revocation e2e.

@@ -68,8 +68,10 @@ the running Server's watch read every CA of a bundle and the new files.
   `crates/fleet-server/tests/mutual_tls.rs`, `crates/fleet-server/tests/pki_cli.rs`,
   `crates/fleet-agent/tests/interop_opamp_go.rs`, `docs/manual/server.md`,
   `docs/ARCHITECTURE.md`, `CHANGELOG.md`.
-- The record: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md)
-  clauses 4 to 10, 14 and 21;
+- The record: [SEC-agent-plane-ml-dsa-chains §4](../../adr/SEC-agent-plane-ml-dsa-chains.md) to
+  [SEC-agent-plane-ml-dsa-chains §10](../../adr/SEC-agent-plane-ml-dsa-chains.md),
+  [SEC-agent-plane-ml-dsa-chains §14](../../adr/SEC-agent-plane-ml-dsa-chains.md) and
+  [SEC-agent-plane-ml-dsa-chains §21](../../adr/SEC-agent-plane-ml-dsa-chains.md);
   [SEC-admission-by-client-certificate §5](../../adr/SEC-admission-by-client-certificate.md) to
   [SEC-admission-by-client-certificate §8](../../adr/SEC-admission-by-client-certificate.md),
   [SEC-admission-by-client-certificate §26](../../adr/SEC-admission-by-client-certificate.md) to

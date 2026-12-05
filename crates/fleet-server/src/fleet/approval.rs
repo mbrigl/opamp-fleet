@@ -106,8 +106,12 @@ impl AppState {
                     .to_string()
                     .into());
             }
-            let (host, subject) =
-                self.carried_on(&old.id, &old.key_fingerprint, &old.subject_values)?;
+            let (host, subject) = self.carried_on(
+                &old.id,
+                &old.key_fingerprint,
+                old.host.as_deref(),
+                &old.subject_values,
+            )?;
             return Ok((Some(old.id), host, subject, UseCase::Renewal));
         }
         // A proof of the certificate presented is that certificate's renewal, and without a
@@ -121,6 +125,7 @@ impl AppState {
                 let (host, subject) = self.carried_on(
                     &presented.id,
                     &presented.key_fingerprint,
+                    presented.host.as_deref(),
                     &presented.subject_values,
                 )?;
                 // Behind a Gateway the presented certificate is the Gateway's, and its host carries
@@ -166,20 +171,23 @@ impl AppState {
     /// real host nor counts toward that host's bound (SEC-bootstrap-certificates-and-enrolment §11),
     /// and carries on the values it names. The register is asked as the store holds it now, as
     /// another instance may have registered it a moment ago; a store that cannot be read is
-    /// answered `Unavailable`, never taken for a register without it.
+    /// answered `Unavailable`, never taken for a register without it. A state without a
+    /// register, which no Server runs but `Admission::open` serves, carries on the host the
+    /// certificate names, `named`, as it holds nothing to check it against.
     fn carried_on(
         &self,
         id: &CertId,
         key_fingerprint: &str,
+        named: Option<&str>,
         values: &SubjectValues,
     ) -> Result<(String, SubjectValues), Refusal> {
         let derived = || fleet_core::host::derived(&id.issuer, &id.serial);
-        let entry = match &self.revocations {
-            Some(revocations) => revocations.registered(id).map_err(|e| {
-                Refusal::Unavailable(format!("cannot read the register for a renewal: {e}"))
-            })?,
-            None => None,
+        let Some(revocations) = &self.revocations else {
+            return Ok((named.map_or_else(derived, str::to_string), values.clone()));
         };
+        let entry = revocations.registered(id).map_err(|e| {
+            Refusal::Unavailable(format!("cannot read the register for a renewal: {e}"))
+        })?;
         match entry {
             Some(entry) if entry.facts.key_fingerprint != key_fingerprint => {
                 Err(RENEWS_A_TWIN.to_string().into())

@@ -37,8 +37,9 @@ as today.
 
 - Touches: `crates/opamp/src/client/connection.rs` (`ClientTls`), `crates/opamp/src/tls.rs`,
   `crates/opamp/src/tls/`, `crates/opamp/tests/client_connection.rs`, `scripts/check-rust.sh`.
-- The record: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md)
-  clauses 3, 11 and 12.
+- The record: [SEC-agent-plane-ml-dsa-chains §3](../../adr/SEC-agent-plane-ml-dsa-chains.md),
+  [SEC-agent-plane-ml-dsa-chains §11](../../adr/SEC-agent-plane-ml-dsa-chains.md) and
+  [SEC-agent-plane-ml-dsa-chains §12](../../adr/SEC-agent-plane-ml-dsa-chains.md).
 - Golden path: the tracer bullet's client of ticket 01; `ClientTls::rustls_config` and
   `ClientTls::apply`.
 - Seam: the client tests of `opamp` against a listener of ticket 01.

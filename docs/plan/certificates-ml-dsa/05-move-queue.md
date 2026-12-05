@@ -63,8 +63,9 @@ Server that understands it. The audit names the `kind`.
   `crates/fleet-server/src/api.rs` and the OpenAPI document,
   `crates/fleet-server/static/index.html` (the Enrolments tab), `crates/fleet-server/src/ca.rs`,
   `crates/fleet-server/tests/`, `docs/manual/server.md`, `CHANGELOG.md`.
-- The record: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md)
-  clauses 14, 19 and 20;
+- The record: [SEC-agent-plane-ml-dsa-chains §14](../../adr/SEC-agent-plane-ml-dsa-chains.md),
+  [SEC-agent-plane-ml-dsa-chains §19](../../adr/SEC-agent-plane-ml-dsa-chains.md) and
+  [SEC-agent-plane-ml-dsa-chains §20](../../adr/SEC-agent-plane-ml-dsa-chains.md);
   [SEC-bootstrap-certificates-and-enrolment §9](../../adr/SEC-bootstrap-certificates-and-enrolment.md)
   and
   [SEC-bootstrap-certificates-and-enrolment §10](../../adr/SEC-bootstrap-certificates-and-enrolment.md);

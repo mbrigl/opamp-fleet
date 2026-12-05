@@ -48,8 +48,10 @@ anchor. The human reviews that page; no test reads its prose.
   `docs/manual/setup.md`, `docs/manual/tools.md`, `docs/manual/upgrade.md`,
   `docs/manual/client-install.md`, `CHANGELOG.md` (under *Changed*: `pki init --ml-dsa` now
   also makes the ML-DSA CAs and server certificate).
-- The record: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md)
-  clauses 4 to 7 and 16 to 18;
+- The record: [SEC-agent-plane-ml-dsa-chains §4](../../adr/SEC-agent-plane-ml-dsa-chains.md) to
+  [SEC-agent-plane-ml-dsa-chains §7](../../adr/SEC-agent-plane-ml-dsa-chains.md) and
+  [SEC-agent-plane-ml-dsa-chains §16](../../adr/SEC-agent-plane-ml-dsa-chains.md) to
+  [SEC-agent-plane-ml-dsa-chains §18](../../adr/SEC-agent-plane-ml-dsa-chains.md);
   [OPS-operator-program-fleetctl §5](../../adr/OPS-operator-program-fleetctl.md) to
   [OPS-operator-program-fleetctl §15](../../adr/OPS-operator-program-fleetctl.md).
 - Golden path: `pki init`, `pki token-init` and `pki server-cert` as they stand, and

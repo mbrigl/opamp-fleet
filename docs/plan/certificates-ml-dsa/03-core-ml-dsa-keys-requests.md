@@ -36,8 +36,9 @@ gets a fuzz target.
   `crates/fleet-core/src/x509/read.rs`, `crates/fleet-core/src/csr.rs`,
   `crates/fleet-core/src/renewal.rs`, `crates/fleet-core/Cargo.toml`, `Cargo.toml`,
   `fuzz/Cargo.toml`, `fuzz/fuzz_targets/`, `fuzz/seeds/`.
-- The record: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md)
-  clauses 1 to 5 and 14.
+- The record: [SEC-agent-plane-ml-dsa-chains §1](../../adr/SEC-agent-plane-ml-dsa-chains.md) to
+  [SEC-agent-plane-ml-dsa-chains §5](../../adr/SEC-agent-plane-ml-dsa-chains.md) and
+  [SEC-agent-plane-ml-dsa-chains §14](../../adr/SEC-agent-plane-ml-dsa-chains.md).
 - Golden path: `fleet_core::x509::issue` and `read` for the classical shapes; the fuzz targets
   `csr_sign.rs` and `renewal_proof.rs`.
 - Seam: the unit tests of `fleet-core`, and the fuzz targets.

@@ -846,7 +846,7 @@ Tests that will cite this record with `Verifies: SEC-agent-plane-ml-dsa-chains`:
 - in `crates/fleet-server/tests/mutual_tls.rs`, that after the retirement a classical client
   certificate fails the handshake and a classical request is refused.
 
-The fuzz targets `ml_dsa_verify`, `ml_dsa_csr`, `ml_dsa_certificate` and `ml_dsa_renewal_proof`
-read ML-DSA keys and signatures, requests, certificates with their issuer check, and renewal
-proofs. `scripts/check-rust.sh` holds the dependency graph of the default build to name no
-`ml-dsa`. `deny.toml` keeps refusing `aws-lc-rs` and `aws-lc-sys`.
+Fuzz targets, added with the code they read, read ML-DSA keys and signatures, requests,
+certificates with their issuer check, and renewal proofs. `scripts/check-rust.sh` holds the
+dependency graph of the default build to name no `ml-dsa`. `deny.toml` keeps refusing `aws-lc-rs`
+and `aws-lc-sys`.

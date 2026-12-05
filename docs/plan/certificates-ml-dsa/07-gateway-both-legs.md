@@ -43,8 +43,12 @@ floors over the ML-DSA chain alone.
   `crates/fleet-agent/tests/gateway_revocation_e2e.rs`,
   `crates/fleet-agent/tests/gateway_package_cache.rs`, `docs/manual/client-gateway.md`,
   `CHANGELOG.md`.
-- The record: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md)
-  clauses 4, 7 to 11, 14 and 15; [CLT-modes-and-gateway §4](../../adr/CLT-modes-and-gateway.md) and
+- The record: [SEC-agent-plane-ml-dsa-chains §4](../../adr/SEC-agent-plane-ml-dsa-chains.md),
+  [SEC-agent-plane-ml-dsa-chains §7](../../adr/SEC-agent-plane-ml-dsa-chains.md) to
+  [SEC-agent-plane-ml-dsa-chains §11](../../adr/SEC-agent-plane-ml-dsa-chains.md),
+  [SEC-agent-plane-ml-dsa-chains §14](../../adr/SEC-agent-plane-ml-dsa-chains.md) and
+  [SEC-agent-plane-ml-dsa-chains §15](../../adr/SEC-agent-plane-ml-dsa-chains.md);
+  [CLT-modes-and-gateway §4](../../adr/CLT-modes-and-gateway.md) and
   [CLT-modes-and-gateway §11](../../adr/CLT-modes-and-gateway.md).
 - Golden path: the Server's Agent plane after ticket 04, and the Gateway's `server_tls`.
 - Seam: the Gateway e2e tests.

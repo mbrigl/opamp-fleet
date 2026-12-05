@@ -35,8 +35,10 @@ depends on it. The verifier's input gets its fuzz target.
   `x25519_mlkem768.rs`), `crates/opamp/src/server/listen.rs` (`ServerTls`),
   `crates/opamp/Cargo.toml`, `Cargo.toml`, `crates/opamp/tests/server_listen.rs`,
   `fuzz/Cargo.toml`, `fuzz/fuzz_targets/`, `fuzz/seeds/`.
-- The record: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md)
-  clauses 1 to 3, 9 and 10.
+- The record: [SEC-agent-plane-ml-dsa-chains §1](../../adr/SEC-agent-plane-ml-dsa-chains.md) to
+  [SEC-agent-plane-ml-dsa-chains §3](../../adr/SEC-agent-plane-ml-dsa-chains.md),
+  [SEC-agent-plane-ml-dsa-chains §9](../../adr/SEC-agent-plane-ml-dsa-chains.md) and
+  [SEC-agent-plane-ml-dsa-chains §10](../../adr/SEC-agent-plane-ml-dsa-chains.md).
 - Golden path: the group in `crates/opamp/src/tls/x25519_mlkem768.rs` and its handshake tests:
   how a piece is added to `provider()` behind the feature, and how a listener and a client are
   paired in a test.

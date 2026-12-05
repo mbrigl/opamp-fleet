@@ -70,12 +70,12 @@ pair it cannot load refuses to start.
   (`copy_ca_beside`), `crates/fleet-agent/tests/certificate_renewal_e2e.rs`,
   `crates/fleet-agent/tests/enrolment_e2e.rs`, `crates/fleet-agent/tests/packages_download.rs`,
   `docs/manual/client-connection.md`, `docs/manual/client-troubleshooting.md`, `CHANGELOG.md`.
-- The record: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md)
-  clauses 11 to 14;
+- The record: [SEC-agent-plane-ml-dsa-chains §11](../../adr/SEC-agent-plane-ml-dsa-chains.md) to
+  [SEC-agent-plane-ml-dsa-chains §14](../../adr/SEC-agent-plane-ml-dsa-chains.md);
   [SEC-admission-by-client-certificate §10](../../adr/SEC-admission-by-client-certificate.md),
   [CLT-modes-and-gateway §18](../../adr/CLT-modes-and-gateway.md),
-  [SEC-connection-settings-never-plaintext](../../adr/SEC-connection-settings-never-plaintext.md)
-  on verification by connecting,
+  [SEC-connection-settings-never-plaintext](../../adr/SEC-connection-settings-never-plaintext.md) on
+  verification by connecting,
   [CLT-self-update-one-lifecycle](../../adr/CLT-self-update-one-lifecycle.md) on the probation.
 - Golden path: the Client's renewal in `csr.rs` and its e2e test.
 - Seam: the renewal, enrolment and download e2e tests against a real Server.
