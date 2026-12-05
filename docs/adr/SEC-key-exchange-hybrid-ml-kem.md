@@ -1,6 +1,6 @@
 # SEC-key-exchange-hybrid-ml-kem: A build with `post-quantum` offers the TLS 1.3 key exchange X25519MLKEM768 first, with ML-KEM-768 from libcrux beside X25519 from ring
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
 - **Applies to:** the key exchange groups of `opamp::tls::provider()` in `crates/opamp/src/tls.rs` and the group X25519MLKEM768 in `crates/opamp/src/tls/`, the `post-quantum` feature in the `Cargo.toml` of `opamp`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, the `libcrux-ml-kem` dependency in `Cargo.toml` and its build setting in `.cargo/config.toml`, the `[graph] targets` of `deny.toml`, the dependency graph check of `scripts/check-rust.sh`, and every document that names the TLS key exchange

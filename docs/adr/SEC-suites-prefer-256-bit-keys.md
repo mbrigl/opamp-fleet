@@ -1,6 +1,6 @@
 # SEC-suites-prefer-256-bit-keys: Every TLS 1.3 connection prefers the suites with 256-bit keys, AES-256-GCM first, and a listener chooses by its own order
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
 - **Applies to:** the order of the cipher suites of `opamp::tls::provider()` in `crates/opamp/src/tls.rs`, how a listener chooses the suite in `ServerTls::rustls_config` and `Listener::with_tls` in `crates/opamp/src/server/listen.rs`, and every document that names the TLS 1.3 suites or their order
