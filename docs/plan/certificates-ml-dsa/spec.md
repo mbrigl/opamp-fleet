@@ -138,7 +138,7 @@ reasons are [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-cha
   and subject values come from the register. A renewal of a certificate the register does not
   hold takes the Host derived from its issuer and serial, never its SAN's; an offline-provisioned
   certificate naming a Host so lands under a new Host after its first renewal. These change
-  today's classical renewal; they land with ticket 04 and need no feature.
+  today's classical renewal, need no feature, and landed with this plan; the tickets keep them.
 - The strict chain rule covers OpAMP with every candidate endpoint, downloads and floors from the
   Server's origin, and a Gateway's fetches from the Server. The Client's own telemetry and
   third-party mirrors are exempt.
