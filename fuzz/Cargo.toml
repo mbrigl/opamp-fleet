@@ -14,7 +14,9 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-opamp = { path = "../crates/opamp", features = ["client", "server"] }
+# With `post-quantum`, so the ML-DSA-65 verification of `ml_dsa_verify` is built
+# (SEC-agent-plane-ml-dsa-chains §3).
+opamp = { path = "../crates/opamp", features = ["client", "server", "post-quantum"] }
 fleet-agent = { path = "../crates/fleet-agent" }
 fleet-server = { path = "../crates/fleet-server" }
 fleet-core = { path = "../crates/fleet-core" }
@@ -125,3 +127,9 @@ path = "fuzz_targets/release_listing.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "ml_dsa_verify"
+path = "fuzz_targets/ml_dsa_verify.rs"
+test = false
+doc = false
