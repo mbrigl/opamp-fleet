@@ -17,6 +17,13 @@ carries a date once its tag exists.
 
 ## [0.8.11]
 
+### Changed
+
+- **A leftover `[packages] allowed_sources` is refused as an unknown key**
+  ([PKG-signed-packages-and-delivery §51](docs/adr/PKG-signed-packages-and-delivery.md)). The
+  Client's start still fails on it, now with ``unknown field `allowed_sources` `` in place of a
+  message of its own. **What to do:** nothing; a file without the key is not affected.
+
 ### Fixed
 
 - **An HTTP/2 response its peer strands behind a lowered window ends its connection**
