@@ -295,10 +295,11 @@ Tests that will cite this record with `Verifies: PKG-signatures-hybrid-ml-dsa`:
   `crates/fleet-server/tests/mutual_tls.rs`, that the second route stands behind the admission of
   the first;
 - in `crates/fleet-tools/src/signing.rs`, that a v2 file signed with both keys verifies with both
-  and a v1 file is read and written as today.
-
+  and a v1 file is read and written as today;
 - in `crates/fleet-agent/src/config.rs` and `crates/fleet-server/src/config.rs`, compiled without
-  the feature, that `verification_key_ml_dsa` fails the start naming it.
+  the feature, that `verification_key_ml_dsa` fails the start naming it;
+- in `crates/fleet-tools/tests/release_workflow.rs`, that the release builds the Client, the
+  operator tool and the Server with `post-quantum`, and that both SBOM runs name the feature.
 
 The checks run the tests of the default build and of the build with `post-quantum`, and
 `cargo tree` of the default build names no `ml-dsa`. `deny.toml` keeps refusing `aws-lc-rs` and
