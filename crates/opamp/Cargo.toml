@@ -23,7 +23,11 @@ server = ["dep:tokio", "dep:tracing", "dep:ring", "dep:axum", "dep:axum-server",
 # groups, off by default: a default build carries no ML-KEM code
 # (SEC-key-exchange-hybrid-ml-kem §7). It takes effect with `client` or `server`, which build the
 # TLS it joins.
-post-quantum = ["dep:libcrux-ml-kem"]
+#
+# It also adds ML-DSA-65 to `tls::provider()`: a verification algorithm mapped to `0x0905` and a
+# key provider that loads an ML-DSA-65 key, so both ends present and verify ML-DSA chains
+# (SEC-agent-plane-ml-dsa-chains §3).
+post-quantum = ["dep:libcrux-ml-kem", "dep:ml-dsa"]
 
 [dependencies]
 prost.workspace = true
@@ -49,6 +53,10 @@ zeroize = { workspace = true, optional = true }
 # ML-KEM-768 of the hybrid key exchange, only with `post-quantum`
 # (SEC-key-exchange-hybrid-ml-kem §4).
 libcrux-ml-kem = { workspace = true, optional = true }
+# ML-DSA-65 of FIPS 204 for certificates and CertificateVerify, only with `post-quantum`: its keys
+# load from PKCS#8 in the `seed` form, sign hedged and are wiped on drop
+# (SEC-agent-plane-ml-dsa-chains §1, §3).
+ml-dsa = { workspace = true, optional = true, features = ["rand_core", "zeroize"] }
 # The server listener (DEV-six-crates-tokio-axum-socket2): TLS termination with a handshake bound, and the hyper timer
 # without which the header-read bound of SEC-tls13-bounded-input-capped-waits silently does nothing.
 axum-server = { workspace = true, optional = true }
@@ -70,6 +78,10 @@ rustls.workspace = true
 rcgen.workspace = true
 # A real HTTP/2 client the write floor is held against.
 h2.workspace = true
+# The ML-DSA-65 certificates of the handshake tests, which rcgen cannot sign on ring
+# (SEC-agent-plane-ml-dsa-chains §3), and the keys that sign them.
+x509-cert.workspace = true
+ml-dsa = { workspace = true, features = ["rand_core"] }
 
 [[test]]
 name = "server_endpoint"

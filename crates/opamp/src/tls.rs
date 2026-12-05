@@ -13,6 +13,8 @@ use rustls::SupportedProtocolVersion;
 use zeroize::Zeroizing;
 
 #[cfg(feature = "post-quantum")]
+pub mod ml_dsa;
+#[cfg(feature = "post-quantum")]
 mod x25519_mlkem768;
 
 /// The one protocol version either side speaks (specification Q-3).
@@ -27,7 +29,9 @@ pub const PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::
 ///
 /// With the `post-quantum` feature its key exchange groups start with `X25519MLKEM768`, before
 /// ring's X25519, P-256 and P-384, which stay for a classical peer
-/// (SEC-key-exchange-hybrid-ml-kem §5).
+/// (SEC-key-exchange-hybrid-ml-kem §5). It also verifies ML-DSA-65 under `0x0905` beside `ring`'s
+/// algorithms, and loads an ML-DSA-65 key in the PKCS#8 `seed` form, handing every other key to
+/// `ring` (SEC-agent-plane-ml-dsa-chains §3).
 #[must_use]
 pub fn provider() -> CryptoProvider {
     use rustls::crypto::ring::cipher_suite::{
@@ -43,9 +47,13 @@ pub fn provider() -> CryptoProvider {
         ..rustls::crypto::ring::default_provider()
     };
     #[cfg(feature = "post-quantum")]
-    provider
-        .kx_groups
-        .insert(0, x25519_mlkem768::X25519MLKEM768);
+    {
+        provider
+            .kx_groups
+            .insert(0, x25519_mlkem768::X25519MLKEM768);
+        provider.signature_verification_algorithms = ml_dsa::algorithms();
+        provider.key_provider = ml_dsa::KEYS;
+    }
     provider
 }
 

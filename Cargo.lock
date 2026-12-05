@@ -2402,6 +2402,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "libcrux-ml-kem",
+ "ml-dsa",
  "prost",
  "prost-build",
  "protox",
@@ -2416,6 +2417,7 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "webpki-roots 1.0.12",
+ "x509-cert 0.3.0",
  "zeroize",
 ]
 
@@ -4826,6 +4828,7 @@ dependencies = [
  "const-oid 0.10.2",
  "der 0.8.3",
  "spki 0.8.1",
+ "tls_codec",
 ]
 
 [[package]]
