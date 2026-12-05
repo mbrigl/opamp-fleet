@@ -129,7 +129,9 @@
             FLEETFILES="C:\fleet" BOOTSTRAPPASSWORDFILE="C:\fleet\bootstrap.pass"
 
       FLEETFILES names the directory `service install` takes server-ca.pem, the package
-      verification key and the bootstrap identity from. BOOTSTRAPPASSWORDFILE names the file a
+      verification key and the bootstrap identity from, and the ML-DSA-65 key beside the package
+      verification key where package-signing-key-ml-dsa.pub lies there
+      (PKG-signatures-hybrid-ml-dsa §5). BOOTSTRAPPASSWORDFILE names the file a
       bootstrap.p12's password is read from: the password itself is never a property, since a
       verbose log records every property and every command line. Both are empty by default, and
       empty means none.

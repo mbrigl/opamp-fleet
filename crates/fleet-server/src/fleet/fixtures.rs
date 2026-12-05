@@ -49,6 +49,18 @@ pub(super) fn view(state: &AppState, uid: &InstanceUid) -> AgentView {
         .expect("in the view")
 }
 
+/// Stores labels past the check a label set passes, as a label written before its key was
+/// reserved is stored.
+pub(super) fn label_unchecked(state: &AppState, uid: &InstanceUid, pairs: &[(&str, &str)]) {
+    let set: BTreeMap<String, String> = pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+        .collect();
+    assert!(state.agent_store.set_labels(uid, &set).expect("stored"));
+    let mut fleet = state.fleet.lock().expect("fleet lock");
+    state.take_labels(&mut fleet, uid, set);
+}
+
 pub(super) fn label(state: &AppState, uid: &InstanceUid, pairs: &[(&str, &str)]) {
     let set = pairs
         .iter()

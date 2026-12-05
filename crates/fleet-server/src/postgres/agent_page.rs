@@ -316,9 +316,10 @@ fn conditions(query: &PageQuery<'_>) -> Conditions {
             continue;
         }
         let k = c.bind(key.clone());
-        // A label in the Supervisor's space matches nothing, so only what is reported can
-        // (SRV-fleet-record-agents-hosts §20).
-        if key.starts_with(opamp::attributes::SUPERVISOR_PREFIX) {
+        // A label in the Supervisor's space, or under any other key no label may set, matches
+        // nothing, so only what is reported can (SRV-fleet-record-agents-hosts §20,
+        // PKG-signatures-hybrid-ml-dsa §11).
+        if crate::labels::is_reserved_label(key) {
             c.clauses
                 .push(format!("coalesce(v.reported ->> {k} = {v}, false)"));
             continue;

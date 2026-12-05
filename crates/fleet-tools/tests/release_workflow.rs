@@ -840,7 +840,8 @@ fn the_sbom_job_describes_the_server_for_both_linux_targets() {
     assert!(
         write.contains(
             "if [ \"$server\" = true ]; then\n              \
-             cargo cyclonedx --describe binaries --target \"$triple\" --format json --spec-version 1.5\n              \
+             cargo cyclonedx --describe binaries --target \"$triple\" --format json --spec-version 1.5 \
+             --features \"$PQ\"\n              \
              keep crates/fleet-server server \"server_${v}_${os}_${arch}\""
         ),
         "{write}"
@@ -1270,5 +1271,137 @@ fn the_ci_floor_job_installs_the_tools_the_release_rows_install() {
     assert!(
         ci.contains("run: bash scripts/check-glibc-floor.sh\n"),
         "the job builds and checks the Client"
+    );
+}
+
+/// Every shipped program is built with the post-quantum feature: the Client, the operator tool and
+/// the Server, and the SBOMs that describe them name the same features, those of the four crates
+/// that have it (PKG-signatures-hybrid-ml-dsa §14).
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[test]
+fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
+    let workflow = workflow();
+    for (name, bin) in [
+        ("Build the Client", "-p fleet-agent --bin supervisor"),
+        (
+            "Build the operator tool",
+            "-p fleet-tools --bin opamp-fleetctl",
+        ),
+        ("Build the Server", "-p fleet-server --bin server"),
+    ] {
+        let build = step(&workflow, name);
+        let run = build
+            .lines()
+            .find(|line| line.trim_start().starts_with("run: cargo "))
+            .unwrap_or_else(|| panic!("{name} runs cargo: {build}"));
+        assert!(run.contains(bin), "{run}");
+        assert!(run.contains(" --features post-quantum"), "{run}");
+    }
+    let write = step(job(&workflow, "sbom"), "Write the SBOMs");
+    let pq = write
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("PQ="))
+        .expect("PQ names the features");
+    let mut features: Vec<&str> = pq.split(',').collect();
+    features.sort_unstable();
+    assert_eq!(
+        features,
+        [
+            "fleet-agent/post-quantum",
+            "fleet-core/post-quantum",
+            "fleet-server/post-quantum",
+            "fleet-tools/post-quantum"
+        ]
+    );
+    let sboms: Vec<&str> = write
+        .lines()
+        .filter(|line| line.contains("cargo cyclonedx "))
+        .collect();
+    assert_eq!(sboms.len(), 2, "{write}");
+    for sbom in sboms {
+        assert!(sbom.contains("--features \"$PQ\""), "{sbom}");
+    }
+}
+
+/// The supply-chain gate checks exactly the targets the release builds: `deny.toml`'s
+/// `[graph] targets` names the rows of the build matrix, no more and no fewer
+/// (SEC-key-exchange-hybrid-ml-kem §9).
+/// Verifies: SEC-key-exchange-hybrid-ml-kem
+#[test]
+fn the_supply_chain_gate_checks_the_targets_the_release_builds() {
+    let mut built: Vec<String> = matrix_rows(&workflow())
+        .into_iter()
+        .map(|row| row["target"].clone())
+        .collect();
+    built.sort_unstable();
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deny.toml");
+    let deny = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let list = deny
+        .split_once("\ntargets = [")
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(list, _)| list)
+        .expect("deny.toml names [graph] targets");
+    let mut gated: Vec<String> = list
+        .lines()
+        .map(|line| {
+            line.trim()
+                .trim_end_matches(',')
+                .trim_matches('"')
+                .to_string()
+        })
+        .filter(|target| !target.is_empty())
+        .collect();
+    gated.sort_unstable();
+    assert_eq!(gated, built);
+}
+
+/// The post-quantum feature the release builds each shipped program with turns on the hybrid TLS
+/// key exchange of `opamp` too, so every release artifact offers X25519MLKEM768
+/// (SEC-key-exchange-hybrid-ml-kem §7).
+/// Verifies: SEC-key-exchange-hybrid-ml-kem
+#[test]
+fn the_post_quantum_feature_of_each_shipped_program_turns_on_the_hybrid_key_exchange() {
+    for krate in ["fleet-agent", "fleet-server", "fleet-tools"] {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../{krate}/Cargo.toml"));
+        let manifest =
+            std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        let feature = manifest
+            .lines()
+            .find(|line| line.starts_with("post-quantum = ["))
+            .unwrap_or_else(|| panic!("{krate} has the post-quantum feature"));
+        assert!(
+            feature.contains("\"opamp/post-quantum\""),
+            "{krate}: {feature}"
+        );
+    }
+}
+
+/// Every cargo command run in the checkout keeps libcrux-ml-kem on its formally verified portable
+/// code on aarch64: `.cargo/config.toml` sets `LIBCRUX_DISABLE_SIMD128`, forced over the
+/// environment, and the release runs cargo from the checkout's root, where cargo reads that file
+/// (SEC-key-exchange-hybrid-ml-kem §4).
+/// Verifies: SEC-key-exchange-hybrid-ml-kem
+#[test]
+fn cargo_config_keeps_libcrux_off_its_unverified_neon_code() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cargo/config.toml");
+    let config =
+        std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let env = config
+        .split_once("\n[env]\n")
+        .map(|(_, rest)| rest.split("\n[").next().unwrap_or(rest))
+        .expect(".cargo/config.toml has an [env] table");
+    assert!(
+        env.lines()
+            .any(|line| line == r#"LIBCRUX_DISABLE_SIMD128 = { value = "1", force = true }"#),
+        "{env}"
+    );
+    let workflow = workflow();
+    assert!(
+        !workflow.contains("working-directory"),
+        "the release runs cargo from the root"
+    );
+    assert!(
+        !workflow.contains("--manifest-path"),
+        "the release runs cargo from the root"
     );
 }

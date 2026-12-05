@@ -27,6 +27,17 @@
 //!      -H 'content-type: application/json' --data "{\"signature\": \"$sig\"}"
 //! ```
 //!
+//! A fleet whose Clients require both signatures (PKG-signatures-hybrid-ml-dsa) signs with a
+//! second, ML-DSA-65 key too — its private key the 32-byte FIPS 204 seed — and `sign` prints that
+//! signature on a second line, the entry's `signature_ml_dsa`:
+//!
+//! ```text
+//! opamp-fleetctl package keygen --ml-dsa --out fleet-signing-ml-dsa.seed  # prints the public key
+//! # put that hex in the Client's `[packages] verification_key_ml_dsa`
+//! opamp-fleetctl package sign --key fleet-signing.pk8 --ml-dsa-key fleet-signing-ml-dsa.seed \
+//!       --agent-type promtail --version 3.0.0 promtail-3.0.0.tar.gz
+//! ```
+//!
 //! Keeping every build below a version off the fleet — a signed floor (PKG-versions-high-water-mark-floor):
 //!
 //! ```text
@@ -34,6 +45,9 @@
 //! curl -X PUT "https://<server>:4321/api/v1/package-floors/promtail" \
 //!      -H 'content-type: application/json' --data "{\"version\": \"3.0.0\", \"signature\": \"$sig\"}"
 //! ```
+//!
+//! With `--ml-dsa-key fleet-signing-ml-dsa.seed`, `floor` prints the ML-DSA-65 signature on a
+//! second line, the floor's `signature_ml_dsa` (PKG-signatures-hybrid-ml-dsa §12).
 //!
 //! Script-friendly: the hex output (public key, signature, or SHA-256) goes to stdout alone;
 //! status messages go to stderr.
@@ -46,17 +60,32 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 /// The commands of `opamp-fleetctl package` (PKG-versions-high-water-mark-floor §22).
+/// The ML-DSA options stay in every build, so a build without the `post-quantum` feature refuses
+/// each by name rather than as an unknown argument (PKG-signatures-hybrid-ml-dsa §14).
 #[derive(Subcommand)]
 pub enum Command {
     /// Fetch a release of a known agent, verify it against upstream's checksum, and optionally
     /// upload it to a Server with its default configuration.
     Fetch(crate::fetch::Args),
     /// Generate an Ed25519 signing key, write the private key to a file, and print the public key
-    /// (hex) — the value for the Client's `[packages] verification_key`.
+    /// (hex) — the value for the Client's `[packages] verification_key`. With --ml-dsa, an
+    /// ML-DSA-65 key instead, its public key the value for `[packages] verification_key_ml_dsa`.
     Keygen {
-        /// Where to write the PKCS#8 private key. Keep it secret; ideally off the Server host.
-        #[arg(long, default_value = "package-signing-key.pk8")]
+        /// Where to write the private key: PKCS#8 for Ed25519, the 32-byte FIPS 204 seed for
+        /// ML-DSA-65. Keep it secret; ideally off the Server host. A directory, such as the
+        /// offline directory of `pki init`, receives the private key and the public key under
+        /// the names of the fleet's files: package-signing-key.pk8 and .pub, or with --ml-dsa
+        /// package-signing-key-ml-dsa.seed and .pub.
+        #[arg(
+            long,
+            default_value = "package-signing-key.pk8",
+            default_value_if("ml_dsa", "true", "package-signing-key-ml-dsa.seed")
+        )]
         out: PathBuf,
+        /// Make the second, ML-DSA-65 key of a fleet whose Clients require both signatures
+        /// (PKG-signatures-hybrid-ml-dsa §4).
+        #[arg(long)]
+        ml_dsa: bool,
     },
     /// Sign an artifact and print the signature (hex) — the value of that Package entry's signature
     /// (PKG-signed-packages-and-delivery). Or, with --signing-info, sign every entry of a Package's signing file from the
@@ -84,6 +113,12 @@ pub enum Command {
         /// Where to write the signed file. Default: over the --signing-info file.
         #[arg(long, value_name = "FILE", conflicts_with_all = ["agent_type", "version", "artifact"])]
         out: Option<PathBuf>,
+        /// The ML-DSA-65 seed file from `keygen --ml-dsa`: sign the artifact with it too, and print
+        /// that signature on a second line — the entry's `signature_ml_dsa`
+        /// (PKG-signatures-hybrid-ml-dsa §4). With --signing-info, sign every entry with both
+        /// keys and write the file as `opamp-fleet-signing-v2` (PKG-signatures-hybrid-ml-dsa §13).
+        #[arg(long, value_name = "FILE")]
+        ml_dsa_key: Option<PathBuf>,
     },
     /// Sign a floor and print the signature (hex): below `--version`, no Client takes a package of
     /// `--agent-type` any more, its own update included (PKG-versions-high-water-mark-floor). Store it on the Server with
@@ -99,6 +134,11 @@ pub enum Command {
         /// version alone.
         #[arg(long)]
         version: String,
+        /// The ML-DSA-65 seed file from `keygen --ml-dsa`: sign the floor with it too, and print
+        /// that signature on a second line — the floor's `signature_ml_dsa`
+        /// (PKG-signatures-hybrid-ml-dsa §13).
+        #[arg(long, value_name = "FILE")]
+        ml_dsa_key: Option<PathBuf>,
     },
     /// Print the public key (hex) of an existing private key.
     PublicKey {
@@ -165,11 +205,55 @@ pub enum Format {
 #[cfg(test)]
 use fleet_util::archive;
 
+#[cfg(not(feature = "post-quantum"))]
+impl Command {
+    /// The ML-DSA option this command was given, which a build without the `post-quantum`
+    /// feature refuses (PKG-signatures-hybrid-ml-dsa §14).
+    fn ml_dsa_option(&self) -> Option<&'static str> {
+        match self {
+            Command::Keygen { ml_dsa: true, .. } => Some("keygen --ml-dsa"),
+            Command::Sign {
+                ml_dsa_key: Some(_),
+                ..
+            } => Some("sign --ml-dsa-key"),
+            Command::Floor {
+                ml_dsa_key: Some(_),
+                ..
+            } => Some("floor --ml-dsa-key"),
+            _ => None,
+        }
+    }
+}
+
+/// What a build without the `post-quantum` feature answers an ML-DSA option: it carries no
+/// ML-DSA-65 code (PKG-signatures-hybrid-ml-dsa §14).
+#[cfg(not(feature = "post-quantum"))]
+pub(crate) fn without_post_quantum(option: &str) -> String {
+    format!(
+        "{option}: this opamp-fleetctl is built without the post-quantum feature and makes no \
+         ML-DSA-65 key or signature — use a release build, or build with --features post-quantum"
+    )
+}
+
+/// The ML-DSA-65 signing key of `keygen --ml-dsa` (PKG-signatures-hybrid-ml-dsa §4).
+#[cfg(feature = "post-quantum")]
+pub(crate) type MlDsaKey = ml_dsa::SigningKey<ml_dsa::MlDsa65>;
+
+/// A build without the `post-quantum` feature holds no ML-DSA-65 key: no value of this type
+/// exists (PKG-signatures-hybrid-ml-dsa §14).
+#[cfg(not(feature = "post-quantum"))]
+pub(crate) enum MlDsaKey {}
+
 /// Runs one `package` command.
 ///
 /// # Errors
 /// Returns the message to print when the command fails.
 pub fn run(command: Command) -> Result<(), String> {
+    // Refused before any file is read or written (PKG-signatures-hybrid-ml-dsa §14).
+    #[cfg(not(feature = "post-quantum"))]
+    if let Some(option) = command.ml_dsa_option() {
+        return Err(without_post_quantum(option));
+    }
     match command {
         // One thread: fetching is a sequence of downloads with a question between them, and the
         // prompts block by nature — there is nothing for a multi-threaded runtime to overlap.
@@ -178,7 +262,15 @@ pub fn run(command: Command) -> Result<(), String> {
             .build()
             .map_err(|e| format!("cannot start the runtime: {e}"))?
             .block_on(crate::fetch::run(args)),
-        Command::Keygen { out } => {
+        Command::Keygen { out, ml_dsa } if out.is_dir() => {
+            println!("{}", keygen_into(&out, ml_dsa)?);
+            Ok(())
+        }
+        Command::Keygen { out, ml_dsa: true } => {
+            println!("{}", keygen_ml_dsa(&out)?);
+            Ok(())
+        }
+        Command::Keygen { out, .. } => {
             let (pkcs8, public_key) = signing_key()?;
             crate::pki::write_key(&out, &pkcs8)?;
             eprintln!(
@@ -193,9 +285,26 @@ pub fn run(command: Command) -> Result<(), String> {
             key,
             signing_info: Some(path),
             out,
+            ml_dsa_key,
             ..
         } => {
-            // Checked whole before the key is even loaded: a file with one bad entry signs nothing.
+            // Checked whole before a key is even loaded: a file with one bad entry signs nothing.
+            if let Some(ml_dsa_key) = ml_dsa_key {
+                // Both keys make the file v2 (PKG-signatures-hybrid-ml-dsa §13).
+                let mut file = crate::signing::read_for_both_keys(&path)?;
+                let keypair = load_key(&key)?;
+                file.sign_with_both(&keypair, &load_ml_dsa_key(&ml_dsa_key)?)?;
+                let out = out.unwrap_or(path);
+                file.write(&out)?;
+                eprintln!(
+                    "wrote both signatures to {} as {} — import it on the Packages tab. These \
+                     hashes were signed as the file states them; they are only as right as your \
+                     comparison with upstream's checksums or the files.",
+                    out.display(),
+                    crate::signing::FORMAT_V2
+                );
+                return Ok(());
+            }
             let mut file = crate::signing::read(&path)?;
             let keypair = load_key(&key)?;
             file.sign(&keypair);
@@ -214,6 +323,7 @@ pub fn run(command: Command) -> Result<(), String> {
             agent_type,
             version,
             artifact,
+            ml_dsa_key,
             ..
         } => {
             // clap makes the three required whenever --signing-info is absent.
@@ -221,23 +331,31 @@ pub fn run(command: Command) -> Result<(), String> {
             else {
                 return Err("sign needs --agent-type, --version and the artifact".to_string());
             };
-            // Before the key is read: it never signs a version a Client would refuse
-            // (PKG-versions-high-water-mark-floor §4).
-            require_semver(&version)?;
-            let keypair = load_key(&key)?;
-            let bytes = std::fs::read(&artifact)
-                .map_err(|e| format!("cannot read {}: {e}", artifact.display()))?;
-            let statement =
-                fleet_core::package::statement(&agent_type, &version, &Sha256::digest(&bytes));
-            println!("{}", hex::encode(keypair.sign(&statement).as_ref()));
+            let (signature, ml_dsa) = artifact_signatures(
+                &key,
+                ml_dsa_key.as_deref(),
+                &agent_type,
+                &version,
+                &artifact,
+            )?;
+            println!("{signature}");
+            if let Some(ml_dsa) = ml_dsa {
+                println!("{ml_dsa}");
+            }
             Ok(())
         }
         Command::Floor {
             key,
             agent_type,
             version,
+            ml_dsa_key,
         } => {
-            println!("{}", floor_signature(&key, &agent_type, &version)?);
+            let (signature, ml_dsa) =
+                floor_signatures(&key, ml_dsa_key.as_deref(), &agent_type, &version)?;
+            println!("{signature}");
+            if let Some(ml_dsa) = ml_dsa {
+                println!("{ml_dsa}");
+            }
             Ok(())
         }
         Command::PublicKey { key } => {
@@ -437,6 +555,167 @@ pub(crate) fn signing_key() -> Result<(Zeroizing<Vec<u8>>, String), String> {
     ))
 }
 
+/// The signatures, hex, of `artifact` as `agent_type` at `version`: the Ed25519 one with the
+/// PKCS#8 key `key`, and with the seed file `ml_dsa_key` the ML-DSA-65 one over the same statement
+/// (PKG-signed-packages-and-delivery §52, PKG-signatures-hybrid-ml-dsa §2). A version that is not
+/// SemVer is refused before either key is read (PKG-versions-high-water-mark-floor §4).
+fn artifact_signatures(
+    key: &Path,
+    ml_dsa_key: Option<&Path>,
+    agent_type: &str,
+    version: &str,
+    artifact: &Path,
+) -> Result<(String, Option<String>), String> {
+    require_semver(version)?;
+    let keypair = load_key(key)?;
+    let ml_dsa = ml_dsa_key.map(load_ml_dsa_key).transpose()?;
+    let bytes =
+        std::fs::read(artifact).map_err(|e| format!("cannot read {}: {e}", artifact.display()))?;
+    let statement = fleet_core::package::statement(agent_type, version, &Sha256::digest(&bytes));
+    let ml_dsa = ml_dsa
+        .map(|key| ml_dsa_sign(&key, &statement))
+        .transpose()?;
+    Ok((hex::encode(keypair.sign(&statement).as_ref()), ml_dsa))
+}
+
+/// `keygen --ml-dsa`: writes a new ML-DSA-65 package signing key to `out` and answers its public
+/// key in hex, the form `[packages] verification_key_ml_dsa` takes and what the command prints
+/// (PKG-signatures-hybrid-ml-dsa §4). The private key is its 32-byte FIPS 204 seed, held in a
+/// buffer wiped on drop (SEC-secrets-wiped-client-copies-locked).
+///
+/// # Errors
+/// Returns the message to print when no randomness is had or the file cannot be written.
+fn keygen_ml_dsa(out: &Path) -> Result<String, String> {
+    let (seed, public_key) = ml_dsa_signing_key()?;
+    crate::pki::write_key(out, &seed)?;
+    eprintln!(
+        "wrote the ML-DSA-65 private key (its seed) to {} (keep it secret)",
+        out.display()
+    );
+    eprintln!("public key (hex) — set this as the Client's [packages] verification_key_ml_dsa:");
+    Ok(public_key)
+}
+
+/// A new ML-DSA-65 key: its 32-byte FIPS 204 seed, in a buffer wiped on drop, and its public key
+/// in hex (PKG-signatures-hybrid-ml-dsa §4). `keygen --ml-dsa` and `pki init --ml-dsa` both make
+/// it here.
+///
+/// # Errors
+/// Returns the message to print when no randomness is had.
+#[cfg(feature = "post-quantum")]
+pub(crate) fn ml_dsa_signing_key() -> Result<(Zeroizing<Vec<u8>>, String), String> {
+    use ring::rand::SecureRandom as _;
+    let mut seed = Zeroizing::new(vec![0u8; 32]);
+    ring::rand::SystemRandom::new()
+        .fill(seed.as_mut_slice())
+        .map_err(|_| "cannot generate a key".to_string())?;
+    let public_key = hex::encode(
+        ml_dsa_key_of(&seed)?
+            .expanded_key()
+            .verifying_key()
+            .encode(),
+    );
+    Ok((seed, public_key))
+}
+
+/// `keygen --out <dir>`: the private key and the public key, under the names of the fleet's files
+/// (`package-signing-key.pk8` and `.pub`, or with `ml_dsa` `package-signing-key-ml-dsa.seed` and
+/// `.pub`), so the public key reaches a file without a shell redirect. Neither is written over a
+/// file. Returns the public key, which is printed as well.
+///
+/// # Errors
+/// Returns the message to print when a file exists or cannot be written.
+fn keygen_into(dir: &Path, ml_dsa: bool) -> Result<String, String> {
+    let (private, public) = if ml_dsa {
+        (
+            "package-signing-key-ml-dsa.seed",
+            "package-signing-key-ml-dsa.pub",
+        )
+    } else {
+        ("package-signing-key.pk8", "package-signing-key.pub")
+    };
+    let public_path = dir.join(public);
+    if public_path.exists() {
+        return Err(format!(
+            "{} exists; nothing was written",
+            public_path.display()
+        ));
+    }
+    let public_key = if ml_dsa {
+        keygen_ml_dsa(&dir.join(private))?
+    } else {
+        let (pkcs8, public_key) = signing_key()?;
+        crate::pki::write_key(&dir.join(private), &pkcs8)?;
+        eprintln!(
+            "wrote the private key to {} (keep it secret)",
+            dir.join(private).display()
+        );
+        public_key
+    };
+    crate::pki::write_public(&public_path, &format!("{public_key}\n"))?;
+    eprintln!("wrote the public key to {}", public_path.display());
+    Ok(public_key)
+}
+
+/// The ML-DSA-65 key a 32-byte seed derives. The seed is copied once, into a buffer wiped on
+/// drop; the key wipes itself when it is dropped (SEC-secrets-wiped-client-copies-locked).
+#[cfg(feature = "post-quantum")]
+pub(crate) fn ml_dsa_key_of(seed: &[u8]) -> Result<MlDsaKey, String> {
+    let mut held = Zeroizing::new(ml_dsa::Seed::default());
+    if seed.len() != held.len() {
+        return Err(format!(
+            "a seed is {} bytes, not {}",
+            held.len(),
+            seed.len()
+        ));
+    }
+    held.copy_from_slice(seed);
+    Ok(ml_dsa::SigningKey::from_seed(&held))
+}
+
+/// The ML-DSA-65 key a seed file from `keygen --ml-dsa` holds.
+#[cfg(feature = "post-quantum")]
+fn load_ml_dsa_key(path: &Path) -> Result<MlDsaKey, String> {
+    let bytes = std::fs::read(path)
+        .map(Zeroizing::new)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    ml_dsa_key_of(&bytes).map_err(|_| {
+        format!(
+            "{} is not an ML-DSA-65 key from `opamp-fleetctl package keygen --ml-dsa`: it \
+             holds {} bytes, not the 32 of a seed",
+            path.display(),
+            bytes.len()
+        )
+    })
+}
+
+/// The ML-DSA-65 signature, hex, over `statement`: the pure variant with an empty context, and
+/// hedged, so signing twice gives two valid signatures (PKG-signatures-hybrid-ml-dsa §1).
+#[cfg(feature = "post-quantum")]
+pub(crate) fn ml_dsa_sign(key: &MlDsaKey, statement: &[u8]) -> Result<String, String> {
+    key.expanded_key()
+        .sign_randomized(statement, b"", &mut ml_dsa::common::getrandom::SysRng)
+        .map(|signature| hex::encode(signature.encode()))
+        .map_err(|_| "cannot make the ML-DSA-65 signature".to_string())
+}
+
+/// Without the `post-quantum` feature no ML-DSA-65 key is made, read or used; the options that
+/// would reach these are refused first (PKG-signatures-hybrid-ml-dsa §14).
+#[cfg(not(feature = "post-quantum"))]
+pub(crate) fn ml_dsa_signing_key() -> Result<(Zeroizing<Vec<u8>>, String), String> {
+    Err(without_post_quantum("an ML-DSA-65 key"))
+}
+
+#[cfg(not(feature = "post-quantum"))]
+fn load_ml_dsa_key(path: &Path) -> Result<MlDsaKey, String> {
+    Err(without_post_quantum(&path.display().to_string()))
+}
+
+#[cfg(not(feature = "post-quantum"))]
+pub(crate) fn ml_dsa_sign(key: &MlDsaKey, _: &[u8]) -> Result<String, String> {
+    match *key {}
+}
+
 /// Refuses a Package version that is not SemVer (PKG-versions-high-water-mark-floor §2 and §4), naming it — the
 /// predicate the Server and the Client ask too, so what is signed here is what they take.
 ///
@@ -457,7 +736,22 @@ pub(crate) fn require_semver(version: &str) -> Result<(), String> {
 /// The signature, hex, over the floor statement of `agent_type` at `version`
 /// (`fleet_core::package::floor_statement`, PKG-versions-high-water-mark-floor §14). A version that is not SemVer is
 /// refused before the key is read, as `sign` refuses it (PKG-versions-high-water-mark-floor §4).
-fn floor_signature(key: &PathBuf, agent_type: &str, version: &str) -> Result<String, String> {
+#[cfg(test)]
+fn floor_signature(key: &Path, agent_type: &str, version: &str) -> Result<String, String> {
+    floor_signatures(key, None, agent_type, version).map(|(signature, _)| signature)
+}
+
+/// The signatures, hex, over the floor statement of `agent_type` at `version`: the Ed25519 one
+/// with the PKCS#8 key `key`, and with the seed file `ml_dsa_key` the ML-DSA-65 one over the same
+/// statement (PKG-versions-high-water-mark-floor §14, PKG-signatures-hybrid-ml-dsa §2). A version
+/// that is not SemVer is refused before either key is read, as `sign` refuses it
+/// (PKG-versions-high-water-mark-floor §4).
+fn floor_signatures(
+    key: &Path,
+    ml_dsa_key: Option<&Path>,
+    agent_type: &str,
+    version: &str,
+) -> Result<(String, Option<String>), String> {
     if !fleet_core::version::is_semver(version) {
         return Err(format!(
             "the version {version:?} is not SemVer — a floor is a SemVer 2.0.0 version (for \
@@ -466,11 +760,15 @@ fn floor_signature(key: &PathBuf, agent_type: &str, version: &str) -> Result<Str
         ));
     }
     let keypair = load_key(key)?;
+    let ml_dsa = ml_dsa_key.map(load_ml_dsa_key).transpose()?;
     let statement = fleet_core::package::floor_statement(agent_type, version);
-    Ok(hex::encode(keypair.sign(&statement).as_ref()))
+    let ml_dsa = ml_dsa
+        .map(|key| ml_dsa_sign(&key, &statement))
+        .transpose()?;
+    Ok((hex::encode(keypair.sign(&statement).as_ref()), ml_dsa))
 }
 
-fn load_key(path: &PathBuf) -> Result<Ed25519KeyPair, String> {
+fn load_key(path: &Path) -> Result<Ed25519KeyPair, String> {
     // Wiped once `ring` holds the key (SEC-secrets-wiped-client-copies-locked).
     let pkcs8 = std::fs::read(path)
         .map(Zeroizing::new)
@@ -542,6 +840,7 @@ mod tests {
             agent_type: Some("otelcol".to_string()),
             version: Some("1.19".to_string()),
             artifact: Some(artifact),
+            ml_dsa_key: None,
         })
         .expect_err("1.19 is not SemVer");
         assert!(
@@ -572,6 +871,7 @@ mod tests {
             agent_type: None,
             version: None,
             artifact: None,
+            ml_dsa_key: None,
         })
         .expect_err("1.19 is not SemVer");
         assert!(
@@ -771,6 +1071,7 @@ mod tests {
         // keygen writes the key and yields the public key; sign yields the signature.
         run(Command::Keygen {
             out: keyfile.clone(),
+            ml_dsa: false,
         })
         .expect("keygen");
         let keypair = load_key(&keyfile).expect("load");
@@ -792,6 +1093,196 @@ mod tests {
         );
     }
 
+    /// `keygen --ml-dsa` writes the 32-byte seed owner-only and never over a file; `sign
+    /// --ml-dsa-key` over an artifact gives an Ed25519 and an ML-DSA-65 signature that verify as
+    /// the pair a Client with both keys requires, and a file that is no seed is refused naming it.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn keygen_ml_dsa_writes_a_seed_and_sign_makes_a_pair_the_client_check_accepts() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let keyfile = dir.path().join("signing.pk8");
+        let seedfile = dir.path().join("signing-ml-dsa.seed");
+        let artifact = dir.path().join("art.bin");
+        std::fs::write(&artifact, b"a-managed-process-binary").expect("write artifact");
+        run(Command::Keygen {
+            out: keyfile.clone(),
+            ml_dsa: false,
+        })
+        .expect("keygen");
+        // What `run(Command::Keygen { ml_dsa: true, .. })` prints, the line alone.
+        let printed = keygen_ml_dsa(&seedfile).expect("keygen --ml-dsa");
+        assert_eq!(printed.len(), 3904, "1952 bytes in hex");
+        let seed = std::fs::read(&seedfile).expect("read");
+        assert_eq!(seed.len(), 32, "the FIPS 204 seed");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&seedfile)
+                .expect("metadata")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "{mode:o}");
+        }
+        let err = run(Command::Keygen {
+            out: seedfile.clone(),
+            ml_dsa: true,
+        })
+        .expect_err("an existing key is not replaced");
+        assert!(err.contains("never replaced"), "{err}");
+        assert_eq!(std::fs::read(&seedfile).expect("read"), seed);
+
+        // The signature `sign --ml-dsa-key` makes verifies against the key `keygen` printed.
+        let public = fleet_core::package::pair::MlDsa65Key::from_hex(&printed).expect("public key");
+
+        let (ed25519, ml_dsa) =
+            artifact_signatures(&keyfile, Some(&seedfile), "otelcol", "1.0.0", &artifact)
+                .expect("sign");
+        let ml_dsa = ml_dsa.expect("the ML-DSA-65 signature too");
+        let pair = [
+            hex::decode(&ed25519).expect("hex"),
+            hex::decode(&ml_dsa).expect("hex"),
+        ]
+        .concat();
+        let statement = fleet_core::package::statement(
+            "otelcol",
+            "1.0.0",
+            &Sha256::digest(b"a-managed-process-binary"),
+        );
+        let ed25519_public = load_key(&keyfile)
+            .expect("load")
+            .public_key()
+            .as_ref()
+            .to_vec();
+        assert_eq!(
+            fleet_core::package::pair::verify_pair(&statement, &pair, &ed25519_public, &public),
+            Ok(())
+        );
+        let (alone, none) =
+            artifact_signatures(&keyfile, None, "otelcol", "1.0.0", &artifact).expect("sign");
+        assert_eq!(alone.len(), 128);
+        assert!(
+            none.is_none(),
+            "without --ml-dsa-key, Ed25519 alone as before"
+        );
+
+        let err = artifact_signatures(&keyfile, Some(&keyfile), "otelcol", "1.0.0", &artifact)
+            .expect_err("a PKCS#8 file is no seed");
+        assert!(err.contains("keygen --ml-dsa"), "{err}");
+        assert!(err.contains(&keyfile.display().to_string()), "{err}");
+    }
+
+    /// `sign --key … --ml-dsa-key … --signing-info …` writes the signing file back as v2 with both
+    /// signatures in each entry, and each pair verifies against the keys `keygen` printed; a key
+    /// that cannot be read leaves the file as it was (PKG-signatures-hybrid-ml-dsa §13).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn sign_with_both_keys_writes_the_signing_file_as_v2_with_both_signatures() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let keyfile = dir.path().join("signing.pk8");
+        let seedfile = dir.path().join("signing-ml-dsa.seed");
+        run(Command::Keygen {
+            out: keyfile.clone(),
+            ml_dsa: false,
+        })
+        .expect("keygen");
+        let public = fleet_core::package::pair::MlDsa65Key::from_hex(
+            &keygen_ml_dsa(&seedfile).expect("keygen --ml-dsa"),
+        )
+        .expect("public key");
+        let hash = "127f9a4866448977b174bc2718e4d53646c7ff571782756837ae9bf1412cfb9e";
+        let downloaded = serde_json::json!({
+            "format": crate::signing::FORMAT,
+            "agent_type": "otelcol",
+            "version": "1.19.0",
+            "entries": [{ "os": "linux", "arch": "amd64", "sha256": hash }]
+        })
+        .to_string();
+        let file = dir.path().join("signing.json");
+        std::fs::write(&file, &downloaded).expect("write");
+        let sign = |ml_dsa_key: PathBuf| {
+            run(Command::Sign {
+                key: keyfile.clone(),
+                signing_info: Some(file.clone()),
+                out: None,
+                agent_type: None,
+                version: None,
+                artifact: None,
+                ml_dsa_key: Some(ml_dsa_key),
+            })
+        };
+
+        let err = sign(keyfile.clone()).expect_err("a PKCS#8 file is no seed");
+        assert!(err.contains("keygen --ml-dsa"), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read"),
+            downloaded,
+            "nothing was written"
+        );
+
+        sign(seedfile).expect("sign with both keys");
+        let signed: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).expect("read")).expect("json");
+        assert_eq!(signed["format"], crate::signing::FORMAT_V2);
+        let entry = &signed["entries"][0];
+        let pair = [
+            hex::decode(entry["signature"].as_str().expect("ed25519")).expect("hex"),
+            hex::decode(entry["signature_ml_dsa"].as_str().expect("ml-dsa")).expect("hex"),
+        ]
+        .concat();
+        let statement =
+            fleet_core::package::statement("otelcol", "1.19.0", &hex::decode(hash).expect("hex"));
+        let ed25519_public = load_key(&keyfile)
+            .expect("load")
+            .public_key()
+            .as_ref()
+            .to_vec();
+        assert_eq!(
+            fleet_core::package::pair::verify_pair(&statement, &pair, &ed25519_public, &public),
+            Ok(())
+        );
+    }
+
+    /// `keygen --out <dir>` writes the private key and the public key under the fleet files'
+    /// names, for Ed25519 and with `--ml-dsa`, and never over a public key that is there
+    /// (PKG-signatures-hybrid-ml-dsa §5).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn keygen_into_a_directory_writes_both_halves_under_the_fleet_files_names() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for ml_dsa in [false, true] {
+            let printed = keygen_into(dir.path(), ml_dsa).expect("keygen");
+            let (private, public) = if ml_dsa {
+                (
+                    "package-signing-key-ml-dsa.seed",
+                    "package-signing-key-ml-dsa.pub",
+                )
+            } else {
+                ("package-signing-key.pk8", "package-signing-key.pub")
+            };
+            assert!(dir.path().join(private).is_file());
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join(public)).expect("read"),
+                format!("{printed}\n")
+            );
+        }
+        assert!(fleet_core::package::ml_dsa_public_key(
+            &std::fs::read_to_string(dir.path().join("package-signing-key-ml-dsa.pub"))
+                .expect("read")
+        )
+        .is_ok());
+        let again = tempfile::tempdir().expect("tempdir");
+        std::fs::write(again.path().join("package-signing-key-ml-dsa.pub"), "kept").expect("write");
+        let err = keygen_into(again.path(), true).expect_err("a public key is there");
+        assert!(err.contains("exists"), "{err}");
+        assert!(!again
+            .path()
+            .join("package-signing-key-ml-dsa.seed")
+            .exists());
+    }
+
     /// `keygen` leaves the key file owner-only and nothing beside it, and refuses to replace a file
     /// that exists, leaving it as it was. That the mode holds from the file's creation, and that a
     /// process killed part-way leaves no half-written key at the target, only a staging directory
@@ -804,6 +1295,7 @@ mod tests {
         let keyfile = dir.path().join("signing.pk8");
         run(Command::Keygen {
             out: keyfile.clone(),
+            ml_dsa: false,
         })
         .expect("keygen");
         #[cfg(unix)]
@@ -823,6 +1315,7 @@ mod tests {
         let written = std::fs::read(&keyfile).expect("read");
         let err = run(Command::Keygen {
             out: keyfile.clone(),
+            ml_dsa: false,
         })
         .expect_err("an existing key is not replaced");
         assert!(err.contains("never replaced"), "{err}");
@@ -840,6 +1333,7 @@ mod tests {
         let keyfile = dir.path().join("k.pk8");
         run(Command::Keygen {
             out: keyfile.clone(),
+            ml_dsa: false,
         })
         .expect("keygen");
         let public = load_key(&keyfile)
@@ -869,5 +1363,69 @@ mod tests {
             "{refused}"
         );
         assert!(!refused.contains("no-such.key"), "{refused}");
+    }
+
+    /// `package floor --ml-dsa-key` signs the floor statement with both keys, and the two verify
+    /// as the pair a Client with both keys keeps; without the seed file it signs with Ed25519
+    /// alone, as before.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn floor_with_the_ml_dsa_key_signs_the_floor_statement_with_both() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let keyfile = dir.path().join("signing.pk8");
+        let seedfile = dir.path().join("signing-ml-dsa.seed");
+        run(Command::Keygen {
+            out: keyfile.clone(),
+            ml_dsa: false,
+        })
+        .expect("keygen");
+        let public = fleet_core::package::pair::MlDsa65Key::from_hex(
+            &keygen_ml_dsa(&seedfile).expect("keygen --ml-dsa"),
+        )
+        .expect("public key");
+        let ed25519_public = load_key(&keyfile)
+            .expect("load")
+            .public_key()
+            .as_ref()
+            .to_vec();
+
+        let (ed25519, ml_dsa) = floor_signatures(&keyfile, Some(&seedfile), "otelcol", "2.0.0")
+            .expect("signed with both");
+        let pair = [
+            hex::decode(&ed25519).expect("hex"),
+            hex::decode(ml_dsa.expect("the ML-DSA-65 signature too")).expect("hex"),
+        ]
+        .concat();
+        let verify = |agent_type: &str, version: &str| {
+            fleet_core::package::pair::verify_pair(
+                &fleet_core::package::floor_statement(agent_type, version),
+                &pair,
+                &ed25519_public,
+                &public,
+            )
+        };
+        assert_eq!(verify("otelcol", "2.0.0"), Ok(()));
+        assert!(
+            verify("otelcol", "2.0.1").is_err(),
+            "for this version alone"
+        );
+        assert!(
+            fleet_core::package::pair::verify_pair(
+                &fleet_core::package::statement("otelcol", "2.0.0", &[0; 32]),
+                &pair,
+                &ed25519_public,
+                &public,
+            )
+            .is_err(),
+            "a floor pair is no package pair"
+        );
+
+        let (alone, none) = floor_signatures(&keyfile, None, "otelcol", "2.0.0").expect("signed");
+        assert_eq!(alone.len(), 128);
+        assert!(none.is_none(), "without --ml-dsa-key, Ed25519 alone");
+        let err = floor_signatures(&keyfile, Some(&keyfile), "otelcol", "2.0.0")
+            .expect_err("a PKCS#8 file is no seed");
+        assert!(err.contains("keygen --ml-dsa"), "{err}");
     }
 }

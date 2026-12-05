@@ -61,6 +61,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The system's randomness, with `ring`.
             ("random", Adapter),
             ("tls", Adapter),
+            // The hybrid key exchange, with `libcrux-ml-kem` and `ring`
+            // (SEC-key-exchange-hybrid-ml-kem).
+            ("tls::x25519_mlkem768", Adapter),
             // The WebSocket configuration both ends share, with `tungstenite`.
             ("websocket", Adapter),
         ],
@@ -80,6 +83,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("host", Core),
             ("naming", Core),
             ("package", Core),
+            // The check of a package signature pair, with `ring` and `ml-dsa`
+            // (PKG-signatures-hybrid-ml-dsa).
+            ("package::pair", Adapter),
             // The bootstrap PKCS#12 file (SEC-bootstrap-certificates-and-enrolment): its rule, and its binding to `p12-keystore`.
             ("pkcs12", Core),
             ("pkcs12::file", Adapter),

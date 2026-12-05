@@ -21,6 +21,11 @@ path = "src/main.rs"
 # in the published build. `collector` and `command` are the core's own and always compiled in.
 [features]
 default = []
+# PKG-signatures-hybrid-ml-dsa §14: ML-DSA-65 only in a build with this feature, off by default and
+# on in the release artifacts. Without it `[packages] verification_key_ml_dsa` fails the start.
+# Not a wrapped kind: scripts/check-rust.sh leaves it out of the kinds it lints one by one.
+# It also turns on the hybrid TLS key exchange of `opamp` (SEC-key-exchange-hybrid-ml-kem §7).
+post-quantum = ["fleet-core/post-quantum", "opamp/post-quantum"]
 
 [dependencies]
 clap.workspace = true
@@ -166,6 +171,9 @@ post_trans_script = "../../packaging/linux/posttrans"
 # Virtual time, so a bound measured in minutes is tested in milliseconds.
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"
+# Tests sign the ML-DSA-65 half of a pair the Client verifies (PKG-signatures-hybrid-ml-dsa);
+# signing needs the system's randomness, which the Client itself never links for this.
+ml-dsa = { workspace = true, features = ["getrandom"] }
 # CLT-accounts-network-and-sysusers: a test reads the process account back from a plist as `service-manager` writes it,
 # through the crate it writes with.
 plist = "1"

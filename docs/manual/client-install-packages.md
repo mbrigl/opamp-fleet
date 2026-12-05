@@ -90,7 +90,7 @@ C:\> msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
 | `INSTALLFOLDER` | holds the delivered program only; layout, configuration and state go to `%ProgramData%\opamp-fleet` |
 | `ENDPOINT` | written into `supervisor.toml`; a silent install without it writes no configuration |
 | `SELFUPDATE=0` | writes `self_update = false`, as the cleared checkbox does |
-| `FLEETFILES` | the directory of the fleet's files: `server-ca.pem`, `package-signing-key.pub` and the bootstrap identity; needs `ENDPOINT` |
+| `FLEETFILES` | the directory of the fleet's files: `server-ca.pem`, `package-signing-key.pub`, `package-signing-key-ml-dsa.pub` where the fleet requires both signatures, and the bootstrap identity; needs `ENDPOINT` |
 | `BOOTSTRAPPASSWORDFILE` | the file whose first line is the password of a `bootstrap.p12`; needs `FLEETFILES` |
 
 - Without `FLEETFILES` the MSI asks for no client identity and starts no service. Name the
@@ -103,8 +103,10 @@ C:\> msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
 
 **One step to an enrolled host.** Put the fleet's files in a directory on the host: `server-ca.pem`,
 `package-signing-key.pub`, and the bootstrap identity, `bootstrap.p12` or `bootstrap.pem` with
-`bootstrap-key.pem`. For a `bootstrap.p12`, put its password in a file of its own. Then name both
-beside the endpoint:
+`bootstrap-key.pem`. Add `package-signing-key-ml-dsa.pub` where the host is to require [both
+signatures](client-packages.md#both-signatures): the install writes it as `[packages]
+verification_key_ml_dsa`, and fails without `package-signing-key.pub` beside it. For a
+`bootstrap.p12`, put its password in a file of its own. Then name both beside the endpoint:
 
 ```console
 C:\> msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^

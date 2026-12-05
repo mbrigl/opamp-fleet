@@ -205,7 +205,9 @@ take a bad version back, publish the old content as a new, greater version and r
 
    Back on the **Packages** tab, choose the signed file and press **Import signing file**. Each
    binary can also be signed on its own in its field. With the Server's `[packages]
-   verification_key` set, each entry shows whether its signature is valid.
+   verification_key` set, each entry shows whether its signature is valid. For hosts that require
+   both signatures, give `sign` the ML-DSA-65 key too, with `--ml-dsa-key`; the import then writes
+   both, and each entry shows the state of each.
 3. **Deployments** tab: select the channel, add the Package (it replaces the older version of that
    agent type), and press **OK**.
 4. Check the row's counts: how many hosts the channel claims, and how many the rollout would move.

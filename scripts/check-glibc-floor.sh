@@ -4,7 +4,8 @@
 # Client and opamp-fleetctl against (docs/adr/OPS-releases-glibc-floor-installers.md, clause 1).
 # Named binaries are only checked: the Linux rows of .github/workflows/release.yml pass the two
 # they built. With none named, it first builds the Client with cargo-zigbuild for
-# x86_64-unknown-linux-gnu.2.28, as the 'release-build-glibc-floor' job of
+# x86_64-unknown-linux-gnu.2.28, with the post-quantum feature the release builds with
+# (PKG-signatures-hybrid-ml-dsa §14), as the 'release-build-glibc-floor' job of
 # .github/workflows/ci.yml does on every pull request. Without cargo-zigbuild or Zig, or off
 # x86_64 Linux, that build says so and skips, except in a CI run (CI=true), where it fails.
 #
@@ -41,7 +42,8 @@ if (($# == 0)); then
   command -v cargo-zigbuild >/dev/null || skip "cargo-zigbuild is not installed"
   command -v zig >/dev/null || skip "Zig is not installed"
   target=x86_64-unknown-linux-gnu
-  cargo zigbuild --release -p fleet-agent --bin supervisor --target "$target.2.28" --locked
+  cargo zigbuild --release -p fleet-agent --bin supervisor --target "$target.2.28" --locked \
+    --features post-quantum
   set -- "target/$target/release/supervisor"
 fi
 

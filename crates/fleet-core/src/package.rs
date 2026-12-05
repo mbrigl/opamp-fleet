@@ -6,8 +6,17 @@
 //! below which nothing of that type is taken. The two statements open with different prefixes, so
 //! no package signature verifies as a floor and no floor as a package.
 //!
+//! Beside both, the pair a Client holding an ML-DSA-65 key requires (PKG-signatures-hybrid-ml-dsa):
+//! the Ed25519 signature and the ML-DSA-65 one over the same statement, its sizes and attribute
+//! here, its check in `pair`, the one place the Client, its self-update and the Server share.
+//! The check is only in a build with the `post-quantum` feature; the sizes, the attribute and the
+//! statements need no ML-DSA code and are in every build (PKG-signatures-hybrid-ml-dsa §14).
+//!
 //! Last, the one range the download routes of the Server and of a Gateway serve
 //! (PKG-resume-bound-counts-waits §5 and §6): `Range: bytes=<n>-`.
+
+#[cfg(feature = "post-quantum")]
+pub mod pair;
 
 /// The bytes an operator signs and a Client verifies for one artifact:
 /// `opamp-fleet-package-v1`, the Agent type, the version and the artifact's SHA-256 in lowercase
@@ -28,6 +37,52 @@ pub fn statement(agent_type: &str, version: &str, content_hash: &[u8]) -> Vec<u8
 #[must_use]
 pub fn floor_statement(agent_type: &str, version: &str) -> Vec<u8> {
     format!("opamp-fleet-floor-v1\n{agent_type}\n{version}\n").into_bytes()
+}
+
+/// The non-identifying attribute every Agent of a Client holding both keys reports
+/// (PKG-signatures-hybrid-ml-dsa §7). It only tells the Server which signature to send.
+pub const SIGNATURE_ATTRIBUTE: &str = "opamp_fleet.package.signature";
+
+/// The value of [`SIGNATURE_ATTRIBUTE`] that asks for both signatures.
+pub const SIGNATURE_HYBRID: &str = "ed25519+ml-dsa-65";
+
+/// The length of an Ed25519 signature (RFC 8032).
+pub const ED25519_SIGNATURE_LEN: usize = 64;
+
+/// The length of an ML-DSA-65 signature (FIPS 204, Table 2).
+pub const ML_DSA_65_SIGNATURE_LEN: usize = 3309;
+
+/// The length of an ML-DSA-65 public key (FIPS 204, Table 2).
+pub const ML_DSA_65_PUBLIC_KEY_LEN: usize = 1952;
+
+/// The length of the pair an Agent with [`SIGNATURE_HYBRID`] is offered: the Ed25519 signature,
+/// then the ML-DSA-65 one (PKG-signatures-hybrid-ml-dsa §8). The sizes are fixed, so the split
+/// needs no length field.
+pub const PAIR_LEN: usize = ED25519_SIGNATURE_LEN + ML_DSA_65_SIGNATURE_LEN;
+
+/// The Ed25519 and the ML-DSA-65 halves of a pair, or `None` when `pair` is not the
+/// [`PAIR_LEN`] bytes of one (PKG-signatures-hybrid-ml-dsa §8).
+#[must_use]
+pub fn split_pair(pair: &[u8]) -> Option<(&[u8], &[u8])> {
+    (pair.len() == PAIR_LEN).then(|| pair.split_at(ED25519_SIGNATURE_LEN))
+}
+
+/// The raw ML-DSA-65 public key of its hex form, as `verification_key_ml_dsa` takes it
+/// (PKG-signatures-hybrid-ml-dsa §5). Every encoding of [`ML_DSA_65_PUBLIC_KEY_LEN`] bytes is a
+/// key, so the length is the whole check; `pair::MlDsa65Key` decodes it.
+///
+/// # Errors
+/// Returns what is wrong with it: not hex, or not the 1 952 bytes of an ML-DSA-65 key.
+pub fn ml_dsa_public_key(text: &str) -> Result<Vec<u8>, String> {
+    let bytes = hex::decode(text.trim()).map_err(|e| format!("not valid hex: {e}"))?;
+    if bytes.len() != ML_DSA_65_PUBLIC_KEY_LEN {
+        return Err(format!(
+            "an ML-DSA-65 public key is {ML_DSA_65_PUBLIC_KEY_LEN} bytes ({} hex characters), not {}",
+            ML_DSA_65_PUBLIC_KEY_LEN * 2,
+            bytes.len()
+        ));
+    }
+    Ok(bytes)
 }
 
 /// How a download route answers the `Range` headers of a request for an artifact of `size` bytes

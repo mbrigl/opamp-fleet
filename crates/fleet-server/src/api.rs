@@ -549,6 +549,12 @@ struct AgentResponse {
     /// Absent when at most one claims it.
     #[serde(skip_serializing_if = "Option::is_none")]
     package_conflict: Option<String>,
+    /// Why the Package the claiming Deployment holds for this Agent's type is no candidate for it:
+    /// the Agent reports `opamp_fleet.package.signature = ed25519+ml-dsa-65`, and the entry for its
+    /// Platform carries no ML-DSA-65 signature (PKG-signatures-hybrid-ml-dsa §11). Absent
+    /// otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    package_signature_missing: Option<String>,
     /// What the Agent said about the *offer* rather than about a package it holds — an offer it
     /// refuses outright has no package status to carry the reason, and the Client's own Agent
     /// refusing a package it was not configured to take (CLT-self-update-one-lifecycle) is exactly that case. Empty
@@ -650,6 +656,7 @@ impl From<fleet::AgentView> for AgentResponse {
             available_components: view.available_components,
             packages: view.packages.into_iter().map(Into::into).collect(),
             package_conflict: view.package_conflict,
+            package_signature_missing: view.package_signature_missing,
             package_error: view.package_error,
             transport: view.transport,
             connected: view.connected,
@@ -1416,20 +1423,35 @@ struct PackageEntryView {
     /// (PKG-signed-packages-and-delivery). Feedback only: an `invalid` one is stored and offered, and the Agent's own check
     /// decides.
     signature_state: SignatureStateView,
+    /// The operator's ML-DSA-65 signature over this entry, hex, as `opamp-fleetctl package sign
+    /// --ml-dsa-key` prints it (PKG-signatures-hybrid-ml-dsa §10); absent while the entry carries
+    /// none. An Agent that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` is offered
+    /// the entry only with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    signature_ml_dsa: Option<String>,
+    /// What the Server found when it checked that ML-DSA-65 signature against `[packages]
+    /// verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §6 and §10): `missing` while the
+    /// entry carries none, `unchecked` while the Server holds no such key. Feedback only: an
+    /// `invalid` one is stored and offered, and the Agent's own check decides. One that covers
+    /// other bytes than the entry holds is `invalid`.
+    signature_ml_dsa_state: SignatureStateView,
 }
 
-/// What the Server found when it checked an entry's signature (PKG-signed-packages-and-delivery).
+/// What the Server found when it checked a signature (PKG-signed-packages-and-delivery,
+/// PKG-signatures-hybrid-ml-dsa §10): an Ed25519 one against `[packages] verification_key`, an
+/// ML-DSA-65 one against `[packages] verification_key_ml_dsa`.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 enum SignatureStateView {
-    /// The entry carries no signature; it is offered to nobody.
+    /// The entry carries no such signature. Without the Ed25519 one it is offered to nobody;
+    /// without the ML-DSA-65 one, to no Agent that requires both.
     Missing,
-    /// The signature verifies against the Server's `[packages] verification_key`.
+    /// The signature verifies against the Server's key for it.
     Valid,
     /// The signature does not verify against that key. Stored, shown as a warning, and never
     /// refused: the Agent's check decides.
     Invalid,
-    /// The entry carries a signature and the Server holds no key to check it with.
+    /// The signature is there, and the Server holds no key to check it with.
     Unchecked,
 }
 
@@ -1462,6 +1484,8 @@ impl PackageSetView {
                     package_hash: entry.package_hash,
                     signature: entry.signature,
                     signature_state: entry.signature_state.into(),
+                    signature_ml_dsa: entry.signature_ml_dsa,
+                    signature_ml_dsa_state: entry.signature_ml_dsa_state.into(),
                 })
                 .collect(),
         }
@@ -1811,8 +1835,16 @@ async fn delete_package_entry(
 /// `opamp-fleetctl package sign` prints it. One signature serves every Deployment that holds the
 /// Package; an entry without one is offered to nobody.
 ///
+/// `signature_ml_dsa`, the operator's ML-DSA-65 signature over the same statement, may stand
+/// beside it (PKG-signatures-hybrid-ml-dsa §10). The pair is written as given: a write without
+/// it removes a stored one. An Agent that reports `opamp_fleet.package.signature =
+/// ed25519+ml-dsa-65` is offered both signatures, and an entry without the ML-DSA-65 one is no
+/// candidate for it; every other Agent is offered the Ed25519 signature alone.
+///
 /// With `[packages] verification_key` set the Server checks it and answers the entry's
-/// `signature_state`. An `invalid` signature is stored all the same: the Server only reports, and
+/// `signature_state`; with `[packages] verification_key_ml_dsa` set it checks the ML-DSA-65 one
+/// and answers its `signature_ml_dsa_state` (PKG-signatures-hybrid-ml-dsa §6). An `invalid`
+/// signature is stored all the same: the Server only reports, and
 /// the Agent's own verification decides. Refused while the Package is assigned to an Agent, like
 /// any other write to its entries (SRV-deployments-and-pinned-rollouts).
 #[utoipa::path(
@@ -1827,8 +1859,8 @@ async fn delete_package_entry(
     ),
     request_body = SignatureSpec,
     responses(
-        (status = 200, description = "The Set, with the signed entry and its signature_state", body = PackageSetView),
-        (status = 400, description = "Invalid identity or platform, or a signature that is empty, not hex, or not 64 bytes", body = ErrorBody),
+        (status = 200, description = "The Set, with the signed entry, its signature_state and its signature_ml_dsa_state", body = PackageSetView),
+        (status = 400, description = "Invalid identity or platform, a signature that is empty, not hex, or not 64 bytes, or an ML-DSA-65 signature that is not hex or not 3309 bytes", body = ErrorBody),
         (status = 404, description = "No such Set or entry, or package delivery is not configured", body = ErrorBody),
         (status = 409, description = "The Set is assigned to an Agent and its entries are immutable", body = ErrorBody),
         (status = 500, description = "The signature could not be persisted", body = ErrorBody),
@@ -1856,7 +1888,24 @@ async fn put_entry_signature(
             );
         }
     };
-    match state.put_package_entry_signature(&id, &platform, signature) {
+    let signature_ml_dsa = match spec
+        .signature_ml_dsa
+        .as_deref()
+        .map(|text| hex::decode(text.trim()))
+    {
+        None => None,
+        Some(Ok(bytes)) => Some(bytes),
+        Some(Err(e)) => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                format!(
+                    "the ML-DSA-65 signature (signature_ml_dsa) must be hex, as `opamp-fleetctl \
+                     package sign --ml-dsa-key` prints it: {e}"
+                ),
+            );
+        }
+    };
+    match state.put_package_entry_signatures(&id, &platform, signature, signature_ml_dsa) {
         Ok(_) => set_response(&state, &id),
         Err(e) => package_error(e),
     }
@@ -1914,6 +1963,13 @@ struct FloorSpec {
     /// The operator's signature over the floor's statement — the Agent type and the version —
     /// hex-encoded, as `opamp-fleetctl package floor` prints it.
     signature: String,
+    /// The operator's ML-DSA-65 signature over the same statement, hex-encoded, as
+    /// `opamp-fleetctl package floor --ml-dsa-key` prints it on its second line
+    /// (PKG-signatures-hybrid-ml-dsa §12). Optional. The pair is written as given, so a write
+    /// without it leaves the floor without one. Only a floor with it is served on
+    /// `GET /v1/package-floors/ml-dsa-65`, which a Client holding both keys fetches.
+    #[serde(default)]
+    signature_ml_dsa: Option<String>,
 }
 
 /// One floor as the Server stores it: below `version`, no Client takes a package of `agent_type`
@@ -1930,15 +1986,32 @@ struct FloorView {
     /// verification_key`. Feedback only: an `invalid` floor is stored and served, and each
     /// Client's own check decides. Never `missing`: a floor carries its signature.
     signature_state: SignatureStateView,
+    /// The operator's ML-DSA-65 signature over the floor, hex (PKG-signatures-hybrid-ml-dsa §12);
+    /// absent while the floor carries none. A Client holding both keys keeps the floor only with
+    /// it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signature_ml_dsa: Option<String>,
+    /// What the Server found when it checked that ML-DSA-65 signature against `[packages]
+    /// verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §6): `missing` while the floor
+    /// carries none, `unchecked` while the Server holds no such key. Feedback only, as
+    /// `signature_state` is. One over another version is `invalid`.
+    signature_ml_dsa_state: SignatureStateView,
 }
 
 impl FloorView {
-    fn of(agent_type: String, floor: crate::floors::Floor, state: SignatureState) -> Self {
+    fn of(
+        agent_type: String,
+        floor: crate::floors::Floor,
+        state: SignatureState,
+        ml_dsa_state: SignatureState,
+    ) -> Self {
         FloorView {
             agent_type,
+            signature: hex::encode(floor.ed25519()),
+            signature_ml_dsa: floor.ml_dsa().map(hex::encode),
             version: floor.version,
-            signature: hex::encode(floor.signature),
             signature_state: state.into(),
+            signature_ml_dsa_state: ml_dsa_state.into(),
         }
     }
 }
@@ -1953,7 +2026,7 @@ fn floors_off() -> Response {
     path = "/api/v1/package-floors",
     tag = "packages",
     responses(
-        (status = 200, description = "Every floor, by Agent type, with its signature_state", body = Vec<FloorView>),
+        (status = 200, description = "Every floor, by Agent type, with its signature_state and its signature_ml_dsa_state", body = Vec<FloorView>),
         (status = 404, description = "Package floors are not configured", body = ErrorBody)
     )
 )]
@@ -1963,7 +2036,9 @@ async fn list_package_floors(State(state): State<Arc<OperatorCases>>) -> Respons
     };
     let list: Vec<FloorView> = floors
         .into_iter()
-        .map(|(agent_type, floor, state)| FloorView::of(agent_type, floor, state))
+        .map(|(agent_type, floor, state, ml_dsa_state)| {
+            FloorView::of(agent_type, floor, state, ml_dsa_state)
+        })
         .collect();
     Json(list).into_response()
 }
@@ -1972,9 +2047,17 @@ async fn list_package_floors(State(state): State<Arc<OperatorCases>>) -> Respons
 /// Client takes a package of the type, its own update included, once it has fetched the floor.
 /// A floor is raised, or removed and set anew; a version below the one stored is `409`.
 ///
+/// `signature_ml_dsa`, the operator's ML-DSA-65 signature over the same statement, may stand
+/// beside the signature (PKG-signatures-hybrid-ml-dsa §12). The pair is written as given: a write
+/// without it leaves the floor without one. `GET /v1/package-floors/ml-dsa-65` serves only the
+/// floors that carry it, to the Clients that hold both keys; `GET /v1/package-floors` serves every
+/// floor with its Ed25519 signature alone, as before.
+///
 /// With `[packages] verification_key` set the Server checks the signature and answers the floor's
-/// `signature_state`. An `invalid` floor is stored all the same: the Server only reports, and
-/// each Client's own verification decides.
+/// `signature_state`; with `[packages] verification_key_ml_dsa` set it checks the ML-DSA-65 one
+/// and answers its `signature_ml_dsa_state` (PKG-signatures-hybrid-ml-dsa §6). An `invalid`
+/// floor is stored all the same: the Server only reports, and each Client's own verification
+/// decides.
 #[utoipa::path(
     put,
     path = "/api/v1/package-floors/{agent_type}",
@@ -1982,8 +2065,8 @@ async fn list_package_floors(State(state): State<Arc<OperatorCases>>) -> Respons
     params(("agent_type" = String, Path, description = "The Agent type")),
     request_body = FloorSpec,
     responses(
-        (status = 200, description = "The stored floor, with its signature_state", body = FloorView),
-        (status = 400, description = "An Agent type that is no token, a version that is not SemVer, or a signature that is not hex or not 64 bytes", body = ErrorBody),
+        (status = 200, description = "The stored floor, with its signature_state and its signature_ml_dsa_state", body = FloorView),
+        (status = 400, description = "An Agent type that is no token, a version that is not SemVer, a signature that is not hex or not 64 bytes, or an ML-DSA-65 signature that is not hex or not 3309 bytes", body = ErrorBody),
         (status = 404, description = "Package floors are not configured", body = ErrorBody),
         (status = 409, description = "The version orders below the floor stored for the type", body = ErrorBody),
         (status = 500, description = "The floor could not be persisted", body = ErrorBody),
@@ -2010,6 +2093,23 @@ async fn put_package_floor(
             );
         }
     };
+    let signature_ml_dsa = match spec
+        .signature_ml_dsa
+        .as_deref()
+        .map(|text| hex::decode(text.trim()))
+    {
+        None => None,
+        Some(Ok(bytes)) => Some(bytes),
+        Some(Err(e)) => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                format!(
+                    "the ML-DSA-65 signature (signature_ml_dsa) must be hex, as `opamp-fleetctl \
+                     package floor --ml-dsa-key` prints it: {e}"
+                ),
+            );
+        }
+    };
     // A floor is set only with its entry's place held, so a restore finds every floor raised;
     // only one known to have failed gives the place back unwritten.
     let Ok(place) = state.hold_place() else {
@@ -2020,24 +2120,48 @@ async fn put_package_floor(
             .with("agent_type", agent_type.clone())
             .with("version", spec.version.clone())
     };
-    let Some(outcome) = state.put_floor(&agent_type, &spec.version, signature.clone()) else {
+    let Some(outcome) = state.put_floor(
+        &agent_type,
+        &spec.version,
+        signature.clone(),
+        signature_ml_dsa.clone(),
+    ) else {
         return floors_off();
     };
     match outcome {
         Ok(signature_state) => {
+            let paired = signature_ml_dsa.is_some();
+            let floor = crate::floors::Floor::of(spec.version.clone(), signature, signature_ml_dsa);
+            let ml_dsa_state = state
+                .floor_ml_dsa_state(&agent_type, &floor)
+                .unwrap_or(SignatureState::Unchecked);
             info!(
                 agent_type = %agent_type, version = %spec.version,
-                state = signature_state.as_str(), "package floor set"
+                state = signature_state.as_str(),
+                ml_dsa_state = paired.then_some(ml_dsa_state.as_str()),
+                "package floor set"
             );
-            fill_place(
-                place,
-                floor_entry("set").with("signature_state", signature_state.as_str()),
-            );
-            let floor = crate::floors::Floor {
-                version: spec.version,
-                signature,
-            };
-            Json(FloorView::of(agent_type, floor, signature_state)).into_response()
+            let mut entry = floor_entry("set").with("signature_state", signature_state.as_str());
+            // The ML-DSA-65 state stands beside it when that signature was written
+            // (PKG-signatures-hybrid-ml-dsa §6); an invalid one is stored with a warning.
+            if paired {
+                entry = entry.with("signature_ml_dsa_state", ml_dsa_state.as_str());
+                if ml_dsa_state == SignatureState::Invalid {
+                    tracing::warn!(
+                        agent_type = %agent_type, version = %floor.version,
+                        "the floor's ML-DSA-65 signature does not verify against [packages] \
+                         verification_key_ml_dsa — stored and served; each Client's own check decides"
+                    );
+                }
+            }
+            fill_place(place, entry);
+            Json(FloorView::of(
+                agent_type,
+                floor,
+                signature_state,
+                ml_dsa_state,
+            ))
+            .into_response()
         }
         Err(FloorError::Invalid(e)) => error(StatusCode::BAD_REQUEST, e),
         Err(FloorError::Lower(stored)) => error(
@@ -2275,6 +2399,13 @@ struct SignatureSpec {
     /// The signature over the entry's statement — the Agent type, the version and the artifact's
     /// SHA-256 — hex-encoded, as `opamp-fleetctl package sign` prints it.
     signature: String,
+    /// The operator's ML-DSA-65 signature over the same statement, hex-encoded, as
+    /// `opamp-fleetctl package sign --ml-dsa-key` prints it (PKG-signatures-hybrid-ml-dsa §10).
+    /// Optional. The pair is written as given, so a write without it removes a stored one. An
+    /// Agent that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` is offered the entry
+    /// only with it.
+    #[serde(default)]
+    signature_ml_dsa: Option<String>,
 }
 
 /// Maps a store refusal onto the status code that says the same thing.
@@ -4172,6 +4303,7 @@ mod tests {
             Json(FloorSpec {
                 version: "2.0.0".to_string(),
                 signature: hex::encode([7u8; 64]),
+                signature_ml_dsa: None,
             }),
         )
         .await;

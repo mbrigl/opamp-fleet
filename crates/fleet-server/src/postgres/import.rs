@@ -557,6 +557,7 @@ mod tests {
                     content_hash: hex::decode(&sha256).expect("hex"),
                     size: 12,
                     signature: None,
+                    signature_ml_dsa: None,
                 },
             )]),
         }];
@@ -687,6 +688,7 @@ mod tests {
                         content_hash: hex::decode(&sha256).expect("hex"),
                         size,
                         signature: Some(vec![7; 64]),
+                        signature_ml_dsa: None,
                     },
                 )]),
             })

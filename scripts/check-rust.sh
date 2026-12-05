@@ -13,6 +13,13 @@
 # without any: the default build carries every kind, so only these show that a build leaving one
 # out still compiles and refuses the kind as unknown (CLT-plugins-act-through-the-core §14).
 #
+# ML-DSA-65 and the ML-KEM-768 of the hybrid TLS key exchange are only in a build with the
+# `post-quantum` feature, off by default (PKG-signatures-hybrid-ml-dsa §14,
+# SEC-key-exchange-hybrid-ml-kem §7). So the dependency graph of the default build is held to name
+# neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the feature to name both; and
+# the workspace is built, tested and linted both ways: once as it stands, and once with the feature
+# of each crate that has it.
+#
 # The fuzz targets of fuzz/ are a workspace of their own, so --workspace never compiles them. They
 # are checked here on the stable toolchain, into the workspace's target directory, so a change to a
 # function a target calls fails the required checks and not only the Fuzz workflow (specification
@@ -84,7 +91,36 @@ fi
 for file in ${structural[@]+"${structural[@]}"}; do
   cargo test --workspace --locked --test "$(basename "$file" .rs)"
 done
+# The crates with the feature, and the feature of each, as Cargo takes them at the workspace root.
+pq_crates=(opamp fleet-core fleet-agent fleet-server fleet-tools)
+pq_features="$(printf '%s/post-quantum,' "${pq_crates[@]}")"
+pq_features="${pq_features%,}"
+pq_packs=()
+for c in "${pq_crates[@]}"; do pq_packs+=(-p "$c"); done
 cargo build --workspace --locked
+# What every target of the workspace links, build scripts included, development dependencies not.
+# Read whole, not piped into 'grep -q': under pipefail a match that ends grep early can fail the
+# pipe and read as no match.
+linked() {
+  cargo tree --workspace --locked -e normal,build --target all --prefix none "$@" | awk '{ print $1 }'
+}
+default_graph="$(linked)"
+pq_graph="$(linked --features "$pq_features")"
+for pq in "ml-dsa PKG-signatures-hybrid-ml-dsa §14" \
+  "libcrux-ml-kem SEC-key-exchange-hybrid-ml-kem §7"; do
+  read -r crate clause <<< "$pq"
+  if grep -qx "$crate" <<< "$default_graph"; then
+    echo "the default build links $crate: it is only for the post-quantum feature" \
+      "($clause); 'cargo tree -e normal -i $crate' shows the path" >&2
+    exit 1
+  fi
+  # A graph that names no crate at all is no resolve, as a stub cargo gives in the self-test.
+  if [[ -n "$pq_graph" ]] && ! grep -qx "$crate" <<< "$pq_graph"; then
+    echo "the build with the post-quantum feature does not link $crate ($clause)" >&2
+    exit 1
+  fi
+done
+cargo build --workspace --locked --features "$pq_features"
 # The tests on the stores run in scripts/check-store.sh, which runs the whole library and the
 # integration tests that open them, and the G-20 tests in scripts/check-g20.sh. Run here as well,
 # they would run twice, and two test processes on one database open twice the schemas each caps
@@ -94,6 +130,7 @@ cargo build --workspace --locked
 unnamed=(-u FLEET_G20_STACK)
 for name in "${!FLEET_TEST_POSTGRES_@}" "${!FLEET_TEST_S3_@}"; do unnamed+=(-u "$name"); done
 env "${unnamed[@]}" cargo test --workspace --locked
+env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features"
 # The test harness keeps a passing test's output to itself, so the tests of the keys on a token
 # run again with theirs shown, for the skip they would say aloud.
 if [[ -n "${FLEET_TEST_PKCS11_MODULE:-}" ]]; then
@@ -105,13 +142,14 @@ if [[ -n "${FLEET_TEST_PKCS11_MODULE:-}" ]]; then
 fi
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
-for feature in "" client server; do
+cargo clippy --workspace --all-targets --locked --features "$pq_features" -- -D warnings
+for feature in "" client server post-quantum client,post-quantum server,post-quantum; do
   cargo clippy -p opamp --all-targets --locked --no-default-features --features "$feature" -- -D warnings
 done
-# The wrapped kinds are the features of fleet-agent's [features] table other than `default`, read
-# from there so that a kind adds its feature and nothing here.
+# The wrapped kinds are the features of fleet-agent's [features] table other than `default` and
+# `post-quantum`, read from there so that a kind adds its feature and nothing here.
 mapfile -t kinds < <(sed -n '/^\[features\]/,/^\[/{/^[a-z0-9_-]* *=/p;}' crates/fleet-agent/Cargo.toml \
-  | cut -d= -f1 | tr -d ' ' | grep -vx default || true)
+  | cut -d= -f1 | tr -d ' ' | grep -vx -e default -e post-quantum || true)
 for feature in "" "${kinds[@]}"; do
   cargo clippy -p fleet-agent --all-targets --locked --no-default-features --features "$feature" -- -D warnings
 done

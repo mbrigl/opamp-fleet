@@ -11,6 +11,7 @@ rollback. The Client's own update uses the same download and adds its own steps:
 | | |
 |---|---|
 | Takes packages | only while `[packages] verification_key` is set, and only signed ones |
+| Both signatures | with `[packages] verification_key_ml_dsa` set too, only packages whose Ed25519 and ML-DSA-65 signatures both verify |
 | Offered | a package for the Agent type it reports, from the Deployment that claims it |
 | Downloads from | its own Server origin, or the Gateway it reports through; nowhere else |
 | Largest artifact | `max_artifact_size_bytes`, default 1 GiB |
@@ -25,9 +26,9 @@ rollback. The Client's own update uses the same download and adds its own steps:
 
 | Step | What happens |
 |---|---|
-| 1. Check the offer | Type, version, high-water mark and floor are checked before any download. An offer without a signature is refused. Only a top-level package is taken; an addon is refused `InstallFailed`. |
+| 1. Check the offer | Type, version, high-water mark and floor are checked before any download. An offer without a signature is refused. With both keys, an offer that does not carry both signatures is refused too ([below](#both-signatures)). Only a top-level package is taken; an addon is refused `InstallFailed`. |
 | 2. Download | Streamed to disk in the Supervisor's `packages/`, never held in memory, over TLS 1.3 ([below](#where-a-download-may-come-from)). |
-| 3. Verify | The content hash, and the Ed25519 signature against `verification_key`. An invalid signature refuses the artifact. |
+| 3. Verify | The content hash, and the Ed25519 signature against `verification_key`. With both keys, the ML-DSA-65 signature against `verification_key_ml_dsa` as well. An invalid signature refuses the artifact. |
 | 4. Unpack | A `.tar.gz`, `.7z` or `.zip`: the one regular file named like the program. A bare artifact is moved into place. |
 | 5. Swap | Over the program in `program/`. The process restarts. |
 | 6. Health gate | A version that does not live `apply_grace_secs` is rolled back. |
@@ -40,6 +41,28 @@ rollback. The Client's own update uses the same download and adds its own steps:
 - An encrypted `.7z` opens with `[packages] archive_key`. An encrypted `.zip` is refused.
 
 [The rollout walkthrough](rollout.md) runs all of this end to end.
+
+## Both signatures
+
+A Client whose `[packages]` names `verification_key_ml_dsa` beside `verification_key` requires two
+signatures on every package, its own update included: the Ed25519 one and an ML-DSA-65 one over the
+same statement. ML-DSA-65 is a signature of FIPS 204 that a quantum computer cannot forge, and
+Ed25519 stays beside it because the ML-DSA code is young.
+
+- Every Agent of such a Client reports `opamp_fleet.package.signature = ed25519+ml-dsa-65`. The
+  Server then sends it both signatures, 3 373 bytes, the Ed25519 one first.
+- An offer that carries anything else, the Ed25519 signature alone included, is refused before
+  anything is downloaded. The status names `verification_key_ml_dsa`.
+- Both signatures are checked on the downloaded bytes before the artifact is opened. The status of
+  a refusal names the signature that does not verify.
+- A Client without the key sees and does exactly what it did before.
+- The key needs a Client built with the `post-quantum` feature. Every release artifact is; a
+  Client built from source without `--features post-quantum` fails its start on the key, naming
+  the feature.
+
+The key is the host's own. The Server never sets it; the host's operator adds it to
+`supervisor.toml` ([the key](client-config-reference.md#packages)). Removing it returns the host to
+Ed25519 alone. [Releasing an update](rollout.md#3-sign-it) shows how to sign with both keys.
 
 ## Where a download may come from
 
@@ -133,6 +156,7 @@ the Server.
 | Fetched | from the endpoint, at the first reply after start, hourly, and before deciding an offer when the last fetch is over a minute old |
 | Behind a Gateway | the Gateway's copy, refreshed at its start and hourly; while its fetches fail, it keeps what it holds |
 | Kept | per type, the highest that verifies against `verification_key`, in `<state_dir>/package-floors.json`, owner-only |
+| With both keys | fetched from `/v1/package-floors/ml-dsa-65` and kept only when both signatures verify ([below](#a-floor-with-both-signatures)) |
 | Ignored | a floor that does not verify, or one lower than the kept one; both are logged |
 | A failed fetch | keeps the floors held |
 | A Supervisor offer below the floor | refused before download, `InstallFailed`, naming both versions. The stricter of mark and floor decides. |
@@ -151,6 +175,21 @@ the Server.
 have not kept it. Stop the Client, remove the type's entry from `package-floors.json` or delete the
 file, and start it.
 Without host access, upload the old content as a new, greater version.
+
+### A floor with both signatures
+
+A Client with both keys ([both signatures](#both-signatures)) keeps a floor only when its Ed25519
+and its ML-DSA-65 signature both verify.
+
+- It fetches `/v1/package-floors/ml-dsa-65` in place of `/v1/package-floors`. The Server serves
+  there only the floors that carry both signatures.
+- A floor whose pair does not verify is ignored and logged, as is one with an Ed25519 signature
+  alone.
+- `package-floors.json` keeps its format: the version and the Ed25519 signature. A floor is
+  verified when it is kept, so a Client rolled back to a release before reads the file.
+- Sign each floor with both keys: `opamp-fleetctl package floor --ml-dsa-key`
+  ([the tools](tools.md#keeping-old-builds-off-the-fleet)). A host with both keys takes no floor
+  signed with Ed25519 alone.
 
 ## Package updates: rollback and retention
 

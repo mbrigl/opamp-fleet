@@ -214,6 +214,8 @@ jobs:
         run: |
           set -euo pipefail
           v='${{ needs.version.outputs.version }}'
+          # The post-quantum feature of each shipped program, as Cargo takes it at the root.
+          PQ=fleet-core/post-quantum,fleet-agent/post-quantum,fleet-server/post-quantum,fleet-tools/post-quantum
           # <package dir> <bin> <stem>: keep one binary's SBOM under its archive's stem.
           keep() {
             mv "$1/$2_bin.cdx.json" "$3.cdx.json"
@@ -221,20 +223,21 @@ jobs:
           }
           # The rows of the build matrix: target, os, arch, operator_tool. One run per target
           # writes `<bin>_bin.cdx.json` beside the Cargo.toml of every workspace member, one per
-          # binary, with the default features the release builds with; the ones that ship are kept
+          # binary, with the features the release builds with, the post-quantum feature
+          # (PKG-signatures-hybrid-ml-dsa §14) among them; the ones that ship are kept
           # and the rest (the test stubs) are removed before the next target. The Server ships on
           # Linux alone, in its image, and its SBOM is named after the binary in the image.
           # The fifth field says whether the Server ships for the target. The Server is built for
           # the same triple, without the glibc floor (OPS-releases-glibc-floor-installers §7).
           while read -r triple os arch tool server; do
-            cargo cyclonedx --describe binaries --target "$triple" --format json --spec-version 1.5
+            cargo cyclonedx --describe binaries --target "$triple" --format json --spec-version 1.5 --features "$PQ"
             keep crates/fleet-agent supervisor "${ARTIFACT}_${v}_${os}_${arch}"
             if [ "$tool" = true ]; then
               keep crates/fleet-tools opamp-fleetctl "${OPERATOR_TOOL}_${v}_${os}_${arch}"
             fi
             rm -f crates/*/*_bin.cdx.json
             if [ "$server" = true ]; then
-              cargo cyclonedx --describe binaries --target "$triple" --format json --spec-version 1.5
+              cargo cyclonedx --describe binaries --target "$triple" --format json --spec-version 1.5 --features "$PQ"
               keep crates/fleet-server server "server_${v}_${os}_${arch}"
               rm -f crates/*/*_bin.cdx.json
             fi
@@ -317,20 +320,22 @@ jobs:
           echo "$RUNNER_TEMP/$dir" >> "$GITHUB_PATH"
           cargo install --locked cargo-zigbuild@0.24.1
       # `<triple>.2.28` names the floor; the binary still lands under target/<triple>/release.
+      # Every shipped program carries ML-DSA-65: the post-quantum feature, off in a default build
+      # (PKG-signatures-hybrid-ml-dsa §14).
       - name: Build the Client
-        run: cargo ${{ matrix.cargo }} --release -p fleet-agent --bin supervisor --target ${{ matrix.target }}${{ matrix.floor }} --locked
+        run: cargo ${{ matrix.cargo }} --release -p fleet-agent --bin supervisor --target ${{ matrix.target }}${{ matrix.floor }} --locked --features post-quantum
       # A host build: it runs here, on this runner, to pack the artifacts.
       - name: Build the packer
         run: cargo build --release -p fleet-tools --bin opamp-fleetctl --locked
       # A target build: the program this row publishes (OPS-operator-program-fleetctl §2).
       - name: Build the operator tool
         if: matrix.operator_tool
-        run: cargo ${{ matrix.cargo }} --release -p fleet-tools --bin opamp-fleetctl --target ${{ matrix.target }}${{ matrix.floor }} --locked
+        run: cargo ${{ matrix.cargo }} --release -p fleet-tools --bin opamp-fleetctl --target ${{ matrix.target }}${{ matrix.floor }} --locked --features post-quantum
       # A target build: the Server, which ships in the image and nowhere else, without the floor
       # (OPS-releases-glibc-floor-installers §14).
       - name: Build the Server
         if: matrix.os == 'linux'
-        run: cargo build --release -p fleet-server --bin server --target ${{ matrix.target }} --locked
+        run: cargo build --release -p fleet-server --bin server --target ${{ matrix.target }} --locked --features post-quantum
       # What a Linux host runs asks for no glibc newer than 2.28 (OPS-releases-glibc-floor-installers §1).
       - name: The Linux binaries keep to the glibc floor
         if: matrix.os == 'linux'

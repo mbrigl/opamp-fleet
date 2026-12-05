@@ -285,11 +285,41 @@ impl AppState {
         platform: &Platform,
         signature: Vec<u8>,
     ) -> Result<SignatureState, PackageError> {
+        self.put_package_entry_signatures(id, platform, signature, None)
+    }
+
+    /// [`put_package_entry_signature`](Self::put_package_entry_signature) with the operator's
+    /// ML-DSA-65 signature beside the Ed25519 one (PKG-signatures-hybrid-ml-dsa §10). The pair is
+    /// written as given: without `signature_ml_dsa` a stored one is removed.
+    pub fn put_package_entry_signatures(
+        &self,
+        id: &PackageId,
+        platform: &Platform,
+        signature: Vec<u8>,
+        signature_ml_dsa: Option<Vec<u8>>,
+    ) -> Result<SignatureState, PackageError> {
         self.refuse_if_assigned(id)?;
-        let state = self
-            .packages_for_a_route()?
-            .put_signature(id, platform, signature)?;
-        info!(set = %id, platform = %platform.tag(), state = state.as_str(), "package entry signed");
+        let paired = signature_ml_dsa.is_some();
+        let (state, ml_dsa_state) = self.packages_for_a_route()?.put_signatures(
+            id,
+            platform,
+            signature,
+            signature_ml_dsa,
+        )?;
+        // The ML-DSA-65 state stands beside it when that signature was written
+        // (PKG-signatures-hybrid-ml-dsa §6); an invalid one is stored with a warning.
+        let ml_dsa_state = paired.then_some(ml_dsa_state);
+        info!(
+            set = %id, platform = %platform.tag(), state = state.as_str(),
+            ml_dsa_state = ml_dsa_state.map(SignatureState::as_str), "package entry signed"
+        );
+        if ml_dsa_state == Some(SignatureState::Invalid) {
+            tracing::warn!(
+                set = %id, platform = %platform.tag(),
+                "the entry's ML-DSA-65 signature does not verify against [packages] \
+                 verification_key_ml_dsa — stored and offered; the Agent's own check decides"
+            );
+        }
         Ok(state)
     }
 
@@ -733,8 +763,10 @@ mod tests {
             platform: &Platform,
             content_hash: &[u8],
             signature: Option<&[u8]>,
+            signature_ml_dsa: Option<&[u8]>,
         ) -> Result<crate::packages::Signed, crate::packages::PackageError> {
-            self.inner.sign(id, platform, content_hash, signature)
+            self.inner
+                .sign(id, platform, content_hash, signature, signature_ml_dsa)
         }
         fn remove_entry(
             &self,

@@ -25,6 +25,13 @@ pub struct Migration {
     pub sql: &'static str,
 }
 
+/// How many of [`MIGRATIONS`] the releases 0.8.7 to 0.8.10 shipped: the migrations up to 0.8.10,
+/// whose newest names 0.8.5. A test that replays an instance of such a release, or of 0.8.5 or
+/// 0.8.6 on that schema, hands it these, not this release's migrations, whose newest names a
+/// later oldest Server.
+#[doc(hidden)]
+pub const UP_TO_0_8_10: usize = 21;
+
 /// The table that records every migration applied.
 pub const SCHEMA_TABLE: &str = "fleet_schema";
 
@@ -225,7 +232,40 @@ pub const MIGRATIONS: &[Migration] = &[
         oldest_server: "0.8.5",
         sql: LEASE_PLANES,
     },
+    // A nullable column only added, naming 0.8.10, the release before it. A Server of 0.8.10
+    // names the column in no statement. Writing an entry's bytes or Ed25519 signature, it leaves
+    // the ML-DSA-65 one as it was: this release reads one without an Ed25519 signature as absent,
+    // and a stale one only makes a host with both keys refuse that install
+    // (PKG-signatures-hybrid-ml-dsa §10, SRV-instance-opens-chosen-planes §16).
+    Migration {
+        version: 22,
+        oldest_server: "0.8.10",
+        sql: PACKAGE_ENTRY_ML_DSA,
+    },
+    // A nullable column only added, naming 0.8.10, the release before it. A Server of 0.8.10
+    // names the column in no statement. Raising a floor, it leaves the ML-DSA-65 signature of the
+    // version before: a host with both keys then refuses to keep that floor, and keeps the one it
+    // held (PKG-signatures-hybrid-ml-dsa §12, SRV-instance-opens-chosen-planes §16).
+    Migration {
+        version: 23,
+        oldest_server: "0.8.10",
+        sql: PACKAGE_FLOOR_ML_DSA,
+    },
 ];
+
+/// The operator's ML-DSA-65 signature of a floor beside its Ed25519 one
+/// (PKG-signatures-hybrid-ml-dsa §12): `NULL` while the floor carries none, which every floor
+/// written before it does.
+const PACKAGE_FLOOR_ML_DSA: &str = "
+ALTER TABLE package_floors ADD COLUMN signature_ml_dsa bytea;
+";
+
+/// The operator's ML-DSA-65 signature of an entry beside its Ed25519 one
+/// (PKG-signatures-hybrid-ml-dsa §10): `NULL` while the entry carries none, which every entry
+/// written before it does.
+const PACKAGE_ENTRY_ML_DSA: &str = "
+ALTER TABLE package_entries ADD COLUMN signature_ml_dsa bytea;
+";
 
 /// The planes the instance that holds each lease opens
 /// (SRV-instance-opens-chosen-planes §26): a lease written by a release that records none takes
@@ -1000,13 +1040,20 @@ mod tests {
         // The lease's planes name 0.8.5 too: a Server of 0.8.5 names the column nowhere, and its
         // leases take the default (SRV-instance-opens-chosen-planes §26).
         assert_eq!(MIGRATIONS[20].oldest_server, "0.8.5", "migration 21");
+        // The entry's ML-DSA-65 signature names 0.8.10, the release before the one that adds
+        // it, so the instances of 0.8.10 still serve beside it
+        // (SRV-instance-opens-chosen-planes §16).
+        assert_eq!(MIGRATIONS[21].oldest_server, "0.8.10", "migration 22");
+        // So does the floor's (PKG-signatures-hybrid-ml-dsa §12).
+        assert_eq!(MIGRATIONS[22].oldest_server, "0.8.10", "migration 23");
         assert_eq!(
             MIGRATIONS.len(),
-            21,
+            23,
             "migrations 11 to 18 name 0.8.0, the audit key's label of SEC-append-only-audit-record, the \
              checkpoints of the audit record and the indexes of the pin counts among them, \
              migration 19, the contract pair's defaults, names 0.8.4, migration 20, its drop, \
-             and migration 21, the lease's planes, name 0.8.5"
+             and migration 21, the lease's planes, name 0.8.5, and migrations 22 and 23, the \
+             ML-DSA-65 signatures of an entry and of a floor, name 0.8.10"
         );
         assert!(
             LEASE_RELEASE.contains(&format!("DEFAULT '{RELEASE_BEFORE_THE_RECORD}'")),
@@ -1014,6 +1061,15 @@ mod tests {
         );
         assert_eq!(compare("0.10.0", "0.9.0"), Ordering::Greater);
         assert_eq!(compare("not-a-version", "99.0.0"), Ordering::Greater);
+    }
+
+    /// The migrations up to 0.8.10, which the tests replaying an older instance hand it, end with
+    /// the one that names 0.8.5; the next names 0.8.10.
+    /// Verifies: SRV-instance-opens-chosen-planes
+    #[test]
+    fn the_migrations_up_to_0_8_10_end_where_0_8_10_did() {
+        assert_eq!(MIGRATIONS[UP_TO_0_8_10 - 1].oldest_server, "0.8.5");
+        assert_eq!(MIGRATIONS[UP_TO_0_8_10].oldest_server, "0.8.10");
     }
 
     /// A migration only adds (SRV-state-stores-contract-pair §22): nothing in the embedded schema drops, renames or

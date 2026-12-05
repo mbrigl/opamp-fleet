@@ -109,6 +109,33 @@ mod tests {
         );
     }
 
+    /// `pki init --ml-dsa` asks for the ML-DSA-65 key pair, and a fleet needs none
+    /// (PKG-signatures-hybrid-ml-dsa §5).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn pki_init_takes_ml_dsa() {
+        let init = |extra: &[&str]| {
+            let mut all = vec![
+                "opamp-fleetctl",
+                "pki",
+                "init",
+                "--server-dir",
+                "s",
+                "--offline-dir",
+                "o",
+                "--name",
+                "fleet.example.com",
+            ];
+            all.extend_from_slice(extra);
+            match Cli::try_parse_from(all).expect("parse").tree {
+                Tree::Pki(pki::Command::Init { ml_dsa, .. }) => ml_dsa,
+                _ => panic!("init"),
+            }
+        };
+        assert!(!init(&[]));
+        assert!(init(&["--ml-dsa"]));
+    }
+
     // Verifies: OPS-operator-program-fleetctl
     #[test]
     fn the_version_flag_reports_the_baked_version() {
@@ -117,6 +144,106 @@ mod tests {
             .expect("--version ends parsing");
         assert_eq!(err.kind(), clap::error::ErrorKind::DisplayVersion);
         assert!(err.to_string().contains(fleet_core::version::current()));
+    }
+
+    /// `keygen --ml-dsa` writes the seed to its own default file, and both forms of `sign` take
+    /// `--ml-dsa-key` (PKG-signatures-hybrid-ml-dsa §4 and §13).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[test]
+    fn keygen_takes_ml_dsa_and_the_artifact_form_of_sign_takes_its_key() {
+        let keygen = |args: &[&str]| {
+            let mut all = vec!["opamp-fleetctl", "package", "keygen"];
+            all.extend_from_slice(args);
+            match Cli::try_parse_from(all).expect("parse").tree {
+                Tree::Package(package::Command::Keygen { out, ml_dsa }) => (out, ml_dsa),
+                _ => panic!("keygen"),
+            }
+        };
+        assert_eq!(
+            keygen(&[]),
+            (std::path::PathBuf::from("package-signing-key.pk8"), false)
+        );
+        assert_eq!(
+            keygen(&["--ml-dsa"]),
+            (
+                std::path::PathBuf::from("package-signing-key-ml-dsa.seed"),
+                true
+            )
+        );
+        assert_eq!(
+            keygen(&["--ml-dsa", "--out", "k.seed"]),
+            (std::path::PathBuf::from("k.seed"), true)
+        );
+        let sign = |args: &[&str]| {
+            let mut all = vec!["opamp-fleetctl", "package", "sign", "--key", "k.pk8"];
+            all.extend_from_slice(args);
+            Cli::try_parse_from(all)
+        };
+        assert!(sign(&[
+            "--agent-type",
+            "a",
+            "--version",
+            "1",
+            "art",
+            "--ml-dsa-key",
+            "k.seed"
+        ])
+        .is_ok());
+        assert!(sign(&["--signing-info", "s.json", "--ml-dsa-key", "k.seed"]).is_ok());
+    }
+
+    /// Built without the `post-quantum` feature, every ML-DSA option still parses and is then
+    /// refused naming the option and the feature, before anything is read or written
+    /// (PKG-signatures-hybrid-ml-dsa §14).
+    /// Verifies: PKG-signatures-hybrid-ml-dsa
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn without_the_post_quantum_feature_every_ml_dsa_option_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        // A temporary directory's path holds no blank, so a line splits into the arguments.
+        let d = dir.path().display();
+        for (line, option) in [
+            (format!("package keygen --ml-dsa --out {d}/k.seed"), "keygen --ml-dsa"),
+            (
+                format!(
+                    "package sign --key {d}/k.pk8 --agent-type a --version 1.0.0 {d}/artifact \
+                     --ml-dsa-key {d}/k.seed"
+                ),
+                "sign --ml-dsa-key",
+            ),
+            (
+                format!("package sign --key {d}/k.pk8 --signing-info {d}/s.json --ml-dsa-key {d}/k.seed"),
+                "sign --ml-dsa-key",
+            ),
+            (
+                format!(
+                    "package floor --key {d}/k.pk8 --agent-type a --version 1.0.0 \
+                     --ml-dsa-key {d}/k.seed"
+                ),
+                "floor --ml-dsa-key",
+            ),
+            (
+                format!(
+                    "pki init --server-dir {d}/s --offline-dir {d}/o --name fleet.example.com \
+                     --ml-dsa"
+                ),
+                "pki init --ml-dsa",
+            ),
+        ] {
+            let args = std::iter::once("opamp-fleetctl").chain(line.split_whitespace());
+            let parsed = Cli::try_parse_from(args).unwrap_or_else(|e| panic!("{line}: {e}"));
+            let error = match parsed.tree {
+                Tree::Package(command) => package::run(command).expect_err(option),
+                Tree::Pki(command) => pki::run(command).expect_err(option),
+            };
+            assert!(error.contains(option), "{line}: {error}");
+            assert!(error.contains("post-quantum"), "{line}: {error}");
+            assert_eq!(
+                std::fs::read_dir(dir.path()).expect("read_dir").count(),
+                0,
+                "{line} wrote nothing"
+            );
+        }
     }
 
     /// `sign` has two forms and no mixture of them: the artifact form names the type, the version

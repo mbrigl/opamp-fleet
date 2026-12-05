@@ -480,11 +480,12 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // run records anything (SEC-client-audit-record-chained §4).
     crate::audit::open(&config.state_dir);
     // The floor of each Agent type (PKG-versions-high-water-mark-floor §17): read from `state_dir` once, fetched from
-    // the endpoint as it falls due, and held to by every Agent of this Client.
-    let floors = Arc::new(crate::floors::FloorFile::open(
-        &config.state_dir,
-        config.package_key().map(<[u8]>::to_vec),
-    ));
+    // the endpoint as it falls due, and held to by every Agent of this Client. With the ML-DSA-65
+    // key, a floor is kept only when both its signatures verify (PKG-signatures-hybrid-ml-dsa §9).
+    let floors = Arc::new(
+        crate::floors::FloorFile::open(&config.state_dir, config.package_key().map(<[u8]>::to_vec))
+            .with_ml_dsa_key(config.package_key_ml_dsa().map(<[u8]>::to_vec)),
+    );
     engine.set_floors(floors.clone());
     // The refusals the Agents decide go on the audit record (SEC-client-audit-record-chained §1).
     engine.set_audit(Arc::new(crate::audit::AuditFile::new(&config.state_dir)));

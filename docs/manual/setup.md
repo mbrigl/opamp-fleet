@@ -92,6 +92,8 @@ managed host; the two `.fragment` files name them there. Left out, they name the
 | | `server-ca-key.pem` | nowhere: keep it offline, to sign the next server certificate | **yes** |
 | | `package-signing-key.pk8` | nowhere: keep it offline, to sign every package ([step 3](#3-make-the-package-signing-key)) | **yes** |
 | | `package-signing-key.pub` | the public half in hex: every Client's `[packages] verification_key` | no |
+| | `package-signing-key-ml-dsa.seed` | only with `--ml-dsa`: nowhere, keep it offline, to sign every package with the second key ([step 3](#3-make-the-package-signing-key)) | **yes** |
+| | `package-signing-key-ml-dsa.pub` | only with `--ml-dsa`: the ML-DSA-65 public key in hex, every Client's `[packages] verification_key_ml_dsa` | no |
 | | `supervisor.toml.fragment` | every new Client's `supervisor.toml`, merged in; it names `bootstrap.pem` and `bootstrap-key.pem`, the pair `pki p12-extract` takes out of the `bootstrap.p12` the Server issues ([step 4](#4-configure-and-install-a-client)), and the package verification key | no |
 
 The directories are created `0700` and every key `0600`. `pki init` refuses to write over a file
@@ -124,10 +126,13 @@ CA's end, with a notice. `pki init` makes no bootstrap certificate: the Server i
 A release ships the Server as a container image, not as a binary of its own
 ([In a container](server.md#in-a-container)); the configuration below is the same there, mounted
 into the container. To run it as a process on the host instead, build the Server from a checkout,
-on a Linux machine, then copy it to the Server host and give it an account of its own:
+on a Linux machine, then copy it to the Server host and give it an account of its own. The
+`post-quantum` feature, which every release artifact has, brings ML-DSA-65 and the post-quantum TLS
+key exchange into the build; a build without it carries neither and refuses `[packages]
+verification_key_ml_dsa`:
 
 ```console
-$ cargo build --release -p fleet-server                 # writes target/release/server
+$ cargo build --release -p fleet-server --features post-quantum   # writes target/release/server
 $ sudo install -m 755 server /usr/local/bin/server    # on the Server host, after copying it there
 $ sudo useradd --system --no-create-home --shell /usr/sbin/nologin opamp-fleet-server
 ```
@@ -286,6 +291,26 @@ $ opamp-fleetctl package keygen --out fleet-signing.pk8
 3b6a27bc…
 ```
 
+**Both signatures.** A fleet whose hosts are to require an ML-DSA-65 signature beside the Ed25519
+one ([both signatures](client-packages.md#both-signatures)) has a second key pair.
+`pki init --ml-dsa` makes it with the rest: `package-signing-key-ml-dsa.seed` and
+`package-signing-key-ml-dsa.pub` in the offline directory, the public key named in
+`supervisor.toml.fragment`. For a fleet made already, `package keygen` writes both files into the
+offline directory; add `verification_key_ml_dsa = "<the key>"` under the fragment's `[packages]`
+by hand:
+
+```console
+$ opamp-fleetctl package keygen --ml-dsa --out fleet-offline
+```
+
+Keep the seed file as you keep `package-signing-key.pk8`. Before a host gets the public key,
+whether among the fleet's files or by an edit, update the Server and every Gateway to this
+release, and sign every Package entry and floor the host is to take with both keys. A host that
+requires both signatures refuses every offer that lacks one, its own update included, and keeps no
+floor signed with Ed25519 alone. Leave `package-signing-key-ml-dsa.pub` out of the files you copy
+to a host until then. A host installed before moves by an edit of its `supervisor.toml`
+([moving a host](client-config-reference.md#packages)).
+
 ## 4. Configure and install a Client
 
 Each managed host needs `server-ca.pem` from `--offline-dir` and a bootstrap certificate with its
@@ -325,9 +350,9 @@ names them, `opamp-fleetctl pki p12-extract bootstrap.p12 --out <dir>` writes it
 
 Copy `server-ca.pem` and `bootstrap.p12` — or `server-ca.pem` and the extracted pair, the key
 readable by root only — to the host, together with `package-signing-key.pub` from the offline
-directory. The simplest place is the directory you run
-the Client's program from: the install looks there first, offers what it finds as its answers, and
-takes it without a question when it is not interactive
+directory, and `package-signing-key-ml-dsa.pub` where the fleet requires both signatures. The
+simplest place is the directory you run the Client's program from: the install looks there first,
+offers what it finds as its answers, and takes it without a question when it is not interactive
 ([Files beside the program](client-install.md#files-beside-the-program)). Anywhere else, such as the
 `--host-path` you gave (`/etc/opamp/` above), you name them yourself; `supervisor.toml.fragment`
 holds the `[tls]` section that names them there.

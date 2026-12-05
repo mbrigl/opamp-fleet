@@ -14,7 +14,9 @@
 # and fleet-core is what the Client shares with the Server (DEV-six-crates-tokio-axum-socket2).
 # opamp is built with both of its features, as a Gateway serves its downstreams on its listener.
 # fleet-tools is linted with them: every Client archive carries `opamp-fleetctl`, Windows
-# included (OPS-operator-program-fleetctl). --list prints the crates it tests and runs nothing.
+# included (OPS-operator-program-fleetctl). Each crate with the post-quantum feature is built with
+# it, as every release artifact is (PKG-signatures-hybrid-ml-dsa §14); the default build is
+# scripts/check-rust.sh's, on Linux. --list prints the crates it tests and runs nothing.
 #
 # On Linux, scripts/check-rust.sh lints and tests the Client for Linux, so this one lints it for
 # Windows through cargo-xwin, as README.md → "Build, Test & Run" writes it, and a Windows-only
@@ -72,6 +74,11 @@ if ((list)); then
 fi
 packs=()
 for c in $crates; do packs+=(-p "$c"); done
+# The post-quantum feature of each crate tested that has it, and of fleet-tools, linted beside them.
+features=opamp/client,opamp/server
+for c in $crates; do
+  case "$c" in opamp | fleet-core | fleet-agent) features+=",$c/post-quantum" ;; esac
+done
 
 if [[ "$(uname -s)" == Linux ]]; then
   if ! command -v cargo-xwin >/dev/null \
@@ -81,11 +88,11 @@ if [[ "$(uname -s)" == Linux ]]; then
     exit 0
   fi
   cargo xwin clippy "${packs[@]}" -p fleet-tools \
-    --features opamp/client,opamp/server --all-targets --locked \
+    --features "$features,fleet-tools/post-quantum" --all-targets --locked \
     --target x86_64-pc-windows-msvc -- -D warnings
   exit 0
 fi
 
 cargo clippy "${packs[@]}" -p fleet-tools \
-  --features opamp/client,opamp/server --all-targets --locked -- -D warnings
-cargo test "${packs[@]}" --features opamp/client,opamp/server --locked
+  --features "$features,fleet-tools/post-quantum" --all-targets --locked -- -D warnings
+cargo test "${packs[@]}" --features "$features" --locked
