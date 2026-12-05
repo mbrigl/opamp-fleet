@@ -829,7 +829,9 @@ impl crate::bootstrap::BootstrapSigner for BootstrapCa {
         password: &str,
     ) -> Result<crate::bootstrap::Pair, String> {
         use crate::bootstrap::Pair;
-        let key = KeyPair::generate().map_err(|e| format!("cannot make a key: {e}"))?;
+        // P-256 by name (SEC-bootstrap-certificates-and-enrolment §3): rcgen's default is P-384 since 0.14.11.
+        let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+            .map_err(|e| format!("cannot make a key: {e}"))?;
         let mut params = rcgen::CertificateParams::default();
         params.distinguished_name = distinguished_name(subject)?;
         // A client-authentication leaf and nothing more (SEC-bootstrap-certificates-and-enrolment §3).
@@ -1606,6 +1608,40 @@ mod tests {
         assert_eq!(bootstrap_proof_certificate(&both).map(|_| ()), refused);
     }
 
+    /// A renewal proof signed with an ECDSA P-256 key holds, the curve every Client makes its key
+    /// on, and so does one signed with a P-384 key: each curve's arm of `verify_with` is pinned by
+    /// name, not by rcgen's default.
+    /// Verifies: SEC-admission-by-client-certificate
+    #[test]
+    fn a_renewal_proof_holds_for_an_old_key_on_p256_and_on_p384() {
+        let ca = client_ca(30);
+        for curve in [
+            &rcgen::PKCS_ECDSA_P256_SHA256,
+            &rcgen::PKCS_ECDSA_P384_SHA384,
+        ] {
+            let old_key = KeyPair::generate_for(curve).expect("old key");
+            let old_csr = rcgen::CertificateParams::new(Vec::<String>::new())
+                .expect("params")
+                .serialize_request(&old_key)
+                .expect("csr")
+                .pem()
+                .expect("pem");
+            let old = ca
+                .sign(
+                    &old_csr,
+                    "host-7",
+                    &SubjectValues::default(),
+                    UseCase::MemberCsr,
+                )
+                .expect("sign");
+            let proven = ca
+                .renewal_proof(&renewing(&old.pem, &old_key))
+                .unwrap_or_else(|e| panic!("{curve:?}: {e}"))
+                .expect("a proof");
+            assert_eq!(proven.id, old.facts.id, "{curve:?}");
+        }
+    }
+
     /// A renewal proof names the certificate it renews and its host; a proof signed with another
     /// key, or over a certificate of another CA, does not hold, and the issued certificate names
     /// its host and nothing the request asked for.
@@ -1927,6 +1963,32 @@ mod tests {
             cert.public_key().raw,
             key.subject_public_key_info().as_slice()
         );
+    }
+
+    /// The key the Server makes for a bootstrap certificate is ECDSA P-256, whatever rcgen's
+    /// default is (SEC-bootstrap-certificates-and-enrolment §3 and OPS-operator-program-fleetctl §5).
+    /// Verifies: SEC-bootstrap-certificates-and-enrolment, OPS-operator-program-fleetctl
+    #[test]
+    fn a_bootstrap_certificate_s_key_is_ecdsa_p256() {
+        use crate::bootstrap::{Attribute, BootstrapSigner as _};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (cert_pem, key_pem) = ca();
+        let signer =
+            BootstrapCa::from_config(&enrolment_with(dir.path(), &cert_pem, &key_pem), None)
+                .expect("loads")
+                .expect("a key");
+        let now = 1_800_000_000_000;
+        let pair = signer
+            .sign(
+                &[(Attribute::CommonName, "fleet bootstrap".to_string())],
+                now,
+                now + 86_400_000,
+                "twelve chars",
+            )
+            .expect("signed");
+        let opened = fleet_core::pkcs12::file::open(&pair.pkcs12, "twelve chars").expect("opens");
+        let key = KeyPair::try_from(opened.private_key_der.as_slice()).expect("key");
+        assert_eq!(key.algorithm(), &rcgen::PKCS_ECDSA_P256_SHA256);
     }
 
     /// The key is not handed back in PEM: it is in a PKCS#12 file with its certificate, which
