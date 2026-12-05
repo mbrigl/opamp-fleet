@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the order of the cipher suites of `opamp::tls::provider()` in `crates/opamp/src/tls.rs`, how a listener chooses the suite in `ServerTls::rustls_config` in `crates/opamp/src/server/listen.rs`, and every document that names the TLS 1.3 suites or their order
+- **Applies to:** the order of the cipher suites of `opamp::tls::provider()` in `crates/opamp/src/tls.rs`, how a listener chooses the suite in `ServerTls::rustls_config` and `Listener::with_tls` in `crates/opamp/src/server/listen.rs`, and every document that names the TLS 1.3 suites or their order
 
 ## Context
 
@@ -58,7 +58,9 @@ and every listener will choose by that order.
    - AES-256-GCM stands first, because CNSA 2.0 names it and ChaCha20-Poly1305 is not in CNSA 2.0.
 2. **The order holds in every build.** The `post-quantum` feature must not change it.
 3. **A listener chooses by its own order.**
-   - `ServerTls::rustls_config` must set `ignore_client_order`.
+   - `Listener::with_tls` must set `ignore_client_order` on every configuration it is handed, so
+     every TLS listener holds it by construction.
+   - `ServerTls::rustls_config` must set it too, so its configuration says what the listener does.
    - So a Server plane and a Gateway take AES-256-GCM from every client that offers it, whatever
      order the client gives.
    - A client that offers no AES-256-GCM takes ChaCha20-Poly1305 when it offers it, and AES-128-GCM
@@ -182,4 +184,6 @@ Tests that cite this record with `Verifies: SEC-suites-prefer-256-bit-keys`:
   - that this project's client and listener negotiate `TLS13_AES_256_GCM_SHA384`;
   - that a client offering AES-128-GCM first, as Go does, still gets `TLS13_AES_256_GCM_SHA384`;
   - that a client offering ChaCha20-Poly1305 and AES-128-GCM gets ChaCha20-Poly1305;
-  - that a client offering only AES-128-GCM connects with `TLS13_AES_128_GCM_SHA256`.
+  - that a client offering only AES-128-GCM connects with `TLS13_AES_128_GCM_SHA256`;
+  - that a listener served by `Listener::with_tls` with a configuration that follows the client's
+    order still gives a client in Go's order `TLS13_AES_256_GCM_SHA384`, over TCP.
