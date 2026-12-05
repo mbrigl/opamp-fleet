@@ -78,7 +78,7 @@ is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 One Cargo workspace on Rust stable, which the Dev Container provides; its six crates are described
 in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). This section is the single source of the build,
 test and run commands, for humans and agents alike. [`scripts/check-rust.sh`](scripts/check-rust.sh)
-runs the build, test and lint commands and the first two rows of the table below, locally through
+runs the build, test and lint commands and the first three rows of the table below, locally through
 `scripts/check-all.sh` before every push and in CI as the `rust` job of
 [`checks.yml`](.github/workflows/checks.yml); [`ci.yml`](.github/workflows/ci.yml) release-builds
 the Client for Linux, Windows and macOS and the Server for Linux. `check-rust.sh` runs the
@@ -104,6 +104,7 @@ The checks beyond these, each for what the plain build cannot show:
 |---|---|---|
 | `opamp` per feature | `for f in "" client server; do cargo clippy -p opamp --all-targets --no-default-features --features "$f" -- -D warnings; done` | each feature stands alone (DEV-six-crates-tokio-axum-socket2); run by `check-rust.sh` |
 | fewer Supervisor kinds | `cargo clippy -p fleet-agent --all-targets --no-default-features -- -D warnings`, the same with `--features <kind>` for each feature of its `[features]` table but `default`, and `cargo test -p fleet-agent --no-default-features` | each wrapped kind is a feature, all on by default, so only these show that a build leaving one out compiles and refuses its `type` (CLT-plugins-act-through-the-core); run by `check-rust.sh` |
+| `post-quantum` feature | `cargo tree --workspace -e normal,build --target all` names no `ml-dsa`; `cargo build --workspace`, `cargo test -p fleet-core -p fleet-agent -p fleet-server -p fleet-tools` and `cargo clippy --workspace --all-targets` once more, each with `--features fleet-core/post-quantum,fleet-agent/post-quantum,fleet-server/post-quantum,fleet-tools/post-quantum` | ML-DSA-65 is only in a build with the feature, off by default and on in every release artifact (PKG-signatures-hybrid-ml-dsa), so both builds are tested; run by `check-rust.sh` |
 | Windows build | `cargo xwin clippy -p fleet-agent --all-targets --target x86_64-pc-windows-msvc -- -D warnings` | on a change to platform-gated code; needs `cargo install cargo-xwin`, `rustup target add x86_64-pc-windows-msvc`, and `llvm`, `clang` and `lld`, all of which the Dev Container installs; its first run downloads the Microsoft CRT and Windows SDK under Microsoft's licence terms; `scripts/check-client-platform.sh`, and so `scripts/check-all.sh`, runs it on Linux where cargo-xwin and the target are installed; CI builds the Client on Windows |
 | supply chain | `cargo deny check` | as [`deny.toml`](deny.toml) sets it; needs `cargo install cargo-deny`, which the Dev Container installs at the version CI installs; `scripts/check-deny.sh`, and so `scripts/check-all.sh`, checks `Cargo.lock` and `fuzz/Cargo.lock`; the `Security audit` workflow runs it weekly and on lockfile changes |
 | fuzz targets build | `cargo check --manifest-path fuzz/Cargo.toml` | `fuzz/` is a workspace of its own, which `--workspace` never compiles; stable suffices; run by `check-rust.sh` |

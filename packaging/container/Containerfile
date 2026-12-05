@@ -6,7 +6,7 @@
 # by its SBOM. The build context is a directory holding `server-linux-<arch>` for each platform
 # built, `amd64` and `arm64`, as `docker buildx` names them. A developer builds it the same way:
 #
-#     cargo build --release -p fleet-server --bin server
+#     cargo build --release -p fleet-server --bin server --features post-quantum
 #     mkdir -p image && cp target/release/server image/server-linux-amd64
 #     docker buildx build --platform linux/amd64 --load -t opamp-fleet-server:dev \
 #       -f packaging/container/Containerfile image
