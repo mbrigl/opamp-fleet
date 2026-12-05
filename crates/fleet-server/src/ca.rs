@@ -1608,6 +1608,40 @@ mod tests {
         assert_eq!(bootstrap_proof_certificate(&both).map(|_| ()), refused);
     }
 
+    /// A renewal proof signed with an ECDSA P-256 key holds, the curve every Client makes its key
+    /// on, and so does one signed with a P-384 key: each curve's arm of `verify_with` is pinned by
+    /// name, not by rcgen's default.
+    /// Verifies: SEC-admission-by-client-certificate
+    #[test]
+    fn a_renewal_proof_holds_for_an_old_key_on_p256_and_on_p384() {
+        let ca = client_ca(30);
+        for curve in [
+            &rcgen::PKCS_ECDSA_P256_SHA256,
+            &rcgen::PKCS_ECDSA_P384_SHA384,
+        ] {
+            let old_key = KeyPair::generate_for(curve).expect("old key");
+            let old_csr = rcgen::CertificateParams::new(Vec::<String>::new())
+                .expect("params")
+                .serialize_request(&old_key)
+                .expect("csr")
+                .pem()
+                .expect("pem");
+            let old = ca
+                .sign(
+                    &old_csr,
+                    "host-7",
+                    &SubjectValues::default(),
+                    UseCase::MemberCsr,
+                )
+                .expect("sign");
+            let proven = ca
+                .renewal_proof(&renewing(&old.pem, &old_key))
+                .unwrap_or_else(|e| panic!("{curve:?}: {e}"))
+                .expect("a proof");
+            assert_eq!(proven.id, old.facts.id, "{curve:?}");
+        }
+    }
+
     /// A renewal proof names the certificate it renews and its host; a proof signed with another
     /// key, or over a certificate of another CA, does not hold, and the issued certificate names
     /// its host and nothing the request asked for.
