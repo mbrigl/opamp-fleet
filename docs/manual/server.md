@@ -3183,12 +3183,13 @@ use `wss://` or `https://` endpoints, and Clients trusting a private CA set `ca_
 
 **Post-quantum key exchange.** A Server built with the `post-quantum` feature, as the released
 image is, also offers the hybrid key exchange X25519MLKEM768: ML-KEM-768 beside X25519, so a
-connection recorded today stays confidential against a later quantum computer. A peer that offers
-it first gets it: a Client built with the feature, a current browser on the Operator plane, a Go
-client. Every other peer gets X25519, P-256 or P-384 as before, without an extra round trip. Nothing
-is configured, and no peer is refused for lacking it. The Server's own connections out, to its
-stores, mirrors and telemetry, offer it first the same way. A build without the feature offers the
-classical groups alone.
+connection recorded today stays confidential against a later quantum computer. The Server takes
+the group in the peer's order, so a peer that lists the hybrid first gets it: a Client built with
+the feature, Chrome from version 131 on the Operator plane, a Go client from Go 1.24. Every other
+peer gets X25519, P-256 or P-384 as before; one that takes X25519 needs no extra round trip.
+Nothing is configured, and no peer is refused for lacking it. The Server's own connections out, to
+its stores, mirrors and telemetry, offer it first the same way. A build without the feature offers
+the classical groups alone.
 
 The same section names the CA a **client certificate** must chain to:
 see [Mutual TLS](#mutual-tls-proving-who-is-on-the-connection).

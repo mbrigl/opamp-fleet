@@ -30,8 +30,10 @@ settings the Server offers.
 - **Post-quantum key exchange first.** A Client built with the `post-quantum` feature, as every
   release artifact is, offers the hybrid X25519MLKEM768 first, ML-KEM-768 beside X25519, on every
   connection it opens. A Server that has it takes it, and the connection stays confidential against
-  a later quantum computer. A Server without it takes X25519 instead, without an extra round trip.
-  Nothing is configured.
+  a later quantum computer. A Server without it takes X25519 instead, without an extra round trip;
+  one that speaks only P-256 or P-384 costs one, as before. Nothing is configured. A firewall or
+  proxy that cannot read a ClientHello split over several packets breaks such a connection; a
+  Client built without the feature avoids it.
 - **Plaintext on the loopback alone.** A host name is never the loopback, `localhost` included,
   and neither is a private address. Any other plaintext endpoint fails the start, naming it.
 

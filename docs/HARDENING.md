@@ -391,10 +391,12 @@ the peers support. It goes in three steps, each hybrid so a classical peer still
 1. the key exchange as X25519MLKEM768 with X25519 beside it — **taken**
    ([SEC-key-exchange-hybrid-ml-kem](adr/SEC-key-exchange-hybrid-ml-kem.md)). A build with the
    `post-quantum` feature, every release artifact among them, offers the hybrid first on every
-   connection built from `opamp::tls::provider()`, and X25519, P-256 and P-384 beside it, so a
-   classical peer connects without a HelloRetryRequest. ML-KEM-768 is Cryspen's `libcrux-ml-kem`,
-   formally verified but not independently audited; X25519 and everything else stay on ring.
-   Nothing requires the hybrid;
+   connection built from `opamp::tls::provider()`, and X25519, P-256 and P-384 beside it; a
+   classical peer that takes X25519 connects without a HelloRetryRequest, one that takes only
+   P-256 or P-384 with one, as before. ML-KEM-768 is Cryspen's `libcrux-ml-kem`: its portable and
+   AVX2 code is formally verified, its NEON code is not, so every aarch64 build takes the portable
+   code by a setting in `.cargo/config.toml`; constant time is best-effort, and the crate is not
+   independently audited. X25519 and everything else stay on ring. Nothing requires the hybrid;
 2. the package and floor signatures as Ed25519 together with ML-DSA-65 — **taken**
    ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). A host whose
    `supervisor.toml` names both keys, from its first install through the fleet's files or by an
@@ -403,9 +405,10 @@ the peers support. It goes in three steps, each hybrid so a classical peer still
    feature, off by default and on in every release artifact;
 3. the certificates as ML-DSA chains beside the classical ones, once peers verify them — **open**.
 
-**Cost of the steps taken:** a ClientHello about 1.2 KB larger on every connection of a build
-with the feature, one ML-KEM-768 operation on each side of a hybrid handshake, and a key exchange
-group this project holds itself until rustls ships one without aws-lc-rs.
+**Cost of the steps taken:** a ClientHello about 1.2 KB larger in a build with the feature until
+rustls remembers the server's group, one ML-KEM-768 operation on each side of a hybrid handshake,
+the portable speed of ML-KEM on aarch64, and a key exchange group this project holds itself until
+rustls ships one without aws-lc-rs.
 **Cost of the open step:** certificates and CSRs of several kilobytes, and an ML-DSA signature
 verifier in the TLS stack, which ring does not have.
 **To work out:** what has to be true before the certificates move — ML-DSA in TLS 1.3 as a
