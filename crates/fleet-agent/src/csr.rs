@@ -785,7 +785,7 @@ mod tests {
     #[test]
     fn an_enrolment_request_proves_its_bootstrap_certificate() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let key = KeyPair::generate().expect("key");
+        let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("key");
         let cert = CertificateParams::new(vec!["bootstrap".to_string()])
             .expect("params")
             .self_signed(&key)
