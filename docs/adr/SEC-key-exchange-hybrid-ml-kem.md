@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the key exchange groups of `opamp::tls::provider()` in `crates/opamp/src/tls.rs` and the group X25519MLKEM768 in `crates/opamp/src/tls/`, the `post-quantum` feature in the `Cargo.toml` of `opamp`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, the `libcrux-ml-kem` dependency in `Cargo.toml`, the `[graph] targets` of `deny.toml`, the dependency graph check of `scripts/check-rust.sh`, and every document that names the TLS key exchange
+- **Applies to:** the key exchange groups of `opamp::tls::provider()` in `crates/opamp/src/tls.rs` and the group X25519MLKEM768 in `crates/opamp/src/tls/`, the `post-quantum` feature in the `Cargo.toml` of `opamp`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, the `libcrux-ml-kem` dependency in `Cargo.toml` and its build setting in `.cargo/config.toml`, the `[graph] targets` of `deny.toml`, the dependency graph check of `scripts/check-rust.sh`, and every document that names the TLS key exchange
 
 ## Context
 
@@ -28,11 +28,17 @@ Five facts shape the decision:
   `SupportedKxGroup` values, and a crate may add one. So the `ring` provider can stay for the
   suites and the signatures, and gain one group.
 - **The group is a standard, and the peers speak it.** RFC 10024 names X25519MLKEM768 with the
-  codepoint `0x11EC`. Current browsers offer it first, and Go 1.24 and later offer it by default.
-- **Cryspen's `libcrux-ml-kem` is the pure-Rust ML-KEM with proofs.** Cryspen proves its code
-  panic free and functionally correct against the FIPS 203 specification with hax and F\*. It has
-  not been independently audited. Its version 0.0.12 compiles no C: its build scripts only choose
-  SIMD code paths.
+  codepoint `0x11EC`. Chrome offers it by default from version 131, and Go from 1.24 when the
+  application names no curves.
+- **Cryspen's `libcrux-ml-kem` is the pure-Rust ML-KEM with proofs.** Its README says what the
+  proofs cover. The portable and the AVX2 code is formally verified with hax and F\*: panic
+  freedom and functional correctness against FIPS 203. The NEON code for aarch64 is not. Constant
+  time is best-effort: the types keep secrets out of variable-time operations, and Cryspen
+  inspects the generated assembly. The crate has not been independently audited.
+- **Its build scripts choose the SIMD code.** Version 0.0.12 compiles no C. The build scripts of
+  `libcrux-ml-kem`, `libcrux-intrinsics` and `libcrux-sha3` turn on the NEON code for every
+  aarch64 build, unless `LIBCRUX_DISABLE_SIMD128` is `1`. The release ships two aarch64 builds:
+  Linux and macOS.
 
 This record narrows
 [SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md). That clause
@@ -90,6 +96,9 @@ ML-KEM-768 from `libcrux-ml-kem` and X25519 from `ring`.
 
 4. **ML-KEM-768 comes from Cryspen's `libcrux-ml-kem`, X25519 from `ring`.**
    - `libcrux-ml-kem` is built with its default features off and `mlkem768` alone.
+   - Every build takes the formally verified code: AVX2 or portable on x86_64, portable on
+     aarch64. `.cargo/config.toml` sets `LIBCRUX_DISABLE_SIMD128` to `1` for every cargo command
+     run in the checkout, forced over the environment. The human decided this on 2026-12-05.
    - X25519 is the group of rustls' `ring` provider, so its checks stay those of every classical
      handshake.
    - The randomness of the key pair and of the encapsulation comes from `ring`'s system random
@@ -97,8 +106,12 @@ ML-KEM-768 from `libcrux-ml-kem` and X25519 from `ring`.
    - The group lives in the `opamp` crate, beside `provider()`.
    - The code holds the ML-KEM private key, the seeds and the ML-KEM shared secret in buffers
      wiped on drop. rustls wipes the combined secret.
-   - The copies `libcrux-ml-kem` makes inside its own calls are not wiped. Its types offer no
-     wiping.
+   - The copies at the boundary of `libcrux-ml-kem` are not wiped. Its types offer no wiping.
+     These copies are:
+     - the seed passed by value;
+     - the private key struct it returns, and the one built to decapsulate;
+     - the shared secret's slot in the tuple it returns;
+     - what it copies inside its calls.
    - No C library enters the build. `deny.toml` keeps banning `aws-lc-rs` and `aws-lc-sys`.
 
 ### The order and the classical peer
@@ -106,10 +119,11 @@ ML-KEM-768 from `libcrux-ml-kem` and X25519 from `ring`.
 5. **The hybrid group is offered first, and X25519 stays beside it.**
    - With the feature, `provider()` lists X25519MLKEM768, then X25519, P-256 and P-384.
    - A client sends two key shares: the hybrid one and a plain X25519 one, by rustls' hybrid
-     component. A classical server takes the X25519 share without a HelloRetryRequest.
+     component. A server that takes X25519 needs no HelloRetryRequest. A server that takes only
+     P-256 or P-384 asks for one, as it does today.
    - A server takes the first group in the client's order that it supports, as rustls does. A
-     client that offers the hybrid first, such as a current browser, Go, or a Client built with the
-     feature, negotiates it.
+     client that lists the hybrid before the classical groups negotiates it, a Client built with
+     the feature among them.
    - A classical client negotiates X25519, P-256 or P-384 as today.
    - No configuration chooses a group, and no peer is refused for lacking the hybrid.
 6. **This covers every connection built from `provider()`.** That is the Agent plane, the Operator
@@ -128,7 +142,9 @@ ML-KEM-768 from `libcrux-ml-kem` and X25519 from `ring`.
    - The published release artifacts are built with the feature, as
      [PKG-signatures-hybrid-ml-dsa §14](PKG-signatures-hybrid-ml-dsa.md) builds them.
 8. **The ClientHello grows by about 1.2 KB.** A client with the feature sends 1 248 bytes of key
-   shares in place of 32. A server with the feature sends 1 120 bytes where it took the hybrid.
+   shares in place of 32. rustls then remembers the group a server took, per client
+   configuration, and sends that group's share alone to it. A server with the feature sends
+   1 120 bytes where it took the hybrid.
    Each such handshake costs one ML-KEM-768 key generation, encapsulation and decapsulation beside
    the X25519 one. No bound of
    [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) changes.
@@ -186,8 +202,22 @@ None.
   Standard](https://csrc.nist.gov/pubs/fips/203/final) (NIST, August 2024): ML-KEM-768 and its
   input checks.
 - [`libcrux-ml-kem` 0.0.12](https://docs.rs/libcrux-ml-kem/0.0.12), its README and its
-  `Cargo.toml`: the API with caller-provided randomness, the features, the build scripts, and the
-  `cfg(hax)` dependency of `libcrux-intrinsics`.
+  `Cargo.toml`: the API with caller-provided randomness, the features, the verified scope
+  (portable and AVX2), constant time as best-effort, the build scripts and
+  `LIBCRUX_DISABLE_SIMD128`, and the `cfg(hax)` dependency of `libcrux-intrinsics`. A
+  `cargo check` for `aarch64-unknown-linux-gnu` showed the three build scripts emit the NEON
+  `cfg` without the setting, and none with it.
+- NIST ACVP vectors for FIPS 203,
+  [usnistgov/ACVP-Server](https://github.com/usnistgov/ACVP-Server/tree/master/gen-val/json-files):
+  `ML-KEM-keyGen-FIPS203` and `ML-KEM-encapDecap-FIPS203`, the independent vectors the tests
+  check the group against.
+- [Go 1.24 release notes](https://go.dev/doc/go1.24), `crypto/tls`: X25519MLKEM768 on by default
+  when `Config.CurvePreferences` is nil.
+- Google Security Blog, [A new path for Kyber on the
+  web](https://security.googleblog.com/2024/09/a-new-path-for-kyber-on-web.html) (September 2024):
+  Chrome 131 moves from Kyber to ML-KEM, codepoint `0x11EC`.
+- [tldr.fail](https://tldr.fail/): servers that read a ClientHello with one `read()` fail when a
+  post-quantum share splits it.
 - Cryspen, [Verifying Libcrux's ML-KEM](https://cryspen.com/post/ml-kem-verification/) (January
   2024) and [RWC 2025 slides](https://cryspen.com/post/rwc-2025/RWC_2025_Slides.pdf): the hax and
   F\* proofs of panic freedom and functional correctness, and the deployments Cryspen names,
@@ -205,14 +235,19 @@ None.
 ## Consequences
 
 - Positive: a connection between two builds with the feature, or between such a Server and a
-  current browser or Go client, stays confidential against a later quantum computer (Q-1).
-- Positive: no peer breaks. A classical peer negotiates X25519 as today, without a
-  HelloRetryRequest.
+  Chrome or Go client, stays confidential against a later quantum computer (Q-1).
+- Positive: no correct peer breaks. A classical peer negotiates the group it takes today, X25519
+  without a HelloRetryRequest.
+- Negative: a peer that cannot read a ClientHello split over several reads fails, as
+  [tldr.fail](https://tldr.fail/) describes. No setting turns the hybrid off; a build without the
+  feature does.
 - Positive: `ring` keeps the suites, the signatures and X25519. No C library enters the build.
 - Negative: the confidentiality of such a connection rests on young, unaudited ML-KEM code beside
   X25519. A defect in either half leaves the other standing, as RFC 10024 intends.
-- Negative: every ClientHello of a build with the feature is about 1.2 KB larger, and a handshake
-  costs one ML-KEM operation on each side.
+- Negative: a ClientHello of a build with the feature is about 1.2 KB larger until rustls
+  remembers the server's group, and a hybrid handshake costs one ML-KEM operation on each side.
+- Negative: the aarch64 builds forgo libcrux's NEON speed for the verified portable code, and a
+  build run outside the checkout, without its `.cargo/config.toml`, takes the NEON code.
 - Negative: the project holds a key exchange group of its own, which a rustls update can break.
 - Negative: `cargo deny` no longer gates a crate only reachable on a target the project does not
   ship. A new release target has to be added to `deny.toml` with the matrix.
@@ -235,11 +270,14 @@ Tests that will cite this record with `Verifies: SEC-key-exchange-hybrid-ml-kem`
     HelloRetryRequest;
   - that a client without the group and a server with the feature negotiate X25519;
   - that a tampered server share fails the handshake;
+  - that the group's key generation and encapsulation give the keys, ciphertext and secret of NIST
+    ACVP vectors, and that its decapsulation gives the secret back;
 - in `crates/opamp/src/tls.rs`, that a default build's `provider()` offers no hybrid group, and
   that a build with the feature offers it first and X25519 beside it;
 - in `crates/fleet-tools/tests/release_workflow.rs`, that the `post-quantum` feature of each
-  shipped crate turns on that of `opamp`, and that `deny.toml` names the targets of the release
-  matrix.
+  shipped crate turns on that of `opamp`, that `deny.toml` names the targets of the release
+  matrix, and that `.cargo/config.toml` forces `LIBCRUX_DISABLE_SIMD128` while the release runs
+  cargo from the checkout's root.
 
 `scripts/check-rust.sh` holds the dependency graph of the default build to name no
 `libcrux-ml-kem`, and that of the build with the feature to name it. `deny.toml` keeps refusing
