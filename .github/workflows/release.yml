@@ -214,9 +214,7 @@ jobs:
         run: |
           set -euo pipefail
           v='${{ needs.version.outputs.version }}'
-          # The post-quantum feature of each shipped program, as Cargo takes it at the root. The
-          # Server's own run below still describes the default build: the test that pins its line
-          # waits for the human (PKG-signatures-hybrid-ml-dsa §14).
+          # The post-quantum feature of each shipped program, as Cargo takes it at the root.
           PQ=fleet-agent/post-quantum,fleet-server/post-quantum,fleet-tools/post-quantum
           # <package dir> <bin> <stem>: keep one binary's SBOM under its archive's stem.
           keep() {
@@ -239,7 +237,7 @@ jobs:
             fi
             rm -f crates/*/*_bin.cdx.json
             if [ "$server" = true ]; then
-              cargo cyclonedx --describe binaries --target "$triple" --format json --spec-version 1.5
+              cargo cyclonedx --describe binaries --target "$triple" --format json --spec-version 1.5 --features "$PQ"
               keep crates/fleet-server server "server_${v}_${os}_${arch}"
               rm -f crates/*/*_bin.cdx.json
             fi

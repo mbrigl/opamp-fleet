@@ -840,7 +840,8 @@ fn the_sbom_job_describes_the_server_for_both_linux_targets() {
     assert!(
         write.contains(
             "if [ \"$server\" = true ]; then\n              \
-             cargo cyclonedx --describe binaries --target \"$triple\" --format json --spec-version 1.5\n              \
+             cargo cyclonedx --describe binaries --target \"$triple\" --format json --spec-version 1.5 \
+             --features \"$PQ\"\n              \
              keep crates/fleet-server server \"server_${v}_${os}_${arch}\""
         ),
         "{write}"
