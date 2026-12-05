@@ -58,6 +58,7 @@ pub fn verifies(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
 /// The issuer of the certificate `der`, as the DER of its name, outer SEQUENCE included: the form
 /// in which a ClientHello names a CA in `certificate_authorities`. `None` when `der` is not a
 /// certificate this reader can walk.
+#[cfg(feature = "server")]
 #[must_use]
 pub(crate) fn issuer_of(der: &[u8]) -> Option<Vec<u8>> {
     let (certificate, _) = element(der, 0x30)?;
@@ -75,6 +76,7 @@ pub(crate) fn issuer_of(der: &[u8]) -> Option<Vec<u8>> {
 
 /// The content of the DER element at the start of `input` when its tag is `tag`, and what follows
 /// it. A length is read in up to four octets.
+#[cfg(feature = "server")]
 fn element(input: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
     let (&found, rest) = input.split_first()?;
     if found != tag {
