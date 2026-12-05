@@ -495,6 +495,7 @@ async fn tls_origin(
         .signed_by(&key, &pki.0)
         .expect("signed");
     let config = ServerTls {
+        ml_dsa_identity: None,
         identity: opamp::tls::Identity {
             cert_pem: cert.pem().into_bytes(),
             key_pem: key.serialize_pem().into_bytes().into(),

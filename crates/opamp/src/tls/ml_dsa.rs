@@ -55,6 +55,47 @@ pub fn verifies(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
         .is_ok_and(|signature| key.verify_with_context(message, b"", &signature))
 }
 
+/// The issuer of the certificate `der`, as the DER of its name, outer SEQUENCE included: the form
+/// in which a ClientHello names a CA in `certificate_authorities`. `None` when `der` is not a
+/// certificate this reader can walk.
+#[must_use]
+pub fn issuer_of(der: &[u8]) -> Option<Vec<u8>> {
+    let (certificate, _) = element(der, 0x30)?;
+    let (tbs, _) = element(certificate, 0x30)?;
+    let mut rest = tbs;
+    // `[0] EXPLICIT Version`, absent in a version 1 certificate.
+    if rest.first() == Some(&0xa0) {
+        rest = element(rest, 0xa0)?.1;
+    }
+    let (_, rest) = element(rest, 0x02)?; // serialNumber
+    let (_, rest) = element(rest, 0x30)?; // signature
+    let (_, after) = element(rest, 0x30)?; // issuer
+    Some(rest[..rest.len() - after.len()].to_vec())
+}
+
+/// The content of the DER element at the start of `input` when its tag is `tag`, and what follows
+/// it. A length is read in up to four octets.
+fn element(input: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
+    let (&found, rest) = input.split_first()?;
+    if found != tag {
+        return None;
+    }
+    let (&first, rest) = rest.split_first()?;
+    let (length, rest) = if first < 0x80 {
+        (usize::from(first), rest)
+    } else {
+        let octets = usize::from(first & 0x7f);
+        if octets == 0 || octets > 4 || rest.len() < octets {
+            return None;
+        }
+        let length = rest[..octets]
+            .iter()
+            .fold(0usize, |length, &octet| (length << 8) | usize::from(octet));
+        (length, &rest[octets..])
+    };
+    (rest.len() >= length).then(|| rest.split_at(length))
+}
+
 /// ML-DSA-65 as webpki and rustls verify it: a certificate's signature and a CertificateVerify.
 #[derive(Debug)]
 struct MlDsa65Verification;

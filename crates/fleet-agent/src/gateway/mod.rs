@@ -459,6 +459,7 @@ fn server_tls(
     crate::csr::keep_end(ends, CertificateRole::Gateway, &cert_pem);
     Ok((
         ServerTls {
+            ml_dsa_identity: None,
             identity: Identity {
                 cert_pem,
                 key_pem: crate::tls::key_file(&tls.key_file)?,

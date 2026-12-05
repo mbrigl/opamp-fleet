@@ -183,6 +183,7 @@ pub fn server_tls(
         issuers.members = client_cas;
     }
     let operator = ServerTls {
+        ml_dsa_identity: None,
         identity: match operator {
             Some(operator) => operator_identity(operator)?,
             None => identity.clone(),
@@ -191,6 +192,7 @@ pub fn server_tls(
     };
     Ok(PlaneTls {
         agent: ServerTls {
+            ml_dsa_identity: None,
             identity,
             client_auth: ClientAuth::Required { ca_pem },
         },
@@ -206,6 +208,7 @@ pub fn server_tls(
 fn operator_identity(operator: &RestTlsConfig) -> Result<Identity, String> {
     let identity = identity(&operator.cert_file, &operator.key_file)?;
     ServerTls {
+        ml_dsa_identity: None,
         identity: identity.clone(),
         client_auth: ClientAuth::None,
     }

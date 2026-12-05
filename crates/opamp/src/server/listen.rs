@@ -203,6 +203,11 @@ pub struct ServerTls {
     /// The certificate chain and key this listener presents.
     pub identity: Identity,
     pub client_auth: ClientAuth,
+    /// A second, ML-DSA-65 chain and key, presented instead of `identity` to a peer whose
+    /// ClientHello names the CA that issued it in `certificate_authorities` and offers `0x0905`
+    /// (SEC-agent-plane-ml-dsa-chains §9). Only a build with `post-quantum` serves it; without
+    /// the feature, setting it fails [`rustls_config`](Self::rustls_config), naming the feature.
+    pub ml_dsa_identity: Option<Identity>,
 }
 
 impl ServerTls {
@@ -233,9 +238,25 @@ impl ServerTls {
                 server_builder().with_client_cert_verifier(verifier)
             }
         };
-        let mut config = builder
-            .with_single_cert(certs, key)
-            .map_err(|e| format!("cannot use the TLS certificate and key: {e}"))?;
+        let mut config = match &self.ml_dsa_identity {
+            None => builder
+                .with_single_cert(certs, key)
+                .map_err(|e| format!("cannot use the TLS certificate and key: {e}"))?,
+            #[cfg(feature = "post-quantum")]
+            Some(ml_dsa) => {
+                let provider = provider();
+                let classical = rustls::sign::CertifiedKey::from_der(certs, key, &provider)
+                    .map_err(|e| format!("cannot use the TLS certificate and key: {e}"))?;
+                let chooser = ChooseChain::new(classical, ml_dsa, &provider)?;
+                builder.with_cert_resolver(Arc::new(chooser))
+            }
+            #[cfg(not(feature = "post-quantum"))]
+            Some(_) => {
+                return Err("the ML-DSA TLS certificate needs a build with the feature \
+                            `post-quantum`"
+                    .to_string())
+            }
+        };
         // `RustlsConfig::from_config` leaves ALPN to the caller, unlike the from-PEM constructors,
         // and without it every HTTP/2 client fails the negotiation.
         config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -244,6 +265,65 @@ impl ServerTls {
         // (SEC-suites-prefer-256-bit-keys §3).
         config.ignore_client_order = true;
         Ok(Arc::new(config))
+    }
+}
+
+/// The chain a listener with two identities presents (SEC-agent-plane-ml-dsa-chains §9): the
+/// ML-DSA one to a peer whose ClientHello names the CA that issued it in
+/// `certificate_authorities` and offers `0x0905`, the classical one to every other peer. The
+/// offered schemes alone never choose the ML-DSA chain, so a stack that offers ML-DSA without
+/// holding this fleet's anchor still gets a chain it can verify.
+#[cfg(feature = "post-quantum")]
+#[derive(Debug)]
+struct ChooseChain {
+    classical: Arc<rustls::sign::CertifiedKey>,
+    ml_dsa: Arc<rustls::sign::CertifiedKey>,
+    /// The DER of the name of the CA that issued the ML-DSA certificate, as a ClientHello names it.
+    ml_dsa_issuer: Vec<u8>,
+}
+
+#[cfg(feature = "post-quantum")]
+impl ChooseChain {
+    /// Both chains, the ML-DSA one read from `ml_dsa` with the key `provider` loads.
+    fn new(
+        classical: rustls::sign::CertifiedKey,
+        ml_dsa: &Identity,
+        provider: &rustls::crypto::CryptoProvider,
+    ) -> Result<Self, String> {
+        let certs = certificates(&ml_dsa.cert_pem)
+            .map_err(|e| format!("the ML-DSA TLS certificate: {e}"))?;
+        let ml_dsa_issuer = crate::tls::ml_dsa::issuer_of(&certs[0])
+            .ok_or("the ML-DSA TLS certificate: cannot read its issuer")?;
+        let key = private_key(&ml_dsa.key_pem).map_err(|e| format!("the ML-DSA TLS key: {e}"))?;
+        let ml_dsa = rustls::sign::CertifiedKey::from_der(certs, key, provider)
+            .map_err(|e| format!("cannot use the ML-DSA TLS certificate and key: {e}"))?;
+        Ok(Self {
+            classical: Arc::new(classical),
+            ml_dsa: Arc::new(ml_dsa),
+            ml_dsa_issuer,
+        })
+    }
+}
+
+#[cfg(feature = "post-quantum")]
+impl rustls::server::ResolvesServerCert for ChooseChain {
+    fn resolve(
+        &self,
+        hello: rustls::server::ClientHello<'_>,
+    ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+        let names_the_ca = hello.certificate_authorities().is_some_and(|authorities| {
+            authorities
+                .iter()
+                .any(|name| name.as_ref() == self.ml_dsa_issuer.as_slice())
+        });
+        let offers_ml_dsa = hello
+            .signature_schemes()
+            .contains(&rustls::SignatureScheme::ML_DSA_65);
+        Some(Arc::clone(if names_the_ca && offers_ml_dsa {
+            &self.ml_dsa
+        } else {
+            &self.classical
+        }))
     }
 }
 
@@ -1122,6 +1202,7 @@ mod tests {
             .self_signed(&key)
             .expect("self-sign");
         let config = ServerTls {
+            ml_dsa_identity: None,
             identity: Identity {
                 cert_pem: cert.pem().into_bytes(),
                 key_pem: key.serialize_pem().into_bytes().into(),
@@ -1670,6 +1751,7 @@ mod tests {
             .self_signed(&key)
             .expect("self-sign");
         let config = ServerTls {
+            ml_dsa_identity: None,
             identity: Identity {
                 cert_pem: cert.pem().into_bytes(),
                 key_pem: key.serialize_pem().into_bytes().into(),
