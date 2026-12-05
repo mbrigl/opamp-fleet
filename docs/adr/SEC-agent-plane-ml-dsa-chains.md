@@ -1,6 +1,6 @@
 # SEC-agent-plane-ml-dsa-chains: A build with `post-quantum` authenticates the Agent plane with pure ML-DSA-65 chains beside the classical ones, and the operator retires the classical client CA
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
 - **Applies to:** the signature verification algorithms, the key provider and the certificate choice of `opamp::tls` in `crates/opamp/src/tls.rs` and `crates/opamp/src/tls/`, the listener's identities in `crates/opamp/src/server/listen.rs` and the Client's trust and identity in `crates/opamp/src/client/connection.rs`, the `ml-dsa` dependency of `opamp` and the `x509-cert` dependency in `Cargo.toml`, the reading and verification of certificates, CSRs and proofs in `crates/fleet-core/src/x509.rs`, `crates/fleet-core/src/x509/`, `crates/fleet-core/src/csr.rs` and `crates/fleet-core/src/renewal.rs`, the Server's listener material in `crates/fleet-server/src/tls.rs` and the listeners it builds in `crates/fleet-server/src/listen.rs`, its signing CAs in `crates/fleet-server/src/ca.rs`, the renewal and move paths in `crates/fleet-server/src/fleet/approval.rs`, the pending queue in `crates/fleet-server/src/enrolment.rs` with its adapters in `crates/fleet-server/src/fs/enrolment.rs`, `crates/fleet-server/src/postgres/enrolment.rs` and `crates/fleet-server/src/postgres/schema.rs`, the CSR's handling in `crates/fleet-server/src/agent_cases.rs`, its listing `GET /api/v1/enrolments` in `crates/fleet-server/src/api.rs` and the Enrolments tab in `crates/fleet-server/static/index.html`, the register of signed certificates in `crates/fleet-server/src/revocation.rs`, its `pki status` and certificate watch in `crates/fleet-server/src/pki.rs`, `crates/fleet-server/src/main.rs` and `crates/fleet-core/src/ending/read.rs`, the `[tls]` and `[client_ca]` sections of `server.toml` and their parsing in `crates/fleet-server/src/config.rs`, the Client's key and CSR in `crates/fleet-agent/src/csr.rs`, its trust in `crates/fleet-agent/src/tls.rs`, its OpAMP connections, its downloads from the Server and the exemption of its own telemetry in `crates/fleet-agent/src/telemetry.rs`, the Gateway's downstream listener and admission in `crates/fleet-agent/src/gateway/mod.rs`, its fetches in `crates/fleet-agent/src/gateway/cache.rs`, `revocations.rs` and `floors.rs`, its `[gateway.tls]` section in `crates/fleet-agent/src/config.rs`, the `pki` commands in `crates/fleet-tools/src/pki.rs`, the fuzz targets under `fuzz/` that read ML-DSA keys, certificates and CSRs, and every document that tells an operator how a host or a Gateway moves to ML-DSA certificates or how the classical client CA is retired
@@ -734,7 +734,10 @@ None.
   values come from the register. A renewal of a certificate the register does not hold lands
   under the Host derived from its issuer and serial. An offline-provisioned or externally
   issued certificate that names a Host in its SAN therefore lands under a new Host after its
-  first renewal, a new entry in the fleet view. A Client of this project renews with its own key
+  first renewal, a new entry in the fleet view. A Gateway on such a certificate leaves its mark
+  behind with the old Host and admits nobody until an operator marks the new one. Its connection
+  still counts as a Gateway's while it presents the old certificate, so a request without a proof
+  over it stays refused. A Client of this project renews with its own key
   and is not affected; a twin minted with a recovered classical CA key is.
 - Negative: a move from a chain the Server did not root in an approved enrolment, and every
   further move of a Host, wait for an operator. Minted certificates can fill the queue. A
