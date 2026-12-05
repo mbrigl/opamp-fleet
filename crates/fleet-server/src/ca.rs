@@ -1954,11 +1954,7 @@ mod tests {
             .expect("signed");
         let opened = fleet_core::pkcs12::file::open(&pair.pkcs12, "twelve chars").expect("opens");
         let key = KeyPair::try_from(opened.private_key_der.as_slice()).expect("key");
-        assert!(
-            key.algorithm() == &rcgen::PKCS_ECDSA_P256_SHA256,
-            "{:?}",
-            key.algorithm()
-        );
+        assert_eq!(key.algorithm(), &rcgen::PKCS_ECDSA_P256_SHA256);
     }
 
     /// The key is not handed back in PEM: it is in a PKCS#12 file with its certificate, which
