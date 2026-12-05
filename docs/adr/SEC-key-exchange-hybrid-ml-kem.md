@@ -42,11 +42,23 @@ This record adds one key exchange group from another crate, in a build with the 
 not supersede that record. The human chose that reading on 2026-12-05, after the precedent of
 [PKG-resume-bound-counts-waits](PKG-resume-bound-counts-waits.md).
 
+It narrows two clauses of
+[DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md) the same way, without
+superseding that record:
+
+- [DEV-six-crates-tokio-axum-socket2 §3](DEV-six-crates-tokio-axum-socket2.md) gives `opamp` two
+  features and lists what each adds. This record adds a third, `post-quantum`, which adds
+  `libcrux-ml-kem` alone. Like the other two, it is off by default and linted alone.
+- [DEV-six-crates-tokio-axum-socket2 §4](DEV-six-crates-tokio-axum-socket2.md) has `opamp::tls`
+  install the ring provider. With the feature, that provider carries one group from
+  `libcrux-ml-kem` in front of ring's.
+
 One more fact came up while checking the crate. `cargo deny` checks every target by default.
-`libcrux-intrinsics` names `hax-lib` as a dependency under `cfg(hax)`, and `hax-lib` 0.3.7 pulls
-`proc-macro-error2`, unmaintained under RUSTSEC-2026-0173. Only the hax verification toolchain sets
-`cfg(hax)`. No `cargo build` compiles that code, but it stands in `Cargo.lock`, and the gate fails
-on it. The human chose on 2026-12-05 to gate the targets the project ships.
+`libcrux-intrinsics` names `core-models` 0.0.7 as a dependency under `cfg(hax)`. Through
+`hax-lib` 0.3.7 and `hax-lib-macros` 0.3.7 it pulls `proc-macro-error2`, unmaintained under
+RUSTSEC-2026-0173. Only the hax verification toolchain sets `cfg(hax)`. No `cargo build` compiles
+that code, but it stands in `Cargo.lock`, and the gate fails on it. The human chose on 2026-12-05
+to gate the targets the project ships.
 
 ## Decision
 
@@ -83,8 +95,10 @@ ML-KEM-768 from `libcrux-ml-kem` and X25519 from `ring`.
    - The randomness of the key pair and of the encapsulation comes from `ring`'s system random
      source, as every other key of a handshake does.
    - The group lives in the `opamp` crate, beside `provider()`.
-   - The ML-KEM private key, the randomness and the shared secrets are wiped when they are dropped,
-     where the crate's types let the code hold them in a wiping buffer.
+   - The code holds the ML-KEM private key, the seeds and the ML-KEM shared secret in buffers
+     wiped on drop. rustls wipes the combined secret.
+   - The copies `libcrux-ml-kem` makes inside its own calls are not wiped. Its types offer no
+     wiping.
    - No C library enters the build. `deny.toml` keeps banning `aws-lc-rs` and `aws-lc-sys`.
 
 ### The order and the classical peer
@@ -105,8 +119,9 @@ ML-KEM-768 from `libcrux-ml-kem` and X25519 from `ring`.
 ### The build
 
 7. **The build decides whether ML-KEM is in it.**
-   - The `opamp` crate has a Cargo feature `post-quantum`, off by default. Only with it does
-     `libcrux-ml-kem` enter the dependency graph.
+   - The `opamp` crate has a third Cargo feature, `post-quantum`, off by default and linted alone,
+     with `client` and with `server`. Only with it does `libcrux-ml-kem` enter the dependency
+     graph.
    - The `post-quantum` feature of `fleet-agent`, `fleet-server` and `fleet-tools` turns it on,
      beside the ML-DSA of [PKG-signatures-hybrid-ml-dsa §14](PKG-signatures-hybrid-ml-dsa.md).
    - A default build offers the groups of today and carries no ML-KEM code.
@@ -210,6 +225,7 @@ None.
 Tests that will cite this record with `Verifies: SEC-key-exchange-hybrid-ml-kem`:
 
 - in `crates/opamp/src/tls/`, compiled with the feature:
+  - that the group is offered for TLS 1.3 alone;
   - that an encapsulation to a client share and its decapsulation give one 64-byte secret, ML-KEM
     first, and that the shares have the lengths of clause 2;
   - that a share of another length, an encapsulation key that fails the FIPS 203 check, and an
