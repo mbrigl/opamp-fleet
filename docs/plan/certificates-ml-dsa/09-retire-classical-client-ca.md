@@ -2,29 +2,33 @@
 
 ## What to build
 
-`server pki status` opens the configured store read-only and reads the register. For each client
-CA it prints the number of valid host certificates it issued. For each classical client CA it
-names each Host that still holds a valid certificate of it, with the Agents that Host speaks for.
-It names each pending move and marks a second move from one certificate. It says that
-certificates the Server did not sign are not counted. Those Hosts and pending moves change no exit
-code; a store it cannot read makes it warn and exit `1` at least, while it still prints the
-certificates' ends. `opamp-fleetctl pki retire-classical-client-ca` writes a client CA file
-without the classical client CAs and a `[client_ca]` fragment without the classical key,
-overwriting nothing. After the operator puts that file into the Server's and each Gateway's
-`client_ca_file` and removes the classical key, a classical certificate fails the handshake and a
-classical request is refused. The manual states the window until the retirement and that foreign
-agents without an ML-DSA certificate then lose access, and that an operator credential taken over
-the classical Operator plane still admits a host after it. H20's third step is marked taken, and
-`docs/CONFORMANCE.md` names the signature scheme.
+`server pki status` opens the configured store read-only and reads the register. For each client CA
+it prints the number of valid host certificates it issued. For each classical client CA it names
+each Host that still holds a valid certificate of it, with the Agents that Host speaks for. It tells
+Hosts whose newest valid certificate is ML-DSA from those still classical. It names each pending
+move and marks every further move of a Host that has moved. It says that certificates the Server did
+not sign are not counted. Those Hosts and pending moves change no exit code; a store it cannot read
+makes it warn and exit `1` at least, while it still prints the certificates' ends. `opamp-fleetctl
+pki retire-classical-client-ca` writes a client CA file without the classical client CAs and a
+`[client_ca]` fragment without the classical key, overwriting nothing. After the operator puts that
+file into the Server's and each Gateway's `client_ca_file` and removes the classical key, a
+classical certificate fails the handshake and a classical request is refused. The manual states the
+window until the retirement and that foreign agents without an ML-DSA certificate then lose access,
+and that an operator credential taken over the classical Operator plane still admits a host after
+it. It tells the operator how to answer a further move: revoke the ML-DSA certificate of the earlier
+move and approve the move whose key fingerprint the real host logged, and that a replaced entry
+answers `404`. H20's third step is marked taken, and `docs/CONFORMANCE.md` names the signature
+scheme.
 
 ## Acceptance criteria
 
 - [ ] Given a fleet with Hosts on both kinds, when `server pki status` runs, then it prints the
-      counts per client CA and names each Host holding a classical certificate with its Agents,
-      and its exit code is that of the certificates' ends alone.
-- [ ] Given a pending move and a second move from one certificate, when `server pki status` runs,
-      then it names both, marks the second, and its exit code is that of the certificates' ends
-      alone.
+      counts per client CA, names each Host whose newest valid certificate is classical with its
+      Agents, counts those whose newest is ML-DSA apart, and its exit code is that of the
+      certificates' ends alone.
+- [ ] Given a pending first move and a further move of a Host that has moved, when `server pki
+      status` runs, then it names both, marks the further one, and its exit code is that of the
+      certificates' ends alone.
 - [ ] Given a fleet with no classical certificate left in the register, when `server pki status`
       runs, then it says so for each classical client CA and says that certificates the Server
       did not sign are not counted.

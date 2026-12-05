@@ -3,18 +3,18 @@
 ## What to build
 
 A Client built with the feature whose `[tls] ca_file` holds an ML-DSA CA names its ML-DSA anchors
-and accepts only the ML-DSA chain from its Server: OpAMP on both transports to the endpoint in
-force and to every candidate endpoint of a connection-settings offer, and a package download or a
-fetch of the floors from the Server's origin. Its own telemetry and a download from a third-party
-mirror keep accepting the classical chain. It makes an ML-DSA-65 key for its next request, at
-enrolment and at each renewal, at the usual two thirds of the life, decided by the trust it loaded
-for the connection the request travels on. The key in force signs the renewal proof. The new
-certificate is proved by connecting before it replaces the old one. The pair in the state
-directory, the pending files, the recovery of a cut-short swap, the fingerprint it logs and the
-end it measures work for an ML-DSA key as for a classical one. While its move waits in the pending
-queue it re-sends the same request with the same pending key; after a rejection it drops that key
-and makes a new one no sooner than its next renewal check. A Client that holds an ML-DSA pair it
-cannot load refuses to start.
+and accepts only the ML-DSA chain from its Server: OpAMP on both transports to the endpoint in force
+and to every candidate endpoint of a connection-settings offer, and a package download or a fetch of
+the floors from the Server's origin. Its own telemetry and a download from a third-party mirror take
+the exempt form of ticket 02 and keep accepting the classical chain. It makes an ML-DSA-65 key for
+its next request, at enrolment and at each renewal, at the usual two thirds of the life, decided by
+the trust it loaded for the connection the request travels on. The key in force signs the renewal
+proof. The new certificate is proved by connecting before it replaces the old one. The pair in the
+state directory, the pending files, the recovery of a cut-short swap, the fingerprint it logs and
+the end it measures work for an ML-DSA key as for a classical one. While its move waits in the
+pending queue it re-sends the same request with the same pending key; after a rejection it drops
+that key and makes a new one no sooner than its next renewal check. A Client that holds an ML-DSA
+pair it cannot load refuses to start.
 
 ## Acceptance criteria
 
@@ -83,6 +83,7 @@ cannot load refuses to start.
 ## Blocked by
 
 - docs/plan/certificates-ml-dsa/05-move-queue.md
+- docs/plan/certificates-ml-dsa/02-opamp-client-trust-rule.md
 
 ## Mode
 

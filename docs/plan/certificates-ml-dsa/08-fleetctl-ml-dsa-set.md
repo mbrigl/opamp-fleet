@@ -46,7 +46,8 @@ anchor. The human reviews that page; no test reads its prose.
 - Touches: `crates/fleet-tools/src/pki.rs`, `crates/fleet-tools/src/main.rs`,
   `crates/fleet-tools/Cargo.toml`, `crates/fleet-tools/tests/`, `scripts/dev-pki.sh`,
   `docs/manual/setup.md`, `docs/manual/tools.md`, `docs/manual/upgrade.md`,
-  `docs/manual/client-install.md`, `CHANGELOG.md`.
+  `docs/manual/client-install.md`, `CHANGELOG.md` (under *Changed*: `pki init --ml-dsa` now
+  also makes the ML-DSA CAs and server certificate).
 - The record: [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md)
   clauses 4 to 7 and 16 to 18;
   [OPS-operator-program-fleetctl §5](../../adr/OPS-operator-program-fleetctl.md) to

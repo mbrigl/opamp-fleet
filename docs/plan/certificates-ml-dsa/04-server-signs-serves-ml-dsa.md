@@ -4,14 +4,16 @@
 
 `server.toml` gains `[tls] cert_file_ml_dsa` and `key_file_ml_dsa`, and `[client_ca]
 cert_file_ml_dsa` and `key_file_ml_dsa`, with the startup refusals of the record. The Agent plane
-serves both chains and verifies both kinds of client certificate; the Operator plane is
-unchanged. The local CA signs a request for an ML-DSA-65 key with the ML-DSA client CA and a
-classical request with the classical one, and answers `BadRequest` where the kind has no CA. It
-signs the first move of a certificate its register holds, matched by issuer, serial and the
-SHA-256 of its public key. Until ticket 05 queues them, it answers every other move
-`BadRequest`, so nothing it should not sign is signed. The member check, the revocation list, the
-Gateways' list and the audit of a signature hold for ML-DSA certificates. `server pki status`
-and the running Server's watch read every CA of a bundle and the new files.
+serves both chains and verifies both kinds of client certificate; the Operator plane is unchanged.
+The local CA signs a request for an ML-DSA-65 key with the ML-DSA client CA and a classical request
+with the classical one, and answers `BadRequest` where the kind has no CA. It signs a Host's first
+move at once when the register holds the renewed certificate, matched by issuer, serial and the
+SHA-256 of its public key, and that certificate's chain of predecessors goes back to an enrolment an
+operator approved. Until ticket 05 queues them, it answers every other move `BadRequest`, so nothing
+it should not sign is signed. It answers `BadRequest` to an ML-DSA renewal of an ML-DSA certificate
+the register does not hold. The member check, the revocation list, the Gateways' list and the audit
+of a signature hold for ML-DSA certificates. `server pki status` and the running Server's watch read
+every CA of a bundle and the new files.
 
 ## Acceptance criteria
 
@@ -19,13 +21,22 @@ and the running Server's watch read every CA of a bundle and the new files.
       it is admitted over the classical chain as today, and the Go interop agent still connects.
 - [ ] Given that Server, when a client with an ML-DSA anchor and an ML-DSA host certificate
       connects, then it is admitted as a member over ML-DSA chains on both sides.
-- [ ] Given a classical member whose certificate the Server signed, when its renewal request
-      carries an ML-DSA-65 key and a proof signed with its classical key, then the Server signs it
-      with the ML-DSA CA for that host, and the register names the predecessor.
-- [ ] Given a member whose certificate the register holds by issuer and serial with another
-      public key, when it sends an ML-DSA renewal request, then the Server signs nothing.
-- [ ] Given a member whose certificate an operator provisioned, or a certificate that already
-      moved once, when it sends an ML-DSA renewal request, then the Server signs nothing.
+- [ ] Given a classical member whose certificate the Server signed, in a chain the register roots
+      in an approved enrolment, when its renewal request carries an ML-DSA-65 key and a proof
+      signed with its classical key, then the Server signs it with the ML-DSA CA for that Host,
+      and the register holds the new certificate with that predecessor and that Host.
+- [ ] Given a member whose certificate the register holds by issuer and serial but with another
+      key fingerprint, when it sends an ML-DSA renewal request, then the Server signs nothing.
+- [ ] Given a certificate minted outside the register, renewed once classically and signed at
+      once as today, when the renewed certificate's holder sends a move, then the Server signs
+      nothing, as the chain is not rooted in an approved enrolment.
+- [ ] Given a Host's certificate A whose key an adversary holds, when the adversary renews A
+      classically to A' and moves from A', then the move is signed; and when the real host moves
+      from A afterwards, then the Server signs nothing, as the Host has moved.
+- [ ] Given a member whose certificate an operator provisioned, when it sends an ML-DSA renewal
+      request, then the Server signs nothing.
+- [ ] Given an ML-DSA certificate the register does not hold, when its holder sends an ML-DSA
+      renewal request, then the Server answers `BadRequest`.
 - [ ] Given a renewal proof signed with an ML-DSA-65 key, when the Server checks it, then it
       holds, and the predecessor chain in the register follows it.
 - [ ] Given a request of a kind with no CA configured, or for an ML-DSA-44 or ML-DSA-87 key, when

@@ -6,12 +6,20 @@
 `certificate_authorities`, offers `0x0905` alone, and accepts only a chain that ends at an ML-DSA
 anchor and is signed with ML-DSA-65 throughout. It presents an ML-DSA client identity when it
 holds one. The `https://` clients it builds take a rustls configuration `opamp` builds, so the
-same rule holds for reqwest. A trust without an ML-DSA CA, and a default build, behave as today.
+same rule holds for reqwest. `ClientTls` also offers an exempt form, built from the same trust,
+that offers and accepts the classical chain as today: the form the Client's own telemetry and a
+download from a third-party mirror take. A trust without an ML-DSA CA, and a default build, behave
+as today.
 
 ## Acceptance criteria
 
 - [ ] Given a client with an ML-DSA anchor, when the listener serves both chains, then it gets the
       ML-DSA chain on `wss://` and on `https://`.
+- [ ] Given a client whose trust holds a classical CA and two ML-DSA CAs, when it sends its
+      ClientHello, then `certificate_authorities` names both ML-DSA CAs and not the classical
+      one, and `signature_algorithms` holds `0x0905` alone.
+- [ ] Given the exempt form of a client with an ML-DSA anchor, when a listener serves the
+      classical chain alone, then it connects over that chain.
 - [ ] Given a client with an ML-DSA anchor, when the listener serves the classical chain alone,
       then the handshake fails on `wss://` and on `https://`.
 - [ ] Given a client with an ML-DSA anchor and an ML-DSA client identity, when it connects over
