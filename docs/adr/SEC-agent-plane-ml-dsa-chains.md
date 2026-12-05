@@ -133,8 +133,10 @@ everything named under it as staying.
   entry gains the `kind` `enrolment` and keeps its fields. The routes that decide an entry stay.
 - [SEC-bootstrap-certificates-and-enrolment §11](SEC-bootstrap-certificates-and-enrolment.md)
   reads "A certificate an operator provisioned without one is given a host derived from its
-  issuer and serial when it is first renewed". That holds for a classical renewal. A move to
-  ML-DSA from a chain rooted in such a certificate waits for an operator (clause 14).
+  issuer and serial when it is first renewed". A certificate the register does not hold gets
+  that derived Host at its first renewal whether or not its SAN names one, in every build. The
+  human chose this on 2026-12-05. A move to ML-DSA from a chain rooted in such a certificate
+  waits for an operator (clause 14).
 - [SRV-state-stores-contract-pair §8](SRV-state-stores-contract-pair.md) reads "When the window
   closes … Every pending request expires". A pending move outlives the window and expires as
   clause 14 decides. Its entry is persisted with its `kind`, the renewed certificate and that
@@ -179,9 +181,16 @@ everything named under it as staying.
   when the certificate meets all of these" and "The Server then issues the new certificate to
   that certificate's host". Its key may be ML-DSA-65. When the register holds the certificate's
   issuer and serial, the certificate must also carry the key the register holds, or the renewal
-  is refused. The Host is then the register entry's, not the one the certificate names. A move
-  follows clause 14. The human chose this on 2026-12-05, for every build. The proof's form
-  stays.
+  is refused. The Host is then the register entry's, not the one the certificate names. It also
+  reads "A CSR without a renewal proof … renews the certificate its connection presented, and its
+  host". For a certificate the register does not hold, the Host is the one derived from its
+  issuer and serial, never the one its SAN names. A move follows clause 14. The human chose this
+  on 2026-12-05, for every build. The proof's form stays.
+- [SEC-admission-by-client-certificate §41](SEC-admission-by-client-certificate.md) reads
+  "Instances on several hosts need a network HSM, or no CA key on the Server at all, the
+  certificates then being issued outside it". Such a certificate is not in the register. Its
+  first renewal by the Server lands under the Host derived from its issuer and serial, whatever
+  Host its SAN names. The human chose this on 2026-12-05. The clause's other rules stay.
 - [SRV-state-stores-contract-pair §9](SRV-state-stores-contract-pair.md) reads "The predecessor
   is the certificate the CSR's renewal proof names". The register names a registered certificate
   as a predecessor only when the renewed certificate carries the key the entry holds. A new
@@ -389,7 +398,12 @@ ones, and let the operator retire the classical client CA.
       - a renewal whose renewed certificate's issuer and serial the register holds with another
         key fingerprint is refused with `BadRequest`, and nothing is signed;
       - a renewal of a certificate the register holds takes its Host and subject values from that
-        register entry, never from the certificate.
+        register entry, never from the certificate;
+      - a renewal of a certificate the register does not hold takes the Host derived from its
+        issuer and serial, never the Host its SAN names. A minted certificate that
+        names a real Host therefore neither lands under it nor counts toward its bound of three
+        valid certificates
+        ([SEC-bootstrap-certificates-and-enrolment §11](SEC-bootstrap-certificates-and-enrolment.md)).
     - An ML-DSA request that renews an ML-DSA certificate is a renewal. The Server signs it at
       once when the register holds that certificate. Otherwise it answers `BadRequest` and signs
       nothing.
@@ -542,6 +556,10 @@ ones, and let the operator retire the classical client CA.
     - An adversary's earlier move of a Host can leave the real host's move waiting. The real host
       is then cut off once its classical certificate ends, unless an operator approves first.
       `server pki status` shows each waiting move with that end.
+    - The register never holds a provisioned certificate, so a twin of one is not refused. The
+      twin renews under the same derived Host, and its move files under that Host. It can keep
+      replacing the provisioned host's waiting move until the provisioned certificate ends. The
+      operator sees both entries in turn, and `server pki status` names the Host.
     - A provisioned host whose move waits past the end of its certificate is cut off until an
       operator approves the move or provisions it again. `server pki status` shows the waiting
       move.
@@ -713,8 +731,11 @@ None.
   again.
 - Negative: today's classical renewal changes in every build, the default one included. A
   renewal of a registered certificate under another key is refused, and the Host and subject
-  values come from the register. A Client of this project renews with its own key and is not
-  affected; a twin minted with a recovered classical CA key is.
+  values come from the register. A renewal of a certificate the register does not hold lands
+  under the Host derived from its issuer and serial. An offline-provisioned or externally
+  issued certificate that names a Host in its SAN therefore lands under a new Host after its
+  first renewal, a new entry in the fleet view. A Client of this project renews with its own key
+  and is not affected; a twin minted with a recovered classical CA key is.
 - Negative: a move from a chain the Server did not root in an approved enrolment, and every
   further move of a Host, wait for an operator. Minted certificates can fill the queue. A
   provisioned host whose certificate ends while its move waits is cut off. `server pki status`
@@ -768,6 +789,9 @@ Tests that will cite this record with `Verifies: SEC-agent-plane-ml-dsa-chains`:
     an issuer and serial the register holds, under another key fingerprint;
   - that a renewal of a registered certificate takes its Host and subject values from the
     register, whatever the certificate names;
+  - that a renewal of a certificate outside the register that names a registered Host lands under
+    the Host derived from its issuer and serial;
+  - that such a renewal does not count toward the named Host's bound;
 - in `crates/fleet-server/src/fleet/approval.rs`, with the feature:
   - that a Host's first move from a chain rooted in an approved enrolment is signed at once;
   - that a move from a certificate outside the register waits in the queue;
