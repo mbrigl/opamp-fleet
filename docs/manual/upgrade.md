@@ -203,7 +203,7 @@ and its service stays down.
 
 - **Delete `[packages] allowed_sources`**, even `allowed_sources = []`. A Client downloads from
   its own Server and from nowhere else, and a file that names the key fails its start with
-  `[packages] allowed_sources is removed`. A 0.5 Client without the key downloads from its Server
+  ``unknown field `allowed_sources` ``. A 0.5 Client without the key downloads from its Server
   alone too, so a Package whose entries only reference an artifact elsewhere, or that
   `advertised_url` offers from a mirror, stops installing on it. Delete the key after step 2,
   which ends both, and before step 4.

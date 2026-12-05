@@ -165,6 +165,10 @@ carries a date once its tag exists.
   renewal, a new entry in the fleet view. A Gateway on such a certificate admits nobody after that
   renewal until you mark its new host as a Gateway; mark it at once, or have the Gateway enrol
   before the upgrade.
+- **A leftover `[packages] allowed_sources` is refused as an unknown key**
+  ([PKG-signed-packages-and-delivery §51](docs/adr/PKG-signed-packages-and-delivery.md)). The
+  Client's start still fails on it, now with ``unknown field `allowed_sources` `` in place of a
+  message of its own. **What to do:** nothing; a file without the key is not affected.
 
 ### Fixed
 
