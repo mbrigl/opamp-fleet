@@ -1596,10 +1596,11 @@ enrolment request of a host behind it (see
 **A certificate names its host.** The Server puts `urn:opamp-fleet:host:<id>` into every
 certificate it signs: a host is minted when an operator approves an enrolment, a certificate an
 operator provisioned is given one on its first renewal, and every renewal keeps it — the Client
-proves with its current key which certificate it renews, through a Gateway too. A renewal takes
-the host and the subject values from the Server's register of the certificates it signed, never
-from the certificate. A certificate the register does not hold, one you provisioned, renews
-under the host derived from its issuer and serial, even when it names a host id. A renewal of a
+proves with its current key which certificate it renews, through a Gateway too. A renewal of a
+certificate the Server signed takes the host and the subject values from its register of the
+certificates it signed, never from the certificate. A certificate the register does not hold, one
+you provisioned, renews under the host derived from its issuer and serial, even when it names a
+host id, and carries on its own subject values. A renewal of a
 certificate whose issuer and serial the register holds under another key is refused. A Gateway
 on a certificate you provisioned therefore needs its new host marked after its first renewal.
 An Agent belongs to the host that first reported it, until it is forgotten or that host's last

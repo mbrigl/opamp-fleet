@@ -2262,7 +2262,7 @@ async fn a_csr_over_a_gateways_certificate_needs_a_renewal_proof() {
             &cert_id(&member_cert).issuer,
             &cert_id(&member_cert).serial
         )),
-        "the proven certificate's host, never the Gateway's"
+        "the host derived from the proven certificate, never the Gateway's"
     );
 
     // Over a certificate whose host is not marked, a CSR without a proof still renews it.

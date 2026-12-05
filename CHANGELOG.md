@@ -158,7 +158,9 @@ carries a date once its tag exists.
   registered certificate takes its host and subject values from the register. A renewal of a
   certificate the register does not hold takes the host derived from its issuer and serial, even
   when the certificate names a host, so it neither lands under that host nor counts toward its
-  three certificates. **What to do:** nothing for hosts whose certificates the Server signed. A
+  three certificates. On PostgreSQL the database is asked before a certificate counts as outside
+  the register, and a renewal is answered `Unavailable`, which the Client retries, while it cannot
+  be read. **What to do:** nothing for hosts whose certificates the Server signed. A
   certificate you provisioned yourself that names a host id lands under a new host at its first
   renewal, a new entry in the fleet view. A Gateway on such a certificate admits nobody after that
   renewal until you mark its new host as a Gateway; mark it at once, or have the Gateway enrol

@@ -89,6 +89,25 @@ impl LedgerStore for PgLedgerStore {
         Ok(ledger)
     }
 
+    fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+        let id = id.clone();
+        self.database.run(move |pool| async move {
+            let client = client(&pool).await?;
+            client
+                .query_opt(
+                    &format!(
+                        "SELECT {ISSUED_COLUMNS} FROM certificates WHERE issuer = $1 AND serial = $2"
+                    ),
+                    &[&id.issuer, &id.serial],
+                )
+                .await
+                .map_err(sql)?
+                .as_ref()
+                .map(issued_of)
+                .transpose()
+        })
+    }
+
     fn put_issued(&self, issued: &Issued) -> Result<(), String> {
         let issued = issued.clone();
         let version = self.database.run(move |pool| async move {
@@ -689,55 +708,61 @@ pub(crate) async fn write_bindings(
 }
 
 /// The whole ledger. A row that does not decode fails, naming it.
+/// The columns of a register entry, in the order [`issued_of`] reads them.
+const ISSUED_COLUMNS: &str = "issuer, serial, issuer_name, subject, key_fingerprint, not_after_ms, \
+     host, subject_values, instance_uid, predecessor_issuer, predecessor_serial, issued_ms";
+
+/// A register entry from a row of [`ISSUED_COLUMNS`].
+fn issued_of(row: &tokio_postgres::Row) -> Result<Issued, String> {
+    let id = CertId {
+        issuer: row.get(0),
+        serial: row.get(1),
+    };
+    let named = |e: String| {
+        format!(
+            "certificate {}/{} in the database: {e}",
+            id.issuer, id.serial
+        )
+    };
+    let predecessor = match (
+        row.get::<_, Option<String>>(9),
+        row.get::<_, Option<String>>(10),
+    ) {
+        (Some(issuer), Some(serial)) => Some(CertId { issuer, serial }),
+        (None, None) => None,
+        _ => return Err(named("half a predecessor".to_string())),
+    };
+    let subject_values =
+        serde_json::from_value(row.get(7)).map_err(|e| named(format!("subject_values: {e}")))?;
+    Ok(Issued {
+        facts: Facts {
+            id: id.clone(),
+            issuer_name: row.get(2),
+            subject: String::from_utf8(row.get(3)).map_err(|e| named(format!("subject: {e}")))?,
+            key_fingerprint: row.get(4),
+            not_after_ms: unsigned(row.get(5)),
+            host: row.get(6),
+            subject_values,
+        },
+        instance_uid: row.get(8),
+        predecessor,
+        issued_ms: unsigned(row.get(11)),
+    })
+}
+
 pub(crate) async fn read_all(client: &impl GenericClient) -> Result<Ledger, String> {
     // The version names the list only when both are read in one snapshot, as `load` reads them.
     let version = read_list_version(client).await?;
     let mut issued = Vec::new();
     for row in client
         .query(
-            "SELECT issuer, serial, issuer_name, subject, key_fingerprint, not_after_ms, host, \
-             subject_values, instance_uid, predecessor_issuer, predecessor_serial, issued_ms \
-             FROM certificates ORDER BY issuer, serial",
+            &format!("SELECT {ISSUED_COLUMNS} FROM certificates ORDER BY issuer, serial"),
             &[],
         )
         .await
         .map_err(sql)?
     {
-        let id = CertId {
-            issuer: row.get(0),
-            serial: row.get(1),
-        };
-        let named = |e: String| {
-            format!(
-                "certificate {}/{} in the database: {e}",
-                id.issuer, id.serial
-            )
-        };
-        let predecessor = match (
-            row.get::<_, Option<String>>(9),
-            row.get::<_, Option<String>>(10),
-        ) {
-            (Some(issuer), Some(serial)) => Some(CertId { issuer, serial }),
-            (None, None) => None,
-            _ => return Err(named("half a predecessor".to_string())),
-        };
-        let subject_values = serde_json::from_value(row.get(7))
-            .map_err(|e| named(format!("subject_values: {e}")))?;
-        issued.push(Issued {
-            facts: Facts {
-                id: id.clone(),
-                issuer_name: row.get(2),
-                subject: String::from_utf8(row.get(3))
-                    .map_err(|e| named(format!("subject: {e}")))?,
-                key_fingerprint: row.get(4),
-                not_after_ms: unsigned(row.get(5)),
-                host: row.get(6),
-                subject_values,
-            },
-            instance_uid: row.get(8),
-            predecessor,
-            issued_ms: unsigned(row.get(11)),
-        });
+        issued.push(issued_of(&row)?);
     }
     let mut revocations = Vec::new();
     for row in client
@@ -1247,6 +1272,31 @@ mod tests {
         };
         let database = test.open();
         contract(&|| Box::new(PgLedgerStore::new(database.clone())));
+    }
+
+    /// The database answers one register entry as stored, which another instance may have
+    /// written, and none for a certificate it does not hold; the filesystem, its only writer,
+    /// answers none, as what the Server holds in memory is all it holds
+    /// (SEC-agent-plane-ml-dsa-chains §14).
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn one_register_entry_is_read_as_stored() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let files = FsLedgerStore::open(dir.path()).expect("open");
+        let root = issued("0a", None);
+        files.put_issued(&root).expect("put");
+        assert_eq!(files.read_issued(&root.facts.id), Ok(None));
+        let Some(test) = TestDatabase::named() else {
+            return;
+        };
+        let database = test.open();
+        let written = PgLedgerStore::new(database.clone());
+        let (root, renewal) = (issued("0a", None), issued("0b", Some("0a")));
+        written.put_issued(&root).expect("put");
+        written.put_issued(&renewal).expect("put");
+        let other = PgLedgerStore::new(database);
+        assert_eq!(other.read_issued(&renewal.facts.id), Ok(Some(renewal)));
+        assert_eq!(other.read_issued(&issued("0c", None).facts.id), Ok(None));
     }
 
     /// A register write's contract on either store: it decides from what is stored, and a write it

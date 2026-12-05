@@ -394,7 +394,7 @@ ones, and let the operator retire the classical client CA.
       without a proof. The Server looks it up in its register of signed certificates by issuer,
       serial and the SHA-256 of its public key
       ([SRV-state-stores-contract-pair §9](SRV-state-stores-contract-pair.md)).
-    - Every renewal follows two rules, classical ones included and in every build:
+    - Every renewal follows three rules, classical ones included and in every build:
       - a renewal whose renewed certificate's issuer and serial the register holds with another
         key fingerprint is refused with `BadRequest`, and nothing is signed;
       - a renewal of a certificate the register holds takes its Host and subject values from that
