@@ -109,8 +109,10 @@ everything named under it as staying.
   "`[client_ca]` names `cert_file`, `validity_days` and the CA's key" and "The key is exactly one
   of `key_file` … or `key_label`". `[client_ca]` may name an ML-DSA pair beside or in place of the
   classical key (clause 6). It also reads "The Server signs a CSR at once on a connection whose
-  certificate chains to the client CA". A move to ML-DSA without a known predecessor, or a second
-  one from the same predecessor, waits for an operator instead (clause 14). Its other rules stay.
+  certificate chains to the client CA". A move to ML-DSA from a chain not rooted in an approved
+  enrolment, and every further move of a Host, waits for an operator instead (clause 14). A
+  renewal of either kind whose renewed certificate the register holds under another key is
+  refused, in every build. The human chose this on 2026-12-05. Its other rules stay.
 - [SEC-admission-by-client-certificate §37](SEC-admission-by-client-certificate.md) reads "Each
   signature is one `C_Sign` with `CKM_ECDSA`". That holds for every token key. No ML-DSA key is on
   the token.
@@ -173,9 +175,22 @@ everything named under it as staying.
 - [CLT-modes-and-gateway §11](CLT-modes-and-gateway.md) reads "The handshake requires a client
   certificate that chains to `client_ca_file`". The downstream listener chooses its chain and
   verifies ML-DSA-65 (clauses 9 and 10). The Gateway holds no policy of its own, as before.
-- [CLT-modes-and-gateway §18](CLT-modes-and-gateway.md) decides the renewal proof. Its key may be
-  ML-DSA-65, and a move to ML-DSA needs a predecessor in the register (clause 14). The proof's
-  form stays.
+- [CLT-modes-and-gateway §18](CLT-modes-and-gateway.md) reads "The Server accepts the proof only
+  when the certificate meets all of these" and "The Server then issues the new certificate to
+  that certificate's host". Its key may be ML-DSA-65. When the register holds the certificate's
+  issuer and serial, the certificate must also carry the key the register holds, or the renewal
+  is refused. The Host is then the register entry's, not the one the certificate names. A move
+  follows clause 14. The human chose this on 2026-12-05, for every build. The proof's form
+  stays.
+- [SRV-state-stores-contract-pair §9](SRV-state-stores-contract-pair.md) reads "The predecessor
+  is the certificate the CSR's renewal proof names". The register names a registered certificate
+  as a predecessor only when the renewed certificate carries the key the entry holds. A new
+  entry's Host and subject values come from the predecessor's entry. The human chose this on
+  2026-12-05. The register's fields and its other rules stay.
+- [SEC-bootstrap-certificates-and-enrolment §12](SEC-bootstrap-certificates-and-enrolment.md)
+  reads "A renewal … copies the six attributes from the certificate it renews, and only from it".
+  For a certificate the register holds, the attributes come from its register entry. They stay
+  unchanged across a renewal.
 - [PKG-signatures-hybrid-ml-dsa §5](PKG-signatures-hybrid-ml-dsa.md) reads "`opamp-fleetctl pki
   init --ml-dsa` makes the ML-DSA-65 key pair as it makes the Ed25519 one". The flag now also
   makes the ML-DSA CAs and server certificate (clause 16). The package key it makes stays.
@@ -370,6 +385,11 @@ ones, and let the operator retire the classical client CA.
       without a proof. The Server looks it up in its register of signed certificates by issuer,
       serial and the SHA-256 of its public key
       ([SRV-state-stores-contract-pair §9](SRV-state-stores-contract-pair.md)).
+    - Every renewal follows two rules, classical ones included and in every build:
+      - a renewal whose renewed certificate's issuer and serial the register holds with another
+        key fingerprint is refused with `BadRequest`, and nothing is signed;
+      - a renewal of a certificate the register holds takes its Host and subject values from that
+        register entry, never from the certificate.
     - An ML-DSA request that renews an ML-DSA certificate is a renewal. The Server signs it at
       once when the register holds that certificate. Otherwise it answers `BadRequest` and signs
       nothing.
@@ -386,8 +406,17 @@ ones, and let the operator retire the classical client CA.
       - a move from a chain rooted in a certificate the Server did not sign, such as one an
         operator provisioned. Its first move waits once for an approval;
       - every further move of a Host that has moved, or whose move waits.
-    - A pending move is filed under its Host. A Host holds one entry, and a newer move of it
-      replaces the older one. An approval or a rejection of a replaced entry is answered `404`.
+    - A pending move is filed under a Host:
+      - a further move of a Host whose chain is rooted in an approved enrolment, under that Host;
+      - any other move, under the Host derived from the issuer and serial of its chain's root
+        ([SEC-bootstrap-certificates-and-enrolment §11](SEC-bootstrap-certificates-and-enrolment.md)),
+        never under the Host a certificate names. For a certificate the register does not hold,
+        the root is that certificate.
+    - Such a move does not count toward the check of a Host whose chain is rooted in an approved
+      enrolment. So a holder of the classical client CA's key can neither block nor replace that
+      Host's move.
+    - A Host holds one entry, and a newer move of it replaces the older one. An approval or a
+      rejection of a replaced entry is answered `404`.
     - It waits whether or not an enrolment window is open, and counts toward the queue's overall
       bound.
     - It expires when the certificate it renews ends, is revoked, or no longer chains to a CA of
@@ -454,7 +483,8 @@ ones, and let the operator retire the classical client CA.
       it, with the Agents that Host speaks for.
     - It tells the Hosts whose newest valid certificate is ML-DSA from those whose newest is
       classical.
-    - It names each pending move, and marks every further move of a Host that has moved.
+    - It names each pending move with the end of the certificate it renews, and marks every
+      further move of a Host that has moved.
     - A further move means the Host's key, or the classical certificate it renews, may be in
       another's hands. The operator then revokes the ML-DSA certificate of the earlier move and
       approves the move whose key fingerprint the real host logged (clause 13).
@@ -483,9 +513,15 @@ ones, and let the operator retire the classical client CA.
     - Until the operator retires the classical client CA, an adversary with a quantum computer
       can recover its key and mint member certificates. Admission is membership alone, so such a
       certificate opens the fleet.
-    - A certificate so minted cannot move to ML-DSA unseen. Its chain is not rooted in an
-      approved enrolment, even after a classical renewal the Server signs at once. Its move
-      therefore waits for an operator (clause 14). The retirement shuts it out of the handshake.
+    - A certificate so minted cannot move to ML-DSA unseen:
+      - one with a serial the register does not hold roots a chain of its own, even after a
+        classical renewal the Server signs at once. Its move waits for an operator under a Host of
+        its own (clause 14);
+      - one with an issuer and serial the register holds is a twin under the adversary's key. It
+        is refused at its first renewal, so no chain inherits the real certificate's root.
+    - A twin renewed before this release, if any, stays in the register as it was entered. Its
+      chain keeps the root it inherited. Nothing in this record finds it.
+    - The retirement shuts every minted certificate out of the handshake.
     - Such an adversary can also recover a Host's classical key from its certificate. With it, the
       adversary can renew that certificate and move first, before the real host. The real host's
       own move is then a further move of its Host, which waits for an operator and shows in
@@ -500,9 +536,12 @@ ones, and let the operator retire the classical client CA.
       chain.
     - A forged bootstrap certificate reaches only the pending queue, which waits for an operator
       ([SEC-bootstrap-certificates-and-enrolment §9](SEC-bootstrap-certificates-and-enrolment.md)).
-    - Each minted member certificate is a Host of its own. Minted certificates can therefore fill
-      the queue's overall bound of 1024 with moves, as forged bootstrap certificates can. The
-      bound per Host and per bootstrap certificate does not stop that.
+    - Each minted member certificate roots a Host of its own. Minted certificates can therefore
+      fill the queue's overall bound of 1024 with moves. Forged bootstrap certificates can too.
+      They neither block nor replace the move of a Host rooted in an approved enrolment.
+    - An adversary's earlier move of a Host can leave the real host's move waiting. The real host
+      is then cut off once its classical certificate ends, unless an operator approves first.
+      `server pki status` shows each waiting move with that end.
     - A provisioned host whose move waits past the end of its certificate is cut off until an
       operator approves the move or provisions it again. `server pki status` shows the waiting
       move.
@@ -672,6 +711,10 @@ None.
 - Negative: rolling the Server back to a release without these keys cuts off every host that
   holds the anchor, and strands every host that holds an ML-DSA certificate until it enrols
   again.
+- Negative: today's classical renewal changes in every build, the default one included. A
+  renewal of a registered certificate under another key is refused, and the Host and subject
+  values come from the register. A Client of this project renews with its own key and is not
+  affected; a twin minted with a recovered classical CA key is.
 - Negative: a move from a chain the Server did not root in an approved enrolment, and every
   further move of a Host, wait for an operator. Minted certificates can fill the queue. A
   provisioned host whose certificate ends while its move waits is cut off. `server pki status`
@@ -720,11 +763,19 @@ Tests that will cite this record with `Verifies: SEC-agent-plane-ml-dsa-chains`:
   - that a request is signed by the CA of its key's kind;
   - that a request whose kind has no CA, or for an ML-DSA-44 or ML-DSA-87 key, is answered
     `BadRequest`;
-- in `crates/fleet-server/src/fleet/approval.rs`:
+- in `crates/fleet-server/src/fleet/approval.rs`, in both builds:
+  - that a classical renewal of a twin is refused, and no move can follow from it. A twin holds
+    an issuer and serial the register holds, under another key fingerprint;
+  - that a renewal of a registered certificate takes its Host and subject values from the
+    register, whatever the certificate names;
+- in `crates/fleet-server/src/fleet/approval.rs`, with the feature:
   - that a Host's first move from a chain rooted in an approved enrolment is signed at once;
-  - that a move from a certificate outside the register, or with a registered issuer and serial
-    but another public key, waits in the queue;
-  - that a move from a minted certificate renewed once at once still waits in the queue;
+  - that a move from a certificate outside the register waits in the queue;
+  - that a move from a certificate with a registered issuer and serial but another public key is
+    refused;
+  - that a move from a minted certificate renewed once at once still waits in the queue, under
+    the Host of its root;
+  - that such a move leaves a registered Host's own move signed at once;
   - that a move after a classical renewal made with a Host's recovered key is signed;
   - that the real host's move then waits as a further move of the Host;
   - that an ML-DSA renewal of an ML-DSA certificate the register does not hold is answered
