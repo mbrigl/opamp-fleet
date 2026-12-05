@@ -27,6 +27,11 @@ settings the Server offers.
   suits a host that cannot hold a long-lived connection. Both carry the same messages, and the
   Server accepts both at once.
 - **TLS 1.3 only.** A peer that speaks only TLS 1.2 is unreachable.
+- **Post-quantum key exchange first.** A Client built with the `post-quantum` feature, as every
+  release artifact is, offers the hybrid X25519MLKEM768 first, ML-KEM-768 beside X25519, on every
+  connection it opens. A Server that has it takes it, and the connection stays confidential against
+  a later quantum computer. A Server without it takes X25519 instead, without an extra round trip.
+  Nothing is configured.
 - **Plaintext on the loopback alone.** A host name is never the loopback, `localhost` included,
   and neither is a private address. Any other plaintext endpoint fails the start, naming it.
 

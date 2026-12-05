@@ -110,7 +110,8 @@ Six crates in one workspace
   uses too. Both sides take their WebSocket configuration from `websocket`: the receive limit
   and a read buffer of 4 KiB, sized to an Agent's messages.
   `tls` reads PEM and installs the ring provider. It reads no file and knows nothing of this
-  project.
+  project. With the `post-quantum` feature, `tls::x25519_mlkem768` adds the hybrid key exchange
+  X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`, X25519 from ring.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   version taken apart (`version`), the platform aliases (`platform`), the statements a package
   signature and a floor cover, with the one download range both ends serve (`package`)

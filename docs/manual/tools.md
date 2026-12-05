@@ -40,9 +40,9 @@ $ ./opamp-fleetctl --version
 
 These archives are downloaded, never uploaded to a Server: they are not packages of the fleet, and
 no Client installs one. There is no Windows build; on Windows, build it from a checkout. The
-`post-quantum` feature, which the released archives have, brings ML-DSA-65 into the build; without
-it every ML-DSA option (`keygen --ml-dsa`, `sign --ml-dsa-key`, `floor --ml-dsa-key`, `pki init
---ml-dsa`) is refused, naming the feature:
+`post-quantum` feature, which the released archives have, brings ML-DSA-65 and the post-quantum TLS
+key exchange into the build; without it every ML-DSA option (`keygen --ml-dsa`,
+`sign --ml-dsa-key`, `floor --ml-dsa-key`, `pki init --ml-dsa`) is refused, naming the feature:
 
 ```console
 $ cargo build --release -p fleet-tools --bin opamp-fleetctl --features post-quantum

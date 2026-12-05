@@ -120,6 +120,19 @@ carries a date once its tag exists.
   without it refuses `keygen --ml-dsa`, `sign --ml-dsa-key`, `floor --ml-dsa-key` and `pki init
   --ml-dsa`. **What to do:** nothing with the released artifacts. A program built from source
   needs `--features post-quantum` to hold or check an ML-DSA-65 key.
+- **Every connection offers a post-quantum key exchange first**
+  ([SEC-key-exchange-hybrid-ml-kem](docs/adr/SEC-key-exchange-hybrid-ml-kem.md)). A build with
+  the `post-quantum` feature, as every release artifact is, offers the hybrid TLS 1.3 key exchange
+  X25519MLKEM768 of RFC 10024 before X25519, P-256 and P-384: ML-KEM-768 beside X25519, so a
+  connection recorded today stays confidential against a later quantum computer. It covers the
+  Agent plane, the Operator plane, the Gateway, the Client's connections, and the Server's
+  connections to its stores, mirrors and telemetry. A peer that offers the hybrid first gets it: a
+  Client of this release, a current browser, Go 1.24 or newer. Every other peer gets the classical
+  group it got before, without a HelloRetryRequest, and none is refused. The ClientHello of such a
+  build is about 1.2 KB larger. `cargo deny` now checks the five targets the release builds
+  alone. **What to do:** nothing. A program built from source needs `--features post-quantum` to
+  offer the hybrid; a middlebox that drops a ClientHello larger than one packet breaks such a
+  connection, and has to be fixed or bypassed.
 
 ### Fixed
 

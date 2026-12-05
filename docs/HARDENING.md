@@ -388,7 +388,13 @@ prescribes no algorithm — the CSR and certificates are PEM, the content hash i
 signature is Agent specific — so no step breaks the specification; what limits each step is what
 the peers support. It goes in three steps, each hybrid so a classical peer still connects:
 
-1. the key exchange as X25519MLKEM768 with X25519 beside it — **open**;
+1. the key exchange as X25519MLKEM768 with X25519 beside it — **taken**
+   ([SEC-key-exchange-hybrid-ml-kem](adr/SEC-key-exchange-hybrid-ml-kem.md)). A build with the
+   `post-quantum` feature, every release artifact among them, offers the hybrid first on every
+   connection built from `opamp::tls::provider()`, and X25519, P-256 and P-384 beside it, so a
+   classical peer connects without a HelloRetryRequest. ML-KEM-768 is Cryspen's `libcrux-ml-kem`,
+   formally verified but not independently audited; X25519 and everything else stay on ring.
+   Nothing requires the hybrid;
 2. the package and floor signatures as Ed25519 together with ML-DSA-65 — **taken**
    ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). A host whose
    `supervisor.toml` names both keys, from its first install through the fleet's files or by an
@@ -397,18 +403,17 @@ the peers support. It goes in three steps, each hybrid so a classical peer still
    feature, off by default and on in every release artifact;
 3. the certificates as ML-DSA chains beside the classical ones, once peers verify them — **open**.
 
-**Cost of the open steps:** a TLS provider other than ring, which brings a C library built from
-source into the build and the supply chain; a larger ClientHello on every connection; and
-certificates and CSRs of several kilobytes.
-**To work out:** the TLS provider — ring offers no ML-KEM and no ML-DSA, rustls offers the hybrid
-key exchange with aws-lc-rs, which
+**Cost of the steps taken:** a ClientHello about 1.2 KB larger on every connection of a build
+with the feature, one ML-KEM-768 operation on each side of a hybrid handshake, and a key exchange
+group this project holds itself until rustls ships one without aws-lc-rs.
+**Cost of the open step:** certificates and CSRs of several kilobytes, and an ML-DSA signature
+verifier in the TLS stack, which ring does not have.
+**To work out:** what has to be true before the certificates move — ML-DSA in TLS 1.3 as a
+standard, issuance through rcgen, verification in the other OpAMP implementations, and a browser on
+the Operator plane; and which crate verifies ML-DSA in the handshake, since rustls offers it only
+with aws-lc-rs, which
 [SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md) rejects and
-`deny.toml` bans, and a pure-Rust ML-KEM in a key-exchange group built here would be unaudited; and
-what has to be true before the certificates move — ML-DSA in TLS 1.3 as a standard, issuance
-through rcgen, verification in the other OpAMP implementations, and a browser on the Operator
-plane. It would supersede SEC-tls13-bounded-input-capped-waits (the TLS provider) and
-[SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md) (its stores' TLS without
-aws-lc-rs).
+`deny.toml` bans.
 
 ## The channels that put code on the host
 
@@ -478,7 +483,6 @@ measure that has not been taken.
 Each open measure adds a row here — its number, and the observable that proves it — and leaves
 with the measure when it moves up into [What already holds](#what-already-holds).
 
-- **H20** — the key exchange: a connection between a Client and the Server negotiates
-  X25519MLKEM768, and one with a peer that offers only X25519 still connects. The certificates: a
-  peer that verifies only classical chains still connects. The signatures, taken, are held by the
-  tests PKG-signatures-hybrid-ml-dsa names.
+- **H20** — the certificates: a peer that verifies only classical chains still connects. The key
+  exchange and the signatures, taken, are held by the tests SEC-key-exchange-hybrid-ml-kem and
+  PKG-signatures-hybrid-ml-dsa name.

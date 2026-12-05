@@ -207,8 +207,8 @@ inspecting a problem locally; it is not published.
 
 To build the image yourself from a checkout, on a system whose glibc is no newer than Debian 13's,
 copy the binary under the name the Containerfile expects. The `post-quantum` feature, which the
-released image has, lets the Server check ML-DSA-65 signatures; without it the build carries no
-ML-DSA code:
+released image has, lets the Server check ML-DSA-65 signatures and offer the post-quantum TLS key
+exchange ([TLS](#tls)); without it the build carries no ML-DSA and no ML-KEM code:
 
 ```console
 $ cargo build --release -p fleet-server --bin server --features post-quantum
@@ -3180,6 +3180,15 @@ There is no plaintext port beside either of them. Every connection speaks TLS 1.
 three TLS 1.3 suites of the `ring` provider; a peer that speaks only TLS 1.2 cannot connect. Clients
 use `wss://` or `https://` endpoints, and Clients trusting a private CA set `ca_file` in their own
 `[tls]` section.
+
+**Post-quantum key exchange.** A Server built with the `post-quantum` feature, as the released
+image is, also offers the hybrid key exchange X25519MLKEM768: ML-KEM-768 beside X25519, so a
+connection recorded today stays confidential against a later quantum computer. A peer that offers
+it first gets it: a Client built with the feature, a current browser on the Operator plane, a Go
+client. Every other peer gets X25519, P-256 or P-384 as before, without an extra round trip. Nothing
+is configured, and no peer is refused for lacking it. The Server's own connections out, to its
+stores, mirrors and telemetry, offer it first the same way. A build without the feature offers the
+classical groups alone.
 
 The same section names the CA a **client certificate** must chain to:
 see [Mutual TLS](#mutual-tls-proving-who-is-on-the-connection).
