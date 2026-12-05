@@ -1414,7 +1414,6 @@ mod tests {
             unhealthy: Vec::new(),
             rolling_back: None,
             retry: false,
-            from_0_8_8: false,
             trace: None,
         };
         let record = crate::update::installer::SelfUpdateRecord {

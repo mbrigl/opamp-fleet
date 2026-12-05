@@ -435,7 +435,7 @@ async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed(
     );
     assert!(!on_probation(&state_dir), "no longer on probation");
     // The self-update record is in use: the write that ended the probation set the echo of the
-    // offer, and no marker of 0.8.8's name is written.
+    // offer, and no marker of the name 0.8.8 used is written.
     let record: serde_json::Value = serde_json::from_slice(
         &std::fs::read(state_dir.join("self-update.json")).expect("the self-update record"),
     )
