@@ -291,8 +291,9 @@ ones, and let the operator retire the classical client CA.
     - The rule covers these connections a Client or a Gateway verifies against `[tls] ca_file`:
       - OpAMP on both transports, to the endpoint in force and to every candidate endpoint of a
         connection-settings offer;
-      - a package download from the Server's origin, the scheme, host and port of the endpoint in
-        force ([SEC-admission-by-client-certificate §18](SEC-admission-by-client-certificate.md));
+      - a package download or a fetch of the floors from the Server's origin, the scheme, host and
+        port of the endpoint in force
+        ([SEC-admission-by-client-certificate §18](SEC-admission-by-client-certificate.md));
       - a Gateway's fetches from the Server for its package cache, of the revocation list and of
         the floors.
     - On such a connection, a Client whose `[tls] ca_file` holds an ML-DSA CA does three things:
