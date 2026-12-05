@@ -29,7 +29,7 @@ pub fn provider() -> CryptoProvider {
     use rustls::crypto::ring::cipher_suite::{
         TLS13_AES_128_GCM_SHA256, TLS13_AES_256_GCM_SHA384, TLS13_CHACHA20_POLY1305_SHA256,
     };
-    #[allow(unused_mut)]
+    #[cfg_attr(not(feature = "post-quantum"), allow(unused_mut))]
     let mut provider = CryptoProvider {
         cipher_suites: vec![
             TLS13_AES_256_GCM_SHA384,
@@ -46,9 +46,9 @@ pub fn provider() -> CryptoProvider {
 }
 
 /// Installs [`provider`] as the process-wide rustls provider — ring, never a system library
-/// (SEC-tls13-bounded-input-capped-waits), with the hybrid key exchange of `libcrux-ml-kem` in front
-/// of ring's groups in a build with `post-quantum` (SEC-key-exchange-hybrid-ml-kem) — once; later calls are no-ops. A binary calls it at startup, before anything builds
-/// a TLS client. reqwest's `rustls-no-provider` feature refuses to build a client without a process
+/// (SEC-tls13-bounded-input-capped-waits), with the hybrid key exchange of `libcrux-ml-kem` in
+/// front of ring's groups in a build with `post-quantum` (SEC-key-exchange-hybrid-ml-kem) — once;
+/// later calls are no-ops. A binary calls it at startup, before anything builds a TLS client. reqwest's `rustls-no-provider` feature refuses to build a client without a process
 /// provider, which is the guarantee that keeps aws-lc-rs and its cmake out of the build; and since
 /// reqwest builds its own configuration from this provider, it speaks TLS 1.3 alone too.
 pub fn install_ring_provider() {
