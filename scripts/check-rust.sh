@@ -106,7 +106,8 @@ linked() {
 }
 default_graph="$(linked)"
 pq_graph="$(linked --features "$pq_features")"
-for pq in "ml-dsa PKG-signatures-hybrid-ml-dsa §14" "libcrux-ml-kem SEC-key-exchange-hybrid-ml-kem §7"; do
+for pq in "ml-dsa PKG-signatures-hybrid-ml-dsa §14" \
+  "libcrux-ml-kem SEC-key-exchange-hybrid-ml-kem §7"; do
   read -r crate clause <<< "$pq"
   if grep -qx "$crate" <<< "$default_graph"; then
     echo "the default build links $crate: it is only for the post-quantum feature" \
@@ -142,7 +143,7 @@ fi
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo clippy --workspace --all-targets --locked --features "$pq_features" -- -D warnings
-for feature in "" client server client,post-quantum server,post-quantum; do
+for feature in "" client server post-quantum client,post-quantum server,post-quantum; do
   cargo clippy -p opamp --all-targets --locked --no-default-features --features "$feature" -- -D warnings
 done
 # The wrapped kinds are the features of fleet-agent's [features] table other than `default` and

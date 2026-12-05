@@ -61,6 +61,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The system's randomness, with `ring`.
             ("random", Adapter),
             ("tls", Adapter),
+            // The hybrid key exchange, with `libcrux-ml-kem` and `ring`
+            // (SEC-key-exchange-hybrid-ml-kem).
+            ("tls::x25519_mlkem768", Adapter),
             // The WebSocket configuration both ends share, with `tungstenite`.
             ("websocket", Adapter),
         ],

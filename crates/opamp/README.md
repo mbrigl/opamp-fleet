@@ -29,6 +29,11 @@ Two features add each side on top, end to end, and neither is on by default:
 
 Both take their material as values — PEM bytes, a header value, durations — and read no file.
 
+A third feature, `post-quantum`, also off by default, adds the hybrid TLS 1.3 key exchange
+X25519MLKEM768 to `opamp::tls::provider()`, in front of ring's X25519, P-256 and P-384: ML-KEM-768
+from `libcrux-ml-kem` beside ring's X25519. A peer that offers it first gets it; every other peer
+gets a classical group as before.
+
 ## Versions
 
 The crate's version follows the specification's: `0.20.x` is generated from opamp-spec `v0.20.0`,

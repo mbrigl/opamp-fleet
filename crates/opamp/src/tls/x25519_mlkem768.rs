@@ -25,7 +25,7 @@ const SECRET_LEN: usize = 64;
 const PRIVATE_KEY_LEN: usize = 2400;
 
 /// X25519MLKEM768, codepoint `0x11EC`, for TLS 1.3 alone (SEC-key-exchange-hybrid-ml-kem §1).
-pub static X25519MLKEM768: &dyn SupportedKxGroup = &X25519MlKem768;
+pub(crate) static X25519MLKEM768: &dyn SupportedKxGroup = &X25519MlKem768;
 
 #[derive(Debug)]
 struct X25519MlKem768;
@@ -48,14 +48,11 @@ fn random<const N: usize>() -> Result<Zeroizing<[u8; N]>, Error> {
 
 /// ML-KEM's secret, then X25519's (SEC-key-exchange-hybrid-ml-kem §2), in a buffer allocated once
 /// so no copy is left behind a reallocation. `SharedSecret` wipes it when it is dropped.
-fn secret(ml_kem: &[u8], x25519: &[u8]) -> Result<SharedSecret, Error> {
-    if x25519.len() != SECRET_LEN - ml_kem.len() {
-        return Err(Error::General("an X25519 secret of another length".into()));
-    }
+fn secret(ml_kem: &[u8], x25519: &[u8]) -> SharedSecret {
     let mut both = Vec::with_capacity(SECRET_LEN);
     both.extend_from_slice(ml_kem);
     both.extend_from_slice(x25519);
-    Ok(SharedSecret::from(both))
+    SharedSecret::from(both)
 }
 
 impl SupportedKxGroup for X25519MlKem768 {
@@ -100,7 +97,7 @@ impl SupportedKxGroup for X25519MlKem768 {
         Ok(CompletedKeyExchange {
             group: self.name(),
             pub_key: share,
-            secret: secret(ml_kem.as_ref(), classical.secret.secret_bytes())?,
+            secret: secret(ml_kem.as_ref(), classical.secret.secret_bytes()),
         })
     }
 
@@ -140,7 +137,7 @@ impl ActiveKeyExchange for Active {
         let mut raw: [u8; PRIVATE_KEY_LEN] = private_key.into();
         raw.zeroize();
         let classical = self.classical.complete(x25519_share)?;
-        secret(ml_kem.as_ref(), classical.secret_bytes())
+        Ok(secret(ml_kem.as_ref(), classical.secret_bytes()))
     }
 
     /// The plain X25519 share sent beside the hybrid one, so a classical server takes it without a
@@ -235,6 +232,13 @@ mod tests {
 
     /// Verifies: SEC-key-exchange-hybrid-ml-kem
     #[test]
+    fn the_group_is_offered_for_tls_1_3_alone() {
+        assert!(X25519MLKEM768.usable_for_version(ProtocolVersion::TLSv1_3));
+        assert!(!X25519MLKEM768.usable_for_version(ProtocolVersion::TLSv1_2));
+    }
+
+    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    #[test]
     fn a_share_of_another_length_is_refused_on_either_side() {
         let (_, _, share) = client_half();
         for len in [0, 32, 1184, 1215, 1217] {
@@ -254,8 +258,8 @@ mod tests {
         }
     }
 
-    /// An encapsulation key whose coefficients are not reduced modulo q fails the check of FIPS 203,
-    /// section 7.2.
+    /// An encapsulation key whose coefficients are not reduced modulo q fails the check of
+    /// FIPS 203, section 7.2.
     /// Verifies: SEC-key-exchange-hybrid-ml-kem
     #[test]
     fn an_encapsulation_key_that_fails_the_fips_203_check_is_refused() {
@@ -381,7 +385,8 @@ mod tests {
         assert_eq!(client.handshake_kind(), Some(HandshakeKind::Full));
     }
 
-    /// The plain X25519 share beside the hybrid one spares a classical server the HelloRetryRequest.
+    /// The plain X25519 share beside the hybrid one spares a classical server the
+    /// HelloRetryRequest.
     /// Verifies: SEC-key-exchange-hybrid-ml-kem
     #[test]
     fn a_client_with_the_feature_and_a_classical_server_negotiate_x25519_without_a_retry() {

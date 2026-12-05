@@ -14,9 +14,6 @@ use zeroize::Zeroizing;
 
 #[cfg(feature = "post-quantum")]
 mod x25519_mlkem768;
-#[cfg(feature = "post-quantum")]
-#[cfg_attr(docsrs, doc(cfg(feature = "post-quantum")))]
-pub use x25519_mlkem768::X25519MLKEM768;
 
 /// The one protocol version either side speaks (specification Q-3).
 pub const PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::TLS13];
@@ -32,36 +29,25 @@ pub fn provider() -> CryptoProvider {
     use rustls::crypto::ring::cipher_suite::{
         TLS13_AES_128_GCM_SHA256, TLS13_AES_256_GCM_SHA384, TLS13_CHACHA20_POLY1305_SHA256,
     };
-    let ring = rustls::crypto::ring::default_provider();
-    CryptoProvider {
+    #[allow(unused_mut)]
+    let mut provider = CryptoProvider {
         cipher_suites: vec![
             TLS13_AES_256_GCM_SHA384,
             TLS13_AES_128_GCM_SHA256,
             TLS13_CHACHA20_POLY1305_SHA256,
         ],
-        kx_groups: kx_groups(ring.kx_groups.clone()),
-        ..ring
-    }
-}
-
-/// ring's key exchange groups, after the hybrid one in a build with `post-quantum`.
-#[cfg(feature = "post-quantum")]
-fn kx_groups(
-    ring: Vec<&'static dyn rustls::crypto::SupportedKxGroup>,
-) -> Vec<&'static dyn rustls::crypto::SupportedKxGroup> {
-    std::iter::once(X25519MLKEM768).chain(ring).collect()
-}
-
-/// ring's key exchange groups, as they are, in a build without `post-quantum`.
-#[cfg(not(feature = "post-quantum"))]
-fn kx_groups(
-    ring: Vec<&'static dyn rustls::crypto::SupportedKxGroup>,
-) -> Vec<&'static dyn rustls::crypto::SupportedKxGroup> {
-    ring
+        ..rustls::crypto::ring::default_provider()
+    };
+    #[cfg(feature = "post-quantum")]
+    provider
+        .kx_groups
+        .insert(0, x25519_mlkem768::X25519MLKEM768);
+    provider
 }
 
 /// Installs [`provider`] as the process-wide rustls provider — ring, never a system library
-/// (SEC-tls13-bounded-input-capped-waits) — once; later calls are no-ops. A binary calls it at startup, before anything builds
+/// (SEC-tls13-bounded-input-capped-waits), with the hybrid key exchange of `libcrux-ml-kem` in front
+/// of ring's groups in a build with `post-quantum` (SEC-key-exchange-hybrid-ml-kem) — once; later calls are no-ops. A binary calls it at startup, before anything builds
 /// a TLS client. reqwest's `rustls-no-provider` feature refuses to build a client without a process
 /// provider, which is the guarantee that keeps aws-lc-rs and its cmake out of the build; and since
 /// reqwest builds its own configuration from this provider, it speaks TLS 1.3 alone too.

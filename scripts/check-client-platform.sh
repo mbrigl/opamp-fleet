@@ -77,7 +77,7 @@ for c in $crates; do packs+=(-p "$c"); done
 # The post-quantum feature of each crate tested that has it, and of fleet-tools, linted beside them.
 features=opamp/client,opamp/server
 for c in $crates; do
-  case "$c" in fleet-core | fleet-agent) features+=",$c/post-quantum" ;; esac
+  case "$c" in opamp | fleet-core | fleet-agent) features+=",$c/post-quantum" ;; esac
 done
 
 if [[ "$(uname -s)" == Linux ]]; then
