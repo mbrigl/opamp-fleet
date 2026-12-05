@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-04
 - **Deciders:** Markus Brigl
-- **Applies to:** the signature check of a package offer in `crates/fleet-agent/src/packages.rs`, the floors' fetch and check in `crates/fleet-agent/src/floors.rs`, the self-update's check in `crates/fleet-agent/src/update/`, the `[packages]` section of `supervisor.toml` in `crates/fleet-agent/src/config.rs` and the fleet files read in `crates/fleet-agent/src/config_init.rs`, the Agent description a Client reports, the entry signatures and the offer in `crates/fleet-server/src/packages.rs` and its stores, the floors in `crates/fleet-server/src/floors.rs` and its stores, the signature and floor routes of `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/transport.rs`, the `[packages]` section of `server.toml`, the Gateway's floor routes in `crates/fleet-agent/src/gateway/`, the Packages tab of `crates/fleet-server/static/index.html`, the signing files and the `package keygen`, `package sign` and `package floor` commands in `crates/fleet-tools/`, the fleet files written in `crates/fleet-tools/src/pki.rs`, `deny.toml`, and every document that tells an operator how to make, distribute or check a signing key
+- **Applies to:** the signature check of a package offer in `crates/fleet-agent/src/packages.rs`, the floors' fetch and check in `crates/fleet-agent/src/floors.rs`, the self-update's check in `crates/fleet-agent/src/update/`, the `[packages]` section of `supervisor.toml` in `crates/fleet-agent/src/config.rs` and the fleet files read in `crates/fleet-agent/src/config_init.rs`, the Agent description a Client reports, the entry signatures and the offer in `crates/fleet-server/src/packages.rs` and its stores, the floors in `crates/fleet-server/src/floors.rs` and its stores, the signature and floor routes of `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/transport.rs`, the `[packages]` section of `server.toml`, the Gateway's floor routes in `crates/fleet-agent/src/gateway/`, the Packages tab of `crates/fleet-server/static/index.html`, the signing files and the `package keygen`, `package sign` and `package floor` commands in `crates/fleet-tools/`, the fleet files written in `crates/fleet-tools/src/pki.rs`, the `post-quantum` feature in the `Cargo.toml` of `fleet-core`, `fleet-agent`, `fleet-server` and `fleet-tools` and the workflows that build and release them, `deny.toml`, and every document that tells an operator how to make, distribute or check a signing key
 
 ## Context
 
@@ -154,6 +154,24 @@ only when both signatures verify.
     - `package floor` signs a floor with both keys when given both.
     - The Packages tab imports v1 and v2 and shows both states.
 
+### The build
+
+14. **The build decides whether ML-DSA is in it.**
+    - `fleet-agent`, `fleet-server` and `fleet-tools` have a Cargo feature `post-quantum`, off by
+      default, which turns on the same feature of `fleet-core`. Only with it does `ml-dsa` enter
+      the dependency graph; a default build is classical and carries no ML-DSA code.
+    - A Client built without it refuses `verification_key_ml_dsa` at the start, naming the
+      feature. It never reports the attribute and fetches `GET /v1/package-floors` alone.
+    - A Server built without it refuses `verification_key_ml_dsa` at the start, naming the
+      feature. It still stores, offers and serves ML-DSA-65 signatures as bytes, since that takes
+      no ML-DSA code, so a host with both keys keeps working behind it; each such signature reports
+      `unchecked`. A Gateway relays bytes and needs no feature.
+    - `opamp-fleetctl` built without it refuses every ML-DSA option, naming the feature.
+    - With the feature, clauses 1 to 13 hold as written: the build makes ML-DSA possible, and the
+      host's key decides whether it is required.
+    - The published release artifacts are built with the feature. The checks build and test both
+      the default build and the build with the feature.
+
 **Out of scope:** the TLS key exchange and the certificates, the first and third steps of H20; a
 fleet-wide rule that refuses an Agent without the attribute, or a Server that stops sending
 Ed25519 alone; rotating or revoking either key; replacing Ed25519 rather than standing beside it.
@@ -181,6 +199,15 @@ None.
   other standing.
 - **Either signature suffices.** The fleet would be as strong as the weaker algorithm: a quantum
   computer forges Ed25519 and the ML-DSA signature then adds nothing.
+- **The host's key alone, with ML-DSA in every build.** One build, nothing to choose at compile
+  time. Every build would carry the unaudited crate, whether its operator uses it or not. The
+  human chose the Cargo feature on 2026-12-05.
+- **A build with the feature requires both signatures always.** The build alone would decide, with
+  no key to forget. The release artifacts could then not serve classical hosts, and every
+  operator would need two builds. The human kept the key as the switch.
+- **The feature on by default, or two release variants.** On by default makes the classical build
+  the one that needs a flag; two variants double the artifacts, the installers and the winget
+  entries. The human chose off by default and releases built with it.
 - **A bridge release.** One release accepts both forms, the next requires both, and the Server
   sends both to everyone. Simpler on the Server. Every Client older than the bridge refuses each
   offer, its own update included, and has to be reinstalled by hand. The human chose the opt-in.
@@ -239,6 +266,9 @@ None.
   versions.
 - Negative: the check depends on an unaudited crate, which this project can only mitigate by
   requiring Ed25519 beside it.
+- Positive: a default build carries no ML-DSA code; whoever builds it themselves decides.
+- Negative: two builds to check, with and without the feature, and the release workflows must
+  pass the feature.
 - Follow-ups: the TLS key exchange in Rust alone, and what has to be true before it; a rule that
   makes the ML-DSA key required fleet-wide once every host has it; rotating either key; the
   certificates; the H20 entry to be updated to say this step is taken; the manual's pages on
@@ -267,4 +297,9 @@ Tests that will cite this record with `Verifies: PKG-signatures-hybrid-ml-dsa`:
 - in `crates/fleet-tools/src/signing.rs`, that a v2 file signed with both keys verifies with both
   and a v1 file is read and written as today.
 
-`deny.toml` keeps refusing `aws-lc-rs` and `aws-lc-sys`.
+- in `crates/fleet-agent/src/config.rs` and `crates/fleet-server/src/config.rs`, compiled without
+  the feature, that `verification_key_ml_dsa` fails the start naming it.
+
+The checks run the tests of the default build and of the build with `post-quantum`, and
+`cargo tree` of the default build names no `ml-dsa`. `deny.toml` keeps refusing `aws-lc-rs` and
+`aws-lc-sys`.
