@@ -340,9 +340,14 @@ impl Listener {
     }
 
     /// Serves TLS with `config`, usually built by [`ServerTls::rustls_config`].
+    ///
+    /// The listener chooses the suite by its own order, whatever `config` says, so every TLS
+    /// listener prefers the suites with a 256-bit key (SEC-suites-prefer-256-bit-keys §3).
     #[must_use]
     pub fn with_tls(mut self, config: Arc<ServerConfig>) -> Self {
-        self.tls = Some(config);
+        let mut config = Arc::unwrap_or_clone(config);
+        config.ignore_client_order = true;
+        self.tls = Some(Arc::new(config));
         self
     }
 
@@ -1802,5 +1807,45 @@ mod tests {
             negotiated_suite(client, server),
             rustls::CipherSuite::TLS13_AES_128_GCM_SHA256
         );
+    }
+
+    /// A TLS listener chooses by its own order whatever configuration it is handed, even one built
+    /// elsewhere that follows the client's order: a client in Go's order still gets AES-256-GCM.
+    /// Verifies: SEC-suites-prefer-256-bit-keys
+    #[tokio::test]
+    async fn a_tls_listener_chooses_by_its_own_order_whatever_configuration_it_is_given() {
+        use rustls::crypto::ring::cipher_suite::{
+            TLS13_AES_128_GCM_SHA256, TLS13_AES_256_GCM_SHA384, TLS13_CHACHA20_POLY1305_SHA256,
+        };
+        let (config, trusted) = suite_listener();
+        let mut config = (*config).clone();
+        config.ignore_client_order = false;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let address = listener.local_addr().expect("address");
+        tokio::spawn(
+            Listener::new(listener, Handle::new())
+                .with_tls(Arc::new(config))
+                .serve(Router::new()),
+        );
+        let client = suite_client(
+            &trusted,
+            &[
+                TLS13_AES_128_GCM_SHA256,
+                TLS13_AES_256_GCM_SHA384,
+                TLS13_CHACHA20_POLY1305_SHA256,
+            ],
+        );
+        let suite = tokio::task::spawn_blocking(move || {
+            let name = rustls::pki_types::ServerName::try_from("localhost").expect("name");
+            let mut connection = rustls::ClientConnection::new(client, name).expect("client");
+            let mut stream = std::net::TcpStream::connect(address).expect("connect");
+            while connection.is_handshaking() {
+                connection.complete_io(&mut stream).expect("handshake");
+            }
+            connection.negotiated_cipher_suite().expect("suite").suite()
+        })
+        .await
+        .expect("client task");
+        assert_eq!(suite, rustls::CipherSuite::TLS13_AES_256_GCM_SHA384);
     }
 }
