@@ -2,18 +2,20 @@
 
 ## What to build
 
-Ticket 04 refuses every move it does not sign at once. This ticket files them instead, under their
-Host, with no enrolment window open too. These are a move from a certificate outside the register,
-a move from a chain not rooted in an approved enrolment, and every further move of a Host. A Host
-holds one entry; a newer move replaces the older, and an approval or rejection of the replaced id
-is answered `404`. An entry expires when the renewed certificate ends, is revoked or no longer
-chains to `client_ca_file`, and it outlives a window's close. An approval checks the renewed
-certificate again before it signs with the ML-DSA client CA as a renewal. A rejection is answered
-`BadRequest` on that request and closes no connection. `GET /api/v1/enrolments` and the
-Enrolments tab show every entry's `kind` (`enrolment` or `move`); a move shows `renews_serial`,
-`renews_fingerprint` and `renews_not_after_ms`, its Host and the values the approval carries, and
-no bootstrap fields. Both stores persist the new fields, and the PostgreSQL migration names the
-release before as the oldest Server that understands it. The audit names the `kind`.
+Ticket 04 refuses every move it does not sign at once. This ticket files them instead, under a Host:
+a further move of a Host rooted in an approved enrolment under that Host, any other under the Host
+derived from its chain root's issuer and serial, never the Host a certificate names, with no
+enrolment window open too. These are a move from a certificate outside the register, a move from a
+chain not rooted in an approved enrolment, and every further move of a Host. A Host holds one entry;
+a newer move replaces the older, and an approval or rejection of the replaced id is answered `404`.
+An entry expires when the renewed certificate ends, is revoked or no longer chains to
+`client_ca_file`, and it outlives a window's close. An approval checks the renewed certificate again
+before it signs with the ML-DSA client CA as a renewal. A rejection is answered `BadRequest` on that
+request and closes no connection. `GET /api/v1/enrolments` and the Enrolments tab show every entry's
+`kind` (`enrolment` or `move`); a move shows `renews_serial`, `renews_fingerprint` and
+`renews_not_after_ms`, its Host and the values the approval carries, and no bootstrap fields. Both
+stores persist the new fields, and the PostgreSQL migration names the release before as the oldest
+Server that understands it. The audit names the `kind`.
 
 ## Acceptance criteria
 
@@ -26,8 +28,11 @@ release before as the oldest Server that understands it. The audit names the `ki
 - [ ] Given a Host's certificate A whose key an adversary renewed classically to A' and moved
       from, when the real host moves from A, then the move waits in the queue as a further move of
       the Host.
-- [ ] Given a certificate with a registered issuer and serial but another key fingerprint, when
-      its holder moves, then the move waits in the queue.
+- [ ] Given a minted certificate whose SAN names a registered Host, when its holder moves, then
+      the move waits under the Host derived from its root's issuer and serial, and the registered
+      Host's own first move is still signed at once.
+- [ ] Given such a minted move waiting, when the registered Host's real host sends a further move
+      later, then the minted entry neither replaces nor blocks it.
 - [ ] Given a pending move of a Host, when a newer move of the same Host arrives, then it replaces
       the older entry, and an approval of the older id is answered `404`.
 - [ ] Given a pending move, when a window opens and closes, then the entry stays; and when the

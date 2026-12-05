@@ -27,8 +27,8 @@ scheme.
       Agents, counts those whose newest is ML-DSA apart, and its exit code is that of the
       certificates' ends alone.
 - [ ] Given a pending first move and a further move of a Host that has moved, when `server pki
-      status` runs, then it names both, marks the further one, and its exit code is that of the
-      certificates' ends alone.
+      status` runs, then it names both with the end of the certificate each renews, marks the
+      further one, and its exit code is that of the certificates' ends alone.
 - [ ] Given a fleet with no classical certificate left in the register, when `server pki status`
       runs, then it says so for each classical client CA and says that certificates the Server
       did not sign are not counted.
