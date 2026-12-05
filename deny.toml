@@ -6,6 +6,19 @@
 
 [graph]
 all-features = true
+# The targets the release builds, exactly the rows of its build matrix
+# (SEC-key-exchange-hybrid-ml-kem §9). A crate only reachable under a `cfg` none of them sets is
+# not gated: `libcrux-intrinsics` names `hax-lib` under `cfg(hax)`, which only the hax verification
+# toolchain sets, and its `proc-macro-error2` (RUSTSEC-2026-0173) is never compiled by a cargo
+# build. A new release target is added here with the matrix; the test
+# `the_supply_chain_gate_checks_the_targets_the_release_builds` holds the two equal.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
 
 [advisories]
 # Every advisory fails, the unmaintained and unsound kinds included, except those reviewed in

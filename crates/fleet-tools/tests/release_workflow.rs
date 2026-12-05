@@ -1322,3 +1322,35 @@ fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
         assert!(sbom.contains("--features \"$PQ\""), "{sbom}");
     }
 }
+
+/// The supply-chain gate checks exactly the targets the release builds: `deny.toml`'s
+/// `[graph] targets` names the rows of the build matrix, no more and no fewer
+/// (SEC-key-exchange-hybrid-ml-kem §9).
+/// Verifies: SEC-key-exchange-hybrid-ml-kem
+#[test]
+fn the_supply_chain_gate_checks_the_targets_the_release_builds() {
+    let mut built: Vec<String> = matrix_rows(&workflow())
+        .into_iter()
+        .map(|row| row["target"].clone())
+        .collect();
+    built.sort_unstable();
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deny.toml");
+    let deny = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let list = deny
+        .split_once("\ntargets = [")
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(list, _)| list)
+        .expect("deny.toml names [graph] targets");
+    let mut gated: Vec<String> = list
+        .lines()
+        .map(|line| {
+            line.trim()
+                .trim_end_matches(',')
+                .trim_matches('"')
+                .to_string()
+        })
+        .filter(|target| !target.is_empty())
+        .collect();
+    gated.sort_unstable();
+    assert_eq!(gated, built);
+}
