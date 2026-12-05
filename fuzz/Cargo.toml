@@ -133,3 +133,4 @@ name = "ml_dsa_verify"
 path = "fuzz_targets/ml_dsa_verify.rs"
 test = false
 doc = false
+bench = false

@@ -466,6 +466,39 @@ fn a_classical_client_connects_as_today() {
         .contains(&SignatureScheme::ML_DSA_65));
 }
 
+/// A client that names the ML-DSA server CA but offers no `0x0905`, a classical stack holding
+/// this fleet's ML-DSA anchor among its roots, is shown the classical chain: naming the CA alone
+/// never chooses the ML-DSA chain either.
+/// Verifies: SEC-agent-plane-ml-dsa-chains
+#[test]
+fn naming_the_ca_without_offering_0x0905_is_shown_the_classical_chain() {
+    let fleet = Fleet::new();
+    let classical = Arc::new(rustls::crypto::CryptoProvider {
+        cipher_suites: vec![rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256],
+        ..rustls::crypto::ring::default_provider()
+    });
+    let mut roots = fleet.classical.cert_pem.clone().into_bytes();
+    roots.extend_from_slice(&fleet.server_ml_dsa.cert_pem);
+    let verifier = Arc::new(Recording::new(&roots, classical.clone(), true));
+    assert!(verifier
+        .hints
+        .as_ref()
+        .expect("hints")
+        .iter()
+        .any(|name| name.as_ref()
+            == opamp::tls::root_store(&fleet.server_ml_dsa.cert_pem)
+                .expect("a root")
+                .subjects()[0]
+                .as_ref()));
+    let identity = fleet.classical.issue("host-classical");
+    let (client, _) = connect(&fleet, client_config(classical, verifier, &identity));
+
+    assert_eq!(
+        client.peer_certificates().expect("the server's chain"),
+        chain(&fleet.classical_server).as_slice()
+    );
+}
+
 /// A client whose ML-DSA certificate was issued by a CA the listener does not trust is refused,
 /// though it is signed with ML-DSA-65: the listener's roots decide, not the algorithm.
 /// Verifies: SEC-agent-plane-ml-dsa-chains

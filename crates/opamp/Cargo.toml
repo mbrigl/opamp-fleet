@@ -82,7 +82,6 @@ h2.workspace = true
 # (SEC-agent-plane-ml-dsa-chains §3), and the keys that sign them.
 x509-cert = { workspace = true, features = ["builder", "pem"] }
 ml-dsa = { workspace = true, features = ["rand_core", "pkcs8"] }
-der = { workspace = true, features = ["pem"] }
 
 [[test]]
 name = "server_endpoint"

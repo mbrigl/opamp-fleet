@@ -59,7 +59,7 @@ pub fn verifies(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
 /// in which a ClientHello names a CA in `certificate_authorities`. `None` when `der` is not a
 /// certificate this reader can walk.
 #[must_use]
-pub fn issuer_of(der: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn issuer_of(der: &[u8]) -> Option<Vec<u8>> {
     let (certificate, _) = element(der, 0x30)?;
     let (tbs, _) = element(certificate, 0x30)?;
     let mut rest = tbs;
@@ -172,7 +172,11 @@ impl KeyProvider for Keys {
     ) -> Result<Arc<dyn SigningKey>, rustls::Error> {
         if let PrivateKeyDer::Pkcs8(pkcs8) = &key_der {
             if let Some(seed) = seed_of(pkcs8.secret_pkcs8_der()) {
-                return Ok(Arc::new(MlDsaKey::from_seed(seed)));
+                let key = MlDsaKey::from_seed(seed);
+                // The PKCS#8 holds the seed in clear; it goes once the key is expanded
+                // (SEC-secrets-wiped-client-copies-locked).
+                drop(zeroize::Zeroizing::new(key_der));
+                return Ok(Arc::new(key));
             }
         }
         rustls::crypto::ring::default_provider()
