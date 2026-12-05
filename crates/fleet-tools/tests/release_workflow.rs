@@ -1273,3 +1273,52 @@ fn the_ci_floor_job_installs_the_tools_the_release_rows_install() {
         "the job builds and checks the Client"
     );
 }
+
+/// Every shipped program is built with the post-quantum feature: the Client, the operator tool and
+/// the Server, and the SBOMs that describe them name the same features, those of the four crates
+/// that have it (PKG-signatures-hybrid-ml-dsa §14).
+/// Verifies: PKG-signatures-hybrid-ml-dsa
+#[test]
+fn every_shipped_program_and_its_sbom_carry_the_post_quantum_feature() {
+    let workflow = workflow();
+    for (name, bin) in [
+        ("Build the Client", "-p fleet-agent --bin supervisor"),
+        (
+            "Build the operator tool",
+            "-p fleet-tools --bin opamp-fleetctl",
+        ),
+        ("Build the Server", "-p fleet-server --bin server"),
+    ] {
+        let build = step(&workflow, name);
+        let run = build
+            .lines()
+            .find(|line| line.trim_start().starts_with("run: cargo "))
+            .unwrap_or_else(|| panic!("{name} runs cargo: {build}"));
+        assert!(run.contains(bin), "{run}");
+        assert!(run.contains(" --features post-quantum"), "{run}");
+    }
+    let write = step(job(&workflow, "sbom"), "Write the SBOMs");
+    let pq = write
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("PQ="))
+        .expect("PQ names the features");
+    let mut features: Vec<&str> = pq.split(',').collect();
+    features.sort_unstable();
+    assert_eq!(
+        features,
+        [
+            "fleet-agent/post-quantum",
+            "fleet-core/post-quantum",
+            "fleet-server/post-quantum",
+            "fleet-tools/post-quantum"
+        ]
+    );
+    let sboms: Vec<&str> = write
+        .lines()
+        .filter(|line| line.contains("cargo cyclonedx "))
+        .collect();
+    assert_eq!(sboms.len(), 2, "{write}");
+    for sbom in sboms {
+        assert!(sbom.contains("--features \"$PQ\""), "{sbom}");
+    }
+}

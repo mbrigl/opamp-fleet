@@ -215,7 +215,7 @@ jobs:
           set -euo pipefail
           v='${{ needs.version.outputs.version }}'
           # The post-quantum feature of each shipped program, as Cargo takes it at the root.
-          PQ=fleet-agent/post-quantum,fleet-server/post-quantum,fleet-tools/post-quantum
+          PQ=fleet-core/post-quantum,fleet-agent/post-quantum,fleet-server/post-quantum,fleet-tools/post-quantum
           # <package dir> <bin> <stem>: keep one binary's SBOM under its archive's stem.
           keep() {
             mv "$1/$2_bin.cdx.json" "$3.cdx.json"
