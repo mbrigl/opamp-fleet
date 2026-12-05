@@ -13,10 +13,12 @@
 # without any: the default build carries every kind, so only these show that a build leaving one
 # out still compiles and refuses the kind as unknown (CLT-plugins-act-through-the-core §14).
 #
-# ML-DSA-65 is only in a build with the `post-quantum` feature, off by default
-# (PKG-signatures-hybrid-ml-dsa §14). So the dependency graph of the default build is held to name
-# no `ml-dsa`, and that of the build with the feature to name it; and the workspace is built, tested
-# and linted both ways: once as it stands, and once with the feature of each crate that has it.
+# ML-DSA-65 and the ML-KEM-768 of the hybrid TLS key exchange are only in a build with the
+# `post-quantum` feature, off by default (PKG-signatures-hybrid-ml-dsa §14,
+# SEC-key-exchange-hybrid-ml-kem §7). So the dependency graph of the default build is held to name
+# neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the feature to name both; and
+# the workspace is built, tested and linted both ways: once as it stands, and once with the feature
+# of each crate that has it.
 #
 # The fuzz targets of fuzz/ are a workspace of their own, so --workspace never compiles them. They
 # are checked here on the stable toolchain, into the workspace's target directory, so a change to a
@@ -90,7 +92,7 @@ for file in ${structural[@]+"${structural[@]}"}; do
   cargo test --workspace --locked --test "$(basename "$file" .rs)"
 done
 # The crates with the feature, and the feature of each, as Cargo takes them at the workspace root.
-pq_crates=(fleet-core fleet-agent fleet-server fleet-tools)
+pq_crates=(opamp fleet-core fleet-agent fleet-server fleet-tools)
 pq_features="$(printf '%s/post-quantum,' "${pq_crates[@]}")"
 pq_features="${pq_features%,}"
 pq_packs=()
@@ -104,17 +106,19 @@ linked() {
 }
 default_graph="$(linked)"
 pq_graph="$(linked --features "$pq_features")"
-if grep -qx ml-dsa <<< "$default_graph"; then
-  echo "the default build links ml-dsa: it is only for the post-quantum feature" \
-    "(PKG-signatures-hybrid-ml-dsa §14); 'cargo tree -e normal -i ml-dsa' shows the path" >&2
-  exit 1
-fi
-# A graph that names no crate at all is no resolve, as a stub cargo gives in the self-test.
-if [[ -n "$pq_graph" ]] && ! grep -qx ml-dsa <<< "$pq_graph"; then
-  echo "the build with the post-quantum feature does not link ml-dsa" \
-    "(PKG-signatures-hybrid-ml-dsa §14)" >&2
-  exit 1
-fi
+for pq in "ml-dsa PKG-signatures-hybrid-ml-dsa §14" "libcrux-ml-kem SEC-key-exchange-hybrid-ml-kem §7"; do
+  read -r crate clause <<< "$pq"
+  if grep -qx "$crate" <<< "$default_graph"; then
+    echo "the default build links $crate: it is only for the post-quantum feature" \
+      "($clause); 'cargo tree -e normal -i $crate' shows the path" >&2
+    exit 1
+  fi
+  # A graph that names no crate at all is no resolve, as a stub cargo gives in the self-test.
+  if [[ -n "$pq_graph" ]] && ! grep -qx "$crate" <<< "$pq_graph"; then
+    echo "the build with the post-quantum feature does not link $crate ($clause)" >&2
+    exit 1
+  fi
+done
 cargo build --workspace --locked --features "$pq_features"
 # The tests on the stores run in scripts/check-store.sh, which runs the whole library and the
 # integration tests that open them, and the G-20 tests in scripts/check-g20.sh. Run here as well,
@@ -138,7 +142,7 @@ fi
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo clippy --workspace --all-targets --locked --features "$pq_features" -- -D warnings
-for feature in "" client server; do
+for feature in "" client server client,post-quantum server,post-quantum; do
   cargo clippy -p opamp --all-targets --locked --no-default-features --features "$feature" -- -D warnings
 done
 # The wrapped kinds are the features of fleet-agent's [features] table other than `default` and

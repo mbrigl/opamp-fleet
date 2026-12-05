@@ -17,7 +17,8 @@ path = "src/main.rs"
 # PKG-signatures-hybrid-ml-dsa §14: the ML-DSA-65 key and signature only in a build with this
 # feature, off by default and on in the release artifacts. Without it every ML-DSA option is
 # refused, naming the feature.
-post-quantum = ["dep:ml-dsa", "fleet-core/post-quantum"]
+# It also turns on the hybrid TLS key exchange of `opamp` (SEC-key-exchange-hybrid-ml-kem §7).
+post-quantum = ["dep:ml-dsa", "fleet-core/post-quantum", "opamp/post-quantum"]
 
 [dependencies]
 clap.workspace = true

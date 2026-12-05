@@ -19,6 +19,10 @@ include = ["build.rs", "src/**", "proto/**", "README.md", "LICENSE", "NOTICE"]
 [features]
 client = ["dep:tokio", "dep:tracing", "dep:ring", "dep:tokio-tungstenite", "dep:futures-util", "dep:reqwest", "dep:rustls", "dep:webpki-roots", "dep:zeroize"]
 server = ["dep:tokio", "dep:tracing", "dep:ring", "dep:axum", "dep:axum-server", "dep:hyper", "dep:hyper-util", "dep:socket2", "dep:tokio-tungstenite", "dep:futures-util", "dep:rustls", "dep:zeroize"]
+# The hybrid key exchange X25519MLKEM768 in `tls::provider()`, offered first beside the classical
+# groups, off by default: a default build carries no ML-KEM code (SEC-key-exchange-hybrid-ml-kem §7).
+# It takes effect with `client` or `server`, which build the TLS it joins.
+post-quantum = ["dep:libcrux-ml-kem"]
 
 [dependencies]
 prost.workspace = true
@@ -41,6 +45,8 @@ rustls = { workspace = true, optional = true }
 webpki-roots = { workspace = true, optional = true }
 # The key an `Identity` carries is wiped when it is dropped (DEV-six-crates-tokio-axum-socket2).
 zeroize = { workspace = true, optional = true }
+# ML-KEM-768 of the hybrid key exchange, only with `post-quantum` (SEC-key-exchange-hybrid-ml-kem §4).
+libcrux-ml-kem = { workspace = true, optional = true }
 # The server listener (DEV-six-crates-tokio-axum-socket2): TLS termination with a handshake bound, and the hyper timer
 # without which the header-read bound of SEC-tls13-bounded-input-capped-waits silently does nothing.
 axum-server = { workspace = true, optional = true }

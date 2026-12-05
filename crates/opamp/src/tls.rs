@@ -12,24 +12,52 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::SupportedProtocolVersion;
 use zeroize::Zeroizing;
 
+#[cfg(feature = "post-quantum")]
+mod x25519_mlkem768;
+#[cfg(feature = "post-quantum")]
+#[cfg_attr(docsrs, doc(cfg(feature = "post-quantum")))]
+pub use x25519_mlkem768::X25519MLKEM768;
+
 /// The one protocol version either side speaks (specification Q-3).
 pub const PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::TLS13];
 
 /// The ring provider with the three TLS 1.3 suites and nothing else (DEV-six-crates-tokio-axum-socket2). A provider without
 /// a TLS 1.2 suite cannot negotiate TLS 1.2, whoever builds the configuration from it.
+///
+/// With the `post-quantum` feature its key exchange groups start with `X25519MLKEM768`, before
+/// ring's X25519, P-256 and P-384, which stay for a classical peer
+/// (SEC-key-exchange-hybrid-ml-kem §5).
 #[must_use]
 pub fn provider() -> CryptoProvider {
     use rustls::crypto::ring::cipher_suite::{
         TLS13_AES_128_GCM_SHA256, TLS13_AES_256_GCM_SHA384, TLS13_CHACHA20_POLY1305_SHA256,
     };
+    let ring = rustls::crypto::ring::default_provider();
     CryptoProvider {
         cipher_suites: vec![
             TLS13_AES_256_GCM_SHA384,
             TLS13_AES_128_GCM_SHA256,
             TLS13_CHACHA20_POLY1305_SHA256,
         ],
-        ..rustls::crypto::ring::default_provider()
+        kx_groups: kx_groups(ring.kx_groups.clone()),
+        ..ring
     }
+}
+
+/// ring's key exchange groups, after the hybrid one in a build with `post-quantum`.
+#[cfg(feature = "post-quantum")]
+fn kx_groups(
+    ring: Vec<&'static dyn rustls::crypto::SupportedKxGroup>,
+) -> Vec<&'static dyn rustls::crypto::SupportedKxGroup> {
+    std::iter::once(X25519MLKEM768).chain(ring).collect()
+}
+
+/// ring's key exchange groups, as they are, in a build without `post-quantum`.
+#[cfg(not(feature = "post-quantum"))]
+fn kx_groups(
+    ring: Vec<&'static dyn rustls::crypto::SupportedKxGroup>,
+) -> Vec<&'static dyn rustls::crypto::SupportedKxGroup> {
+    ring
 }
 
 /// Installs [`provider`] as the process-wide rustls provider — ring, never a system library
@@ -239,6 +267,41 @@ mod tests {
             .cipher_suites
             .iter()
             .all(|suite| suite.version() == &rustls::version::TLS13));
+    }
+
+    /// A default build offers ring's groups alone, and no hybrid.
+    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn a_default_build_offers_no_hybrid_group() {
+        use rustls::NamedGroup;
+        let groups: Vec<NamedGroup> = provider().kx_groups.iter().map(|g| g.name()).collect();
+        assert_eq!(
+            groups,
+            [
+                NamedGroup::X25519,
+                NamedGroup::secp256r1,
+                NamedGroup::secp384r1
+            ]
+        );
+    }
+
+    /// A build with the feature offers the hybrid first, and ring's groups beside it.
+    /// Verifies: SEC-key-exchange-hybrid-ml-kem
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn a_build_with_the_feature_offers_the_hybrid_first_and_x25519_beside_it() {
+        use rustls::NamedGroup;
+        let groups: Vec<NamedGroup> = provider().kx_groups.iter().map(|g| g.name()).collect();
+        assert_eq!(
+            groups,
+            [
+                NamedGroup::X25519MLKEM768,
+                NamedGroup::X25519,
+                NamedGroup::secp256r1,
+                NamedGroup::secp384r1
+            ]
+        );
     }
 
     /// A key file that holds no key is an error, not an empty identity.
