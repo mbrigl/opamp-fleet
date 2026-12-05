@@ -120,8 +120,8 @@ decision and its reasons are
 
 ## ADR impact
 
-Binding: [PKG-signatures-hybrid-ml-dsa](../../adr/PKG-signatures-hybrid-ml-dsa.md) (proposed; it
-binds the work implementing it),
+Binding: [PKG-signatures-hybrid-ml-dsa](../../adr/PKG-signatures-hybrid-ml-dsa.md) (accepted
+2026-12-05),
 [PKG-signed-packages-and-delivery](../../adr/PKG-signed-packages-and-delivery.md),
 [PKG-versions-high-water-mark-floor](../../adr/PKG-versions-high-water-mark-floor.md),
 [CLT-self-update-one-lifecycle](../../adr/CLT-self-update-one-lifecycle.md),
