@@ -176,6 +176,12 @@ carries a date once its tag exists.
   writes and the flow-control windows its peer sets. A stream whose body has ended is held to the
   write floor on its own until its last frame is written. The connection ends a window after its
   peer stops taking that stream, however much it takes of the others.
+- **Every key the fleet makes stays ECDSA P-256**
+  ([OPS-operator-program-fleetctl §5](docs/adr/OPS-operator-program-fleetctl.md),
+  [SEC-bootstrap-certificates-and-enrolment §3](docs/adr/SEC-bootstrap-certificates-and-enrolment.md)).
+  rcgen 0.14.11 makes P-384 keys by default, where 0.14.10 made P-256 keys. `opamp-fleetctl pki`,
+  the Server's bootstrap certificates, and the Client's certificate request now name P-256. A key
+  made by an earlier release was P-256 already, so nothing has to be done.
 
 ## [0.8.10] - 2026-12-03
 

@@ -314,7 +314,9 @@ fn time_left(seconds: i64) -> String {
 /// Generates the keypair and the request over it. The key lands in the state directory; only the
 /// request travels.
 fn generate(config: &ClientConfig) -> Result<Vec<u8>, String> {
-    let key = KeyPair::generate().map_err(|e| format!("cannot generate a key: {e}"))?;
+    // P-256 by name (OPS-operator-program-fleetctl §5): rcgen's default is P-384 since 0.14.11.
+    let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+        .map_err(|e| format!("cannot generate a key: {e}"))?;
     // The subject says which Client this is, for a human reading a certificate — never for the
     // Server to match on (SEC-admission-by-client-certificate): identity is `instance_uid`, and the Server may re-key it.
     let mut params = CertificateParams::new(vec![config.name.clone()])
@@ -462,6 +464,23 @@ mod tests {
             request(&config).expect("asked again"),
             csr,
             "a request in flight is re-sent unchanged until it is answered"
+        );
+    }
+
+    /// The key a request is made over is ECDSA P-256, whatever rcgen's default is: the curve of
+    /// every other key of the fleet's (OPS-operator-program-fleetctl §5), so a host key never
+    /// differs from the keys `pki init` makes.
+    /// Verifies: OPS-operator-program-fleetctl
+    #[test]
+    fn the_key_a_request_is_made_over_is_ecdsa_p256() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        request(&config(dir.path())).expect("a request");
+        let pem = std::fs::read_to_string(dir.path().join(PENDING_KEY_FILE)).expect("read");
+        let key = KeyPair::from_pem(&pem).expect("key");
+        assert!(
+            key.algorithm() == &rcgen::PKCS_ECDSA_P256_SHA256,
+            "{:?}",
+            key.algorithm()
         );
     }
 

@@ -829,7 +829,9 @@ impl crate::bootstrap::BootstrapSigner for BootstrapCa {
         password: &str,
     ) -> Result<crate::bootstrap::Pair, String> {
         use crate::bootstrap::Pair;
-        let key = KeyPair::generate().map_err(|e| format!("cannot make a key: {e}"))?;
+        // P-256 by name (SEC-bootstrap-certificates-and-enrolment §3): rcgen's default is P-384 since 0.14.11.
+        let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+            .map_err(|e| format!("cannot make a key: {e}"))?;
         let mut params = rcgen::CertificateParams::default();
         params.distinguished_name = distinguished_name(subject)?;
         // A client-authentication leaf and nothing more (SEC-bootstrap-certificates-and-enrolment §3).
@@ -1926,6 +1928,36 @@ mod tests {
         assert_eq!(
             cert.public_key().raw,
             key.subject_public_key_info().as_slice()
+        );
+    }
+
+    /// The key the Server makes for a bootstrap certificate is ECDSA P-256, whatever rcgen's
+    /// default is (SEC-bootstrap-certificates-and-enrolment §3 and OPS-operator-program-fleetctl §5).
+    /// Verifies: SEC-bootstrap-certificates-and-enrolment, OPS-operator-program-fleetctl
+    #[test]
+    fn a_bootstrap_certificate_s_key_is_ecdsa_p256() {
+        use crate::bootstrap::{Attribute, BootstrapSigner as _};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (cert_pem, key_pem) = ca();
+        let signer =
+            BootstrapCa::from_config(&enrolment_with(dir.path(), &cert_pem, &key_pem), None)
+                .expect("loads")
+                .expect("a key");
+        let now = 1_800_000_000_000;
+        let pair = signer
+            .sign(
+                &[(Attribute::CommonName, "fleet bootstrap".to_string())],
+                now,
+                now + 86_400_000,
+                "twelve chars",
+            )
+            .expect("signed");
+        let opened = fleet_core::pkcs12::file::open(&pair.pkcs12, "twelve chars").expect("opens");
+        let key = KeyPair::try_from(opened.private_key_der.as_slice()).expect("key");
+        assert!(
+            key.algorithm() == &rcgen::PKCS_ECDSA_P256_SHA256,
+            "{:?}",
+            key.algorithm()
         );
     }
 
