@@ -316,6 +316,18 @@ pub trait LedgerStore: Send + Sync {
         Ok(None)
     }
 
+    /// Whether the register as stored now holds a certificate of `host` that one of `issuers`
+    /// issued, which another instance may have written a moment ago: what a move asks to learn
+    /// whether its Host has moved (SEC-agent-plane-ml-dsa-chains §14). A store that is its only
+    /// writer answers `false`: what the Server holds in memory is all it holds.
+    ///
+    /// # Errors
+    /// Returns an error when the store cannot be read.
+    fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+        let _ = (host, issuers);
+        Ok(false)
+    }
+
     /// Writes one register entry.
     ///
     /// # Errors
@@ -1048,7 +1060,8 @@ impl Revocations {
     /// the register, to an enrolment: an entry without a predecessor, which an operator's
     /// approval registers (SRV-state-stores-contract-pair §9, SEC-agent-plane-ml-dsa-chains §14).
     /// A chain that leaves the register, at a certificate the Server did not sign, does not.
-    /// Each link is read as [`registered`](Self::registered) reads it.
+    /// Each link is read as [`registered`](Self::registered) reads it. An entry `Admission::open`
+    /// registers, which no Server serves, has no predecessor either and so counts as a root.
     ///
     /// # Errors
     /// Returns an error when the store cannot be read.
@@ -1067,14 +1080,36 @@ impl Revocations {
         Ok(false)
     }
 
-    /// Whether the register holds a certificate of `host` that `which` picks.
-    pub fn holds_of_host(&self, host: &str, which: impl Fn(&Issued) -> bool) -> bool {
-        self.state
+    /// Whether the register holds a certificate of `host` whose issuer `issued_by` picks: as this
+    /// instance holds it, else as the store holds it now, asked for the issuers among this
+    /// Server's authorities that `issued_by` picks, as another instance may have registered one
+    /// a moment ago (SEC-agent-plane-ml-dsa-chains §14).
+    ///
+    /// # Errors
+    /// Returns an error when the store cannot be read; the Host is then not known not to hold one.
+    pub fn host_holds(&self, host: &str, issued_by: impl Fn(&str) -> bool) -> Result<bool, String> {
+        let held = self
+            .state
             .lock()
             .expect("revocation lock")
             .issued
             .values()
-            .any(|issued| issued.facts.host.as_deref() == Some(host) && which(issued))
+            .any(|issued| {
+                issued.facts.host.as_deref() == Some(host) && issued_by(&issued.facts.id.issuer)
+            });
+        if held {
+            return Ok(true);
+        }
+        let issuers: Vec<String> = self
+            .authorities
+            .iter()
+            .map(|authority| authority.subject.clone())
+            .filter(|issuer| issued_by(issuer))
+            .collect();
+        if issuers.is_empty() {
+            return Ok(false);
+        }
+        self.store.host_holds(host, &issuers)
     }
 
     /// Records a certificate the client CA signed, before it is handed out (SRV-state-stores-contract-pair §9).
