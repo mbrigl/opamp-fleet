@@ -47,4 +47,13 @@ pq_features="fleet-agent/post-quantum,fleet-server/post-quantum"
 echo "Building the interop test with post-quantum"
 cargo test -p fleet-agent --features "$pq_features" --test interop_opamp_go --locked --no-run
 echo "Running both ends against opamp-go with post-quantum"
-cargo test -p fleet-agent --features "$pq_features" --test interop_opamp_go --locked -- --ignored --exact opamp_go_client_against_our_server_serving_both_chains --nocapture --test-threads=1
+# The run names its one test, so it must run exactly that one: a renamed test would leave the
+# filter matching nothing, and a run of none passes.
+log="$(mktemp)"
+trap 'rm -f "$log"' EXIT
+cargo test -p fleet-agent --features "$pq_features" --test interop_opamp_go --locked -- --ignored --exact opamp_go_client_against_our_server_serving_both_chains --nocapture --test-threads=1 2>&1 | tee "$log"
+if ! grep -q '^test result: ok\. 1 passed;' "$log"; then
+  echo "the post-quantum run did not run exactly its one test," \
+    "opamp_go_client_against_our_server_serving_both_chains" >&2
+  exit 1
+fi
