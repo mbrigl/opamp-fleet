@@ -267,8 +267,8 @@ impl ClientCa {
         }
         let new_key = Sha256::digest(requested_key(&csr_der)?);
         let statement = fleet_core::renewal::statement(&new_key);
-        verify_with(old.public_key(), &statement, signature)
-            .map_err(|()| refused("its signature does not verify with the certificate's key"))?;
+        fleet_core::x509::read::verify(old.public_key(), &statement, signature)
+            .map_err(|_| refused("its signature does not verify with the certificate's key"))?;
         facts(old_der).map(Some)
     }
 
@@ -305,8 +305,8 @@ pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
     }
     let new_key = Sha256::digest(requested_key(&csr_der)?);
     let statement = fleet_core::bootstrap_proof::statement(&new_key);
-    verify_with(certificate.public_key(), &statement, signature)
-        .map_err(|()| refused("its signature does not verify with the certificate's key"))?;
+    fleet_core::x509::read::verify(certificate.public_key(), &statement, signature)
+        .map_err(|_| refused("its signature does not verify with the certificate's key"))?;
     Ok(Some(der.to_vec()))
 }
 
@@ -595,33 +595,6 @@ fn requested_key(csr_der: &[u8]) -> Result<Vec<u8>, String> {
     let (_, csr) = x509_parser::certification_request::X509CertificationRequest::from_der(csr_der)
         .map_err(|_| "the certificate signing request does not parse".to_string())?;
     Ok(csr.certification_request_info.subject_pki.raw.to_vec())
-}
-
-/// Verifies `signature` over `message` with the key of `spki`: ECDSA P-256 or P-384 with the
-/// matching SHA-2, Ed25519, or RSA PKCS#1 with SHA-256 — the keys a Client signs its renewals with.
-fn verify_with(
-    spki: &x509_parser::x509::SubjectPublicKeyInfo<'_>,
-    message: &[u8],
-    signature: &[u8],
-) -> Result<(), ()> {
-    use ring::signature as sig;
-    let key_oid = spki.algorithm.algorithm.to_id_string();
-    let curve = spki
-        .algorithm
-        .parameters
-        .as_ref()
-        .and_then(|p| p.as_oid().ok())
-        .map(|oid| oid.to_id_string());
-    let algorithm: &dyn sig::VerificationAlgorithm = match (key_oid.as_str(), curve.as_deref()) {
-        ("1.2.840.10045.2.1", Some("1.2.840.10045.3.1.7")) => &sig::ECDSA_P256_SHA256_ASN1,
-        ("1.2.840.10045.2.1", Some("1.3.132.0.34")) => &sig::ECDSA_P384_SHA384_ASN1,
-        ("1.3.101.112", _) => &sig::ED25519,
-        ("1.2.840.113549.1.1.1", _) => &sig::RSA_PKCS1_2048_8192_SHA256,
-        _ => return Err(()),
-    };
-    sig::UnparsedPublicKey::new(algorithm, spki.subject_public_key.data.as_ref())
-        .verify(message, signature)
-        .map_err(|_| ())
 }
 
 /// `now + validity_days`, in the time type rcgen speaks.
@@ -1609,8 +1582,8 @@ mod tests {
     }
 
     /// A renewal proof signed with an ECDSA P-256 key holds, the curve every Client makes its key
-    /// on, and so does one signed with a P-384 key: each curve's arm of `verify_with` is pinned by
-    /// name, not by rcgen's default.
+    /// on, and so does one signed with a P-384 key: each curve's arm of
+    /// `fleet_core::x509::read::verify` is pinned by name, not by rcgen's default.
     /// Verifies: SEC-admission-by-client-certificate
     #[test]
     fn a_renewal_proof_holds_for_an_old_key_on_p256_and_on_p384() {

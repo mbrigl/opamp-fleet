@@ -129,12 +129,9 @@ impl Ca {
         certificate.issuer().as_raw() == self.subject.as_slice()
             && SubjectPublicKeyInfo::from_der(&self.key).is_ok_and(|(_, key)| {
                 #[cfg(feature = "post-quantum")]
-                if super::ml_dsa::is_ml_dsa_65(&key.algorithm.algorithm.to_id_string(), "")
-                    .unwrap_or(false)
-                {
+                if super::ml_dsa::names_ml_dsa_65(&key.algorithm.algorithm.to_id_string()) {
                     let algorithm = &certificate.signature_algorithm;
-                    return super::ml_dsa::is_ml_dsa_65(&algorithm.algorithm.to_id_string(), "")
-                        .unwrap_or(false)
+                    return super::ml_dsa::names_ml_dsa_65(&algorithm.algorithm.to_id_string())
                         && algorithm.parameters.is_none()
                         && super::ml_dsa::verify(
                             &self.key,

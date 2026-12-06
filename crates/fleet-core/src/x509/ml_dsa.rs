@@ -43,12 +43,22 @@ use super::issue::{random_serial, Role, CLOCK_SKEW};
 /// The dotted identifiers of RFC 9881 and the parameter set each names.
 const PARAMETER_SETS: [(&str, &str); 3] = [
     ("2.16.840.1.101.3.4.3.17", "ML-DSA-44"),
-    ("2.16.840.1.101.3.4.3.18", "ML-DSA-65"),
+    (ID_ML_DSA_65, "ML-DSA-65"),
     ("2.16.840.1.101.3.4.3.19", "ML-DSA-87"),
 ];
 
 /// The one parameter set taken (SEC-agent-plane-ml-dsa-chains §1).
 const ML_DSA_65: &str = "ML-DSA-65";
+
+/// The dotted identifier of ML-DSA-65 (RFC 9881).
+pub const ID_ML_DSA_65: &str = "2.16.840.1.101.3.4.3.18";
+
+/// Whether the algorithm identifier `oid`, in dotted form, names ML-DSA-65, and nothing else: no
+/// error is built for another parameter set.
+#[must_use]
+pub fn names_ml_dsa_65(oid: &str) -> bool {
+    oid == ID_ML_DSA_65
+}
 
 /// Whether the algorithm identifier `oid`, in dotted form, names ML-DSA-65: `Ok(false)` for an
 /// algorithm that is no ML-DSA at all.
@@ -298,7 +308,8 @@ pub struct Leaf {
     pub names: Vec<GeneralName>,
     /// The key it certifies, an ML-DSA-65 SubjectPublicKeyInfo (DER).
     pub key: Vec<u8>,
-    /// How far its life starts before it is signed: [`CLOCK_SKEW`] or less.
+    /// How far its life starts before it is signed; more than [`CLOCK_SKEW`] is taken as
+    /// [`CLOCK_SKEW`].
     pub skew: Duration,
     /// When its life ends.
     pub not_after: SystemTime,
@@ -380,7 +391,14 @@ impl Authority {
             subject: leaf.subject,
             shape: Shape::Leaf(leaf.role, leaf.names),
         };
-        build(&self.key, profile, &leaf.key, leaf.skew, leaf.not_after)
+        let most = Duration::from_secs(CLOCK_SKEW.whole_seconds().unsigned_abs());
+        build(
+            &self.key,
+            profile,
+            &leaf.key,
+            leaf.skew.min(most),
+            leaf.not_after,
+        )
     }
 }
 
@@ -581,9 +599,11 @@ mod tests {
             crate::csr::requested_uri(&der, crate::renewal::URI_PREFIX),
             Ok(Some("AAAA".to_string()))
         );
+        // A bit of the challenge c̃, the signature's first bytes: the hint at its end would be
+        // refused by the decoder before the verification itself runs.
         let mut flipped = der.clone();
-        let last = flipped.len() - 1;
-        flipped[last] ^= 0x01;
+        let challenge = flipped.len() - 3309;
+        flipped[challenge] ^= 0x01;
         assert!(request(&flipped)
             .expect_err("refused")
             .contains("signature"));
@@ -657,10 +677,24 @@ mod tests {
         );
         let forged = impostor.issue(client_leaf(&key)).expect("forged");
         assert!(!issuer.issued(&read::certificate(&forged).expect("taken")));
-        // A classical CA of the same name issued nothing of it either.
-        assert!(!read::Ca::of(impostor.certificate())
-            .expect("CA")
-            .issued(&leaf));
+        // A classical CA of the same name neither issued the ML-DSA leaf nor stands in for the
+        // ML-DSA CA with a leaf it signed.
+        let classical_key = rcgen::KeyPair::generate().expect("key");
+        let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+        params
+            .distinguished_name
+            .push(rcgen::DnType::CommonName, "Fleet ML-DSA Client CA");
+        params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Constrained(0));
+        let classical_cert = params.self_signed(&classical_key).expect("classical CA");
+        let classical = read::Ca::of(classical_cert.der()).expect("CA");
+        assert_eq!(classical.subject, issuer.subject);
+        assert!(!classical.issued(&leaf));
+        let classical_issuer = rcgen::Issuer::new(params, classical_key);
+        let classical_leaf = rcgen::CertificateParams::new(vec!["edge".to_string()])
+            .expect("params")
+            .signed_by(&rcgen::KeyPair::generate().expect("key"), &classical_issuer)
+            .expect("classical leaf");
+        assert!(!issuer.issued(&read::certificate(classical_leaf.der()).expect("taken")));
 
         let (_, ca_cert) = X509Certificate::from_der(ca_der).expect("CA");
         let constraints = ca_cert.basic_constraints().expect("one").expect("present");
@@ -707,6 +741,20 @@ mod tests {
         assert!(read::verify(parsed.public_key(), &statement, &forged).is_err());
         let another = crate::renewal::statement(&Sha256::digest(b"another key"));
         assert!(read::verify(parsed.public_key(), &another, signature).is_err());
+    }
+
+    /// A signature is hedged: the same message signed twice gives two signatures, and both
+    /// verify.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn a_signature_is_hedged() {
+        let key = MlDsaKey::generate().expect("key");
+        let spki = key.spki().expect("spki");
+        let first = key.sign(b"a statement").expect("sign");
+        let second = key.sign(b"a statement").expect("sign");
+        assert_ne!(first, second, "two signatures of one message are the same");
+        verify(&spki, b"a statement", &first).expect("verifies");
+        verify(&spki, b"a statement", &second).expect("verifies");
     }
 
     /// A self-signed certificate and a request of `P`, built with `x509-cert`.
