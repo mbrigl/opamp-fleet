@@ -19,7 +19,9 @@ libfuzzer-sys = "0.4"
 opamp = { path = "../crates/opamp", features = ["client", "server", "post-quantum"] }
 fleet-agent = { path = "../crates/fleet-agent" }
 fleet-server = { path = "../crates/fleet-server" }
-fleet-core = { path = "../crates/fleet-core" }
+# With `post-quantum`, so the ML-DSA-65 requests, certificates and proofs of `ml_dsa_csr`,
+# `ml_dsa_certificate` and `ml_dsa_renewal_proof` are read (SEC-agent-plane-ml-dsa-chains §3).
+fleet-core = { path = "../crates/fleet-core", features = ["post-quantum"] }
 fleet-util = { path = "../crates/fleet-util" }
 prost = "0.14"
 # The GitHub answers `opamp-fleetctl package fetch` reads, parsed as the tool parses them.
@@ -27,6 +29,8 @@ serde_json = "1"
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring", "pem"] }
 tempfile = "3"
 toml = "1"
+# The name of the ML-DSA CA `ml_dsa_certificate` checks against.
+x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 # Reads the issued certificate back, so the assertion is on what was signed, not on its text.
 x509-parser = "0.18"
 
@@ -131,6 +135,27 @@ bench = false
 [[bin]]
 name = "ml_dsa_verify"
 path = "fuzz_targets/ml_dsa_verify.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ml_dsa_csr"
+path = "fuzz_targets/ml_dsa_csr.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ml_dsa_certificate"
+path = "fuzz_targets/ml_dsa_certificate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ml_dsa_renewal_proof"
+path = "fuzz_targets/ml_dsa_renewal_proof.rs"
 test = false
 doc = false
 bench = false

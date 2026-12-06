@@ -1091,6 +1091,7 @@ dependencies = [
  "der 0.8.3",
  "git2",
  "hex",
+ "ml-dsa",
  "p12-keystore",
  "pkcs12",
  "pkcs5",
@@ -1099,6 +1100,7 @@ dependencies = [
  "serde",
  "sha2",
  "time",
+ "x509-cert 0.3.0",
  "x509-parser",
  "zeroize",
 ]
@@ -1118,6 +1120,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
+ "x509-cert 0.3.0",
  "x509-parser",
 ]
 
@@ -2167,6 +2170,7 @@ version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6f6d49c3f3f0e10e18ca975ffda66f8da0ec36521c1d911adcbc521bf0743f5c"
 dependencies = [
+ "const-oid 0.10.2",
  "crypto-common 0.2.2",
  "ctutils",
  "hybrid-array",
@@ -4787,7 +4791,10 @@ checksum = "105ef4642d9cb137ef83d623d0e4bf08b8adf69e9918ca904a174adb6d3d038b"
 dependencies = [
  "const-oid 0.10.2",
  "der 0.8.3",
+ "sha1",
+ "signature",
  "spki 0.8.1",
+ "tls_codec",
 ]
 
 [[package]]
