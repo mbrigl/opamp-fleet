@@ -128,8 +128,10 @@ Six crates in one workspace
   exempt form (`ClientTls::exempt`) offers and accepts what it would without the anchor
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
-  version taken apart (`version`), the platform aliases (`platform`), the statements a package
-  signature and a floor cover, with the one download range both ends serve (`package`)
+  project's own `supervisor.*` attribute keys, which a Client states and the Server reads
+  (`attributes`), the version taken apart (`version`), the platform aliases (`platform`), the
+  statements a package signature and a floor cover, with the one download range both ends serve
+  (`package`)
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
   of an Ed25519 and ML-DSA-65 signature pair over them with `ring` and `ml-dsa`, in the adapter
   `package::pair`, only with the feature `post-quantum`

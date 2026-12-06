@@ -77,6 +77,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         "fleet-core",
         &[
             ("", Root),
+            // This project's own attribute keys, the `supervisor.*` namespace.
+            ("attributes", Core),
             // The link of an audit record's hash chain, which the Server and the Client share.
             ("audit_chain", Core),
             ("bootstrap_proof", Core),

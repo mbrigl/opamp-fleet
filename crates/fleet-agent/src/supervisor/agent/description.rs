@@ -160,7 +160,7 @@ impl Local {
         if self.managed {
             if let Some(installed) = &self.installed_package {
                 non_identifying_attributes.push(string_attr(
-                    attributes::SUPERVISOR_PACKAGE_VERSION,
+                    fleet_core::attributes::SUPERVISOR_PACKAGE_VERSION,
                     &installed.version,
                 ));
             }

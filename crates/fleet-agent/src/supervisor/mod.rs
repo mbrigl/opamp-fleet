@@ -21,7 +21,7 @@ pub mod restart;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use opamp::attributes::SUPERVISOR_KIND_PREFIX;
+use fleet_core::attributes::SUPERVISOR_KIND_PREFIX;
 use tokio::sync::{mpsc, watch};
 use tracing::{info, warn};
 
