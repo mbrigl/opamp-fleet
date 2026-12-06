@@ -98,18 +98,18 @@ Six crates in one workspace
   headers, and HTTP/2's bounds on streams and pings — and `server::pace`, the floor every body
   and WebSocket message it serves is held to. The same floor holds what it writes: the stream
   wrapper of each connection times its waiting bytes and ends a connection below the floor
-  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `server::protocol`
-  holds what the specification says of an Agent's state on the server side, in no type of the
-  application: what a report's `sequence_num` says, a `ReportFullState` owed or a restart, how a
-  compressed report's capabilities and component map are taken in, the map asked for once per
-  hash, and the `Unavailable` and `BadRequest` replies. The Server, the Gateway and the Supervisor
-  Endpoint call it. After its close frame
+  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). After its close frame
   the endpoint reads and discards what the peer still sends, for up to a second and 4 MiB, so the
   peer sees the close rather than a reset. A connection past
   the rate, or past the cap where the listener answers, gets one `503` with a spread
   `Retry-After` over HTTP/1.1 alone, and is closed. Past a budget of 64 such answers, it is
   closed on accept
   ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)).
+  `server::protocol` holds an Agent's state on the server side, in no type of the application:
+  what a report's `sequence_num` says, a `ReportFullState` owed or a restart, how a reported
+  component map is taken in, the map asked for once per hash, and the `Unavailable` and
+  `BadRequest` replies. It labels what the specification says apart from its own heuristics. The
+  Server, the Gateway and the Supervisor Endpoint call it.
   The server side takes a WebSocket over through
   hyper's upgrade and reads its frames with `tokio-tungstenite`, the library the client side
   uses too. Both sides take their WebSocket configuration from `websocket`: the receive limit

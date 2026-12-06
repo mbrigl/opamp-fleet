@@ -721,7 +721,11 @@ impl AppState {
         if connects {
             self.took(&uid, took, record.presence(), created);
         }
-        server_protocol::merge_capabilities(&mut record.capabilities, &msg);
+        // The Baseline says capabilities MUST always be set; a report that leaves them 0 keeps
+        // the ones held, a tolerance of this Server.
+        if msg.capabilities != 0 {
+            record.capabilities = msg.capabilities;
+        }
         if let Some(description) = msg.agent_description {
             record.description = Some(description);
         }

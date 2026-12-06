@@ -1,11 +1,21 @@
-//! The server side of an Agent's OpAMP state, as the specification defines it
-//! (DEV-six-crates-tokio-axum-socket2).
+//! The server side of an Agent's OpAMP state (DEV-six-crates-tokio-axum-socket2).
 //!
-//! It decides what a report's `sequence_num` says, how a compressed report — one that omits what
-//! did not change — is taken into what a server keeps of the Agent, when a reply asks for the full
-//! component map, and the shape of an error reply. **Where** a server keeps an Agent's state, and
-//! what it does with it, is the application's: each function takes the values it kept and the
-//! report, and the application's own record stays its own.
+//! It decides what a report's `sequence_num` says, how a reported component map is taken into
+//! what a server keeps of the Agent, when a reply asks for the full component map, and the shape
+//! of an error reply. **Where** a server keeps an Agent's state, and what it does with it, is the
+//! application's: each function takes the values it kept and the report, and the application's
+//! own record stays its own.
+//!
+//! Some of it is the specification's, and some of it is this crate's reading where the
+//! specification leaves a server to judge:
+//!
+//! - **The specification's.** An Agent may omit from a report what did not change since its last
+//!   one. `sequence_num` grows by exactly one per report, so a server that sees any other number
+//!   missed a report and may ask for the full state with `ReportFullState`. A component map may be
+//!   omitted unless the server asked for it with `ReportAvailableComponents`.
+//! - **This crate's heuristics.** A report without `agent_description` counts as compressed. A
+//!   lower `sequence_num` than the last counts as an Agent that restarted. A hash without its map
+//!   is asked for once per hash.
 //!
 //! It performs no I/O and needs only `opamp` and the standard library, like
 //! `client::protocol` on the other side.
@@ -20,12 +30,15 @@ use crate::proto::{
 /// What a report's `sequence_num` says against the last one a server holds of its Agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Sequence {
-    /// The report is compressed (it carries no `agent_description`), and what the server holds
-    /// cannot complete it: the Agent is unknown, or a report went missing in between. The reply
-    /// sets `ReportFullState`, the specification's recovery.
+    /// The report is compressed, and what the server holds cannot complete it: the Agent is
+    /// unknown, or a report went missing in between (a `sequence_num` other than the last plus
+    /// one). The reply sets `ReportFullState`, the specification's recovery. That a report without
+    /// `agent_description` is compressed is this crate's heuristic: the specification marks no
+    /// report as compressed.
     pub report_full_state: bool,
-    /// The Agent counts from lower again: it restarted. A gap alone is not a restart, since an
-    /// Agent that never counts shows one on every message.
+    /// The Agent counts from lower again, which this crate's heuristic takes for a restart; the
+    /// specification names no restart signal. A gap alone is not a restart, since an Agent that
+    /// never counts shows one on every message.
     pub restarted: bool,
 }
 
@@ -48,17 +61,10 @@ impl Sequence {
     }
 }
 
-/// Takes a report's capabilities into `stored`. A report that states none (`0`) leaves them: a
-/// compressed report omits what did not change.
-pub fn merge_capabilities(stored: &mut u64, report: &AgentToServer) {
-    if report.capabilities != 0 {
-        *stored = report.capabilities;
-    }
-}
-
-/// Takes a reported `AvailableComponents` into `stored`. A hash without the map does not replace
-/// a full map of the same hash, the routine report after the map was fetched. Anything else
-/// replaces it: a first report, a changed hash, or a map.
+/// Takes a reported `AvailableComponents` into `stored`. The specification lets an Agent omit the
+/// map it was not asked for, so a hash without the map does not replace a full map of the same
+/// hash, the routine report after the map was fetched. Anything else replaces it: a first
+/// report, a changed hash, or a map.
 pub fn merge_available_components(
     stored: &mut Option<AvailableComponents>,
     incoming: AvailableComponents,
@@ -74,8 +80,8 @@ pub fn merge_available_components(
 }
 
 /// Whether a reply asks for the full component map with `ReportAvailableComponents`. A hash
-/// without the map is an offer to fetch, asked for once per hash: `asked` is the hash last asked
-/// for, and this sets it when it asks.
+/// without the map is an offer to fetch, which this crate asks for once per hash, a heuristic of
+/// its own: `asked` is the hash last asked for, and this sets it when it asks.
 pub fn ask_for_components(
     components: Option<&AvailableComponents>,
     asked: &mut Option<Vec<u8>>,
@@ -193,23 +199,6 @@ mod tests {
         assert!(!Sequence::of(Some(9), &report(12, false)).restarted);
         assert!(!Sequence::of(Some(9), &report(9, false)).restarted);
         assert!(!Sequence::of(None, &report(0, false)).restarted);
-    }
-
-    /// Capabilities of `0` are omitted ones and leave what the server holds.
-    /// Verifies: DEV-six-crates-tokio-axum-socket2
-    #[test]
-    fn capabilities_of_zero_leave_the_stored_ones() {
-        let mut stored = 0x5;
-        merge_capabilities(&mut stored, &AgentToServer::default());
-        assert_eq!(stored, 0x5);
-        merge_capabilities(
-            &mut stored,
-            &AgentToServer {
-                capabilities: 0x3,
-                ..Default::default()
-            },
-        );
-        assert_eq!(stored, 0x3);
     }
 
     /// A hash without the map keeps a stored map of the same hash; a changed hash, a map, or a
