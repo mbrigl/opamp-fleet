@@ -234,6 +234,12 @@ carries a date once its tag exists.
   rcgen 0.14.11 makes P-384 keys by default, where 0.14.10 made P-256 keys. `opamp-fleetctl pki`,
   the Server's bootstrap certificates, and the Client's certificate request now name P-256. A key
   made by an earlier release was P-256 already, so nothing has to be done.
+- **`opamp-fleetctl package pack --format 7z` reads back the artifact it wrote**
+  ([PKG-signed-packages-and-delivery](docs/adr/PKG-signed-packages-and-delivery.md)). It opens the
+  `.7z` with the archive key given, as a Client does, before it prints the SHA-256. An artifact
+  that does not open, or that yields another program, is deleted, and the command fails naming
+  it. None did in a million packs; the check keeps a package no Client can install from being
+  signed. **What to do:** nothing.
 - **A Client with the wrong `[packages] archive_key` says so for every encrypted `.7z`**
   ([PKG-signed-packages-and-delivery §54](docs/adr/PKG-signed-packages-and-delivery.md)). About one
   wrong key in four thousand failed as a broken archive, `Broken or unsupported archive: no

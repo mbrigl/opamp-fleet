@@ -196,13 +196,11 @@ pub enum Format {
     SevenZ,
 }
 
-/// The Client's own unpacker, used by this binary's tests rather than restated in them. What `pack`
-/// has to get right is not "is this a valid archive" but "does *this* code open it and find the
-/// member" — a container the Client cannot open would be discovered on a host, at rollout time, as
-/// a failed install on every matched Agent. Test-only: the tool itself never unpacks. (It does
-/// reach one item of `archive` outside tests — `unix_mode_attributes`, the 7z convention that
-/// module also decodes.)
-#[cfg(test)]
+/// The Client's own unpacker, used by `pack` and by this binary's tests rather than restated in
+/// them. What `pack` has to get right is not "is this a valid archive" but "does *this* code open it
+/// and find the member" — a container the Client cannot open would be discovered on a host, at
+/// rollout time, as a failed install on every matched Agent. So `pack` reads back each `.7z` it
+/// writes before it prints the SHA-256, and the tests open every container it writes.
 use fleet_util::archive;
 
 #[cfg(not(feature = "post-quantum"))]
@@ -396,12 +394,11 @@ pub fn run(command: Command) -> Result<(), String> {
                     }
                     pack_tar_gz(&program, &member, &out)?;
                 }
-                Format::SevenZ => pack_7z(
-                    &program,
-                    &member,
-                    &out,
-                    archive_key.as_deref().map(String::as_str),
-                )?,
+                Format::SevenZ => {
+                    let archive_key = archive_key.as_deref().map(String::as_str);
+                    pack_7z(&program, &member, &out, archive_key)?;
+                    read_back_7z(&program, &member, &out, archive_key)?;
+                }
             }
             eprintln!(
                 "wrote {} holding {member:?} — a Supervisor whose program is named {member:?} \
@@ -505,7 +502,7 @@ fn pack_7z(
     #[cfg(unix)]
     {
         entry.has_windows_attributes = true;
-        entry.windows_attributes = fleet_util::archive::unix_mode_attributes(0o755);
+        entry.windows_attributes = archive::unix_mode_attributes(0o755);
     }
     writer
         .push_archive_entry(entry, Some(source))
@@ -513,6 +510,59 @@ fn pack_7z(
     writer
         .finish()
         .map_err(|e| format!("cannot finish {}: {e}", out.display()))?;
+    Ok(())
+}
+
+/// Opens the `.7z` just written at `out` as a Client does — through `fleet_util::archive`, with the
+/// same key — and checks that it yields the program. One that does not is deleted, and the error
+/// names it, so no SHA-256 is printed for an artifact no Client can install.
+///
+/// The member is unpacked next to the artifact, under its name with `.read-back` added, and that
+/// file is removed whatever the outcome.
+fn read_back_7z(
+    program: &Path,
+    member: &str,
+    out: &Path,
+    archive_key: Option<&str>,
+) -> Result<(), String> {
+    #[cfg(test)]
+    tests::AFTER_WRITE.with(|hook| {
+        if let Some(hook) = hook.get() {
+            hook(out);
+        }
+    });
+    let mut unpacked = out.as_os_str().to_owned();
+    unpacked.push(".read-back");
+    let unpacked = PathBuf::from(unpacked);
+    let outcome = yields_program(program, member, out, &unpacked, archive_key);
+    let _ = std::fs::remove_file(&unpacked);
+    outcome.map_err(|reason| {
+        let removed = match std::fs::remove_file(out) {
+            Ok(()) => "deleted it".to_string(),
+            Err(e) => format!("cannot delete it ({e}); do not publish it"),
+        };
+        format!(
+            "{} does not open as a Client opens it, with the archive key given: {reason}; {removed}",
+            out.display()
+        )
+    })
+}
+
+/// Unpacks `member` from the artifact at `out` into `unpacked`, and compares it with `program`.
+fn yields_program(
+    program: &Path,
+    member: &str,
+    out: &Path,
+    unpacked: &Path,
+    archive_key: Option<&str>,
+) -> Result<(), String> {
+    let mut file = std::fs::File::create(unpacked)
+        .map_err(|e| format!("cannot write {}: {e}", unpacked.display()))?;
+    archive::extract(out, member, &mut file, archive_key)?;
+    drop(file);
+    if sha256_file(unpacked)? != sha256_file(program)? {
+        return Err(format!("{member:?} in it is not {}", program.display()));
+    }
     Ok(())
 }
 
@@ -783,6 +833,38 @@ mod tests {
 
     use super::archive;
 
+    thread_local! {
+        /// Runs on the `.7z` `pack` has just written, before `pack` reads it back — the seam
+        /// through which a test hands the read-back an artifact that must not pass. Each test runs
+        /// on a thread of its own, so a hook one test sets reaches no other.
+        pub(super) static AFTER_WRITE: std::cell::Cell<Option<fn(&Path)>> =
+            const { std::cell::Cell::new(None) };
+    }
+
+    /// Replaces the artifact at `out` with a `.7z` that holds `content` as `promtail`, encrypted
+    /// with `key`.
+    fn repack(out: &Path, content: &[u8], key: &str) {
+        let program = out.with_file_name("repacked-promtail");
+        std::fs::write(&program, content).expect("write the program");
+        pack_7z(&program, "promtail", out, Some(key)).expect("repack");
+        std::fs::remove_file(&program).expect("remove the program");
+    }
+
+    /// The names in `dir`, sorted.
+    fn names_in(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .expect("read the directory")
+            .map(|e| {
+                e.expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
     fn pack(
         program: &Path,
         out: &Path,
@@ -929,6 +1011,66 @@ mod tests {
         let none =
             archive::extract(&artifact, "promtail", &mut out, None).expect_err("no key at all");
         assert!(none.contains("the archive is encrypted"), "{none}");
+    }
+
+    /// A `.7z` the Client cannot open with the key it was packed with is not handed out: `pack`
+    /// fails naming it and deletes it, so no SHA-256 reaches a signing file
+    /// (PKG-signed-packages-and-delivery).
+    #[test]
+    fn pack_deletes_a_7z_that_does_not_open_with_its_key_and_fails_naming_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = program(dir.path(), "promtail");
+        let artifact = dir.path().join("promtail-3.0.0.7z");
+        AFTER_WRITE.with(|hook| {
+            hook.set(Some(|out| {
+                repack(out, b"#!/bin/sh\necho a-foreign-agent\n", "another key")
+            }))
+        });
+
+        let err = pack(&source, &artifact, Format::SevenZ, None, Some("s3cret"))
+            .expect_err("the artifact does not open with s3cret");
+
+        assert!(err.contains(&artifact.display().to_string()), "{err}");
+        assert!(err.contains("archive_key is wrong"), "{err}");
+        assert!(err.contains("deleted it"), "{err}");
+        assert!(
+            !artifact.exists(),
+            "the artifact that does not open is gone"
+        );
+        assert_eq!(names_in(dir.path()), ["promtail"], "nothing else is left");
+    }
+
+    /// A `.7z` that opens with its key but yields another program than the one packed is not
+    /// handed out either: the read-back compares what it unpacks with the program.
+    #[test]
+    fn pack_deletes_a_7z_that_opens_to_another_program() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = program(dir.path(), "promtail");
+        let artifact = dir.path().join("promtail-3.0.0.7z");
+        AFTER_WRITE.with(|hook| hook.set(Some(|out| repack(out, b"another program", "s3cret"))));
+
+        let err = pack(&source, &artifact, Format::SevenZ, None, Some("s3cret"))
+            .expect_err("the artifact holds another program");
+
+        assert!(err.contains(&artifact.display().to_string()), "{err}");
+        assert!(err.contains("is not"), "{err}");
+        assert!(
+            !artifact.exists(),
+            "the artifact that holds another program is gone"
+        );
+        assert_eq!(names_in(dir.path()), ["promtail"], "nothing else is left");
+    }
+
+    /// The read-back unpacks beside the artifact and leaves nothing there but the artifact.
+    #[test]
+    fn a_packed_7z_leaves_nothing_but_the_artifact_beside_the_program() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = program(dir.path(), "promtail");
+        let artifact = dir.path().join("promtail-3.0.0.7z");
+
+        pack(&source, &artifact, Format::SevenZ, None, Some("s3cret")).expect("pack");
+
+        assert_eq!(names_in(dir.path()), ["promtail", "promtail-3.0.0.7z"]);
     }
 
     /// An operator who unpacks a published artifact by hand must get a file that runs — the release
