@@ -1441,7 +1441,7 @@ fn exporter_tls(
         .filter(|cert| !cert.is_empty());
     let tls = match offered {
         Some(cert) => crate::tls::client_tls_for(config, Some(cert)),
-        None => crate::tls::trust(config),
+        None => crate::tls::exempt_trust(config),
     };
     tls.map(|tls| opamp::client::ClientTls {
         exempt: true,
@@ -2825,7 +2825,7 @@ mod tests {
             exporter_tls(&TelemetryConnectionSettings::default(), &config).expect("telemetry");
         assert!(telemetry.exempt);
         assert!(accepts_classical(&telemetry, chain()), "telemetry");
-        let mirror = crate::tls::trust(&config).expect("mirror");
+        let mirror = crate::tls::exempt_trust(&config).expect("mirror");
         assert!(accepts_classical(&mirror, chain()), "a mirror");
         let server = crate::tls::client_tls(&config).expect("server");
         assert!(!server.exempt);
