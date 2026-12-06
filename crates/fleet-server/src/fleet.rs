@@ -577,23 +577,16 @@ pub trait CertificateSigner: Send + Sync {
 
     /// The kind of the key a CSR asks to be certified, which the rules of signing turn on
     /// (SEC-agent-plane-ml-dsa-chains §14). A signer that holds no CA of that kind refuses it,
-    /// and so is a request for an ML-DSA-44 or ML-DSA-87 key refused. A classical signer, which
-    /// is what a default build has, answers [`KeyKind::Classical`].
+    /// and so is a request for an ML-DSA-44 or ML-DSA-87 key refused. Every signer answers it, so
+    /// none takes an ML-DSA request for a classical one by default.
     ///
     /// # Errors
     /// Returns the `BadRequest` text, naming the missing CA or the parameter set.
-    fn requested_kind(&self, csr_pem: &str) -> Result<KeyKind, String> {
-        let _ = csr_pem;
-        Ok(KeyKind::Classical)
-    }
+    fn requested_kind(&self, csr_pem: &str) -> Result<KeyKind, String>;
 
     /// The kind of the CA whose subject hashes to `issuer` ([`CertId::issuer`]), when it is one
-    /// of the client CAs this signer knows: its own, or another of `[tls] client_ca_file`. A
-    /// classical signer answers [`KeyKind::Classical`] for every issuer.
-    fn issuer_kind(&self, issuer: &str) -> Option<KeyKind> {
-        let _ = issuer;
-        Some(KeyKind::Classical)
-    }
+    /// of the client CAs this signer knows: its own, or another of `[tls] client_ca_file`.
+    fn issuer_kind(&self, issuer: &str) -> Option<KeyKind>;
 }
 
 // The types of the state the contexts keep in `AppState` and its records: the module root names

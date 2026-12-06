@@ -2179,6 +2179,12 @@ mod tests {
             fn check_claims(&self, csr_pem: &str, sender: &[u8]) -> Result<(), String> {
                 self.signs.check_claims(csr_pem, sender)
             }
+            fn requested_kind(&self, _csr_pem: &str) -> Result<crate::fleet::KeyKind, String> {
+                Ok(crate::fleet::KeyKind::Classical)
+            }
+            fn issuer_kind(&self, _issuer: &str) -> Option<crate::fleet::KeyKind> {
+                Some(crate::fleet::KeyKind::Classical)
+            }
             fn renewal_proof(
                 &self,
                 csr_pem: &str,
@@ -2303,6 +2309,12 @@ mod tests {
             }
             fn check_claims(&self, csr_pem: &str, sender: &[u8]) -> Result<(), String> {
                 self.0.check_claims(csr_pem, sender)
+            }
+            fn requested_kind(&self, _csr_pem: &str) -> Result<crate::fleet::KeyKind, String> {
+                Ok(crate::fleet::KeyKind::Classical)
+            }
+            fn issuer_kind(&self, _issuer: &str) -> Option<crate::fleet::KeyKind> {
+                Some(crate::fleet::KeyKind::Classical)
             }
             fn renewal_proof(
                 &self,
