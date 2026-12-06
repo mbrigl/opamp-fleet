@@ -5,7 +5,9 @@
 //! plain-HTTP exchange as the specification describes, applies the media type, gzip and the
 //! receive limit on both transports, frames WebSocket messages, closes with 1009 on an oversized
 //! one, and never puts an oversized reply on the wire. What a message *means* is the
-//! application's: it implements [`Handler`], and the endpoint calls it.
+//! application's: it implements [`Handler`], and the endpoint calls it. What the specification
+//! says of an Agent's state on the server side — its `sequence_num`, a compressed report, the
+//! component map, an error reply — is [`protocol`]'s, which the handler calls.
 //!
 //! [`router`] hands out an axum [`Router`], so a surface can add its admission layers and
 //! neighbouring routes. [`listen`] serves the result, with its TLS and its bounds on connection
@@ -13,6 +15,7 @@
 
 pub mod listen;
 pub mod pace;
+pub mod protocol;
 
 use std::future::Future;
 use std::net::SocketAddr;

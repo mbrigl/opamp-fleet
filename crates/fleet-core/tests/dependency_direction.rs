@@ -58,6 +58,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("server", Adapter),
             ("server::listen", Adapter),
             ("server::pace", Adapter),
+            // The server side of an Agent's protocol state, with no I/O.
+            ("server::protocol", Core),
             // The system's randomness, with `ring`.
             ("random", Adapter),
             ("tls", Adapter),

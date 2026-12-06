@@ -25,7 +25,9 @@ Two features add each side on top, end to end, and neither is on by default:
   client certificate; the crate builds the TLS configuration and the HTTP client from it.
 - `server` — `opamp::server`: one endpoint for both transports around a `Handler` the program
   implements, and `opamp::server::listen`, which serves it over TLS with the client-certificate
-  rule, a bounded header read and a bounded handshake.
+  rule, a bounded header read and a bounded handshake. `opamp::server::protocol` reads a report's
+  `sequence_num`, takes a compressed report in, asks for the component map once per hash, and
+  builds the `Unavailable` and `BadRequest` replies, over values the program keeps.
 
 Both take their material as values — PEM bytes, a header value, durations — and read no file.
 
