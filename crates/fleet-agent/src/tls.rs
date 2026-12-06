@@ -119,8 +119,10 @@ pub fn client_tls_for(
     })
 }
 
-/// The trust anchors alone — what a download from a host that is not the Server needs. Reads no
-/// identity, so a client certificate that cannot be read does not stop a download.
+/// The trust anchors alone — what a connection to a host that is not the Server needs, such as a
+/// telemetry collector or a third-party mirror. Reads no identity, so a client certificate that
+/// cannot be read does not stop it. It is the exempt form: it accepts a classical chain whatever
+/// ML-DSA anchor the trust holds (SEC-agent-plane-ml-dsa-chains §11).
 ///
 /// # Errors
 /// Returns an error naming the CA file that cannot be read or holds no certificate.
@@ -128,7 +130,7 @@ pub fn trust(config: &ClientConfig) -> Result<ClientTls, String> {
     Ok(ClientTls {
         ca_pem: trust_pem(config)?,
         identity: None,
-        exempt: false,
+        exempt: true,
     })
 }
 
