@@ -130,13 +130,13 @@ impl Local {
             string_attr(attributes::HOST_ARCH, host_arch()),
         ];
         for (key, value) in [
-            ("os.name", os.name.as_deref()),
-            ("os.version", os.version.as_deref()),
-            ("os.build_id", os.build_id.as_deref()),
+            (attributes::OS_NAME, os.name.as_deref()),
+            (attributes::OS_VERSION, os.version.as_deref()),
+            (attributes::OS_BUILD_ID, os.build_id.as_deref()),
             (attributes::OS_DESCRIPTION, os.description.as_deref()),
-            ("host.name", self.host.host_name()),
-            ("host.id", self.host.host_id()),
-            ("host.cpu.model.name", self.host.cpu_model()),
+            (attributes::HOST_NAME, self.host.host_name()),
+            (attributes::HOST_ID, self.host.host_id()),
+            (attributes::HOST_CPU_MODEL_NAME, self.host.cpu_model()),
         ] {
             if let Some(value) = value {
                 non_identifying_attributes.push(string_attr(key, value));
@@ -147,7 +147,7 @@ impl Local {
         // DHCP move is reported instead of the address the process happened to start with; a host
         // with nothing to say reports no attribute rather than an empty array.
         let (ips, macs) = self.host.addresses();
-        for (key, values) in [("host.ip", ips), ("host.mac", macs)] {
+        for (key, values) in [(attributes::HOST_IP, ips), (attributes::HOST_MAC, macs)] {
             if !values.is_empty() {
                 non_identifying_attributes.push(string_array_attr(key, &values));
             }

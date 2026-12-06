@@ -28,7 +28,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use opamp::attributes::SUPERVISOR_KIND_PREFIX;
+use opamp::attributes::{HOST_ID, HOST_NAME, SUPERVISOR_KIND_PREFIX};
 use opamp::proto::AgentDescription;
 
 /// The key prefix only the Server fills (SRV-fleet-record-agents-hosts §20).
@@ -260,9 +260,9 @@ pub fn is_client_agent(description: Option<&AgentDescription>) -> bool {
 pub fn machine(description: Option<&AgentDescription>) -> Option<String> {
     let description = description?;
     let reported = |key: &str| opamp::attributes::reported(description, key);
-    reported("host.id")
-        .map(|id| format!("host.id={id}"))
-        .or_else(|| reported("host.name").map(|name| format!("host.name={name}")))
+    reported(HOST_ID)
+        .map(|id| format!("{HOST_ID}={id}"))
+        .or_else(|| reported(HOST_NAME).map(|name| format!("{HOST_NAME}={name}")))
 }
 
 #[cfg(test)]

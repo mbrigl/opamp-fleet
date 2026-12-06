@@ -48,6 +48,22 @@ pub const OS_DESCRIPTION: &str = "os.description";
 /// The architecture in the semantic-convention spelling (`amd64`, `arm64`) — the other half of the
 /// platform (PKG-signed-packages-and-delivery).
 pub const HOST_ARCH: &str = "host.arch";
+/// The operating system's name, e.g. `Ubuntu`.
+pub const OS_NAME: &str = "os.name";
+/// The operating system's version string.
+pub const OS_VERSION: &str = "os.version";
+/// The operating system's build identifier.
+pub const OS_BUILD_ID: &str = "os.build_id";
+/// The host's name, as the host reports it.
+pub const HOST_NAME: &str = "host.name";
+/// The host's unique identifier, such as a machine id.
+pub const HOST_ID: &str = "host.id";
+/// The model name of the host's CPU.
+pub const HOST_CPU_MODEL_NAME: &str = "host.cpu.model.name";
+/// The host's IP addresses, a string array excluding loopback interfaces.
+pub const HOST_IP: &str = "host.ip";
+/// The host's MAC addresses, a string array excluding loopback interfaces.
+pub const HOST_MAC: &str = "host.mac";
 
 /// The string value of `key`, or `None` when the attribute is absent, holds another type, or is
 /// empty.
