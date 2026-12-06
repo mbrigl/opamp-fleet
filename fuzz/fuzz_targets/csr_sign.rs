@@ -26,6 +26,8 @@ fn ca() -> &'static ClientCa {
             key_file: Some(key_file),
             key_label: None,
             validity_days: 30,
+            cert_file_ml_dsa: None,
+            key_file_ml_dsa: None,
         })
         .expect("ca");
         (ca, dir)
