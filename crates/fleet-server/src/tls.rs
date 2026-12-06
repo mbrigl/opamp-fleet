@@ -174,11 +174,16 @@ pub fn server_tls(
             client_ca_file.display()
         ));
     }
+    // The configuration's check refuses these first; a caller that skips it is refused here,
+    // naming the key that is set.
     #[cfg(not(feature = "post-quantum"))]
-    if tls.cert_file_ml_dsa.is_some() || tls.key_file_ml_dsa.is_some() {
-        return Err(crate::config::ml_dsa_needs_the_feature(
-            "[tls] cert_file_ml_dsa",
-        ));
+    for (key, named) in [
+        ("[tls] cert_file_ml_dsa", tls.cert_file_ml_dsa.is_some()),
+        ("[tls] key_file_ml_dsa", tls.key_file_ml_dsa.is_some()),
+    ] {
+        if named {
+            return Err(crate::config::ml_dsa_needs_the_feature(key));
+        }
     }
     let ml_dsa_identity = match tls.ml_dsa_pair()? {
         Some((cert_file, key_file)) => {
@@ -774,5 +779,43 @@ mod tests {
         ] {
             server_tls(&ml_dsa_tls(dir.path(), None, &cas), None, None).expect("starts");
         }
+    }
+
+    /// A caller that skips the configuration's check and names a lone `_ml_dsa` key in a build
+    /// without the feature is refused naming that key, not its twin.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn a_lone_ml_dsa_key_without_the_feature_is_refused_by_its_name() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let at = |name: &str, content: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, content).expect("write");
+            path
+        };
+        let key = rcgen::KeyPair::generate().expect("key");
+        let mut params =
+            rcgen::CertificateParams::new(vec!["localhost".to_string()]).expect("params");
+        params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        params
+            .distinguished_name
+            .push(rcgen::DnType::CommonName, "Fleet Client CA");
+        let cert = at("ca.pem", &params.self_signed(&key).expect("cert").pem());
+        let key = at("ca-key.pem", &key.serialize_pem());
+        let tls: TlsConfig = toml::from_str(&format!(
+            "cert_file = {cert:?}\nkey_file = {key:?}\nclient_ca_file = {cert:?}\n\
+             key_file_ml_dsa = \"mk.pem\"\n"
+        ))
+        .expect("[tls]");
+        let refused = server_tls(&tls, None, None).err().expect("refused");
+        assert!(refused.contains("[tls] key_file_ml_dsa"), "{refused}");
+        let client_ca: crate::config::ClientCaConfig = toml::from_str(&format!(
+            "cert_file = {cert:?}\nkey_file = {key:?}\nkey_file_ml_dsa = \"mk.pem\"\n"
+        ))
+        .expect("[client_ca]");
+        let refused = crate::ca::ClientCa::from_config(&client_ca)
+            .err()
+            .expect("refused");
+        assert!(refused.contains("[client_ca] key_file_ml_dsa"), "{refused}");
     }
 }

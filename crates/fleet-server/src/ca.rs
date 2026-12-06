@@ -205,11 +205,22 @@ impl ClientCa {
         )?;
         let issuer = issue::authority(&config.cert_file, &ca_der, key)?;
         let leaf_name = leaf_name(&config.cert_file, &ca_der)?;
+        // The configuration's check refuses these first; a caller that skips it is refused
+        // here, naming the key that is set.
         #[cfg(not(feature = "post-quantum"))]
-        if config.cert_file_ml_dsa.is_some() || config.key_file_ml_dsa.is_some() {
-            return Err(crate::config::ml_dsa_needs_the_feature(
+        for (key, named) in [
+            (
                 "[client_ca] cert_file_ml_dsa",
-            ));
+                config.cert_file_ml_dsa.is_some(),
+            ),
+            (
+                "[client_ca] key_file_ml_dsa",
+                config.key_file_ml_dsa.is_some(),
+            ),
+        ] {
+            if named {
+                return Err(crate::config::ml_dsa_needs_the_feature(key));
+            }
         }
         #[cfg(feature = "post-quantum")]
         let ml_dsa = config
