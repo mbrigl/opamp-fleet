@@ -26,6 +26,10 @@ use time::{Duration, OffsetDateTime};
 use x509_parser::prelude::{FromDer, X509Certificate};
 use zeroize::Zeroizing;
 
+/// The ML-DSA-65 CAs and server certificate (SEC-agent-plane-ml-dsa-chains §16 to §18).
+#[cfg(feature = "post-quantum")]
+mod ml_dsa;
+
 /// How long the server CA and the client CA live unless told otherwise (OPS-operator-program-fleetctl §13).
 pub const CA_DAYS: u32 = 3650;
 /// How long the bootstrap CA lives unless told otherwise: its key is on the Server, and replacing
@@ -79,10 +83,12 @@ pub enum Command {
         /// Server host's PKCS#11 token.
         #[arg(long)]
         ca_keys_on_token: bool,
-        /// Make the second, ML-DSA-65 package signing key too: its seed as
-        /// package-signing-key-ml-dsa.seed and its public key as package-signing-key-ml-dsa.pub
-        /// into --offline-dir, the key named in supervisor.toml.fragment, so a host installed from
-        /// these files requires both signatures (PKG-signatures-hybrid-ml-dsa §5).
+        /// Make the ML-DSA-65 set too: the ML-DSA server CA, the ML-DSA client CA and the
+        /// ML-DSA server certificate, server-ca.pem holding both server CAs and client-cas.pem
+        /// both client CAs, the fragments naming the _ml_dsa keys; and the second, ML-DSA-65
+        /// package signing key, its seed as package-signing-key-ml-dsa.seed and its public key as
+        /// package-signing-key-ml-dsa.pub into --offline-dir, named in supervisor.toml.fragment
+        /// (SEC-agent-plane-ml-dsa-chains §16, PKG-signatures-hybrid-ml-dsa §5).
         #[arg(long)]
         ml_dsa: bool,
     },
@@ -105,6 +111,11 @@ pub enum Command {
         /// How long the bootstrap CA lives.
         #[arg(long, default_value_t = BOOTSTRAP_CA_DAYS)]
         bootstrap_ca_days: u32,
+        /// Make the ML-DSA-65 client CA too, as files: client-ca-ml-dsa.pem,
+        /// client-ca-ml-dsa-key.pem and client-cas.pem, which holds both client CAs
+        /// (SEC-agent-plane-ml-dsa-chains §16).
+        #[arg(long)]
+        ml_dsa: bool,
     },
     /// Make a server certificate from the offline server CA, for the Server or a Gateway.
     ServerCert {
@@ -123,6 +134,47 @@ pub enum Command {
         /// How long the certificate lives; never past the server CA.
         #[arg(long, default_value_t = SERVER_DAYS)]
         days: u32,
+        /// Sign an ML-DSA-65 certificate with the ML-DSA server CA instead, as server-ml-dsa.pem
+        /// and server-ml-dsa-key.pem (SEC-agent-plane-ml-dsa-chains §17).
+        #[arg(long)]
+        ml_dsa: bool,
+    },
+    /// Add the ML-DSA-65 set to an existing fleet: the ML-DSA server CA and server-cas.pem into
+    /// --offline-dir, the ML-DSA client CA, the ML-DSA server certificate and client-cas.pem into
+    /// --server-dir, each with a fragment. Overwrites nothing.
+    AddMlDsa {
+        /// The directory `init` wrote --offline-dir to; its server-ca.pem is read.
+        #[arg(long)]
+        offline_dir: PathBuf,
+        /// Receives the Server host's new files and server-ml-dsa.toml.fragment.
+        #[arg(long)]
+        server_dir: PathBuf,
+        /// The Server's [tls] client_ca_file, every client CA it trusts today. Default:
+        /// client-ca.pem in --server-dir.
+        #[arg(long)]
+        client_ca_file: Option<PathBuf>,
+        /// A DNS name or IP address the Server is dialled by. Repeatable; at least one.
+        #[arg(long = "name", value_name = "DNS|IP", required = true)]
+        names: Vec<String>,
+        /// Where the Server host's files will live; the fragment names them there. Default: the
+        /// absolute path of --server-dir.
+        #[arg(long)]
+        server_path: Option<PathBuf>,
+        /// Where a host's files will live; the fragment names them there. Default: the absolute
+        /// path of --offline-dir.
+        #[arg(long)]
+        host_path: Option<PathBuf>,
+        /// The product the certificates are named for, as `init` was given it.
+        #[arg(long, default_value = DEFAULT_PRODUCT)]
+        product: String,
+        #[command(flatten)]
+        organization: Organization,
+        /// How long the ML-DSA server CA and the ML-DSA client CA live.
+        #[arg(long, default_value_t = CA_DAYS)]
+        ca_days: u32,
+        /// How long the ML-DSA server certificate lives.
+        #[arg(long, default_value_t = SERVER_DAYS)]
+        server_days: u32,
     },
     /// Make a new bootstrap CA to replace the Server's [enrolment] files.
     BootstrapCa {
@@ -148,7 +200,7 @@ pub enum Command {
         #[arg(long, requires = "pkcs11_module")]
         pin_file: Option<PathBuf>,
     },
-    /// Say when the server CA in the offline directory ends. Exits 0 when it is not ending, 1
+    /// Say when the server CAs in the offline directory end. Exits 0 when it is not ending, 1
     /// when it is, 2 when it has ended.
     Status {
         /// The directory `init` wrote --offline-dir to.
@@ -252,6 +304,7 @@ pub fn run(command: Command) -> Result<u8, String> {
             organization,
             ca_days,
             bootstrap_ca_days,
+            ml_dsa,
         } => token_init(&TokenInitOptions {
             token,
             out,
@@ -259,6 +312,7 @@ pub fn run(command: Command) -> Result<u8, String> {
             organization,
             ca_days,
             bootstrap_ca_days,
+            ml_dsa,
         })?,
         Command::ServerCert {
             offline_dir,
@@ -266,7 +320,45 @@ pub fn run(command: Command) -> Result<u8, String> {
             out,
             organization,
             days,
+            ml_dsa: false,
         } => server_cert(&offline_dir, &names, &organization, days, &out)?,
+        Command::ServerCert {
+            offline_dir,
+            names,
+            out,
+            organization,
+            days,
+            ml_dsa: true,
+        } => server_cert_ml_dsa(&offline_dir, &names, &organization, days, &out)?,
+        // Refused before anything is read (SEC-agent-plane-ml-dsa-chains §3).
+        #[cfg(not(feature = "post-quantum"))]
+        Command::AddMlDsa { .. } => {
+            return Err(crate::package::without_post_quantum("pki add-ml-dsa"))
+        }
+        #[cfg(feature = "post-quantum")]
+        Command::AddMlDsa {
+            offline_dir,
+            server_dir,
+            client_ca_file,
+            names,
+            server_path,
+            host_path,
+            product,
+            organization,
+            ca_days,
+            server_days,
+        } => add_ml_dsa(&AddMlDsaOptions {
+            offline_dir,
+            server_dir,
+            client_ca_file,
+            names,
+            server_path,
+            host_path,
+            product,
+            organization,
+            ca_days,
+            server_days,
+        })?,
         Command::BootstrapCa {
             product,
             organization,
@@ -347,6 +439,25 @@ pub struct TokenInitOptions {
     /// The client CA's life.
     pub ca_days: u32,
     pub bootstrap_ca_days: u32,
+    /// Make the ML-DSA client CA too, as files (SEC-agent-plane-ml-dsa-chains §16).
+    pub ml_dsa: bool,
+}
+
+/// What `pki add-ml-dsa` is asked for (SEC-agent-plane-ml-dsa-chains §18).
+#[cfg(feature = "post-quantum")]
+pub struct AddMlDsaOptions {
+    pub offline_dir: PathBuf,
+    pub server_dir: PathBuf,
+    /// The Server's `[tls] client_ca_file`; `client-ca.pem` in `server_dir` unless named.
+    pub client_ca_file: Option<PathBuf>,
+    pub names: Vec<String>,
+    pub server_path: Option<PathBuf>,
+    pub host_path: Option<PathBuf>,
+    pub product: String,
+    pub organization: Organization,
+    /// The ML-DSA CAs' life.
+    pub ca_days: u32,
+    pub server_days: u32,
 }
 
 /// The label of the client CA's key that `pki token-init` makes on the token.
@@ -410,6 +521,9 @@ pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, Str
         return Err(crate::package::without_post_quantum("pki init --ml-dsa"));
     }
     check_product(&options.product)?;
+    if ml_dsa {
+        check_ml_dsa_product(&options.product)?;
+    }
     options.organization.check()?;
     let names = names(&options.names)?;
     for days in [
@@ -452,6 +566,19 @@ pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, Str
         &Organization::default(),
         options.server_days,
     )?;
+    // The ML-DSA set beside the classical one (SEC-agent-plane-ml-dsa-chains §16).
+    let set = if ml_dsa {
+        Some(ml_dsa_set(
+            product,
+            organization,
+            &names,
+            options.ca_days,
+            options.server_days,
+            !options.ca_keys_on_token,
+        )?)
+    } else {
+        None
+    };
     // The package signing key stays with the server CA's (OPS-operator-program-fleetctl §7).
     let (signing_key, verification_key) = crate::package::signing_key()?;
     let ml_dsa = ml_dsa
@@ -464,14 +591,29 @@ pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, Str
         "[tls]\ncert_file = {}\nkey_file = {}\nclient_ca_file = {}\n",
         quoted(&server_path, "server.pem"),
         quoted(&server_path, "server-key.pem"),
-        quoted(&server_path, "client-ca.pem"),
+        quoted(
+            &server_path,
+            if set.is_some() {
+                CLIENT_CAS
+            } else {
+                "client-ca.pem"
+            }
+        ),
     );
+    if set.is_some() {
+        server_toml.push_str(&tls_ml_dsa_keys(&server_path));
+    }
     if cas.is_some() {
         server_toml.push_str(&format!(
-            "\n[client_ca]\ncert_file = {}\nkey_file = {}\n\n\
-             [enrolment]\nbootstrap_ca_file = {}\nbootstrap_ca_key_file = {}\n",
+            "\n[client_ca]\ncert_file = {}\nkey_file = {}\n",
             quoted(&server_path, "client-ca.pem"),
             quoted(&server_path, "client-ca-key.pem"),
+        ));
+        if set.is_some() {
+            server_toml.push_str(&client_ca_ml_dsa_keys(&server_path));
+        }
+        server_toml.push_str(&format!(
+            "\n[enrolment]\nbootstrap_ca_file = {}\nbootstrap_ca_key_file = {}\n",
             quoted(&server_path, "bootstrap-ca.pem"),
             quoted(&server_path, "bootstrap-ca-key.pem"),
         ));
@@ -506,9 +648,35 @@ pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, Str
             key("bootstrap-ca-key.pem", bootstrap_ca_key),
         ]);
     }
+    let mut offline_files = Vec::new();
+    // `server-ca.pem` holds both server CAs, the classical one first; `client-cas.pem` both
+    // client CAs (SEC-agent-plane-ml-dsa-chains §16).
+    let server_cas = match &set {
+        Some(set) => {
+            server_files.extend([
+                cert(SERVER_ML_DSA, &set.server.cert_pem),
+                key(SERVER_ML_DSA_KEY, &set.server.key_pem),
+            ]);
+            if let (Some((client_ca_pem, ..)), Some((ml_dsa_pem, ml_dsa_key))) =
+                (&cas, &set.client_ca)
+            {
+                server_files.extend([
+                    cert(CLIENT_CA_ML_DSA, ml_dsa_pem),
+                    key(CLIENT_CA_ML_DSA_KEY, ml_dsa_key),
+                    cert(CLIENT_CAS, &bundle(&[client_ca_pem, ml_dsa_pem])),
+                ]);
+            }
+            offline_files.extend([
+                cert(SERVER_CA_ML_DSA, &set.server_ca.0),
+                key(SERVER_CA_ML_DSA_KEY, &set.server_ca.1),
+            ]);
+            bundle(&[&server_ca_pem, &set.server_ca.0])
+        }
+        None => server_ca_pem,
+    };
     server_files.push(cert("server.toml.fragment", &server_toml));
-    let mut offline_files = vec![
-        cert("server-ca.pem", &server_ca_pem),
+    offline_files.extend([
+        cert("server-ca.pem", &server_cas),
         key("server-ca-key.pem", &server_ca_key),
         File {
             name: "package-signing-key.pk8",
@@ -516,7 +684,7 @@ pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, Str
             key: true,
         },
         cert("package-signing-key.pub", &format!("{verification_key}\n")),
-    ];
+    ]);
     if let Some((seed, key)) = ml_dsa {
         offline_files.push(File {
             name: "package-signing-key-ml-dsa.seed",
@@ -554,10 +722,19 @@ pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, Str
     ];
     if cas.is_none() {
         lines.push(format!(
-            "next: on the Server host, run `opamp-fleetctl pki token-init` to make the client CA \
-             and the bootstrap CA on its token, and put their certificates beside {}",
+            "next: on the Server host, run `opamp-fleetctl pki token-init{}` to make the client \
+             CA and the bootstrap CA on its token, and put their certificates beside {}",
+            if set.is_some() { " --ml-dsa" } else { "" },
             options.server_dir.display()
         ));
+    }
+    if set.is_some() {
+        lines.push(
+            "notice: server-ca.pem holds both server CAs, so a host given it accepts only the \
+             ML-DSA chain from its Server; give it to no host that reaches its Server through a \
+             Gateway, which serves no ML-DSA chain yet"
+                .to_string(),
+        );
     }
     if same_file_system(&options.server_dir, &options.offline_dir) {
         lines.push(format!(
@@ -566,6 +743,265 @@ pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, Str
         ));
     }
     Ok(lines)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The ML-DSA-65 set (SEC-agent-plane-ml-dsa-chains §16 to §18)
+// ---------------------------------------------------------------------------------------------
+
+/// The ML-DSA files, each named as its classical twin with `-ml-dsa` before the extension, and
+/// the bundles (SEC-agent-plane-ml-dsa-chains §16).
+const SERVER_CA_ML_DSA: &str = "server-ca-ml-dsa.pem";
+const SERVER_CA_ML_DSA_KEY: &str = "server-ca-ml-dsa-key.pem";
+const CLIENT_CA_ML_DSA: &str = "client-ca-ml-dsa.pem";
+const CLIENT_CA_ML_DSA_KEY: &str = "client-ca-ml-dsa-key.pem";
+const SERVER_ML_DSA: &str = "server-ml-dsa.pem";
+const SERVER_ML_DSA_KEY: &str = "server-ml-dsa-key.pem";
+const CLIENT_CAS: &str = "client-cas.pem";
+#[cfg(feature = "post-quantum")]
+const SERVER_CAS: &str = "server-cas.pem";
+
+/// What the ML-DSA set of `init` holds: the server CA's certificate and key, the client CA's
+/// unless its keys are left to the token, and the server certificate.
+// A build without the feature never makes one: `ml_dsa_set` refuses there.
+#[cfg_attr(not(feature = "post-quantum"), allow(dead_code))]
+struct MlDsaSet {
+    server_ca: (String, Zeroizing<String>),
+    client_ca: Option<(String, Zeroizing<String>)>,
+    server: Made,
+}
+
+/// The ML-DSA server CA, the ML-DSA client CA where `client_ca`, and the ML-DSA server certificate
+/// for `names`.
+#[cfg(feature = "post-quantum")]
+fn ml_dsa_set(
+    product: &str,
+    organization: &Organization,
+    names: &[SanType],
+    ca_days: u32,
+    server_days: u32,
+    client_ca: bool,
+) -> Result<MlDsaSet, String> {
+    let (server_ca_pem, server_ca_key, server_ca) = ml_dsa::authority(
+        &format!("{product} ML-DSA Server CA"),
+        organization,
+        ca_days,
+    )?;
+    let client_ca = client_ca
+        .then(|| ml_dsa_client_ca(product, organization, ca_days))
+        .transpose()?;
+    let server =
+        ml_dsa::server_certificate(&server_ca, names, &Organization::default(), server_days)?;
+    Ok(MlDsaSet {
+        server_ca: (server_ca_pem, server_ca_key),
+        client_ca,
+        server,
+    })
+}
+
+/// A build without the feature makes no ML-DSA set (SEC-agent-plane-ml-dsa-chains §3).
+#[cfg(not(feature = "post-quantum"))]
+fn ml_dsa_set(
+    _: &str,
+    _: &Organization,
+    _: &[SanType],
+    _: u32,
+    _: u32,
+    _: bool,
+) -> Result<MlDsaSet, String> {
+    Err(crate::package::without_post_quantum("pki init --ml-dsa"))
+}
+
+/// The ML-DSA client CA, `CN=<product> ML-DSA Client CA`: its certificate and key, PEM.
+#[cfg(feature = "post-quantum")]
+fn ml_dsa_client_ca(
+    product: &str,
+    organization: &Organization,
+    days: u32,
+) -> Result<(String, Zeroizing<String>), String> {
+    ml_dsa::authority(&format!("{product} ML-DSA Client CA"), organization, days)
+        .map(|(cert_pem, key_pem, _)| (cert_pem, key_pem))
+}
+
+/// A product whose ML-DSA leaves' common names fit in 64 characters, as the Server holds them
+/// (OPS-operator-program-fleetctl §19): 38 characters at most.
+fn check_ml_dsa_product(product: &str) -> Result<(), String> {
+    let longest = naming::leaf_common_name(&format!("{product} ML-DSA Server CA"));
+    if longest.chars().count() > naming::MAX_COMMON_NAME {
+        let most = naming::MAX_COMMON_NAME - " ML-DSA Server Certificate".len();
+        return Err(format!(
+            "--product {product:?}: with --ml-dsa at most {most} characters, so \
+             {longest:?} stays within {} characters",
+            naming::MAX_COMMON_NAME
+        ));
+    }
+    Ok(())
+}
+
+/// Certificates in PEM one after the other, each ending with a line break.
+fn bundle(parts: &[&str]) -> String {
+    let mut all = String::new();
+    for part in parts {
+        all.push_str(part);
+        if !part.ends_with('\n') {
+            all.push('\n');
+        }
+    }
+    all
+}
+
+/// The `[tls]` keys of the Server's ML-DSA chain, under `dir` (SEC-agent-plane-ml-dsa-chains §6).
+fn tls_ml_dsa_keys(dir: &Path) -> String {
+    format!(
+        "cert_file_ml_dsa = {}\nkey_file_ml_dsa = {}\n",
+        quoted(dir, SERVER_ML_DSA),
+        quoted(dir, SERVER_ML_DSA_KEY)
+    )
+}
+
+/// The `[client_ca]` keys of the ML-DSA client CA, under `dir` (SEC-agent-plane-ml-dsa-chains §6).
+fn client_ca_ml_dsa_keys(dir: &Path) -> String {
+    format!(
+        "cert_file_ml_dsa = {}\nkey_file_ml_dsa = {}\n",
+        quoted(dir, CLIENT_CA_ML_DSA),
+        quoted(dir, CLIENT_CA_ML_DSA_KEY)
+    )
+}
+
+/// `pki server-cert --ml-dsa` (SEC-agent-plane-ml-dsa-chains §17): an ML-DSA-65 server
+/// certificate from the offline ML-DSA server CA, as `server-ml-dsa.pem` and
+/// `server-ml-dsa-key.pem`.
+///
+/// # Errors
+/// Returns the message to print when the build has no `post-quantum` feature, an option is
+/// invalid, the CA cannot be read, a file exists, or writing fails.
+pub fn server_cert_ml_dsa(
+    offline_dir: &Path,
+    names: &[String],
+    organization: &Organization,
+    days: u32,
+    out: &Path,
+) -> Result<Vec<String>, String> {
+    #[cfg(not(feature = "post-quantum"))]
+    {
+        let _ = (offline_dir, names, organization, days, out);
+        Err(crate::package::without_post_quantum(
+            "pki server-cert --ml-dsa",
+        ))
+    }
+    #[cfg(feature = "post-quantum")]
+    {
+        let names = self::names(names)?;
+        organization.check()?;
+        check_days(days)?;
+        let ca = ml_dsa::load_authority(offline_dir, "server-ca-ml-dsa")?;
+        let made = ml_dsa::server_certificate(&ca, &names, organization, days)?;
+        write_all(&[Target {
+            dir: out.to_path_buf(),
+            files: vec![
+                cert(SERVER_ML_DSA, &made.cert_pem),
+                key(SERVER_ML_DSA_KEY, &made.key_pem),
+            ],
+        }])?;
+        let mut lines = vec![format!(
+            "{}: {SERVER_ML_DSA} and {SERVER_ML_DSA_KEY}, serial {} — the Server's [tls] \
+             cert_file_ml_dsa and key_file_ml_dsa; a Gateway takes no ML-DSA pair yet",
+            out.display(),
+            made.serial
+        )];
+        if made.cut {
+            lines.push(format!(
+                "notice: the certificate ends with the {} on {}, before the days asked for",
+                ca.common_name,
+                ca.end.date()
+            ));
+        }
+        Ok(lines)
+    }
+}
+
+/// `pki add-ml-dsa` (SEC-agent-plane-ml-dsa-chains §18): the ML-DSA server CA into the offline
+/// directory with `server-cas.pem`, the existing server CAs and the new one; the ML-DSA client CA
+/// and the ML-DSA server certificate into the Server's directory with `client-cas.pem`, the
+/// existing client CAs and the new one; and a fragment for each side. Overwrites nothing.
+///
+/// # Errors
+/// Returns the message to print when an option is invalid, an existing CA file cannot be read, a
+/// file exists, or writing fails.
+#[cfg(feature = "post-quantum")]
+pub fn add_ml_dsa(options: &AddMlDsaOptions) -> Result<Vec<String>, String> {
+    check_product(&options.product)?;
+    check_ml_dsa_product(&options.product)?;
+    options.organization.check()?;
+    let names = names(&options.names)?;
+    check_days(options.ca_days)?;
+    check_days(options.server_days)?;
+    let existing = |file: &Path| -> Result<String, String> {
+        let pem = std::fs::read_to_string(file)
+            .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        opamp::tls::certificates(pem.as_bytes())
+            .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        Ok(pem)
+    };
+    let server_cas = existing(&options.offline_dir.join("server-ca.pem"))?;
+    let client_ca_file = options
+        .client_ca_file
+        .clone()
+        .unwrap_or_else(|| options.server_dir.join("client-ca.pem"));
+    let client_cas = existing(&client_ca_file)?;
+    let set = ml_dsa_set(
+        &options.product,
+        &options.organization,
+        &names,
+        options.ca_days,
+        options.server_days,
+        true,
+    )?;
+    let (client_ca_pem, client_ca_key) = set.client_ca.as_ref().ok_or("no client CA")?;
+    let server_path = destination(&options.server_dir, options.server_path.as_deref())?;
+    let host_path = destination(&options.offline_dir, options.host_path.as_deref())?;
+    let server_toml = format!(
+        "[tls]\nclient_ca_file = {}\n{}\n[client_ca]\n{}",
+        quoted(&server_path, CLIENT_CAS),
+        tls_ml_dsa_keys(&server_path),
+        client_ca_ml_dsa_keys(&server_path),
+    );
+    let supervisor_toml = format!("[tls]\nca_file = {}\n", quoted(&host_path, SERVER_CAS));
+    write_all(&[
+        Target {
+            dir: options.server_dir.clone(),
+            files: vec![
+                cert(SERVER_ML_DSA, &set.server.cert_pem),
+                key(SERVER_ML_DSA_KEY, &set.server.key_pem),
+                cert(CLIENT_CA_ML_DSA, client_ca_pem),
+                key(CLIENT_CA_ML_DSA_KEY, client_ca_key),
+                cert(CLIENT_CAS, &bundle(&[&client_cas, client_ca_pem])),
+                cert("server-ml-dsa.toml.fragment", &server_toml),
+            ],
+        },
+        Target {
+            dir: options.offline_dir.clone(),
+            files: vec![
+                cert(SERVER_CA_ML_DSA, &set.server_ca.0),
+                key(SERVER_CA_ML_DSA_KEY, &set.server_ca.1),
+                cert(SERVER_CAS, &bundle(&[&server_cas, &set.server_ca.0])),
+                cert("supervisor-ml-dsa.toml.fragment", &supervisor_toml),
+            ],
+        },
+    ])?;
+    Ok(vec![
+        format!(
+            "{}: for the Server host — merge server-ml-dsa.toml.fragment into its \
+             server.toml, replacing [tls] client_ca_file, and restart it",
+            options.server_dir.display()
+        ),
+        format!(
+            "{}: keep offline — the ML-DSA server CA's key; give a host {SERVER_CAS} as its \
+             server-ca.pem only once the Server serves the ML-DSA chain, and never while it \
+             reaches the Server through a Gateway",
+            options.offline_dir.display()
+        ),
+    ])
 }
 
 /// `pki server-cert` (OPS-operator-program-fleetctl §11): a server certificate from the offline server CA,
@@ -645,7 +1081,17 @@ pub fn bootstrap_ca(
 /// Returns the message to print when an option is invalid, a file exists, the token cannot be
 /// reached, it holds one of the labels already, or writing fails.
 pub fn token_init(options: &TokenInitOptions) -> Result<Vec<String>, String> {
+    // Refused before anything is made (SEC-agent-plane-ml-dsa-chains §3).
+    #[cfg(not(feature = "post-quantum"))]
+    if options.ml_dsa {
+        return Err(crate::package::without_post_quantum(
+            "pki token-init --ml-dsa",
+        ));
+    }
     check_product(&options.product)?;
+    if options.ml_dsa {
+        check_ml_dsa_product(&options.product)?;
+    }
     options.organization.check()?;
     check_days(options.ca_days)?;
     check_days(options.bootstrap_ca_days)?;
@@ -653,6 +1099,21 @@ pub fn token_init(options: &TokenInitOptions) -> Result<Vec<String>, String> {
         &options.out,
         &["client-ca.pem", "bootstrap-ca.pem", "token.toml.fragment"],
     )?;
+    if options.ml_dsa {
+        refuse_existing(
+            &options.out,
+            &[CLIENT_CA_ML_DSA, CLIENT_CA_ML_DSA_KEY, CLIENT_CAS],
+        )?;
+    }
+    // The ML-DSA client CA is a file, made before the token is touched
+    // (SEC-agent-plane-ml-dsa-chains §5, §16).
+    #[cfg(feature = "post-quantum")]
+    let ml_dsa_ca = options
+        .ml_dsa
+        .then(|| ml_dsa_client_ca(&options.product, &options.organization, options.ca_days))
+        .transpose()?;
+    #[cfg(not(feature = "post-quantum"))]
+    let ml_dsa_ca: Option<(String, Zeroizing<String>)> = None;
     let token = crate::token::Token::open(&options.token)?;
     token.refuse_held(&[CLIENT_CA_LABEL, BOOTSTRAP_CA_LABEL, AUDIT_LABEL])?;
     let (product, organization) = (&options.product, &options.organization);
@@ -678,7 +1139,7 @@ pub fn token_init(options: &TokenInitOptions) -> Result<Vec<String>, String> {
         )?;
         token.generate(AUDIT_LABEL)?;
         made.push(AUDIT_LABEL);
-        write_token_init(options, &client_ca, &bootstrap_ca)
+        write_token_init(options, &client_ca, &bootstrap_ca, ml_dsa_ca.as_ref())
     })();
     match result {
         Ok(lines) => Ok(lines),
@@ -712,11 +1173,12 @@ fn write_token_init(
     options: &TokenInitOptions,
     client_ca: &str,
     bootstrap_ca: &str,
+    ml_dsa_ca: Option<&(String, Zeroizing<String>)>,
 ) -> Result<Vec<String>, String> {
     let out = crate::token::absolute(&options.out)?;
     let fragment = format!(
         "[pkcs11]\nmodule = {}\ntoken_label = {}\npin_file = {}\n\n\
-         [client_ca]\ncert_file = {}\nkey_label = {}\n\n\
+         [client_ca]\ncert_file = {}\nkey_label = {}\n{}\n\
          [enrolment]\nbootstrap_ca_file = {}\nbootstrap_ca_key_label = {}\n\n\
          [audit]\nkey_label = {}\n",
         toml_path(&crate::token::absolute(&options.token.pkcs11_module)?),
@@ -724,25 +1186,48 @@ fn write_token_init(
         toml_path(&crate::token::absolute(&options.token.pin_file)?),
         quoted(&out, "client-ca.pem"),
         toml::Value::String(CLIENT_CA_LABEL.to_string()),
+        if ml_dsa_ca.is_some() {
+            client_ca_ml_dsa_keys(&out)
+        } else {
+            String::new()
+        },
         quoted(&out, "bootstrap-ca.pem"),
         toml::Value::String(BOOTSTRAP_CA_LABEL.to_string()),
         toml::Value::String(AUDIT_LABEL.to_string()),
     );
+    let mut files = vec![
+        cert("client-ca.pem", client_ca),
+        cert("bootstrap-ca.pem", bootstrap_ca),
+        cert("token.toml.fragment", &fragment),
+    ];
+    // The ML-DSA client CA's key is a file, and client-cas.pem holds both client CAs
+    // (SEC-agent-plane-ml-dsa-chains §5, §16).
+    if let Some((cert_pem, key_pem)) = ml_dsa_ca {
+        files.extend([
+            cert(CLIENT_CA_ML_DSA, cert_pem),
+            key(CLIENT_CA_ML_DSA_KEY, key_pem),
+            cert(CLIENT_CAS, &bundle(&[client_ca, cert_pem])),
+        ]);
+    }
     write_all(&[Target {
         dir: options.out.clone(),
-        files: vec![
-            cert("client-ca.pem", client_ca),
-            cert("bootstrap-ca.pem", bootstrap_ca),
-            cert("token.toml.fragment", &fragment),
-        ],
+        files,
     }])?;
-    Ok(vec![format!(
+    let mut lines = vec![format!(
         "{}: client-ca.pem, bootstrap-ca.pem and token.toml.fragment — the keys {CLIENT_CA_LABEL:?}, \
          {BOOTSTRAP_CA_LABEL:?} and {AUDIT_LABEL:?} are on the token {:?}; merge the fragment into \
          server.toml, and add client-ca.pem to [tls] client_ca_file",
         options.out.display(),
         options.token.token_label
-    )])
+    )];
+    if ml_dsa_ca.is_some() {
+        lines.push(format!(
+            "{}: {CLIENT_CA_ML_DSA} and {CLIENT_CA_ML_DSA_KEY}, the ML-DSA client CA as files; \
+             {CLIENT_CAS} holds both client CAs and is [tls] client_ca_file",
+            options.out.display()
+        ));
+    }
+    Ok(lines)
 }
 
 /// `pki bootstrap-ca --pkcs11-module`
@@ -932,7 +1417,26 @@ pub fn status(offline_dir: &Path) -> Result<Vec<Ending>, String> {
             offline_dir.display()
         ));
     }
-    Ok(vec![read_ending(&file)?])
+    // Every CA of the bundle, and the ML-DSA server CA that `add-ml-dsa` keeps beside it
+    // (SEC-agent-plane-ml-dsa-chains §16, §18; OPS-operator-program-fleetctl §6).
+    let mut seen = Vec::new();
+    let mut endings = Vec::new();
+    for file in [file, offline_dir.join(SERVER_CA_ML_DSA)] {
+        if !file.exists() {
+            continue;
+        }
+        let pem =
+            std::fs::read(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        let certificates = opamp::tls::certificates(&pem)
+            .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        for der in certificates {
+            if !seen.contains(&der) {
+                endings.push(Ending::read(&file, der.as_ref())?);
+                seen.push(der);
+            }
+        }
+    }
+    Ok(endings)
 }
 
 /// The exit code of `pki status`: `0` when nothing is ending, `1` when something is, `2` when
@@ -1012,17 +1516,24 @@ fn server_certificate(
         &organization.or(&ca.organization),
         &naming::leaf_common_name(&ca.common_name),
     );
-    params.subject_alt_names = names.to_vec();
+    params.subject_alt_names = with_loopback(names);
+    leaf(params, ca, days)
+}
+
+/// `names`, and both loopback addresses after them unless named already
+/// (OPS-operator-program-fleetctl §10).
+fn with_loopback(names: &[SanType]) -> Vec<SanType> {
+    let mut all = names.to_vec();
     for loopback in [
         std::net::IpAddr::from([127, 0, 0, 1]),
         std::net::IpAddr::from(std::net::Ipv6Addr::LOCALHOST),
     ] {
         let san = SanType::IpAddress(loopback);
-        if !params.subject_alt_names.contains(&san) {
-            params.subject_alt_names.push(san);
+        if !all.contains(&san) {
+            all.push(san);
         }
     }
-    leaf(params, ca, days)
+    all
 }
 
 /// Signs a server certificate's leaf: `CA:FALSE`, `digitalSignature`, `serverAuth`, a random
@@ -1083,29 +1594,32 @@ fn load_authority(dir: &Path, stem: &str) -> Result<Authority, String> {
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let issuer = issue::authority(&cert_file, &der, issue::read_key(&key_file)?)?;
     let ending = read_ending(&cert_file)?;
-    let (common_name, organization) = {
-        let (_, cert) = X509Certificate::from_der(der.as_ref())
-            .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
-        let first = |values: Vec<&x509_parser::x509::AttributeTypeAndValue<'_>>| {
-            values
-                .first()
-                .and_then(|value| value.as_str().ok())
-                .map(str::to_string)
-        };
-        let common_name = first(cert.subject().iter_common_name().collect())
-            .ok_or_else(|| format!("{} names no common name", cert_file.display()))?;
-        let organization = Organization {
-            organization: first(cert.subject().iter_organization().collect()),
-            organizational_unit: first(cert.subject().iter_organizational_unit().collect()),
-        };
-        (common_name, organization)
-    };
+    let (common_name, organization) = subject_of(&cert_file, der.as_ref())?;
     Ok(Authority {
         issuer,
         end: ending.not_after,
         common_name,
         organization,
     })
+}
+
+/// The common name and the organization of the CA certificate `der`, read from `cert_file`.
+fn subject_of(cert_file: &Path, der: &[u8]) -> Result<(String, Organization), String> {
+    let (_, cert) = X509Certificate::from_der(der)
+        .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
+    let first = |values: Vec<&x509_parser::x509::AttributeTypeAndValue<'_>>| {
+        values
+            .first()
+            .and_then(|value| value.as_str().ok())
+            .map(str::to_string)
+    };
+    let common_name = first(cert.subject().iter_common_name().collect())
+        .ok_or_else(|| format!("{} names no common name", cert_file.display()))?;
+    let organization = Organization {
+        organization: first(cert.subject().iter_organization().collect()),
+        organizational_unit: first(cert.subject().iter_organizational_unit().collect()),
+    };
+    Ok((common_name, organization))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1517,6 +2031,8 @@ mod tests {
                 "package-signing-key.pk8",
                 "package-signing-key.pub",
                 "server-ca-key.pem",
+                "server-ca-ml-dsa-key.pem",
+                "server-ca-ml-dsa.pem",
                 "server-ca.pem",
                 "supervisor.toml.fragment"
             ]
@@ -2280,6 +2796,7 @@ mod tests {
                 },
                 ca_days: CA_DAYS,
                 bootstrap_ca_days: BOOTSTRAP_CA_DAYS,
+                ml_dsa: false,
             })
         };
         let lines = made(out.clone()).expect("token-init");
@@ -2361,6 +2878,7 @@ mod tests {
             organization: Organization::default(),
             ca_days: CA_DAYS,
             bootstrap_ca_days: BOOTSTRAP_CA_DAYS,
+            ml_dsa: false,
         };
         let err = token_init(&options(root.path().join("a-file").join("token")))
             .expect_err("--out cannot be created");
@@ -2381,5 +2899,476 @@ mod tests {
         )
         .expect_err("--out cannot be created");
         assert!(err.contains("are destroyed again"), "{err}");
+    }
+
+    /// The certificates of a PEM file, DER, in their order.
+    #[cfg(feature = "post-quantum")]
+    fn all_certificates(file: &Path) -> Vec<Vec<u8>> {
+        let pem = std::fs::read(file).expect("read");
+        opamp::tls::certificates(&pem)
+            .expect("pem")
+            .iter()
+            .map(|der| der.as_ref().to_vec())
+            .collect()
+    }
+
+    /// Whether the certificate `der` certifies an ML-DSA-65 key.
+    #[cfg(feature = "post-quantum")]
+    fn is_ml_dsa(der: &[u8]) -> bool {
+        let (_, cert) = X509Certificate::from_der(der).expect("parse");
+        cert.public_key().algorithm.algorithm.to_id_string() == "2.16.840.1.101.3.4.3.18"
+    }
+
+    /// The subject of the certificate `der`.
+    #[cfg(feature = "post-quantum")]
+    fn subject_line(der: &[u8]) -> String {
+        X509Certificate::from_der(der)
+            .expect("parse")
+            .1
+            .subject()
+            .to_string()
+    }
+
+    /// A fresh fleet of `init --ml-dsa` under `root`.
+    #[cfg(feature = "post-quantum")]
+    fn ml_dsa_fleet(root: &Path) -> Vec<String> {
+        init_with(&options(root), true).expect("init --ml-dsa")
+    }
+
+    /// `init --ml-dsa` writes the classical and the ML-DSA files into both directories:
+    /// `server-ca.pem` holds both server CAs, the classical one first, `client-cas.pem` both
+    /// client CAs, and the fragments name the `_ml_dsa` keys; every key is `0600`.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn init_with_ml_dsa_makes_the_ml_dsa_set_beside_the_classical_one() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let lines = ml_dsa_fleet(root.path());
+        let (server, offline) = (root.path().join("server"), root.path().join("offline"));
+        assert_eq!(
+            files(&server),
+            [
+                "bootstrap-ca-key.pem",
+                "bootstrap-ca.pem",
+                "client-ca-key.pem",
+                "client-ca-ml-dsa-key.pem",
+                "client-ca-ml-dsa.pem",
+                "client-ca.pem",
+                "client-cas.pem",
+                "server-key.pem",
+                "server-ml-dsa-key.pem",
+                "server-ml-dsa.pem",
+                "server.pem",
+                "server.toml.fragment"
+            ]
+        );
+        let server_cas = all_certificates(&offline.join("server-ca.pem"));
+        assert_eq!(server_cas.len(), 2);
+        assert!(!is_ml_dsa(&server_cas[0]) && is_ml_dsa(&server_cas[1]));
+        assert_eq!(server_cas[1], parsed(&offline.join("server-ca-ml-dsa.pem")));
+        assert_eq!(
+            subject_line(&server_cas[1]),
+            "CN=OpAMP Fleet ML-DSA Server CA"
+        );
+        let client_cas = all_certificates(&server.join("client-cas.pem"));
+        assert_eq!(
+            client_cas,
+            [
+                parsed(&server.join("client-ca.pem")),
+                parsed(&server.join("client-ca-ml-dsa.pem"))
+            ]
+        );
+        assert_eq!(
+            subject_line(&client_cas[1]),
+            "CN=OpAMP Fleet ML-DSA Client CA"
+        );
+        assert!(is_ml_dsa(&parsed(&server.join("server-ml-dsa.pem"))));
+        let fragment: toml::Table = toml::from_str(
+            &std::fs::read_to_string(server.join("server.toml.fragment")).expect("read"),
+        )
+        .expect("toml");
+        let named = |section: &str, key: &str| {
+            fragment[section][key].as_str().map(|path| {
+                Path::new(path)
+                    .file_name()
+                    .expect("name")
+                    .to_string_lossy()
+                    .into_owned()
+            })
+        };
+        assert_eq!(
+            named("tls", "client_ca_file").as_deref(),
+            Some("client-cas.pem")
+        );
+        assert_eq!(
+            named("tls", "cert_file_ml_dsa").as_deref(),
+            Some("server-ml-dsa.pem")
+        );
+        assert_eq!(
+            named("tls", "key_file_ml_dsa").as_deref(),
+            Some("server-ml-dsa-key.pem")
+        );
+        assert_eq!(
+            named("client_ca", "cert_file").as_deref(),
+            Some("client-ca.pem")
+        );
+        assert_eq!(
+            named("client_ca", "cert_file_ml_dsa").as_deref(),
+            Some("client-ca-ml-dsa.pem")
+        );
+        assert_eq!(
+            named("client_ca", "key_file_ml_dsa").as_deref(),
+            Some("client-ca-ml-dsa-key.pem")
+        );
+        assert!(
+            lines.iter().any(|line| line.contains("Gateway")),
+            "{lines:?}"
+        );
+        #[cfg(unix)]
+        for dir in [&server, &offline] {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode =
+                |path: &Path| std::fs::metadata(path).expect("meta").permissions().mode() & 0o777;
+            assert_eq!(mode(dir), 0o700, "{}", dir.display());
+            for name in files(dir)
+                .into_iter()
+                .filter(|name| name.ends_with("-key.pem"))
+            {
+                assert_eq!(mode(&dir.join(&name)), 0o600, "{name}");
+            }
+        }
+    }
+
+    /// `server-cert --ml-dsa` signs an ML-DSA-65 `serverAuth` leaf with the ML-DSA server CA,
+    /// with the names asked for and the loopback addresses, ending no later than its CA.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn server_cert_with_ml_dsa_signs_an_ml_dsa_leaf_of_the_ml_dsa_server_ca() {
+        use x509_parser::extensions::GeneralName;
+        let root = tempfile::tempdir().expect("tempdir");
+        let mut o = options(root.path());
+        o.ca_days = 10;
+        init_with(&o, true).expect("init --ml-dsa");
+        let out = root.path().join("gw");
+        let lines = server_cert_ml_dsa(
+            &root.path().join("offline"),
+            &["gw.example.com".to_string(), "10.0.0.7".to_string()],
+            &Organization::default(),
+            SERVER_DAYS,
+            &out,
+        )
+        .expect("server-cert --ml-dsa");
+        assert_eq!(files(&out), ["server-ml-dsa-key.pem", "server-ml-dsa.pem"]);
+        assert!(lines
+            .iter()
+            .any(|l| l.starts_with("notice: the certificate ends with")));
+        let leaf_der = parsed(&out.join("server-ml-dsa.pem"));
+        let ca_der = parsed(&root.path().join("offline/server-ca-ml-dsa.pem"));
+        let (_, leaf) = X509Certificate::from_der(&leaf_der).expect("leaf");
+        let (_, ca) = X509Certificate::from_der(&ca_der).expect("ca");
+        assert!(is_ml_dsa(&leaf_der));
+        fleet_core::x509::ml_dsa::verify(
+            ca.public_key().raw,
+            leaf.tbs_certificate.as_ref(),
+            leaf.signature_value.data.as_ref(),
+        )
+        .expect("signed by the ML-DSA server CA");
+        assert_eq!(leaf.issuer(), ca.subject());
+        assert_eq!(
+            leaf.subject().to_string(),
+            "CN=OpAMP Fleet ML-DSA Server Certificate"
+        );
+        let usage = leaf
+            .extended_key_usage()
+            .expect("ext")
+            .expect("present")
+            .value;
+        assert!(usage.server_auth && !usage.client_auth);
+        assert!(
+            !leaf
+                .basic_constraints()
+                .expect("ext")
+                .expect("present")
+                .value
+                .ca
+        );
+        let names: Vec<String> = leaf
+            .subject_alternative_name()
+            .expect("ext")
+            .expect("present")
+            .value
+            .general_names
+            .iter()
+            .map(|name| match name {
+                GeneralName::DNSName(dns) => (*dns).to_string(),
+                GeneralName::IPAddress(ip) => match ip.len() {
+                    4 => std::net::IpAddr::from(<[u8; 4]>::try_from(*ip).expect("v4")).to_string(),
+                    _ => std::net::IpAddr::from(<[u8; 16]>::try_from(*ip).expect("v6")).to_string(),
+                },
+                other => format!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(names, ["gw.example.com", "10.0.0.7", "127.0.0.1", "::1"]);
+        assert_eq!(
+            leaf.validity().not_after,
+            ca.validity().not_after,
+            "cut to the CA's end"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(out.join("server-ml-dsa-key.pem"))
+                .expect("meta")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600);
+            let mode = std::fs::metadata(&out).expect("meta").permissions().mode();
+            assert_eq!(mode & 0o777, 0o700);
+        }
+    }
+
+    /// The options of `add-ml-dsa` over a fleet `init` made under `root`.
+    #[cfg(feature = "post-quantum")]
+    fn add_options(root: &Path) -> AddMlDsaOptions {
+        AddMlDsaOptions {
+            offline_dir: root.join("offline"),
+            server_dir: root.join("server"),
+            client_ca_file: None,
+            names: vec!["fleet.example.com".to_string()],
+            server_path: None,
+            host_path: None,
+            product: DEFAULT_PRODUCT.to_string(),
+            organization: Organization::default(),
+            ca_days: CA_DAYS,
+            server_days: SERVER_DAYS,
+        }
+    }
+
+    /// `add-ml-dsa` over an existing fleet writes the ML-DSA set, `server-cas.pem` and
+    /// `client-cas.pem` with the existing CAs first, and both fragments; it changes no existing
+    /// file, and `pki status` then lists both server CAs.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn add_ml_dsa_adds_the_set_to_an_existing_fleet() {
+        let root = tempfile::tempdir().expect("tempdir");
+        init(&options(root.path())).expect("init");
+        let (server, offline) = (root.path().join("server"), root.path().join("offline"));
+        let before: Vec<(String, Vec<u8>)> = [&server, &offline]
+            .into_iter()
+            .flat_map(|dir| files(dir).into_iter().map(move |name| dir.join(name)))
+            .map(|path| {
+                (
+                    path.display().to_string(),
+                    std::fs::read(&path).expect("read"),
+                )
+            })
+            .collect();
+        add_ml_dsa(&add_options(root.path())).expect("add-ml-dsa");
+        for (path, bytes) in &before {
+            assert_eq!(&std::fs::read(path).expect("read"), bytes, "{path} changed");
+        }
+        for name in [
+            "client-ca-ml-dsa-key.pem",
+            "client-ca-ml-dsa.pem",
+            "client-cas.pem",
+            "server-ml-dsa-key.pem",
+            "server-ml-dsa.pem",
+            "server-ml-dsa.toml.fragment",
+        ] {
+            assert!(server.join(name).exists(), "{name}");
+        }
+        for name in [
+            "server-ca-ml-dsa-key.pem",
+            "server-ca-ml-dsa.pem",
+            "server-cas.pem",
+            "supervisor-ml-dsa.toml.fragment",
+        ] {
+            assert!(offline.join(name).exists(), "{name}");
+        }
+        assert_eq!(
+            all_certificates(&offline.join("server-cas.pem")),
+            [
+                parsed(&offline.join("server-ca.pem")),
+                parsed(&offline.join("server-ca-ml-dsa.pem"))
+            ]
+        );
+        assert_eq!(
+            all_certificates(&server.join("client-cas.pem")),
+            [
+                parsed(&server.join("client-ca.pem")),
+                parsed(&server.join("client-ca-ml-dsa.pem"))
+            ]
+        );
+        let fragment: toml::Table = toml::from_str(
+            &std::fs::read_to_string(offline.join("supervisor-ml-dsa.toml.fragment"))
+                .expect("read"),
+        )
+        .expect("toml");
+        assert!(fragment["tls"]["ca_file"]
+            .as_str()
+            .is_some_and(|file| file.ends_with("server-cas.pem")));
+        let endings = status(&offline).expect("status");
+        assert_eq!(endings.len(), 2, "both server CAs");
+        assert_eq!(exit_code(&endings, OffsetDateTime::now_utc()), 0);
+    }
+
+    /// `pki status` over an offline directory whose `server-ca.pem` holds both server CAs prints
+    /// the end of both.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn status_prints_the_end_of_both_server_cas_of_the_bundle() {
+        let root = tempfile::tempdir().expect("tempdir");
+        ml_dsa_fleet(root.path());
+        let endings = status(&root.path().join("offline")).expect("status");
+        let subjects: Vec<&str> = endings
+            .iter()
+            .map(|ending| ending.subject.as_str())
+            .collect();
+        assert_eq!(
+            subjects,
+            [
+                "CN=OpAMP Fleet Server CA",
+                "CN=OpAMP Fleet ML-DSA Server CA"
+            ]
+        );
+        let now = OffsetDateTime::now_utc();
+        assert!(endings
+            .iter()
+            .all(|ending| ending.line(now).contains(&ending.serial)));
+    }
+
+    /// `add-ml-dsa`, `token-init --ml-dsa` and `server-cert --ml-dsa` refuse a file they would
+    /// write that exists, before anything is written, naming the file.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn the_ml_dsa_commands_overwrite_nothing() {
+        let root = tempfile::tempdir().expect("tempdir");
+        init(&options(root.path())).expect("init");
+        let server = root.path().join("server");
+        std::fs::write(server.join("client-cas.pem"), "kept").expect("write");
+        let refused = add_ml_dsa(&add_options(root.path())).expect_err("exists");
+        assert!(refused.contains("client-cas.pem exists"), "{refused}");
+        assert!(!root.path().join("offline/server-ca-ml-dsa.pem").exists());
+        assert!(!server.join("server-ml-dsa.pem").exists());
+        assert_eq!(
+            std::fs::read(server.join("client-cas.pem")).expect("read"),
+            b"kept"
+        );
+
+        let fleet = tempfile::tempdir().expect("tempdir");
+        ml_dsa_fleet(fleet.path());
+        let out = fleet.path().join("next");
+        std::fs::create_dir(&out).expect("out");
+        std::fs::write(out.join("server-ml-dsa-key.pem"), "kept").expect("write");
+        let refused = server_cert_ml_dsa(
+            &fleet.path().join("offline"),
+            &["gw.example.com".to_string()],
+            &Organization::default(),
+            90,
+            &out,
+        )
+        .expect_err("exists");
+        assert!(
+            refused.contains("server-ml-dsa-key.pem exists"),
+            "{refused}"
+        );
+        assert_eq!(files(&out), ["server-ml-dsa-key.pem"]);
+
+        // token-init refuses before it opens the token, so no token is needed here.
+        let token_out = fleet.path().join("token");
+        std::fs::create_dir(&token_out).expect("out");
+        std::fs::write(token_out.join("client-ca-ml-dsa-key.pem"), "kept").expect("write");
+        let refused = token_init(&TokenInitOptions {
+            token: crate::token::TokenOptions {
+                pkcs11_module: fleet.path().join("no-module.so"),
+                token_label: "none".to_string(),
+                pin_file: fleet.path().join("no-pin"),
+            },
+            out: token_out.clone(),
+            product: DEFAULT_PRODUCT.to_string(),
+            organization: Organization::default(),
+            ca_days: CA_DAYS,
+            bootstrap_ca_days: BOOTSTRAP_CA_DAYS,
+            ml_dsa: true,
+        })
+        .expect_err("exists");
+        assert!(
+            refused.contains("client-ca-ml-dsa-key.pem exists"),
+            "{refused}"
+        );
+        assert_eq!(files(&token_out), ["client-ca-ml-dsa-key.pem"]);
+    }
+
+    /// With `--ml-dsa`, a product whose ML-DSA leaf would carry a common name past 64
+    /// characters is refused before anything is made; 38 characters pass.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn a_product_too_long_for_the_ml_dsa_names_is_refused() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let mut o = options(root.path());
+        o.product = "x".repeat(39);
+        let refused = init_with(&o, true).expect_err("too long");
+        assert!(refused.contains("at most 38"), "{refused}");
+        assert!(!root.path().join("server").exists(), "nothing was written");
+        o.product = "x".repeat(38);
+        init_with(&o, true).expect("38 characters");
+        let server = read_ending(&root.path().join("server/server-ml-dsa.pem")).expect("read");
+        assert_eq!(
+            server.subject.len(),
+            "CN=".len() + naming::MAX_COMMON_NAME,
+            "{}",
+            server.subject
+        );
+    }
+
+    /// Built without the feature, `token-init --ml-dsa`, `server-cert --ml-dsa` and
+    /// `add-ml-dsa` parse and are refused naming the feature, before anything is written.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn without_the_feature_the_ml_dsa_commands_are_refused() {
+        #[derive(clap::Parser)]
+        struct Pki {
+            #[command(subcommand)]
+            command: Command,
+        }
+        use clap::Parser as _;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let d = dir.path().display();
+        for (line, option) in [
+            (
+                format!(
+                    "pki token-init --pkcs11-module {d}/m.so --token-label t --pin-file {d}/pin \
+                     --out {d}/out --ml-dsa"
+                ),
+                "pki token-init --ml-dsa",
+            ),
+            (
+                format!("pki server-cert --offline-dir {d}/o --name gw.example.com --out {d}/out --ml-dsa"),
+                "pki server-cert --ml-dsa",
+            ),
+            (
+                format!(
+                    "pki add-ml-dsa --offline-dir {d}/o --server-dir {d}/s --name fleet.example.com"
+                ),
+                "pki add-ml-dsa",
+            ),
+        ] {
+            let parsed = Pki::try_parse_from(line.split_whitespace())
+                .unwrap_or_else(|e| panic!("{line}: {e}"));
+            let error = run(parsed.command).expect_err(option);
+            assert!(error.contains(option), "{line}: {error}");
+            assert!(error.contains("post-quantum"), "{line}: {error}");
+            assert_eq!(
+                std::fs::read_dir(dir.path()).expect("read_dir").count(),
+                0,
+                "{line} wrote nothing"
+            );
+        }
     }
 }

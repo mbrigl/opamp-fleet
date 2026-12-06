@@ -1195,6 +1195,7 @@ dependencies = [
  "time",
  "tokio",
  "toml",
+ "x509-cert 0.3.0",
  "x509-parser",
  "zeroize",
 ]

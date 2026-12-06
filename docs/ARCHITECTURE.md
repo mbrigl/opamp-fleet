@@ -175,7 +175,9 @@ Six crates in one workspace
   PKG-signed-packages-and-delivery)
   — its `pki` commands make the fleet's certificates and, through
   `token`, the CA keys and the audit key on a PKCS#11 token, and `pki p12-extract` takes a pair out
-  of a PKCS#12 file (OPS-operator-program-fleetctl). `gpgv` verifies an upstream's OpenPGP signature
+  of a PKCS#12 file (OPS-operator-program-fleetctl). `pki::ml_dsa`, only with `post-quantum`, makes
+  the ML-DSA-65 CAs and server certificates through `fleet_core::x509::ml_dsa`
+  (SEC-agent-plane-ml-dsa-chains). `gpgv` verifies an upstream's OpenPGP signature
   (OPS-operator-program-fleetctl §29); no command calls it yet. `fetch` reads every download
   within a cap, and `fetch::upstream` holds the parsers of what upstream sends; the crate has no
   library, so the fuzz targets `checksum_file` and `release_listing` compile that file by its path
