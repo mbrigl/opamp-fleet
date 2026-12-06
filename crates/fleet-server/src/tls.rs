@@ -174,6 +174,12 @@ pub fn server_tls(
             client_ca_file.display()
         ));
     }
+    #[cfg(not(feature = "post-quantum"))]
+    if tls.cert_file_ml_dsa.is_some() || tls.key_file_ml_dsa.is_some() {
+        return Err(crate::config::ml_dsa_needs_the_feature(
+            "[tls] cert_file_ml_dsa",
+        ));
+    }
     let ml_dsa_identity = match tls.ml_dsa_pair()? {
         Some((cert_file, key_file)) => {
             // A Gateway refuses its pair alike (SEC-agent-plane-ml-dsa-chains §6, §7).

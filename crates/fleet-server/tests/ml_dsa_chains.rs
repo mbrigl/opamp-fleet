@@ -76,6 +76,8 @@ struct Served {
     state: Arc<AppState>,
     revocations: Arc<Revocations>,
     client_ca: fleet_server::ca::ClientCa,
+    /// The directory the Server's files and data live in, removed when the test ends.
+    _dir: tempfile::TempDir,
 }
 
 async fn serve() -> Served {
@@ -153,7 +155,6 @@ async fn serve() -> Served {
         None,
         std::future::pending(),
     ));
-    std::mem::forget(dir);
     Served {
         port,
         classical,
@@ -161,6 +162,7 @@ async fn serve() -> Served {
         state,
         revocations,
         client_ca: client_ca(),
+        _dir: dir,
     }
 }
 

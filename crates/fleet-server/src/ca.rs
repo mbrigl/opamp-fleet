@@ -205,15 +205,15 @@ impl ClientCa {
         )?;
         let issuer = issue::authority(&config.cert_file, &ca_der, key)?;
         let leaf_name = leaf_name(&config.cert_file, &ca_der)?;
-        let ml_dsa_pair = config.ml_dsa_pair()?;
         #[cfg(not(feature = "post-quantum"))]
-        if ml_dsa_pair.is_some() {
+        if config.cert_file_ml_dsa.is_some() || config.key_file_ml_dsa.is_some() {
             return Err(crate::config::ml_dsa_needs_the_feature(
                 "[client_ca] cert_file_ml_dsa",
             ));
         }
         #[cfg(feature = "post-quantum")]
-        let ml_dsa = ml_dsa_pair
+        let ml_dsa = config
+            .ml_dsa_pair()?
             .map(|(cert, key)| MlDsaCa::load(cert, key))
             .transpose()?;
         let mut ca = ClientCa {
@@ -2801,7 +2801,15 @@ mod tests {
         assert!(refused.contains("claims the instance_uid"), "{refused}");
         let enrolling = enrolment_request(&claiming, &[]).expect("enrolment request");
         assert_eq!(enrolling.subject, format!("CN={UID}"));
-        assert_eq!(enrolling.key_fingerprint.len(), 64);
+        let signed = ca
+            .sign(
+                &claiming,
+                "host-1",
+                &six_values(),
+                UseCase::EnrolmentApproval,
+            )
+            .expect("signed");
+        assert_eq!(enrolling.key_fingerprint, signed.facts.key_fingerprint);
         // A proof signed with an ML-DSA-65 key holds, and names the certificate it renews.
         let held = ml_dsa.host("host-1");
         let held_der = cert_der(&held.cert_pem);
@@ -2847,5 +2855,23 @@ mod tests {
             refused.contains("key_file_ml_dsa") && refused.contains("no ML-DSA-65 key"),
             "{refused}"
         );
+    }
+
+    /// Without an ML-DSA pair, a `[client_ca]` CA that `client_ca_file` does not hold still starts,
+    /// as before (SEC-agent-plane-ml-dsa-chains §6).
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn without_an_ml_dsa_pair_a_ca_outside_client_ca_file_starts() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (cert_pem, key_pem) = named_ca("Fleet Client CA");
+        let config = client_ca_config(dir.path(), &cert_pem, &key_pem);
+        let (other, _) = named_ca("Another CA");
+        std::fs::write(dir.path().join("client-cas.pem"), other).expect("write");
+        let tls: crate::config::TlsConfig = toml::from_str(&format!(
+            "cert_file = \"c.pem\"\nkey_file = \"k.pem\"\nclient_ca_file = {:?}\n",
+            dir.path().join("client-cas.pem")
+        ))
+        .expect("tls");
+        assert!(ClientCa::for_server(&config, &tls, None).is_ok());
     }
 }

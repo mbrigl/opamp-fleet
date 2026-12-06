@@ -1367,11 +1367,23 @@ impl ClientCaConfig {
                 "[client_ca] names its key as exactly one of key_file and key_label".to_string(),
             );
         }
-        let ml_dsa = self.ml_dsa_pair()?;
+        // Any `_ml_dsa` key, alone or in its pair, names the feature first.
         #[cfg(not(feature = "post-quantum"))]
-        if ml_dsa.is_some() {
-            return Err(ml_dsa_needs_the_feature("[client_ca] cert_file_ml_dsa"));
+        for (key, named) in [
+            (
+                "[client_ca] cert_file_ml_dsa",
+                self.cert_file_ml_dsa.is_some(),
+            ),
+            (
+                "[client_ca] key_file_ml_dsa",
+                self.key_file_ml_dsa.is_some(),
+            ),
+        ] {
+            if named {
+                return Err(ml_dsa_needs_the_feature(key));
+            }
         }
+        let ml_dsa = self.ml_dsa_pair()?;
         for path in std::iter::once(&self.cert_file)
             .chain(&self.key_file)
             .chain(ml_dsa.into_iter().flat_map(|(cert, key)| [cert, key]))
@@ -2013,9 +2025,16 @@ impl ServerConfig {
         }
         // A Server that serves the ML-DSA chain also signs ML-DSA requests
         // (SEC-agent-plane-ml-dsa-chains §6).
+        #[cfg(not(feature = "post-quantum"))]
+        for (key, named) in [
+            ("[tls] cert_file_ml_dsa", tls.cert_file_ml_dsa.is_some()),
+            ("[tls] key_file_ml_dsa", tls.key_file_ml_dsa.is_some()),
+        ] {
+            if named {
+                return Err(ml_dsa_needs_the_feature(key));
+            }
+        }
         if tls.ml_dsa_pair()?.is_some() {
-            #[cfg(not(feature = "post-quantum"))]
-            return Err(ml_dsa_needs_the_feature("[tls] cert_file_ml_dsa"));
             #[cfg(feature = "post-quantum")]
             if self
                 .client_ca
@@ -4537,6 +4556,7 @@ mod tests {
 
     /// Each ML-DSA pair is named both or neither, naming the keys.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_pair_is_named_both_or_neither() {
         for (tls, client_ca, section) in [
@@ -4564,9 +4584,12 @@ mod tests {
     #[test]
     fn without_the_feature_an_ml_dsa_key_fails_the_start() {
         let pair = "cert_file_ml_dsa = \"ML\"\nkey_file_ml_dsa = \"MK\"\n";
+        let key_alone = "key_file_ml_dsa = \"MK\"\n";
         for (tls, client_ca, key) in [
             (pair, pair, "[client_ca] cert_file_ml_dsa"),
             (pair, "", "[tls] cert_file_ml_dsa"),
+            ("", key_alone, "[client_ca] key_file_ml_dsa"),
+            (key_alone, "", "[tls] key_file_ml_dsa"),
         ] {
             let refused = load_ml_dsa(tls, client_ca).expect_err("refused");
             assert!(
@@ -4574,6 +4597,10 @@ mod tests {
                 "{refused}"
             );
         }
+        assert!(
+            load_ml_dsa("", "").is_ok(),
+            "without a key it starts as before"
+        );
     }
 
     /// A Server that serves the ML-DSA chain signs ML-DSA requests too: `[tls] cert_file_ml_dsa`
