@@ -98,7 +98,12 @@ Six crates in one workspace
   headers, and HTTP/2's bounds on streams and pings — and `server::pace`, the floor every body
   and WebSocket message it serves is held to. The same floor holds what it writes: the stream
   wrapper of each connection times its waiting bytes and ends a connection below the floor
-  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). After its close frame
+  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `server::protocol`
+  holds what the specification says of an Agent's state on the server side, in no type of the
+  application: what a report's `sequence_num` says, a `ReportFullState` owed or a restart, how a
+  compressed report's capabilities and component map are taken in, the map asked for once per
+  hash, and the `Unavailable` and `BadRequest` replies. The Server, the Gateway and the Supervisor
+  Endpoint call it. After its close frame
   the endpoint reads and discards what the peer still sends, for up to a second and 4 MiB, so the
   peer sees the close rather than a reset. A connection past
   the rate, or past the cap where the listener answers, gets one `503` with a spread
@@ -335,7 +340,8 @@ nowhere and the test does not exempt it.
      are the core module `fleet::approval`, behind the same `AppState` entry points.
   8. The round of an Agent's report — a report processed under the Agent's lock, its record
      created, taken or settled, the reply and the connection settings it is offered, a goodbye and a
-     forget — is the core module `fleet::session`, behind the same `AppState` entry points.
+     forget — is the core module `fleet::session`, behind the same `AppState` entry points. What
+     the protocol decides of a report in that round is `opamp::server::protocol`'s.
 
   The test helpers the contexts share are the test-only `fleet::fixtures`, which has no rank. Each
   context imports by name what it takes from the root, from its siblings and from the crate;

@@ -15,7 +15,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use fleet_core::rate::{peer_key, Table};
-use opamp::proto::{server_error_response, RetryInfo, ServerErrorResponse, ServerToAgent};
+use opamp::proto::ServerToAgent;
 use tracing::warn;
 
 use crate::config::GatewayRateLimitConfig;
@@ -200,22 +200,13 @@ impl HostRate {
 /// Gateway does not speak for.
 #[must_use]
 pub fn unavailable(instance_uid: &[u8]) -> ServerToAgent {
-    ServerToAgent {
-        instance_uid: instance_uid.to_vec(),
-        error_response: Some(ServerErrorResponse {
-            r#type: opamp::proto::ServerErrorResponseType::Unavailable as i32,
-            error_message: THROTTLED.to_string(),
-            details: Some(server_error_response::Details::RetryInfo(RetryInfo {
-                retry_after_nanoseconds: u64::try_from(RETRY_AFTER.as_nanos()).unwrap_or(u64::MAX),
-            })),
-        }),
-        ..Default::default()
-    }
+    opamp::server::protocol::unavailable(instance_uid, 0, THROTTLED, RETRY_AFTER)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use opamp::proto::server_error_response;
 
     const LIMITS: GatewayRateLimitConfig = GatewayRateLimitConfig {
         messages_per_sec: 2,

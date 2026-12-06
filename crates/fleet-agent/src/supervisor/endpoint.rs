@@ -237,13 +237,9 @@ impl Handler for Folding {
             capabilities: ENDPOINT_CAPABILITIES,
             ..Default::default()
         };
-        if let Some(components) = &report.available_components {
-            if components.components.is_empty()
-                && asked.as_deref() != Some(components.hash.as_slice())
-            {
-                reply.flags |= ServerToAgentFlags::ReportAvailableComponents as u64;
-                *asked = Some(components.hash.clone());
-            }
+        if opamp::server::protocol::ask_for_components(report.available_components.as_ref(), asked)
+        {
+            reply.flags |= ServerToAgentFlags::ReportAvailableComponents as u64;
         }
         self.fold(report).await;
         Reply::Send(reply)
