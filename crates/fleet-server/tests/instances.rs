@@ -698,6 +698,8 @@ impl Instance {
             .expect("tls config");
             fleet_server::ca::ClientCa::for_server(
                 &fleet_server::config::ClientCaConfig {
+                    cert_file_ml_dsa: None,
+                    key_file_ml_dsa: None,
                     cert_file: file,
                     key_file: None,
                     key_label: Some(Signing::CLIENT_CA.to_string()),

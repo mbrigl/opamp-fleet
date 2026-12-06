@@ -1044,6 +1044,39 @@ impl Revocations {
         }
     }
 
+    /// Whether the chain of predecessors of the registered certificate `id` goes back, through
+    /// the register, to an enrolment: an entry without a predecessor, which an operator's
+    /// approval registers (SRV-state-stores-contract-pair §9, SEC-agent-plane-ml-dsa-chains §14).
+    /// A chain that leaves the register, at a certificate the Server did not sign, does not.
+    /// Each link is read as [`registered`](Self::registered) reads it.
+    ///
+    /// # Errors
+    /// Returns an error when the store cannot be read.
+    pub fn rooted_in_enrolment(&self, id: &CertId) -> Result<bool, String> {
+        let mut current = id.clone();
+        // A chain is never longer than the register; the bound also ends a damaged cycle.
+        for _ in 0..=MAX_ISSUED {
+            match self.registered(&current)? {
+                None => return Ok(false),
+                Some(entry) => match entry.predecessor {
+                    None => return Ok(true),
+                    Some(predecessor) => current = predecessor,
+                },
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether the register holds a certificate of `host` that `which` picks.
+    pub fn holds_of_host(&self, host: &str, which: impl Fn(&Issued) -> bool) -> bool {
+        self.state
+            .lock()
+            .expect("revocation lock")
+            .issued
+            .values()
+            .any(|issued| issued.facts.host.as_deref() == Some(host) && which(issued))
+    }
+
     /// Records a certificate the client CA signed, before it is handed out (SRV-state-stores-contract-pair §9).
     ///
     /// # Errors

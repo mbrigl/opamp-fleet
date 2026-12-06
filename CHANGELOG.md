@@ -19,6 +19,28 @@ carries a date once its tag exists.
 
 ### Added
 
+- **The Agent plane serves and signs ML-DSA-65 chains beside the classical ones**
+  ([SEC-agent-plane-ml-dsa-chains](docs/adr/SEC-agent-plane-ml-dsa-chains.md)), in a build with
+  the `post-quantum` feature, as the release artifacts are. `[tls] cert_file_ml_dsa` and
+  `key_file_ml_dsa` name the Agent plane's ML-DSA chain and key, which it presents to a Client
+  that names the ML-DSA server CA. Every other peer, opamp-go included, gets the classical chain as
+  before. `[client_ca] cert_file_ml_dsa` and `key_file_ml_dsa` name the ML-DSA client CA, which
+  signs a request for an ML-DSA-65 key. Put that CA into `[tls] client_ca_file` beside the
+  classical one. Each pair is named both or neither. The Server refuses to start, naming the keys:
+  - an `_ml_dsa` key in a build without the feature;
+  - a key that is not ML-DSA-65 or not its certificate's;
+  - `[tls] cert_file_ml_dsa` while `client_ca_file` holds no ML-DSA CA or `[client_ca]` names no
+    ML-DSA pair;
+  - a CA it signs with that `client_ca_file` does not hold, while `[client_ca]` names its ML-DSA
+    pair;
+  - an ML-DSA CA in `client_ca_file` that shares its subject with a classical CA there.
+
+  A request for an ML-DSA-65 key without an ML-DSA client CA, or for an ML-DSA-44 or ML-DSA-87
+  key, is answered `BadRequest`. A member moves to ML-DSA at once only from a certificate the
+  Server signed, in a chain that goes back to an approved enrolment, and only once per Host. Every
+  other move is answered `BadRequest` for now. `server pki status` and the daily check read every
+  CA of a bundle and the ML-DSA files. Nothing changes for a configuration without the new keys.
+
 - **A Client can require an ML-DSA-65 signature beside the Ed25519 one**
   ([PKG-signatures-hybrid-ml-dsa](docs/adr/PKG-signatures-hybrid-ml-dsa.md)). A quantum computer
   forges Ed25519; it cannot forge ML-DSA-65 of FIPS 204. Make a second key with

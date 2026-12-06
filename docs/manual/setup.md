@@ -574,13 +574,14 @@ the client CA. Bootstrap certificates of the old CA stop working, so have the Se
 ones to the hosts you set up next.
 
 **You are told before anything ends.** At startup and once a day, the Server reads when its own
-certificate, the client CA and the bootstrap CA end. Thirty days before — or in the last third of
-the life of a certificate that lives less than 90 days — it logs a warning naming the file and the
-date, and records `pki.expiring` in the audit; once one has ended, an error and `pki.expired`. It
-keeps serving either way. `server pki status --config <server.toml>` says the same on demand for
-the Server host's certificates, and `opamp-fleetctl pki status --offline-dir <dir>` for the offline
-directory's. Both exit by a code that suits a monitoring job: `0` when nothing is ending, `1` when
-something is, `2` when something has ended.
+certificate, the client CA and the bootstrap CA end, each ML-DSA file beside its classical twin, and
+every CA of a bundle such as a `client_ca_file` that holds both client CAs. Thirty days before — or
+in the last third of the life of a certificate that lives less than 90 days — it logs a warning
+naming the file and the date, and records `pki.expiring` in the audit; once one has ended, an error
+and `pki.expired`. It keeps serving either way. `server pki status --config <server.toml>` says the
+same on demand for the Server host's certificates, and `opamp-fleetctl pki status --offline-dir
+<dir>` for the offline directory's. Both exit by a code that suits a monitoring job: `0` when
+nothing is ending, `1` when something is, `2` when something has ended.
 
 ```console
 $ server pki status --config /etc/opamp-fleet-server/server.toml

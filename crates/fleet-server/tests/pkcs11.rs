@@ -78,6 +78,8 @@ fn client_ca_on(
 ) -> ClientCaConfig {
     let _ = dir;
     ClientCaConfig {
+        cert_file_ml_dsa: None,
+        key_file_ml_dsa: None,
         cert_file,
         key_file: None,
         key_label: Some(label.to_string()),
@@ -255,6 +257,8 @@ fn a_host_moves_to_the_token_key_at_its_ordinary_renewal() {
     std::fs::write(dir.path().join("old.pem"), &old_pem).expect("old CA file");
     std::fs::write(dir.path().join("old-key.pem"), old_key.serialize_pem()).expect("old key file");
     let old_ca = ClientCa::from_config(&ClientCaConfig {
+        cert_file_ml_dsa: None,
+        key_file_ml_dsa: None,
         cert_file: dir.path().join("old.pem"),
         key_file: Some(dir.path().join("old-key.pem")),
         key_label: None,

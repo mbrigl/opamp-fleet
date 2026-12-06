@@ -230,10 +230,21 @@ max_package_size_bytes = 1073741824
 # whole of admission: the Agent plane has no credential, and an [auth] section is refused at
 # startup. The Operator plane asks
 # for none; a browser reaches it with the password of [rest.auth].
+#
+# cert_file_ml_dsa and key_file_ml_dsa, both or neither, are the Agent plane's ML-DSA-65 chain and
+# key, presented to a Client that names its CA and offers ML-DSA-65; every other peer, opamp-go
+# included, gets the classical chain. Only a build with the post-quantum feature, as the release
+# artifacts are, takes them; a build without it refuses to start, naming the feature. The Server
+# refuses them while client_ca_file holds no ML-DSA CA, while [client_ca] names no ML-DSA pair,
+# and when the key is not ML-DSA-65 or not the certificate's. The Operator plane never serves them.
+# client_ca_file then holds every client CA, the ML-DSA one included, and an ML-DSA CA there must
+# not share its subject with a classical one.
 [tls]
 cert_file = "cert.pem"
 key_file = "key.pem"
 client_ca_file = "client-ca.pem"
+# cert_file_ml_dsa = "server-ml-dsa.pem"
+# key_file_ml_dsa = "server-ml-dsa-key.pem"
 
 # The certificate authority that signs Agent CSRs. Present is what arms the CSR flow:
 # the Server declares AcceptsConnectionSettingsRequest, and an Agent that holds one of its
@@ -247,10 +258,19 @@ client_ca_file = "client-ca.pem"
 # unnoticed is good for, and a Client renews at two thirds of it.
 # The key is named by exactly one of key_file, a PKCS#8 PEM file, and key_label, a key on the
 # [pkcs11] token below.
+#
+# cert_file_ml_dsa and key_file_ml_dsa, both or neither, are the ML-DSA-65 client CA, which signs a
+# request for an ML-DSA-65 key; the classical CA signs a classical one. The key is a PKCS#8 PEM
+# file in the seed form, never a label on the token. validity_days holds for both. While the pair
+# is named, client_ca_file must hold both CAs. Only a build with the post-quantum feature takes
+# them. A member moves to ML-DSA at once only from a certificate the Server signed, in a chain
+# rooted in an approved enrolment, and only once per host; every other move is refused for now.
 # [client_ca]
 # cert_file = "client-ca.pem"
 # key_file = "client-ca-key.pem"
 # validity_days = 30
+# cert_file_ml_dsa = "client-ca-ml-dsa.pem"
+# key_file_ml_dsa = "client-ca-ml-dsa-key.pem"
 
 # ENROLMENT: how a fresh host gets its first certificate. It connects with a BOOTSTRAP
 # certificate from a CA of its own — never the client CA. That opens

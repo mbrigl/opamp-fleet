@@ -38,7 +38,10 @@ pub(crate) mod placement;
 mod rollout;
 mod session;
 mod views;
-pub use approval::{bad_request, unavailable, MEMBER_DOES_NOT_ENROL, NEEDS_A_PROOF, RETRY_AFTER};
+pub use approval::{
+    bad_request, unavailable, MEMBER_DOES_NOT_ENROL, MOVE_NOT_AT_ONCE, NEEDS_A_PROOF,
+    RENEWS_AN_UNREGISTERED_ML_DSA, RETRY_AFTER,
+};
 pub use delivery::{StoreFull, UploadReservation};
 pub use rollout::{DeploymentReach, PendingConfigurationView, PendingPackageView};
 pub use views::{
@@ -522,6 +525,16 @@ impl UseCase {
     }
 }
 
+/// The kind of a key a request asks to be certified, or a CA signs with
+/// (SEC-agent-plane-ml-dsa-chains §14).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyKind {
+    /// ECDSA, Ed25519 or RSA.
+    Classical,
+    /// ML-DSA-65, only in a build with `post-quantum`.
+    MlDsa65,
+}
+
 /// The CSR flow's port (SEC-admission-by-client-certificate): what signs an Agent's certificate signing request. The local
 /// CA ([`ClientCa`](crate::ca::ClientCa)) is the adapter the composition root wires when
 /// `[client_ca]` is configured.
@@ -561,6 +574,26 @@ pub trait CertificateSigner: Send + Sync {
     /// # Errors
     /// Returns the `BadRequest` text for a request that claims another identity.
     fn check_claims(&self, csr_pem: &str, sender: &[u8]) -> Result<(), String>;
+
+    /// The kind of the key a CSR asks to be certified, which the rules of signing turn on
+    /// (SEC-agent-plane-ml-dsa-chains §14). A signer that holds no CA of that kind refuses it,
+    /// and so is a request for an ML-DSA-44 or ML-DSA-87 key refused. A classical signer, which
+    /// is what a default build has, answers [`KeyKind::Classical`].
+    ///
+    /// # Errors
+    /// Returns the `BadRequest` text, naming the missing CA or the parameter set.
+    fn requested_kind(&self, csr_pem: &str) -> Result<KeyKind, String> {
+        let _ = csr_pem;
+        Ok(KeyKind::Classical)
+    }
+
+    /// The kind of the CA whose subject hashes to `issuer` ([`CertId::issuer`]), when it is one
+    /// of the client CAs this signer knows: its own, or another of `[tls] client_ca_file`. A
+    /// classical signer answers [`KeyKind::Classical`] for every issuer.
+    fn issuer_kind(&self, issuer: &str) -> Option<KeyKind> {
+        let _ = issuer;
+        Some(KeyKind::Classical)
+    }
 }
 
 // The types of the state the contexts keep in `AppState` and its records: the module root names

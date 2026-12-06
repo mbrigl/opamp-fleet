@@ -1261,6 +1261,55 @@ pub struct TlsConfig {
     /// reaches a route — the package download included. An `Option` only so its absence can be
     /// named at startup.
     pub client_ca_file: Option<PathBuf>,
+    /// The Agent plane's ML-DSA-65 chain, PEM, beside `cert_file`: presented to a peer that names
+    /// its CA and offers ML-DSA-65 (SEC-agent-plane-ml-dsa-chains §6, §9). Set with
+    /// `key_file_ml_dsa`, both or neither, and only in a build with `post-quantum`. The Operator
+    /// plane never serves it.
+    #[serde(default)]
+    pub cert_file_ml_dsa: Option<PathBuf>,
+    /// The ML-DSA-65 key of `cert_file_ml_dsa`, PKCS#8 PEM in the `seed` form.
+    #[serde(default)]
+    pub key_file_ml_dsa: Option<PathBuf>,
+}
+
+impl TlsConfig {
+    /// The ML-DSA pair, when it is named (SEC-agent-plane-ml-dsa-chains §6).
+    ///
+    /// # Errors
+    /// Returns an error naming the keys when one is named without the other.
+    pub fn ml_dsa_pair(&self) -> Result<Option<(&PathBuf, &PathBuf)>, String> {
+        pair(
+            "[tls]",
+            self.cert_file_ml_dsa.as_ref(),
+            self.key_file_ml_dsa.as_ref(),
+        )
+    }
+}
+
+/// An ML-DSA pair of `section`, both or neither (SEC-agent-plane-ml-dsa-chains §6).
+fn pair<'a>(
+    section: &str,
+    cert: Option<&'a PathBuf>,
+    key: Option<&'a PathBuf>,
+) -> Result<Option<(&'a PathBuf, &'a PathBuf)>, String> {
+    match (cert, key) {
+        (Some(cert), Some(key)) => Ok(Some((cert, key))),
+        (None, None) => Ok(None),
+        _ => Err(format!(
+            "{section} names cert_file_ml_dsa and key_file_ml_dsa both or neither"
+        )),
+    }
+}
+
+/// What an `_ml_dsa` key is refused with in a build without the `post-quantum` feature
+/// (SEC-agent-plane-ml-dsa-chains §6).
+#[must_use]
+pub fn ml_dsa_needs_the_feature(key: &str) -> String {
+    format!(
+        "{key} is set, and this Server is built without the post-quantum feature, so it can \
+         neither serve nor sign ML-DSA-65 — run a release build, build with --features \
+         post-quantum, or remove the key"
+    )
 }
 
 /// The `[client_ca]` section (SEC-admission-by-client-certificate): the certificate authority this Server signs Agent CSRs
@@ -1283,9 +1332,30 @@ pub struct ClientCaConfig {
     /// certificate nobody noticed was stolen, and revocation ends one that was (SEC-admission-by-client-certificate).
     #[serde(default = "default_validity_days")]
     pub validity_days: u32,
+    /// The ML-DSA client CA's certificate, PEM: what the Server signs a request for an ML-DSA-65
+    /// key with (SEC-agent-plane-ml-dsa-chains §4, §6). Set with `key_file_ml_dsa`, both or
+    /// neither, and only in a build with `post-quantum`. `validity_days` holds for it too.
+    #[serde(default)]
+    pub cert_file_ml_dsa: Option<PathBuf>,
+    /// The ML-DSA client CA's key, a PKCS#8 PEM file in the `seed` form; never a label on the
+    /// token (SEC-agent-plane-ml-dsa-chains §5).
+    #[serde(default)]
+    pub key_file_ml_dsa: Option<PathBuf>,
 }
 
 impl ClientCaConfig {
+    /// The ML-DSA pair, when it is named (SEC-agent-plane-ml-dsa-chains §6).
+    ///
+    /// # Errors
+    /// Returns an error naming the keys when one is named without the other.
+    pub fn ml_dsa_pair(&self) -> Result<Option<(&PathBuf, &PathBuf)>, String> {
+        pair(
+            "[client_ca]",
+            self.cert_file_ml_dsa.as_ref(),
+            self.key_file_ml_dsa.as_ref(),
+        )
+    }
+
     /// Loud validation (DEV-six-crates-tokio-axum-socket2): a CA that cannot sign, or one whose certificates expire before
     /// the Client would renew them, is a configuration error rather than a runtime surprise.
     fn check(&self) -> Result<(), String> {
@@ -1297,7 +1367,15 @@ impl ClientCaConfig {
                 "[client_ca] names its key as exactly one of key_file and key_label".to_string(),
             );
         }
-        for path in std::iter::once(&self.cert_file).chain(&self.key_file) {
+        let ml_dsa = self.ml_dsa_pair()?;
+        #[cfg(not(feature = "post-quantum"))]
+        if ml_dsa.is_some() {
+            return Err(ml_dsa_needs_the_feature("[client_ca] cert_file_ml_dsa"));
+        }
+        for path in std::iter::once(&self.cert_file)
+            .chain(&self.key_file)
+            .chain(ml_dsa.into_iter().flat_map(|(cert, key)| [cert, key]))
+        {
             if !path.exists() {
                 return Err(format!("[client_ca] {} does not exist", path.display()));
             }
@@ -1932,6 +2010,25 @@ impl ServerConfig {
                  the handshake"
                     .to_string(),
             );
+        }
+        // A Server that serves the ML-DSA chain also signs ML-DSA requests
+        // (SEC-agent-plane-ml-dsa-chains §6).
+        if tls.ml_dsa_pair()?.is_some() {
+            #[cfg(not(feature = "post-quantum"))]
+            return Err(ml_dsa_needs_the_feature("[tls] cert_file_ml_dsa"));
+            #[cfg(feature = "post-quantum")]
+            if self
+                .client_ca
+                .as_ref()
+                .is_some_and(|ca| ca.cert_file_ml_dsa.is_none())
+            {
+                return Err(
+                    "[tls] cert_file_ml_dsa is set while [client_ca] names no cert_file_ml_dsa \
+                     and key_file_ml_dsa — a Server that serves the ML-DSA chain also signs \
+                     ML-DSA requests"
+                        .to_string(),
+                );
+            }
         }
         if self.enrolment.is_some() && self.client_ca.is_none() {
             return Err(
@@ -4411,5 +4508,87 @@ mod tests {
             err.contains("FLEET_SERVER__DATABASE__POSTGRES__PASSWORD"),
             "{err}"
         );
+    }
+
+    /// Loads `[tls]` with `tls_extra`, and `[client_ca]` with `client_ca_extra`, every named file
+    /// present.
+    fn load_ml_dsa(tls_extra: &str, client_ca_extra: &str) -> Result<ServerConfig, String> {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for file in ["ca.pem", "ca-key.pem", "ml.pem", "ml-key.pem"] {
+            std::fs::write(dir.path().join(file), "x").expect("write");
+        }
+        let at = |file: &str| dir.path().join(file).display().to_string();
+        let fill = |text: &str| {
+            text.replace("ML", &at("ml.pem"))
+                .replace("MK", &at("ml-key.pem"))
+        };
+        let toml = format!(
+            "[tls]\ncert_file = \"c.pem\"\nkey_file = \"k.pem\"\nclient_ca_file = \"ca.pem\"\n{}\
+             [client_ca]\ncert_file = {:?}\nkey_file = {:?}\n{}",
+            fill(tls_extra),
+            at("ca.pem"),
+            at("ca-key.pem"),
+            fill(client_ca_extra),
+        );
+        let path = dir.path().join("server.toml");
+        std::fs::write(&path, toml).expect("write");
+        ServerConfig::load(&path)
+    }
+
+    /// Each ML-DSA pair is named both or neither, naming the keys.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn an_ml_dsa_pair_is_named_both_or_neither() {
+        for (tls, client_ca, section) in [
+            ("cert_file_ml_dsa = \"ML\"\n", "", "[tls]"),
+            ("key_file_ml_dsa = \"MK\"\n", "", "[tls]"),
+            ("", "cert_file_ml_dsa = \"ML\"\n", "[client_ca]"),
+            ("", "key_file_ml_dsa = \"MK\"\n", "[client_ca]"),
+        ] {
+            let refused = load_ml_dsa(tls, client_ca).expect_err("one of a pair");
+            assert!(
+                refused.contains(section) && refused.contains("both or neither"),
+                "{refused}"
+            );
+        }
+        assert!(
+            load_ml_dsa("", "").is_ok(),
+            "without a pair it starts as before"
+        );
+    }
+
+    /// A build without the `post-quantum` feature fails the start on any `_ml_dsa` key, naming
+    /// the feature.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn without_the_feature_an_ml_dsa_key_fails_the_start() {
+        let pair = "cert_file_ml_dsa = \"ML\"\nkey_file_ml_dsa = \"MK\"\n";
+        for (tls, client_ca, key) in [
+            (pair, pair, "[client_ca] cert_file_ml_dsa"),
+            (pair, "", "[tls] cert_file_ml_dsa"),
+        ] {
+            let refused = load_ml_dsa(tls, client_ca).expect_err("refused");
+            assert!(
+                refused.contains(key) && refused.contains("post-quantum"),
+                "{refused}"
+            );
+        }
+    }
+
+    /// A Server that serves the ML-DSA chain signs ML-DSA requests too: `[tls] cert_file_ml_dsa`
+    /// with a `[client_ca]` without its ML-DSA pair fails the start, naming the keys.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn serving_the_ml_dsa_chain_needs_the_ml_dsa_client_ca() {
+        let pair = "cert_file_ml_dsa = \"ML\"\nkey_file_ml_dsa = \"MK\"\n";
+        let refused = load_ml_dsa(pair, "").expect_err("refused");
+        assert!(
+            refused.contains("[tls] cert_file_ml_dsa") && refused.contains("[client_ca]"),
+            "{refused}"
+        );
+        assert!(load_ml_dsa(pair, pair).is_ok());
+        assert!(load_ml_dsa("", pair).is_ok());
     }
 }

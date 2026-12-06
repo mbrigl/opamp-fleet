@@ -1084,6 +1084,7 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "windows-service",
+ "x509-cert 0.3.0",
  "x509-parser",
  "zeroize",
 ]
@@ -1161,6 +1162,7 @@ dependencies = [
  "utoipa",
  "utoipa-axum",
  "webpki-roots 1.0.12",
+ "x509-cert 0.3.0",
  "x509-parser",
  "zeroize",
 ]

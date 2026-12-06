@@ -18,7 +18,9 @@ path = "src/main.rs"
 # artifacts. Without it the key fails the start, and the signatures are still stored, offered and
 # served as bytes.
 # It also turns on the hybrid TLS key exchange of `opamp` (SEC-key-exchange-hybrid-ml-kem §7).
-post-quantum = ["fleet-core/post-quantum", "opamp/post-quantum"]
+# It also signs and serves the Agent plane's ML-DSA-65 chains, with the `x509-cert` the ML-DSA
+# certificates of `fleet-core` are built with (SEC-agent-plane-ml-dsa-chains §3).
+post-quantum = ["fleet-core/post-quantum", "opamp/post-quantum", "dep:x509-cert"]
 
 [dependencies]
 opamp = { workspace = true, features = ["server"] }
@@ -81,6 +83,9 @@ tokio-postgres-rustls.workspace = true
 # bootstrap password and a Basic password before it is verified are held in buffers wiped on drop.
 # No TLS or crypto backend comes with it (SEC-tls13-bounded-input-capped-waits).
 zeroize.workspace = true
+# The names, and the PEM, of the ML-DSA host certificates the client CA signs, only in a build with
+# `post-quantum` (SEC-agent-plane-ml-dsa-chains §3).
+x509-cert = { workspace = true, optional = true, features = ["builder", "pem"] }
 
 [dev-dependencies]
 # A Gateway in front of two instances in one test process
@@ -96,3 +101,6 @@ proc-macro2.workspace = true
 # The tests sign the ML-DSA-65 signatures the Server checks with `[packages]
 # verification_key_ml_dsa` (PKG-signatures-hybrid-ml-dsa §6).
 ml-dsa = { workspace = true, features = ["getrandom"] }
+# The tests build the ML-DSA-65 certificates of the Agent plane's ML-DSA chains
+# (SEC-agent-plane-ml-dsa-chains §3).
+x509-cert = { workspace = true, features = ["builder", "pem"] }
