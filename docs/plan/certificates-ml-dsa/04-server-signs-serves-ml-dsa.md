@@ -97,3 +97,44 @@ with the human — nothing runs unattended
 ([DEV-maintainer-decides-agents-implement §5](../../adr/DEV-maintainer-decides-agents-implement.md)).
 Stop: if an existing Server test has to change, or the signer port has to change its shape, the
 session hands off with a note under `.scratch/`.
+
+## Where it stands (stopped 2026-12-06)
+
+The session stopped at the Mode's second stop before writing code: the signer port has to change
+its shape.
+
+- The rules of clause 14 of the record are decided in `fleet::approval`, which
+  `crates/fleet-core/tests/dependency_direction.rs` ranks Core. Every one of them turns on the
+  kind of the request's key: an ML-DSA request renews or moves, a classical one renews as today.
+- A request reaches the Core as raw bytes (`fleet::session` calls `AppState::issue`). Only the
+  `CertificateSigner` port reads it, and a test of `ca` keeps it so,
+  `no_code_reads_a_request_through_another_pem_reader`. A Core module may name neither `ca` nor
+  `fleet_core::x509::ml_dsa`, both Adapters.
+- None of the port's four methods answers the kind: `sign`, `renewal_proof` (the renewed
+  certificate's facts), `bootstrap_proof_id` and `check_claims`.
+- Signing first and reading the kind from the new certificate's issuer would sign what the rules
+  then refuse. The criteria say the Server signs nothing.
+
+A proposal, for the human to decide:
+
+- The port gains one method, `fn requested_kind(&self, csr_pem: &str) -> Result<KeyKind, String>`,
+  `KeyKind` being `Classical` or `MlDsa65`. A request of ML-DSA-44 or ML-DSA-87 is its error,
+  answered `BadRequest`. A default build answers `Classical` or the parse error.
+- The Core also needs the kind of the renewed certificate and of the register's entries of a
+  Host, to tell a move from an ML-DSA renewal and a Host that has moved. Both are known by issuer:
+  `revocation::Authority` gains a field `ml_dsa: bool`, set by `tls::server_tls` from the key of
+  each CA of `client_ca_file`. That is a new field in 19 existing test literals of `Authority`
+  (fleet-server, fleet-agent and fleet-tools tests), each a mechanical change. The alternative
+  is a second port method, `fn issuer_kind(&self, issuer: &str) -> Option<KeyKind>`, with no test
+  literal touched.
+
+Two further questions came up while reading:
+
+- `[client_ca] cert_file` is a required `PathBuf`. Clause 6 lets `[client_ca]` name the ML-DSA
+  pair alone. Making it optional changes the type in five existing test literals of
+  `ClientCaConfig`, which is not a new field. This ticket could keep it required and leave the
+  ML-DSA-only `[client_ca]` to ticket 09, which removes the classical key.
+- `scripts/check-interop.sh` runs `interop_opamp_go` in the default build only. A Server with both
+  pairs needs the feature. So the Go criterion needs a feature-gated interop test and a second
+  run of the script with `--features fleet-server/post-quantum`, and the script is not in this
+  ticket's Touches.
