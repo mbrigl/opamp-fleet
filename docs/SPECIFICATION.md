@@ -125,11 +125,16 @@ protocol and its agents actually allow.
   issued to its host, and it obtains that certificate in a separate enrolment that is time-limited
   and approved. This is done with the protocol's own means — client certificates, the CSR flow,
   and the `ConnectionSettings` offers that let the Server renew a Client's certificate — never
-  through a private side channel. Software is installed only when it is signed with a key the
-  operator holds and fetched from the fleet itself — the Server, or a Gateway relaying it. No
-  vulnerability can be ruled out, so the project shrinks the chance of one and the damage it can
-  do: every input from the network is bounded before it is parsed, the parsers are fuzzed, and the
-  dependencies are checked before they are merged.
+  through a private side channel. TLS alone proves only the Server to the Client. A secret the
+  fleet shares proves membership but not which host a peer is, and taking one host gives it away
+  for every host. A token per host travels with every request, where a proxy or a log can read it.
+  A client certificate names its host, and its key is made on the host and never leaves it. The
+  certificate is short-lived and renewed with a new key. So an old copy of a key opens nothing once
+  its certificate has ended, and the renewal is exercised long before it is needed. Software is
+  installed only when it is signed with a key the operator holds and fetched from the fleet itself —
+  the Server, or a Gateway relaying it. No vulnerability can be ruled out, so the project shrinks
+  the chance of one and the damage it can do: every input from the network is bounded before it is
+  parsed, the parsers are fuzzed, and the dependencies are checked before they are merged.
 - **Widen only a loop that holds.** The control loop — configure, apply, report back — holds for
   every Managed Process the build carries. A new capability, kind or mode is built on that loop
   and holds the same way, not beside it.
@@ -264,6 +269,9 @@ Only a normalization renumbers them
    Supervisor.
 6. **Q-6** — **No downgrade.** No Client shall install a Package below the highest version it has
    installed for that Agent type, or below the highest floor the operator signed for it.
+7. **Q-7** — **A host's key ends on its own.** Every client certificate the Server issues shall end
+   at most 90 days after it is issued. The Client shall renew it before it ends, over a new key it
+   makes on the host, without an operator.
 
 ## Non-Goals
 

@@ -3,7 +3,8 @@
 [← The Client](client.md) · [User Manual](README.md)
 
 How the Client reaches the Server, proves who it is, gets its first certificate, and takes the
-settings the Server offers.
+settings the Server offers. Why it proves itself by a certificate is under
+[Why a client certificate](client-identity.md).
 
 ## At a glance
 

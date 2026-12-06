@@ -92,6 +92,9 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   certificate obtains its client certificate and becomes a Host. Say Enrolment, not registration,
   which names a service registered with the operating system.
   _Avoid:_ onboarding, enrollment.
+- **Renewal** — the exchange in which a Host obtains the successor of its client certificate over a
+  new key made on the host, before the certificate ends and without an operator. Enrolment, not
+  Renewal, gives a host its first client certificate.
 - **Enrolling peer** — a peer of a Gateway whose certificate chains to the bootstrap CA alone; the
   Gateway relays one plain-HTTP enrolment request of it and nothing else.
   _Avoid:_ bootstrap client, enrolling Agent.
