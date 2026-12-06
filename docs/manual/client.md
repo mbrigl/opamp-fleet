@@ -29,6 +29,7 @@ it also carries other Clients to the Server.
 | [Native packages and scripts](client-install-packages.md) | install from a `.deb`, `.rpm` or `.msi`, with `install.sh`, `install.ps1` or winget |
 | [Process account](client-process-account.md) | run the Managed Processes under an account apart from the Client's |
 | [Connecting and enrolment](client-connection.md) | choose a transport, enrol a new host, and see what the Server may change |
+| [Why a client certificate](client-identity.md) | understand why TLS alone is not enough, why no token stands in for the certificate, and what its renewal buys |
 | [Supervisors](client-supervisors.md) | put a Collector or any other program under management, and decide who owns the blocks |
 | [Package updates](client-packages.md) | follow a package from the offer to the swap, with resume, floors and rollback |
 | [Updating the Client itself](client-self-update.md) | follow one self-update: hold, switch, probation, commit or rollback, retry |

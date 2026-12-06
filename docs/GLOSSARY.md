@@ -87,11 +87,19 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   _Avoid:_ main agent.
 - **Bootstrap certificate** — the short-lived certificate a host presents to ask for enrolment;
   its subject values describe the Host it becomes.
-  _Avoid:_ join token, enrolment token.
+  _Avoid:_ join token.
+- **Enrolment token** — a secret the Server issues on the Operator plane that lets a host ask for
+  enrolment on the Server's enrolment listener, without a certificate. It carries the subject
+  values of the Hosts it enrols, ends on a date, and serves a bounded number of hosts. It admits
+  nobody to the fleet.
+  _Avoid:_ join token, bootstrap token.
 - **Enrolment** — the time-limited, operator-approved exchange in which a host holding a bootstrap
-  certificate obtains its client certificate and becomes a Host. Say Enrolment, not registration,
-  which names a service registered with the operating system.
+  certificate or an enrolment token obtains its client certificate and becomes a Host. Say
+  Enrolment, not registration, which names a service registered with the operating system.
   _Avoid:_ onboarding, enrollment.
+- **Renewal** — the exchange in which a Host obtains the successor of its client certificate over a
+  new key made on the host, before the certificate ends and without an operator. Enrolment, not
+  Renewal, gives a host its first client certificate.
 - **Enrolling peer** — a peer of a Gateway whose certificate chains to the bootstrap CA alone; the
   Gateway relays one plain-HTTP enrolment request of it and nothing else.
   _Avoid:_ bootstrap client, enrolling Agent.
