@@ -171,9 +171,10 @@ None.
 ## Sources / Prior art
 
 - Kubernetes, *TLS bootstrapping* —
-  <https://kubernetes.io/docs/reference/access-authn-authz/kubelet-tls-bootstrapping/>: a bootstrap
-  token in a bearer header lets a kubelet submit a CSR, which a controller or an operator approves;
-  the kubelet then uses its own certificate.
+  <https://kubernetes.io/docs/reference/access-authn-authz/kubelet-tls-bootstrapping/>: a kubelet
+  authenticates with a bootstrap token to submit a CSR, an outside process, possibly a person,
+  approves it, and the kubelet then uses its own key and signed certificate. The page does not say
+  how the token travels.
 - Kubernetes, *Authenticating with bootstrap tokens* —
   <https://kubernetes.io/docs/reference/access-authn-authz/bootstrap-tokens/>: a token of a public
   id and a secret, with an expiration.
@@ -186,7 +187,7 @@ None.
 - RFC 6750, *The OAuth 2.0 Authorization Framework: Bearer Token Usage* —
   <https://www.rfc-editor.org/rfc/rfc6750>: the `Authorization: Bearer` header, and that a bearer
   token is sent only over TLS.
-- The links were taken from memory and not fetched in this session. The reviewer checks them.
+- All five pages were fetched on 2026-12-06 and say what is written above.
 
 ## Consequences
 
