@@ -367,7 +367,7 @@ nowhere and the test does not exempt it.
   ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `instance::serve`
   wires it to each plane under that plane's own name. `pki` is
   `server pki status` and the running Server's warnings before a certificate it depends on ends,
-  every certificate of each file read (OPS-operator-program-fleetctl).
+  every CA of a CA bundle read (OPS-operator-program-fleetctl).
 - **Server admission** — `agent_cases::Admission` requires the client certificate on every request
   to `/v1/opamp` and reads no `Authorization` header, admits a bootstrap certificate only while the
   enrolment window is open, and guards the package download with the same certificate. Behind

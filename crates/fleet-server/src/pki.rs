@@ -27,8 +27,8 @@ pub fn read_ending(file: &Path) -> Result<Ending, String> {
 }
 
 /// Reads the end of every certificate of a PEM file: each CA of a bundle such as
-/// `client_ca_file`, which holds the classical and the ML-DSA client CA, and each certificate of
-/// a chain (SEC-agent-plane-ml-dsa-chains §4, OPS-operator-program-fleetctl §21).
+/// `client_ca_file`, which holds the classical and the ML-DSA client CA
+/// (SEC-agent-plane-ml-dsa-chains §4, OPS-operator-program-fleetctl §21).
 ///
 /// # Errors
 /// Returns the message to print when the file cannot be read or holds no certificate.
@@ -67,17 +67,58 @@ pub fn depended_on(config: &ServerConfig) -> Vec<PathBuf> {
     files
 }
 
+/// The CA bundles among [`depended_on`]: `[tls] client_ca_file`, which holds every client CA, and
+/// `[enrolment] bootstrap_ca_file`. Each CA of a bundle is read and judged; of every other file,
+/// a certificate chain, the first certificate alone, as before (SEC-agent-plane-ml-dsa-chains §4).
+#[must_use]
+pub fn bundles(config: &ServerConfig) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = Vec::new();
+    if let Some(tls) = &config.tls {
+        files.extend(tls.client_ca_file.clone());
+    }
+    if let Some(enrolment) = &config.enrolment {
+        files.push(enrolment.bootstrap_ca_file.clone());
+    }
+    files
+}
+
+/// The ends of `file`: every CA of it when it is one of `bundles`, else its first certificate.
+fn endings_of(file: &Path, bundles: &[PathBuf]) -> Result<Vec<Ending>, String> {
+    if bundles.iter().any(|bundle| bundle == file) {
+        read_endings(file)
+    } else {
+        read_ending(file).map(|ending| vec![ending])
+    }
+}
+
 /// `server pki status` (OPS-operator-program-fleetctl §22): every certificate the configuration depends on, with
 /// its end.
 ///
 /// # Errors
 /// Returns the message to print when a named file cannot be read.
 pub fn status(config: &ServerConfig) -> Result<Vec<Ending>, String> {
+    let bundles = bundles(config);
     let mut endings = Vec::new();
     for file in depended_on(config) {
-        endings.extend(read_endings(&file)?);
+        endings.extend(endings_of(&file, &bundles)?);
     }
     Ok(endings)
+}
+
+/// What [`loaded`] reads of the files `config` depends on, every CA of each bundle included.
+#[must_use]
+pub fn loaded_of(config: &ServerConfig) -> Vec<Ending> {
+    let bundles = bundles(config);
+    depended_on(config)
+        .iter()
+        .flat_map(|file| match endings_of(file, &bundles) {
+            Ok(endings) => endings,
+            Err(e) => {
+                tracing::warn!("cannot read when a certificate ends: {e}");
+                Vec::new()
+            }
+        })
+        .collect()
 }
 
 /// The audit key `[audit] key_label` names on the `[pkcs11]` token, as `server pki status` prints
@@ -115,11 +156,11 @@ pub fn exit_code(endings: &[Ending], now: OffsetDateTime) -> i32 {
 pub fn loaded(files: &[PathBuf]) -> Vec<Ending> {
     files
         .iter()
-        .flat_map(|file| match read_endings(file) {
-            Ok(endings) => endings,
+        .filter_map(|file| match read_ending(file) {
+            Ok(ending) => Some(ending),
             Err(e) => {
                 tracing::warn!("cannot read when a certificate ends: {e}");
-                Vec::new()
+                None
             }
         })
         .collect()
@@ -149,6 +190,7 @@ pub fn warn_endings(
                 tracing::warn!(
                     file = %ending.file.display(),
                     serving_until = %ending.not_after.date(),
+                    file_until = ?on_disk.first().map(|on_disk| on_disk.not_after.date()),
                     "the file holds another certificate than the Server serves; restart the Server to serve it"
                 );
                 if !replaced.contains(&ending.file) {
@@ -339,7 +381,7 @@ mod tests {
 
     /// `server pki status` and the running Server read the end of every CA of a bundle, such as
     /// a `client_ca_file` with the classical and the ML-DSA client CA, and the ML-DSA files
-    /// beside their classical twins.
+    /// beside their classical twins; of a certificate chain, the first certificate alone.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
     /// Verifies: OPS-operator-program-fleetctl
     #[test]
@@ -357,6 +399,14 @@ mod tests {
         for file in ["server.pem", "server-ml-dsa.pem", "ca.pem", "ca-ml-dsa.pem"] {
             aged_ca(&at(file), 10, 3000);
         }
+        // A chain's certificates after its first are not judged, as before: this one has ended.
+        aged_ca(&at("intermediate.pem"), 3650, -1);
+        let chain = format!(
+            "{}{}",
+            std::fs::read_to_string(at("server.pem")).expect("read"),
+            std::fs::read_to_string(at("intermediate.pem")).expect("read")
+        );
+        std::fs::write(at("server.pem"), chain).expect("write");
         let config: ServerConfig = toml::from_str(&format!(
             "[tls]\ncert_file = {:?}\nkey_file = \"k.pem\"\nclient_ca_file = {:?}\n\
              cert_file_ml_dsa = {:?}\nkey_file_ml_dsa = \"mk.pem\"\n\
@@ -372,6 +422,7 @@ mod tests {
         let endings = status(&config).expect("status");
         let of = |name: &str| endings.iter().filter(|e| e.file == at(name)).count();
         assert_eq!(of("client-cas.pem"), 2, "both CAs of the bundle");
+        assert_eq!(of("server.pem"), 1, "a chain's first certificate alone");
         assert_eq!(of("server-ml-dsa.pem"), 1);
         assert_eq!(of("ca-ml-dsa.pem"), 1);
         let now = OffsetDateTime::now_utc();
@@ -381,7 +432,7 @@ mod tests {
             "the second CA of the bundle is ending"
         );
         let audit = Recorded::default();
-        let replaced = warn_endings(&loaded(&depended_on(&config)), Some(&audit), now);
+        let replaced = warn_endings(&loaded_of(&config), Some(&audit), now);
         assert!(replaced.is_empty(), "{replaced:?}");
         assert_eq!(
             audit.0.lock().expect("lock").len(),
