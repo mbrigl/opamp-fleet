@@ -172,6 +172,9 @@ mod tests {
         assert!(Sequence::of(Some(4), &report(6, false)).report_full_state);
         assert!(!Sequence::of(Some(4), &report(5, false)).report_full_state);
         assert!(!Sequence::of(Some(4), &report(6, true)).report_full_state);
+        // Any number but the next is a gap: a lower one and the same one too.
+        assert!(Sequence::of(Some(9), &report(0, false)).report_full_state);
+        assert!(Sequence::of(Some(9), &report(9, false)).report_full_state);
         // The count wraps: the number after the largest is zero.
         assert!(!Sequence::of(Some(u64::MAX), &report(0, false)).report_full_state);
     }
@@ -201,8 +204,8 @@ mod tests {
         assert!(!Sequence::of(None, &report(0, false)).restarted);
     }
 
-    /// A hash without the map keeps a stored map of the same hash; a changed hash, a map, or a
-    /// first report replaces what is stored.
+    /// A hash without the map keeps a stored map of the same hash; a changed hash, a map (also
+    /// one of the same hash), or a first report replaces what is stored.
     /// Verifies: DEV-six-crates-tokio-axum-socket2
     #[test]
     fn a_hash_alone_does_not_replace_the_map_of_its_hash() {
@@ -218,6 +221,17 @@ mod tests {
             stored,
             Some(components(b"a", true)),
             "the map of its hash stays"
+        );
+
+        let mut other = components(b"a", true);
+        other
+            .components
+            .insert("exporter".to_string(), ComponentDetails::default());
+        merge_available_components(&mut stored, other.clone());
+        assert_eq!(
+            stored,
+            Some(other),
+            "a map replaces the map of the same hash"
         );
 
         merge_available_components(&mut stored, components(b"b", false));
