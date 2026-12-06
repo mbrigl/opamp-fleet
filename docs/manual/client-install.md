@@ -86,7 +86,7 @@ SCM's own refusal.
 
 | File | Offered as | Without `--interactive`, the install… |
 |---|---|---|
-| `server-ca.pem` | the CA of the Server | copies it beside `supervisor.toml` and names it in `[tls] ca_file` |
+| `server-ca.pem` | the CA of the Server | copies it beside `supervisor.toml` and names it in `[tls] ca_file`. A file that holds the ML-DSA server CA holds the host's Server connections to the ML-DSA chain: give it only as [ML-DSA-65 certificates](setup.md#ml-dsa-65-certificates) says. |
 | `bootstrap.pem` + `bootstrap-key.pem` | the bootstrap pair | enrols with them and waits for approval. One alone is ignored with a warning. |
 | `bootstrap.p12` | the bootstrap pair in one file | enrols with it, under the password `--bootstrap-password-file` reads. Beside a PEM file, neither identity is used. |
 | `package-signing-key.pub` | the package verification key | writes it as `[packages] verification_key`. A file without a 64-digit hex key is ignored with a warning. |

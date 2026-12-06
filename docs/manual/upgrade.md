@@ -14,6 +14,10 @@ This page takes a fleet to the release this manual describes, 0.8.9. It has two 
 the ones a fleet meets in order, and links to the sections of this manual that describe each
 behaviour.
 
+A fleet that holds [ML-DSA-65 certificates](setup.md#ml-dsa-65-certificates) rolls its Server back
+only after it takes the ML-DSA server CA out of every host's `server-ca.pem`. A Server rolled back
+first serves the classical chain alone, and cuts off every host that holds that CA.
+
 ## From 0.8.8 to 0.8.9
 
 A 0.8.8 fleet takes 0.8.9 as it took every release: the Server first, then the Clients. The

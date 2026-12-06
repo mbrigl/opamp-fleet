@@ -163,6 +163,28 @@ carries a date once its tag exists.
 
 ### Changed
 
+- **`opamp-fleetctl pki init --ml-dsa` now also makes the ML-DSA-65 CAs and server certificate**
+  ([SEC-agent-plane-ml-dsa-chains §16](docs/adr/SEC-agent-plane-ml-dsa-chains.md)). Beside the
+  ML-DSA-65 package signing key, it makes the ML-DSA server CA, the ML-DSA client CA and the
+  ML-DSA server certificate. `server-ca.pem` then holds both server CAs, the classical one first,
+  and `client-cas.pem` both client CAs; the fragments name the `_ml_dsa` keys. A host given that
+  `server-ca.pem` accepts only the ML-DSA chain from its Server. With `--ml-dsa` the product takes
+  at most 38 characters. `pki token-init --ml-dsa` makes the ML-DSA client CA as files beside the
+  token's classical one, and `pki server-cert --ml-dsa` signs an ML-DSA server certificate. `pki
+  add-ml-dsa` adds the set to an existing fleet: `server-cas.pem`, `client-cas.pem`, the ML-DSA
+  files and two fragments, overwriting nothing. `pki status` lists every CA of `server-ca.pem`.
+  A build without the `post-quantum` feature refuses every one of these, naming the feature.
+  **What to do:** nothing for a fleet without ML-DSA. To add it, follow the order of
+  [ML-DSA-65 certificates](docs/manual/setup.md#ml-dsa-65-certificates): the Server first, then
+  the hosts that reach it directly. A Gateway serves no ML-DSA chain yet, so give no host behind
+  one the ML-DSA server CA. A Client does not move to an ML-DSA certificate yet. Before a Server
+  rollback, take the ML-DSA server CA out of every host's `server-ca.pem`: a Server without the
+  `_ml_dsa` keys cuts those hosts off.
+- **A Client's own telemetry keeps the classical chain beside an ML-DSA anchor**
+  ([SEC-agent-plane-ml-dsa-chains §11](docs/adr/SEC-agent-plane-ml-dsa-chains.md)). A Client
+  whose `[tls] ca_file` holds the ML-DSA server CA accepts only the ML-DSA chain from its Server,
+  and still accepts a telemetry collector's or a third-party mirror's classical chain.
+  **What to do:** nothing.
 - **Every TLS connection prefers AES-256-GCM, and the Server and the Gateway choose the suite**
   ([SEC-suites-prefer-256-bit-keys](docs/adr/SEC-suites-prefer-256-bit-keys.md)). The suites with
   a 256-bit key now come first: AES-256-GCM, then ChaCha20-Poly1305, then AES-128-GCM. A quantum

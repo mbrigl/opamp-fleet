@@ -541,6 +541,92 @@ certificate, so nothing changes on the hosts. `server-cert` also makes a **Gatew
 certificate: give it the Gateway's names and use the pair as its `[gateway.tls] cert_file` and
 `key_file`.
 
+### ML-DSA-65 certificates
+
+A large quantum computer could recover an ECDSA key from its public half, and with the server CA's
+key stand in for the Server. So the fleet can hold ML-DSA-65 certificates beside the classical ones:
+an **ML-DSA server CA**, an **ML-DSA client CA** and an **ML-DSA server certificate**. They take a
+build with the `post-quantum` feature, of `opamp-fleetctl`, of the Server and of the Client, as
+every release artifact is; a build without it refuses every ML-DSA option, naming the feature. The
+bootstrap CA, the bootstrap certificates and the Operator plane stay classical.
+
+**What it does today, and what not yet.** A host given the ML-DSA server CA in its `server-ca.pem`
+holds its connections to its Server to the ML-DSA chain: OpAMP, package downloads and floors. It
+refuses a classical chain there, so a classical server certificate forged with a recovered key
+cannot fool it. Its own telemetry and a third-party mirror keep the classical chain, so a
+collector and a mirror need nothing. A Client does **not** move to an ML-DSA certificate yet: it
+keeps asking for a classical one at each renewal, and the Server's ML-DSA client CA signs no host
+certificate until that move comes
+([the deferred move](../backlog/fleet-move-to-ml-dsa-deferred.md)). A foreign agent, opamp-go
+among them, and every host without the ML-DSA server CA keep the classical chain.
+
+**A new fleet** makes the set with `pki init --ml-dsa`, beside the classical files of
+[step 1](#1-make-the-certificates) and the second package signing key:
+
+| Directory | File | Goes to | Secret? |
+|---|---|---|---|
+| `--server-dir` | `server-ml-dsa.pem`, `server-ml-dsa-key.pem` | the Server (`[tls] cert_file_ml_dsa`, `key_file_ml_dsa`) | the key |
+| | `client-ca-ml-dsa.pem`, `client-ca-ml-dsa-key.pem` | the Server (`[client_ca] cert_file_ml_dsa`, `key_file_ml_dsa`) | the key |
+| | `client-cas.pem` | the Server (`[tls] client_ca_file`): both client CAs | no |
+| `--offline-dir` | `server-ca.pem` | every Client (`[tls] ca_file`): both server CAs, the classical one first | no |
+| | `server-ca-ml-dsa.pem`, `server-ca-ml-dsa-key.pem` | nowhere: keep the key offline, to sign the next ML-DSA server certificate | **yes** |
+
+The CAs are `OpAMP Fleet ML-DSA Server CA` and `OpAMP Fleet ML-DSA Client CA`, by `--product`.
+With `--ml-dsa` the product takes at most 38 characters, so `<product> ML-DSA Server Certificate`
+stays within the 64 characters of a common name. `server.toml.fragment` names every `_ml_dsa`
+key. A fleet made so gives every host the ML-DSA server CA from its install.
+
+With `--ca-keys-on-token`, run `pki token-init --ml-dsa` on the Server host. It makes the
+classical client CA on the token as before, and the ML-DSA client CA as files in `--out`:
+`client-ca-ml-dsa.pem`, `client-ca-ml-dsa-key.pem` and `client-cas.pem`, which holds both. No
+ML-DSA key goes onto a token. `token.toml.fragment` names the ML-DSA pair, and `client-cas.pem`
+is `[tls] client_ca_file`, as `init`'s fragment names it.
+
+**An existing fleet** takes the set with `pki add-ml-dsa`, run where the offline directory is,
+with the Server's files in `--server-dir`:
+
+```console
+$ opamp-fleetctl pki add-ml-dsa --offline-dir fleet-offline --server-dir fleet-server \
+                               --name fleet.example.com --name 10.0.0.5 \
+                               --server-path /etc/opamp-fleet-server/tls --host-path /etc/opamp
+```
+
+It reads `server-ca.pem` from `--offline-dir`, and the Server's current `[tls] client_ca_file`
+from `--client-ca-file`, by default `client-ca.pem` in `--server-dir`. It writes the ML-DSA server
+CA and `server-cas.pem`, the existing server CAs and the new one, to `--offline-dir`; the ML-DSA
+client CA, the ML-DSA server certificate and `client-cas.pem`, the existing client CAs and the new
+one, to `--server-dir`. `server-ml-dsa.toml.fragment` holds the keys the Server's `[tls]` and
+`[client_ca]` gain, `client_ca_file` replacing the old one. `supervisor-ml-dsa.toml.fragment`
+names `server-cas.pem` as a host's `[tls] ca_file`. It overwrites nothing, and writes nothing
+when one of its files exists.
+
+**The order is the point.** A host with the ML-DSA server CA cannot connect until its hop serves
+the ML-DSA chain:
+
+1. The Server takes its ML-DSA pair and the ML-DSA client CA: merge
+   `server-ml-dsa.toml.fragment` into `server.toml`, copy the files beside it, and restart it.
+   Clients without the ML-DSA server CA notice nothing.
+2. Each Gateway would come next, but **a Gateway serves no ML-DSA chain yet**. Give no host the
+   ML-DSA server CA while it reaches its Server through a Gateway: it would be cut off.
+3. Each host that connects to the Server directly takes `server-cas.pem` as its `server-ca.pem`.
+   Either edit the copy its install wrote beside `supervisor.toml`
+   (`/var/lib/opamp-fleet/server-ca.pem` on Linux, see
+   [Files beside the program](client-install.md#files-beside-the-program)) and restart the
+   service, or install it again with the new file.
+
+Taking the ML-DSA server CA out of a host's `server-ca.pem`, and a restart, reverses step 3. A
+new ML-DSA server certificate comes from `pki server-cert --ml-dsa`, which writes
+`server-ml-dsa.pem` and `server-ml-dsa-key.pem` for the Server's `[tls] cert_file_ml_dsa` and
+`key_file_ml_dsa`. It can name a Gateway, but no Gateway takes the pair yet. `pki status` lists
+both server CAs.
+
+**A rollback of the Server cuts off every host that holds the anchor.** A Server before 0.8.11,
+or one built without the `post-quantum` feature, refuses the `_ml_dsa` keys and does not start.
+Rolling it back means removing them first, and then it serves the classical chain alone, which no
+host with the ML-DSA server CA accepts. Take the ML-DSA server CA out of those hosts'
+`server-ca.pem` before the rollback, not after: a cut-off host no longer takes a configuration
+from its Server.
+
 ### The UI's own certificate
 
 The Operator plane — the UI, the REST API and its docs — presents the server certificate unless

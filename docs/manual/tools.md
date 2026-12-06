@@ -12,7 +12,7 @@ the keys it makes are the ones to keep off that host.
 |---|---|
 | **[`package fetch`](#package-fetch)** | fetch a release of a known agent — the OpenTelemetry Collector, this fleet's own Client, and each agent [its table](#what-it-does) lists — verify it, and hand it to the Server with its default configuration |
 | **[`package pack`, `sha256`, `keygen`, `sign`, `floor`, `public-key`](#packing-and-signing)** | build, hash, and sign a package artifact out of *any* program you have, sign the floor below which no package of a type is taken, and make the package signing key |
-| **[`pki init`, `token-init`, `server-cert`, `bootstrap-ca`, `status`, `p12-extract`](#pki)** | make the fleet's certificate authorities, on the Server's PKCS#11 token where it has one, and the Server's or a Gateway's certificate, replace the bootstrap CA, say when the server CA ends, and turn a `bootstrap.p12` into its PEM pair |
+| **[`pki init`, `token-init`, `server-cert`, `add-ml-dsa`, `bootstrap-ca`, `status`, `p12-extract`](#pki)** | make the fleet's certificate authorities, ML-DSA-65 ones beside the classical, on the Server's PKCS#11 token where it has one, and the Server's or a Gateway's certificate, replace the bootstrap CA, say when the server CA ends, and turn a `bootstrap.p12` into its PEM pair |
 
 Reach for `package fetch` first: for the agents it knows, it replaces every step of building an
 artifact by hand. The other `package` commands serve everything else — your own agent, an internal
@@ -42,7 +42,8 @@ These archives are downloaded, never uploaded to a Server: they are not packages
 no Client installs one. There is no Windows build; on Windows, build it from a checkout. The
 `post-quantum` feature, which the released archives have, brings ML-DSA-65 and the post-quantum TLS
 key exchange into the build; without it every ML-DSA option (`keygen --ml-dsa`,
-`sign --ml-dsa-key`, `floor --ml-dsa-key`, `pki init --ml-dsa`) is refused, naming the feature:
+`sign --ml-dsa-key`, `floor --ml-dsa-key`, `pki init --ml-dsa`, `pki token-init --ml-dsa`,
+`pki server-cert --ml-dsa`, `pki add-ml-dsa`) is refused, naming the feature:
 
 ```console
 $ cargo build --release -p fleet-tools --bin opamp-fleetctl --features post-quantum
@@ -422,12 +423,15 @@ The fleet's certificates, made without `openssl` or any other tool.
 | `pki` command | What it does |
 |---|---|
 | `init --server-dir <dir> --offline-dir <dir> --name <dns\|ip>…` | makes the three CAs, the Server's certificate and the package signing key, the certificates named for `--product` (default `OpAMP Fleet`) and, with `--organization` and `--organizational-unit`, for your organization, split into what the Server host needs — the bootstrap CA's key among it — and what stays offline — the server CA's key and the package signing key — with a configuration fragment for each side |
-| `init … --ml-dsa` | makes the ML-DSA-65 package signing key too, as `package keygen --ml-dsa` does: its seed as `package-signing-key-ml-dsa.seed`, owner-only, and its public key as `package-signing-key-ml-dsa.pub`, both in the offline directory; `supervisor.toml.fragment` names the public key as `[packages] verification_key_ml_dsa`, so a host installed from these files requires [both signatures](client-packages.md#both-signatures) |
+| `init … --ml-dsa` | makes the [ML-DSA-65 certificates](setup.md#ml-dsa-65-certificates) too, the ML-DSA server CA, the ML-DSA client CA and the ML-DSA server certificate: `server-ca.pem` then holds both server CAs, `client-cas.pem` both client CAs, and the fragments name the `_ml_dsa` keys; and the ML-DSA-65 package signing key, as `package keygen --ml-dsa` does: its seed as `package-signing-key-ml-dsa.seed`, owner-only, and its public key as `package-signing-key-ml-dsa.pub`, both in the offline directory; `supervisor.toml.fragment` names the public key as `[packages] verification_key_ml_dsa`, so a host installed from these files requires [both signatures](client-packages.md#both-signatures). The product then takes at most 38 characters |
 | `init … --ca-keys-on-token` | makes neither the client CA nor the bootstrap CA, and its `server.toml.fragment` names `[tls]` alone; `token-init` makes both on the Server host |
 | `token-init --pkcs11-module <path> --token-label <label> --pin-file <file> --out <dir>` | run on the Server host: makes the client CA's, the bootstrap CA's and the audit key on the [PKCS#11 token](server.md#ca-keys-on-a-pkcs11-token), labelled `client-ca`, `bootstrap-ca` and `audit`, none of them extractable; signs both CA certificates through the token and writes `client-ca.pem`, `bootstrap-ca.pem` and `token.toml.fragment` to `--out`; takes `--product`, `--organization`, `--organizational-unit`, `--ca-days` and `--bootstrap-ca-days`; writes no key file and refuses a label the token holds already |
 | `server-cert --offline-dir <dir> --name <dns\|ip>… --out <dir>` | makes another server certificate from the offline server CA, for the Server or a Gateway; it carries the CA's organization unless `--organization` or `--organizational-unit` replaces it |
+| `token-init … --ml-dsa` | also makes the ML-DSA client CA, as files: `client-ca-ml-dsa.pem`, `client-ca-ml-dsa-key.pem` and `client-cas.pem`, which holds both client CAs; `token.toml.fragment` names the ML-DSA pair |
+| `server-cert … --ml-dsa` | signs an ML-DSA-65 server certificate with the offline ML-DSA server CA instead, as `server-ml-dsa.pem` and `server-ml-dsa-key.pem`, the Server's `[tls] cert_file_ml_dsa` and `key_file_ml_dsa`; no Gateway takes one yet |
+| `add-ml-dsa --offline-dir <dir> --server-dir <dir> --name <dns\|ip>…` | adds the [ML-DSA-65 certificates](setup.md#ml-dsa-65-certificates) to an existing fleet: the ML-DSA server CA and `server-cas.pem` into `--offline-dir`, the ML-DSA client CA, the ML-DSA server certificate and `client-cas.pem` into `--server-dir`, with `server-ml-dsa.toml.fragment` and `supervisor-ml-dsa.toml.fragment`; reads the Server's client CAs from `--client-ca-file`, by default `client-ca.pem` in `--server-dir`; overwrites nothing |
 | `bootstrap-ca --product <name> --out <dir>` | makes a new bootstrap CA, valid for a year, to replace the Server's `[enrolment]` files; with `--pkcs11-module`, `--token-label` and `--pin-file`, run on the Server host, its key is made on the token under a new label, which the command prints for `bootstrap_ca_key_label`, and only `bootstrap-ca.pem` is written |
-| `status --offline-dir <dir>` | says when the server CA in the offline directory ends; exits `0`, `1` when it is ending, `2` when it has ended |
+| `status --offline-dir <dir>` | says when the server CAs in the offline directory end, every CA of `server-ca.pem` and `server-ca-ml-dsa.pem`; exits `0`, `1` when it is ending, `2` when it has ended |
 | `p12-extract <bootstrap.p12> --out <dir> [--password-file <file>]` | writes the file's certificate as `bootstrap.pem` and its key, unencrypted and owner-only, as `bootstrap-key.pem`, the pair a Client's install takes; asks for the password with input hidden, or reads it from the first line of `--password-file`; overwrites neither file |
 
 None of them makes a bootstrap certificate: the Server issues those, on
