@@ -1,7 +1,11 @@
-//! The Baseline's attribute keys, and reading a string out of a set of them (DEV-six-crates-tokio-axum-socket2).
+//! The attribute keys an `AgentDescription` carries, and reading a string out of a set of them
+//! (DEV-six-crates-tokio-axum-socket2).
 //!
-//! An `AgentDescription` carries its identity as `KeyValue` pairs, and the keys are fixed strings
-//! the Baseline names. Both ends match on the same ones —
+//! An `AgentDescription` carries its identity as `KeyValue` pairs, and the keys are fixed strings:
+//! the `service.*` keys the Baseline names, and OpenTelemetry semantic-convention keys of `os.*`
+//! and `host.*`. A server matches on some of them, such as `OS_TYPE` and `HOST_ARCH`. An Agent
+//! writes the others, `OS_NAME` to `HOST_MAC`, to describe where it runs, and a server may show
+//! them or know a machine by them. Both ends match on the same keys —
 //! [CLT-agent-and-gateway-measures](../../../docs/adr/CLT-agent-and-gateway-measures.md)
 //! gives `service.name` and `service.instance.name` their meaning, and
 //! [PKG-signed-packages-and-delivery](../../../docs/adr/PKG-signed-packages-and-delivery.md) makes them
