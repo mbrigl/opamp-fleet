@@ -9,7 +9,7 @@
 > **Kept current by:** Markus Brigl. A document everyone may edit and nobody owns is
 > the one that goes stale.
 >
-> **Last design revision:** 2026-12-02, due after 50 changes. The revision that took the count
+> **Last design revision:** 2026-12-06, due after 50 changes. The revision that took the count
 > moves the date; the number is this project's to set; a sensor counts the changes outside
 > `docs/` since the commit that set the date and says when the next is due
 > ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
@@ -109,9 +109,12 @@ Six crates in one workspace
   hyper's upgrade and reads its frames with `tokio-tungstenite`, the library the client side
   uses too. Both sides take their WebSocket configuration from `websocket`: the receive limit
   and a read buffer of 4 KiB, sized to an Agent's messages.
-  `tls` reads PEM and installs the ring provider. It reads no file and knows nothing of this
-  project. With the `post-quantum` feature, `tls::x25519_mlkem768` adds the hybrid key exchange
-  X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`, X25519 from ring.
+  `tls` reads PEM and installs the ring provider, its TLS 1.3 suites with 256-bit keys first, and
+  every listener chooses the suite by its own order
+  ([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). It reads no file and
+  knows nothing of this project. With the `post-quantum` feature, `tls::x25519_mlkem768` adds the
+  hybrid key exchange X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`,
+  X25519 from ring.
   With the same feature, `tls::ml_dsa` verifies ML-DSA-65 under `0x0905` beside ring's
   algorithms and loads an ML-DSA-65 key, with `ml-dsa`; a listener then holds a second, ML-DSA
   identity and presents it to a peer that names its CA. A `ClientTls` whose CA file holds an
@@ -124,7 +127,8 @@ Six crates in one workspace
   signature and a floor cover, with the one download range both ends serve (`package`)
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
   of an Ed25519 and ML-DSA-65 signature pair over them with `ring` and `ml-dsa`, in the adapter
-  `package::pair` ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)), the
+  `package::pair`, only with the feature `post-quantum`
+  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)), the
   renewal proof (`renewal`) and the bootstrap proof (`bootstrap_proof`) a CSR carries — read from
   a CSR by the adapter `csr` — the host a certificate that names none is taken for, when a
   certificate counts as ending, with its end read and put in the line `pki status` prints by the
@@ -375,7 +379,9 @@ nowhere and the test does not exempt it.
   enrolment window is open, and guards the package download with the same certificate. Behind
   the same admission it serves a Gateway its revocation list on `/v1/gateway/revocations` and
   every member the floors on `/v1/package-floors`
-  ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)). Two core
+  ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), and those
+  signed with both keys on `/v1/package-floors/ml-dsa-65`
+  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). Two core
   modules hold the state behind it: `enrolment`, the operator-opened window, the queue of requests
   an operator approves or rejects through `operator_cases`, and the rejected keys, refused beyond
   the window, and `throttle`, the per-address back-off after repeated failures, which both planes
@@ -563,7 +569,8 @@ nowhere and the test does not exempt it.
   The Gateway's
   `revocations` keeps the list it fetches from its Server and refuses what that list names
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)),
-  and its `floors` fetches the floors and hands the hosts behind it the ones it last fetched,
+  and its `floors` fetches both floors routes and hands the hosts behind it, on each, what it
+  last fetched from that route,
   behind the same verdict
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)).
   The Gateway's `cache` sees every offer `registry` hands down, fetches each artifact offered on
@@ -706,11 +713,15 @@ reads the same description without a fleet-wide pass
 ([SRV-fleet-record-agents-hosts](adr/SRV-fleet-record-agents-hosts.md)).
 
 **A package reaches an Agent.** An operator uploads an artifact into `packages` and signs its
-entry there — `packages` checks the signature against `[packages] verification_key` when the
-Server holds one, and only reports — then puts the Package into a Deployment with a Selector and
-releases it, together with the Configurations the Deployment holds. The Agent is offered the package
-with its entry's signature; the Client downloads it
-from its own Server's origin and nowhere else, and `transport` serves it only when `fleet` finds it
+entry there — `packages` checks the signature against `[packages] verification_key`, and an
+ML-DSA-65 one against `verification_key_ml_dsa`, when the Server holds them, and only reports —
+then puts the Package into a Deployment with a Selector and releases it, together with the
+Configurations the Deployment holds. The Agent is offered the package
+with its entry's Ed25519 signature, or, when it reports `opamp_fleet.package.signature =
+ed25519+ml-dsa-65`, with both signatures, an entry without the ML-DSA-65 one being no candidate
+for it ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)); the Client
+downloads it from its own Server's origin and nowhere else, and `transport` serves it only when
+`fleet` finds it
 offered to an Agent the certificate's host speaks for, by the test `packages` shares with the
 offer
 ([PKG-signed-packages-and-delivery](adr/PKG-signed-packages-and-delivery.md)). It reads the
@@ -731,7 +742,9 @@ loop counts the waits and the requests against the bound, and holds each body to
 Before anything is downloaded, an offer below the floor the operator
 signed for its Agent type is refused: the Client fetches the floors from its endpoint as they fall
 due and keeps the highest that verifies
-([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)). The Client's own
+([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)); a Client
+holding both package keys fetches `/v1/package-floors/ml-dsa-65` instead and keeps a floor only
+when both signatures verify. The Client's own
 package goes through `update` instead: a version
 directory beside the running one, a self-check, the `current` pointer moved, and a restart on
 probation that commits or rolls back.
@@ -750,6 +763,10 @@ rejected before its request arrives — and the certificate it
 gets names a new host and carries the subject values `tls` read from the bootstrap certificate
 and `ca` checked again, never the CSR's; every renewal carries the predecessor's
 ([SEC-bootstrap-certificates-and-enrolment](adr/SEC-bootstrap-certificates-and-enrolment.md)).
+A renewal of a certificate the register holds takes its Host and subject values from the register,
+and is refused when the certificate carries another key than the register's entry. A certificate
+outside the register renews under the Host derived from its issuer and serial, never its SAN's
+([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 `service install` — asked through its questionnaire, or unasked with the bootstrap identity found
 beside the program or in `--fleet-files` — and `service config` do this before the service is
 registered: `service::enrol` runs the Client's own Agent over the ordinary `transport` with the
