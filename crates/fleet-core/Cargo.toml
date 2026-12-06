@@ -41,6 +41,10 @@ time.workspace = true
 # the Server and the operator program (PKG-signatures-hybrid-ml-dsa §1, §3). Only the
 # `post-quantum` feature brings it into the build (PKG-signatures-hybrid-ml-dsa §14).
 ml-dsa = { workspace = true, optional = true }
+# The ML-DSA-65 keys, requests and certificates of the Agent plane (SEC-agent-plane-ml-dsa-chains
+# §1, §3): `x509-cert` builds every ML-DSA certificate and reads every ML-DSA request, which rcgen
+# cannot on ring. Only the `post-quantum` feature brings it into the build.
+x509-cert = { workspace = true, optional = true, features = ["builder", "pem"] }
 # The key a `bootstrap.p12` opens to is held in a buffer wiped on drop
 # (SEC-secrets-wiped-client-copies-locked). No TLS or crypto backend comes with zeroize itself
 # (SEC-tls13-bounded-input-capped-waits).
@@ -51,9 +55,11 @@ cryptoki = { workspace = true, optional = true }
 
 [features]
 pkcs11 = ["dep:cryptoki"]
-# The pair check `package::pair` and the `ml-dsa` it needs, off by default: a default build is
-# classical and carries no ML-DSA code (PKG-signatures-hybrid-ml-dsa §14).
-post-quantum = ["dep:ml-dsa"]
+# The pair check `package::pair` and the `ml-dsa` it needs, and the ML-DSA-65 keys, requests and
+# certificates of `x509::ml_dsa` with `x509-cert`, off by default: a default build is classical and
+# carries no ML-DSA code (PKG-signatures-hybrid-ml-dsa §14, SEC-agent-plane-ml-dsa-chains §3). An
+# ML-DSA key loads from PKCS#8 in the `seed` form, signs hedged and is wiped on drop.
+post-quantum = ["dep:ml-dsa", "dep:x509-cert", "ml-dsa/pkcs8", "ml-dsa/rand_core", "ml-dsa/zeroize"]
 
 [dev-dependencies]
 # A CA's files written for the test that loads them.

@@ -138,7 +138,13 @@ Six crates in one workspace
   and serial, and the 20-octet bound on its serial — whose rule is the core `x509`, read with
   `x509-parser` by the adapter `x509::read`, with the random serial and the clock skew every issued
   certificate gets, the shape of a leaf by its role and the loading of a CA from its certificate
-  and key file, by the Server's two CAs and the operator tool alike, in the adapter `x509::issue`;
+  and key file, by the Server's two CAs and the operator tool alike, in the adapter `x509::issue`,
+  with a host or CA key of either kind — its PEM, public key, fingerprint and signature — in the
+  adapter `x509::key`, and, behind the feature `post-quantum`, the ML-DSA-65 keys, the reading of
+  an ML-DSA-65 request and the building of ML-DSA-65 CA and leaf certificates with `x509-cert` in
+  the adapter `x509::ml_dsa`, through which `x509::read` checks that an ML-DSA CA issued a
+  certificate and verifies a renewal proof's ML-DSA-65 signature
+  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md));
   the first certificate of a CA file is read by `opamp::tls::first_certificate` — and the
   bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing with
   `p12-keystore` is the adapter `pkcs12::file` (SEC-bootstrap-certificates-and-enrolment) — and,
