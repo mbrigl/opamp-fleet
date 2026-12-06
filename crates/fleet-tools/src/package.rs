@@ -514,11 +514,13 @@ fn pack_7z(
 }
 
 /// Opens the `.7z` just written at `out` as a Client does — through `fleet_util::archive`, with the
-/// same key — and checks that it yields the program. One that does not is deleted, and the error
-/// names it, so no SHA-256 is printed for an artifact no Client can install.
+/// same key — and checks that it yields the program. No SHA-256 is printed for an artifact that
+/// fails, and one that is at fault itself is deleted, so no Client is offered one it cannot
+/// install.
 ///
-/// The member is unpacked next to the artifact, under its name with `.read-back` added, and that
-/// file is removed whatever the outcome.
+/// The member is unpacked next to the artifact, under its name with `.read-back` added. That file
+/// is created new, owner-only on Unix, so it follows no link and replaces nothing, and it is
+/// removed whatever the outcome. It holds the program unencrypted, so a failed removal is reported.
 fn read_back_7z(
     program: &Path,
     member: &str,
@@ -534,34 +536,83 @@ fn read_back_7z(
     let mut unpacked = out.as_os_str().to_owned();
     unpacked.push(".read-back");
     let unpacked = PathBuf::from(unpacked);
-    let outcome = yields_program(program, member, out, &unpacked, archive_key);
-    let _ = std::fs::remove_file(&unpacked);
-    outcome.map_err(|reason| {
-        let removed = match std::fs::remove_file(out) {
-            Ok(()) => "deleted it".to_string(),
-            Err(e) => format!("cannot delete it ({e}); do not publish it"),
-        };
+
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    // The artifact is not at fault here, so it stays; nothing was printed for it either.
+    let file = options.open(&unpacked).map_err(|e| {
         format!(
-            "{} does not open as a Client opens it, with the archive key given: {reason}; {removed}",
-            out.display()
+            "{} failed its read-back: cannot create {} ({e}); the artifact is kept, unchecked — \
+             remove {} and pack again",
+            out.display(),
+            unpacked.display(),
+            unpacked.display()
         )
-    })
+    })?;
+    let outcome = yields_program(program, member, out, file, &unpacked, archive_key);
+    let leftover = std::fs::remove_file(&unpacked).err().map(|e| {
+        format!(
+            "cannot remove {} ({e}), which holds the program unencrypted; remove it",
+            unpacked.display()
+        )
+    });
+    let (reason, artifact) = match outcome {
+        Ok(()) => {
+            if let Some(leftover) = leftover {
+                eprintln!("warning: {leftover}");
+            }
+            return Ok(());
+        }
+        Err(ReadBack::Artifact(reason)) => {
+            let artifact = match std::fs::remove_file(out) {
+                Ok(()) => "deleted the artifact".to_string(),
+                Err(e) => format!("cannot delete the artifact ({e}); do not publish it"),
+            };
+            (reason, artifact)
+        }
+        Err(ReadBack::Local(reason)) => (reason, "the artifact is kept, unchecked".to_string()),
+    };
+    let mut message = format!(
+        "{} failed its read-back: {reason}; {artifact}",
+        out.display()
+    );
+    if let Some(leftover) = leftover {
+        message.push_str("; ");
+        message.push_str(&leftover);
+    }
+    Err(message)
 }
 
-/// Unpacks `member` from the artifact at `out` into `unpacked`, and compares it with `program`.
+/// Why a read-back failed: the artifact itself, which is then deleted, or this host, which leaves
+/// the artifact as it is.
+enum ReadBack {
+    Artifact(String),
+    Local(String),
+}
+
+/// Unpacks `member` from the artifact at `out` into `file`, which is open at `unpacked`, and
+/// compares it with `program`.
 fn yields_program(
     program: &Path,
     member: &str,
     out: &Path,
+    mut file: std::fs::File,
     unpacked: &Path,
     archive_key: Option<&str>,
-) -> Result<(), String> {
-    let mut file = std::fs::File::create(unpacked)
-        .map_err(|e| format!("cannot write {}: {e}", unpacked.display()))?;
-    archive::extract(out, member, &mut file, archive_key)?;
+) -> Result<(), ReadBack> {
+    archive::extract(out, member, &mut file, archive_key).map_err(ReadBack::Artifact)?;
     drop(file);
-    if sha256_file(unpacked)? != sha256_file(program)? {
-        return Err(format!("{member:?} in it is not {}", program.display()));
+    let yielded = sha256_file(unpacked).map_err(ReadBack::Local)?;
+    if yielded != sha256_file(program).map_err(ReadBack::Local)? {
+        return Err(ReadBack::Artifact(format!(
+            "{member:?} in it is not {}",
+            program.display()
+        )));
     }
     Ok(())
 }
@@ -1016,6 +1067,7 @@ mod tests {
     /// A `.7z` the Client cannot open with the key it was packed with is not handed out: `pack`
     /// fails naming it and deletes it, so no SHA-256 reaches a signing file
     /// (PKG-signed-packages-and-delivery).
+    /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn pack_deletes_a_7z_that_does_not_open_with_its_key_and_fails_naming_it() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1032,7 +1084,7 @@ mod tests {
 
         assert!(err.contains(&artifact.display().to_string()), "{err}");
         assert!(err.contains("archive_key is wrong"), "{err}");
-        assert!(err.contains("deleted it"), "{err}");
+        assert!(err.contains("deleted the artifact"), "{err}");
         assert!(
             !artifact.exists(),
             "the artifact that does not open is gone"
@@ -1042,6 +1094,7 @@ mod tests {
 
     /// A `.7z` that opens with its key but yields another program than the one packed is not
     /// handed out either: the read-back compares what it unpacks with the program.
+    /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn pack_deletes_a_7z_that_opens_to_another_program() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1059,6 +1112,51 @@ mod tests {
             "the artifact that holds another program is gone"
         );
         assert_eq!(names_in(dir.path()), ["promtail"], "nothing else is left");
+    }
+
+    /// The read-back creates its file new: a file at its path is neither replaced nor deleted, and
+    /// the artifact, which is not at fault, is kept. The program itself may carry that name.
+    #[test]
+    fn a_file_where_the_read_back_goes_is_left_alone_and_the_artifact_kept() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let artifact = dir.path().join("promtail-3.0.0.7z");
+        let source = program(dir.path(), "promtail-3.0.0.7z.read-back");
+        let before = std::fs::read(&source).expect("read the program");
+
+        let err = pack(
+            &source,
+            &artifact,
+            Format::SevenZ,
+            Some("promtail"),
+            Some("s3cret"),
+        )
+        .expect_err("the read-back has nowhere to go");
+
+        assert!(err.contains(&source.display().to_string()), "{err}");
+        assert!(err.contains("the artifact is kept"), "{err}");
+        assert!(artifact.exists(), "the artifact is not at fault");
+        assert_eq!(std::fs::read(&source).expect("read the program"), before);
+    }
+
+    /// A link where the read-back goes is not followed: the file it names keeps its bytes.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_where_the_read_back_goes_is_not_followed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = program(dir.path(), "promtail");
+        let artifact = dir.path().join("promtail-3.0.0.7z");
+        let target = dir.path().join("elsewhere");
+        std::fs::write(&target, b"not to be touched").expect("write");
+        let link = dir.path().join("promtail-3.0.0.7z.read-back");
+        std::os::unix::fs::symlink(&target, &link).expect("symlink");
+
+        let err = pack(&source, &artifact, Format::SevenZ, None, Some("s3cret"))
+            .expect_err("the read-back has nowhere to go");
+
+        assert!(err.contains(&link.display().to_string()), "{err}");
+        assert!(artifact.exists(), "the artifact is not at fault");
+        assert_eq!(std::fs::read(&target).expect("read"), b"not to be touched");
+        assert!(link.symlink_metadata().expect("the link").is_symlink());
     }
 
     /// The read-back unpacks beside the artifact and leaves nothing there but the artifact.

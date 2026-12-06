@@ -28,10 +28,10 @@ clap.workspace = true
 opamp = { workspace = true, features = ["client"] }
 # What the tool shares with the Client, and never the Client itself (DEV-six-crates-tokio-axum-socket2 §22):
 # `archive` — the 7z Unix-mode convention, used when packing, and the unpackers, used by `pack` to
-# read back each `.7z` it writes and by the tests to open what these tools produce; `tree`, the links a kind's tree keeps; and the readers of the
-# operator's PKCS#12 and password files. Checking an artifact against the code that will install it
-# is the property worth asserting, and it is why these tools live in the same workspace as the
-# Client rather than beside it.
+# read back each `.7z` it writes and by the tests to open what these tools produce; `tree`, the
+# links a kind's tree keeps; and the readers of the operator's PKCS#12 and password files. Checking
+# an artifact against the code that will install it is the property worth asserting, and it is why
+# these tools live in the same workspace as the Client rather than beside it.
 fleet-util.workspace = true
 # The PKCS#11 primitives the Server and the operator program share (SEC-admission-by-client-certificate).
 fleet-core = { workspace = true, features = ["pkcs11"] }
