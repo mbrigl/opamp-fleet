@@ -18,7 +18,10 @@ and that an operator credential taken over the classical Operator plane still ad
 it. It tells the operator how to answer a further move: revoke the ML-DSA certificate of the earlier
 move and approve the move whose key fingerprint the real host logged, and that a replaced entry
 answers `404`. H20's third step is marked taken, and `docs/CONFORMANCE.md` names the signature
-scheme.
+scheme. `[client_ca] cert_file` becomes optional, so a `[client_ca]` that names only the ML-DSA
+pair is allowed and signs ML-DSA requests alone
+([SEC-agent-plane-ml-dsa-chains §6](../../adr/SEC-agent-plane-ml-dsa-chains.md)); ticket 04 left it
+required.
 
 ## Acceptance criteria
 
@@ -44,11 +47,15 @@ scheme.
       `client_ca_file`, when the Server starts, then it refuses, naming both keys.
 - [ ] Given the classical CA put back into the file, when the Server restarts, then classical
       certificates are admitted again.
+- [ ] Given a `[client_ca]` that names only `cert_file_ml_dsa` and `key_file_ml_dsa`, when the
+      Server starts, then it starts and signs ML-DSA requests, and given a `[client_ca]` that names
+      neither a classical key nor the ML-DSA pair, then it refuses, naming the keys.
 
 ## Read first
 
 - Touches: `crates/fleet-server/src/pki.rs`, `crates/fleet-server/src/main.rs`,
-  `crates/fleet-server/src/config.rs`, `crates/fleet-server/src/revocation.rs` (the register's
+  `crates/fleet-server/src/config.rs`, `crates/fleet-server/src/ca.rs` (a `[client_ca]` without
+  a classical CA), `config/server.toml`, `crates/fleet-server/src/revocation.rs` (the register's
   reads), `crates/fleet-tools/src/pki.rs`, `crates/fleet-server/tests/pki_cli.rs`,
   `crates/fleet-server/tests/mutual_tls.rs`, `crates/fleet-agent/tests/gateway_revocation_e2e.rs`,
   `docs/manual/server.md`, `docs/manual/upgrade.md`, `docs/HARDENING.md`, `docs/CONFORMANCE.md`,
