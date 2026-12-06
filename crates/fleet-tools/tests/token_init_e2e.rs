@@ -154,6 +154,12 @@ fn a_server_starts_on_both_fragments_of_the_ml_dsa_set_with_the_token() {
         !server_dir.join("client-ca-key.pem").exists(),
         "the classical key is on the token"
     );
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let key = server_dir.join("client-ca-ml-dsa-key.pem");
+        let mode = std::fs::metadata(&key).expect("meta").permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "{}", key.display());
+    }
     let mut merged = String::from("data_dir = ");
     merged
         .push_str(&toml::Value::String(dir.path().join("data").display().to_string()).to_string());

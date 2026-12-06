@@ -3212,6 +3212,32 @@ mod tests {
         let endings = status(&offline).expect("status");
         assert_eq!(endings.len(), 2, "both server CAs");
         assert_eq!(exit_code(&endings, OffsetDateTime::now_utc()), 0);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode =
+                |path: &Path| std::fs::metadata(path).expect("meta").permissions().mode() & 0o777;
+            for key in [
+                server.join("server-ml-dsa-key.pem"),
+                server.join("client-ca-ml-dsa-key.pem"),
+                offline.join("server-ca-ml-dsa-key.pem"),
+            ] {
+                assert_eq!(mode(&key), 0o600, "{}", key.display());
+            }
+            // A `--server-dir` that does not exist yet is created `0700`, its parents too.
+            let other = tempfile::tempdir().expect("tempdir");
+            init(&options(other.path())).expect("init");
+            let created = other.path().join("new");
+            add_ml_dsa(&AddMlDsaOptions {
+                server_dir: created.join("server"),
+                client_ca_file: Some(other.path().join("server/client-ca.pem")),
+                ..add_options(other.path())
+            })
+            .expect("add-ml-dsa into a new directory");
+            for dir in [&created, &created.join("server")] {
+                assert_eq!(mode(dir), 0o700, "{}", dir.display());
+            }
+        }
     }
 
     /// `pki status` over an offline directory whose `server-ca.pem` holds both server CAs prints
