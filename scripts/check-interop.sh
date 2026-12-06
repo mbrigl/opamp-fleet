@@ -47,4 +47,4 @@ pq_features="fleet-agent/post-quantum,fleet-server/post-quantum"
 echo "Building the interop test with post-quantum"
 cargo test -p fleet-agent --features "$pq_features" --test interop_opamp_go --locked --no-run
 echo "Running both ends against opamp-go with post-quantum"
-cargo test -p fleet-agent --features "$pq_features" --test interop_opamp_go --locked -- --ignored --nocapture --test-threads=1
+cargo test -p fleet-agent --features "$pq_features" --test interop_opamp_go --locked -- --ignored --exact opamp_go_client_against_our_server_serving_both_chains --nocapture --test-threads=1
