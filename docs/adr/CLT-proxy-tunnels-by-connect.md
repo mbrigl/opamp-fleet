@@ -95,8 +95,9 @@ none. The `Narrows` field serves a clause of a `NUC-` ADR alone, and no `NUC-` c
 the loopback. A Basic credential sent to a proxy over `http://` is a credential in plaintext. Under
 [NUC-decisions-are-proposed-then-accepted §7](NUC-decisions-are-proposed-then-accepted.md) the
 specification wins, so clause 7 sends a credential only to a proxy on a loopback IP literal. The
-human's third decision reaches a remote proxy only after Q-1 changes. The hand-off raises that
-choice; clause 7 changes in one bullet when the human makes it.
+human confirmed on 2026-12-06 that Q-1 stays. A remote proxy that demands authentication is
+reached through a relay on the host's loopback, such as Cntlm or Px. The relay takes the Client's
+Basic or unauthenticated `CONNECT` and authenticates upstream itself.
 
 ## Decision
 
@@ -199,6 +200,8 @@ We will tunnel each connection the Client opens off the loopback through the HTT
    - The Client sends a credential only to a proxy whose host is a loopback IP literal (Q-1). A
      `username` with any other proxy host fails the start, naming `[proxy] username` and the
      loopback rule.
+   - A remote proxy that demands authentication is reached through a relay on the loopback, such
+     as Cntlm or Px, which `[proxy] url` names.
    - The Client never logs the credential, and the effective configuration it reports never holds
      the password.
 
@@ -232,6 +235,10 @@ We will tunnel each connection the Client opens off the loopback through the HTT
     - The `.msi` takes the properties `PROXY`, `NOPROXY`, `PROXYUSERNAME` and `PROXYPASSWORDFILE`,
       and passes them to `service install`.
     - `install.sh` and `install.ps1` pass the same options on.
+    - `install.sh` and `install.ps1` fetch the release through the same proxy: `curl --proxy`, or
+      `wget` with the proxy set, and `Invoke-WebRequest -Proxy`.
+    - The scripts send a Basic credential for their own fetch only to a loopback proxy, as clause
+      7 says for the Client.
     - The password is never a command-line value, an installer property, or an answer echoed to the
       terminal.
     - The install copies the password file into the data root, readable by the Client's account
@@ -247,7 +254,6 @@ We will tunnel each connection the Client opens off the loopback through the HTT
 - More than one proxy, or a proxy per destination.
 - The Server's own outbound connections, which take no proxy today.
 - `opamp-fleetctl`, and what a Managed Process opens itself.
-- How the install scripts reach the release for their own download.
 - Reloading `[proxy]` without a restart.
 
 ## Latitude
@@ -292,9 +298,9 @@ None.
 - **Any 2xx status opens the tunnel, as RFC 9110 allows.** `hyper-util`'s tunnel, and so every
   HTTPS client, accepts 200 alone. Both transports accept 200 alone, so they agree.
 - **Loopback through the proxy too.** Sends plaintext off the host. Rejected under Q-1.
-- **Basic to any proxy over `http://`.** The human's third decision as given. It sends the
-  credential in plaintext beyond the loopback, which Q-1 forbids. It stands once the human
-  changes Q-1.
+- **Basic to any proxy over `http://`.** It sends the credential in plaintext beyond the
+  loopback, which Q-1 forbids. The human kept Q-1 on 2026-12-06. A relay on the loopback, such as
+  Cntlm or Px, serves an authenticating remote proxy instead.
 
 ## Sources / Prior art
 
@@ -323,12 +329,18 @@ None.
   proxy. The changelog says what to do.
 - Negative: a Client behind a Gateway on the same network goes through the proxy unless its
   no-proxy list names the Gateway.
-- Negative: an authenticating proxy works only through a relay on the loopback while Q-1 stands.
-  NTLM and Kerberos need such a relay in any case.
+- Negative: a remote proxy that demands authentication works only through a relay on the
+  loopback, such as Cntlm or Px. NTLM and Kerberos need such a relay in any case.
 - Negative: the proxy sees which host and port each Client connects to, and when, as any proxy
   does. TLS hides the rest.
-- Follow-ups: whether Q-1 exempts the proxy credential; a proxy reached over TLS; a proxy for a
-  Managed Process the Client starts.
+- Follow-ups:
+  - The next normalization folds this record's reasons and fields into the clauses it touches, and
+    supersedes nothing before then: the new reason for refusing an offered `proxy` into the
+    connection-settings record and into the own-telemetry record, the proxy in the description of
+    a connection into the record of the six crates, and the proxied opening into the record of the
+    silent WebSocket.
+  - A proxy reached over TLS.
+  - A proxy for a Managed Process the Client starts.
 
 ## Enforcement
 
@@ -350,9 +362,10 @@ Tests that will cite this record with `Verifies: CLT-proxy-tunnels-by-connect`:
   naming its key or entry. Each form of clause 4 matches as written;
 - in the Client's end-to-end tests, each through the proxy (clause 2): enrolment, a package
   download, a floor fetch, own telemetry, and a Gateway's upstream connection and cache fetch;
-- in `crates/fleet-agent/tests/msi_exe_command.rs` and the tests of `service install`: the
-  options and properties of clause 10 land as `[proxy]`, and the password never stands on a
-  command line (clause 10).
+- in `crates/fleet-agent/tests/msi_exe_command.rs` and the tests of `service install` (clause
+  10): the options and properties land as `[proxy]`. The password never stands on a command line;
+- in `crates/fleet-tools/tests/install_script.rs` (clause 10): the scripts' own fetch goes through
+  the proxy.
 
 A check asserts that `reqwest`'s `system-proxy` feature stays off, by the feature list `cargo
 tree` prints (clause 8).

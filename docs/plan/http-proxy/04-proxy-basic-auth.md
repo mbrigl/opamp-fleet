@@ -5,8 +5,10 @@
 `[proxy]` takes `username` and `password_file`. The Client reads the password at start into its
 locked buffer under a new secret kind, builds the `Proxy-Authorization` value once, and hands it to
 `opamp` in a wiped buffer. The WebSocket's `CONNECT` and every HTTPS client's tunnel carry it. Under
-Q-1, the Client sends it only to a proxy whose host is a loopback IP literal. The manual shows a
-relay on the loopback, and the changelog gets its entry.
+Q-1, the Client sends it only to a proxy whose host is a loopback IP literal. The manual says that
+a remote proxy that demands authentication, Basic, NTLM or Kerberos, is reached through a relay on
+the host's loopback, such as Cntlm or Px, and shows `[proxy] url` naming it. The changelog gets its
+entry.
 
 ## Acceptance criteria
 
@@ -21,6 +23,9 @@ relay on the loopback, and the changelog gets its entry.
       read, then neither holds the password or the header value.
 - [ ] Given the password in the Client, when the locked-pages test runs, then the buffer of the
       new kind is locked and wiped on drop.
+- [ ] Given the manual's proxy chapter, when an operator with an authenticating remote proxy
+      reads it, then it names a relay on the loopback, such as Cntlm or Px, and shows the
+      `[proxy]` that points at it.
 - [ ] Given a proxy that answers 407 to the credential, when the Client connects, then the attempt
       fails, saying the proxy refused the credentials.
 
@@ -45,6 +50,5 @@ relay on the loopback, and the changelog gets its entry.
 
 with the human — nothing runs unattended
 ([DEV-maintainer-decides-agents-implement §5](../../adr/DEV-maintainer-decides-agents-implement.md)).
-The human decides before it starts whether Q-1 still stands; if Q-1 has changed, the
-second criterion is dropped and the record's clause 7 changes with it. Stop: if a copy of the
-password outside `reqwest` cannot be wiped, the session hands off.
+Q-1 stays (the human, 2026-12-06). Stop: if a copy of the password outside `reqwest` cannot be
+wiped, the session hands off.

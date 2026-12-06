@@ -79,7 +79,8 @@ one enrols in one step. The decision and its reasons are
 8. As an operator, I want a proxy that refuses, demands credentials or intercepts TLS to fail the
    connection with a message that says so, so that I can tell it from a Server that is down.
 9. As an operator rolling out with the `.msi` or an install script, I want to pass the proxy on
-   the command line, so that a host behind it enrols in one step.
+   the command line, so that the script fetches the release through it and the host enrols in one
+   step.
 10. As an operator of an installed host, I want `service config` to ask for the proxy, so that I
     can add or change it without editing the file by hand.
 11. As an operator running a Gateway behind a proxy, I want its upstream pool and its fetches to
@@ -103,8 +104,11 @@ one enrols in one step. The decision and its reasons are
 - The Basic password is read at start into the Client's locked buffer under a new secret kind.
   The `Proxy-Authorization` value is built once, by the Client, and handed to `opamp` in a wiped
   buffer. The redaction of the reported configuration keeps covering `password`.
-- The Q-1 rule of clause 7 (credentials only to a loopback proxy) stands as written unless the
-  human changes Q-1 before ticket 04 starts; that ticket then drops one refusal.
+- The Q-1 rule of clause 7 stands: credentials go only to a loopback proxy (the human,
+  2026-12-06). A remote proxy that demands authentication is reached through a relay on the
+  loopback, such as Cntlm or Px; the manual says so.
+- `install.sh` and `install.ps1` fetch the release through the proxy they are given, with a Basic
+  credential only to a loopback proxy.
 - `service install` copies the password file into the data root, readable by the Client's account
   alone, and writes `password_file` naming the copy. The `.msi` passes its four properties as it
   passes `BOOTSTRAPPASSWORDFILE`, never the password itself.
@@ -132,7 +136,6 @@ one enrols in one step. The decision and its reasons are
 - A proxy reached over TLS, SOCKS, PAC and WPAD.
 - More than one proxy, or one per destination.
 - The Server's and `opamp-fleetctl`'s connections, and what a Managed Process opens itself.
-- The install scripts' own download of the release.
 - Reloading `[proxy]` without a restart.
 
 ## ADR impact
