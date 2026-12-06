@@ -97,6 +97,7 @@ impl Handler for Gate {
 fn serve(pki: &Pki) -> u16 {
     opamp::tls::install_ring_provider();
     let tls = ServerTls {
+        ml_dsa_identity: None,
         identity: pki.issue("localhost"),
         client_auth: ClientAuth::Optional {
             ca_pem: pki.ca_pem.clone().into_bytes(),

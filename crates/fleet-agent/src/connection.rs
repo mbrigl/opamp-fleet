@@ -866,6 +866,7 @@ mod tests {
 
         let (server_cert, server_key) = issue("localhost");
         let tls = ServerTls {
+            ml_dsa_identity: None,
             identity: Identity {
                 cert_pem: server_cert.into_bytes(),
                 key_pem: server_key.into_bytes().into(),

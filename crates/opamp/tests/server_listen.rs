@@ -82,6 +82,7 @@ fn bind() -> (std::net::TcpListener, u16) {
 fn spawn_tls(pki: &Pki, client_auth: ClientAuth) -> u16 {
     opamp::tls::install_ring_provider();
     let tls = ServerTls {
+        ml_dsa_identity: None,
         identity: pki.issue("localhost"),
         client_auth,
     }
@@ -185,6 +186,7 @@ async fn a_peer_silent_after_the_tls_handshake_is_hung_up_on() {
     let pki = Pki::new();
     opamp::tls::install_ring_provider();
     let tls = ServerTls {
+        ml_dsa_identity: None,
         identity: pki.issue("localhost"),
         client_auth: ClientAuth::None,
     }
@@ -428,12 +430,30 @@ fn unusable_material_names_the_part() {
     let mut identity = pki.issue("localhost");
     identity.key_pem = b"no key here".to_vec().into();
     let error = ServerTls {
+        ml_dsa_identity: None,
         identity,
         client_auth: ClientAuth::None,
     }
     .rustls_config()
     .expect_err("no key");
     assert!(error.starts_with("the TLS key:"), "{error}");
+}
+
+/// A build without `post-quantum` refuses an ML-DSA identity before anything listens, naming the
+/// feature it needs (SEC-agent-plane-ml-dsa-chains §3).
+/// Verifies: SEC-agent-plane-ml-dsa-chains
+#[cfg(not(feature = "post-quantum"))]
+#[test]
+fn an_ml_dsa_identity_without_the_feature_names_the_feature() {
+    let pki = Pki::new();
+    let error = ServerTls {
+        identity: pki.issue("localhost"),
+        client_auth: ClientAuth::None,
+        ml_dsa_identity: Some(pki.issue("localhost")),
+    }
+    .rustls_config()
+    .expect_err("no ML-DSA without the feature");
+    assert!(error.contains("`post-quantum`"), "{error}");
 }
 
 /// A client that offers TLS 1.2 alone never completes the handshake: the listener speaks TLS 1.3
@@ -586,6 +606,7 @@ async fn a_tls_connection_past_the_rate_is_answered_503_over_http_1_1() {
     let pki = Pki::new();
     opamp::tls::install_ring_provider();
     let tls = ServerTls {
+        ml_dsa_identity: None,
         identity: pki.issue("localhost"),
         client_auth: ClientAuth::None,
     }
@@ -654,6 +675,7 @@ async fn a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed()
     let pki = Pki::new();
     opamp::tls::install_ring_provider();
     let tls = ServerTls {
+        ml_dsa_identity: None,
         identity: pki.issue("localhost"),
         client_auth: ClientAuth::None,
     }
@@ -1863,6 +1885,7 @@ async fn each_cut_is_told_to_the_application_with_the_peer() {
     opamp::tls::install_ring_provider();
     let pki = Pki::new();
     let tls = ServerTls {
+        ml_dsa_identity: None,
         identity: pki.issue("localhost"),
         client_auth: ClientAuth::Optional {
             ca_pem: pki.ca_pem.clone().into_bytes(),
