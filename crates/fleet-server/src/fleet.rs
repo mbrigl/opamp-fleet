@@ -1235,11 +1235,10 @@ impl AppState {
     }
 }
 
-/// The Instance UID a host register names in hex, `None` where it is not one.
+/// The Instance UID a host register names in hex, `None` where it is not one: 32 hex digits and
+/// nothing else, so not the hyphenated form `InstanceUid::parse` also takes.
 fn parse_hex_uid(uid: &str) -> Option<InstanceUid> {
-    Some(InstanceUid(
-        <[u8; 16]>::try_from(hex::decode(uid).ok()?).ok()?,
-    ))
+    InstanceUid::from_wire(&hex::decode(uid).ok()?)
 }
 
 /// Whether nothing has been heard from this Agent for longer than its budget (SRV-fleet-record-agents-hosts).

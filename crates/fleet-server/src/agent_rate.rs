@@ -14,6 +14,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 
 use fleet_core::rate::{Table, TOKEN};
+use opamp::uid::InstanceUid;
 
 use crate::fleet::Clock;
 use crate::revocation::CertId;
@@ -108,7 +109,7 @@ enum Key {
 /// for an enrolment request — the bootstrap certificate the request proves (CLT-modes-and-gateway §26).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum Named {
-    Agent([u8; 16]),
+    Agent(InstanceUid),
     Enrolment(CertId),
 }
 
@@ -161,9 +162,7 @@ impl AgentRate {
         gateway: bool,
         agent: Option<&[u8]>,
     ) -> Result<(), Bucket> {
-        let named = agent
-            .and_then(|uid| <[u8; 16]>::try_from(uid).ok())
-            .map(Named::Agent);
+        let named = agent.and_then(InstanceUid::from_wire).map(Named::Agent);
         self.take(subject, gateway, named)
     }
 
