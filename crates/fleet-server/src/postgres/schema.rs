@@ -251,7 +251,21 @@ pub const MIGRATIONS: &[Migration] = &[
         oldest_server: "0.8.10",
         sql: PACKAGE_FLOOR_ML_DSA,
     },
+    // An index only added, naming 0.8.10, the release before it. A Server of 0.8.10 reads and
+    // writes the same rows through it (SRV-instance-opens-chosen-planes §16).
+    Migration {
+        version: 24,
+        oldest_server: "0.8.10",
+        sql: CERTIFICATES_HOST_ISSUER,
+    },
 ];
+
+/// What serves the question whether a Host holds a certificate of a set of issuers, by which a
+/// move asks whether its Host has moved (SEC-agent-plane-ml-dsa-chains §14): without it each
+/// question reads every certificate.
+const CERTIFICATES_HOST_ISSUER: &str = "
+CREATE INDEX certificates_host_issuer ON certificates (host, issuer);
+";
 
 /// The operator's ML-DSA-65 signature of a floor beside its Ed25519 one
 /// (PKG-signatures-hybrid-ml-dsa §12): `NULL` while the floor carries none, which every floor
@@ -1046,14 +1060,17 @@ mod tests {
         assert_eq!(MIGRATIONS[21].oldest_server, "0.8.10", "migration 22");
         // So does the floor's (PKG-signatures-hybrid-ml-dsa §12).
         assert_eq!(MIGRATIONS[22].oldest_server, "0.8.10", "migration 23");
+        // So does the index on the certificates' Host and issuer.
+        assert_eq!(MIGRATIONS[23].oldest_server, "0.8.10", "migration 24");
         assert_eq!(
             MIGRATIONS.len(),
-            23,
+            24,
             "migrations 11 to 18 name 0.8.0, the audit key's label of SEC-append-only-audit-record, the \
              checkpoints of the audit record and the indexes of the pin counts among them, \
              migration 19, the contract pair's defaults, names 0.8.4, migration 20, its drop, \
              and migration 21, the lease's planes, name 0.8.5, and migrations 22 and 23, the \
-             ML-DSA-65 signatures of an entry and of a floor, name 0.8.10"
+             ML-DSA-65 signatures of an entry and of a floor, and migration 24, the index on the \
+             certificates' Host and issuer, name 0.8.10"
         );
         assert!(
             LEASE_RELEASE.contains(&format!("DEFAULT '{RELEASE_BEFORE_THE_RECORD}'")),
@@ -1238,5 +1255,30 @@ mod tests {
                 "{count}:\n{plan}"
             );
         }
+    }
+
+    /// Whether a Host has moved is asked by index (migration 24): with sequential scans priced
+    /// out, the plan of the store's question names the index on the certificates' Host and
+    /// issuer.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn a_hosts_move_is_asked_by_index() {
+        let Some(test) = super::super::testing::TestDatabase::named() else {
+            return;
+        };
+        let _database = test.open();
+        let question = "SELECT EXISTS (SELECT 1 FROM certificates \
+                        WHERE host = 'h' AND issuer = ANY('{a,b}'::text[]))";
+        let plan = test
+            .rows(&format!("SET enable_seqscan = off; EXPLAIN {question}"))
+            .into_iter()
+            .filter_map(|row| row.into_iter().next().flatten())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            plan.split_whitespace()
+                .any(|word| word == "certificates_host_issuer"),
+            "{question}:\n{plan}"
+        );
     }
 }

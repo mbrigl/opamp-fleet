@@ -40,6 +40,9 @@ carries a date once its tag exists.
   Server signed, in a chain that goes back to an approved enrolment, and only once per Host. Every
   other move is answered `BadRequest` for now. `server pki status` and the daily check read every
   CA of a bundle and the ML-DSA files. Nothing changes for a configuration without the new keys.
+  The PostgreSQL store gains an index on the certificates' host and issuer at startup
+  (migration 24), by which a move asks whether its Host has moved. The migration names 0.8.10 as
+  the oldest Server, which reads and writes the same rows through it.
 
 - **A Client can require an ML-DSA-65 signature beside the Ed25519 one**
   ([PKG-signatures-hybrid-ml-dsa](docs/adr/PKG-signatures-hybrid-ml-dsa.md)). A quantum computer
