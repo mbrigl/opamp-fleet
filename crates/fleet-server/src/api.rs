@@ -4086,6 +4086,16 @@ mod tests {
     struct LostAnswer(std::sync::Mutex<Vec<crate::revocation::Revocation>>);
 
     impl crate::revocation::LedgerStore for LostAnswer {
+        fn read_issued(
+            &self,
+            _: &crate::revocation::CertId,
+        ) -> Result<Option<crate::revocation::Issued>, String> {
+            Ok(None)
+        }
+        fn host_holds(&self, _: &str, _: &[String]) -> Result<bool, String> {
+            Ok(false)
+        }
+
         fn load(&self) -> Result<crate::revocation::Ledger, String> {
             Ok(crate::revocation::Ledger::default())
         }
@@ -4180,6 +4190,16 @@ mod tests {
     struct LostHosts;
 
     impl crate::revocation::LedgerStore for LostHosts {
+        fn read_issued(
+            &self,
+            _: &crate::revocation::CertId,
+        ) -> Result<Option<crate::revocation::Issued>, String> {
+            Ok(None)
+        }
+        fn host_holds(&self, _: &str, _: &[String]) -> Result<bool, String> {
+            Ok(false)
+        }
+
         fn load(&self) -> Result<crate::revocation::Ledger, String> {
             let mut ledger = crate::revocation::Ledger::default();
             ledger.hosts.insert(

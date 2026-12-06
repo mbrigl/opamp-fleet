@@ -311,10 +311,7 @@ pub trait LedgerStore: Send + Sync {
     ///
     /// # Errors
     /// Returns an error when the store cannot be read.
-    fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
-        let _ = id;
-        Ok(None)
-    }
+    fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String>;
 
     /// Whether the register as stored now holds a certificate of `host` that one of `issuers`
     /// issued, which another instance may have written a moment ago: what a move asks to learn
@@ -323,10 +320,7 @@ pub trait LedgerStore: Send + Sync {
     ///
     /// # Errors
     /// Returns an error when the store cannot be read.
-    fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
-        let _ = (host, issuers);
-        Ok(false)
-    }
+    fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String>;
 
     /// Writes one register entry.
     ///
@@ -2279,6 +2273,13 @@ mod tests {
     struct Memory(Arc<Mutex<Ledger>>);
 
     impl LedgerStore for Memory {
+        fn read_issued(&self, _: &CertId) -> Result<Option<Issued>, String> {
+            Ok(None)
+        }
+        fn host_holds(&self, _: &str, _: &[String]) -> Result<bool, String> {
+            Ok(false)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             Ok(self.0.lock().expect("lock").clone())
         }
@@ -2763,6 +2764,13 @@ mod tests {
     struct NoHosts(Memory);
 
     impl LedgerStore for NoHosts {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.0.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.0.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             self.0.load()
         }
@@ -2791,6 +2799,13 @@ mod tests {
     }
 
     impl LedgerStore for FailingHosts {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.inner.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.inner.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             self.inner.load()
         }
@@ -2916,6 +2931,13 @@ mod tests {
     }
 
     impl LedgerStore for Held {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.inner.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.inner.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             self.inner.load()
         }
@@ -3458,6 +3480,13 @@ mod tests {
     }
 
     impl LedgerStore for ByAct {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.0.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.0.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             self.0.load()
         }
@@ -3613,6 +3642,13 @@ mod tests {
     }
 
     impl LedgerStore for ReadHeld {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.inner.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.inner.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             self.loads.fetch_add(1, Ordering::SeqCst);
             let ledger = self.inner.load()?;
@@ -3962,6 +3998,13 @@ mod tests {
     }
 
     impl LedgerStore for ActHooked {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.inner.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.inner.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             self.inner.load()
         }
@@ -4247,6 +4290,13 @@ mod tests {
     }
 
     impl LedgerStore for Acting {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.inner.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.inner.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             let n = self.loads.fetch_add(1, Ordering::SeqCst);
             // Past this the reload would read for ever: answered as a failed read instead.
@@ -4397,6 +4447,13 @@ mod tests {
     }
 
     impl LedgerStore for PanicsOnce {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.inner.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.inner.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             assert!(
                 !self.armed.swap(false, Ordering::SeqCst),

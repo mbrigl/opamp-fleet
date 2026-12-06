@@ -145,6 +145,16 @@ impl FsLedgerStore {
 }
 
 impl LedgerStore for FsLedgerStore {
+    /// The filesystem store is its only writer: what the Server holds in memory is all it holds.
+    fn read_issued(&self, _id: &CertId) -> Result<Option<Issued>, String> {
+        Ok(None)
+    }
+
+    /// The filesystem store is its only writer: what the Server holds in memory is all it holds.
+    fn host_holds(&self, _host: &str, _issuers: &[String]) -> Result<bool, String> {
+        Ok(false)
+    }
+
     fn load(&self) -> Result<Ledger, String> {
         let mut issued = Vec::new();
         for (stem, path) in super::json_files(&self.certificates)? {

@@ -1166,6 +1166,10 @@ mod tests {
     }
 
     impl crate::revocation::LedgerStore for Shared {
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.files.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<crate::revocation::Ledger, String> {
             self.files.load()
         }
@@ -1542,6 +1546,13 @@ mod tests {
 
     #[cfg(feature = "post-quantum")]
     impl crate::revocation::LedgerStore for SharedHosts {
+        fn read_issued(
+            &self,
+            id: &crate::revocation::CertId,
+        ) -> Result<Option<crate::revocation::Issued>, String> {
+            self.files.read_issued(id)
+        }
+
         fn load(&self) -> Result<crate::revocation::Ledger, String> {
             self.files.load()
         }
