@@ -311,10 +311,16 @@ pub trait LedgerStore: Send + Sync {
     ///
     /// # Errors
     /// Returns an error when the store cannot be read.
-    fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
-        let _ = id;
-        Ok(None)
-    }
+    fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String>;
+
+    /// Whether the register as stored now holds a certificate of `host` that one of `issuers`
+    /// issued, which another instance may have written a moment ago: what a move asks to learn
+    /// whether its Host has moved (SEC-agent-plane-ml-dsa-chains §14). A store that is its only
+    /// writer answers `false`: what the Server holds in memory is all it holds.
+    ///
+    /// # Errors
+    /// Returns an error when the store cannot be read.
+    fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String>;
 
     /// Writes one register entry.
     ///
@@ -1042,6 +1048,62 @@ impl Revocations {
             Some(entry) => Ok(Some(entry)),
             None => self.store.read_issued(id),
         }
+    }
+
+    /// Whether the chain of predecessors of the registered certificate `id` goes back, through
+    /// the register, to an enrolment: an entry without a predecessor, which an operator's
+    /// approval registers (SRV-state-stores-contract-pair §9, SEC-agent-plane-ml-dsa-chains §14).
+    /// A chain that leaves the register, at a certificate the Server did not sign, does not.
+    /// Each link is read as [`registered`](Self::registered) reads it. An entry `Admission::open`
+    /// registers, which no Server serves, has no predecessor either and so counts as a root.
+    ///
+    /// # Errors
+    /// Returns an error when the store cannot be read.
+    pub fn rooted_in_enrolment(&self, id: &CertId) -> Result<bool, String> {
+        let mut current = id.clone();
+        // A chain is never longer than the register; the bound also ends a damaged cycle.
+        for _ in 0..=MAX_ISSUED {
+            match self.registered(&current)? {
+                None => return Ok(false),
+                Some(entry) => match entry.predecessor {
+                    None => return Ok(true),
+                    Some(predecessor) => current = predecessor,
+                },
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether the register holds a certificate of `host` whose issuer `issued_by` picks: as this
+    /// instance holds it, else as the store holds it now, asked for the issuers among this
+    /// Server's authorities that `issued_by` picks, as another instance may have registered one
+    /// a moment ago (SEC-agent-plane-ml-dsa-chains §14).
+    ///
+    /// # Errors
+    /// Returns an error when the store cannot be read; the Host is then not known not to hold one.
+    pub fn host_holds(&self, host: &str, issued_by: impl Fn(&str) -> bool) -> Result<bool, String> {
+        let held = self
+            .state
+            .lock()
+            .expect("revocation lock")
+            .issued
+            .values()
+            .any(|issued| {
+                issued.facts.host.as_deref() == Some(host) && issued_by(&issued.facts.id.issuer)
+            });
+        if held {
+            return Ok(true);
+        }
+        let issuers: Vec<String> = self
+            .authorities
+            .iter()
+            .map(|authority| authority.subject.clone())
+            .filter(|issuer| issued_by(issuer))
+            .collect();
+        if issuers.is_empty() {
+            return Ok(false);
+        }
+        self.store.host_holds(host, &issuers)
     }
 
     /// Records a certificate the client CA signed, before it is handed out (SRV-state-stores-contract-pair §9).
@@ -2211,6 +2273,13 @@ mod tests {
     struct Memory(Arc<Mutex<Ledger>>);
 
     impl LedgerStore for Memory {
+        fn read_issued(&self, _: &CertId) -> Result<Option<Issued>, String> {
+            Ok(None)
+        }
+        fn host_holds(&self, _: &str, _: &[String]) -> Result<bool, String> {
+            Ok(false)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             Ok(self.0.lock().expect("lock").clone())
         }
@@ -2695,6 +2764,13 @@ mod tests {
     struct NoHosts(Memory);
 
     impl LedgerStore for NoHosts {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.0.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.0.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             self.0.load()
         }
@@ -2723,6 +2799,13 @@ mod tests {
     }
 
     impl LedgerStore for FailingHosts {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.inner.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.inner.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             self.inner.load()
         }
@@ -2848,6 +2931,13 @@ mod tests {
     }
 
     impl LedgerStore for Held {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.inner.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.inner.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             self.inner.load()
         }
@@ -3390,6 +3480,13 @@ mod tests {
     }
 
     impl LedgerStore for ByAct {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.0.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.0.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             self.0.load()
         }
@@ -3545,6 +3642,13 @@ mod tests {
     }
 
     impl LedgerStore for ReadHeld {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.inner.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.inner.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             self.loads.fetch_add(1, Ordering::SeqCst);
             let ledger = self.inner.load()?;
@@ -3894,6 +3998,13 @@ mod tests {
     }
 
     impl LedgerStore for ActHooked {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.inner.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.inner.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             self.inner.load()
         }
@@ -4179,6 +4290,13 @@ mod tests {
     }
 
     impl LedgerStore for Acting {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.inner.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.inner.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             let n = self.loads.fetch_add(1, Ordering::SeqCst);
             // Past this the reload would read for ever: answered as a failed read instead.
@@ -4329,6 +4447,13 @@ mod tests {
     }
 
     impl LedgerStore for PanicsOnce {
+        fn read_issued(&self, id: &CertId) -> Result<Option<Issued>, String> {
+            self.inner.read_issued(id)
+        }
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.inner.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<Ledger, String> {
             assert!(
                 !self.armed.swap(false, Ordering::SeqCst),

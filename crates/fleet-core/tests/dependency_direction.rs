@@ -322,6 +322,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("gpgv", Adapter),
             ("package", Adapter),
             ("pki", Adapter),
+            // The ML-DSA-65 CAs and server certificates, with `x509-cert` through
+            // `fleet_core::x509::ml_dsa`, only with `post-quantum` (SEC-agent-plane-ml-dsa-chains).
+            ("pki::ml_dsa", Adapter),
             ("signing", Adapter),
             ("token", Adapter),
         ],

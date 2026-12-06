@@ -21,8 +21,8 @@ use crate::enrolment::{DecisionError, Recorder, Registrar};
 use crate::revocation::{CertId, Facts, Presented, Signed, SubjectValues};
 
 use super::{
-    compose_settings_offer, AppState, CertificateSigner, Ending, Processed, TelemetryOffer,
-    UseCase, SERVER_CAPABILITIES,
+    compose_settings_offer, AppState, CertificateSigner, Ending, KeyKind, Processed,
+    TelemetryOffer, UseCase, SERVER_CAPABILITIES,
 };
 
 impl AppState {
@@ -205,6 +205,77 @@ impl AppState {
         }
     }
 
+    /// Whether a request for an ML-DSA-65 key that renews `renewed`, for `host`, is signed at once
+    /// (SEC-agent-plane-ml-dsa-chains §14), once [`renews`](Self::renews) has applied the rules
+    /// every renewal follows. An ML-DSA renewal of an ML-DSA certificate is signed when the
+    /// register holds that certificate. A **move**, an ML-DSA request that renews a classical
+    /// certificate, is signed when the register holds the renewed certificate, its chain goes
+    /// back to an enrolment an operator approved, and the register holds no ML-DSA certificate
+    /// of the Host. Every other move is answered `BadRequest`, and nothing is signed: the pending
+    /// queue of moves is deferred to the backlog, and this refusal is the behaviour until then.
+    fn signs_ml_dsa_at_once(
+        &self,
+        ca: &dyn CertificateSigner,
+        renewed: Option<&CertId>,
+        host: &str,
+    ) -> Result<(), Refusal> {
+        let unreadable = |e: String| {
+            Refusal::Unavailable(format!("cannot read the register for a renewal: {e}"))
+        };
+        let Some(renewed) = renewed else {
+            return Err(MOVE_NOT_AT_ONCE.to_string().into());
+        };
+        let renews_ml_dsa = ca.issuer_kind(&renewed.issuer) == Some(KeyKind::MlDsa65);
+        let registered = match &self.revocations {
+            Some(revocations) => revocations.registered(renewed).map_err(unreadable)?,
+            None => None,
+        };
+        let (Some(revocations), Some(_)) = (&self.revocations, registered) else {
+            return Err(if renews_ml_dsa {
+                RENEWS_AN_UNREGISTERED_ML_DSA.to_string()
+            } else {
+                format!("{MOVE_NOT_AT_ONCE}: the register does not hold the certificate it renews")
+            }
+            .into());
+        };
+        if renews_ml_dsa {
+            return Ok(());
+        }
+        if !revocations
+            .rooted_in_enrolment(renewed)
+            .map_err(unreadable)?
+        {
+            return Err(format!(
+                "{MOVE_NOT_AT_ONCE}: the certificate it renews does not go back to an approved \
+                 enrolment"
+            )
+            .into());
+        }
+        if revocations
+            .host_holds(host, |issuer| {
+                ca.issuer_kind(issuer) == Some(KeyKind::MlDsa65)
+            })
+            .map_err(unreadable)?
+        {
+            return Err(format!("{MOVE_NOT_AT_ONCE}: its Host has moved already").into());
+        }
+        Ok(())
+    }
+
+    /// Whether this Server signs the kind of key `csr_pem` asks to be certified
+    /// (SEC-agent-plane-ml-dsa-chains §14): what an enrolment request is checked for before it
+    /// waits, so one an approval could not sign never reaches the queue. A Server without a
+    /// client CA leaves it to the queue's own refusal.
+    ///
+    /// # Errors
+    /// Returns the `BadRequest` text naming why.
+    pub fn signs_requested_kind(&self, csr_pem: &str) -> Result<(), String> {
+        match &self.client_ca {
+            Some(ca) => ca.requested_kind(csr_pem).map(|_| ()),
+            None => Ok(()),
+        }
+    }
+
     /// Approves one pending enrolment request: the client CA signs it (SEC-bootstrap-certificates-and-enrolment §10), with
     /// the subject values of the bootstrap certificate the request came with (CLT-modes-and-gateway §23).
     ///
@@ -341,18 +412,11 @@ impl AppState {
                 .map_err(|_| {
                     Refusal::from("the certificate signing request is not PEM".to_string())
                 })
-                .and_then(|csr| {
-                    // The message's own instance_uid, before any re-key (SEC-admission-by-client-certificate).
-                    ca.check_claims(&csr, sender)?;
-                    let (predecessor, host, subject, use_case) =
-                        self.renews(ca.as_ref(), &csr, presented)?;
-                    Ok((ca.sign(&csr, &host, &subject, use_case)?, predecessor))
-                }) {
+                .and_then(|csr| self.sign_and_record(ca.as_ref(), &csr, sender, presented))
+            {
                 Err(Refusal::BadRequest(e)) => Ok(Err(e)),
                 Err(Refusal::Unavailable(e)) => Err(e),
-                Ok((signed, predecessor)) => self
-                    .record_issued(&signed, sender, predecessor)
-                    .map(|()| Ok(signed)),
+                Ok(signed) => Ok(Ok(signed)),
             },
         };
         let refused = match outcome {
@@ -394,6 +458,30 @@ impl AppState {
             uid: Some(uid),
             disconnected: false,
         }))
+    }
+
+    /// Signs the request `csr` that `sender` sent over a connection that presented `presented`,
+    /// and records it: the claims, what it renews, the rules of its key's kind, the signature and
+    /// the register entry, in that order (SEC-admission-by-client-certificate,
+    /// SEC-agent-plane-ml-dsa-chains §14).
+    fn sign_and_record(
+        &self,
+        ca: &dyn CertificateSigner,
+        csr: &str,
+        sender: &[u8],
+        presented: Option<&Presented>,
+    ) -> Result<Signed, Refusal> {
+        // The message's own instance_uid, before any re-key (SEC-admission-by-client-certificate).
+        ca.check_claims(csr, sender)?;
+        // The Gateway exception comes first (SEC-agent-plane-ml-dsa-chains §14).
+        let (predecessor, host, subject, use_case) = self.renews(ca, csr, presented)?;
+        if ca.requested_kind(csr)? == KeyKind::MlDsa65 {
+            self.signs_ml_dsa_at_once(ca, predecessor.as_ref(), &host)?;
+        }
+        let signed = ca.sign(csr, &host, &subject, use_case)?;
+        self.record_issued(&signed, sender, predecessor)
+            .map_err(Refusal::Unavailable)?;
+        Ok(signed)
     }
 
     /// Marks `host` as a Gateway, or not (SEC-bootstrap-certificates-and-enrolment §11); answers whether this Server knows
@@ -525,6 +613,17 @@ impl From<String> for Refusal {
 pub const RENEWS_A_TWIN: &str =
     "the certificate this request renews is registered under another key";
 
+/// What a request for an ML-DSA-65 key is told when it renews a classical certificate and is not
+/// signed at once (SEC-agent-plane-ml-dsa-chains §14). The pending queue of moves is deferred to
+/// the backlog, so such a move is refused.
+pub const MOVE_NOT_AT_ONCE: &str =
+    "this Server signs a move to ML-DSA-65 only at once, and this one it does not sign";
+
+/// What an ML-DSA renewal of an ML-DSA certificate the register does not hold is told
+/// (SEC-agent-plane-ml-dsa-chains §14).
+pub const RENEWS_AN_UNREGISTERED_ML_DSA: &str =
+    "the ML-DSA certificate this request renews is not in the register of signed certificates";
+
 /// How long an Agent told `Unavailable` waits before it asks again.
 pub const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
 
@@ -578,6 +677,8 @@ mod tests {
             std::fs::write(&key_file, key.serialize_pem()).expect("ca key file");
         }
         let ca = crate::ca::ClientCa::from_config(&crate::config::ClientCaConfig {
+            cert_file_ml_dsa: None,
+            key_file_ml_dsa: None,
             cert_file,
             key_file: Some(key_file),
             key_label: None,
@@ -1065,6 +1166,10 @@ mod tests {
     }
 
     impl crate::revocation::LedgerStore for Shared {
+        fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+            self.files.host_holds(host, issuers)
+        }
+
         fn load(&self) -> Result<crate::revocation::Ledger, String> {
             self.files.load()
         }
@@ -1170,5 +1275,407 @@ mod tests {
                 Err(Refusal::Unavailable(why)) if why.contains("the database is away")
             ));
         }
+    }
+
+    // ---- A Host moves to ML-DSA at once only once, from an approved enrolment (SEC-agent-plane-ml-dsa-chains §14) ----
+
+    /// The fleet of `enrolling_fleet` whose client CA also holds an ML-DSA CA, kept in `dir`.
+    #[cfg(feature = "post-quantum")]
+    fn moving_fleet(dir: &std::path::Path) -> AppState {
+        moving_fleet_enrolling(dir).0
+    }
+
+    /// The fleet of [`moving_fleet`], with its enrolment window and queue.
+    #[cfg(feature = "post-quantum")]
+    fn moving_fleet_enrolling(dir: &std::path::Path) -> (AppState, Arc<Enrolment>) {
+        let (state, enrolment, _) = enrolling_fleet(dir);
+        let ml_dsa = crate::test_support::ml_dsa_pki::MlDsaCa::new("Test Fleet ML-DSA Client CA");
+        std::fs::write(dir.join("client-ca-ml-dsa.pem"), &ml_dsa.cert_pem).expect("write");
+        std::fs::write(dir.join("client-ca-ml-dsa-key.pem"), &ml_dsa.key_pem).expect("write");
+        let ca = crate::ca::ClientCa::from_config(&crate::config::ClientCaConfig {
+            cert_file: dir.join("client-ca.pem"),
+            key_file: Some(dir.join("client-ca-key.pem")),
+            key_label: None,
+            validity_days: 30,
+            cert_file_ml_dsa: Some(dir.join("client-ca-ml-dsa.pem")),
+            key_file_ml_dsa: Some(dir.join("client-ca-ml-dsa-key.pem")),
+        })
+        .expect("client CA");
+        (state.with_client_ca(Some(ca)), enrolment)
+    }
+
+    /// A request for an ML-DSA-65 key that proves, with the classical `key`, the certificate
+    /// `pem`, and the new key.
+    #[cfg(feature = "post-quantum")]
+    fn moving_from(pem: &str, key: &rcgen::KeyPair) -> (String, String) {
+        use rcgen::SigningKey as _;
+        let der = opamp::tls::certificates(pem.as_bytes()).expect("pem");
+        crate::test_support::ml_dsa_pki::renewal_request(der.first().expect("one"), |message| {
+            key.sign(message).expect("sign")
+        })
+    }
+
+    /// A request for an ML-DSA-65 key that proves, with the ML-DSA-65 key `key_pem`, the
+    /// certificate `pem`, and the new key.
+    #[cfg(feature = "post-quantum")]
+    fn renewing_ml_dsa(pem: &str, key_pem: &str) -> (String, String) {
+        use crate::test_support::ml_dsa_pki;
+        let der = opamp::tls::certificates(pem.as_bytes()).expect("pem");
+        ml_dsa_pki::renewal_request(der.first().expect("one"), |message| {
+            ml_dsa_pki::ml_dsa_signs(key_pem, message)
+        })
+    }
+
+    /// What signing `csr` from `uid` answers, as a member's report asks for it.
+    #[cfg(feature = "post-quantum")]
+    fn ask(
+        state: &AppState,
+        csr: &str,
+        presented: Option<&Presented>,
+        uid: u8,
+    ) -> Result<Signed, Refusal> {
+        state.sign_and_record(ca_of(state), csr, &[uid; 16], presented)
+    }
+
+    /// Whether `signed` was signed by the ML-DSA client CA.
+    #[cfg(feature = "post-quantum")]
+    fn is_ml_dsa(state: &AppState, signed: &Signed) -> bool {
+        ca_of(state).issuer_kind(&signed.facts.id.issuer) == Some(KeyKind::MlDsa65)
+    }
+
+    /// A `BadRequest` that begins with `start`.
+    #[cfg(feature = "post-quantum")]
+    fn refused_with(answer: Result<Signed, Refusal>, start: &str) {
+        match answer {
+            Err(Refusal::BadRequest(why)) => assert!(why.starts_with(start), "{why}"),
+            other => panic!("not refused with {start:?}: {other:?}"),
+        }
+    }
+
+    /// A classical member whose chain the register roots in an approved enrolment moves at once,
+    /// by its proof and presented: the ML-DSA client CA signs for its Host, and the register
+    /// holds the new certificate with that predecessor and that Host.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn a_hosts_first_move_from_an_approved_enrolment_is_signed_at_once() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = moving_fleet(dir.path());
+        let revocations = state.revocations.as_ref().expect("register").clone();
+        let (enrolled, key) = signed_for(&state, "host-m", &organization("Kunde GmbH"));
+        register(&state, enrolled.facts.clone(), 1);
+        let (csr, _) = moving_from(&enrolled.pem, &key);
+        let moved = ask(&state, &csr, None, 1).expect("signed at once");
+        assert!(is_ml_dsa(&state, &moved));
+        assert_eq!(moved.facts.host.as_deref(), Some("host-m"));
+        assert_eq!(moved.facts.subject_values, organization("Kunde GmbH"));
+        let entry = revocations
+            .issued_entry(&moved.facts.id)
+            .expect("registered");
+        assert_eq!(entry.predecessor.as_ref(), Some(&enrolled.facts.id));
+        assert_eq!(entry.facts.host.as_deref(), Some("host-m"));
+
+        // Without a proof, the certificate presented is the one it renews.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = moving_fleet(dir.path());
+        let (enrolled, _) = signed_for(&state, "host-p", &SubjectValues::default());
+        register(&state, enrolled.facts.clone(), 1);
+        let (csr, _) = crate::test_support::ml_dsa_pki::request("edge");
+        let moved = ask(&state, &csr, Some(&presented(&enrolled)), 1).expect("signed");
+        assert!(is_ml_dsa(&state, &moved));
+        assert_eq!(moved.facts.host.as_deref(), Some("host-p"));
+    }
+
+    /// A move from a certificate the register does not hold, such as one an operator provisioned,
+    /// and one from a twin, sign nothing; an ML-DSA request to a Server without an ML-DSA client
+    /// CA neither.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn a_move_from_outside_the_register_or_from_a_twin_signs_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = moving_fleet(dir.path());
+        let revocations = state.revocations.as_ref().expect("register").clone();
+        let (provisioned, key) = signed_for(&state, "host-o", &SubjectValues::default());
+        let (csr, _) = moving_from(&provisioned.pem, &key);
+        refused_with(ask(&state, &csr, None, 1), MOVE_NOT_AT_ONCE);
+        let (csr, _) = crate::test_support::ml_dsa_pki::request("edge");
+        refused_with(
+            ask(&state, &csr, Some(&presented(&provisioned)), 1),
+            MOVE_NOT_AT_ONCE,
+        );
+
+        let (real, _) = signed_for(&state, "host-real", &SubjectValues::default());
+        register(&state, real.facts.clone(), 2);
+        let (twin, twin_key) = twin(dir.path(), &real, "host-real");
+        let (csr, _) = moving_from(&twin.pem, &twin_key);
+        refused_with(ask(&state, &csr, None, 3), RENEWS_A_TWIN);
+        assert_eq!(revocations.issued().len(), 1, "nothing signed");
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (classical, _, _) = enrolling_fleet(dir.path());
+        let (enrolled, key) = signed_for(&classical, "host-c", &SubjectValues::default());
+        register(&classical, enrolled.facts.clone(), 1);
+        let (csr, _) = moving_from(&enrolled.pem, &key);
+        refused_with(ask(&classical, &csr, None, 1), crate::ca::NO_ML_DSA_CA);
+    }
+
+    /// A certificate minted outside the register, renewed once at once, roots a chain of its own:
+    /// its move signs nothing, and leaves the move of the Host its SAN names signed at once.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn a_move_from_a_minted_certificate_renewed_once_signs_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = moving_fleet(dir.path());
+        let (enrolled, enrolled_key) = signed_for(&state, "host-h", &SubjectValues::default());
+        register(&state, enrolled.facts.clone(), 1);
+        let (minted, minted_key) = signed_for(&state, "host-h", &SubjectValues::default());
+        let renewed_key = rcgen::KeyPair::generate().expect("key");
+        let renewed = ask(
+            &state,
+            &renewing_with(&minted.pem, &minted_key, &renewed_key),
+            None,
+            2,
+        )
+        .expect("a classical renewal is signed at once");
+        assert_ne!(renewed.facts.host.as_deref(), Some("host-h"));
+        let (csr, _) = moving_from(&renewed.pem, &renewed_key);
+        refused_with(ask(&state, &csr, None, 2), MOVE_NOT_AT_ONCE);
+        let (csr, _) = moving_from(&enrolled.pem, &enrolled_key);
+        let moved = ask(&state, &csr, None, 1).expect("the Host's own move");
+        assert_eq!(moved.facts.host.as_deref(), Some("host-h"));
+    }
+
+    /// An adversary with a Host's recovered classical key renews its certificate A to A' and
+    /// moves from A': that move is signed. The real host's move from A afterwards signs nothing,
+    /// as the Host has moved.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn after_a_move_with_a_recovered_key_the_real_hosts_move_signs_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = moving_fleet(dir.path());
+        let (a, a_key) = signed_for(&state, "host-a", &SubjectValues::default());
+        register(&state, a.facts.clone(), 1);
+        let a_prime_key = rcgen::KeyPair::generate().expect("key");
+        let a_prime = ask(
+            &state,
+            &renewing_with(&a.pem, &a_key, &a_prime_key),
+            None,
+            2,
+        )
+        .expect("renewed");
+        let (csr, _) = moving_from(&a_prime.pem, &a_prime_key);
+        let moved = ask(&state, &csr, None, 2).expect("the adversary's move is signed");
+        assert_eq!(moved.facts.host.as_deref(), Some("host-a"));
+        let (csr, _) = moving_from(&a.pem, &a_key);
+        refused_with(ask(&state, &csr, None, 1), MOVE_NOT_AT_ONCE);
+    }
+
+    /// An ML-DSA renewal of an ML-DSA certificate the register holds is signed, its proof checked
+    /// with ML-DSA-65 and the chain following it; one of a certificate the register does not hold
+    /// signs nothing.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn an_ml_dsa_renewal_is_signed_only_for_a_registered_certificate() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = moving_fleet(dir.path());
+        let revocations = state.revocations.as_ref().expect("register").clone();
+        let (enrolled, key) = signed_for(&state, "host-r", &SubjectValues::default());
+        register(&state, enrolled.facts.clone(), 1);
+        let (csr, moved_key) = moving_from(&enrolled.pem, &key);
+        let moved = ask(&state, &csr, None, 1).expect("moved");
+        let (csr, _) = renewing_ml_dsa(&moved.pem, &moved_key);
+        let renewed = ask(&state, &csr, None, 1).expect("renewed");
+        assert!(is_ml_dsa(&state, &renewed));
+        let entry = revocations
+            .issued_entry(&renewed.facts.id)
+            .expect("registered");
+        assert_eq!(entry.predecessor.as_ref(), Some(&moved.facts.id));
+        assert_eq!(entry.facts.host.as_deref(), Some("host-r"));
+
+        let (request, unregistered_key) = crate::test_support::ml_dsa_pki::request("edge");
+        let unregistered = ca_of(&state)
+            .sign(
+                &request,
+                "host-r",
+                &SubjectValues::default(),
+                UseCase::MemberCsr,
+            )
+            .expect("signed outside the register");
+        let (csr, _) = renewing_ml_dsa(&unregistered.pem, &unregistered_key);
+        refused_with(ask(&state, &csr, None, 1), RENEWS_AN_UNREGISTERED_ML_DSA);
+    }
+
+    /// An enrolment request for an ML-DSA-65 key, once approved, is signed with the ML-DSA client
+    /// CA, for the key the queue listed.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn an_approved_ml_dsa_enrolment_is_signed_by_the_ml_dsa_client_ca() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (state, enrolment) = moving_fleet_enrolling(dir.path());
+        enrolment.open(600).expect("window");
+        let (csr, _) = crate::test_support::ml_dsa_pki::request("edge");
+        let request = crate::ca::enrolment_request(&csr, &[9; 16]).expect("request");
+        let id = request.key_fingerprint.clone();
+        assert_eq!(
+            enrolment.submit(request, crate::enrolment::tests::requester()),
+            crate::enrolment::Submitted::Waiting
+        );
+        state.approve_enrolment(&id).expect("approved");
+        let issued = state.revocations.as_ref().expect("register").issued();
+        assert_eq!(issued.len(), 1);
+        assert_eq!(
+            ca_of(&state).issuer_kind(&issued[0].facts.id.issuer),
+            Some(KeyKind::MlDsa65)
+        );
+        assert_eq!(issued[0].facts.key_fingerprint, id);
+    }
+
+    /// A register on files that other instances share, as far as whether a Host holds a
+    /// certificate of the issuers asked for: `elsewhere` is what the store answers, which another
+    /// instance may have written, or a store that cannot be read.
+    #[cfg(feature = "post-quantum")]
+    struct SharedHosts {
+        files: crate::fs::FsLedgerStore,
+        elsewhere: std::sync::Mutex<Result<bool, String>>,
+    }
+
+    #[cfg(feature = "post-quantum")]
+    impl crate::revocation::LedgerStore for SharedHosts {
+        fn read_issued(
+            &self,
+            id: &crate::revocation::CertId,
+        ) -> Result<Option<crate::revocation::Issued>, String> {
+            self.files.read_issued(id)
+        }
+
+        fn load(&self) -> Result<crate::revocation::Ledger, String> {
+            self.files.load()
+        }
+        fn host_holds(&self, _host: &str, issuers: &[String]) -> Result<bool, String> {
+            assert!(!issuers.is_empty(), "the ML-DSA issuers are asked for");
+            self.elsewhere.lock().expect("lock").clone()
+        }
+        fn put_issued(&self, issued: &crate::revocation::Issued) -> Result<(), String> {
+            self.files.put_issued(issued)
+        }
+        fn remove_issued(&self, id: &CertId, now_ms: u64) -> Result<bool, String> {
+            self.files.remove_issued(id, now_ms)
+        }
+        fn add_revocation(
+            &self,
+            entry: &crate::revocation::Revocation,
+            bound: usize,
+        ) -> Result<crate::revocation::Added, String> {
+            self.files.add_revocation(entry, bound)
+        }
+        fn remove_revocation(&self, id: &str) -> Result<bool, String> {
+            self.files.remove_revocation(id)
+        }
+        fn save_hosts(
+            &self,
+            hosts: &std::collections::BTreeMap<String, crate::revocation::Host>,
+        ) -> Result<(), String> {
+            self.files.save_hosts(hosts)
+        }
+    }
+
+    /// A move asks a shared register whether its Host has moved on another instance: a Host the
+    /// store holds an ML-DSA certificate of signs nothing, and a store that cannot be read is
+    /// answered `Unavailable`, which the Agent retries, and signs nothing either.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn a_move_asks_a_shared_register_whether_its_host_has_moved() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let ml_dsa_ca = |dir: &std::path::Path| {
+            let pem = std::fs::read_to_string(dir.join("client-ca-ml-dsa.pem")).expect("read");
+            let der = opamp::tls::certificates(pem.as_bytes()).expect("pem");
+            let facts = crate::ca::facts(der[0].as_ref()).expect("facts");
+            crate::revocation::Authority {
+                role: "client".to_string(),
+                subject: facts.id.issuer,
+                name: facts.issuer_name,
+            }
+        };
+        for (case, (elsewhere, answer)) in [
+            (Ok(true), Some(Refusal::BadRequest(String::new()))),
+            (
+                Err("the database is down".to_string()),
+                Some(Refusal::Unavailable(String::new())),
+            ),
+            (Ok(false), None),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let signs = answer.is_none();
+            let dir = dir.path().join(case.to_string());
+            std::fs::create_dir_all(&dir).expect("dir");
+            let state = moving_fleet(&dir);
+            let store = SharedHosts {
+                files: crate::fs::FsLedgerStore::open(&dir).expect("ledger"),
+                elsewhere: std::sync::Mutex::new(elsewhere),
+            };
+            let state = state.with_revocations(Some(Arc::new(
+                crate::revocation::Revocations::open(
+                    Box::new(store),
+                    Arc::new(crate::clock::SystemClock),
+                    vec![ml_dsa_ca(&dir)],
+                )
+                .expect("revocations"),
+            )));
+            let (enrolled, key) = signed_for(&state, "host-s", &SubjectValues::default());
+            register(&state, enrolled.facts.clone(), 1);
+            let (csr, _) = moving_from(&enrolled.pem, &key);
+            let asked = ask(&state, &csr, None, 1);
+            match (asked, answer) {
+                (Err(Refusal::BadRequest(why)), Some(Refusal::BadRequest(_))) => {
+                    assert!(why.ends_with("its Host has moved already"), "{why}");
+                }
+                (Err(Refusal::Unavailable(why)), Some(Refusal::Unavailable(_))) => {
+                    assert!(why.contains("the database is down"), "{why}");
+                }
+                (Ok(moved), None) => assert!(is_ml_dsa(&state, &moved)),
+                (other, expected) => panic!("{other:?}, not {expected:?}"),
+            }
+            let issued = state.revocations.as_ref().expect("register").issued();
+            assert_eq!(issued.len(), if signs { 2 } else { 1 }, "signed only then");
+        }
+    }
+
+    /// A request for `new_key` that proves, with `old_key`, the certificate `old_pem`.
+    #[cfg(feature = "post-quantum")]
+    fn renewing_with(old_pem: &str, old_key: &rcgen::KeyPair, new_key: &rcgen::KeyPair) -> String {
+        use base64::Engine as _;
+        use rcgen::{PublicKeyData as _, SigningKey as _};
+        use sha2::{Digest, Sha256};
+        let old_der = opamp::tls::certificates(old_pem.as_bytes()).expect("pem");
+        let signature = old_key
+            .sign(&fleet_core::renewal::statement(&Sha256::digest(
+                new_key.subject_public_key_info(),
+            )))
+            .expect("sign");
+        let proof = format!(
+            "{}{}",
+            fleet_core::renewal::URI_PREFIX,
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(fleet_core::renewal::encode(
+                old_der.first().expect("one certificate"),
+                &signature
+            ))
+        );
+        let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+        params
+            .subject_alt_names
+            .push(rcgen::SanType::URI(proof.try_into().expect("uri")));
+        params
+            .serialize_request(new_key)
+            .expect("csr")
+            .pem()
+            .expect("pem")
     }
 }

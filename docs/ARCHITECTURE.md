@@ -175,7 +175,9 @@ Six crates in one workspace
   PKG-signed-packages-and-delivery)
   — its `pki` commands make the fleet's certificates and, through
   `token`, the CA keys and the audit key on a PKCS#11 token, and `pki p12-extract` takes a pair out
-  of a PKCS#12 file (OPS-operator-program-fleetctl). `gpgv` verifies an upstream's OpenPGP signature
+  of a PKCS#12 file (OPS-operator-program-fleetctl). `pki::ml_dsa`, only with `post-quantum`, makes
+  the ML-DSA-65 CAs and server certificates through `fleet_core::x509::ml_dsa`
+  (SEC-agent-plane-ml-dsa-chains). `gpgv` verifies an upstream's OpenPGP signature
   (OPS-operator-program-fleetctl §29); no command calls it yet. `fetch` reads every download
   within a cap, and `fetch::upstream` holds the parsers of what upstream sends; the crate has no
   library, so the fuzz targets `checksum_file` and `release_listing` compile that file by its path
@@ -355,7 +357,10 @@ nowhere and the test does not exempt it.
   section is present
   ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)) — and
   tells a member's certificate from a bootstrap one by its
-  issuer. `tls` reads the files of both planes on every instance, whichever it opens. An instance
+  issuer. Behind the feature `post-quantum`, the Agent plane also serves the ML-DSA chain of
+  `[tls] cert_file_ml_dsa` beside the classical one, and `client_ca_file` may hold the ML-DSA
+  client CA ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
+  `tls` reads the files of both planes on every instance, whichever it opens. An instance
   binds and serves the planes it opens and no other, and `listen` serves them on one handle with
   one drain and a connection cap each
   ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)).
@@ -363,8 +368,8 @@ nowhere and the test does not exempt it.
   as `write.stalled` in the audit record
   ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `instance::serve`
   wires it to each plane under that plane's own name. `pki` is
-  `server pki status` and the running Server's warnings before a certificate it depends on ends
-  (OPS-operator-program-fleetctl).
+  `server pki status` and the running Server's warnings before a certificate it depends on ends,
+  every CA of a CA bundle read (OPS-operator-program-fleetctl).
 - **Server admission** — `agent_cases::Admission` requires the client certificate on every request
   to `/v1/opamp` and reads no `Authorization` header, admits a bootstrap certificate only while the
   enrolment window is open, and guards the package download with the same certificate. Behind
@@ -424,9 +429,14 @@ nowhere and the test does not exempt it.
   ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)).
 - **Server ports beyond storage** — `fleet` owns `CertificateSigner`, which the local CA in `ca`
   implements for the CSR flow and the renewal proof (SEC-admission-by-client-certificate), and the
-  `UseCase` each signature names. A CA key in `ca` is a key file or a key on the PKCS#11 token of
-  `pkcs11`, which signs through `rcgen`'s `SigningKey` from a pool of four sessions, one `cryptoki`
-  context per module in the process, and holds a place in the audit record before it signs
+  `UseCase` each signature names. The port also answers the `KeyKind` of a request's key and of a
+  client CA by its issuer. With them `fleet::approval` decides whether a request for an ML-DSA-65
+  key, which `ca` signs with the ML-DSA client CA behind the feature `post-quantum`, is a renewal
+  or a move a Host makes at once
+  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
+  A CA key in `ca` is a key file or a key on the PKCS#11 token of `pkcs11`, which signs through
+  `rcgen`'s `SigningKey` from a pool of four sessions, one `cryptoki` context per module in the
+  process, and holds a place in the audit record before it signs
   (SEC-admission-by-client-certificate);
   `opamp-fleetctl`'s `token` makes the keys on it. `fleet` also owns
   `Clock`, which `clock::SystemClock` implements. It owns `Elapsed` too, the time that has passed

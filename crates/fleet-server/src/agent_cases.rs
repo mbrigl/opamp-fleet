@@ -1297,6 +1297,7 @@ impl AgentCases {
             .map_err(|_| "the certificate signing request is not PEM".to_string())
             .and_then(|pem| {
                 crate::ca::check_claims(&pem, &report.instance_uid)?;
+                self.state.signs_requested_kind(&pem)?;
                 proves_the_handshake(&pem, &enrolling.requester)?;
                 crate::ca::enrolment_request(&pem, &report.instance_uid)
             }) {
@@ -1407,6 +1408,7 @@ impl AgentCases {
             .map_err(|_| "the certificate signing request is not PEM".to_string())
             .and_then(|pem| {
                 crate::ca::check_claims(&pem, uid)?;
+                self.state.signs_requested_kind(&pem)?;
                 let der = crate::ca::bootstrap_proof(&pem)?
                     .ok_or_else(|| "the bootstrap proof does not parse".to_string())?;
                 let Peer::Enrolling {

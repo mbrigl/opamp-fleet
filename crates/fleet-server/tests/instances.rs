@@ -698,6 +698,8 @@ impl Instance {
             .expect("tls config");
             fleet_server::ca::ClientCa::for_server(
                 &fleet_server::config::ClientCaConfig {
+                    cert_file_ml_dsa: None,
+                    key_file_ml_dsa: None,
                     cert_file: file,
                     key_file: None,
                     key_label: Some(Signing::CLIENT_CA.to_string()),
@@ -2486,6 +2488,12 @@ impl fleet_server::fleet::CertificateSigner for Issuing {
     fn check_claims(&self, _csr_pem: &str, _sender: &[u8]) -> Result<(), String> {
         Ok(())
     }
+    fn requested_kind(&self, _csr_pem: &str) -> Result<fleet_server::fleet::KeyKind, String> {
+        Ok(fleet_server::fleet::KeyKind::Classical)
+    }
+    fn issuer_kind(&self, _issuer: &str) -> Option<fleet_server::fleet::KeyKind> {
+        Some(fleet_server::fleet::KeyKind::Classical)
+    }
 }
 
 /// A signer of the test's CA that holds each signature while its gate is shut: an approval that
@@ -2561,6 +2569,12 @@ impl fleet_server::fleet::CertificateSigner for Gated {
 
     fn check_claims(&self, csr_pem: &str, sender: &[u8]) -> Result<(), String> {
         fleet_server::fleet::CertificateSigner::check_claims(&*self.issuing, csr_pem, sender)
+    }
+    fn requested_kind(&self, _csr_pem: &str) -> Result<fleet_server::fleet::KeyKind, String> {
+        Ok(fleet_server::fleet::KeyKind::Classical)
+    }
+    fn issuer_kind(&self, _issuer: &str) -> Option<fleet_server::fleet::KeyKind> {
+        Some(fleet_server::fleet::KeyKind::Classical)
     }
 }
 

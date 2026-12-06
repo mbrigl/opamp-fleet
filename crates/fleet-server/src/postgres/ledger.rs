@@ -108,6 +108,21 @@ impl LedgerStore for PgLedgerStore {
         })
     }
 
+    fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+        let (host, issuers) = (host.to_string(), issuers.to_vec());
+        self.database.run(move |pool| async move {
+            let client = client(&pool).await?;
+            let row = client
+                .query_one(
+                    "SELECT EXISTS (SELECT 1 FROM certificates WHERE host = $1 AND issuer = ANY($2))",
+                    &[&host, &issuers],
+                )
+                .await
+                .map_err(sql)?;
+            Ok(row.get::<_, bool>(0))
+        })
+    }
+
     fn put_issued(&self, issued: &Issued) -> Result<(), String> {
         let issued = issued.clone();
         let version = self.database.run(move |pool| async move {
@@ -1298,6 +1313,41 @@ mod tests {
         let other = PgLedgerStore::new(database);
         assert_eq!(other.read_issued(&renewal.facts.id), Ok(Some(renewal)));
         assert_eq!(other.read_issued(&issued("0c", None).facts.id), Ok(None));
+    }
+
+    /// The database answers whether a Host holds a certificate of the issuers asked for, as
+    /// stored, which another instance may have written; the filesystem, its only writer, answers
+    /// no (SEC-agent-plane-ml-dsa-chains §14).
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn whether_a_host_holds_a_certificate_of_an_issuer_is_read_as_stored() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let files = FsLedgerStore::open(dir.path()).expect("open");
+        let root = issued("0a", None);
+        let issuer = root.facts.id.issuer.clone();
+        files.put_issued(&root).expect("put");
+        assert_eq!(
+            files.host_holds("0192f0c4-host", std::slice::from_ref(&issuer)),
+            Ok(false)
+        );
+        let Some(test) = TestDatabase::named() else {
+            return;
+        };
+        let database = test.open();
+        PgLedgerStore::new(database.clone())
+            .put_issued(&root)
+            .expect("put");
+        let other = PgLedgerStore::new(database);
+        let held = |host: &str, issuers: &[String]| other.host_holds(host, issuers);
+        assert_eq!(
+            held("0192f0c4-host", std::slice::from_ref(&issuer)),
+            Ok(true)
+        );
+        assert_eq!(held("0192f0c4-host", &["other".to_string()]), Ok(false));
+        assert_eq!(
+            held("another-host", std::slice::from_ref(&issuer)),
+            Ok(false)
+        );
     }
 
     /// A register write's contract on either store: it decides from what is stored, and a write it

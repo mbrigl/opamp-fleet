@@ -19,6 +19,31 @@ carries a date once its tag exists.
 
 ### Added
 
+- **The Agent plane serves and signs ML-DSA-65 chains beside the classical ones**
+  ([SEC-agent-plane-ml-dsa-chains](docs/adr/SEC-agent-plane-ml-dsa-chains.md)), in a build with
+  the `post-quantum` feature, as the release artifacts are. `[tls] cert_file_ml_dsa` and
+  `key_file_ml_dsa` name the Agent plane's ML-DSA chain and key, which it presents to a Client
+  that names the ML-DSA server CA. Every other peer, opamp-go included, gets the classical chain as
+  before. `[client_ca] cert_file_ml_dsa` and `key_file_ml_dsa` name the ML-DSA client CA, which
+  signs a request for an ML-DSA-65 key. Put that CA into `[tls] client_ca_file` beside the
+  classical one. Each pair is named both or neither. The Server refuses to start, naming the keys:
+  - an `_ml_dsa` key in a build without the feature;
+  - a key that is not ML-DSA-65 or not its certificate's;
+  - `[tls] cert_file_ml_dsa` while `client_ca_file` holds no ML-DSA CA or `[client_ca]` names no
+    ML-DSA pair;
+  - a CA it signs with that `client_ca_file` does not hold, while `[client_ca]` names its ML-DSA
+    pair;
+  - an ML-DSA CA in `client_ca_file` that shares its subject with a classical CA there.
+
+  A request for an ML-DSA-65 key without an ML-DSA client CA, or for an ML-DSA-44 or ML-DSA-87
+  key, is answered `BadRequest`. A member moves to ML-DSA at once only from a certificate the
+  Server signed, in a chain that goes back to an approved enrolment, and only once per Host. Every
+  other move is answered `BadRequest` for now. `server pki status` and the daily check read every
+  CA of a bundle and the ML-DSA files. Nothing changes for a configuration without the new keys.
+  The PostgreSQL store gains an index on the certificates' host and issuer at startup
+  (migration 24), by which a move asks whether its Host has moved. The migration names 0.8.10 as
+  the oldest Server, which reads and writes the same rows through it.
+
 - **A Client can require an ML-DSA-65 signature beside the Ed25519 one**
   ([PKG-signatures-hybrid-ml-dsa](docs/adr/PKG-signatures-hybrid-ml-dsa.md)). A quantum computer
   forges Ed25519; it cannot forge ML-DSA-65 of FIPS 204. Make a second key with
@@ -141,6 +166,29 @@ carries a date once its tag exists.
 
 ### Changed
 
+- **`opamp-fleetctl pki init --ml-dsa` now also makes the ML-DSA-65 CAs and server certificate**
+  ([SEC-agent-plane-ml-dsa-chains §16](docs/adr/SEC-agent-plane-ml-dsa-chains.md)). Beside the
+  ML-DSA-65 package signing key, it makes the ML-DSA server CA, the ML-DSA client CA and the
+  ML-DSA server certificate. `server-ca.pem` then holds both server CAs, the classical one first,
+  and `client-cas.pem` both client CAs; the fragments name the `_ml_dsa` keys. A host given that
+  `server-ca.pem` accepts only the ML-DSA chain from its Server. With `--ml-dsa` the product takes
+  at most 38 characters. `pki token-init --ml-dsa` makes the ML-DSA client CA as files beside the
+  token's classical one, and `pki server-cert --ml-dsa` signs an ML-DSA server certificate. `pki
+  add-ml-dsa` adds the set to an existing fleet: `server-cas.pem`, `client-cas.pem`, the ML-DSA
+  files and two fragments, overwriting nothing. `pki status` lists every CA of `server-ca.pem`.
+  A build without the `post-quantum` feature refuses every one of these, naming the feature.
+  **What to do:** nothing for a fleet without ML-DSA. To add it, follow the order of
+  [ML-DSA-65 certificates](docs/manual/setup.md#ml-dsa-65-certificates): the Server first, then
+  the hosts that reach it directly. A Gateway serves no ML-DSA chain yet, so give no host behind
+  one the ML-DSA server CA. A Client does not move to an ML-DSA certificate yet. Before a Server
+  rollback, take the ML-DSA server CA out of every host's `server-ca.pem`: a Server without the
+  `_ml_dsa` keys cuts those hosts off.
+- **A Client's own telemetry keeps the classical chain beside an ML-DSA anchor**
+  ([SEC-agent-plane-ml-dsa-chains §11](docs/adr/SEC-agent-plane-ml-dsa-chains.md)). A Client
+  whose `[tls] ca_file` holds the ML-DSA server CA accepts only the ML-DSA chain from its Server,
+  and still accepts a telemetry collector's classical chain. Packages come only from the Server's
+  origin, so they are held to the ML-DSA chain too; the exempt form waits for a mirror path, which
+  a Client does not have yet. **What to do:** nothing.
 - **Every TLS connection prefers AES-256-GCM, and the Server and the Gateway choose the suite**
   ([SEC-suites-prefer-256-bit-keys](docs/adr/SEC-suites-prefer-256-bit-keys.md)). The suites with
   a 256-bit key now come first: AES-256-GCM, then ChaCha20-Poly1305, then AES-128-GCM. A quantum

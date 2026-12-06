@@ -613,7 +613,25 @@ in the handshake (see [Mutual TLS](#mutual-tls-proving-who-is-on-the-connection)
 cert_file = "cert.pem"
 key_file = "key.pem"
 client_ca_file = "client-ca.pem"   # the CA every Agent's certificate chains to
+# cert_file_ml_dsa = "server-ml-dsa.pem"
+# key_file_ml_dsa = "server-ml-dsa-key.pem"
 ```
+
+`cert_file_ml_dsa` and `key_file_ml_dsa`, both or neither, are the Agent plane's ML-DSA-65 chain
+and key. The Agent plane presents it to a Client whose trust file holds the ML-DSA server CA. It
+presents the classical chain to every other peer, foreign agents included. The Operator plane never
+serves it. Only a build with the `post-quantum` feature takes the pair, as the release artifacts
+are built. The Server refuses to start, naming the keys:
+
+- in a build without the feature, naming the feature;
+- when the key is not ML-DSA-65, or not the certificate's;
+- while `client_ca_file` holds no ML-DSA CA;
+- while `[client_ca]` names no ML-DSA pair: a Server that serves the ML-DSA chain also signs ML-DSA
+  requests.
+
+`client_ca_file` holds every client CA the handshake trusts, the ML-DSA one included. An ML-DSA
+CA there that shares its subject with a classical CA there stops the start, naming the file. Two
+classical CAs of one subject, as a move to new CA keys holds, start.
 
 ### `[telemetry_offer]`
 
@@ -647,6 +665,26 @@ validity_days = 30
 The CA's key is named by exactly one of `key_file`, PKCS#8 PEM, and `key_label`, the label of a
 private key on the [`[pkcs11]`](#pkcs11) token. Both or neither stop the Server at startup, naming
 the two.
+
+`cert_file_ml_dsa` and `key_file_ml_dsa`, both or neither, are the ML-DSA-65 client CA. Its key is
+a PKCS#8 PEM file in the `seed` form, never a label on the token. `validity_days` holds for both
+CAs. Only a build with the `post-quantum` feature takes the pair. The Server refuses to start,
+naming the keys, when the key is not ML-DSA-65 or not the certificate's. While the pair is named,
+`[tls] client_ca_file` must hold both CAs the Server signs with.
+
+The Server signs a request by its key's kind: an ML-DSA-65 key with the ML-DSA CA, a classical key
+with the classical one. It answers `BadRequest`, signing nothing, to a request for an ML-DSA-65
+key without an ML-DSA CA, and to one for an ML-DSA-44 or ML-DSA-87 key. A Host moves to ML-DSA
+when its Client asks for an ML-DSA-65 key at a renewal of its classical certificate. The Server
+signs that move at once only when all of these hold:
+
+- it signed the classical certificate, and its register holds it under the same key;
+- the certificate's chain of renewals goes back to an enrolment an operator approved;
+- the Host holds no ML-DSA certificate yet.
+
+It answers every other move `BadRequest` for now: one from a certificate an operator provisioned,
+from a chain that began outside the register, or a further move of a Host that has moved. An
+ML-DSA renewal of an ML-DSA certificate is signed when the register holds that certificate.
 
 Without it, every host holds a certificate an operator provisioned, and such a certificate is
 served an uploaded artifact only when it names its host as a URI SAN,

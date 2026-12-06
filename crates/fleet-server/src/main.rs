@@ -788,7 +788,7 @@ async fn serve() {
     // What the Server serves, trusts and signs with until it restarts, read right after the files
     // above were: the warnings below judge these, not whatever the files hold later
     // (OPS-operator-program-fleetctl §21).
-    let watched = fleet_server::pki::loaded(&fleet_server::pki::depended_on(&config));
+    let watched = fleet_server::pki::loaded_of(&config);
     if let Some(notice) = uploaded_artifacts_notice(client_ca.is_some()) {
         // SRV-fleet-record-agents-hosts §16.
         info!("{notice}");

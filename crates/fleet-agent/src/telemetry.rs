@@ -1426,6 +1426,29 @@ impl std::fmt::Debug for RuntimeBoundClient {
     }
 }
 
+/// The TLS of the OTLP exporters: this Client's trust, and the certificate the offer named with
+/// the key on disk. It is the exempt form, which accepts a collector's classical chain whatever
+/// ML-DSA anchor the trust holds: telemetry only sends outward
+/// (SEC-agent-plane-ml-dsa-chains §11).
+fn exporter_tls(
+    settings: &TelemetryConnectionSettings,
+    config: &ClientConfig,
+) -> Result<opamp::client::ClientTls, String> {
+    let offered = settings
+        .certificate
+        .as_ref()
+        .map(|certificate| certificate.cert.as_slice())
+        .filter(|cert| !cert.is_empty());
+    let tls = match offered {
+        Some(cert) => crate::tls::client_tls_for(config, Some(cert)),
+        None => crate::tls::exempt_trust(config),
+    };
+    tls.map(|tls| opamp::client::ClientTls {
+        exempt: true,
+        ..tls
+    })
+}
+
 /// The HTTP client the OTLP exporters send through: this Client's TLS trust, plus the client
 /// certificate the offer named, if it named one. Without an offered certificate it presents none —
 /// the fleet identity is for the Server, not for a telemetry destination (CLT-agent-and-gateway-measures) — and it
@@ -1444,15 +1467,7 @@ fn exporter_client(
     field: &str,
     config: &ClientConfig,
 ) -> Result<RuntimeBoundClient, String> {
-    let offered = settings
-        .certificate
-        .as_ref()
-        .map(|certificate| certificate.cert.as_slice())
-        .filter(|cert| !cert.is_empty());
-    let tls = match offered {
-        Some(cert) => crate::tls::client_tls_for(config, Some(cert)),
-        None => crate::tls::trust(config),
-    };
+    let tls = exporter_tls(settings, config);
     // The timeout belongs here rather than on the exporter: `opentelemetry-otlp` keeps its own for
     // the client it would have built, and never applies it to this one.
     let client = tls
@@ -2714,5 +2729,106 @@ mod tests {
                 "the span still belongs to a trace of its own"
             );
         });
+    }
+
+    /// Whether a client of `tls` completes a TLS handshake with a server presenting the classical
+    /// `chain` for `localhost`, in memory.
+    #[cfg(feature = "post-quantum")]
+    fn accepts_classical(tls: &opamp::client::ClientTls, chain: (String, rcgen::KeyPair)) -> bool {
+        use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+        let server = rustls::ServerConfig::builder_with_provider(opamp::tls::provider().into())
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .expect("TLS 1.3")
+            .with_no_client_auth()
+            .with_single_cert(
+                opamp::tls::certificates(chain.0.as_bytes()).expect("chain"),
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(chain.1.serialize_der())),
+            )
+            .expect("server config");
+        let client = tls.rustls_config().expect("config").expect("some");
+        let mut client =
+            rustls::ClientConnection::new(client, ServerName::try_from("localhost").expect("name"))
+                .expect("client");
+        let mut server = rustls::ServerConnection::new(server.into()).expect("server");
+        for _ in 0..10 {
+            let mut bytes = Vec::new();
+            client.write_tls(&mut bytes).expect("write");
+            if server.read_tls(&mut bytes.as_slice()).is_ok()
+                && server.process_new_packets().is_err()
+            {
+                return false;
+            }
+            let mut bytes = Vec::new();
+            server.write_tls(&mut bytes).expect("write");
+            if client.read_tls(&mut bytes.as_slice()).is_ok()
+                && client.process_new_packets().is_err()
+            {
+                return false;
+            }
+            if !client.is_handshaking() && !server.is_handshaking() {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// With an ML-DSA anchor in `[tls] ca_file`, the Client's own telemetry and a connection to
+    /// a third-party mirror take the exempt form and accept a classical chain; a connection to
+    /// the Server does not.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn telemetry_and_mirrors_accept_a_classical_chain_beside_an_ml_dsa_anchor() {
+        use std::str::FromStr as _;
+        opamp::tls::install_ring_provider();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let ca_key = rcgen::KeyPair::generate().expect("key");
+        let mut ca = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+        ca.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        ca.distinguished_name
+            .push(rcgen::DnType::CommonName, "Classical Server CA");
+        let ca_pem = ca.self_signed(&ca_key).expect("ca").pem();
+        let issuer = rcgen::Issuer::new(ca, ca_key);
+        let leaf_key = rcgen::KeyPair::generate().expect("key");
+        let leaf = rcgen::CertificateParams::new(vec!["localhost".to_string()])
+            .expect("params")
+            .signed_by(&leaf_key, &issuer)
+            .expect("leaf")
+            .pem();
+        let ml_dsa = fleet_core::x509::ml_dsa::Authority::self_signed(
+            fleet_core::x509::ml_dsa::MlDsaKey::generate().expect("key"),
+            x509_cert::name::Name::from_str("CN=ML-DSA Server CA").expect("name"),
+            std::time::SystemTime::now() + std::time::Duration::from_secs(86_400),
+        )
+        .expect("ML-DSA CA");
+        let ml_dsa_pem = x509_cert::der::pem::encode_string(
+            "CERTIFICATE",
+            x509_cert::der::pem::LineEnding::LF,
+            ml_dsa.certificate(),
+        )
+        .expect("pem");
+        let ca_file = dir.path().join("server-ca.pem");
+        std::fs::write(&ca_file, format!("{ca_pem}{ml_dsa_pem}")).expect("write");
+        let config: ClientConfig = toml::from_str(&format!(
+            "endpoint = \"wss://localhost:4320/v1/opamp\"\n[tls]\nca_file = {:?}\n",
+            ca_file.display().to_string()
+        ))
+        .expect("config");
+        let chain = || {
+            (
+                leaf.clone(),
+                rcgen::KeyPair::from_pem(&leaf_key.serialize_pem()).expect("key"),
+            )
+        };
+
+        let telemetry =
+            exporter_tls(&TelemetryConnectionSettings::default(), &config).expect("telemetry");
+        assert!(telemetry.exempt);
+        assert!(accepts_classical(&telemetry, chain()), "telemetry");
+        let mirror = crate::tls::exempt_trust(&config).expect("mirror");
+        assert!(accepts_classical(&mirror, chain()), "a mirror");
+        let server = crate::tls::client_tls(&config).expect("server");
+        assert!(!server.exempt);
+        assert!(!accepts_classical(&server, chain()), "the Server");
     }
 }

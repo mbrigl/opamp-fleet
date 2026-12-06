@@ -26,14 +26,30 @@ pub fn read_ending(file: &Path) -> Result<Ending, String> {
     Ending::read(file, der.as_ref())
 }
 
+/// Reads the end of every certificate of a PEM file: each CA of a bundle such as
+/// `client_ca_file`, which holds the classical and the ML-DSA client CA
+/// (SEC-agent-plane-ml-dsa-chains §4, OPS-operator-program-fleetctl §21).
+///
+/// # Errors
+/// Returns the message to print when the file cannot be read or holds no certificate.
+pub fn read_endings(file: &Path) -> Result<Vec<Ending>, String> {
+    let pem = std::fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+    opamp::tls::certificates(&pem)
+        .map_err(|e| format!("cannot read {}: {e}", file.display()))?
+        .iter()
+        .map(|der| Ending::read(file, der.as_ref()))
+        .collect()
+}
+
 /// The certificates a running Server depends on (OPS-operator-program-fleetctl §21): its own on each plane
-/// (SEC-tls13-bounded-input-capped-waits), the client CA as both `[tls]` and `[client_ca]` name it, and the bootstrap CA. Each
-/// file once.
+/// (SEC-tls13-bounded-input-capped-waits), the client CA as both `[tls]` and `[client_ca]` name it, and the bootstrap CA,
+/// each ML-DSA file beside its classical twin (SEC-agent-plane-ml-dsa-chains §6). Each file once.
 #[must_use]
 pub fn depended_on(config: &ServerConfig) -> Vec<PathBuf> {
     let mut files = Vec::new();
     if let Some(tls) = &config.tls {
         files.push(tls.cert_file.clone());
+        files.extend(tls.cert_file_ml_dsa.clone());
         files.extend(tls.client_ca_file.clone());
     }
     if let Some(operator) = &config.rest.tls {
@@ -41,6 +57,7 @@ pub fn depended_on(config: &ServerConfig) -> Vec<PathBuf> {
     }
     if let Some(ca) = &config.client_ca {
         files.push(ca.cert_file.clone());
+        files.extend(ca.cert_file_ml_dsa.clone());
     }
     if let Some(enrolment) = &config.enrolment {
         files.push(enrolment.bootstrap_ca_file.clone());
@@ -50,16 +67,70 @@ pub fn depended_on(config: &ServerConfig) -> Vec<PathBuf> {
     files
 }
 
+/// The CA bundles among [`depended_on`]: `[tls] client_ca_file`, which holds every client CA, and
+/// `[enrolment] bootstrap_ca_file`. Each CA of a bundle is read and judged; of every other file,
+/// a certificate chain, the first certificate alone, as before (SEC-agent-plane-ml-dsa-chains §4).
+fn bundles(config: &ServerConfig) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = Vec::new();
+    if let Some(tls) = &config.tls {
+        files.extend(tls.client_ca_file.clone());
+    }
+    if let Some(enrolment) = &config.enrolment {
+        files.push(enrolment.bootstrap_ca_file.clone());
+    }
+    files
+}
+
+/// The ends of `file`: every CA of it when it is one of `bundles`, else its first certificate.
+fn endings_of(file: &Path, bundles: &[PathBuf]) -> Result<Vec<Ending>, String> {
+    if bundles.iter().any(|bundle| bundle == file) {
+        read_endings(file)
+    } else {
+        read_ending(file).map(|ending| vec![ending])
+    }
+}
+
 /// `server pki status` (OPS-operator-program-fleetctl §22): every certificate the configuration depends on, with
 /// its end.
 ///
 /// # Errors
 /// Returns the message to print when a named file cannot be read.
 pub fn status(config: &ServerConfig) -> Result<Vec<Ending>, String> {
-    depended_on(config)
+    let bundles = bundles(config);
+    let mut endings = Vec::new();
+    for file in depended_on(config) {
+        endings.extend(endings_of(&file, &bundles)?);
+    }
+    Ok(endings)
+}
+
+/// The certificates a running Server depends on as it read them at startup, which is what it
+/// serves and trusts until it restarts, and which of their files are bundles.
+pub struct Watched {
+    endings: Vec<Ending>,
+    bundles: Vec<PathBuf>,
+}
+
+/// What the Server reads at startup of the files `config` depends on: every CA of each bundle,
+/// the first certificate of every other file. A file that cannot be read is said once, here.
+#[must_use]
+pub fn loaded_of(config: &ServerConfig) -> Watched {
+    watched(&depended_on(config), bundles(config))
+}
+
+/// The ends of `files`, every CA of those among `bundles` and the first certificate of the rest.
+fn watched(files: &[PathBuf], bundles: Vec<PathBuf>) -> Watched {
+    let endings = files
         .iter()
-        .map(|file| read_ending(file))
-        .collect()
+        .flat_map(|file| match endings_of(file, &bundles) {
+            Ok(endings) => endings,
+            Err(e) => {
+                tracing::warn!("cannot read when a certificate ends: {e}");
+                Vec::new()
+            }
+        })
+        .collect();
+    Watched { endings, bundles }
 }
 
 /// The audit key `[audit] key_label` names on the `[pkcs11]` token, as `server pki status` prints
@@ -91,48 +162,37 @@ pub fn exit_code(endings: &[Ending], now: OffsetDateTime) -> i32 {
     fleet_core::ending::exit_code(endings.iter().map(|ending| ending.standing(now)))
 }
 
-/// The certificates a running Server depends on as it read them at startup, which is what it
-/// serves and trusts until it restarts. A file that cannot be read is said once, here.
-#[must_use]
-pub fn loaded(files: &[PathBuf]) -> Vec<Ending> {
-    files
-        .iter()
-        .filter_map(|file| match read_ending(file) {
-            Ok(ending) => Some(ending),
-            Err(e) => {
-                tracing::warn!("cannot read when a certificate ends: {e}");
-                None
-            }
-        })
-        .collect()
-}
-
 /// The running Server's look at what it depends on (OPS-operator-program-fleetctl §21): a certificate that is
 /// ending is a warning and `pki.expiring`, one that has ended an error and `pki.expired`.
 /// Nothing stops: the hosts decide for themselves.
 ///
-/// It judges the certificates as [`loaded`] read them, since those are what the Server serves
+/// It judges the certificates as [`loaded_of`] read them, since those are what the Server serves
 /// until it restarts. A file that now holds another certificate is said too, as one a restart
 /// would take, and answered, so a replaced file neither silences the warning for the certificate
-/// still served nor goes unnoticed.
+/// still served nor goes unnoticed. It reads each file as [`loaded_of`] did: every CA of a
+/// bundle, the first certificate of a chain.
 pub fn warn_endings(
-    loaded: &[Ending],
+    loaded: &Watched,
     audit: Option<&dyn crate::audit::Audit>,
     now: OffsetDateTime,
 ) -> Vec<PathBuf> {
     let mut replaced = Vec::new();
-    for ending in loaded {
-        match read_ending(&ending.file) {
+    for ending in &loaded.endings {
+        match endings_of(&ending.file, &loaded.bundles) {
             Ok(on_disk)
-                if on_disk.serial != ending.serial || on_disk.not_after != ending.not_after =>
+                if !on_disk.iter().any(|on_disk| {
+                    on_disk.serial == ending.serial && on_disk.not_after == ending.not_after
+                }) =>
             {
                 tracing::warn!(
                     file = %ending.file.display(),
                     serving_until = %ending.not_after.date(),
-                    file_until = %on_disk.not_after.date(),
+                    file_until = ?on_disk.first().map(|on_disk| on_disk.not_after.date()),
                     "the file holds another certificate than the Server serves; restart the Server to serve it"
                 );
-                replaced.push(ending.file.clone());
+                if !replaced.contains(&ending.file) {
+                    replaced.push(ending.file.clone());
+                }
             }
             Ok(_) => {}
             // Said every day, as before: the next start reads this file and would fail on it.
@@ -225,7 +285,7 @@ mod tests {
         aged_ca(&ended, 3650, -1);
         let audit = Recorded::default();
         let replaced = warn_endings(
-            &loaded(&[fine, ending.clone(), ended.clone()]),
+            &watched(&[fine, ending.clone(), ended.clone()], Vec::new()),
             Some(&audit),
             OffsetDateTime::now_utc(),
         );
@@ -257,7 +317,7 @@ mod tests {
         let root = tempfile::tempdir().expect("tempdir");
         let served = root.path().join("server.pem");
         aged_ca(&served, 3600, 10);
-        let loaded = loaded(std::slice::from_ref(&served));
+        let loaded = watched(std::slice::from_ref(&served), Vec::new());
         aged_ca(&served, 1, 3000);
         let audit = Recorded::default();
         let replaced = warn_endings(&loaded, Some(&audit), OffsetDateTime::now_utc());
@@ -314,5 +374,90 @@ mod tests {
         assert_eq!(exit_code(&[ending(0, 400), ending(380, 20)], now), 1);
         assert_eq!(exit_code(&[ending(380, 20), ending(30, -1)], now), 2);
         assert_eq!(exit_code(&[], now), 0);
+    }
+
+    /// `server pki status` and the running Server read the end of every CA of a bundle, such as
+    /// a `client_ca_file` with the classical and the ML-DSA client CA, and the ML-DSA files
+    /// beside their classical twins; of a certificate chain, the first certificate alone.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    /// Verifies: OPS-operator-program-fleetctl
+    #[test]
+    fn every_ca_of_a_bundle_and_every_ml_dsa_file_is_read() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let at = |name: &str| root.path().join(name);
+        aged_ca(&at("classical.pem"), 10, 3000);
+        aged_ca(&at("ml-dsa.pem"), 3600, 10);
+        let bundle = format!(
+            "{}{}",
+            std::fs::read_to_string(at("classical.pem")).expect("read"),
+            std::fs::read_to_string(at("ml-dsa.pem")).expect("read")
+        );
+        std::fs::write(at("client-cas.pem"), bundle).expect("write");
+        for file in ["server.pem", "server-ml-dsa.pem", "ca.pem", "ca-ml-dsa.pem"] {
+            aged_ca(&at(file), 10, 3000);
+        }
+        // A chain's certificates after its first are not judged, as before: this one has ended.
+        aged_ca(&at("intermediate.pem"), 3650, -1);
+        let chain = format!(
+            "{}{}",
+            std::fs::read_to_string(at("server.pem")).expect("read"),
+            std::fs::read_to_string(at("intermediate.pem")).expect("read")
+        );
+        std::fs::write(at("server.pem"), chain).expect("write");
+        let config: ServerConfig = toml::from_str(&format!(
+            "[tls]\ncert_file = {:?}\nkey_file = \"k.pem\"\nclient_ca_file = {:?}\n\
+             cert_file_ml_dsa = {:?}\nkey_file_ml_dsa = \"mk.pem\"\n\
+             [client_ca]\ncert_file = {:?}\nkey_file = \"ck.pem\"\ncert_file_ml_dsa = {:?}\n\
+             key_file_ml_dsa = \"cmk.pem\"\n",
+            at("server.pem"),
+            at("client-cas.pem"),
+            at("server-ml-dsa.pem"),
+            at("ca.pem"),
+            at("ca-ml-dsa.pem"),
+        ))
+        .expect("parse");
+        let endings = status(&config).expect("status");
+        let of = |name: &str| endings.iter().filter(|e| e.file == at(name)).count();
+        assert_eq!(of("client-cas.pem"), 2, "both CAs of the bundle");
+        assert_eq!(of("server.pem"), 1, "a chain's first certificate alone");
+        assert_eq!(of("server-ml-dsa.pem"), 1);
+        assert_eq!(of("ca-ml-dsa.pem"), 1);
+        let now = OffsetDateTime::now_utc();
+        assert_eq!(
+            exit_code(&endings, now),
+            1,
+            "the second CA of the bundle is ending"
+        );
+        let audit = Recorded::default();
+        let replaced = warn_endings(&loaded_of(&config), Some(&audit), now);
+        assert!(replaced.is_empty(), "{replaced:?}");
+        assert_eq!(
+            audit.0.lock().expect("lock").len(),
+            1,
+            "the ending CA is recorded"
+        );
+    }
+
+    /// The daily look reads a `cert_file` chain as startup did, for its first certificate: a
+    /// replaced chain whose later certificate does not read is still named for a restart.
+    /// Verifies: OPS-operator-program-fleetctl
+    #[test]
+    fn the_daily_look_reads_a_chain_for_its_first_certificate() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let served = root.path().join("server.pem");
+        aged_ca(&served, 10, 3000);
+        let config: ServerConfig = toml::from_str(&format!(
+            "[tls]\ncert_file = {served:?}\nkey_file = \"k.pem\"\nclient_ca_file = {:?}\n",
+            root.path().join("client-ca.pem")
+        ))
+        .expect("parse");
+        aged_ca(&root.path().join("client-ca.pem"), 10, 3000);
+        let loaded = loaded_of(&config);
+        aged_ca(&served, 1, 3000);
+        let unreadable = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+        let chain = std::fs::read_to_string(&served).expect("read") + unreadable;
+        std::fs::write(&served, chain).expect("write");
+        let replaced = warn_endings(&loaded, None, OffsetDateTime::now_utc());
+        assert_eq!(replaced, [served]);
     }
 }

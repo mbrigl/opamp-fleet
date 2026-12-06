@@ -1364,6 +1364,12 @@ pub(crate) mod tests {
         fn check_claims(&self, _csr_pem: &str, _sender: &[u8]) -> Result<(), String> {
             Ok(())
         }
+        fn requested_kind(&self, _csr_pem: &str) -> Result<crate::fleet::KeyKind, String> {
+            Ok(crate::fleet::KeyKind::Classical)
+        }
+        fn issuer_kind(&self, _issuer: &str) -> Option<crate::fleet::KeyKind> {
+            Some(crate::fleet::KeyKind::Classical)
+        }
 
         fn renewal_proof(
             &self,
@@ -1501,6 +1507,12 @@ pub(crate) mod tests {
 
         fn check_claims(&self, _csr_pem: &str, _sender: &[u8]) -> Result<(), String> {
             Ok(())
+        }
+        fn requested_kind(&self, _csr_pem: &str) -> Result<crate::fleet::KeyKind, String> {
+            Ok(crate::fleet::KeyKind::Classical)
+        }
+        fn issuer_kind(&self, _issuer: &str) -> Option<crate::fleet::KeyKind> {
+            Some(crate::fleet::KeyKind::Classical)
         }
 
         fn renewal_proof(
@@ -1999,6 +2011,12 @@ pub(crate) mod tests {
 
         fn check_claims(&self, _csr_pem: &str, _sender: &[u8]) -> Result<(), String> {
             Ok(())
+        }
+        fn requested_kind(&self, _csr_pem: &str) -> Result<crate::fleet::KeyKind, String> {
+            Ok(crate::fleet::KeyKind::Classical)
+        }
+        fn issuer_kind(&self, _issuer: &str) -> Option<crate::fleet::KeyKind> {
+            Some(crate::fleet::KeyKind::Classical)
         }
 
         fn renewal_proof(

@@ -1301,7 +1301,8 @@ mod tests {
         opamp::tls::install_ring_provider();
         let config: ClientConfig =
             toml::from_str(&format!("endpoint = \"{endpoint}\"\n")).expect("config");
-        let client = download_client(crate::tls::trust(&config).expect("trust")).expect("client");
+        let client =
+            download_client(crate::tls::client_tls(&config).expect("tls")).expect("client");
         (ServerOrigin::new(&config).expect("origin"), client)
     }
 

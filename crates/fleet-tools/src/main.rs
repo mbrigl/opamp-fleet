@@ -98,6 +98,7 @@ mod tests {
                 "init",
                 "token-init",
                 "server-cert",
+                "add-ml-dsa",
                 "bootstrap-ca",
                 "status",
                 "p12-extract"

@@ -752,6 +752,16 @@ pub(super) struct ProbedLedger {
 }
 
 impl crate::revocation::LedgerStore for ProbedLedger {
+    fn read_issued(
+        &self,
+        id: &crate::revocation::CertId,
+    ) -> Result<Option<crate::revocation::Issued>, String> {
+        self.inner.read_issued(id)
+    }
+    fn host_holds(&self, host: &str, issuers: &[String]) -> Result<bool, String> {
+        self.inner.host_holds(host, issuers)
+    }
+
     fn load(&self) -> Result<crate::revocation::Ledger, String> {
         self.inner.load()
     }

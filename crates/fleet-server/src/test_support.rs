@@ -46,3 +46,9 @@ impl std::io::Write for LogBuffer {
         Ok(())
     }
 }
+
+/// ML-DSA-65 CAs, certificates and requests, shared with the integration tests
+/// (SEC-agent-plane-ml-dsa-chains §3).
+#[cfg(feature = "post-quantum")]
+#[path = "../tests/support/ml_dsa.rs"]
+pub(crate) mod ml_dsa_pki;
