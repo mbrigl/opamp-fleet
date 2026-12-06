@@ -35,10 +35,14 @@ entry.
   `crates/fleet-agent/src/config.rs`, `crates/fleet-agent/src/locked.rs`,
   `crates/fleet-agent/tests/locked_pages.rs`, `docs/manual/client-connection.md`,
   `docs/manual/client-config-reference.md`, `CHANGELOG.md`.
-- The record: [CLT-proxy-tunnels-by-connect](../../adr/CLT-proxy-tunnels-by-connect.md) clauses 5
-  and 7;
-  [SEC-secrets-wiped-client-copies-locked](../../adr/SEC-secrets-wiped-client-copies-locked.md)
-  clauses 2 to 6; the specification's Q-1.
+- The record: [CLT-proxy-tunnels-by-connect §5](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §7](../../adr/CLT-proxy-tunnels-by-connect.md);
+  [SEC-secrets-wiped-client-copies-locked §2](../../adr/SEC-secrets-wiped-client-copies-locked.md),
+  [SEC-secrets-wiped-client-copies-locked §3](../../adr/SEC-secrets-wiped-client-copies-locked.md),
+  [SEC-secrets-wiped-client-copies-locked §4](../../adr/SEC-secrets-wiped-client-copies-locked.md),
+  [SEC-secrets-wiped-client-copies-locked §5](../../adr/SEC-secrets-wiped-client-copies-locked.md),
+  [SEC-secrets-wiped-client-copies-locked §6](../../adr/SEC-secrets-wiped-client-copies-locked.md);
+  the specification's Q-1.
 - Golden path: `[packages] archive_key` in the locked buffer, and `SECRET_KEYS` for redaction.
 - Seam: the recording proxy, which records the `Proxy-Authorization` it receives.
 

@@ -45,8 +45,12 @@ gets its *Added* entry and the *Changed* entry for the environment, with what to
   `docs/manual/client-connection.md`, `docs/manual/client-config-reference.md`,
   `docs/manual/client-gateway.md`, `docs/manual/client-troubleshooting.md`,
   `config/supervisor.toml`, `CHANGELOG.md`.
-- The record: [CLT-proxy-tunnels-by-connect](../../adr/CLT-proxy-tunnels-by-connect.md) clauses 2,
-  3, 5, 6, 8 and 9;
+- The record: [CLT-proxy-tunnels-by-connect §2](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §3](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §5](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §6](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §8](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §9](../../adr/CLT-proxy-tunnels-by-connect.md);
   [SEC-tls13-bounded-input-capped-waits §5](../../adr/SEC-tls13-bounded-input-capped-waits.md);
   [PKG-signed-packages-and-delivery](../../adr/PKG-signed-packages-and-delivery.md) for where a
   download may go;

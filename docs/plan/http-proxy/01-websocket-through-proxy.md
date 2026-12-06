@@ -47,8 +47,13 @@ changelog wait for ticket 02.
   `crates/fleet-agent/src/gateway/pool.rs`, `crates/fleet-agent/src/test_support.rs`,
   `crates/fleet-agent/tests/e2e.rs`, `crates/fleet-agent/tests/gateway_e2e.rs`,
   `docs/CONFORMANCE.md`.
-- The record: [CLT-proxy-tunnels-by-connect](../../adr/CLT-proxy-tunnels-by-connect.md) clauses 1,
-  2, 3, 5, 6, 8 and 9;
+- The record: [CLT-proxy-tunnels-by-connect §1](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §2](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §3](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §5](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §6](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §8](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §9](../../adr/CLT-proxy-tunnels-by-connect.md);
   [API-silent-websocket-is-ended §3](../../adr/API-silent-websocket-is-ended.md);
   [DEV-six-crates-tokio-axum-socket2 §8](../../adr/DEV-six-crates-tokio-axum-socket2.md);
   [SEC-tls13-bounded-input-capped-waits §6](../../adr/SEC-tls13-bounded-input-capped-waits.md);

@@ -33,8 +33,9 @@ manual documents the grammar with an example of a Gateway on the local network.
   `crates/fleet-agent/src/config.rs`, `crates/fleet-agent/tests/connection_settings_e2e.rs`,
   `docs/manual/client-connection.md`, `docs/manual/client-config-reference.md`,
   `docs/manual/client-gateway.md`, `CHANGELOG.md`.
-- The record: [CLT-proxy-tunnels-by-connect](../../adr/CLT-proxy-tunnels-by-connect.md) clauses 3,
-  4 and 9;
+- The record: [CLT-proxy-tunnels-by-connect §3](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §4](../../adr/CLT-proxy-tunnels-by-connect.md),
+  [CLT-proxy-tunnels-by-connect §9](../../adr/CLT-proxy-tunnels-by-connect.md);
   [SEC-connection-settings-never-plaintext §5](../../adr/SEC-connection-settings-never-plaintext.md).
 - Golden path: the decision function of ticket 01; the refusals of `supervisor.toml` that name
   their key.
