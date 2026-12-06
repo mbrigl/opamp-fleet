@@ -95,6 +95,11 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
 - **Enrolling peer** — a peer of a Gateway whose certificate chains to the bootstrap CA alone; the
   Gateway relays one plain-HTTP enrolment request of it and nothing else.
   _Avoid:_ bootstrap client, enrolling Agent.
+- **ML-DSA anchor** — an ML-DSA-65 CA in the trust a Client reads from its `server-ca.pem`. A
+  Client that holds one accepts only an ML-DSA chain from its Server and its Gateway. The exempt
+  form of the same trust, which the Client's own telemetry takes, accepts the classical chain too.
+- **Move** — a Host's renewal of a classical client certificate by a request for an ML-DSA-65 key,
+  after which the Host holds an ML-DSA certificate.
 - **Data directory** — the one directory, `data_dir`, under which the Server keeps all of its
   state, one subdirectory per domain. The state directory is the Client's, not the Server's.
   _Avoid:_ config directory, package directory.
