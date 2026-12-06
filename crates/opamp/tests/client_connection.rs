@@ -20,6 +20,10 @@ use tokio_tungstenite::tungstenite::http::HeaderMap;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::Message;
 
+#[path = "support/ml_dsa_pki.rs"]
+mod ml_dsa_pki;
+use ml_dsa_pki::{ClassicalCa, MlDsaCa, Role};
+
 struct Pki {
     ca_pem: String,
     ca_key_pem: String,
@@ -95,16 +99,19 @@ impl Handler for Gate {
 
 /// The endpoint over TLS with an optional client certificate, plus a route that redirects.
 fn serve(pki: &Pki) -> u16 {
-    opamp::tls::install_ring_provider();
-    let tls = ServerTls {
+    serve_tls(ServerTls {
         ml_dsa_identity: None,
         identity: pki.issue("localhost"),
         client_auth: ClientAuth::Optional {
             ca_pem: pki.ca_pem.clone().into_bytes(),
         },
-    }
-    .rustls_config()
-    .expect("server config");
+    })
+}
+
+/// The endpoint over `tls`, plus a route that redirects.
+fn serve_tls(tls: ServerTls) -> u16 {
+    opamp::tls::install_ring_provider();
+    let tls = tls.rustls_config().expect("server config");
     let router = opamp::server::router(Arc::new(Gate), Settings::new(4096)).route(
         "/moved",
         post(|| async {
@@ -125,13 +132,22 @@ fn serve(pki: &Pki) -> u16 {
 }
 
 fn connection(endpoint: String, pki: &Pki, identity: Option<Identity>) -> Connection {
+    described(
+        endpoint,
+        ClientTls {
+            ca_pem: Some(pki.ca_pem.clone().into_bytes()),
+            identity,
+            exempt: false,
+        },
+    )
+}
+
+/// A connection to `endpoint` with the credential the gate asks for and `tls`.
+fn described(endpoint: String, tls: ClientTls) -> Connection {
     Connection {
         endpoint,
         authorization: Some("Bearer secret".to_string()),
-        tls: ClientTls {
-            ca_pem: Some(pki.ca_pem.clone().into_bytes()),
-            identity,
-        },
+        tls,
         max_message_size: 4096,
         heartbeat: None,
         poll: Duration::from_millis(50),
@@ -196,6 +212,7 @@ async fn an_https_client_follows_no_redirect() {
     let client = ClientTls {
         ca_pem: Some(pki.ca_pem.clone().into_bytes()),
         identity: Some(pki.issue("agent")),
+        exempt: false,
     }
     .https_client(Timeouts::Total(Duration::from_secs(10)))
     .expect("client");
@@ -401,4 +418,221 @@ async fn a_websocket_message_larger_than_the_read_buffer_arrives_whole() {
         matches!(&closed, Some(Ok(Message::Close(Some(close)))) if close.code == CloseCode::Size),
         "{closed:?}"
     );
+}
+
+/// A classical CA and the two ML-DSA CAs of a fleet: a listener's identities of both kinds, and
+/// a Client's trust with or without the ML-DSA anchor.
+#[cfg_attr(not(feature = "post-quantum"), allow(dead_code))]
+struct Fleet {
+    classical: ClassicalCa,
+    server_ml_dsa: MlDsaCa,
+    client_ml_dsa: MlDsaCa,
+}
+
+#[cfg_attr(not(feature = "post-quantum"), allow(dead_code))]
+impl Fleet {
+    fn new() -> Self {
+        Self {
+            classical: ClassicalCa::new(),
+            server_ml_dsa: MlDsaCa::new("server-ca-ml-dsa"),
+            client_ml_dsa: MlDsaCa::new("client-ca-ml-dsa"),
+        }
+    }
+
+    /// A listener with the classical chain, and the ML-DSA chain too when `ml_dsa`, that verifies
+    /// client certificates of the classical and the ML-DSA client CA.
+    fn listener(&self, ml_dsa: bool) -> u16 {
+        let mut client_cas = self.classical.cert_pem.clone().into_bytes();
+        client_cas.extend_from_slice(&self.client_ml_dsa.cert_pem);
+        serve_tls(ServerTls {
+            identity: self.classical.issue("localhost"),
+            client_auth: ClientAuth::Optional { ca_pem: client_cas },
+            ml_dsa_identity: ml_dsa.then(|| self.server_ml_dsa.issue("localhost", Role::Server)),
+        })
+    }
+
+    /// A Client's trust: the classical CA, and the ML-DSA server CA beside it when `anchored`.
+    fn trust(&self, anchored: bool, identity: Identity) -> ClientTls {
+        let mut ca_pem = self.classical.cert_pem.clone().into_bytes();
+        if anchored {
+            ca_pem.extend_from_slice(&self.server_ml_dsa.cert_pem);
+        }
+        ClientTls {
+            ca_pem: Some(ca_pem),
+            identity: Some(identity),
+            exempt: false,
+        }
+    }
+
+    /// A classical client identity.
+    fn host(&self) -> Identity {
+        self.classical.issue("host")
+    }
+}
+
+/// Probes `tls` against `port` on `wss://` and on `https://`, each transport's outcome.
+async fn probe_both(port: u16, tls: &ClientTls) -> Vec<(&'static str, Result<(), String>)> {
+    let mut outcomes = Vec::new();
+    for scheme in ["wss", "https"] {
+        let described = described(format!("{scheme}://localhost:{port}/v1/opamp"), tls.clone());
+        outcomes.push((
+            scheme,
+            opamp::client::connection::probe(&described, report).await,
+        ));
+    }
+    outcomes
+}
+
+/// A Client with an ML-DSA anchor is shown the ML-DSA chain by a listener that serves both, on
+/// either transport: it accepts nothing else, as the next test shows.
+/// Verifies: SEC-agent-plane-ml-dsa-chains
+#[cfg(feature = "post-quantum")]
+#[tokio::test]
+async fn a_client_with_an_ml_dsa_anchor_takes_the_ml_dsa_chain_on_both_transports() {
+    let fleet = Fleet::new();
+    let port = fleet.listener(true);
+    for (scheme, outcome) in probe_both(port, &fleet.trust(true, fleet.host())).await {
+        outcome.unwrap_or_else(|e| panic!("{scheme}: {e}"));
+    }
+}
+
+/// A Client with an ML-DSA anchor refuses a listener that serves the classical chain alone, on
+/// either transport, though its file also holds the classical CA that issued that chain.
+/// Verifies: SEC-agent-plane-ml-dsa-chains
+#[cfg(feature = "post-quantum")]
+#[tokio::test]
+async fn a_client_with_an_ml_dsa_anchor_refuses_the_classical_chain_on_both_transports() {
+    let fleet = Fleet::new();
+    let port = fleet.listener(false);
+    for (scheme, outcome) in probe_both(port, &fleet.trust(true, fleet.host())).await {
+        let error = outcome.expect_err("the classical chain was accepted");
+        assert!(error.starts_with("cannot reach"), "{scheme}: {error}");
+    }
+}
+
+/// The exempt form of the same trust offers and accepts the classical chain: the form of the
+/// Client's own telemetry and of a third-party mirror.
+/// Verifies: SEC-agent-plane-ml-dsa-chains
+#[cfg(feature = "post-quantum")]
+#[tokio::test]
+async fn the_exempt_form_of_an_ml_dsa_anchor_accepts_the_classical_chain() {
+    let fleet = Fleet::new();
+    let port = fleet.listener(false);
+    let exempt = fleet.trust(true, fleet.host()).exempted();
+    for (scheme, outcome) in probe_both(port, &exempt).await {
+        outcome.unwrap_or_else(|e| panic!("{scheme}: {e}"));
+    }
+}
+
+/// A Client with an ML-DSA anchor and an ML-DSA identity presents that identity to a listener
+/// whose client CAs include the ML-DSA one.
+/// Verifies: SEC-agent-plane-ml-dsa-chains
+#[cfg(feature = "post-quantum")]
+#[tokio::test]
+async fn a_client_with_an_ml_dsa_identity_presents_it_on_both_transports() {
+    let fleet = Fleet::new();
+    // The listener verifies client certificates of the ML-DSA client CA alone, so only the
+    // ML-DSA identity passes the gate, which asks for a certificate.
+    let port = serve_tls(ServerTls {
+        identity: fleet.classical.issue("localhost"),
+        client_auth: ClientAuth::Optional {
+            ca_pem: fleet.client_ml_dsa.cert_pem.clone(),
+        },
+        ml_dsa_identity: Some(fleet.server_ml_dsa.issue("localhost", Role::Server)),
+    });
+    let identity = fleet.client_ml_dsa.issue("host-ml-dsa", Role::Client);
+    for (scheme, outcome) in probe_both(port, &fleet.trust(true, identity)).await {
+        outcome.unwrap_or_else(|e| panic!("{scheme}: {e}"));
+    }
+}
+
+/// A Client whose trust holds the classical CA alone connects to a listener with both chains
+/// over the classical one, as before ML-DSA: the ML-DSA chain would not verify against its file.
+/// Verifies: SEC-agent-plane-ml-dsa-chains
+#[cfg(feature = "post-quantum")]
+#[tokio::test]
+async fn a_client_without_an_ml_dsa_anchor_connects_over_the_classical_chain() {
+    let fleet = Fleet::new();
+    let port = fleet.listener(true);
+    for (scheme, outcome) in probe_both(port, &fleet.trust(false, fleet.host())).await {
+        outcome.unwrap_or_else(|e| panic!("{scheme}: {e}"));
+    }
+}
+
+/// The ClientHello of a Client with an ML-DSA anchor names every ML-DSA CA of its file and not
+/// the classical one, and offers `0x0905` alone; its exempt form names none and offers the
+/// classical schemes.
+/// Verifies: SEC-agent-plane-ml-dsa-chains
+#[cfg(feature = "post-quantum")]
+#[test]
+fn a_client_with_ml_dsa_anchors_names_them_and_offers_0x0905_alone() {
+    let fleet = Fleet::new();
+    let second = MlDsaCa::new("second-server-ca-ml-dsa");
+    let mut tls = fleet.trust(true, fleet.host());
+    tls.ca_pem
+        .as_mut()
+        .expect("a file")
+        .extend_from_slice(&second.cert_pem);
+    let subjects = |pem: &[u8]| {
+        opamp::tls::root_store(pem)
+            .expect("a CA")
+            .subjects()
+            .iter()
+            .map(|name| name.as_ref().to_vec())
+            .collect::<Vec<_>>()
+    };
+    let mut named = subjects(&fleet.server_ml_dsa.cert_pem);
+    named.extend(subjects(&second.cert_pem));
+
+    let (authorities, schemes) = client_hello(&tls);
+    assert_eq!(authorities, Some(named));
+    assert_eq!(schemes, [rustls::SignatureScheme::ML_DSA_65]);
+
+    let (authorities, schemes) = client_hello(&tls.exempted());
+    assert_eq!(authorities, None);
+    assert!(
+        schemes.contains(&rustls::SignatureScheme::ECDSA_NISTP256_SHA256),
+        "{schemes:?}"
+    );
+}
+
+/// The `certificate_authorities`, each name's DER, and the `signature_algorithms` of the
+/// ClientHello `tls` sends.
+#[cfg(feature = "post-quantum")]
+fn client_hello(tls: &ClientTls) -> (Option<Vec<Vec<u8>>>, Vec<rustls::SignatureScheme>) {
+    let config = tls.rustls_config().expect("a config").expect("built here");
+    let mut client = rustls::ClientConnection::new(
+        config,
+        rustls::pki_types::ServerName::try_from("localhost").expect("a name"),
+    )
+    .expect("a client");
+    let mut hello = Vec::new();
+    client.write_tls(&mut hello).expect("the ClientHello");
+    let mut acceptor = rustls::server::Acceptor::default();
+    acceptor.read_tls(&mut hello.as_slice()).expect("read");
+    let accepted = acceptor
+        .accept()
+        .map_err(|(e, _)| e)
+        .expect("a ClientHello")
+        .expect("whole");
+    let hello = accepted.client_hello();
+    (
+        hello
+            .certificate_authorities()
+            .map(|names| names.iter().map(|name| name.as_ref().to_vec()).collect()),
+        hello.signature_schemes().to_vec(),
+    )
+}
+
+/// A build without the feature trusts an ML-DSA anchor beside the classical CA as a file of CAs,
+/// and connects over the classical chain on either transport.
+/// Verifies: SEC-agent-plane-ml-dsa-chains
+#[cfg(not(feature = "post-quantum"))]
+#[tokio::test]
+async fn without_the_feature_an_ml_dsa_anchor_leaves_the_classical_chain() {
+    let fleet = Fleet::new();
+    let port = fleet.listener(false);
+    for (scheme, outcome) in probe_both(port, &fleet.trust(true, fleet.host())).await {
+        outcome.unwrap_or_else(|e| panic!("{scheme}: {e}"));
+    }
 }

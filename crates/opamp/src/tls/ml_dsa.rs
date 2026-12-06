@@ -61,6 +61,29 @@ pub fn verifies(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
 #[cfg(feature = "server")]
 #[must_use]
 pub(crate) fn issuer_of(der: &[u8]) -> Option<Vec<u8>> {
+    let rest = from_issuer(der)?;
+    let (_, after) = element(rest, 0x30)?; // issuer
+    Some(rest[..rest.len() - after.len()].to_vec())
+}
+
+/// Whether the key the certificate `der` certifies is an ML-DSA-65 key, by the algorithm
+/// identifier of its SubjectPublicKeyInfo: what makes a CA of a trust file an ML-DSA anchor.
+#[cfg(feature = "client")]
+#[must_use]
+fn certifies_ml_dsa_65(der: &[u8]) -> bool {
+    let algorithm = || {
+        let (_, rest) = element(from_issuer(der)?, 0x30)?; // issuer
+        let (_, rest) = element(rest, 0x30)?; // validity
+        let (_, rest) = element(rest, 0x30)?; // subject
+        let (spki, _) = element(rest, 0x30)?;
+        let (algorithm, _) = element(spki, 0x30)?;
+        Some(algorithm)
+    };
+    algorithm() == Some(alg_id::ML_DSA_65.as_ref())
+}
+
+/// The fields of the certificate `der`'s TBSCertificate from its issuer on.
+fn from_issuer(der: &[u8]) -> Option<&[u8]> {
     let (certificate, _) = element(der, 0x30)?;
     let (tbs, _) = element(certificate, 0x30)?;
     let mut rest = tbs;
@@ -70,13 +93,11 @@ pub(crate) fn issuer_of(der: &[u8]) -> Option<Vec<u8>> {
     }
     let (_, rest) = element(rest, 0x02)?; // serialNumber
     let (_, rest) = element(rest, 0x30)?; // signature
-    let (_, after) = element(rest, 0x30)?; // issuer
-    Some(rest[..rest.len() - after.len()].to_vec())
+    Some(rest)
 }
 
 /// The content of the DER element at the start of `input` when its tag is `tag`, and what follows
 /// it. A length is read in up to four octets.
-#[cfg(feature = "server")]
 fn element(input: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
     let (&found, rest) = input.split_first()?;
     if found != tag {
@@ -305,6 +326,93 @@ impl TryRng for SystemRandom {
 }
 
 impl TryCryptoRng for SystemRandom {}
+
+/// The verifier of a Client whose trust holds ML-DSA-65 CAs
+/// (SEC-agent-plane-ml-dsa-chains §11): it names those CAs in `certificate_authorities`, offers
+/// `0x0905` alone, and accepts only a chain that ends at one of them and is signed with ML-DSA-65
+/// throughout. `None` when `anchors` holds no ML-DSA-65 CA, so the caller trusts them as today.
+///
+/// # Errors
+/// Returns an error when an ML-DSA CA cannot be trusted.
+#[cfg(feature = "client")]
+pub(crate) fn anchored_verifier(
+    anchors: &[rustls::pki_types::CertificateDer<'static>],
+) -> Result<Option<Arc<dyn rustls::client::danger::ServerCertVerifier>>, String> {
+    let mut roots = rustls::RootCertStore::empty();
+    for anchor in anchors.iter().filter(|anchor| certifies_ml_dsa_65(anchor)) {
+        roots
+            .add(anchor.clone())
+            .map_err(|e| format!("cannot trust an ML-DSA certificate: {e}"))?;
+    }
+    if roots.is_empty() {
+        return Ok(None);
+    }
+    let hints = roots.subjects();
+    // ML-DSA-65 alone verifies: a classical signature anywhere in the chain, or in the
+    // CertificateVerify, finds no algorithm, and the schemes offered are `0x0905` alone.
+    let provider = rustls::crypto::CryptoProvider {
+        signature_verification_algorithms: WebPkiSupportedAlgorithms {
+            all: ML_DSA_65_ALONE,
+            mapping: &[(SignatureScheme::ML_DSA_65, &[&MlDsa65Verification])],
+        },
+        ..super::provider()
+    };
+    let inner =
+        rustls::client::WebPkiServerVerifier::builder_with_provider(roots.into(), provider.into())
+            .build()
+            .map_err(|e| format!("cannot verify against the ML-DSA CAs: {e}"))?;
+    Ok(Some(Arc::new(Anchored { inner, hints })))
+}
+
+/// A webpki verifier over the ML-DSA anchors alone that also names them, which the webpki
+/// verifier of rustls does not.
+#[cfg(feature = "client")]
+#[derive(Debug)]
+struct Anchored {
+    inner: Arc<rustls::client::WebPkiServerVerifier>,
+    hints: Vec<rustls::DistinguishedName>,
+}
+
+#[cfg(feature = "client")]
+impl rustls::client::danger::ServerCertVerifier for Anchored {
+    fn verify_server_cert(
+        &self,
+        end_entity: &rustls::pki_types::CertificateDer<'_>,
+        intermediates: &[rustls::pki_types::CertificateDer<'_>],
+        server_name: &rustls::pki_types::ServerName<'_>,
+        ocsp_response: &[u8],
+        now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        self.inner
+            .verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        self.inner.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &rustls::pki_types::CertificateDer<'_>,
+        dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        self.inner.verify_tls13_signature(message, cert, dss)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.inner.supported_verify_schemes()
+    }
+
+    fn root_hint_subjects(&self) -> Option<&[rustls::DistinguishedName]> {
+        Some(&self.hints)
+    }
+}
 
 #[cfg(test)]
 mod tests {

@@ -1536,6 +1536,7 @@ fn server_http(cacert: Option<&Path>) -> Result<reqwest::Client, String> {
     opamp::client::connection::ClientTls {
         ca_pem,
         identity: None,
+        exempt: false,
     }
     .trust(client_builder())
     .map_err(|e| format!("--cacert: {e}"))?
