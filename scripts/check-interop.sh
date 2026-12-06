@@ -40,3 +40,11 @@ echo "Building the interop test"
 cargo test -p fleet-agent --test interop_opamp_go --locked --no-run
 echo "Running both ends against opamp-go"
 cargo test -p fleet-agent --test interop_opamp_go --locked -- --ignored --nocapture --test-threads=1
+# Once more with the release artifacts' feature: the Server serves its ML-DSA chain beside the
+# classical one, and opamp-go still connects over the classical chain
+# (SEC-agent-plane-ml-dsa-chains §9).
+pq_features="fleet-agent/post-quantum,fleet-server/post-quantum"
+echo "Building the interop test with post-quantum"
+cargo test -p fleet-agent --features "$pq_features" --test interop_opamp_go --locked --no-run
+echo "Running both ends against opamp-go with post-quantum"
+cargo test -p fleet-agent --features "$pq_features" --test interop_opamp_go --locked -- --ignored --nocapture --test-threads=1

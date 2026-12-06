@@ -937,6 +937,92 @@ async fn opamp_go_client_against_our_tls_and_admission() {
     go_client_against_our_tls_server("https").await;
 }
 
+/// ML-DSA-65 CAs and certificates, as the Server's tests build them.
+#[cfg(feature = "post-quantum")]
+#[path = "../../fleet-server/tests/support/ml_dsa.rs"]
+mod ml_dsa_pki;
+
+/// Our Server as [`our_tls_server`] sets it up, with an ML-DSA pair beside the classical one and
+/// the ML-DSA CA in `client_ca_file` beside `pki`'s (SEC-agent-plane-ml-dsa-chains §6, §9).
+#[cfg(feature = "post-quantum")]
+async fn our_server_with_both_chains(
+    pki: &TestPki,
+) -> (SocketAddr, Arc<AppState>, tempfile::TempDir) {
+    opamp::tls::install_ring_provider();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = Arc::new(common::fleet_state(dir.path()));
+    let server = pki.issue(LOOPBACK);
+    let ml_dsa = ml_dsa_pki::MlDsaCa::new("interop ML-DSA CA");
+    let ml_dsa_server = ml_dsa.server();
+    let at = |name: &str, content: &str| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, content).expect("write");
+        path.display().to_string()
+    };
+    let tls = toml::from_str::<fleet_server::config::TlsConfig>(&format!(
+        "cert_file = {:?}\nkey_file = {:?}\nclient_ca_file = {:?}\n\
+         cert_file_ml_dsa = {:?}\nkey_file_ml_dsa = {:?}\n",
+        server.cert.display().to_string(),
+        server.key.display().to_string(),
+        at(
+            "client-cas.pem",
+            &format!("{}{}", pki.ca_pem, ml_dsa.cert_pem)
+        ),
+        at("server-ml-dsa.pem", &ml_dsa_server.cert_pem),
+        at("server-ml-dsa-key.pem", &ml_dsa_server.key_pem),
+    ))
+    .expect("the [tls] table");
+    let planes = fleet_server::tls::server_tls(&tls, None, None).expect("server material");
+    assert!(planes.agent.ml_dsa_identity.is_some(), "both chains served");
+    let agent_tls = planes.agent.rustls_config().expect("the Agent plane's TLS");
+    let admission =
+        fleet_server::agent_cases::Admission::new(true).with_enrolment(planes.issuers, None);
+    let listener = std::net::TcpListener::bind((LOOPBACK, 0)).expect("bind the Agent plane");
+    let addr = listener.local_addr().expect("local addr");
+    let app = fleet_server::agent_app(state.clone(), admission);
+    let handle = opamp::server::listen::Handle::new();
+    tokio::spawn(fleet_server::listen::plane(listener, Some(agent_tls), 64, handle).serve(app));
+    (addr, state, dir)
+}
+
+/// `opamp-go`'s Client with a classical member certificate against our Server serving both
+/// chains: it names no ML-DSA CA, so it is shown the classical chain, and is admitted and
+/// reports as before (SEC-agent-plane-ml-dsa-chains §9).
+#[cfg(feature = "post-quantum")]
+async fn go_client_against_both_chains(scheme: &str) {
+    let pki = TestPki::new("interop-fleet-ca");
+    let (addr, state, _dir) = our_server_with_both_chains(&pki).await;
+    let url = format!("{scheme}://{addr}/v1/opamp");
+    let member = pki.issue("go-agent");
+    let go = Harness::spawn(&["client", "--tls", &member.as_client(), &url]);
+    let uid = go.wait_for("the Go Client to start", "started", |_| true)["instance_uid"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    go.wait_for(
+        "the Go Client to connect over the classical chain",
+        "connected",
+        |_| true,
+    );
+    common::wait_until("the admitted Go Client to report its description", || {
+        state
+            .snapshot()
+            .into_iter()
+            .find(|a| uid_hex(&a.instance_uid) == uid_hex(&uid))
+            .filter(|a| a.service_name == GO_AGENT_TYPE)
+    })
+    .await;
+}
+
+// Verifies: SEC-agent-plane-ml-dsa-chains, API-protocol-pinned-interop-checked
+#[cfg(feature = "post-quantum")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
+async fn opamp_go_client_against_our_server_serving_both_chains() {
+    go_client_against_both_chains("wss").await;
+    go_client_against_both_chains("https").await;
+}
+
 // Verifies: API-protocol-pinned-interop-checked, SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate
 #[test]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
