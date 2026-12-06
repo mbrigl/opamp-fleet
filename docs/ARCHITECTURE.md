@@ -117,7 +117,7 @@ Six crates in one workspace
   identity and presents it to a peer that names its CA. A `ClientTls` whose CA file holds an
   ML-DSA CA names those CAs, offers `0x0905` alone and accepts only an ML-DSA chain, on `wss://`
   and on `https://` alike, since its HTTPS clients take the rustls configuration it builds; its
-  exempt form (`ClientTls::exempted`) offers and accepts what it would without the anchor
+  exempt form (`ClientTls::exempt`) offers and accepts what it would without the anchor
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   version taken apart (`version`), the platform aliases (`platform`), the statements a package

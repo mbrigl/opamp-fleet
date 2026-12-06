@@ -1536,7 +1536,9 @@ fn server_http(cacert: Option<&Path>) -> Result<reqwest::Client, String> {
     opamp::client::connection::ClientTls {
         ca_pem,
         identity: None,
-        exempt: false,
+        // The Operator plane serves the classical chain alone, so an ML-DSA CA in `--cacert`
+        // never makes this client strict (SEC-agent-plane-ml-dsa-chains §20).
+        exempt: true,
     }
     .trust(client_builder())
     .map_err(|e| format!("--cacert: {e}"))?

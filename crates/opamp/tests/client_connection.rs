@@ -484,30 +484,96 @@ async fn probe_both(port: u16, tls: &ClientTls) -> Vec<(&'static str, Result<(),
 }
 
 /// A Client with an ML-DSA anchor is shown the ML-DSA chain by a listener that serves both, on
-/// either transport: it accepts nothing else, as the next test shows.
+/// either transport, though its file also holds the classical CA.
 /// Verifies: SEC-agent-plane-ml-dsa-chains
 #[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn a_client_with_an_ml_dsa_anchor_takes_the_ml_dsa_chain_on_both_transports() {
     let fleet = Fleet::new();
     let port = fleet.listener(true);
-    for (scheme, outcome) in probe_both(port, &fleet.trust(true, fleet.host())).await {
+    let tls = fleet.trust(true, fleet.host());
+    for (scheme, outcome) in probe_both(port, &tls).await {
         outcome.unwrap_or_else(|e| panic!("{scheme}: {e}"));
     }
+    let ml_dsa_issuer = |leaf: &[u8]| {
+        use x509_cert::der::Decode as _;
+        let leaf = x509_cert::Certificate::from_der(leaf).expect("a certificate");
+        leaf.tbs_certificate().issuer() == &fleet.server_ml_dsa.name
+    };
+
+    // `wss://`: the chain the rustls configuration of the WebSocket transport is shown.
+    let config = tls.rustls_config().expect("a config").expect("built here");
+    let leaf = tokio::task::spawn_blocking(move || {
+        let name = rustls::pki_types::ServerName::try_from("localhost").expect("a name");
+        let mut client = rustls::ClientConnection::new(config, name).expect("a client");
+        let mut socket = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        while client.is_handshaking() {
+            client.complete_io(&mut socket).expect("the handshake");
+        }
+        client.peer_certificates().expect("a chain")[0].to_vec()
+    })
+    .await
+    .expect("the handshake ran");
+    assert!(ml_dsa_issuer(&leaf), "wss: the classical chain was shown");
+
+    // `https://`: the chain the HTTPS client is shown.
+    let client = tls
+        .apply(reqwest::Client::builder().tls_info(true))
+        .expect("the trust")
+        .build()
+        .expect("a client");
+    let response = client
+        .get(format!("https://localhost:{port}/v1/opamp"))
+        .send()
+        .await
+        .expect("an answer");
+    let leaf = response
+        .extensions()
+        .get::<reqwest::tls::TlsInfo>()
+        .and_then(reqwest::tls::TlsInfo::peer_certificate)
+        .expect("the server's leaf")
+        .to_vec();
+    assert!(ml_dsa_issuer(&leaf), "https: the classical chain was shown");
 }
 
 /// A Client with an ML-DSA anchor refuses a listener that serves the classical chain alone, on
-/// either transport, though its file also holds the classical CA that issued that chain.
+/// either transport, though its file also holds the classical CA that issued that chain. It
+/// offers `0x0905` alone, which a classical key cannot sign, so the handshake ends in an alert.
 /// Verifies: SEC-agent-plane-ml-dsa-chains
 #[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn a_client_with_an_ml_dsa_anchor_refuses_the_classical_chain_on_both_transports() {
     let fleet = Fleet::new();
     let port = fleet.listener(false);
-    for (scheme, outcome) in probe_both(port, &fleet.trust(true, fleet.host())).await {
+    let tls = fleet.trust(true, fleet.host());
+    for (scheme, outcome) in probe_both(port, &tls).await {
         let error = outcome.expect_err("the classical chain was accepted");
         assert!(error.starts_with("cannot reach"), "{scheme}: {error}");
     }
+    // The cause, which the probe's message carries for `wss://` and reqwest keeps in its chain
+    // of sources for `https://`.
+    let described = described(format!("wss://localhost:{port}/v1/opamp"), tls.clone());
+    let error = opamp::client::connection::probe(&described, report)
+        .await
+        .expect_err("refused");
+    assert!(error.contains("HandshakeFailure"), "wss: {error}");
+    let client = tls
+        .apply(reqwest::Client::builder())
+        .expect("the trust")
+        .build()
+        .expect("a client");
+    let error = client
+        .get(format!("https://localhost:{port}/v1/opamp"))
+        .send()
+        .await
+        .expect_err("refused");
+    let mut causes = error.to_string();
+    let mut source = std::error::Error::source(&error);
+    while let Some(cause) = source {
+        causes.push_str(&format!(": {cause}"));
+        source = cause.source();
+    }
+    assert!(causes.contains("HandshakeFailure"), "https: {causes}");
 }
 
 /// The exempt form of the same trust offers and accepts the classical chain: the form of the
@@ -518,7 +584,10 @@ async fn a_client_with_an_ml_dsa_anchor_refuses_the_classical_chain_on_both_tran
 async fn the_exempt_form_of_an_ml_dsa_anchor_accepts_the_classical_chain() {
     let fleet = Fleet::new();
     let port = fleet.listener(false);
-    let exempt = fleet.trust(true, fleet.host()).exempted();
+    let exempt = ClientTls {
+        exempt: true,
+        ..fleet.trust(true, fleet.host())
+    };
     for (scheme, outcome) in probe_both(port, &exempt).await {
         outcome.unwrap_or_else(|e| panic!("{scheme}: {e}"));
     }
@@ -588,7 +657,10 @@ fn a_client_with_ml_dsa_anchors_names_them_and_offers_0x0905_alone() {
     assert_eq!(authorities, Some(named));
     assert_eq!(schemes, [rustls::SignatureScheme::ML_DSA_65]);
 
-    let (authorities, schemes) = client_hello(&tls.exempted());
+    let (authorities, schemes) = client_hello(&ClientTls {
+        exempt: true,
+        ..tls
+    });
     assert_eq!(authorities, None);
     assert!(
         schemes.contains(&rustls::SignatureScheme::ECDSA_NISTP256_SHA256),

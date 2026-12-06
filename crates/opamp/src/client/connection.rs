@@ -17,7 +17,7 @@ use super::{http, ws, Ended, Session, StopSignal};
 use crate::endpoint::check_url;
 use crate::endpoint::PROTOBUF_CONTENT_TYPE;
 use crate::proto::AgentToServer;
-use crate::tls::{certificates, client_builder, private_key, root_store, Identity};
+use crate::tls::{certificates, client_builder, private_key, Identity};
 
 /// How long one plain-HTTP exchange, and the probe, may take.
 pub const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
@@ -68,22 +68,13 @@ pub struct ClientTls {
     pub identity: Option<Identity>,
     /// Whether this is the exempt form, which offers and accepts what a client without an ML-DSA
     /// anchor does, whatever `ca_pem` holds: the form of the Client's own telemetry and of a
-    /// download from a third-party mirror (SEC-agent-plane-ml-dsa-chains §11). See
-    /// [`ClientTls::exempted`].
+    /// download from a third-party mirror (SEC-agent-plane-ml-dsa-chains §11), and of a
+    /// connection to the Operator plane, which serves the classical chain alone
+    /// (SEC-agent-plane-ml-dsa-chains §20).
     pub exempt: bool,
 }
 
 impl ClientTls {
-    /// The exempt form of this trust and identity: it offers and accepts the classical chain as
-    /// a client without an ML-DSA anchor does (SEC-agent-plane-ml-dsa-chains §11).
-    #[must_use]
-    pub fn exempted(&self) -> ClientTls {
-        ClientTls {
-            exempt: true,
-            ..self.clone()
-        }
-    }
-
     /// The rustls configuration for `wss://`, always built here — never the transport's default,
     /// which would take whatever provider the process happens to have, TLS 1.2 included
     /// (DEV-six-crates-tokio-axum-socket2). Nothing configured means the web roots and no client certificate. Always
@@ -123,10 +114,15 @@ impl ClientTls {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             }));
         };
-        let roots = root_store(pem).map_err(|e| format!("the CA: {e}"))?;
+        let anchors = certificates(pem).map_err(|e| format!("the CA: {e}"))?;
+        let mut roots = rustls::RootCertStore::empty();
+        for anchor in &anchors {
+            roots
+                .add(anchor.clone())
+                .map_err(|e| format!("the CA: cannot trust a certificate: {e}"))?;
+        }
         #[cfg(feature = "post-quantum")]
         if !self.exempt {
-            let anchors = certificates(pem).map_err(|e| format!("the CA: {e}"))?;
             if let Some(verifier) = crate::tls::ml_dsa::anchored_verifier(&anchors)
                 .map_err(|e| format!("the CA: {e}"))?
             {
@@ -141,7 +137,8 @@ impl ClientTls {
     /// Applies `self` to an HTTP client, presenting `identity`.
     ///
     /// With a CA file, the client takes the rustls configuration of `wss://`, so the rule of an
-    /// ML-DSA anchor holds for reqwest too, with the ALPN reqwest would offer itself. Without one,
+    /// ML-DSA anchor holds for reqwest too. It offers HTTP/1.1 alone, as reqwest does in a build
+    /// without its `http2` feature, the build of every released program. Without one,
     /// reqwest verifies against the platform's roots as before, which no ML-DSA anchor concerns
     /// (SEC-agent-plane-ml-dsa-chains §11).
     fn https(
@@ -151,7 +148,7 @@ impl ClientTls {
     ) -> Result<reqwest::ClientBuilder, String> {
         if self.ca_pem.is_some() {
             let mut config = self.config(identity)?;
-            config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+            config.alpn_protocols = vec![b"http/1.1".to_vec()];
             return Ok(builder.tls_backend_preconfigured(config));
         }
         // The floor holds even should a process provider other than `tls::provider` be installed.
