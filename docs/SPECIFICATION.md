@@ -269,9 +269,9 @@ Only a normalization renumbers them
    Supervisor.
 6. **Q-6** — **No downgrade.** No Client shall install a Package below the highest version it has
    installed for that Agent type, or below the highest floor the operator signed for it.
-7. **Q-7** — **A host's key ends on its own.** Every client certificate the Server issues shall end
-   at most 90 days after it is issued. The Client shall renew it before it ends, over a new key it
-   makes on the host, without an operator.
+7. **Q-7** — **A client certificate ends on its own.** Every client certificate the Server issues
+   shall end at most 90 days after it is issued. The Client shall renew it before it ends, over a
+   new key it makes on the host, without an operator.
 
 ## Non-Goals
 

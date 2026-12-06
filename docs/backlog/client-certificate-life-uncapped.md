@@ -17,7 +17,7 @@ The bound came with Q-7, after
 30-day default without one.
 
 [SEC-agent-plane-ml-dsa-chains](../adr/SEC-agent-plane-ml-dsa-chains.md) applies `validity_days`
-to the ML-DSA-65 client certificate as well, and bounds it no more.
+to the ML-DSA-65 client certificate as well, and sets no upper bound either.
 
 **Idea.** An ADR decides how the Server holds the bound, for example a refusal at startup naming
 `[client_ca] validity_days`, with a test that cites Q-7. A refusal would stop a `server.toml` that
