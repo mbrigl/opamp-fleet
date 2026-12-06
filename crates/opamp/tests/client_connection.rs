@@ -518,7 +518,10 @@ async fn a_client_with_an_ml_dsa_anchor_takes_the_ml_dsa_chain_on_both_transport
 
     // `https://`: the chain the HTTPS client is shown.
     let client = tls
-        .apply(reqwest::Client::builder().tls_info(true))
+        .apply(reqwest::Client::builder().tls_info(true).resolve(
+            "localhost",
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+        ))
         .expect("the trust")
         .build()
         .expect("a client");
@@ -550,15 +553,29 @@ async fn a_client_with_an_ml_dsa_anchor_refuses_the_classical_chain_on_both_tran
         let error = outcome.expect_err("the classical chain was accepted");
         assert!(error.starts_with("cannot reach"), "{scheme}: {error}");
     }
-    // The cause, which the probe's message carries for `wss://` and reqwest keeps in its chain
-    // of sources for `https://`.
-    let described = described(format!("wss://localhost:{port}/v1/opamp"), tls.clone());
-    let error = opamp::client::connection::probe(&described, report)
-        .await
-        .expect_err("refused");
+    // The cause, over the address the listener is bound to: `localhost` may resolve to `::1`
+    // first, as on macOS, and a refused first address would then be the error reported. The
+    // configuration of `wss://` reads the alert itself; reqwest keeps it in its chain of sources.
+    let config = tls.rustls_config().expect("a config").expect("built here");
+    let error = tokio::task::spawn_blocking(move || {
+        let name = rustls::pki_types::ServerName::try_from("localhost").expect("a name");
+        let mut client = rustls::ClientConnection::new(config, name).expect("a client");
+        let mut socket = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        loop {
+            if let Err(error) = client.complete_io(&mut socket) {
+                return error.to_string();
+            }
+            assert!(client.is_handshaking(), "the classical chain was accepted");
+        }
+    })
+    .await
+    .expect("the handshake ran");
     assert!(error.contains("HandshakeFailure"), "wss: {error}");
     let client = tls
-        .apply(reqwest::Client::builder())
+        .apply(reqwest::Client::builder().resolve(
+            "localhost",
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+        ))
         .expect("the trust")
         .build()
         .expect("a client");
