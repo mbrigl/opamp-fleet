@@ -1109,13 +1109,14 @@ fn open_7z(archive: &Path, key: Option<&str>) -> Result<sevenz_rust2::ArchiveRea
             "the archive is encrypted; set [packages] archive_key in supervisor.toml".to_string()
         }
         sevenz_rust2::Error::MaybeBadPassword(_) => wrong_archive_key(),
-        _ if key.is_some()
-            && matches!(
-                sevenz_rust2::ArchiveReader::open(archive, Default::default()),
-                Err(sevenz_rust2::Error::PasswordRequired)
-            ) =>
+        ref e
+            if key.is_some()
+                && matches!(
+                    sevenz_rust2::ArchiveReader::open(archive, Default::default()),
+                    Err(sevenz_rust2::Error::PasswordRequired)
+                ) =>
         {
-            wrong_archive_key()
+            format!("{} ({e})", wrong_archive_key())
         }
         other => format!("cannot read the archive: {other}"),
     })
@@ -1579,6 +1580,7 @@ mod tests {
     /// decrypts it to bytes that decompress without an error. With this salt and IV, found by
     /// search, the key `wrong` is one of them. Without the second open of `open_7z`, the Client
     /// would tell an operator with the wrong key that the archive is broken.
+    /// Verifies: PKG-signed-packages-and-delivery
     #[test]
     fn a_wrong_key_that_decrypts_the_header_to_noise_is_named_a_wrong_key() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1591,7 +1593,9 @@ mod tests {
         let archive = seven_z_with(dir.path(), &[("otelcol", b"the-program")], Some(aes));
 
         // The case this test decides: the crate itself misnames the wrong key. Once a release of
-        // the crate names it, this fails, and the second open in `open_7z` can go.
+        // the crate names it, this fails, and the second open in `open_7z` can go. It fails, too,
+        // when a release of the crate encodes the header otherwise, so that this IV decrypts it to
+        // other noise: whoever takes that release searches a new IV or drops this test.
         let crate_says =
             sevenz_rust2::ArchiveReader::open(&archive, sevenz_rust2::Password::from("wrong"))
                 .err()
