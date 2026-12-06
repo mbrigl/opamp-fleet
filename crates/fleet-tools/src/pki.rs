@@ -1405,7 +1405,7 @@ pub fn read_ending(file: &Path) -> Result<Ending, String> {
     Ending::read(file, der.as_ref())
 }
 
-/// `pki status` (OPS-operator-program-fleetctl §22): the server CA in the offline directory, with its end.
+/// `pki status` (OPS-operator-program-fleetctl §22): every server CA in the offline directory, with its end.
 ///
 /// # Errors
 /// Returns the message to print when the directory holds no server CA or it cannot be read.
