@@ -234,6 +234,11 @@ carries a date once its tag exists.
   rcgen 0.14.11 makes P-384 keys by default, where 0.14.10 made P-256 keys. `opamp-fleetctl pki`,
   the Server's bootstrap certificates, and the Client's certificate request now name P-256. A key
   made by an earlier release was P-256 already, so nothing has to be done.
+- **A Client with the wrong `[packages] archive_key` says so for every encrypted `.7z`**
+  ([PKG-signed-packages-and-delivery §54](docs/adr/PKG-signed-packages-and-delivery.md)). About one
+  wrong key in four thousand failed as a broken archive, `Broken or unsupported archive: no
+  Header`, because sevenz-rust2 0.27 checks no CRC over the header it decrypts. Such a failure now
+  names the wrong key, as every other one does.
 
 ## [0.8.10] - 2026-12-03
 
