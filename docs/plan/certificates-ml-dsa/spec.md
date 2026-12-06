@@ -166,6 +166,11 @@ reasons are [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-cha
 
 ## Out of scope
 
+- the move of a running fleet to ML-DSA certificates: the pending queue of moves, a Client that
+  moves at its renewal, a Gateway on both legs, and the retirement of the classical client CA.
+  The human narrowed this plan to its building blocks on 2026-12-06; the tickets cut for the move
+  wait in the backlog entry `docs/backlog/fleet-move-to-ml-dsa-deferred.md`. Until they are
+  worked, a move the Server does not sign at once is answered `BadRequest`;
 - composite certificates, and ML-DSA on the Operator plane;
 - ML-DSA bootstrap certificates, and ML-DSA keys on a token;
 - retiring the classical server CA;
