@@ -363,15 +363,18 @@ async fn enrol_and_renew(scheme: &str) {
         "queued under the bootstrap certificate it proves"
     );
     state.approve_enrolment(&id).expect("approve");
+    // timed: a deadline, not a wait; as long as the request's own, which a loaded Windows runner
+    // needed past 10 s for the certificate on 2026-12-06.
     let first =
-        common::wait_until_within(Duration::from_secs(10), "the issued certificate", || {
+        common::wait_until_within(Duration::from_secs(20), "the issued certificate", || {
             held(state_dir)
         })
         .await;
     // An enrolling host is no Agent of the fleet, so the first message the Server keeps is the
     // first on a member connection: the one a request answered already would ride.
+    // timed: a deadline, not a wait, as the certificate's above.
     let first_member =
-        common::wait_until_within(Duration::from_secs(10), "a member connection", || {
+        common::wait_until_within(Duration::from_secs(20), "a member connection", || {
             last_message(state)
         })
         .await;

@@ -2,18 +2,24 @@
 //! enrolment test, and the service smoke test that installs with a bootstrap certificate.
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command};
 use std::sync::Arc;
 
 use fleet_server::fleet::AppState;
 use fleet_server::revocation::Revocations;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
 
-pub struct ClientUnderTest(Child);
+/// The Client binary, and the file its output goes to where the test does not read it itself:
+/// printed when the test fails, so a failure on a runner shows what the Client did.
+pub struct ClientUnderTest(Child, Option<PathBuf>);
 
 impl Drop for ClientUnderTest {
     fn drop(&mut self) {
         crate::common::stop_client(&mut self.0);
+        if let (true, Some(output)) = (std::thread::panicking(), &self.1) {
+            let output = std::fs::read_to_string(output).unwrap_or_else(|e| e.to_string());
+            eprintln!("--- the client's output ---\n{output}--- end ---");
+        }
     }
 }
 
@@ -234,6 +240,7 @@ impl Served {
                 .stderr(log)
                 .spawn()
                 .expect("spawn the client"),
+            None,
         )
     }
 
@@ -256,14 +263,17 @@ impl Served {
             ),
         )
         .expect("write");
+        let output = pki.join("client.log");
+        let log = std::fs::File::create(&output).expect("output");
         ClientUnderTest(
             Command::new(env!("CARGO_BIN_EXE_supervisor"))
                 .arg("--config")
                 .arg(&config_path)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
+                .stdout(log.try_clone().expect("output"))
+                .stderr(log)
                 .spawn()
                 .expect("spawn the client"),
+            Some(output),
         )
     }
 }
