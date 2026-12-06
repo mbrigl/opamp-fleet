@@ -494,7 +494,8 @@ direct one names its address, and the window, the queue and your approval apply 
 
 **Host certificates renew themselves.** At two thirds of its life the Client generates a new key,
 asks for a certificate with its current one, and switches once it has connected with the new one.
-No operator is involved, and no window needs to be open.
+No operator is involved, and no window needs to be open. What the renewal buys is under
+[Why a client certificate](client-identity.md#why-the-certificate-is-short-lived-and-renewed).
 
 **A host that stays offline longer than its certificate's validity is locked out.** Its stored
 certificate has expired, and the Client keeps presenting it. To enrol it again:

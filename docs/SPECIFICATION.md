@@ -117,19 +117,27 @@ protocol and its agents actually allow.
   a foreign agent — one whose configuration format, lifecycle, and health nothing here already
   knows — and translates all three into OpAMP toward the Server, so heterogeneous agents share
   one control loop and appear in the fleet like any other Agent.
-- **Security before convenience.** A fleet manager puts configuration and software onto
-  every host it reaches, so a flaw in it is a flaw on all of them at once. Where security and
-  convenience conflict, security wins, and the operator meets a refusal that says what to fix,
-  not a warning. Every connection that leaves the host is TLS 1.3; plaintext is accepted on the
-  loopback alone. An Agent proves fleet membership with a client certificate in the TLS handshake,
-  issued to its host, and it obtains that certificate in a separate enrolment that is time-limited
-  and approved. This is done with the protocol's own means — client certificates, the CSR flow,
-  and the `ConnectionSettings` offers that let the Server renew a Client's certificate — never
-  through a private side channel. Software is installed only when it is signed with a key the
-  operator holds and fetched from the fleet itself — the Server, or a Gateway relaying it. No
-  vulnerability can be ruled out, so the project shrinks the chance of one and the damage it can
-  do: every input from the network is bounded before it is parsed, the parsers are fuzzed, and the
-  dependencies are checked before they are merged.
+- **Security before convenience.** A fleet manager puts configuration and software onto every host
+  it reaches, so a flaw in it is a flaw on all of them at once. Where security and convenience
+  conflict, security wins, and the operator meets a refusal that says what to fix, not a warning.
+  Every connection that leaves the host is TLS 1.3; plaintext is accepted on the loopback alone. An
+  Agent proves fleet membership with a client certificate in the TLS handshake, issued to its host,
+  and it obtains that certificate in a separate enrolment that is time-limited and approved. A host
+  asks for enrolment with a bootstrap certificate or with an enrolment token. A token only asks: on
+  a listener of its own it carries one certificate request to an operator's approval, and it admits
+  nobody to the fleet. This is done with the protocol's own means — client certificates, the CSR
+  flow, and the `ConnectionSettings` offers that let the Server renew a Client's certificate — never
+  through a private side channel. TLS alone proves only the Server to the Client. A secret the fleet
+  shares proves membership but not which host a peer is, and taking one host gives it away for every
+  host. A token per host, as the proof of membership, travels with every request, where a proxy or a
+  log can read it. A client certificate names its host, and its key is made on the host and never
+  leaves it. The certificate is short-lived and renewed with a new key. So an old copy of a key
+  opens nothing once its certificate has ended, and the renewal is exercised long before it is
+  needed. Software is installed only when it is signed with a key the operator holds and fetched
+  from the fleet itself — the Server, or a Gateway relaying it. No vulnerability can be ruled out,
+  so the project shrinks the chance of one and the damage it can do: every input from the network is
+  bounded before it is parsed, the parsers are fuzzed, and the dependencies are checked before they
+  are merged.
 - **Widen only a loop that holds.** The control loop — configure, apply, report back — holds for
   every Managed Process the build carries. A new capability, kind or mode is built on that loop
   and holds the same way, not beside it.
@@ -264,6 +272,9 @@ Only a normalization renumbers them
    Supervisor.
 6. **Q-6** — **No downgrade.** No Client shall install a Package below the highest version it has
    installed for that Agent type, or below the highest floor the operator signed for it.
+7. **Q-7** — **A client certificate ends on its own.** Every client certificate the Server issues
+   shall end at most 90 days after it is issued. The Client shall renew it before it ends, over a
+   new key it makes on the host, without an operator.
 
 ## Non-Goals
 
@@ -304,8 +315,8 @@ Only a normalization renumbers them
 
 - **Assets:** every host the fleet reaches, since the Server causes code to run on each; the
   operator's signing key and the operator's credential on the Operator plane; the fleet's client CA
-  and bootstrap CA; each host's private key; the host-side parameters and secrets of a
-  Configuration; the Server's records and its audit record.
+  and bootstrap CA; the enrolment tokens; each host's private key; the host-side parameters and
+  secrets of a Configuration; the Server's records and its audit record.
 - **Actors and trust boundaries:**
   - *The network* between a Client and the Server or a Gateway: untrusted. TLS 1.3 and a client
     certificate cross it; plaintext stays on the loopback.
@@ -328,7 +339,9 @@ Only a normalization renumbers them
   - *The supply chain*: dependencies and CI actions, checked before they merge.
 - The system shall never:
   - send a credential, a configuration, or a package unencrypted beyond the loopback (Q-1);
-  - admit a peer to the Server or a Gateway without a client certificate (Q-1);
+  - admit a peer to the Server or a Gateway without a client certificate (Q-1). The one exception
+    is the Server's enrolment listener: a host there presents an enrolment token, sends a
+    certificate request, and nothing else;
   - install a package without a valid signature (Q-1), or below what the host has already run
     (Q-6);
   - serve a host what is not released to an Agent it speaks for (Q-4);
