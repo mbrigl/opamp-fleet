@@ -28,7 +28,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use opamp::attributes::SUPERVISOR_KIND_PREFIX;
+use fleet_core::attributes::SUPERVISOR_KIND_PREFIX;
+use opamp::attributes::{HOST_ID, HOST_NAME};
 use opamp::proto::AgentDescription;
 
 /// The key prefix only the Server fills (SRV-fleet-record-agents-hosts §20).
@@ -39,7 +40,7 @@ pub const RESERVED_PREFIX: &str = "fleet.";
 /// signatures a Client requires, which only the Agent reports (PKG-signatures-hybrid-ml-dsa §11).
 pub fn is_reserved_label(key: &str) -> bool {
     key.starts_with(RESERVED_PREFIX)
-        || key.starts_with(opamp::attributes::SUPERVISOR_PREFIX)
+        || key.starts_with(fleet_core::attributes::SUPERVISOR_PREFIX)
         || key == fleet_core::package::SIGNATURE_ATTRIBUTE
 }
 
@@ -88,12 +89,12 @@ pub fn check_pairs(set: &BTreeMap<String, String>) -> Result<(), String> {
                  another key"
             ));
         }
-        if key.starts_with(opamp::attributes::SUPERVISOR_PREFIX) {
+        if key.starts_with(fleet_core::attributes::SUPERVISOR_PREFIX) {
             return Err(format!(
                 "label {key:?} is in the Supervisor's reserved {:?} space — a Supervisor states \
                  those keys, the kinds its Client carries and the version of the Package it \
                  installed; choose another key",
-                opamp::attributes::SUPERVISOR_PREFIX
+                fleet_core::attributes::SUPERVISOR_PREFIX
             ));
         }
         if key == fleet_core::package::SIGNATURE_ATTRIBUTE {
@@ -260,9 +261,9 @@ pub fn is_client_agent(description: Option<&AgentDescription>) -> bool {
 pub fn machine(description: Option<&AgentDescription>) -> Option<String> {
     let description = description?;
     let reported = |key: &str| opamp::attributes::reported(description, key);
-    reported("host.id")
-        .map(|id| format!("host.id={id}"))
-        .or_else(|| reported("host.name").map(|name| format!("host.name={name}")))
+    reported(HOST_ID)
+        .map(|id| format!("{HOST_ID}={id}"))
+        .or_else(|| reported(HOST_NAME).map(|name| format!("{HOST_NAME}={name}")))
 }
 
 #[cfg(test)]

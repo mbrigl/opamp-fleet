@@ -48,13 +48,13 @@ impl AppState {
             let entry = hosts.entry(host.clone()).or_default();
             let is_client_agent = record.placement.client_agent == Some(*uid);
             if is_client_agent && record.placement.group == Some(Group::Host(host.clone())) {
-                entry.name = Some(reported("host.name")).filter(|name| !name.is_empty());
+                entry.name = Some(reported(attributes::HOST_NAME)).filter(|name| !name.is_empty());
             }
             entry.agents.push(HostAgentView {
                 instance_uid: uid.to_string(),
                 service_name,
                 service_instance_name,
-                host_name: reported("host.name"),
+                host_name: reported(attributes::HOST_NAME),
                 client: crate::labels::is_client_agent(record.description.as_ref()),
                 client_agent: record
                     .placement

@@ -774,9 +774,10 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
                 "type = \"command\"\n",
                 "name = \"myagent\"\n",
                 // timed: the window in which the Client's own rollout, download and verification
-                // must end while this install runs; locally they take about a second, and a
-                // starved runner fails loudly on the missing wait, never passes falsely.
-                "apply_grace_secs = 20\n",
+                // must end while this install runs; locally they take about a second, a Windows
+                // runner took more than 20 s on 2026-12-05 and 2026-12-06, and a runner starved
+                // past this fails loudly on the missing wait, never passes falsely.
+                "apply_grace_secs = 60\n",
                 "command = \"managed-agent\"\n",
             ),
             addr = addr,
@@ -858,7 +859,8 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
     .await;
 
     common::wait_until_within(
-        SLOW_DEADLINE,
+        // timed: a deadline, not a wait; the rest of the 60 s grace above runs inside it.
+        SLOW_DEADLINE * 2,
         "both packages to be reported Installed",
         || {
             service.tend();

@@ -8,8 +8,8 @@
 //!
 //! - `client` — `opamp::client`: an Agent's protocol state machine and its connection over either
 //!   transport, TLS included;
-//! - `server` — `opamp::server`: one server endpoint for both transports around a handler, and the
-//!   listener it is served on.
+//! - `server` — `opamp::server`: one server endpoint for both transports around a handler, the
+//!   server side of an Agent's protocol state, and the listener it is served on.
 //!
 //! Both build their TLS with `opamp::tls` from the material the application hands them. The crate
 //! reads no file and no configuration format.

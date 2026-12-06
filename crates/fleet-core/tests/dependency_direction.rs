@@ -58,6 +58,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("server", Adapter),
             ("server::listen", Adapter),
             ("server::pace", Adapter),
+            // The server side of an Agent's protocol state, with no I/O.
+            ("server::protocol", Core),
             // The system's randomness, with `ring`.
             ("random", Adapter),
             ("tls", Adapter),
@@ -75,6 +77,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         "fleet-core",
         &[
             ("", Root),
+            // This project's own attribute keys, the `supervisor.*` namespace.
+            ("attributes", Core),
             // The link of an audit record's hash chain, which the Server and the Client share.
             ("audit_chain", Core),
             ("bootstrap_proof", Core),

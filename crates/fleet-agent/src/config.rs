@@ -658,10 +658,10 @@ fn operator_attributes<'de, D: serde::Deserializer<'de>>(
     let raw = BTreeMap::<String, toml::Value>::deserialize(deserializer)?;
     let mut attributes = BTreeMap::new();
     for (key, value) in raw {
-        let reserved = opamp::attributes::SUPERVISOR_PREFIX
+        let reserved = fleet_core::attributes::SUPERVISOR_PREFIX
             .strip_suffix('.')
             .is_some_and(|word| key == word && value.is_table());
-        if reserved || key.starts_with(opamp::attributes::SUPERVISOR_PREFIX) {
+        if reserved || key.starts_with(fleet_core::attributes::SUPERVISOR_PREFIX) {
             return Err(D::Error::custom(format!(
                 "[attributes] {:?}: a key starting with `supervisor.` is the Supervisor's own \
                  statement — the kinds this Client carries, the version of the Package a \

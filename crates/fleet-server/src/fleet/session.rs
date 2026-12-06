@@ -15,6 +15,7 @@ use opamp::proto::{
     AgentConfigMap, AgentIdentification, AgentToServer, AgentToServerFlags,
     ConnectionSettingsOffers, PackageStatuses, ServerToAgent, ServerToAgentFlags, TlsCertificate,
 };
+use opamp::server::protocol as server_protocol;
 use opamp::uid::InstanceUid;
 use tokio::sync::watch;
 use tracing::{info, warn};
@@ -688,15 +689,11 @@ impl AppState {
         });
         reserved.release();
 
-        // A compressed report (unchanged fields omitted) is only usable if our state is current.
-        // A gap in sequence_num — or an Agent we have never seen describing itself with nothing —
-        // means state was lost somewhere; the Baseline's recovery is to demand a full report.
-        let compressed = msg.agent_description.is_none();
-        let gap = known && msg.sequence_num != record.sequence_num.wrapping_add(1);
-        // Counting from the start again is an Agent that restarted. A gap alone is not: an Agent
-        // that never counts shows one on every message.
-        let restarted = known && msg.sequence_num < record.sequence_num;
-        if compressed && (!known || gap) {
+        // A compressed report (unchanged fields omitted) is only usable if our state is current;
+        // the protocol says when it is not, and when the Agent restarted.
+        let sequence = server_protocol::Sequence::of(known.then_some(record.sequence_num), &msg);
+        let restarted = sequence.restarted;
+        if sequence.report_full_state {
             reply_flags |= ServerToAgentFlags::ReportFullState as u64;
         }
 
@@ -724,6 +721,8 @@ impl AppState {
         if connects {
             self.took(&uid, took, record.presence(), created);
         }
+        // The Baseline says capabilities MUST always be set; a report that leaves them 0 keeps
+        // the ones held, a tolerance of this Server.
         if msg.capabilities != 0 {
             record.capabilities = msg.capabilities;
         }
@@ -749,16 +748,7 @@ impl AppState {
             self.take_up_package_statuses(&uid, record, statuses);
         }
         if let Some(incoming) = msg.available_components {
-            // A routine hash-only update must not degrade an already-fetched full map of the
-            // same hash; anything else (first sight, or a changed hash) replaces the stored value.
-            let keep_stored_full = record.available_components.as_ref().is_some_and(|stored| {
-                incoming.components.is_empty()
-                    && !stored.components.is_empty()
-                    && stored.hash == incoming.hash
-            });
-            if !keep_stored_full {
-                record.available_components = Some(incoming);
-            }
+            server_protocol::merge_available_components(&mut record.available_components, incoming);
         }
 
         if !known || moved || described || rekeyed.is_some() || loaded {
@@ -888,17 +878,12 @@ impl AppState {
             && record.capabilities
                 & opamp::proto::AgentCapabilities::ReportsAvailableComponents as u64
                 != 0
+            && server_protocol::ask_for_components(
+                record.available_components.as_ref(),
+                &mut record.components_demanded,
+            )
         {
-            if let Some(stored) = record
-                .available_components
-                .as_ref()
-                .filter(|ac| ac.components.is_empty())
-            {
-                if record.components_demanded.as_ref() != Some(&stored.hash) {
-                    record.components_demanded = Some(stored.hash.clone());
-                    ending.reply_flags |= ServerToAgentFlags::ReportAvailableComponents as u64;
-                }
-            }
+            ending.reply_flags |= ServerToAgentFlags::ReportAvailableComponents as u64;
         }
 
         // A queued restart goes out as the Baseline's command-only message: nothing but

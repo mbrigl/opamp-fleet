@@ -1,5 +1,5 @@
 //! What the Server and the Client implement identically that is this project's own rather than
-//! OpAMP's (DEV-six-crates-tokio-axum-socket2): the version this build reports and its grammar, the platform vocabulary,
+//! OpAMP's (DEV-six-crates-tokio-axum-socket2): the `supervisor.*` attribute keys (`attributes`), the version this build reports and its grammar, the platform vocabulary,
 //! when a certificate counts as ending and what a certificate is called (OPS-operator-program-fleetctl), and the
 //! bootstrap certificate's PKCS#12 file (SEC-bootstrap-certificates-and-enrolment), and the host a certificate that names none is
 //! taken for (CLT-modes-and-gateway), and the proofs a renewal and an enrolment request carry in their CSR
@@ -13,6 +13,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod attributes;
 pub mod audit_chain;
 pub mod bootstrap_proof;
 pub mod csr;

@@ -8,10 +8,7 @@
 //! refused certificate request is told), which it answers with itself and which `session` uses:
 //! `approval` ranks below `session` (SRV-fleet-contexts-call-by-rank).
 
-use opamp::proto::{
-    OpAmpConnectionSettings, ServerCapabilities, ServerErrorResponse, ServerErrorResponseType,
-    ServerToAgent, TlsCertificate,
-};
+use opamp::proto::{OpAmpConnectionSettings, ServerCapabilities, ServerToAgent, TlsCertificate};
 use opamp::uid::InstanceUid;
 use tracing::{info, warn};
 
@@ -573,15 +570,7 @@ impl Recorder for Approving<'_> {
 
 /// The `ServerToAgent` for a report the Server cannot make sense of.
 pub fn bad_request(message: &str) -> ServerToAgent {
-    ServerToAgent {
-        capabilities: SERVER_CAPABILITIES,
-        error_response: Some(ServerErrorResponse {
-            r#type: ServerErrorResponseType::BadRequest as i32,
-            error_message: message.to_string(),
-            ..Default::default()
-        }),
-        ..Default::default()
-    }
+    opamp::server::protocol::bad_request(&[], SERVER_CAPABILITIES, message)
 }
 
 /// What a CSR with a bootstrap proof over a member's certificate is answered (CLT-modes-and-gateway §25).
@@ -632,20 +621,7 @@ pub const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
 /// and with `retry_info` says when. It carries the `instance_uid` of the message it answers, the
 /// field a Client and a Gateway route a reply by (SEC-tls13-bounded-input-capped-waits §27).
 pub fn unavailable(instance_uid: &[u8], message: &str) -> ServerToAgent {
-    ServerToAgent {
-        instance_uid: instance_uid.to_vec(),
-        capabilities: SERVER_CAPABILITIES,
-        error_response: Some(ServerErrorResponse {
-            r#type: ServerErrorResponseType::Unavailable as i32,
-            error_message: message.to_string(),
-            details: Some(opamp::proto::server_error_response::Details::RetryInfo(
-                opamp::proto::RetryInfo {
-                    retry_after_nanoseconds: RETRY_AFTER.as_nanos() as u64,
-                },
-            )),
-        }),
-        ..Default::default()
-    }
+    opamp::server::protocol::unavailable(instance_uid, SERVER_CAPABILITIES, message, RETRY_AFTER)
 }
 
 #[cfg(test)]

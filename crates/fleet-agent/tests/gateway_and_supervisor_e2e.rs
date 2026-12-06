@@ -76,6 +76,23 @@ impl Pki {
         )
     }
 
+    /// [`Self::ws`] once the Gateway on `port` accepts it, retried until a deadline only a Gateway
+    /// that never listens reaches.
+    async fn ws_once_up(
+        &self,
+        port: u16,
+        what: &str,
+    ) -> WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>> {
+        let deadline = Instant::now() + Duration::from_secs(30); // timed: a deadline, not a wait
+        loop {
+            match self.ws(port).await {
+                Ok(connected) => return connected,
+                Err(e) if Instant::now() >= deadline => panic!("timed out waiting for {what}: {e}"),
+                Err(_) => tokio::time::sleep(Duration::from_millis(100)).await, // timed: the waiter's poll
+            }
+        }
+    }
+
     /// A WebSocket downstream peer over TLS, presenting the client certificate.
     async fn ws(
         &self,
@@ -235,10 +252,10 @@ async fn a_host_supervises_and_gateways_at_the_same_time() {
     // Now a third Client arrives *through* the Gateway on the same host. It is a plain OpAMP peer;
     // nothing about it knows it is being carried.
     let downstream = InstanceUid::default();
+    // The Gateway listens on its own schedule beside the Supervisors, so it is waited for too.
     let mut socket = pki
-        .ws(gateway_port)
-        .await
-        .expect("connect to the gateway on this host");
+        .ws_once_up(gateway_port, "the gateway on this host")
+        .await;
     let report = AgentToServer {
         instance_uid: downstream.as_bytes().to_vec(),
         sequence_num: 1,
@@ -384,16 +401,9 @@ async fn a_verified_offer_restarts_the_gateway_and_leaves_the_supervisors_runnin
 
     // The Gateway is serving again on the same address, after having been torn down and rebuilt.
     let downstream = InstanceUid::default();
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let mut socket = loop {
-        match pki.ws(gateway_port).await {
-            Ok(connected) => break connected,
-            Err(e) if Instant::now() >= deadline => {
-                panic!("the gateway did not come back up: {e}")
-            }
-            Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
-        }
-    };
+    let mut socket = pki
+        .ws_once_up(gateway_port, "the gateway to come back up")
+        .await;
     let report = AgentToServer {
         instance_uid: downstream.as_bytes().to_vec(),
         sequence_num: 1,

@@ -1885,7 +1885,7 @@ fn upgrades(
 fn installed_package_version(description: Option<&AgentDescription>) -> Option<&str> {
     opamp::attributes::string_value(
         &description?.non_identifying_attributes,
-        opamp::attributes::SUPERVISOR_PACKAGE_VERSION,
+        fleet_core::attributes::SUPERVISOR_PACKAGE_VERSION,
     )
     .filter(|version| fleet_core::version::parse(version).is_some())
 }

@@ -105,6 +105,11 @@ Six crates in one workspace
   `Retry-After` over HTTP/1.1 alone, and is closed. Past a budget of 64 such answers, it is
   closed on accept
   ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)).
+  `server::protocol` holds an Agent's state on the server side, in no type of the application:
+  what a report's `sequence_num` says, a `ReportFullState` owed or a restart, how a reported
+  component map is taken in, the map asked for once per hash, and the `Unavailable` and
+  `BadRequest` replies. It labels what the specification says apart from its own heuristics. The
+  Server, the Gateway and the Supervisor Endpoint call it.
   The server side takes a WebSocket over through
   hyper's upgrade and reads its frames with `tokio-tungstenite`, the library the client side
   uses too. Both sides take their WebSocket configuration from `websocket`: the receive limit
@@ -123,8 +128,10 @@ Six crates in one workspace
   exempt form (`ClientTls::exempt`) offers and accepts what it would without the anchor
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
-  version taken apart (`version`), the platform aliases (`platform`), the statements a package
-  signature and a floor cover, with the one download range both ends serve (`package`)
+  project's own `supervisor.*` attribute keys, which a Client states and the Server reads
+  (`attributes`), the version taken apart (`version`), the platform aliases (`platform`), the
+  statements a package signature and a floor cover, with the one download range both ends serve
+  (`package`)
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), the check
   of an Ed25519 and ML-DSA-65 signature pair over them with `ring` and `ml-dsa`, in the adapter
   `package::pair`, only with the feature `post-quantum`
@@ -335,7 +342,8 @@ nowhere and the test does not exempt it.
      are the core module `fleet::approval`, behind the same `AppState` entry points.
   8. The round of an Agent's report — a report processed under the Agent's lock, its record
      created, taken or settled, the reply and the connection settings it is offered, a goodbye and a
-     forget — is the core module `fleet::session`, behind the same `AppState` entry points.
+     forget — is the core module `fleet::session`, behind the same `AppState` entry points. What
+     the protocol decides of a report in that round is `opamp::server::protocol`'s.
 
   The test helpers the contexts share are the test-only `fleet::fixtures`, which has no rank. Each
   context imports by name what it takes from the root, from its siblings and from the crate;
