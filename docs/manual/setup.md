@@ -553,12 +553,13 @@ bootstrap CA, the bootstrap certificates and the Operator plane stay classical.
 **What it does today, and what not yet.** A host given the ML-DSA server CA in its `server-ca.pem`
 holds its connections to its Server to the ML-DSA chain: OpAMP, package downloads and floors. It
 refuses a classical chain there, so a classical server certificate forged with a recovered key
-cannot fool it. Its own telemetry and a third-party mirror keep the classical chain, so a
-collector and a mirror need nothing. A Client does **not** move to an ML-DSA certificate yet: it
-keeps asking for a classical one at each renewal, and the Server's ML-DSA client CA signs no host
-certificate until that move comes
-([the deferred move](../backlog/fleet-move-to-ml-dsa-deferred.md)). A foreign agent, opamp-go
-among them, and every host without the ML-DSA server CA keep the classical chain.
+cannot fool it. Its own telemetry keeps accepting the classical chain, so a collector needs
+nothing. Packages come only from the Server's origin, so they are held to the ML-DSA chain too; a
+package mirror would keep the classical chain, but a Client has no mirror path yet. A Client does
+**not** move to an ML-DSA certificate yet: it keeps asking for a classical one at each renewal. The
+Server's ML-DSA client CA signs only a request for an ML-DSA-65 key, which no Client of this fleet
+makes yet ([the deferred move](../backlog/fleet-move-to-ml-dsa-deferred.md)). A foreign agent,
+opamp-go among them, and every host without the ML-DSA server CA keep the classical chain.
 
 **A new fleet** makes the set with `pki init --ml-dsa`, beside the classical files of
 [step 1](#1-make-the-certificates) and the second package signing key:
@@ -574,7 +575,14 @@ among them, and every host without the ML-DSA server CA keep the classical chain
 The CAs are `OpAMP Fleet ML-DSA Server CA` and `OpAMP Fleet ML-DSA Client CA`, by `--product`.
 With `--ml-dsa` the product takes at most 38 characters, so `<product> ML-DSA Server Certificate`
 stays within the 64 characters of a common name. `server.toml.fragment` names every `_ml_dsa`
-key. A fleet made so gives every host the ML-DSA server CA from its install.
+key. A fleet made so gives every host the ML-DSA server CA from its install, except a host behind
+a Gateway: a Gateway serves no ML-DSA chain yet, so such a host takes only the classical server CA,
+the first certificate of `server-ca.pem`. Copy that certificate into its own file and give the host
+that file as its `[tls] ca_file`:
+
+```console
+$ sed '/-----END CERTIFICATE-----/q' fleet-offline/server-ca.pem > server-ca-classical.pem
+```
 
 With `--ca-keys-on-token`, run `pki token-init --ml-dsa` on the Server host. It makes the
 classical client CA on the token as before, and the ML-DSA client CA as files in `--out`:

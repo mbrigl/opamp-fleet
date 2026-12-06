@@ -186,8 +186,9 @@ carries a date once its tag exists.
 - **A Client's own telemetry keeps the classical chain beside an ML-DSA anchor**
   ([SEC-agent-plane-ml-dsa-chains §11](docs/adr/SEC-agent-plane-ml-dsa-chains.md)). A Client
   whose `[tls] ca_file` holds the ML-DSA server CA accepts only the ML-DSA chain from its Server,
-  and still accepts a telemetry collector's or a third-party mirror's classical chain.
-  **What to do:** nothing.
+  and still accepts a telemetry collector's classical chain. Packages come only from the Server's
+  origin, so they are held to the ML-DSA chain too; the exempt form waits for a mirror path, which
+  a Client does not have yet. **What to do:** nothing.
 - **Every TLS connection prefers AES-256-GCM, and the Server and the Gateway choose the suite**
   ([SEC-suites-prefer-256-bit-keys](docs/adr/SEC-suites-prefer-256-bit-keys.md)). The suites with
   a 256-bit key now come first: AES-256-GCM, then ChaCha20-Poly1305, then AES-128-GCM. A quantum
