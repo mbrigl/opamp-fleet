@@ -44,6 +44,9 @@ jobs:
           - checksum_file
           - release_listing
           - ml_dsa_verify
+          - ml_dsa_csr
+          - ml_dsa_certificate
+          - ml_dsa_renewal_proof
     env:
       SECONDS_PER_TARGET: ${{ github.event_name == 'schedule' && '900' || '60' }}
     steps:

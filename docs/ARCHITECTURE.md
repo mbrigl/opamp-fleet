@@ -114,7 +114,10 @@ Six crates in one workspace
   X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`, X25519 from ring.
   With the same feature, `tls::ml_dsa` verifies ML-DSA-65 under `0x0905` beside ring's
   algorithms and loads an ML-DSA-65 key, with `ml-dsa`; a listener then holds a second, ML-DSA
-  identity and presents it to a peer that names its CA
+  identity and presents it to a peer that names its CA. A `ClientTls` whose CA file holds an
+  ML-DSA CA names those CAs, offers `0x0905` alone and accepts only an ML-DSA chain, on `wss://`
+  and on `https://` alike, since its HTTPS clients take the rustls configuration it builds; its
+  exempt form (`ClientTls::exempt`) offers and accepts what it would without the anchor
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   version taken apart (`version`), the platform aliases (`platform`), the statements a package
@@ -144,6 +147,12 @@ Six crates in one workspace
   the slot of a token by its label, the login, the curve P-256, a key's point and the DER of a
   token's signature
   ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md)).
+  A host or CA key of either kind, with its PEM, public key, fingerprint and signature, is the
+  adapter `x509::key`. Behind the feature `post-quantum`, the adapter `x509::ml_dsa` holds the
+  ML-DSA-65 keys, reads an ML-DSA-65 request, and builds ML-DSA-65 CA and leaf certificates with
+  `x509-cert`. Through it, `x509::read` checks that an ML-DSA CA issued a certificate and verifies
+  a renewal proof's ML-DSA-65 signature
+  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 - **`fleet-util`** — what the Client and the operator tool share and the Server does not use
   ([DEV-six-crates-tokio-axum-socket2](adr/DEV-six-crates-tokio-axum-socket2.md)):
   the unpackers of a package's artifact and the 7z Unix-mode convention (`archive`), the links a

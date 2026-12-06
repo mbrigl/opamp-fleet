@@ -305,6 +305,33 @@ mod tests {
         );
     }
 
+    /// A default build verifies no ML-DSA signature and loads no ML-DSA key: its provider maps no
+    /// `0x0905` and holds no algorithm of ML-DSA-65, and a seed-form ML-DSA-65 key is refused.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(not(feature = "post-quantum"))]
+    #[test]
+    fn a_default_build_verifies_and_loads_no_ml_dsa() {
+        use rustls::pki_types::{alg_id, PrivatePkcs8KeyDer};
+        let provider = provider();
+        let algorithms = provider.signature_verification_algorithms;
+        assert!(algorithms
+            .mapping
+            .iter()
+            .all(|(scheme, _)| *scheme != rustls::SignatureScheme::ML_DSA_65));
+        assert!(algorithms
+            .all
+            .iter()
+            .all(|algorithm| algorithm.public_key_alg_id() != alg_id::ML_DSA_65));
+        // The PKCS#8 `seed` form of RFC 9881: version 0, ML-DSA-65's identifier, a 32-byte seed.
+        let mut pkcs8 = vec![
+            0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65,
+            0x03, 0x04, 0x03, 0x12, 0x04, 0x22, 0x80, 0x20,
+        ];
+        pkcs8.extend_from_slice(&[7; 32]);
+        let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(pkcs8));
+        assert!(provider.key_provider.load_private_key(key).is_err());
+    }
+
     /// A build with the feature offers the hybrid first, and ring's groups beside it.
     /// Verifies: SEC-key-exchange-hybrid-ml-kem
     #[cfg(feature = "post-quantum")]

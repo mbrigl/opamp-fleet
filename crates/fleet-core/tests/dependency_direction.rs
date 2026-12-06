@@ -105,6 +105,11 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // `ring` and `rcgen`.
             ("x509", Core),
             ("x509::issue", Adapter),
+            // A host or CA key of either kind, with `rcgen` and, with `post-quantum`, `ml-dsa`.
+            ("x509::key", Adapter),
+            // ML-DSA-65 keys, requests and certificates, with `ml-dsa`, `x509-cert` and `ring`
+            // (SEC-agent-plane-ml-dsa-chains).
+            ("x509::ml_dsa", Adapter),
             ("x509::read", Adapter),
         ],
     ),

@@ -4,9 +4,14 @@
 //!
 //! This module is the rule. [`read`] reads it from a certificate with `x509-parser`, and [`issue`]
 //! holds what every certificate this project makes gets: its serial and how far its life starts
-//! before it is signed.
+//! before it is signed. [`key`] is a host or CA key of either kind, and `ml_dsa`, only in a build
+//! with `post-quantum`, reads ML-DSA-65 requests and builds ML-DSA-65 certificates with
+//! `x509-cert` (SEC-agent-plane-ml-dsa-chains).
 
 pub mod issue;
+pub mod key;
+#[cfg(feature = "post-quantum")]
+pub mod ml_dsa;
 pub mod read;
 
 use sha2::{Digest as _, Sha256};

@@ -112,7 +112,11 @@ pub fn client_tls_for(
             &identity.cert_pem,
         );
     }
-    Ok(ClientTls { ca_pem, identity })
+    Ok(ClientTls {
+        ca_pem,
+        identity,
+        exempt: false,
+    })
 }
 
 /// The trust anchors alone — what a download from a host that is not the Server needs. Reads no
@@ -124,6 +128,7 @@ pub fn trust(config: &ClientConfig) -> Result<ClientTls, String> {
     Ok(ClientTls {
         ca_pem: trust_pem(config)?,
         identity: None,
+        exempt: false,
     })
 }
 
