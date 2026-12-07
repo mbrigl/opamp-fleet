@@ -8,8 +8,9 @@ checks.
 
 ### HTTPS through the proxy, the environment off
 
-The one HTTPS client builder of `opamp` takes the proxy description of ticket 01. With a proxy it
-installs a custom `reqwest` proxy that calls the same decision function, so only `https://` URLs
+The one HTTPS client builder, `fleet-tls`'s, gets the proxy of ticket 01 from `fleet-transport`.
+With a proxy, `fleet-transport` installs on it a custom `reqwest` proxy that calls the same
+decision function, so only `https://` URLs
 off the loopback tunnel, by `CONNECT`, and no plaintext request is ever forwarded. Without one it
 switches `reqwest`'s proxies off. Every HTTPS path of the Client and the Gateway follows: OpAMP
 over `https://` and its probe, package downloads from the Server and from mirrors, the floors, own
@@ -102,6 +103,9 @@ entry.
 ## Read first
 
 - Touches: `crates/fleet-tls/src/client.rs` for the HTTPS client builder,
+  `crates/fleet-transport/src/client/` for the proxy it sets on that builder and the
+  `Proxy-Authorization` value
+  ([DEV-nine-crates-transport-apart §29](../../adr/DEV-nine-crates-transport-apart.md)),
   `crates/opamp/src/client/connection.rs`, `crates/opamp/src/client/http.rs`,
   `crates/opamp/tests/`, `crates/fleet-agent/src/packages.rs`, `crates/fleet-agent/src/floors.rs`,
   `crates/fleet-agent/src/telemetry.rs`, `crates/fleet-agent/src/gateway/cache.rs`,

@@ -40,10 +40,11 @@ changelog wait for ticket 02.
 
 ## Read first
 
-- Touches: `crates/fleet-tls/src/client.rs` and `crates/fleet-tls/src/` for the `CONNECT` tunnel
-  ([DEV-eight-crates-tls-pki-apart §25](../../adr/DEV-eight-crates-tls-pki-apart.md)),
+- Touches: `crates/fleet-transport/src/client/` and `crates/fleet-transport/tests/` for the proxy
+  decision, the `CONNECT` tunnel and the bounded opening it extends
+  ([DEV-nine-crates-transport-apart §29](../../adr/DEV-nine-crates-transport-apart.md)),
   `crates/opamp/src/client/connection.rs` for the `Connection` description,
-  `crates/opamp/src/client/ws.rs`,
+  `crates/opamp/src/client/ws.rs` for the driver that hands the proxy on,
   `crates/opamp/src/client/mod.rs`, `crates/opamp/tests/client_connection.rs`,
   `crates/opamp/tests/support/`, `crates/fleet-agent/src/config.rs`,
   `crates/fleet-agent/src/connection.rs`, `crates/fleet-agent/src/transport/mod.rs`,
@@ -62,14 +63,14 @@ changelog wait for ticket 02.
   [SEC-tls13-bounded-input-capped-waits §6](../../adr/SEC-tls13-bounded-input-capped-waits.md);
   [DEV-timed-waits-need-reasons](../../adr/DEV-timed-waits-need-reasons.md) for the proxy that
   never answers.
-- Golden path: `open` and `open_each` in the WebSocket module, and how `check_url` holds the
-  loopback rule.
+- Golden path: `open` and `open_each` in `fleet-transport`'s WebSocket module, and how
+  `check_url` of its loopback rule holds the plaintext rule.
 - Seam: the WebSocket tests of the `opamp` client and its client-connection integration tests;
   the Client's end-to-end and Gateway end-to-end tests.
 
 ## Blocked by
 
-- docs/plan/crate-split-tls-pki/02-fleet-tls-from-opamp-tls.md
+- docs/plan/crate-split-transport/03-fleet-transport-takes-the-backoff-and-the-connect.md
 
 ## Mode
 
