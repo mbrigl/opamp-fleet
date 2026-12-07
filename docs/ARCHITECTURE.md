@@ -85,8 +85,8 @@ Nine crates in one workspace
   builds a connection and its headers from a `Connection` the application fills in, with its TLS
   and its HTTP client taken from the `fleet_tls::client::ClientTls` the `Connection` holds. The
   WebSocket driver ends a connection on which nothing arrived for one heartbeat interval: it
-  derives the bounds from the heartbeat with `opamp::client::ws::silence_of` and acts on them
-  through `fleet_transport::client::ws::Silence`
+  derives the bounds from the heartbeat with `opamp::client::ws::silence_of` and reads its socket
+  through `fleet_transport::client::ws::Liveness`, which tells it when to ping and when to end
   ([API-silent-websocket-is-ended](adr/API-silent-websocket-is-ended.md)).
   Both drivers draw their reconnects and their waits after a refusal or an `Unavailable` from
   `fleet_transport::client::Backoff`, and read a `Retry-After` with
@@ -95,19 +95,19 @@ Nine crates in one workspace
   `Connection::connect_websocket` open their socket with `fleet_transport::client::ws::open`.
   `uid` is the `InstanceUid` and `attributes` the attribute keys both sides use.
   Behind `server`, the endpoint around a `Handler`, which answers a WebSocket's pings while it
-  handles a message, and holds each WebSocket message and write to the floor of the listener it
-  is served on, read from the request it upgrades. After its close frame
-  the endpoint reads and discards what the peer still sends, for up to a second and 4 MiB, so the
-  peer sees the close rather than a reset. The application serves its router on
-  `fleet-transport`'s listener.
+  handles a message. Its WebSocket upgrade is `fleet-transport`'s paced upgrade: the handler's
+  `on_connecting` decides between its checks and its answer, and the session loop reads the
+  socket it hands over, which holds each message and write to the floor of the listener it is
+  served on. The loop keeps the framing, the `1009` close, the order of handled messages and the
+  outbound side, and closes in a drain only between two messages. The application serves its
+  router on `fleet-transport`'s listener.
   `server::protocol` holds an Agent's state on the server side, in no type of the application:
   what a report's `sequence_num` says, a `ReportFullState` owed or a restart, how a reported
   component map is taken in, the map asked for once per hash, and the `Unavailable` and
   `BadRequest` replies. It labels what the specification says apart from its own heuristics. The
   Server, the Gateway and the Supervisor Endpoint call it.
-  The server side takes a WebSocket over through
-  hyper's upgrade and reads its frames with `tokio-tungstenite`, the library the client side
-  uses too. Both sides take their WebSocket configuration from `fleet-transport`'s `websocket`.
+  Both sides read their frames with `tokio-tungstenite`, through sockets `fleet-transport` opens
+  and takes over, with its one WebSocket configuration.
   The client side builds its TLS with `fleet-tls`, and refuses plaintext off the loopback literals
   through `fleet-transport`'s `loopback` before it connects. These two are the workspace crates
   `opamp` names. Its `post-quantum` feature turns on that of both.
@@ -139,16 +139,22 @@ Nine crates in one workspace
   The listener draws that spread, and the closing instants of a spread drain, from `random`, as
   the backoff of `client` draws its jitter. It
   puts the peer address, the peer certificate, its floor and the set of upgraded sessions into
-  every request, and a WebSocket server on it reads the last three from the request it upgrades.
+  every request. `server::upgrade` is the paced WebSocket upgrade a route of any protocol upgrades
+  through: it checks the opening handshake as RFC 6455 asks, lets the application accept or
+  refuse the connection, answers it and takes it over through hyper. Its `Socket` reads the
+  frames through the reader that follows their headers, holds every data message to the
+  listener's floor and asks to close with `1008` below it and with `1001` when the listener's
+  drain reaches the session, and holds the writes to the write floor. After its close frame it
+  reads and discards what the peer still sends, for up to a second and 4 MiB, so the peer sees the
+  close rather than a reset.
   Every listener chooses the suite by its own order
   ([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). With the
   `post-quantum` feature, which turns on `fleet-tls`'s, a listener holds a second, ML-DSA identity
   and presents it to a peer that names its CA
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
   Behind `client` or `server`, `websocket` is the one configuration of every WebSocket either
-  side opens: the receive limit and a read buffer of 4 KiB, sized to an Agent's messages. The
-  items `opamp` reads of `server` and `websocket` are public only for it, and hidden from the
-  documentation, until the crate offers a paced WebSocket upgrade of its own.
+  side opens: the receive limit and a read buffer of 4 KiB, sized to an Agent's messages. It is
+  private to the crate: the opening and the upgrade apply it.
   Behind `client`, `client::backoff` is the `Backoff` every reconnect and every retry of the Client
   waits along: exponential from one second to a minute with equal jitter, the first wait after a
   lost connection drawn over 30 seconds, and a wait a server names floored at the next step and
@@ -156,12 +162,13 @@ Nine crates in one workspace
   ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)). The
   Supervisor's restarts of a Managed Process and the package downloads wait along it too.
   `client::ws` opens a WebSocket within one bound on the name's resolution and one on each
-  address in turn, from a local address where the caller names one, and holds `Silence`, the
-  ping and end bounds of a silent WebSocket. Its inputs are neutral: the endpoint, the headers,
-  the connector, the message limit, the bound and the local address. `client` turns on
-  `response`, whose `response` module reads a `Retry-After` in delta-seconds.
-  `Backoff::at_least_a_step` and `Silence` are public only for `opamp` and the Gateway's upstream
-  pool, and hidden from the documentation.
+  address in turn, from a local address where the caller names one; it is the crate's one way to
+  open a WebSocket. Its inputs are neutral: the endpoint, the headers, the connector, the message
+  limit, the bound and the local address. It holds `Silence`, the ping and end bounds of a silent
+  WebSocket, and `Liveness`, the watch that reads a socket within them and tells its caller when
+  to ping and when to end; `opamp`'s WebSocket driver and the Gateway's upstream pool read their
+  sockets through it. `client` turns on `response`, whose `response` module reads a `Retry-After`
+  in delta-seconds.
 - **`fleet-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
   named by nothing of this project: no URI, no product name, no workspace crate but `fleet-pki`,
   and that one only behind `post-quantum`

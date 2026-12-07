@@ -28,7 +28,17 @@ Behind `server` it holds the listener a server serves an axum router on:
   on any address but the loopback literals.
 - `fleet_transport::server::pace` — the floor every request body, every WebSocket message and
   every write is held to: 64 KiB in every 60 seconds once one has begun, or the body is answered
-  `408`, the connection ends, or a WebSocket server closes with `1008`.
+  `408`, the connection ends, or the WebSocket session is closed with `1008`. A server chooses
+  other floors with `Listener::with_pace`.
+- `fleet_transport::server::upgrade` — the paced WebSocket upgrade a route upgrades through.
+  `Upgrade::check` checks the opening handshake as RFC 6455 asks; the route then accepts or
+  refuses the connection by the request's headers and extensions; `Upgrade::accept` answers `101`,
+  takes the connection over through hyper and runs the route's session with a `Socket`. The
+  socket reads the frames through a reader that follows their headers, holds every data message
+  to the listener's floor, and asks the session to close with `1008` below it and with `1001` when
+  the listener's drain reaches it. Its writes are held to the write floor, and its `close` reads
+  what the peer still sends after the close frame, for up to a second and 4 MiB. A session on a
+  listener is one of its sessions, which a drain closes and a shutdown waits for.
 
 With `post-quantum`, which turns on that of `fleet-tls`, a listener serves a second, ML-DSA
 identity to a peer that names its CA.
@@ -46,21 +56,19 @@ Behind `client` it holds what a client shares with every other:
   the name's resolution, and one bound holds each address in turn, the TCP connection, the TLS
   handshake and the upgrade together. An address not reached gives way to the next; an address
   that answered ends the attempt with its answer. The TLS server name and the `Host` header are
-  the endpoint's name. `connect` and `connect_from` open one WebSocket without a bound.
+  the endpoint's name. It is the crate's one way to open a WebSocket.
+- `fleet_transport::client::ws::Liveness` — the watch on a silent WebSocket. It reads the socket
+  within a `Silence`, the ping and end bounds, and tells the caller to ping once nothing arrived
+  for the ping bound and to end the connection once nothing arrived for the end bound. A pong is a
+  sign of life as much as a message. The caller pings and ends in its own way.
 
 `client` turns on `response`, which holds what a client reads of an HTTP response:
 
 - `fleet_transport::response::retry_after_seconds` — a `Retry-After` in delta-seconds; an HTTP
   date or anything else is `None`.
 
-Behind `client` or `server`, `fleet_transport::websocket` holds the one configuration of every
-WebSocket either side opens.
-
-Some items of `server::pace`, `server::listen`, `websocket` and `client` are public only so that a
-WebSocket server or client in another crate can read the floor and the sessions from the request
-it upgrades, floor a named wait, or act on a silent WebSocket. They are hidden from the
-documentation and are no stable API; a paced WebSocket upgrade and a liveness helper of this crate
-replace them.
+Every WebSocket either side opens takes one configuration: the message limit, the frame limit
+moved with it, and a read buffer of 4 KiB.
 
 ## Versions
 

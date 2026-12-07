@@ -32,14 +32,16 @@ Two features add each side on top, end to end, and neither is on by default:
   implements, as an axum router. The program serves it on the listener of
   [fleet-transport](https://crates.io/crates/fleet-transport), `fleet_transport::server::listen`,
   over TLS with the client-certificate rule, a bounded header read, a bounded handshake and the
-  pace floors, whose request extensions the endpoint reads. `opamp::server::protocol` reads a
+  pace floors. The endpoint's WebSocket upgrade is `fleet-transport`'s paced upgrade,
+  `fleet_transport::server::upgrade`, which holds its sessions to those floors and to the
+  listener's drain. `opamp::server::protocol` reads a
   report's `sequence_num`, takes a reported component map in, asks for the component map once per
   hash, and builds the `Unavailable` and `BadRequest` replies, over values the program keeps.
 
 Both take their material as values — PEM bytes, a header value, durations — and read no file.
 The client builds its TLS 1.3 with `fleet-tls`, the provider of which is ring's, never a system
-library, and so does the listener of `fleet-transport`. Every WebSocket either side opens takes
-the one configuration of `fleet_transport::websocket`.
+library, and so does the listener of `fleet-transport`. Every WebSocket either side opens is
+opened or taken over by `fleet-transport`, with its one configuration.
 Both refuse plaintext to any host but the loopback literals `127.0.0.1` and `::1`, by the rule of
 [fleet-transport](https://crates.io/crates/fleet-transport), `fleet_transport::loopback`.
 
