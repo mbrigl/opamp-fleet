@@ -423,10 +423,14 @@ const CORE_NAMEABLE_ADAPTERS: &[(&str, &str)] = &[("fleet-agent", "locked")];
 /// Whether a path into `krate` leaves the core: the longest module prefix decides, and a module
 /// that is not core — an adapter, or a composition root — is outside it, unless
 /// [`CORE_NAMEABLE_ADAPTERS`] names it. A path that matches no module names an item of the crate
-/// root, which is the crate's own vocabulary.
+/// root, which is the crate's own vocabulary, unless the root is itself an adapter, as the root of
+/// `fleet-tls` is (DEV-eight-crates-tls-pki-apart §25).
 fn leaves_the_core(krate: &str, segments: &[String]) -> bool {
     let (module, role) = module_of(krate, segments);
-    !module.is_empty() && role != Core && !CORE_NAMEABLE_ADAPTERS.contains(&(krate, module))
+    if module.is_empty() {
+        return roles_of(krate).contains(&("", Adapter));
+    }
+    role != Core && !CORE_NAMEABLE_ADAPTERS.contains(&(krate, module))
 }
 
 fn module_path(src: &Path, file: &Path) -> String {
@@ -1381,7 +1385,7 @@ const CRATE_EDGES: &[(&str, &[&str])] = &[
 
 /// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and
 /// their shipped code names nothing of this project (DEV-eight-crates-tls-pki-apart §26, §27).
-const NEUTRAL_CRATES: &[(&str, &str)] = &[("fleet_pki", "fleet-pki")];
+const NEUTRAL_CRATES: &[(&str, &str)] = &[("fleet_pki", "fleet-pki"), ("fleet_tls", "fleet-tls")];
 
 /// What names this project in a literal or a doc comment of a neutral crate, matched without case:
 /// its URIs and its name (DEV-eight-crates-tls-pki-apart §27).
@@ -1600,6 +1604,35 @@ fn the_edge_rule_finds_a_crate_it_does_not_allow_and_a_reexport() {
             "9: re-exports fleet_pki::read::Error",
         ]
     );
+}
+
+/// The rules take `fleet-tls` as a neutral crate: a `pub use` or a `pub type` of one of its items
+/// is a re-export, and its code may name `fleet-pki` and no other workspace crate
+/// (DEV-eight-crates-tls-pki-apart §25, §26). A path into its root leaves the core, since that
+/// root is an adapter: the `provider` case alone decides that rule, as `client::ClientTls` names
+/// the adapter `client` and left the core before it. `opamp::BASELINE` and `fleet_pki::name_hash`
+/// show that a root of role Root or Core still does not.
+#[test]
+fn fleet_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
+    let src = "pub use fleet_tls::client::ClientTls;\nuse fleet_tls::Identity;\n\
+               pub type Tls = fleet_tls::client::ClientTls;\n";
+    assert_eq!(
+        neutral_reexports(src),
+        [
+            "1: re-exports fleet_tls::client::ClientTls",
+            "3: re-exports fleet_tls::client::ClientTls",
+        ]
+    );
+    let shipped = "pub fn f() { fleet_pki::ml_dsa::verify(); fleet_core::host::read(); }\n";
+    assert_eq!(
+        names_of_this_project(shipped, &["fleet_pki"]),
+        ["1: names fleet_core::host::read"]
+    );
+    let path = |p: &str| p.split("::").map(str::to_owned).collect::<Vec<_>>();
+    assert!(leaves_the_core("fleet-tls", &path("provider")));
+    assert!(leaves_the_core("fleet-tls", &path("client::ClientTls")));
+    assert!(!leaves_the_core("opamp", &path("BASELINE")));
+    assert!(!leaves_the_core("fleet-pki", &path("name_hash")));
 }
 
 /// Every literal and doc comment of the shipped code `src` that names this project, and every
