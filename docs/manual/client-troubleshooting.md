@@ -64,6 +64,8 @@ flowchart TD
 | `[gateway.tls] is required`, or its `client_ca_file` | A Gateway serves over mutual TLS only. Give it `cert_file`, `key_file` and `client_ca_file`. |
 | ``unknown field `allowed_sources` `` | Delete it. Downloads come only from the Client's own origin. |
 | a zero in a bound | See the `0` column of [the reference](client-config-reference.md#every-key-at-a-glance). |
+| `[proxy] url`, `[proxy] no_proxy` | The proxy is `http://<host>:<port>`, and each no-proxy entry one of [four forms](client-connection.md#the-no-proxy-list). The message names the entry. |
+| `[proxy] username` and the loopback | Basic goes to a proxy on `127.0.0.0/8` or `::1` alone. Reach a remote proxy that demands authentication [through a relay](client-connection.md#a-proxy-that-demands-authentication). |
 
 ## More cases
 
@@ -75,5 +77,9 @@ flowchart TD
 | A download fails naming an origin | The URL or a redirect leaves the Client's own origin ([Where a download may come from](client-packages.md#where-a-download-may-come-from)). | This Server offers only paths, so a redirect or a foreign Server is the source. |
 | A Supervisor reports `not restarting: the program keeps failing to start` | Three failed starts in a row. | Fix the program or its configuration; a new configuration, package or restart tries again. |
 | The install refuses the process account, or no program starts behind it | See [When the install refuses](client-process-account.md#when-the-install-refuses). | |
+| The log says the proxy `demands credentials` or `refused the credentials` (`407`) | The proxy wants authentication the Client did not send, or refused its Basic. | Check `username` and the first line of `password_file`. A remote proxy that demands authentication is reached [through a relay](client-connection.md#a-proxy-that-demands-authentication). |
+| The log says the proxy `refused the CONNECT` with a status | The proxy does not allow a tunnel to the Server's host or port. | Have the proxy allow `CONNECT` to the endpoint's host and port, or list the host in [`no_proxy`](client-connection.md#the-no-proxy-list) where it is reachable directly. |
+| A certificate error only with `[proxy]` | The proxy intercepts TLS. | Exempt the Server's host from the interception; the Client trusts no proxy's CA. |
+| A host lost its Server after an upgrade | It reached it through `HTTPS_PROXY` or `HTTP_PROXY`, which the Client no longer reads. | Write the proxy into [`[proxy]`](client-connection.md#proxy-through-an-http-proxy). |
 | `admission failed` and `401` in the log | The Server refused the certificate: revoked, or a bootstrap certificate where an issued one is needed. | Fix it on either side; no restart is needed ([Admission](client-connection.md#admission)). |
 | Every Agent registered as new after a move | `supervisor_dir` changed, and the `instance-uid` files stayed in the old tree. | Expected; nothing migrates. |

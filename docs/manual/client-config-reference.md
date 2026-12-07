@@ -35,6 +35,9 @@ Rules of the file:
 | [`[attributes]`](#attributes) | any key outside `supervisor.` | none | |
 | [`[tls]`](client-connection.md#tls-trust-and-identity) | `ca_file` | unset: the built-in roots | |
 | | `cert_file`, `key_file` | required | |
+| [`[proxy]`](client-connection.md#proxy-through-an-http-proxy) | `url` | required in the section | |
+| | [`no_proxy`](client-connection.md#the-no-proxy-list) | `[]` | |
+| | [`username`, `password_file`](client-connection.md#a-proxy-that-demands-authentication) | unset | |
 | [`[packages]`](#packages) | `self_update` | `true` | |
 | | `verification_key` | unset: no package is taken | |
 | | `verification_key_ml_dsa` | unset: Ed25519 alone | fails startup without `verification_key` |

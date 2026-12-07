@@ -13,6 +13,7 @@ settings the Server offers. Why it proves itself by a certificate is under
 | Transports | `wss://`: changes arrive within a second. `https://`: polled every `poll_interval_secs`, default 30 s. |
 | TLS | 1.3 on every connection off the host |
 | Plaintext | `ws://` and `http://` only to the IP literals `127.0.0.1` and `::1` |
+| Proxy | only the one [`[proxy]`](#proxy-through-an-http-proxy) names, by `CONNECT`; never one from the environment |
 | Proof | the client certificate in the handshake; no credential is sent |
 | First certificate | [enrolment](#enrolment-the-first-certificate) with a bootstrap certificate, approved by an operator |
 | Renewal | automatic, two thirds into the certificate's validity |
@@ -70,6 +71,91 @@ key_file = "client-key.pem"
 **A certificate the Server issued wins.** The Client stores it in the state directory as
 `client-cert.pem` and `client-key.pem` and prefers it to `[tls]`. Delete that pair to fall back to
 `[tls]`.
+
+## `[proxy]`: through an HTTP proxy
+
+A host whose only way out is an HTTP proxy names it in `[proxy]`. Every connection the Client opens
+off the host then goes through it as a `CONNECT` tunnel: OpAMP on both transports, enrolment,
+the probe of an offered endpoint, package downloads, the floors, its own telemetry, and a
+Gateway's upstream and fetches. TLS 1.3 and the client certificate run end to end inside the
+tunnel, so the proxy sees only which host and port the Client connects to.
+
+```toml
+[proxy]
+url = "http://proxy.corp.example:3128"
+no_proxy = ["gw.corp.example", "10.0.0.0/8"]   # a Gateway and a receiver on the local network
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `url` | required in the section | `http://<host>:<port>`. The port is explicit. `https://`, `socks5://`, user information, a path, a query or a fragment fails the start, naming `[proxy] url`. |
+| `no_proxy` | `[]` | the hosts the Client connects to directly. Needs `url`. |
+| `username`, `password_file` | unset | Basic to a proxy on the loopback, together. The password is the file's first line. |
+
+- **Without the section the Client connects directly.** It never takes a proxy from
+  `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` or `NO_PROXY`, in either case, nor from the platform's
+  settings, nor from the Server. An offered `proxy` is refused and reported by name.
+- **The loopback never goes through the proxy.** A host that is an IP literal in `127.0.0.0/8`
+  or `::1` is reached directly. Plaintext `ws://` and `http://` stay on the loopback, so nothing
+  plaintext reaches the proxy. A host name, `localhost` included, goes through the proxy unless
+  the list names it.
+- **Only a `200` opens the tunnel.** Any other answer fails the attempt, which waits the next
+  backoff step. A `407` says the proxy demands credentials, or refused the ones it was sent.
+- **A proxy that intercepts TLS fails the handshake.** It cannot present a chain the Client trusts.
+  No setting makes the Client trust it; exempt the Server from the interception instead.
+- A change to `[proxy]` takes effect at the next start.
+
+### The no-proxy list
+
+Each entry is one of four forms. The Client matches the host as the URL writes it, and resolves no
+name to decide.
+
+| Entry | Matches | Does not match |
+|---|---|---|
+| `gw.corp.example`, a host name | `gw.corp.example`, in any case | `a.gw.corp.example` |
+| `.corp.example`, a suffix with its dot | `gw.corp.example`, `a.b.corp.example` | `corp.example` |
+| `192.0.2.7` or `fd00::1`, an address without brackets | a host written as that address | a name that resolves to it |
+| `10.0.0.0/8` or `fd00::/8`, a network | a host written as an address inside it | a name that resolves inside it |
+
+An entry that is empty, carries a port, brackets, `*` or a trailing dot, holds a character outside
+ASCII, has a prefix length out of range, or sets bits past its prefix fails the start, naming the
+entry. Write a name outside ASCII in its `xn--` form.
+
+A Client behind a Gateway on the same network goes through the proxy to reach it, unless the list
+names the Gateway. Name it as the Client's `endpoint` writes it: `gw.corp.example` above, or its
+network when the endpoint is an address.
+
+### A proxy that demands authentication
+
+The Client sends Basic, and only to a proxy on the loopback, `127.0.0.0/8` or `::1`: a credential
+over `http://` to any other host would cross the network in plaintext.
+
+```toml
+[proxy]
+url = "http://127.0.0.1:3128"
+username = "fleet"
+password_file = "/etc/opamp-fleet/proxy-password"   # readable by the Client's account alone
+```
+
+- `username` with a proxy on any other host fails the start, naming `[proxy] username` and the
+  loopback rule.
+- `username` without `password_file`, or the reverse, fails the start, naming the missing key. A
+  `password` in the file fails it, naming `password_file`.
+- The running Client reads the password once at start into memory locked against swap. It never
+  logs the password or the header, and the configuration it reports holds neither.
+- The start fails, naming `[proxy] password_file`, when the file is missing, a link, more than
+  4 KiB, not UTF-8, or has an empty first line. `service install` and the other steps that run as
+  root or an Administrator never read it.
+
+**A remote proxy that demands authentication**, Basic, NTLM or Kerberos, is reached through a relay
+on the host's loopback, such as [Cntlm](https://cntlm.sourceforge.net/) or
+[Px](https://github.com/genotrance/px). The relay authenticates upstream with the host's
+credentials, and the Client talks to it without any, or with Basic:
+
+```toml
+[proxy]
+url = "http://127.0.0.1:3128"   # Cntlm or Px, which forwards to proxy.corp.example
+```
 
 ## Enrolment: the first certificate
 

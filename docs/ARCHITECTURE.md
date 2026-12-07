@@ -167,27 +167,33 @@ Nine crates in one workspace
   address in turn, from a local address where the caller names one; it is the crate's one way to
   open a WebSocket. Its inputs are neutral: the endpoint, the headers, the connector, the message
   limit, the bound and the local address. Behind `client` too, `proxy` holds `Proxy`, the one
-  HTTP proxy `supervisor.toml` names, with the grammar of its URL, and `Proxy::tunnels`, the one
-  decision of which URLs go through it, where a loopback IP literal never does
+  HTTP proxy `supervisor.toml` names, with the grammar of its URL, its no-proxy list
+  (`Proxy::bypassing`) and its Basic `Proxy-Authorization` value (`Proxy::with_basic`), held
+  wiped on drop, and `Proxy::tunnels`, the one decision of which URLs go through it, where a
+  loopback IP literal and a host the list names never do
   ([CLT-proxy-tunnel-in-fleet-transport](adr/CLT-proxy-tunnel-in-fleet-transport.md)).
+  `client::https` builds every HTTPS client of the Client from `fleet-tls`'s builder, with a
+  custom `reqwest` proxy whose function is `Proxy::tunnels` for `https://` URLs alone, or with no
+  proxy; `fleet-tls`'s builder itself reads no proxy from the environment.
   `open_through` takes a `Proxy` besides: where the
   proxy's decision sends the endpoint through it, each address of the proxy gets the TCP
   connection, the `CONNECT` exchange of `client::tunnel` read within 8 KiB, the TLS handshake
   and the upgrade within one bound,
   on the same TCP stream, so the socket type is the same; a proxy that answers anything but a
   `200` ends the attempt with `Connect::Tunnel`. `opamp`'s connection description carries the
-  proxy, so the Client's runtime, the probe of an offered endpoint and the Gateway's upstream
-  pool open through it. It holds `Silence`, the ping and end bounds of a silent
-  WebSocket, and `Liveness`, the watch that reads a socket within them and tells its caller when
-  to ping and when to end; `opamp`'s WebSocket driver and the Gateway's upstream pool read their
-  sockets through it. `client` turns on `response`, which adds `reqwest` alone. Its adapter
-  `response` holds what a client reads of an HTTP response: `read_within`, a body read into
-  memory within a limit, refused before it is read when its `Content-Length` states more and at
-  the first chunk past the limit otherwise, with an error that says which, so that each caller
-  words the refusal itself; `retry_after`, the `Retry-After` of a header map in delta-seconds;
-  and `retry_after_seconds`, the reading of the value. `opamp`'s drivers, the Client's package
-  download, the Gateway's fetches of the revocation list and the floors, and the operator tool
-  read through it.
+  proxy, so the Client's runtime on both transports, the probe of an offered endpoint and the
+  Gateway's upstream pool open through it; the Client's downloads, floors, own telemetry and the
+  Gateway's fetches build their clients through `client::https` with it. It holds `Silence`, the
+  ping and end bounds of a silent WebSocket, and `Liveness`, the watch that reads a socket within
+  them and tells its caller when to ping and when to end; `opamp`'s WebSocket driver and the
+  Gateway's upstream pool read their sockets through it. `client` turns on `response`, which adds
+  `reqwest` alone. Its adapter `response` holds what a client reads of an HTTP response:
+  `read_within`, a body read into memory within a limit, refused before it is read when its
+  `Content-Length` states more and at the first chunk past the limit otherwise, with an error that
+  says which, so that each caller words the refusal itself; `retry_after`, the `Retry-After` of a
+  header map in delta-seconds; and `retry_after_seconds`, the reading of the value. `opamp`'s
+  drivers, the Client's package download, the Gateway's fetches of the revocation list and the
+  floors, and the operator tool read through it.
 - **`fleet-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
   named by nothing of this project: no URI, no product name, no workspace crate but `fleet-pki`,
   and that one only behind `post-quantum`

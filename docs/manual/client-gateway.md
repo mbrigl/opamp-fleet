@@ -77,6 +77,18 @@ Each Agent stays on its connection while it lives. Every connection presents thi
 certificate, so any connection carries any Agent. A polling upstream cannot carry the Server's
 messages to the Agents, so the configuration refuses it.
 
+**Through a proxy.** A Gateway with [`[proxy]`](client-connection.md#proxy-through-an-http-proxy)
+opens its upstream connections, and fetches its package cache, its revocation list and its floors,
+through the proxy. A Client behind a Gateway on the same network names the Gateway in its own
+[`no_proxy`](client-connection.md#the-no-proxy-list), or its connection to the Gateway goes
+through the proxy too:
+
+```toml
+[proxy]
+url = "http://proxy.corp.example:3128"
+no_proxy = ["gw.corp.example"]
+```
+
 **Downstream.** `max_connections` counts each connection from its accept until it closes. Past it:
 
 | What | Detail |

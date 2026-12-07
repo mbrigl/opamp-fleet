@@ -155,6 +155,20 @@ state_dir = "client-state"
 # approves the request with that fingerprint; the issued certificate arrives through the ordinary
 # offer flow and is used from then on, renewed the same way two thirds through its life.
 
+# An HTTP proxy, for a host whose only way out is one. Without this section the Client connects
+# directly, and it never reads HTTPS_PROXY, HTTP_PROXY, ALL_PROXY or NO_PROXY, nor the platform's
+# proxy settings. With it, every connection off the loopback goes through the proxy as a CONNECT
+# tunnel, TLS end to end inside it: OpAMP, enrolment, downloads, the floors, own telemetry and a
+# Gateway's upstream and fetches. A host that is an IP literal in 127.0.0.0/8 or ::1 is reached
+# directly. Read at start.
+# [proxy]
+# url = "http://proxy.corp.example:3128"  # http://<host>:<port> alone; the port is explicit
+# no_proxy = ["gw.corp.example", ".lan.example", "10.0.0.0/8", "fd00::/8"]
+#                             # reached directly: a name exactly, a suffix with its dot, an address,
+#                             # or a network, matched as the URL writes the host — no name resolved
+# username = "fleet"          # Basic, to a proxy on the loopback alone, such as a Cntlm or Px relay
+# password_file = "/etc/opamp-fleet/proxy-password"  # its first line; never the password itself
+
 # Package verification. REQUIRED to take packages: every Server-offered package MUST
 # carry a valid Ed25519 signature over its artifact, and without a key this Client takes no
 # package at all — its own self-update included — and says so at startup. A [[supervisor]] block

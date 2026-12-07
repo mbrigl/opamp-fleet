@@ -19,6 +19,21 @@ carries a date once its tag exists.
 
 ### Added
 
+- **The Client and the Gateway reach their Server through an HTTP proxy**
+  ([CLT-proxy-tunnel-in-fleet-transport](docs/adr/CLT-proxy-tunnel-in-fleet-transport.md)).
+  `[proxy] url = "http://<host>:<port>"` sends every connection off the loopback through that
+  proxy as a `CONNECT` tunnel: OpAMP over `wss://` and `https://`, enrolment, the probe of an
+  offered endpoint, package downloads, the floors, own telemetry, and a Gateway's upstream, cache,
+  revocation-list and floor fetches. TLS 1.3 and the client certificate run end to end inside it.
+  A host that is an IP literal in `127.0.0.0/8` or `::1` is reached directly, and nothing
+  plaintext reaches the proxy. `[proxy] no_proxy` lists the hosts reached directly: exact names,
+  suffixes with their dot, addresses and CIDR networks, matched as the URL writes the host, with
+  no name resolved. `[proxy] username` and `password_file` send Basic, to a proxy on the loopback
+  alone; a remote proxy that demands authentication is reached through a relay there, such as Cntlm
+  or Px. Every other form fails the start, naming the key or the entry. **What to do:** nothing,
+  unless the host reaches out only through a proxy; then see
+  [`[proxy]`](docs/manual/client-connection.md#proxy-through-an-http-proxy).
+
 - **The Agent plane serves and signs ML-DSA-65 chains beside the classical ones**
   ([SEC-agent-plane-ml-dsa-chains](docs/adr/SEC-agent-plane-ml-dsa-chains.md)), in a build with
   the `post-quantum` feature, as the release artifacts are. `[tls] cert_file_ml_dsa` and
@@ -165,6 +180,15 @@ carries a date once its tag exists.
   without the feature, since no setting turns the hybrid off.
 
 ### Changed
+
+- **The Client no longer takes a proxy from its environment**
+  ([CLT-proxy-tunnel-in-fleet-transport §8](docs/adr/CLT-proxy-tunnel-in-fleet-transport.md)).
+  `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, in either case, are ignored on every
+  connection. Before, they steered the Client's `https://` OpAMP, its downloads and its own
+  telemetry, and could send a plaintext loopback endpoint to a proxy. **What to do:** a host that
+  reaches its Server, or its telemetry receiver, over `https://` only through such a variable loses
+  that path on upgrade. Write the proxy into `[proxy] url`, and the exemptions into `no_proxy`, in
+  the same step as the upgrade: an older Client refuses `[proxy]` as an unknown section.
 
 - **`opamp-fleetctl pki init --ml-dsa` now also makes the ML-DSA-65 CAs and server certificate**
   ([SEC-agent-plane-ml-dsa-chains §16](docs/adr/SEC-agent-plane-ml-dsa-chains.md)). Beside the
