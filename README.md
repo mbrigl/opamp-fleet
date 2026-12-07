@@ -92,9 +92,10 @@ crate that depends on them. Their build, tests and lints run, and so do the `pos
 those with the feature, the per-feature lints of `opamp` and the per-kind lints of `fleet-agent`
 when those are affected, their token tests, and the fuzz check when `fuzz/` or a crate it depends
 on is affected. The tests that read the tree, the dependency-graph checks and the format check run
-in every scope. A change to the root `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`
-or the check itself checks the whole workspace. The first line of the run names the affected
-crates. CI checks the whole workspace on every pull request
+in every scope. A change to the root `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
+the check itself or a library it sources checks the whole workspace, and so does a run on `main`
+or without a merge base. The first line of the run names the affected crates. CI checks the whole
+workspace on every pull request
 ([DEV-local-checks-scope-affected-crates](docs/adr/DEV-local-checks-scope-affected-crates.md)).
 
 - **Build:** `cargo build --workspace`

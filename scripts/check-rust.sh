@@ -120,10 +120,10 @@ if ((changed_mode)) && [[ -z "$WHOLE" ]]; then
   for member in "${members[@]}"; do name_of[$member]=""; done
   graph="$(cargo tree --workspace --locked -e normal,build,dev --target all --all-features \
     --depth 1 --no-dedupe --prefix depth --format '{p}')"
-  root=""
+  root="" phys="$(pwd -P)"
   while read -r line; do
     [[ "$line" =~ ^([01])([A-Za-z0-9_-]+)\ v[^\ ]+\ \(([^\)]+)\) ]] || continue
-    dir="${BASH_REMATCH[3]#"$ROOT"/}" dir="${dir#"$(pwd -P)"/}"
+    dir="${BASH_REMATCH[3]#"$ROOT"/}" dir="${dir#"$phys"/}"
     [[ -v "name_of[$dir]" ]] || continue
     name_of[$dir]="${BASH_REMATCH[2]}"
     if [[ "${BASH_REMATCH[1]}" == 0 ]]; then
@@ -249,19 +249,34 @@ for c in "${pq_crates[@]}"; do pq_packs+=(-p "$c"); done
 graph_features="$pq_features"
 # In a scope, the post-quantum pass covers the affected crates whose manifest declares the
 # feature, in the order of the members; a crate without it, such as fleet-util, has no such pass.
+# It turns the feature on in each crate with it that those crates depend on as well, development
+# dependencies included, as the whole run does: a test of fleet-tools runs fleet-server, which
+# fleet-tools' own feature leaves without it.
 pq_sel=(--workspace)
 if ((scoped)); then
-  pq_crates=() pq_sel=()
+  declare -A declares=() built=()
+  pq_crates=() pq_sel=() pq_packs=()
   for member in "${members[@]}"; do
     c="${name_of[$member]}"
-    in_scope "$c" || continue
     grep -q '^post-quantum *=' <<< "$(sed -n '/^\[features\]/,/^\[/p' "$member/Cargo.toml")" || continue
-    pq_crates+=("$c")
+    declares[$c]=1
+    if in_scope "$c"; then pq_crates+=("$c") pq_packs+=(-p "$c") built[$c]=1; fi
   done
-  pq_features="$(printf '%s/post-quantum,' ${pq_crates[@]+"${pq_crates[@]}"})"
+  grown=1
+  while ((grown)); do
+    grown=0
+    for c in "${!built[@]}"; do
+      for dep in ${deps_of[$c]-}; do
+        if [[ ! -v "built[$dep]" ]]; then built[$dep]=1; grown=1; fi
+      done
+    done
+  done
+  pq_features=""
+  for member in "${members[@]}"; do
+    c="${name_of[$member]}"
+    if [[ -v "declares[$c]" && -v "built[$c]" ]]; then pq_features+="$c/post-quantum,"; fi
+  done
   pq_features="${pq_features%,}"
-  pq_packs=()
-  for c in ${pq_crates[@]+"${pq_crates[@]}"}; do pq_packs+=(-p "$c"); done
   pq_sel=(${pq_packs[@]+"${pq_packs[@]}"})
 fi
 if ((${#sel[@]})); then cargo build "${sel[@]}" --locked; fi

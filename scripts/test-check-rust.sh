@@ -85,7 +85,7 @@ done
   echo "0fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)"
   for d in fleet-core fleet-util opamp fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-tools v0.8.11 (@ROOT@/crates/fleet-tools)"
-  for d in fleet-core fleet-util opamp fleet-agent fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d) (*)"; done
+  for d in fleet-core fleet-util opamp fleet-agent fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
 } > "$work/graph"
 cat > "$repo/bin/cargo" <<'STUB'
 #!/bin/sh
@@ -222,6 +222,13 @@ fleet-agent|fleet-server fleet-agent fleet-tools
 fleet-tools|fleet-tools
 TABLE
 
+# A change that affects every crate runs the whole workspace, and says so.
+branch crates/opamp/src/lib.rs crates/fleet-core/src/lib.rs
+rust --changed
+check "a change that affects every crate runs the whole workspace" test "$(grep -v '^tree .*--depth 1' <<< "$CALLS")" = "$expected"
+check "a change that affects every crate: the first line says so" \
+  test "$(head -n 1 <<< "$OUT")" = "check-rust: the whole workspace, as every crate is affected."
+
 # A crate is changed by a file outside its directory that it compiles in, and by an untracked file.
 branch config/examples/x.yaml
 rust --changed
@@ -268,10 +275,11 @@ rm "$repo/crates/fleet-util/tests/unmarked.rs"
 branch crates/fleet-util/src/lib.rs
 rust --changed
 name="a change to fleet-util"
-pq3="fleet-server/post-quantum,fleet-agent/post-quantum,fleet-tools/post-quantum"
-ran "$name" "build -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq3"
-ran "$name" "test -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq3"
-ran "$name" "clippy -p fleet-server -p fleet-agent -p fleet-tools --all-targets --locked --features $pq3 -- -D warnings"
+# The feature is on in every crate with it that the three depend on, as in the whole run.
+pq5="opamp/post-quantum,fleet-core/post-quantum,fleet-server/post-quantum,fleet-agent/post-quantum,fleet-tools/post-quantum"
+ran "$name" "build -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
+ran "$name" "test -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
+ran "$name" "clippy -p fleet-server -p fleet-agent -p fleet-tools --all-targets --locked --features $pq5 -- -D warnings"
 check "$name: the post-quantum pass leaves fleet-util out, which has no such feature" \
   test "$(grep -c 'fleet-util/post-quantum' <<< "$CALLS")" -eq 0
 check "$name: the post-quantum pass covers no crate of the workspace but the affected" \
@@ -288,7 +296,8 @@ not_ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir tar
 not_ran "$name" "test -p fleet-agent --locked --no-default-features"
 check "$name: no opamp feature lint" test "$(grep -c '^clippy -p opamp --all-targets --locked --no-default-features' <<< "$CALLS")" -eq 0
 check "$name: no fleet-agent kind lint" test "$(grep -c '^clippy -p fleet-agent .*--no-default-features' <<< "$CALLS")" -eq 0
-ran "$name" "build -p fleet-tools --locked --features fleet-tools/post-quantum"
+# Its development dependency fleet-server takes the feature too, which fleet-tools' own leaves off.
+ran "$name" "test -p fleet-tools --locked --features $pq5"
 
 # A change under fuzz/ alone checks the fuzz targets, and nothing of the default pass.
 branch fuzz/fuzz_targets/a.rs
@@ -315,6 +324,14 @@ done
 ran "$name" "test -p fleet-agent --locked --no-default-features"
 ran "$name" "test -p fleet-server --test pkcs11 --locked -- --nocapture"
 ran "$name" "test -p fleet-tools --locked -- --nocapture token"
+
+# A crate nothing else depends on turns the feature on in itself and in what it depends on only.
+branch crates/fleet-core/src/lib.rs
+rust --changed
+ran "a change to fleet-core" "test -p fleet-core -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
+branch crates/opamp/src/lib.rs
+rust --changed
+ran "a change to opamp" "test -p opamp -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
 
 # A document alone: none of them.
 branch docs/a.md
