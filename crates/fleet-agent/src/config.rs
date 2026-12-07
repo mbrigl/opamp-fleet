@@ -1051,29 +1051,133 @@ impl GatewayConfig {
     }
 }
 
-/// `[proxy]` (CLT-proxy-tunnel-in-fleet-transport §1).
+/// `[proxy]` (CLT-proxy-tunnel-in-fleet-transport §1, §4, §7).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProxyConfig {
     /// `http://<host>:<port>`, read when the file is: any other form fails the start, naming
     /// `[proxy] url`. Optional here only so that a section without it fails the start naming the
-    /// key, rather than with the parser's words.
+    /// key, rather than with the parser's words. Once the configuration is checked, it carries the
+    /// no-proxy list; once the running Client has read the password, the credential too.
     #[serde(default, deserialize_with = "proxy_url")]
     pub url: Option<fleet_transport::proxy::Proxy>,
+    /// `[proxy] no_proxy`: the hosts and networks this Client connects to directly (§4).
+    #[serde(default)]
+    pub no_proxy: Option<Vec<String>>,
+    /// `[proxy] username`: Basic, to a proxy on a loopback IP literal alone (§7).
+    #[serde(default)]
+    pub username: Option<String>,
+    /// `[proxy] password_file`: the file whose first line is the Basic password (§7).
+    #[serde(default)]
+    pub password_file: Option<PathBuf>,
+    /// An inline `password`, which is refused naming `password_file`: what it held is not kept.
+    #[serde(default, rename = "password")]
+    inline_password: Option<serde::de::IgnoredAny>,
+    /// The password `password_file` holds, read by the running Client alone
+    /// ([`ClientConfig::read_proxy_password`]), locked against swap and wiped when it is dropped
+    /// (SEC-secrets-wiped-client-copies-locked §5).
+    #[serde(skip)]
+    pub password: Option<crate::locked::Locked<String>>,
 }
 
 impl ProxyConfig {
-    /// A section that names no proxy is a configuration error, not a direct connection.
-    fn check(&self) -> Result<(), String> {
-        match self.url {
-            Some(_) => Ok(()),
-            None => Err(
+    /// Checks the section and sets the no-proxy list on the proxy: a section that names no
+    /// proxy, a list without one, an inline password, half of Basic, or Basic to a proxy off the
+    /// loopback fails the start, naming the key. It reads no file: a privileged step loads the
+    /// configuration too, and never reads a file the service's account could have put a link at
+    /// (CLT-accounts-network-and-sysusers §11).
+    pub(crate) fn resolve(&mut self) -> Result<(), String> {
+        let Some(proxy) = self.url.take() else {
+            if self.no_proxy.is_some() {
+                return Err(
+                    "[proxy] no_proxy needs [proxy] url — the list names the hosts reached \
+                     directly rather than through the proxy"
+                        .to_string(),
+                );
+            }
+            return Err(
                 "[proxy] url is required — write url = \"http://<host>:<port>\", or drop the \
                  section to connect directly"
                     .to_string(),
-            ),
+            );
+        };
+        if self.inline_password.is_some() {
+            return Err(
+                "[proxy] password is not read — write the password into a file readable by this \
+                 Client alone and name it in [proxy] password_file"
+                    .to_string(),
+            );
         }
+        let proxy = match &self.no_proxy {
+            Some(entries) => proxy
+                .bypassing(entries)
+                .map_err(|e| format!("[proxy] no_proxy: {e}"))?,
+            None => proxy,
+        };
+        match (&self.username, &self.password_file) {
+            (None, None) => {}
+            (Some(_), None) => {
+                return Err(
+                    "[proxy] username needs [proxy] password_file, the file whose first line is \
+                     the password"
+                        .to_string(),
+                )
+            }
+            (None, Some(_)) => {
+                return Err("[proxy] password_file needs [proxy] username".to_string());
+            }
+            // The loopback rule and the username's form, with no password read.
+            (Some(username), Some(_)) => {
+                proxy
+                    .clone()
+                    .with_basic(username, "")
+                    .map_err(|e| format!("[proxy] username: {e}"))?;
+            }
+        }
+        self.url = Some(proxy);
+        Ok(())
     }
+
+    /// Reads the password `password_file` names into the locked buffer and sets Basic on the
+    /// proxy; without `username`, nothing. The file is read without following a link at its name
+    /// or its directory's.
+    fn read_password(&mut self) -> Result<(), String> {
+        let (Some(username), Some(path)) = (&self.username, &self.password_file) else {
+            return Ok(());
+        };
+        let Some(proxy) = self.url.take() else {
+            return Ok(());
+        };
+        let password = crate::locked::Locked::from_zeroizing(
+            crate::locked::SecretKind::ProxyPassword,
+            proxy_password(path)?,
+        );
+        let proxy = proxy
+            .with_basic(username, &password)
+            .map_err(|e| format!("[proxy] username or password_file: {e}"))?;
+        self.password = Some(password);
+        self.url = Some(proxy);
+        Ok(())
+    }
+}
+
+/// The most a `[proxy] password_file` may hold.
+const PROXY_PASSWORD_LIMIT: u64 = 4096;
+
+/// The password `[proxy] password_file` holds: its first line, without its `\n` or `\r\n`, in a
+/// buffer wiped when it is dropped. A link at the file's name or its directory's, a file of more
+/// than 4 KiB, one that is not UTF-8, or one with an empty first line is refused, naming the key.
+fn proxy_password(path: &Path) -> Result<zeroize::Zeroizing<String>, String> {
+    let named = |why: &str| format!("[proxy] password_file {}: {why}", path.display());
+    let bytes = fleet_util::nofollow::read(path, PROXY_PASSWORD_LIMIT)
+        .map_err(|e| named(&e.to_string()))?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| named("not UTF-8 text"))?;
+    let line = text.split('\n').next().unwrap_or_default();
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    if line.is_empty() {
+        return Err(named("its first line is empty"));
+    }
+    Ok(zeroize::Zeroizing::new(line.to_string()))
 }
 
 /// Reads `[proxy] url` through `fleet-transport`'s grammar, naming the key in a refusal.
@@ -1269,6 +1373,31 @@ impl ClientConfig {
         (secs > 0).then(|| std::time::Duration::from_secs(secs))
     }
 
+    /// The one HTTP proxy of `[proxy]`, with its no-proxy list and its credential once the
+    /// configuration is checked; `None` connects directly (CLT-proxy-tunnel-in-fleet-transport
+    /// §1). Every connection this Client opens off the loopback takes it (§2).
+    #[must_use]
+    pub fn http_proxy(&self) -> Option<&fleet_transport::proxy::Proxy> {
+        self.proxy.as_ref().and_then(|proxy| proxy.url.as_ref())
+    }
+
+    /// Reads the `[proxy]` password into the locked buffer and sets Basic on the proxy: what the
+    /// running Client and Gateway do once, at start, before any connection
+    /// (CLT-proxy-tunnel-in-fleet-transport §7). A load does not, so a privileged step that loads
+    /// the file reads no password file (CLT-accounts-network-and-sysusers §11). Without `username`
+    /// it does nothing.
+    ///
+    /// # Errors
+    /// Returns an error naming `[proxy] password_file` when the file cannot be read, a link stands
+    /// at its name or its directory's, it holds more than 4 KiB, is not UTF-8, or its first line
+    /// is empty.
+    pub fn read_proxy_password(&mut self) -> Result<(), String> {
+        match &mut self.proxy {
+            Some(proxy) => proxy.read_password(),
+            None => Ok(()),
+        }
+    }
+
     /// Checks a configuration as it was read from `path`: every rule a file must meet before
     /// anything starts, so a bad value fails startup rather than the first use of it. `path` only
     /// names the file in the error.
@@ -1296,9 +1425,9 @@ impl ClientConfig {
             tls.check()
                 .map_err(|e| format!("{}: {e}", path.display()))?;
         }
-        if let Some(proxy) = &config.proxy {
+        if let Some(proxy) = &mut config.proxy {
             proxy
-                .check()
+                .resolve()
                 .map_err(|e| format!("{}: {e}", path.display()))?;
         }
         // Ignoring the old section would turn a written `enabled = false` into consent the moment
@@ -1826,6 +1955,171 @@ mod tests {
             ClientConfig::load(&path).expect("loads").proxy.is_none(),
             "without the section, no proxy"
         );
+    }
+
+    /// `[proxy] no_proxy` sets the list on the proxy, so every transport decides by it; an entry
+    /// of another form fails the start naming the key and the entry, and a list without `url`
+    /// names `[proxy] no_proxy` (CLT-proxy-tunnel-in-fleet-transport §4).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn the_no_proxy_list_is_set_on_the_proxy_and_a_bad_entry_fails_the_start_naming_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        std::fs::write(
+            &path,
+            "[proxy]\nurl = \"http://proxy.corp:3128\"\n\
+             no_proxy = [\"gw.corp.example\", \".lan.example\", \"10.0.0.0/8\", \"fd00::/8\", \
+             \"192.0.2.7\"]\n",
+        )
+        .expect("write");
+        let loaded = ClientConfig::load(&path).expect("the list loads");
+        let proxy = loaded.http_proxy().expect("the proxy");
+        for direct in [
+            "wss://gw.corp.example/v1/opamp",
+            "https://a.lan.example/x",
+            "https://10.1.2.3/x",
+            "wss://[fd00::7]/v1/opamp",
+            "https://192.0.2.7/x",
+        ] {
+            assert!(!proxy.tunnels(direct), "{direct}");
+        }
+        for through in ["wss://a.gw.corp.example/v1/opamp", "https://lan.example/x"] {
+            assert!(proxy.tunnels(through), "{through}");
+        }
+        for entry in [
+            "",
+            "gw.corp.example:443",
+            "[fd00::1]",
+            "*.corp.example",
+            "gw.corp.example.",
+            "gw.cörp.example",
+            "10.0.0.0/33",
+            "10.0.0.1/8",
+        ] {
+            std::fs::write(
+                &path,
+                format!("[proxy]\nurl = \"http://proxy.corp:3128\"\nno_proxy = [{entry:?}]\n"),
+            )
+            .expect("write");
+            let err = ClientConfig::load(&path).expect_err(entry);
+            assert!(err.contains("[proxy] no_proxy"), "{entry}: {err}");
+            assert!(err.contains(&format!("{entry:?}")), "{entry}: {err}");
+        }
+        std::fs::write(&path, "[proxy]\nno_proxy = [\"gw.corp.example\"]\n").expect("write");
+        let err = ClientConfig::load(&path).expect_err("a list without url");
+        assert!(err.contains("[proxy] no_proxy"), "{err}");
+    }
+
+    /// `username` and `password_file` together select Basic to a loopback proxy: the running
+    /// Client reads the password at start into the locked buffer, and neither it nor the header
+    /// value shows in the configuration's `Debug`. Half of Basic, an inline `password`, and Basic
+    /// to a proxy off the loopback fail the load, naming the key, before any file is touched
+    /// (CLT-proxy-tunnel-in-fleet-transport §7).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport, SEC-secrets-wiped-client-copies-locked
+    #[test]
+    fn basic_takes_a_username_and_a_password_file_for_a_loopback_proxy_alone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let password = dir.path().join("proxy-password");
+        std::fs::write(&password, "s3cret-proxy-pw\r\nsecond line\n").expect("write");
+        let file = password.display().to_string();
+        let basic = |url: &str, file: &str| {
+            format!("[proxy]\nurl = \"{url}\"\nusername = \"fleet\"\npassword_file = {file:?}\n")
+        };
+        std::fs::write(&path, basic("http://127.0.0.1:3128", &file)).expect("write");
+        let mut loaded = ClientConfig::load(&path).expect("Basic loads");
+        assert!(
+            !loaded.http_proxy().expect("the proxy").authenticates(),
+            "a load reads no password"
+        );
+        loaded
+            .read_proxy_password()
+            .expect("the running Client reads it");
+        assert!(loaded.http_proxy().expect("the proxy").authenticates());
+        let held = loaded
+            .proxy
+            .as_ref()
+            .and_then(|proxy| proxy.password.as_ref())
+            .expect("the password is held");
+        assert_eq!(held.as_str(), "s3cret-proxy-pw", "the first line");
+        let shown = format!("{loaded:?}");
+        assert!(!shown.contains("s3cret"), "{shown}");
+        // `Basic fleet:s3cret-proxy-pw` in base64 begins so.
+        assert!(!shown.contains("ZmxlZXQ6"), "{shown}");
+        for (body, names) in [
+            ("username = \"fleet\"", "[proxy] password_file"),
+            (&*format!("password_file = {file:?}"), "[proxy] username"),
+            (
+                &*format!("username = \"fleet\"\npassword = \"inline\"\npassword_file = {file:?}"),
+                "[proxy] password_file",
+            ),
+        ] {
+            std::fs::write(
+                &path,
+                format!("[proxy]\nurl = \"http://127.0.0.1:3128\"\n{body}\n"),
+            )
+            .expect("write");
+            let err = ClientConfig::load(&path).expect_err(body);
+            assert!(err.contains(names), "{body}: {err}");
+            assert!(!err.contains("inline"), "{body}: {err}");
+        }
+        // The loopback rule decides before any file is touched: a missing one is not the error.
+        let missing = dir.path().join("no-such-file").display().to_string();
+        for (url, file) in [
+            ("http://proxy.corp:3128", file.as_str()),
+            ("http://localhost:3128", file.as_str()),
+            ("http://10.0.0.1:3128", file.as_str()),
+            ("http://proxy.corp:3128", missing.as_str()),
+        ] {
+            std::fs::write(&path, basic(url, file)).expect("write");
+            let err = ClientConfig::load(&path).expect_err(url);
+            assert!(err.contains("[proxy] username"), "{url}: {err}");
+            assert!(err.contains("loopback"), "{url}: {err}");
+        }
+        std::fs::write(&password, "\nsecond line\n").expect("write");
+        std::fs::write(&path, basic("http://127.0.0.1:3128", &file)).expect("write");
+        let mut loaded = ClientConfig::load(&path).expect("loads");
+        let err = loaded
+            .read_proxy_password()
+            .expect_err("an empty first line");
+        assert!(err.contains("[proxy] password_file"), "{err}");
+    }
+
+    /// A privileged load reads no `[proxy] password_file`: one that is a link, or missing, neither
+    /// is read nor fails the load. The running Client's own read refuses a link at the file's
+    /// name, and fails on a missing file, naming the key (CLT-accounts-network-and-sysusers §11,
+    /// CLT-proxy-tunnel-in-fleet-transport §7).
+    /// Verifies: CLT-accounts-network-and-sysusers, CLT-proxy-tunnel-in-fleet-transport
+    #[cfg(unix)]
+    #[test]
+    fn no_load_reads_the_proxy_password_and_the_running_clients_read_follows_no_link() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let target = dir.path().join("elsewhere");
+        std::fs::write(&target, "linked-pw\n").expect("write");
+        let link = dir.path().join("proxy-password");
+        std::os::unix::fs::symlink(&target, &link).expect("link");
+        let missing = dir.path().join("missing");
+        for (file, why) in [(&link, "a link"), (&missing, "missing")] {
+            std::fs::write(
+                &path,
+                format!(
+                    "[proxy]\nurl = \"http://127.0.0.1:3128\"\nusername = \"fleet\"\n\
+                     password_file = {:?}\n",
+                    file.display().to_string()
+                ),
+            )
+            .expect("write");
+            for loaded in [ClientConfig::load_held(&path), ClientConfig::load(&path)] {
+                let mut loaded = loaded.unwrap_or_else(|e| panic!("{why}: {e}"));
+                let proxy = loaded.proxy.as_ref().expect("the section");
+                assert!(proxy.password.is_none(), "{why}: a load read the password");
+                assert!(!loaded.http_proxy().expect("the proxy").authenticates());
+                let err = loaded.read_proxy_password().expect_err(why);
+                assert!(err.contains("[proxy] password_file"), "{why}: {err}");
+                assert!(!err.contains("linked-pw"), "{why}: {err}");
+            }
+        }
     }
 
     /// CLT-installed-service-capped-log: the rename must not turn a managed host into a silent one. A missing

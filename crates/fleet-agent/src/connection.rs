@@ -881,6 +881,53 @@ mod tests {
         assert_eq!(proxy.targets(), ["moved.example:4320"]);
     }
 
+    /// The probe of an offered endpoint that `[proxy] no_proxy` names connects directly, on
+    /// either transport: the proxy is asked for nothing (CLT-proxy-tunnel-in-fleet-transport §4).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[tokio::test]
+    async fn the_probe_of_an_offered_endpoint_the_list_names_connects_directly() {
+        use crate::connect_proxy::{Answer, RecordingProxy};
+
+        fleet_tls::install_ring_provider();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let key = rcgen::KeyPair::generate().expect("key");
+        let ca = rcgen::CertificateParams::new(vec!["fleet.example".to_string()])
+            .expect("params")
+            .self_signed(&key)
+            .expect("certificate");
+        let ca_file = dir.path().join("ca.pem");
+        std::fs::write(&ca_file, ca.pem()).expect("ca");
+        let proxy = RecordingProxy::start(Answer::Tunnel).await;
+        let mut config: ClientConfig = toml::from_str(&format!(
+            "endpoint = \"wss://fleet.example/v1/opamp\"\nstate_dir = {:?}\n\
+             [tls]\nca_file = {:?}\n[proxy]\nurl = {:?}\nno_proxy = [\"moved.invalid\"]\n",
+            dir.path().join("state").display().to_string(),
+            ca_file.display().to_string(),
+            proxy.url(),
+        ))
+        .expect("config");
+        config
+            .proxy
+            .as_mut()
+            .expect("the section")
+            .resolve()
+            .expect("the list");
+        for offered in [
+            "wss://moved.invalid:4320/v1/opamp",
+            "https://moved.invalid:4320/v1/opamp",
+        ] {
+            // `.invalid` never resolves: the direct attempt fails, where the proxy would have
+            // been asked for it.
+            let error = verify(&endpoint_only(offered), &config, || {
+                Some(AgentToServer::default())
+            })
+            .await
+            .expect_err(offered);
+            assert!(error.contains("moved.invalid"), "{offered}: {error}");
+        }
+        assert!(proxy.targets().is_empty(), "{:?}", proxy.targets());
+    }
+
     /// The verification connect presents the client certificate in force: a listener that
     /// requires one admits the probe with it and refuses the same probe without it.
     /// Verifies: SEC-connection-settings-never-plaintext

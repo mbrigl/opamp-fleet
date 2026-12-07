@@ -4,6 +4,9 @@
 //! chunked response that advertises none, while the bytes stream in. And the download goes to this
 //! Client's own Server origin and nowhere else (PKG-signed-packages-and-delivery §51).
 
+#[path = "../../fleet-transport/src/client/connect_proxy.rs"]
+mod connect_proxy;
+
 use std::net::SocketAddr;
 
 use axum::body::Body;
@@ -490,10 +493,11 @@ async fn tls_origin(
     use axum::Extension;
     use fleet_transport::server::listen::{ClientAuth, Listener, PeerCertificate, ServerTls};
     let key = rcgen::KeyPair::generate().expect("key");
-    let cert = rcgen::CertificateParams::new(vec!["127.0.0.1".to_string()])
-        .expect("params")
-        .signed_by(&key, &pki.0)
-        .expect("signed");
+    let cert =
+        rcgen::CertificateParams::new(vec!["127.0.0.1".to_string(), "localhost".to_string()])
+            .expect("params")
+            .signed_by(&key, &pki.0)
+            .expect("signed");
     let config = ServerTls {
         ml_dsa_identity: None,
         identity: fleet_tls::Identity {
@@ -622,4 +626,81 @@ async fn the_client_certificate_goes_to_the_servers_origin_alone() {
         !mirror_saw.load(std::sync::atomic::Ordering::SeqCst),
         "the mirror was shown the Client's certificate"
     );
+}
+
+/// A Client with `[proxy]` downloads a package from its Server and fetches the floors through the
+/// proxy, each as a `CONNECT` tunnel for the Server's host as written, and presents its certificate
+/// inside it (CLT-proxy-tunnel-in-fleet-transport §2, §5).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn a_download_and_the_floors_go_through_the_proxy() {
+    use connect_proxy::{Answer, RecordingProxy};
+
+    fleet_tls::install_ring_provider();
+    let ca_key = rcgen::KeyPair::generate().expect("ca key");
+    let mut ca_params =
+        rcgen::CertificateParams::new(vec!["download test CA".to_string()]).expect("params");
+    ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+    let ca = ca_params.self_signed(&ca_key).expect("ca");
+    let ca_pem = ca.pem();
+    let pki = (
+        rcgen::Issuer::from_ca_cert_pem(&ca_pem, ca_key).expect("issuer"),
+        ca_pem.clone(),
+    );
+    let (server, server_saw) = tls_origin(&pki, None).await;
+    let proxy = RecordingProxy::start(Answer::Tunnel).await;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let client_key = rcgen::KeyPair::generate().expect("client key");
+    let client_cert = rcgen::CertificateParams::new(vec!["edge-01".to_string()])
+        .expect("params")
+        .signed_by(&client_key, &pki.0)
+        .expect("signed");
+    for (name, pem) in [
+        ("ca.pem", ca_pem),
+        ("client.pem", client_cert.pem()),
+        ("client-key.pem", client_key.serialize_pem()),
+    ] {
+        std::fs::write(dir.path().join(name), pem).expect("write");
+    }
+    let file = |name: &str| dir.path().join(name).display().to_string();
+    let path = dir.path().join("supervisor.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "endpoint = \"wss://localhost:{port}/v1/opamp\"\nstate_dir = {state:?}\n\
+             [tls]\nca_file = {ca:?}\ncert_file = {cert:?}\nkey_file = {key:?}\n\
+             [packages]\nverification_key = \"{verification}\"\n\
+             [proxy]\nurl = {proxy:?}\n",
+            port = server.port(),
+            state = file("state"),
+            ca = file("ca.pem"),
+            cert = file("client.pem"),
+            key = file("client-key.pem"),
+            verification = hex::encode([7u8; 32]),
+            proxy = proxy.url(),
+        ),
+    )
+    .expect("write");
+    let config = ClientConfig::load(&path).expect("the configuration");
+
+    let err = download_and_verify(
+        &download(format!("https://localhost:{}/artifact", server.port())),
+        &config,
+        &dir.path().join("staging"),
+        &Progress::default(),
+    )
+    .await
+    .expect_err("the hash of the test bytes does not match");
+    assert!(err.contains("hash"), "the bytes arrived: {err}");
+    assert!(
+        server_saw.load(std::sync::atomic::Ordering::SeqCst),
+        "the certificate was presented inside the tunnel"
+    );
+    let floors = fleet_agent::floors::fetch_from(&config, "/artifact")
+        .await
+        .expect("the floors' route answered");
+    assert_eq!(floors.len(), 64);
+    let target = format!("localhost:{}", server.port());
+    assert_eq!(proxy.targets(), [target.clone(), target]);
 }

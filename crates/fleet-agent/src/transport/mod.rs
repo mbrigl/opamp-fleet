@@ -537,7 +537,7 @@ pub fn connection_with(config: &ClientConfig, tls: ClientTls) -> Connection {
         poll: Duration::from_secs(config.poll_interval_secs.max(1)),
         // The runtime, the probe of an offered endpoint and the Gateway's upstream pool all build
         // here, so all go through the proxy (CLT-proxy-tunnel-in-fleet-transport §2).
-        proxy: config.proxy.as_ref().and_then(|proxy| proxy.url.clone()),
+        proxy: config.http_proxy().cloned(),
     }
 }
 

@@ -29,6 +29,8 @@ pub enum SecretKind {
     ArchiveKey,
     /// The token of a Supervisor Endpoint, and the `Authorization` value made of it.
     EndpointToken,
+    /// The Basic password `[proxy] password_file` holds (CLT-proxy-tunnel-in-fleet-transport §7).
+    ProxyPassword,
 }
 
 impl std::fmt::Display for SecretKind {
@@ -37,6 +39,7 @@ impl std::fmt::Display for SecretKind {
             SecretKind::BootstrapKey => "the bootstrap identity's private key",
             SecretKind::ArchiveKey => "[packages] archive_key",
             SecretKind::EndpointToken => "a Supervisor Endpoint token",
+            SecretKind::ProxyPassword => "the [proxy] password",
         })
     }
 }

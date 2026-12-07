@@ -102,6 +102,100 @@ async fn a_client_with_a_proxy_reaches_its_server_through_it() {
     }
 }
 
+/// Every file under `dir`, but `skip`, read whole: what a run left behind.
+fn files_under(dir: &Path, skip: &Path, into: &mut Vec<(std::path::PathBuf, Vec<u8>)>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path == skip {
+            continue;
+        }
+        if path.is_dir() {
+            files_under(&path, skip, into);
+        } else if let Ok(bytes) = std::fs::read(&path) {
+            into.push((path, bytes));
+        }
+    }
+}
+
+/// A Client with Basic to a proxy on the loopback enrols and is admitted through it over
+/// `https://` and over `wss://`: every `CONNECT` asks for the endpoint and carries
+/// `Proxy-Authorization: Basic` of the username and the password file's first line, and neither
+/// the password nor the header value stands in the Client's log, its state, or the effective
+/// configuration it reports (CLT-proxy-tunnel-in-fleet-transport §2, §5, §7).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_with_basic_reaches_its_server_through_the_proxy_on_both_transports() {
+    // `Basic` of `fleet:pr0xy-pw-e2e`.
+    let value = "Basic ZmxlZXQ6cHIweHktcHctZTJl";
+    for scheme in ["https", "wss"] {
+        let served = Served::start(600).await;
+        let proxy = RecordingProxy::start(Answer::Tunnel).await;
+        let password = served.dir.path().join("proxy-password");
+        std::fs::write(&password, "pr0xy-pw-e2e\n").expect("write");
+        let client = served.client(
+            scheme,
+            &format!(
+                "heartbeat_interval_secs = 1\npoll_interval_secs = 1\n[proxy]\nurl = {:?}\n\
+                 username = \"fleet\"\npassword_file = {:?}\n",
+                proxy.url(),
+                password.display().to_string()
+            ),
+        );
+        // timed: a deadline, not a wait, as long as the enrolment's of the test above.
+        let id = common::wait_until_within(Duration::from_secs(20), "an enrolment request", || {
+            served
+                .enrolment
+                .pending()
+                .first()
+                .map(|pending| pending.id.clone())
+        })
+        .await;
+        served.state.approve_enrolment(&id).expect("approve");
+        // timed: a deadline, not a wait, as long as the enrolment's own above.
+        common::wait_until_within(Duration::from_secs(20), "the issued certificate", || {
+            held(&served.state_dir)
+        })
+        .await;
+        past(&served.state, 0).await;
+        drop(client);
+        let targets = proxy.targets();
+        assert!(
+            !targets.is_empty(),
+            "{scheme}: the Client went around the proxy"
+        );
+        for target in targets {
+            assert_eq!(target, format!("localhost:{}", served.port), "{scheme}");
+        }
+        for carried in proxy.authorizations() {
+            assert_eq!(carried.as_deref(), Some(value), "{scheme}");
+        }
+        let mut files = Vec::new();
+        files_under(served.dir.path(), &password, &mut files);
+        assert!(
+            files.iter().any(|(path, _)| path.ends_with("client.log")),
+            "{scheme}: the Client's log was read"
+        );
+        for (path, bytes) in files {
+            let text = String::from_utf8_lossy(&bytes);
+            assert!(
+                !text.contains("pr0xy-pw-e2e") && !text.contains("ZmxlZXQ6"),
+                "{scheme}: {} holds the credential",
+                path.display()
+            );
+        }
+        for agent in served.state.snapshot() {
+            assert!(
+                !agent.effective_config.contains("pr0xy-pw-e2e")
+                    && !agent.effective_config.contains("ZmxlZXQ6"),
+                "{scheme}: the reported configuration holds the credential"
+            );
+        }
+    }
+}
+
 /// With heartbeats off, the request still reaches the queue at once: it never waits for a message
 /// that would carry it, and the certificate is pushed to the host on approval.
 /// Verifies: SEC-admission-by-client-certificate

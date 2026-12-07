@@ -1331,8 +1331,8 @@ impl PackageCache {
         let (url, origin, identified) = tokio::task::spawn_blocking(move || {
             let url = crate::packages::resolve_url(&path, &config.endpoint)?;
             let origin = crate::packages::ServerOrigin::new(&config)?;
-            let identified =
-                crate::tls::client_tls(&config).and_then(crate::packages::download_client)?;
+            let identified = crate::tls::client_tls(&config)
+                .and_then(|tls| crate::packages::download_client(tls, config.http_proxy()))?;
             Ok::<_, String>((url, origin, identified))
         })
         .await
@@ -2933,6 +2933,54 @@ mod tests {
         )
         .await
         .expect("cache")
+    }
+
+    /// A Gateway with `[proxy]` fills its cache through the proxy, asking it for its Server's host
+    /// as written (CLT-proxy-tunnel-in-fleet-transport §2).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[tokio::test]
+    async fn the_cache_is_filled_through_the_proxy() {
+        use crate::connect_proxy::{Answer, RecordingProxy};
+
+        fleet_tls::install_ring_provider();
+        let proxy =
+            RecordingProxy::start(Answer::Raw(b"HTTP/1.1 403 Forbidden\r\n\r\n".to_vec())).await;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let config: ClientConfig = toml::from_str(&format!(
+            "endpoint = \"wss://fleet.invalid:4443/v1/opamp\"\nstate_dir = {:?}\n\
+             [gateway]\nlisten = \"127.0.0.1:9\"\npackage_cache_bytes = 1048576\n\
+             [proxy]\nurl = {:?}\n",
+            dir.path().display().to_string(),
+            proxy.url()
+        ))
+        .expect("config");
+        let cache = PackageCache::open_with(
+            Arc::new(config),
+            shutdown(),
+            Knobs {
+                patience: Patience {
+                    per_wait: Duration::from_millis(10),
+                    total: Duration::from_millis(200),
+                },
+                ..Knobs::default()
+            },
+        )
+        .await
+        .expect("cache");
+        let one = artifact("1", b"bytes");
+        assert!(
+            cache
+                .download(&one, &dir.path().join("staged"))
+                .await
+                .is_err(),
+            "the proxy refused"
+        );
+        let targets = proxy.targets();
+        assert!(!targets.is_empty(), "the fetch went around the proxy");
+        assert!(
+            targets.iter().all(|target| target == "fleet.invalid:4443"),
+            "{targets:?}"
+        );
     }
 
     /// The artifact the resume tests fetch: several chunks long.

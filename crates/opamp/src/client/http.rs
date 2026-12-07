@@ -192,7 +192,7 @@ async fn exchange(
     let response = request
         .send()
         .await
-        .map_err(|e| Exchange::failed(&format!("cannot reach {endpoint}: {e}")))?;
+        .map_err(|e| Exchange::failed(&super::connection::unreached(endpoint, &e)))?;
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
         return Err(Exchange::failed(

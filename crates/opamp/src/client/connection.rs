@@ -63,8 +63,10 @@ pub struct Connection {
     pub heartbeat: Option<Duration>,
     /// On plain HTTP, how long to wait between cycles once nothing is owed.
     pub poll: Duration,
-    /// The HTTP proxy a WebSocket goes through where the proxy's decision carries its endpoint
-    /// (CLT-proxy-tunnel-in-fleet-transport §9); `None` connects directly.
+    /// The HTTP proxy a WebSocket and the HTTP client of the plain-HTTP transport and the probe go
+    /// through where the proxy's decision carries the endpoint, with its no-proxy list and its
+    /// `Proxy-Authorization` (CLT-proxy-tunnel-in-fleet-transport §9); `None` connects directly,
+    /// and no proxy of the environment is read.
     pub proxy: Option<Proxy>,
 }
 
@@ -118,6 +120,9 @@ impl Connection {
 
     /// The HTTP client of the plain-HTTP transport and of the probe.
     ///
+    /// It goes through [`Connection::proxy`] where the proxy's decision carries the endpoint, and
+    /// reads no proxy from the environment (CLT-proxy-tunnel-in-fleet-transport §8, §9).
+    ///
     /// It follows no redirect: an OpAMP endpoint is a fixed address and never legitimately
     /// redirects, so following one would only let a compromised or misconfigured server bounce an
     /// authenticated session elsewhere. The credential rides every request, marked sensitive.
@@ -132,11 +137,14 @@ impl Connection {
             value.set_sensitive(true);
             headers.insert(reqwest::header::AUTHORIZATION, value);
         }
-        self.tls
-            .https_builder(Timeouts::Total(HTTP_TIMEOUT))?
-            .default_headers(headers)
-            .build()
-            .map_err(|e| format!("cannot build the HTTP client: {e}"))
+        fleet_transport::client::https::builder(
+            &self.tls,
+            Timeouts::Total(HTTP_TIMEOUT),
+            self.proxy.as_ref(),
+        )?
+        .default_headers(headers)
+        .build()
+        .map_err(|e| format!("cannot build the HTTP client: {e}"))
     }
 
     fn connector(&self) -> Result<Option<Connector>, String> {
@@ -221,7 +229,7 @@ pub async fn probe(
                 .body(report.encode_to_vec())
                 .send()
                 .await
-                .map_err(|e| format!("cannot reach {endpoint}: {e}"))?;
+                .map_err(|e| unreached(endpoint, &e))?;
             let status = response.status();
             if !status.is_success() {
                 return Err(format!("{endpoint} answered {status}"));
@@ -229,6 +237,26 @@ pub async fn probe(
             Ok(())
         }
     }
+}
+
+/// Why a request to `endpoint` did not reach it. A proxy's 407 lies deep in the error's sources,
+/// where `reqwest`'s message does not show it, so it is named here
+/// (CLT-proxy-tunnel-in-fleet-transport §5, §7). It is found by the `Display` text of
+/// `hyper-util`'s tunnel error, "proxy authorization required", the one sign `reqwest` leaves of
+/// it; `a_proxy_that_refuses_the_credential_fails_the_attempt_saying_so` in
+/// `tests/client_connection.rs` breaks if that text changes.
+pub(crate) fn unreached(endpoint: &str, error: &reqwest::Error) -> String {
+    let mut source = std::error::Error::source(error);
+    while let Some(cause) = source {
+        if cause.to_string().contains("proxy authorization required") {
+            return format!(
+                "cannot reach {endpoint}: the proxy refused the credentials it was sent, or \
+                 demands some (407 Proxy Authentication Required)"
+            );
+        }
+        source = cause.source();
+    }
+    format!("cannot reach {endpoint}: {error}")
 }
 
 #[cfg(test)]

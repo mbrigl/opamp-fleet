@@ -790,10 +790,16 @@ async fn sample_beside<T>(
     }
 }
 
-/// The configuration in force: `supervisor.toml` (SRV-configuration-toml-and-environment), the `--state-dir` override, and the
-/// persisted Server-offered connection settings on top (SEC-connection-settings-never-plaintext).
+/// The configuration in force: `supervisor.toml` (SRV-configuration-toml-and-environment), with the `[proxy]` password read,
+/// the `--state-dir` override, and the persisted Server-offered connection settings on top
+/// (SEC-connection-settings-never-plaintext).
 fn load_effective_config(spec: &RunSpec) -> Result<ClientConfig, String> {
     let mut config = ClientConfig::load(&spec.config_path)?;
+    // The running Client's own read of the proxy password, which no load does
+    // (CLT-proxy-tunnel-in-fleet-transport §7).
+    config
+        .read_proxy_password()
+        .map_err(|e| format!("{}: {e}", spec.config_path.display()))?;
     if let Some(state_dir) = &spec.state_dir {
         config.state_dir = state_dir.clone();
     }

@@ -257,6 +257,119 @@ async fn a_proxy_that_demands_credentials_fails_the_probe_saying_so() {
     assert!(error.contains("demands credentials"), "{error}");
 }
 
+/// Over `https://`, the exchange and the probe go through the proxy as a `CONNECT` tunnel, and the
+/// Server admits the client by its certificate inside it; a run over the transport the scheme
+/// names does too (CLT-proxy-tunnel-in-fleet-transport §2, §5, §9).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn over_https_the_exchange_and_the_probe_go_through_the_proxy() {
+    let pki = Pki::new();
+    let port = serve(&pki);
+    let proxy = RecordingProxy::start(Answer::Tunnel).await;
+    let endpoint = format!("https://localhost:{port}/v1/opamp");
+    let with = through(
+        connection(endpoint.clone(), &pki, Some(pki.issue("agent"))),
+        &proxy,
+    );
+    opamp::client::connection::probe(&with, report)
+        .await
+        .expect("admitted through the proxy");
+    let without = through(connection(endpoint, &pki, None), &proxy);
+    assert!(
+        opamp::client::connection::probe(&without, report)
+            .await
+            .is_err(),
+        "a connection without the client certificate was admitted"
+    );
+    assert_eq!(
+        proxy.targets(),
+        [format!("localhost:{port}"), format!("localhost:{port}")],
+        "both went through the proxy, for the endpoint's host as written"
+    );
+}
+
+/// `connection` through `proxy` with Basic of `username` and `password`.
+fn through_with_basic(
+    mut connection: Connection,
+    proxy: &RecordingProxy,
+    username: &str,
+    password: &str,
+) -> Connection {
+    connection.proxy = Some(
+        fleet_transport::proxy::Proxy::parse(&proxy.url())
+            .expect("proxy")
+            .with_basic(username, password)
+            .expect("a loopback proxy takes Basic"),
+    );
+    connection
+}
+
+/// With Basic, the `CONNECT` of a WebSocket and of an `https://` exchange each carry
+/// `Proxy-Authorization: Basic` of the username and the password, and the description's `Debug`
+/// shows neither (CLT-proxy-tunnel-in-fleet-transport §5, §7).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn with_basic_each_connect_carries_the_credential() {
+    let pki = Pki::new();
+    let port = serve(&pki);
+    let proxy = RecordingProxy::start(Answer::Tunnel).await;
+    for scheme in ["wss", "https"] {
+        let described = through_with_basic(
+            connection(
+                format!("{scheme}://localhost:{port}/v1/opamp"),
+                &pki,
+                Some(pki.issue("agent")),
+            ),
+            &proxy,
+            "fleet",
+            "s3cret",
+        );
+        let shown = format!("{described:?}");
+        assert!(
+            !shown.contains("s3cret") && !shown.contains("ZmxlZXQ6"),
+            "{shown}"
+        );
+        opamp::client::connection::probe(&described, report)
+            .await
+            .unwrap_or_else(|e| panic!("{scheme}: {e}"));
+    }
+    let basic = Some("Basic ZmxlZXQ6czNjcmV0".to_string());
+    assert_eq!(proxy.authorizations(), [basic.clone(), basic]);
+}
+
+/// A proxy that answers 407 to the credential fails the attempt on either transport, saying it
+/// refused the credentials (CLT-proxy-tunnel-in-fleet-transport §5, §7).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn a_proxy_that_refuses_the_credential_fails_the_attempt_saying_so() {
+    let pki = Pki::new();
+    let port = serve(&pki);
+    let proxy = RecordingProxy::start(Answer::Raw(
+        b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n".to_vec(),
+    ))
+    .await;
+    for scheme in ["wss", "https"] {
+        let refused = through_with_basic(
+            connection(
+                format!("{scheme}://localhost:{port}/v1/opamp"),
+                &pki,
+                Some(pki.issue("agent")),
+            ),
+            &proxy,
+            "fleet",
+            "wrong",
+        );
+        let error = opamp::client::connection::probe(&refused, report)
+            .await
+            .expect_err("refused by the proxy");
+        assert!(
+            error.contains("refused the credentials"),
+            "{scheme}: {error}"
+        );
+        assert!(!error.contains("wrong"), "{scheme}: {error}");
+    }
+}
+
 /// An OpAMP endpoint never legitimately redirects, so the client does not follow one.
 /// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
