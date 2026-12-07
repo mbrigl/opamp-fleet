@@ -1388,6 +1388,7 @@ fn a_reexport_is_judged_by_where_the_item_is() {
 const CRATE_EDGES: &[(&str, &[&str])] = &[
     ("fleet-pki", &[]),
     ("fleet-tls", &["fleet-pki"]),
+    ("fleet-transport", &["fleet-tls"]),
     ("opamp", &["fleet-tls", "fleet-transport"]),
     ("fleet-core", &["fleet-pki"]),
     ("fleet-util", &["fleet-core"]),
@@ -1395,7 +1396,11 @@ const CRATE_EDGES: &[(&str, &[&str])] = &[
 
 /// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and
 /// their shipped code names nothing of this project (DEV-nine-crates-transport-apart §26, §27).
-const NEUTRAL_CRATES: &[(&str, &str)] = &[("fleet_pki", "fleet-pki"), ("fleet_tls", "fleet-tls")];
+const NEUTRAL_CRATES: &[(&str, &str)] = &[
+    ("fleet_pki", "fleet-pki"),
+    ("fleet_tls", "fleet-tls"),
+    ("fleet_transport", "fleet-transport"),
+];
 
 /// What names this project in a literal or a doc comment of a neutral crate, matched without case:
 /// its URIs and its name (DEV-nine-crates-transport-apart §27).
@@ -1643,6 +1648,61 @@ fn fleet_tls_is_held_as_a_neutral_crate_whose_root_is_an_adapter() {
     assert!(leaves_the_core("fleet-tls", &path("client::ClientTls")));
     assert!(!leaves_the_core("opamp", &path("BASELINE")));
     assert!(!leaves_the_core("fleet-pki", &path("name_hash")));
+}
+
+/// The rules take `fleet-transport` as a neutral crate (DEV-nine-crates-transport-apart §26, §27):
+/// a `pub use` or a `pub type` of one of its items is a re-export; its manifest may name
+/// `fleet-tls` and no other workspace crate, `opamp` the two and no other; and its shipped code
+/// may name no workspace crate but the other neutral ones, so a path into `opamp` is found. A path
+/// into its module `loopback` stays in the core, as a path into `opamp::endpoint` did.
+#[test]
+fn fleet_transport_is_held_as_a_neutral_crate() {
+    let src = "pub use fleet_transport::loopback::check_url;\n\
+               use fleet_transport::loopback::is_plaintext;\n\
+               pub type Rule = fleet_transport::loopback::Rule;\n";
+    assert_eq!(
+        neutral_reexports(src),
+        [
+            "1: re-exports fleet_transport::loopback::check_url",
+            "3: re-exports fleet_transport::loopback::Rule",
+        ]
+    );
+    let workspace: BTreeSet<String> = ["fleet-tls", "fleet-transport", "opamp", "fleet-core"]
+        .map(String::from)
+        .into();
+    let manifest = "[dependencies]\nfleet-tls = { path = \"a\" }\nopamp = { path = \"b\" }\n";
+    assert_eq!(
+        edges_breaking(
+            "fleet-transport",
+            manifest,
+            &workspace,
+            &toml::Table::new(),
+            &["fleet-tls"]
+        ),
+        ["crates/fleet-transport/Cargo.toml: [dependencies] names opamp"]
+    );
+    let manifest = "[dependencies]\nfleet-tls = { path = \"a\" }\n\
+                    fleet-transport = { path = \"b\" }\nfleet-core = { path = \"c\" }\n";
+    assert_eq!(
+        edges_breaking(
+            "opamp",
+            manifest,
+            &workspace,
+            &toml::Table::new(),
+            &["fleet-tls", "fleet-transport"]
+        ),
+        ["crates/opamp/Cargo.toml: [dependencies] names fleet-core"]
+    );
+    let shipped = "pub fn f() { fleet_tls::provider(); opamp::endpoint::OPAMP_PATH; }\n";
+    assert_eq!(
+        names_of_this_project(shipped, &["fleet_pki", "fleet_tls"]),
+        ["1: names opamp::endpoint::OPAMP_PATH"]
+    );
+    let path = |p: &str| p.split("::").map(str::to_owned).collect::<Vec<_>>();
+    assert!(!leaves_the_core(
+        "fleet-transport",
+        &path("loopback::check_url")
+    ));
 }
 
 /// Every literal and doc comment of the shipped code `src` that names this project, and every
