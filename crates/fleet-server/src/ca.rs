@@ -2868,6 +2868,61 @@ mod tests {
         );
     }
 
+    /// Signs `request` with `ca` and asserts that the certificate ends `days` after the moment it
+    /// was issued, give or take the second X.509 rounds its end to.
+    fn assert_ends_days_after_issue(ca: &ClientCa, request: &str, days: i64) {
+        let before = time::OffsetDateTime::now_utc();
+        let signed = ca
+            .sign(request, "host-1", &six_values(), UseCase::MemberCsr)
+            .expect("signed");
+        let after = time::OffsetDateTime::now_utc();
+        let der = cert_der(&signed.pem);
+        let not_after = fleet_core::x509::read::certificate(&der)
+            .expect("leaf")
+            .validity()
+            .not_after
+            .to_datetime();
+        let life = time::Duration::days(days);
+        assert!(
+            not_after >= before + life - time::Duration::seconds(1) && not_after <= after + life,
+            "ends {not_after}, issued between {before} and {after}"
+        );
+    }
+
+    /// A `[client_ca]` with `validity_days = 90`, the bound, issues a classical client certificate
+    /// that ends 90 days after it is issued.
+    /// Verifies: SEC-client-certificate-life-bounded, Q-7
+    #[test]
+    fn a_classical_client_certificate_ends_90_days_after_issue() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (cert_pem, key_pem) = named_ca("Fleet Client CA");
+        let mut config = client_ca_config(dir.path(), &cert_pem, &key_pem);
+        config.validity_days = crate::config::MAX_CLIENT_CERTIFICATE_DAYS;
+        std::fs::write(dir.path().join("client-cas.pem"), &cert_pem).expect("write");
+        let tls: crate::config::TlsConfig = toml::from_str(&format!(
+            "cert_file = \"c.pem\"\nkey_file = \"k.pem\"\nclient_ca_file = {:?}\n",
+            dir.path().join("client-cas.pem")
+        ))
+        .expect("tls");
+        let ca = ClientCa::for_server(&config, &tls, None).expect("client CA");
+        assert_ends_days_after_issue(&ca, &csr("edge-01"), 90);
+    }
+
+    /// The ML-DSA client CA takes the same `validity_days`: at the bound, it issues an ML-DSA-65
+    /// client certificate that ends 90 days after it is issued.
+    /// Verifies: SEC-client-certificate-life-bounded, Q-7
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn an_ml_dsa_client_certificate_ends_90_days_after_issue() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (mut config, tls, _) = both_cas(dir.path());
+        config.validity_days = crate::config::MAX_CLIENT_CERTIFICATE_DAYS;
+        let ca = ClientCa::for_server(&config, &tls, None).expect("both CAs");
+        let (request, _) = crate::test_support::ml_dsa_pki::request("edge-01");
+        assert_eq!(ca.requested_kind(&request), Ok(KeyKind::MlDsa65));
+        assert_ends_days_after_issue(&ca, &request, 90);
+    }
+
     /// Without an ML-DSA pair, a `[client_ca]` CA that `client_ca_file` does not hold still starts,
     /// as before (SEC-agent-plane-ml-dsa-chains §6).
     /// Verifies: SEC-agent-plane-ml-dsa-chains

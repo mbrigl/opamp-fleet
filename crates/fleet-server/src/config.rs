@@ -1330,6 +1330,7 @@ pub struct ClientCaConfig {
     pub key_label: Option<String>,
     /// How long an issued certificate is valid. Short is the point: validity plus renewal bounds a
     /// certificate nobody noticed was stolen, and revocation ends one that was (SEC-admission-by-client-certificate).
+    /// 1 to [`MAX_CLIENT_CERTIFICATE_DAYS`] (SEC-client-certificate-life-bounded).
     #[serde(default = "default_validity_days")]
     pub validity_days: u32,
     /// The ML-DSA client CA's certificate, PEM: what the Server signs a request for an ML-DSA-65
@@ -1361,6 +1362,14 @@ impl ClientCaConfig {
     fn check(&self) -> Result<(), String> {
         if self.validity_days == 0 {
             return Err("[client_ca] validity_days must be greater than zero".to_string());
+        }
+        if self.validity_days > MAX_CLIENT_CERTIFICATE_DAYS {
+            return Err(format!(
+                "[client_ca] validity_days = {} is above {MAX_CLIENT_CERTIFICATE_DAYS} — a client \
+                 certificate ends at most {MAX_CLIENT_CERTIFICATE_DAYS} days after it is issued; \
+                 lower it to {MAX_CLIENT_CERTIFICATE_DAYS} or less",
+                self.validity_days
+            ));
         }
         if self.key_file.is_some() == self.key_label.is_some() {
             return Err(
@@ -1582,8 +1591,15 @@ fn default_stale_after_secs() -> u64 {
     90
 }
 
+/// The longest life of a client certificate, classical or ML-DSA-65: Q-7's 90 days, held by a
+/// refusal at startup (SEC-client-certificate-life-bounded §1, §4). Not the bootstrap
+/// certificate's cap, which has its own reason (OPS-operator-program-fleetctl §14).
+pub const MAX_CLIENT_CERTIFICATE_DAYS: u32 = 90;
+
 /// A month: short enough that a certificate stolen unnoticed is good for weeks, not a quarter;
-/// long enough that a host offline for a fortnight still renews on its own (SEC-admission-by-client-certificate §8).
+/// long enough that a host offline for ten days still renews on its own, renewing at two thirds
+/// of the life (SEC-admission-by-client-certificate §8; the ten days correct its fortnight, as
+/// the Context of SEC-client-certificate-life-bounded says).
 fn default_validity_days() -> u32 {
     30
 }
@@ -4552,6 +4568,36 @@ mod tests {
         let path = dir.path().join("server.toml");
         std::fs::write(&path, toml).expect("write");
         ServerConfig::load(&path)
+    }
+
+    /// A client certificate lives at most 90 days: `[client_ca] validity_days = 91` fails the
+    /// start, naming the setting and the bound, and 90 starts.
+    /// Verifies: SEC-client-certificate-life-bounded, Q-7
+    #[test]
+    fn a_client_certificate_life_above_90_days_fails_the_start() {
+        let refused = load_ml_dsa("", "validity_days = 91\n").expect_err("91 days");
+        assert!(
+            refused.contains("[client_ca] validity_days") && refused.contains("above 90"),
+            "{refused}"
+        );
+        let config = load_ml_dsa("", "validity_days = 90\n").expect("90 days");
+        assert_eq!(config.client_ca.expect("[client_ca]").validity_days, 90);
+    }
+
+    /// The ML-DSA client CA takes the same `validity_days`, so a `[client_ca]` that names its
+    /// ML-DSA pair holds the same bound.
+    /// Verifies: SEC-client-certificate-life-bounded, Q-7
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn the_ml_dsa_client_ca_holds_the_same_bound() {
+        let pair = "cert_file_ml_dsa = \"ML\"\nkey_file_ml_dsa = \"MK\"\n";
+        let refused =
+            load_ml_dsa(pair, &format!("{pair}validity_days = 91\n")).expect_err("91 days");
+        assert!(
+            refused.contains("[client_ca] validity_days") && refused.contains("above 90"),
+            "{refused}"
+        );
+        assert!(load_ml_dsa(pair, &format!("{pair}validity_days = 90\n")).is_ok());
     }
 
     /// Each ML-DSA pair is named both or neither, naming the keys.

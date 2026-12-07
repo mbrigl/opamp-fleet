@@ -40,7 +40,10 @@ changelog wait for ticket 02.
 
 ## Read first
 
-- Touches: `crates/opamp/src/client/connection.rs`, `crates/opamp/src/client/ws.rs`,
+- Touches: `crates/fleet-tls/src/client.rs` and `crates/fleet-tls/src/` for the `CONNECT` tunnel
+  ([DEV-eight-crates-tls-pki-apart §25](../../adr/DEV-eight-crates-tls-pki-apart.md)),
+  `crates/opamp/src/client/connection.rs` for the `Connection` description,
+  `crates/opamp/src/client/ws.rs`,
   `crates/opamp/src/client/mod.rs`, `crates/opamp/tests/client_connection.rs`,
   `crates/opamp/tests/support/`, `crates/fleet-agent/src/config.rs`,
   `crates/fleet-agent/src/connection.rs`, `crates/fleet-agent/src/transport/mod.rs`,
@@ -66,7 +69,7 @@ changelog wait for ticket 02.
 
 ## Blocked by
 
-- None among the tickets; the record CLT-proxy-tunnels-by-connect must be accepted first.
+- docs/plan/crate-split-tls-pki/02-fleet-tls-from-opamp-tls.md
 
 ## Mode
 
