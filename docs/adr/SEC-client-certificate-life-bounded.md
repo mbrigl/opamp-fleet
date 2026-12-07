@@ -8,8 +8,8 @@
 ## Context
 
 **Q-7** of the [specification](../SPECIFICATION.md) asks that every client certificate the Server
-issues end at most 90 days after it is issued. **Q-1** asks that a configuration that would weaken
-security be refused at startup, naming the setting.
+issues end at most 90 days after it is issued. **Q-1**'s refusals set the pattern: a setting
+that breaks a quality goal stops the start, naming the setting.
 
 [SEC-admission-by-client-certificate §8](SEC-admission-by-client-certificate.md) has the Server
 sign CSRs as a local CA while `[client_ca]` is configured. It sets `validity_days` to 30 by
@@ -81,7 +81,7 @@ None.
   The certificate would then end earlier than the configuration says, and nobody reading the file
   would know.
 - **Warn only.** The Server would start and issue as configured. Q-7 says a certificate *shall*
-  end within 90 days, and Q-1 asks for a refusal that names the setting. A warning holds neither.
+  end within 90 days, and a warning lets one live longer.
 - **Supersede SEC-admission-by-client-certificate with a record that carries the bound.** That
   record decides admission, the Operator plane's guard, the revocation list and where the CA keys
   live. Nothing in it is wrong except one sentence of
@@ -100,8 +100,8 @@ None external. The number is Q-7's. The facts are read in the code: the check of
 ## Consequences
 
 - Positive: no setting makes host certificates long-lived. A key copied off a host opens nothing
-  after at most 90 days, and a revocation entry ends within the same bound.
-- Positive: Q-7 holds by a refusal a test decides, as Q-1's other refusals do.
+  after at most 90 days, and a revoked certificate would have ended within the same bound anyway.
+- Positive: Q-7 holds by a refusal a test decides, in the pattern of Q-1's refusals.
 - Negative / trade-offs: a `server.toml` that names more than 90 stops starting after the upgrade.
   The operator lowers the value before upgrading. Certificates already issued keep their life
   until they are renewed, and each renewal then issues for the new value.
@@ -118,10 +118,11 @@ None external. The number is Q-7's. The facts are read in the code: the check of
 Tests that cite this record with `Verifies: SEC-client-certificate-life-bounded, Q-7`:
 
 - in `crates/fleet-server/src/config.rs`, that a `server.toml` with `[client_ca] validity_days = 91`
-  fails the load, naming `[client_ca] validity_days` and 90, and that one with 90 loads;
+  fails the load, naming `[client_ca] validity_days` and 90, and that one with 90 loads (clause 1);
 - in `crates/fleet-server/src/config.rs`, in a build with `post-quantum`, that the same holds for a
-  `[client_ca]` that names its ML-DSA pair;
+  `[client_ca]` that names its ML-DSA pair (clauses 1, 2);
 - in `crates/fleet-server/src/ca.rs`, that a client CA built from a `[client_ca]` with
-  `validity_days = 90` issues a classical client certificate that ends 90 days after it is issued;
+  `validity_days = 90` issues a classical client certificate that ends 90 days after it is issued
+  (clauses 1, 3);
 - in `crates/fleet-server/src/ca.rs`, in a build with `post-quantum`, that the same holds for an
-  ML-DSA-65 client certificate.
+  ML-DSA-65 client certificate (clauses 2, 3).
