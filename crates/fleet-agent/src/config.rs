@@ -1522,7 +1522,8 @@ impl ClientConfig {
     /// The transport the endpoint names, held to the specification's rule: `wss://` or `https://`,
     /// and `ws://` or `http://` only to `127.0.0.1` or `::1` (SEC-tls13-bounded-input-capped-waits).
     pub fn transport(&self) -> Result<TransportKind, String> {
-        opamp::endpoint::check_url(&self.endpoint).map_err(|e| format!("endpoint {e}"))?;
+        fleet_transport::loopback::check_url(&self.endpoint)
+            .map_err(|e| format!("endpoint {e}"))?;
         match self.endpoint.split("://").next() {
             Some("ws") | Some("wss") => Ok(TransportKind::WebSocket),
             _ => Ok(TransportKind::Http),

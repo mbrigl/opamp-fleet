@@ -249,7 +249,9 @@ impl AuditExportConfig {
         match endpoint.split_once("://").map(|(scheme, _)| scheme) {
             Some("https") => Ok(()),
             Some("http")
-                if opamp::endpoint::is_loopback_literal(opamp::endpoint::host_of(endpoint)) =>
+                if fleet_transport::loopback::is_loopback_literal(
+                    fleet_transport::loopback::host_of(endpoint),
+                ) =>
             {
                 Ok(())
             }
@@ -533,7 +535,7 @@ impl S3BlobsConfig {
     /// alone.
     #[must_use]
     pub fn allows_http(&self) -> bool {
-        opamp::endpoint::is_plaintext(&self.endpoint)
+        fleet_transport::loopback::is_plaintext(&self.endpoint)
     }
 
     fn check(&self) -> Result<(), String> {
@@ -542,7 +544,9 @@ impl S3BlobsConfig {
         match endpoint.split_once("://").map(|(scheme, _)| scheme) {
             Some("https") => {}
             Some("http")
-                if opamp::endpoint::is_loopback_literal(opamp::endpoint::host_of(endpoint)) => {}
+                if fleet_transport::loopback::is_loopback_literal(
+                    fleet_transport::loopback::host_of(endpoint),
+                ) => {}
             Some("http") => {
                 return Err(format!(
                     "[blobs.s3] endpoint {endpoint}: plaintext is for 127.0.0.1 and ::1 alone — \
@@ -858,7 +862,7 @@ impl PostgresConfig {
             ));
         }
         // Q-1: a credential never crosses a network unencrypted, the database password neither.
-        if !self.tls && !opamp::endpoint::is_loopback_literal(&self.host) {
+        if !self.tls && !fleet_transport::loopback::is_loopback_literal(&self.host) {
             return Err(format!(
                 "[database.postgres] tls = false is for a host that is a loopback IP literal \
                  (127.0.0.1 or ::1) alone, and host is {:?} — remove tls = false",
@@ -1175,9 +1179,9 @@ impl ConnectionOfferConfig {
         // An offer never moves a fleet to plaintext, on the loopback neither: whoever listens on
         // that port would be the fleet's Server, unproven (SEC-connection-settings-never-plaintext §1).
         if let Some(endpoint) = &self.endpoint {
-            opamp::endpoint::check_url(endpoint)
+            fleet_transport::loopback::check_url(endpoint)
                 .map_err(|e| format!("[connection_offer] endpoint {e}"))?;
-            if opamp::endpoint::is_plaintext(endpoint) {
+            if fleet_transport::loopback::is_plaintext(endpoint) {
                 return Err(format!(
                     "[connection_offer] endpoint {endpoint}: an offer never moves a fleet to \
                      plaintext — use wss:// or https://"
@@ -2105,7 +2109,7 @@ impl ServerConfig {
                     .to_string(),
             );
         }
-        if !opamp::endpoint::is_loopback_literal(&self.rest.listen.ip().to_string())
+        if !fleet_transport::loopback::is_loopback_literal(&self.rest.listen.ip().to_string())
             && self.rest.auth.is_none()
         {
             return Err(format!(

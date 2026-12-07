@@ -26,7 +26,7 @@ default = []
 # Not a wrapped kind: scripts/check-rust.sh leaves it out of the kinds it lints one by one.
 # It also turns on the hybrid TLS key exchange of `opamp` and `fleet-tls`
 # (SEC-key-exchange-hybrid-ml-kem §7).
-post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum", "opamp/post-quantum"]
+post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum", "fleet-transport/post-quantum", "opamp/post-quantum"]
 
 [dependencies]
 clap.workspace = true
@@ -35,6 +35,9 @@ opamp = { workspace = true, features = ["client", "server"] }
 # The TLS of every connection and every HTTPS client of the Client and the Gateway
 # (DEV-nine-crates-transport-apart §25).
 fleet-tls = { workspace = true, features = ["client"] }
+# The rule that plaintext goes to the loopback literals alone, by which the configuration and
+# every offered endpoint are checked (DEV-nine-crates-transport-apart §29).
+fleet-transport.workspace = true
 fleet-core.workspace = true
 # Reading certificates and requests. Never with `issue` here: the Client issues nothing, and
 # scripts/check-rust.sh fails a normal dependency graph of this crate that turns it on

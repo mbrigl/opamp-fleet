@@ -106,6 +106,15 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         ],
     ),
     (
+        "fleet-transport",
+        &[
+            ("", Root),
+            // The rule that plaintext goes to the loopback literals alone, on the standard library's
+            // address types (DEV-nine-crates-transport-apart §29).
+            ("loopback", Core),
+        ],
+    ),
+    (
         "fleet-core",
         &[
             ("", Root),
@@ -398,6 +407,7 @@ const WORKSPACE_CRATES: &[(&str, &str)] = &[
     ("opamp", "opamp"),
     ("fleet_pki", "fleet-pki"),
     ("fleet_tls", "fleet-tls"),
+    ("fleet_transport", "fleet-transport"),
     ("fleet_core", "fleet-core"),
     ("fleet_util", "fleet-util"),
 ];
@@ -1378,7 +1388,7 @@ fn a_reexport_is_judged_by_where_the_item_is() {
 const CRATE_EDGES: &[(&str, &[&str])] = &[
     ("fleet-pki", &[]),
     ("fleet-tls", &["fleet-pki"]),
-    ("opamp", &["fleet-tls"]),
+    ("opamp", &["fleet-tls", "fleet-transport"]),
     ("fleet-core", &["fleet-pki"]),
     ("fleet-util", &["fleet-core"]),
 ];

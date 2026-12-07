@@ -21,13 +21,16 @@ path = "src/main.rs"
 # (SEC-key-exchange-hybrid-ml-kem §7).
 # It also signs and serves the Agent plane's ML-DSA-65 chains, with the `x509-cert` the ML-DSA
 # certificates of `fleet-pki` are built with (SEC-agent-plane-ml-dsa-chains §3).
-post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum", "opamp/post-quantum", "dep:x509-cert"]
+post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum", "fleet-transport/post-quantum", "opamp/post-quantum", "dep:x509-cert"]
 
 [dependencies]
 opamp = { workspace = true, features = ["server"] }
 # The TLS of both planes, of the stores' connections and of the audit export
 # (DEV-nine-crates-transport-apart §4).
 fleet-tls.workspace = true
+# The rule that plaintext goes to the loopback literals alone, by which the configuration and the
+# audit export are checked (DEV-nine-crates-transport-apart §29).
+fleet-transport.workspace = true
 # The PKCS#11 primitives the Server and the operator program share (SEC-admission-by-client-certificate).
 fleet-core = { workspace = true, features = ["pkcs11"] }
 # The client and bootstrap CAs issue through `fleet-pki`'s `issue` (DEV-nine-crates-transport-apart §24).

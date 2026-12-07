@@ -38,8 +38,8 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 
 use super::pace::{self, H2Meter, Pace, WriteFloor, Writes, MIN_PACE_BYTES, PACE_WINDOW};
-use crate::endpoint::is_loopback_literal;
 use fleet_tls::{certificates, private_key, provider, root_store, server_builder, Identity};
+use fleet_transport::loopback::is_loopback_literal;
 
 /// How long a connection may take to its first request, and an HTTP/1 request to its request line
 /// and headers: hyper's own default, with the timer that makes it take effect. It bounds nothing

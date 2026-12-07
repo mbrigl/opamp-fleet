@@ -204,7 +204,7 @@ pub fn apply(config: &mut ClientConfig, stored: &ConnectionSettingsOffers) {
         return;
     };
     let endpoint = &settings.destination_endpoint;
-    if opamp::endpoint::is_plaintext(endpoint) && *endpoint != config.endpoint {
+    if fleet_transport::loopback::is_plaintext(endpoint) && *endpoint != config.endpoint {
         // A move to plaintext persisted before it was refused: `supervisor.toml` decides where this
         // Client connects, so a host moved there returns at its next start (SEC-connection-settings-never-plaintext §9).
         warn!(
@@ -242,7 +242,7 @@ pub async fn verify(
     let moves = endpoint != config.endpoint;
     // Nor is a move to plaintext taken, on the loopback neither: no certificate would prove the
     // Server, and whoever listens on that port would be it (SEC-connection-settings-never-plaintext §5).
-    if moves && opamp::endpoint::is_plaintext(&endpoint) {
+    if moves && fleet_transport::loopback::is_plaintext(&endpoint) {
         return Err(format!(
             "refusing the offered endpoint {endpoint}: an offer never moves this Client to \
              plaintext; a plaintext endpoint on the loopback is set in supervisor.toml"

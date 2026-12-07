@@ -276,7 +276,7 @@ fn http_client(config: &AuditExportConfig) -> Result<reqwest::Client, String> {
         .with_no_client_auth();
     reqwest::Client::builder()
         .use_preconfigured_tls(tls)
-        .https_only(!opamp::endpoint::is_plaintext(&config.endpoint))
+        .https_only(!fleet_transport::loopback::is_plaintext(&config.endpoint))
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(CONNECT_TIMEOUT)

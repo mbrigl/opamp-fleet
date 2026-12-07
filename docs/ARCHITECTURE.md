@@ -72,7 +72,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-Eight crates in one workspace
+Nine crates in one workspace
 ([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md)):
 
 - **`opamp`** — the OpAMP communication layer, publishable on its own
@@ -114,12 +114,26 @@ Eight crates in one workspace
   hyper's upgrade and reads its frames with `tokio-tungstenite`, the library the client side
   uses too. Both sides take their WebSocket configuration from `websocket`: the receive limit
   and a read buffer of 4 KiB, sized to an Agent's messages.
-  Both sides build their TLS with `fleet-tls`, the one workspace crate `opamp` names; every
+  Both sides build their TLS with `fleet-tls`. Both refuse plaintext off the loopback literals
+  through `fleet-transport`'s `loopback`: the connection description before it connects, the
+  listener before it binds. These two are the workspace crates `opamp` names. Every
   listener chooses the suite by its own order
   ([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). With the
   `post-quantum` feature, which turns on `fleet-tls`'s, a listener holds a second, ML-DSA identity
   and presents it to a peer that names its CA
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
+- **`fleet-transport`** — the connections every end shares, below any protocol, publishable on
+  its own and named by nothing of this project: no URI, no product name, no workspace crate but
+  `fleet-tls`
+  ([DEV-nine-crates-transport-apart §27](adr/DEV-nine-crates-transport-apart.md),
+  [DEV-nine-crates-transport-apart §29](adr/DEV-nine-crates-transport-apart.md)). In every build
+  it holds `loopback`, the rule that plaintext goes to the loopback IP literals `127.0.0.1` and
+  `::1` alone: `fleet_transport::loopback::check_url` accepts `wss://` and `https://` anywhere and
+  `ws://` and `http://` only to those literals, and a host name is never loopback. A build without
+  a feature is this rule and has no dependency. The Server's configuration, the Client's
+  configuration and every endpoint offered to it, the listener and the connection description of
+  `opamp` all check through it. Its features `response`, `client`, `server` and `post-quantum` hold
+  nothing so far.
 - **`fleet-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
   named by nothing of this project: no URI, no product name, no workspace crate but `fleet-pki`,
   and that one only behind `post-quantum`

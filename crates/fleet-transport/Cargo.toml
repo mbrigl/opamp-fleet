@@ -1,0 +1,37 @@
+[package]
+name = "fleet-transport"
+description = "The connections every end shares, below any protocol: the rule that plaintext goes to the loopback IP literals alone, with a hardened TLS listener and a bounded connect behind features"
+# The crate's own version, below 1.0, not the product's release number in `[workspace.package]`
+# (DEV-nine-crates-transport-apart §2).
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = true
+repository = "https://github.com/mbrigl/opamp-fleet"
+readme = "README.md"
+keywords = ["tls", "listener", "websocket", "loopback", "backoff"]
+categories = ["network-programming"]
+include = ["src/**", "README.md", "LICENSE", "NOTICE"]
+
+# No feature is on by default: a default build is the loopback rule and has no dependency
+# (DEV-nine-crates-transport-apart §29). The four features stand empty until the listener, the
+# backoff, the bounded opening of a WebSocket and the reading of a response move here.
+[features]
+# What a client reads of an HTTP response.
+response = []
+# The backoff, the bounded opening of a WebSocket and the bounds of a silent one. It turns on
+# `response` (DEV-nine-crates-transport-apart §29).
+client = ["response"]
+# The listener with its bounds and pace floors.
+server = []
+# A listener's second, ML-DSA identity.
+post-quantum = []
+
+# docs.rs shows every part, each marked with the feature it needs.
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(docsrs)"] }

@@ -1048,6 +1048,7 @@ dependencies = [
  "fleet-pki",
  "fleet-server",
  "fleet-tls",
+ "fleet-transport",
  "fleet-util",
  "futures-util",
  "hex",
@@ -1150,6 +1151,7 @@ dependencies = [
  "fleet-core",
  "fleet-pki",
  "fleet-tls",
+ "fleet-transport",
  "futures-util",
  "hex",
  "libc",
@@ -1237,6 +1239,10 @@ dependencies = [
  "x509-parser",
  "zeroize",
 ]
+
+[[package]]
+name = "fleet-transport"
+version = "0.1.0"
 
 [[package]]
 name = "fleet-util"
@@ -2441,6 +2447,7 @@ dependencies = [
  "axum-server",
  "flate2",
  "fleet-tls",
+ "fleet-transport",
  "futures-util",
  "h2",
  "hyper",

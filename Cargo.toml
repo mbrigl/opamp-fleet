@@ -7,11 +7,14 @@
 # The TLS of every end and every HTTPS client are in `fleet-tls`, publishable and named by nothing
 # of this project too, with the HTTPS clients behind its feature `client`
 # (DEV-nine-crates-transport-apart §25).
+# The listener and the connect every end shares, below any protocol, are in `fleet-transport`,
+# publishable and named by nothing of this project too; a build of it without a feature is the
+# loopback rule and has no dependency (DEV-nine-crates-transport-apart §29).
 # One workspace, one lockfile, one pinned toolchain (`rust-toolchain.toml`), so both ends
 # resolve the same compiler and dependency versions and cannot drift apart on the wire format.
 [workspace]
 resolver = "2"
-members = ["crates/fleet-pki", "crates/fleet-tls", "crates/opamp", "crates/fleet-core", "crates/fleet-util", "crates/fleet-server", "crates/fleet-agent", "crates/fleet-tools"]
+members = ["crates/fleet-pki", "crates/fleet-tls", "crates/fleet-transport", "crates/opamp", "crates/fleet-core", "crates/fleet-util", "crates/fleet-server", "crates/fleet-agent", "crates/fleet-tools"]
 
 [workspace.package]
 version = "0.8.11"
@@ -25,6 +28,7 @@ publish = false
 opamp = { path = "crates/opamp", version = "0.20" }
 fleet-pki = { path = "crates/fleet-pki", version = "0.1" }
 fleet-tls = { path = "crates/fleet-tls", version = "0.1" }
+fleet-transport = { path = "crates/fleet-transport", version = "0.1" }
 fleet-core = { path = "crates/fleet-core" }
 fleet-util = { path = "crates/fleet-util" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs", "io-util", "process"] }

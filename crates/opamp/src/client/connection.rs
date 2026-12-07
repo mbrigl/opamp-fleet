@@ -10,12 +10,12 @@
 use std::time::Duration;
 
 use fleet_tls::client::{ClientTls, Timeouts};
+use fleet_transport::loopback::check_url;
 use prost::Message as _;
 use tokio_tungstenite::tungstenite::http::header::AUTHORIZATION;
 use tokio_tungstenite::tungstenite::http::{HeaderMap, HeaderValue};
 
 use super::{http, ws, Ended, Session, StopSignal};
-use crate::endpoint::check_url;
 use crate::endpoint::PROTOBUF_CONTENT_TYPE;
 use crate::proto::AgentToServer;
 

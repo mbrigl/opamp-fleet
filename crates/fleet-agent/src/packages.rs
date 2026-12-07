@@ -225,7 +225,7 @@ impl ServerOrigin {
     /// Whether a download may go to `url`, and why not when it may not: the message names the
     /// origin it pointed at, and is what the Client reports `InstallFailed` with.
     fn permit(&self, url: &reqwest::Url) -> Result<(), String> {
-        opamp::endpoint::check_url(url.as_str())
+        fleet_transport::loopback::check_url(url.as_str())
             .map_err(|e| format!("refusing {}: {e}", source_of(url.as_str())))?;
         if self.is_server(url) {
             return Ok(());

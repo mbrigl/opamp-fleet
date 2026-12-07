@@ -1327,7 +1327,7 @@ fn digest_of(settings: Option<&TelemetryConnectionSettings>) -> Option<[u8; 32]>
 /// settings (SEC-connection-settings-never-plaintext §8).
 fn check(settings: &TelemetryConnectionSettings, field: &str) -> Result<(), String> {
     let endpoint = &settings.destination_endpoint;
-    if endpoint.starts_with("http://") && opamp::endpoint::check_url(endpoint).is_err() {
+    if endpoint.starts_with("http://") && fleet_transport::loopback::check_url(endpoint).is_err() {
         return Err(format!(
             "{field}: refusing to send own telemetry to {endpoint} in cleartext — a cleartext \
              destination must be 127.0.0.1 or ::1, otherwise use https://"
