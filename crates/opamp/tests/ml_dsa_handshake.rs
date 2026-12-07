@@ -5,8 +5,8 @@
 
 use std::sync::{Arc, Mutex};
 
+use fleet_tls::Identity;
 use opamp::server::listen::{ClientAuth, ServerTls};
-use opamp::tls::Identity;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::WebPkiServerVerifier;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
@@ -71,7 +71,7 @@ struct Recording {
 
 impl Recording {
     fn new(roots_pem: &[u8], provider: Arc<rustls::crypto::CryptoProvider>, hint: bool) -> Self {
-        let roots = opamp::tls::root_store(roots_pem).expect("roots");
+        let roots = fleet_tls::root_store(roots_pem).expect("roots");
         let hints = hint.then(|| roots.subjects());
         let inner = WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
             .build()
@@ -132,11 +132,11 @@ fn client_config(
     verifier: Arc<Recording>,
     identity: &Identity,
 ) -> Arc<ClientConfig> {
-    let chain = opamp::tls::certificates(&identity.cert_pem).expect("a chain");
-    let key = opamp::tls::private_key(&identity.key_pem).expect("a key");
+    let chain = fleet_tls::certificates(&identity.cert_pem).expect("a chain");
+    let key = fleet_tls::private_key(&identity.key_pem).expect("a key");
     Arc::new(
         ClientConfig::builder_with_provider(provider)
-            .with_protocol_versions(opamp::tls::PROTOCOL_VERSIONS)
+            .with_protocol_versions(fleet_tls::PROTOCOL_VERSIONS)
             .expect("TLS 1.3")
             .dangerous()
             .with_custom_certificate_verifier(verifier)
@@ -178,7 +178,7 @@ fn handshake(client: &mut ClientConnection, server: &mut ServerConnection) -> Re
 }
 
 fn chain(identity: &Identity) -> Vec<CertificateDer<'static>> {
-    opamp::tls::certificates(&identity.cert_pem).expect("a chain")
+    fleet_tls::certificates(&identity.cert_pem).expect("a chain")
 }
 
 fn connect(fleet: &Fleet, config: Arc<ClientConfig>) -> (ClientConnection, ServerConnection) {
@@ -197,7 +197,7 @@ fn connect(fleet: &Fleet, config: Arc<ClientConfig>) -> (ClientConnection, Serve
 #[test]
 fn both_ends_authenticate_over_ml_dsa_65_chains() {
     let fleet = Fleet::new();
-    let provider = Arc::new(opamp::tls::provider());
+    let provider = Arc::new(fleet_tls::provider());
     let verifier = Arc::new(Recording::new(
         &fleet.server_ml_dsa.cert_pem,
         provider.clone(),
@@ -229,7 +229,7 @@ fn both_ends_authenticate_over_ml_dsa_65_chains() {
 #[test]
 fn offering_0x0905_without_naming_the_ca_is_shown_the_classical_chain() {
     let fleet = Fleet::new();
-    let provider = Arc::new(opamp::tls::provider());
+    let provider = Arc::new(fleet_tls::provider());
     let mut roots = fleet.classical.cert_pem.clone().into_bytes();
     roots.extend_from_slice(&fleet.server_ml_dsa.cert_pem);
     let verifier = Arc::new(Recording::new(&roots, provider.clone(), false));
@@ -302,7 +302,7 @@ fn naming_the_ca_without_offering_0x0905_is_shown_the_classical_chain() {
         .expect("hints")
         .iter()
         .any(|name| name.as_ref()
-            == opamp::tls::root_store(&fleet.server_ml_dsa.cert_pem)
+            == fleet_tls::root_store(&fleet.server_ml_dsa.cert_pem)
                 .expect("a root")
                 .subjects()[0]
                 .as_ref()));
@@ -321,7 +321,7 @@ fn naming_the_ca_without_offering_0x0905_is_shown_the_classical_chain() {
 #[test]
 fn an_ml_dsa_client_of_a_foreign_ca_is_refused() {
     let fleet = Fleet::new();
-    let provider = Arc::new(opamp::tls::provider());
+    let provider = Arc::new(fleet_tls::provider());
     let verifier = Arc::new(Recording::new(
         &fleet.server_ml_dsa.cert_pem,
         provider.clone(),

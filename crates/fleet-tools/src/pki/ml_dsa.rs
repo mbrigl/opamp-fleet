@@ -70,7 +70,7 @@ pub(super) fn load_authority(dir: &Path, stem: &str) -> Result<MlDsaAuthority, S
     let key_file = dir.join(format!("{stem}-key.pem"));
     let cert_pem = std::fs::read(&cert_file)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
-    let der = opamp::tls::first_certificate(&cert_pem)
+    let der = fleet_tls::first_certificate(&cert_pem)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let key_pem = Zeroizing::new(
         std::fs::read_to_string(&key_file)

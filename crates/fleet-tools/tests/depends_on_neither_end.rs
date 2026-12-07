@@ -3,18 +3,23 @@
 //! The operator tool depends on neither end (DEV-eight-crates-tls-pki-apart §22).
 //!
 //! What it shares with the Client is in `fleet-util`, so its `[dependencies]`, in every target
-//! table, name neither `fleet-agent` nor `fleet-server`. Its `[dev-dependencies]` may: the
-//! end-to-end tests run the real Server and the real Client in-process, and a development
-//! dependency links into no artifact.
+//! table, name neither `fleet-agent` nor `fleet-server`. They name no `opamp` either: the tool
+//! speaks no OpAMP, and builds its HTTPS clients with `fleet-tls`. Its `[dev-dependencies]` may
+//! name all three: the end-to-end tests run the real Server and the real Client in-process, and a
+//! development dependency links into no artifact.
 
 use std::path::Path;
 
 /// The two ends, which the tool's shipped binary must not link.
 const ENDS: &[&str] = &["fleet-agent", "fleet-server"];
 
-/// Every end a dependency table of `manifest` names, with the table it is named in: the top-level
-/// `[dependencies]` and each `[target.<cfg>.dependencies]`. Development and build dependencies
-/// are not read.
+/// What the tool's manifest must not name outside its development dependencies: the two ends, and
+/// `opamp` (DEV-eight-crates-tls-pki-apart §22).
+const NOT_NAMED: &[&str] = &["fleet-agent", "fleet-server", "opamp"];
+
+/// Every crate of [`NOT_NAMED`] a dependency table of `manifest` names, with the table it is named
+/// in: the top-level `[dependencies]` and each `[target.<cfg>.dependencies]`. Development and
+/// build dependencies are not read.
 fn ends_named(manifest: &str) -> Vec<String> {
     let manifest: toml::Table = manifest.parse().expect("the manifest parses");
     let mut tables = Vec::new();
@@ -36,7 +41,7 @@ fn ends_named(manifest: &str) -> Vec<String> {
                 .get("package")
                 .and_then(toml::Value::as_str)
                 .unwrap_or(key);
-            if ENDS.contains(&package) {
+            if NOT_NAMED.contains(&package) {
                 named.push(format!("{table} names {package}"));
             }
         }
@@ -44,7 +49,7 @@ fn ends_named(manifest: &str) -> Vec<String> {
     named
 }
 
-/// The tool's manifest names neither end outside its development dependencies.
+/// The tool's manifest names neither end nor `opamp` outside its development dependencies.
 /// Verifies: DEV-eight-crates-tls-pki-apart
 #[test]
 fn the_operator_tool_depends_on_neither_end() {
@@ -73,6 +78,23 @@ fn an_end_in_any_shipped_table_is_found() {
     assert_eq!(
         ends_named("[target.'cfg(unix)'.dependencies]\nserver = { package = \"fleet-server\", path = \"z\" }\n"),
         ["[target.cfg(unix).dependencies] names fleet-server"]
+    );
+}
+
+/// The reader finds `opamp` in a table that ships, under a rename too, and lets the development
+/// dependencies name it.
+#[test]
+fn opamp_in_a_shipped_table_is_found() {
+    assert!(ends_named("[dev-dependencies]\nopamp = { path = \"x\" }\n").is_empty());
+    assert_eq!(
+        ends_named("[dependencies]\nopamp = { path = \"x\", features = [\"client\"] }\n"),
+        ["[dependencies] names opamp"]
+    );
+    assert_eq!(
+        ends_named(
+            "[target.'cfg(windows)'.dependencies]\nwire = { package = \"opamp\", path = \"x\" }\n"
+        ),
+        ["[target.cfg(windows).dependencies] names opamp"]
     );
 }
 

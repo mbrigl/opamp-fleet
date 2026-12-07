@@ -24,7 +24,7 @@ use futures_util::stream;
 /// Server origin is `127.0.0.1`.
 async fn spawn() -> SocketAddr {
     // What main() does at startup: without a process provider, reqwest refuses to build a client.
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     // Both loopbacks on one port, as two listeners: a `[::]` socket takes IPv4 too on Linux but
     // not on Windows, where IPV6_V6ONLY is the default.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -388,7 +388,7 @@ async fn the_staging_directory_is_kept_owner_only() {
 async fn counted_source() -> (SocketAddr, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let hits = Arc::new(AtomicUsize::new(0));
     let counted = hits.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -496,7 +496,7 @@ async fn tls_origin(
         .expect("signed");
     let config = ServerTls {
         ml_dsa_identity: None,
-        identity: opamp::tls::Identity {
+        identity: fleet_tls::Identity {
             cert_pem: cert.pem().into_bytes(),
             key_pem: key.serialize_pem().into_bytes().into(),
         },
@@ -551,7 +551,7 @@ async fn tls_origin(
 /// Verifies: SEC-admission-by-client-certificate, PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_client_certificate_goes_to_the_servers_origin_alone() {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let ca_key = rcgen::KeyPair::generate().expect("ca key");
     let mut ca_params =
         rcgen::CertificateParams::new(vec!["download test CA".to_string()]).expect("params");

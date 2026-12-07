@@ -39,7 +39,7 @@ use tokio::net::TcpStream;
 
 use super::pace::{self, H2Meter, Pace, WriteFloor, Writes, MIN_PACE_BYTES, PACE_WINDOW};
 use crate::endpoint::is_loopback_literal;
-use crate::tls::{certificates, private_key, provider, root_store, server_builder, Identity};
+use fleet_tls::{certificates, private_key, provider, root_store, server_builder, Identity};
 
 /// How long a connection may take to its first request, and an HTTP/1 request to its request line
 /// and headers: hyper's own default, with the timer that makes it take effect. It bounds nothing
@@ -292,7 +292,7 @@ impl ChooseChain {
     ) -> Result<Self, String> {
         let certs = certificates(&ml_dsa.cert_pem)
             .map_err(|e| format!("the ML-DSA TLS certificate: {e}"))?;
-        let ml_dsa_issuer = crate::tls::ml_dsa::issuer_of(&certs[0])
+        let ml_dsa_issuer = fleet_tls::ml_dsa::issuer_of(&certs[0])
             .ok_or("the ML-DSA TLS certificate: cannot read its issuer")?;
         let key = private_key(&ml_dsa.key_pem).map_err(|e| format!("the ML-DSA TLS key: {e}"))?;
         let ml_dsa = rustls::sign::CertifiedKey::from_der(certs, key, provider)
@@ -1195,7 +1195,7 @@ mod tests {
     /// Verifies: SEC-writes-held-to-pace-floor, Q-2
     #[tokio::test]
     async fn the_tls_acceptor_meters_each_connection_it_holds() {
-        crate::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let key = rcgen::KeyPair::generate().expect("key");
         let cert = rcgen::CertificateParams::new(vec!["localhost".to_string()])
             .expect("parameters")
@@ -1225,7 +1225,7 @@ mod tests {
         let roots = root_store(cert.pem().as_bytes()).expect("roots");
         let (done, finished) = std::sync::mpsc::channel::<()>();
         let client = tokio::task::spawn_blocking(move || {
-            let mut config = crate::tls::client_builder()
+            let mut config = fleet_tls::client_builder()
                 .with_root_certificates(roots)
                 .with_no_client_auth();
             config.alpn_protocols = vec![b"h2".to_vec()];
@@ -1769,13 +1769,13 @@ mod tests {
         trusted: &str,
         suites: &[rustls::SupportedCipherSuite],
     ) -> Arc<rustls::ClientConfig> {
-        let mut provider = crate::tls::provider();
+        let mut provider = fleet_tls::provider();
         if !suites.is_empty() {
             provider.cipher_suites = suites.to_vec();
         }
         Arc::new(
             rustls::ClientConfig::builder_with_provider(Arc::new(provider))
-                .with_protocol_versions(crate::tls::PROTOCOL_VERSIONS)
+                .with_protocol_versions(fleet_tls::PROTOCOL_VERSIONS)
                 .expect("TLS 1.3")
                 .with_root_certificates(root_store(trusted.as_bytes()).expect("roots"))
                 .with_no_client_auth(),

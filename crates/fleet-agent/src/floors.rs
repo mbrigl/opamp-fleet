@@ -391,7 +391,7 @@ pub async fn fetch(config: &ClientConfig) -> Result<Vec<u8>, String> {
 pub async fn fetch_from(config: &ClientConfig, path: &str) -> Result<Vec<u8>, String> {
     let url = crate::packages::resolve_url(path, &config.endpoint)?;
     let client = crate::tls::client_tls(config)?
-        .https_client(opamp::client::Timeouts::Total(FETCH_TIMEOUT))?;
+        .https_client(fleet_tls::client::Timeouts::Total(FETCH_TIMEOUT))?;
     let response = client
         .get(&url)
         .send()
@@ -541,7 +541,7 @@ mod tests {
     /// Verifies: PKG-versions-high-water-mark-floor
     #[tokio::test]
     async fn a_failed_fetch_keeps_the_kept_floors() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let operator = keypair();
         let served = std::sync::Arc::new(Mutex::new(Some(Floors::from([(
             "otelcol".to_string(),
@@ -744,7 +744,7 @@ mod tests {
     #[cfg(feature = "post-quantum")]
     #[tokio::test]
     async fn a_client_with_both_keys_fetches_the_floors_with_both_signatures() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let operator = keypair();
         let (ml_dsa, ml_dsa_public) = ml_dsa_keypair();
         let alone = Floors::from([("otelcol".to_string(), signed(&operator, "otelcol", "3.0.0"))]);
@@ -796,7 +796,7 @@ mod tests {
     #[tokio::test]
     async fn without_the_post_quantum_feature_the_floors_with_both_signatures_are_never_fetched() {
         use std::sync::atomic::{AtomicUsize, Ordering};
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let operator = keypair();
         let alone = Floors::from([("otelcol".to_string(), signed(&operator, "otelcol", "3.0.0"))]);
         let hits = std::sync::Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);

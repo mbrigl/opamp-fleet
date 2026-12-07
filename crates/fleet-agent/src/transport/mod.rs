@@ -5,7 +5,8 @@
 
 use std::time::Duration;
 
-use opamp::client::{AfterReply, ClientTls, Connection, Ended, ReportSink, Session, StopSignal};
+use fleet_tls::client::ClientTls;
+use opamp::client::{AfterReply, Connection, Ended, ReportSink, Session, StopSignal};
 use opamp::proto::{AgentToServer, ServerToAgent};
 use tracing::Instrument as _;
 
@@ -629,7 +630,7 @@ mod tests {
     /// exporters, and a Server whose hash gate therefore never closed and re-offered for ever.
     #[tokio::test]
     async fn a_telemetry_only_offer_is_applied_without_reconnecting() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut engine, config, uid) = engine_with_state_dir(&dir);
         // Loopback is the cleartext exception (CLT-agent-and-gateway-measures) — nothing leaves the machine.
@@ -677,7 +678,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn a_refused_telemetry_destination_is_reported_failed_on_the_same_offer() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut engine, config, uid) = engine_with_state_dir(&dir);
         // Cleartext to a public host name: the Baseline's "MAY refuse", taken (CLT-agent-and-gateway-measures).
@@ -755,7 +756,7 @@ mod tests {
     /// Verifies: PKG-signed-packages-and-delivery
     #[tokio::test]
     async fn a_shutdown_stops_a_download_waiting_out_retry_after() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let (asked_tx, asked) = tokio::sync::oneshot::channel::<()>();
         let asked_tx = std::sync::Arc::new(std::sync::Mutex::new(Some(asked_tx)));
         let app = axum::Router::new().route(
@@ -923,7 +924,7 @@ mod tests {
     #[tokio::test]
     async fn a_download_is_measured_on_success_and_on_failure() {
         use crate::supervisor::ports::Measure;
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let artifact = vec![7u8; 2048];
         let content_hash = Sha256::digest(&artifact).to_vec();
         let keypair = {
@@ -1036,7 +1037,7 @@ mod tests {
     /// Verifies: PKG-signed-packages-and-delivery
     #[tokio::test]
     async fn a_slow_download_is_reported_as_downloading_with_progress() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let artifact = vec![7u8; 3072];
         let content_hash = Sha256::digest(&artifact).to_vec();
         // Signed with a key of the test's own: a Client takes nothing unsigned (PKG-signed-packages-and-delivery).

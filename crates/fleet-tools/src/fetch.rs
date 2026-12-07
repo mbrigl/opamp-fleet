@@ -1533,7 +1533,7 @@ fn server_http(cacert: Option<&Path>) -> Result<reqwest::Client, String> {
     let ca_pem = cacert
         .map(|path| std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display())))
         .transpose()?;
-    opamp::client::connection::ClientTls {
+    fleet_tls::client::ClientTls {
         ca_pem,
         identity: None,
         // The Operator plane serves the classical chain alone, so an ML-DSA CA in `--cacert`
@@ -2683,7 +2683,7 @@ mod tests {
         use std::io::Write;
 
         // What `main` does before anything builds a client (SEC-tls13-bounded-input-capped-waits).
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let server = format!("http://{}", listener.local_addr().expect("addr"));
@@ -2827,7 +2827,7 @@ mod tests {
         use std::io::Write;
         use std::sync::{Arc, Mutex};
 
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let server = format!("http://{}", listener.local_addr().expect("addr"));
@@ -2902,7 +2902,7 @@ mod tests {
         use std::io::Write;
         use std::sync::Arc;
 
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
 
         let ca_key = KeyPair::generate().expect("ca key");
         let mut ca_params = CertificateParams::new(Vec::<String>::new()).expect("ca params");
@@ -3005,7 +3005,7 @@ mod tests {
         use std::io::Write;
 
         // What `main` does before anything builds a client (SEC-tls13-bounded-input-capped-waits).
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!("http://{}/artifact", listener.local_addr().expect("addr"));
         std::thread::spawn(move || {

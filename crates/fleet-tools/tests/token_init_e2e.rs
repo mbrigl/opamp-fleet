@@ -81,7 +81,7 @@ fn the_server_signs_with_what_token_init_made() {
         )
         .expect("signed through the token");
     let der = |pem: &str| {
-        opamp::tls::certificates(pem.as_bytes()).expect("pem")[0]
+        fleet_tls::certificates(pem.as_bytes()).expect("pem")[0]
             .as_ref()
             .to_vec()
     };

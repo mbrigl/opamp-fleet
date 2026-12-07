@@ -21,8 +21,9 @@ Two features add each side on top, end to end, and neither is on by default:
 
 - `client` — `opamp::client`: an agent's protocol state machine, a `Session` the program
   implements, and the WebSocket and plain-HTTP transports with backoff, heartbeat, limits and
-  throttling. A `Connection` describes the endpoint, the credential, the trust anchors and the
-  client certificate; the crate builds the TLS configuration and the HTTP client from it.
+  throttling. A `Connection` describes the endpoint, the credential, and in a
+  [fleet-tls](https://crates.io/crates/fleet-tls) `ClientTls` the trust anchors and the client
+  certificate; the crate builds the TLS configuration and the HTTP client from it.
 - `server` — `opamp::server`: one endpoint for both transports around a `Handler` the program
   implements, and `opamp::server::listen`, which serves it over TLS with the client-certificate
   rule, a bounded header read and a bounded handshake. `opamp::server::protocol` reads a report's
@@ -30,11 +31,13 @@ Two features add each side on top, end to end, and neither is on by default:
   builds the `Unavailable` and `BadRequest` replies, over values the program keeps.
 
 Both take their material as values — PEM bytes, a header value, durations — and read no file.
+Both build their TLS 1.3 with `fleet-tls`, the provider of which is ring's, never a system library.
 
-A third feature, `post-quantum`, also off by default, adds the hybrid TLS 1.3 key exchange
-X25519MLKEM768 to `opamp::tls::provider()`, in front of ring's X25519, P-256 and P-384: ML-KEM-768
-from `libcrux-ml-kem` beside ring's X25519. A peer that offers it first gets it; every other peer
-gets a classical group as before.
+A third feature, `post-quantum`, also off by default, turns on the feature of the same name of
+`fleet-tls`. It adds the hybrid TLS 1.3 key exchange X25519MLKEM768 to `fleet_tls::provider()`, in
+front of ring's X25519, P-256 and P-384: ML-KEM-768 from `libcrux-ml-kem` beside ring's X25519. A
+peer that offers it first gets it; every other peer gets a classical group as before. It also adds
+ML-DSA-65 to the provider, so a listener presents an ML-DSA-65 chain to a peer that names its CA.
 
 ## Versions
 

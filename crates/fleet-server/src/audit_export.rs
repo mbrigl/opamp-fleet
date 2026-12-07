@@ -271,7 +271,7 @@ fn http_client(config: &AuditExportConfig) -> Result<reqwest::Client, String> {
     if let Some(path) = &config.ca_file {
         add_roots(&mut roots, path)?;
     }
-    let tls = opamp::tls::client_builder()
+    let tls = fleet_tls::client_builder()
         .with_root_certificates(roots)
         .with_no_client_auth();
     reqwest::Client::builder()
@@ -289,7 +289,7 @@ fn add_roots(roots: &mut rustls::RootCertStore, path: &Path) -> Result<(), Strin
     let named =
         |e: &dyn std::fmt::Display| format!("[audit.export] ca_file {}: {e}", path.display());
     let pem = std::fs::read(path).map_err(|e| named(&e))?;
-    for certificate in opamp::tls::certificates(&pem).map_err(|e| named(&e))? {
+    for certificate in fleet_tls::certificates(&pem).map_err(|e| named(&e))? {
         roots.add(certificate).map_err(|e| named(&e))?;
     }
     Ok(())

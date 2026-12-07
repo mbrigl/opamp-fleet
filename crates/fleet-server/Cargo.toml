@@ -17,13 +17,17 @@ path = "src/main.rs"
 # verification_key_ml_dsa` only in a build with this feature, off by default and on in the release
 # artifacts. Without it the key fails the start, and the signatures are still stored, offered and
 # served as bytes.
-# It also turns on the hybrid TLS key exchange of `opamp` (SEC-key-exchange-hybrid-ml-kem §7).
+# It also turns on the hybrid TLS key exchange of `opamp` and `fleet-tls`
+# (SEC-key-exchange-hybrid-ml-kem §7).
 # It also signs and serves the Agent plane's ML-DSA-65 chains, with the `x509-cert` the ML-DSA
 # certificates of `fleet-pki` are built with (SEC-agent-plane-ml-dsa-chains §3).
-post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "opamp/post-quantum", "dep:x509-cert"]
+post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum", "opamp/post-quantum", "dep:x509-cert"]
 
 [dependencies]
 opamp = { workspace = true, features = ["server"] }
+# The TLS of both planes, of the stores' connections and of the audit export
+# (DEV-eight-crates-tls-pki-apart §4).
+fleet-tls.workspace = true
 # The PKCS#11 primitives the Server and the operator program share (SEC-admission-by-client-certificate).
 fleet-core = { workspace = true, features = ["pkcs11"] }
 # The client and bootstrap CAs issue through `fleet-pki`'s `issue` (DEV-eight-crates-tls-pki-apart §24).
@@ -60,7 +64,7 @@ time.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
 # The S3 store of artifact bytes (SRV-state-stores-contract-pair): the client, and the HTTP client it is handed, built on
-# the TLS 1.3 *ring* configuration of `opamp::tls` and the public roots the Client trusts. The
+# the TLS 1.3 *ring* configuration of `fleet_tls` and the public roots the Client trusts. The
 # Server sends no request for a package to anyone but its own bucket (PKG-signed-packages-and-delivery).
 object_store.workspace = true
 reqwest.workspace = true
@@ -90,6 +94,8 @@ zeroize.workspace = true
 x509-cert = { workspace = true, optional = true, features = ["builder", "pem"] }
 
 [dev-dependencies]
+# The tests connect as a Client does, through `ClientTls` (DEV-eight-crates-tls-pki-apart §25).
+fleet-tls = { workspace = true, features = ["client"] }
 # A Gateway in front of two instances in one test process
 # (SRV-instance-opens-chosen-planes §21).
 # The Client depends on the Server only for its own tests, so this is no cycle.

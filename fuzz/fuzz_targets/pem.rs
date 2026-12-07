@@ -4,8 +4,8 @@
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    if let Ok(roots) = opamp::tls::root_store(data) {
+    if let Ok(roots) = fleet_tls::root_store(data) {
         assert!(!roots.is_empty(), "an empty trust store was accepted");
     }
-    let _ = opamp::tls::private_key(data);
+    let _ = fleet_tls::private_key(data);
 });

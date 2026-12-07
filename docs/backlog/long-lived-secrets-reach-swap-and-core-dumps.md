@@ -13,7 +13,7 @@ in core dumps. Two records decide it for the Client alone, each with its excepti
 
 The Client's gaps:
 
-- Its private key is not locked. The Client hands it to `opamp::tls::Identity`, which holds it
+- Its private key is not locked. The Client hands it to `fleet_tls::Identity`, which holds it
   for as long as the Client runs, outside the scope of both records.
 - The copies `ring` and rustls keep inside a TLS configuration are neither wiped nor locked
   ([SEC-secrets-wiped-client-copies-locked §4](../adr/SEC-secrets-wiped-client-copies-locked.md)).

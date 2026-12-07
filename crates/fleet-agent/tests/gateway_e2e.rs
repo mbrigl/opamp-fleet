@@ -33,7 +33,7 @@ struct Pki {
 
 impl Pki {
     fn new() -> Self {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let ca_key = KeyPair::generate().expect("ca key");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         params
@@ -100,11 +100,11 @@ impl Pki {
         &self,
         gateway: SocketAddr,
     ) -> WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>> {
-        let config = opamp::tls::client_builder()
-            .with_root_certificates(opamp::tls::root_store(self.ca_pem.as_bytes()).expect("roots"))
+        let config = fleet_tls::client_builder()
+            .with_root_certificates(fleet_tls::root_store(self.ca_pem.as_bytes()).expect("roots"))
             .with_client_auth_cert(
-                opamp::tls::certificates(self.client_cert_pem.as_bytes()).expect("cert"),
-                opamp::tls::private_key(self.client_key_pem.as_bytes()).expect("key"),
+                fleet_tls::certificates(self.client_cert_pem.as_bytes()).expect("cert"),
+                fleet_tls::private_key(self.client_key_pem.as_bytes()).expect("key"),
             )
             .expect("client config");
         let (socket, _) = tokio_tungstenite::connect_async_tls_with_config(
@@ -122,7 +122,7 @@ impl Pki {
 /// The real Server on an ephemeral port.
 async fn spawn_server() -> (SocketAddr, Arc<AppState>, tempfile::TempDir) {
     // What main() does at startup: without a process provider, reqwest refuses to build a client.
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(AppState::new(dir.path().join("fleet-configs")).expect("state"));
     let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());

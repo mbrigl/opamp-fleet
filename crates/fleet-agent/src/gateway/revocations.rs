@@ -219,7 +219,7 @@ async fn fetch_within(
 ) -> Result<Option<usize>, String> {
     let url = crate::packages::resolve_url(PATH, &config.endpoint)?;
     let client = crate::tls::client_tls(config)?
-        .https_client(opamp::client::Timeouts::Total(Duration::from_secs(30)))?;
+        .https_client(fleet_tls::client::Timeouts::Total(Duration::from_secs(30)))?;
     // Admitted by this Gateway's certificate alone: no `Authorization` (SEC-admission-by-client-certificate §3).
     let mut request = client.get(&url);
     if let Some(etag) = list.etag() {
@@ -288,7 +288,7 @@ mod tests {
     /// Verifies: CLT-modes-and-gateway, SEC-admission-by-client-certificate
     #[tokio::test]
     async fn the_revocation_list_is_fetched_without_authorization() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let seen: Arc<std::sync::Mutex<Vec<Option<String>>>> = Arc::default();
         let recorder = seen.clone();
         let app = axum::Router::new().route(
@@ -339,7 +339,7 @@ mod tests {
     #[tokio::test]
     async fn an_oversized_revocation_list_is_refused_like_an_unreadable_one() {
         const LIMIT: usize = 4096;
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let entry = format!(r#"{{"issuer":"{}","serial":"1"}},"#, "a".repeat(64));
         let mut chunks = vec![String::from(r#"{"certificates":["#)];
         while chunks.iter().map(String::len).sum::<usize>() <= LIMIT {

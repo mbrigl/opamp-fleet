@@ -11,8 +11,8 @@ use std::path::Path;
 
 use fleet_pki::name_hash;
 use fleet_pki::read::Ca;
+use fleet_tls::Identity;
 use opamp::server::listen::{ClientAuth, ServerTls};
-use opamp::tls::Identity;
 use x509_parser::prelude::{FromDer, X509Certificate};
 
 use crate::config::{EnrolmentConfig, RestTlsConfig, TlsConfig};
@@ -268,11 +268,11 @@ fn operator_identity(operator: &RestTlsConfig) -> Result<Identity, String> {
 /// A certificate chain and its key, each file read and checked to hold what it is named for.
 fn identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
     let cert_pem = read(cert_file)?;
-    opamp::tls::certificates(&cert_pem).map_err(|e| in_file(cert_file, &e))?;
+    fleet_tls::certificates(&cert_pem).map_err(|e| in_file(cert_file, &e))?;
     // Read, and parsed, in buffers wiped when they are dropped
     // (SEC-secrets-wiped-client-copies-locked §2).
     let key_pem = zeroize::Zeroizing::new(read(key_file)?);
-    opamp::tls::private_key(&key_pem)
+    fleet_tls::private_key(&key_pem)
         .map(zeroize::Zeroizing::new)
         .map_err(|_| format!("{} contains no private key", key_file.display()))?;
     Ok(Identity { cert_pem, key_pem })
@@ -298,7 +298,7 @@ fn ml_dsa_identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String
         }
     };
     let certificate =
-        opamp::tls::first_certificate(&identity.cert_pem).map_err(|e| in_file(cert_file, &e))?;
+        fleet_tls::first_certificate(&identity.cert_pem).map_err(|e| in_file(cert_file, &e))?;
     let (_, parsed) = X509Certificate::from_der(certificate.as_ref())
         .map_err(|e| format!("cannot parse {}: {e}", cert_file.display()))?;
     if parsed.public_key().raw != key.spki()?.as_slice() {
@@ -349,7 +349,7 @@ fn authorities_of(role: &str, cas: &[Ca]) -> Vec<Authority> {
 
 /// Every certificate in a CA file, read once.
 fn cas(path: &Path, pem: &[u8]) -> Result<Vec<Ca>, String> {
-    opamp::tls::certificates(pem)
+    fleet_tls::certificates(pem)
         .map_err(|e| in_file(path, &e))?
         .iter()
         .map(|der| {

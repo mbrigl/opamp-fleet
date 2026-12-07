@@ -571,7 +571,7 @@ fn read_certificates(
         crate::tls::MAX_PEM_BYTES,
     )
     .map_err(|e| e.to_string())?;
-    let certificates = opamp::tls::certificates(&bytes).map_err(|_| {
+    let certificates = fleet_tls::certificates(&bytes).map_err(|_| {
         format!(
             "{} is not a CA file: it holds no PEM certificate",
             path.display()
@@ -1669,7 +1669,7 @@ mod tests {
 
     /// The certificates `path` holds, by their DER.
     fn certificates_in(path: &Path) -> Vec<Vec<u8>> {
-        opamp::tls::certificates(&std::fs::read(path).expect("read"))
+        fleet_tls::certificates(&std::fs::read(path).expect("read"))
             .expect("certificates")
             .iter()
             .map(|der| der.to_vec())
@@ -2401,7 +2401,7 @@ mod tests {
                     identity.cert_pem,
                     cert_pem.replace("\r\n", "\n").into_bytes()
                 );
-                opamp::tls::private_key(&identity.key_pem).expect("a key");
+                fleet_tls::private_key(&identity.key_pem).expect("a key");
             }
             other => panic!("expected the opened file, got {other:?}"),
         }

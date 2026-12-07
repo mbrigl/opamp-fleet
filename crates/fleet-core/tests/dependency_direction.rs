@@ -67,13 +67,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("server::protocol", Core),
             // The system's randomness, with `ring`.
             ("random", Adapter),
-            ("tls", Adapter),
-            // The hybrid key exchange, with `libcrux-ml-kem` and `ring`
-            // (SEC-key-exchange-hybrid-ml-kem).
-            ("tls::x25519_mlkem768", Adapter),
-            // ML-DSA-65 in the TLS provider, with `ml-dsa`, `ring` and rustls' traits
-            // (SEC-agent-plane-ml-dsa-chains).
-            ("tls::ml_dsa", Adapter),
             // The WebSocket configuration both ends share, with `tungstenite`.
             ("websocket", Adapter),
         ],
@@ -94,6 +87,22 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("ml_dsa", Adapter),
             // A certificate read and verified, with `x509-parser` and `ring`.
             ("read", Adapter),
+        ],
+    ),
+    (
+        "fleet-tls",
+        &[
+            // The provider, the TLS 1.3 builders and the PEM readers, with `rustls` and `ring`.
+            ("", Adapter),
+            // `ClientTls` and every HTTPS client, with `rustls`, `reqwest` and `webpki-roots`,
+            // behind `client`.
+            ("client", Adapter),
+            // ML-DSA-65 in the TLS provider, with `ml-dsa`, rustls' traits and `fleet-pki`'s key
+            // (SEC-agent-plane-ml-dsa-chains).
+            ("ml_dsa", Adapter),
+            // The hybrid key exchange, with `libcrux-ml-kem` and `ring`
+            // (SEC-key-exchange-hybrid-ml-kem).
+            ("x25519_mlkem768", Adapter),
         ],
     ),
     (
@@ -388,6 +397,7 @@ const CLOCKS: &[&str] = &["SystemTime", "Instant"];
 const WORKSPACE_CRATES: &[(&str, &str)] = &[
     ("opamp", "opamp"),
     ("fleet_pki", "fleet-pki"),
+    ("fleet_tls", "fleet-tls"),
     ("fleet_core", "fleet-core"),
     ("fleet_util", "fleet-util"),
 ];
@@ -1363,7 +1373,8 @@ fn a_reexport_is_judged_by_where_the_item_is() {
 /// here: `who_shares.rs` and `depends_on_neither_end.rs` hold what they may name.
 const CRATE_EDGES: &[(&str, &[&str])] = &[
     ("fleet-pki", &[]),
-    ("opamp", &[]),
+    ("fleet-tls", &["fleet-pki"]),
+    ("opamp", &["fleet-tls"]),
     ("fleet-core", &["fleet-pki"]),
     ("fleet-util", &["fleet-core"]),
 ];

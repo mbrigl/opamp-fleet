@@ -19,7 +19,7 @@ const PROTOBUF: &str = "application/x-protobuf";
 /// A Server with package delivery armed over a temp store; returns the server and its temp dir.
 async fn spawn_with_packages() -> (TestServer, tempfile::TempDir) {
     // What main() does at startup: without a process provider, reqwest refuses to build a client.
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
     let state = Arc::new(
@@ -78,7 +78,7 @@ impl Member {
 /// its Operator plane open, plus one member host.
 async fn spawn_with_packages_for_a_host() -> (TestServer, Member) {
     use rcgen::{CertificateParams, IsCa, Issuer, KeyPair, SanType};
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let ca_key = KeyPair::generate().expect("ca key");
     let mut ca = CertificateParams::new(Vec::<String>::new()).expect("ca params");
@@ -1968,7 +1968,7 @@ async fn with_a_verification_key_the_server_reports_valid_and_invalid_and_stores
     let public = ring::signature::KeyPair::public_key(&keypair)
         .as_ref()
         .to_vec();
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages"))
         .expect("store")
@@ -2054,7 +2054,7 @@ async fn with_an_ml_dsa_key_the_server_reports_each_entrys_ml_dsa_state_and_stor
         &ml_dsa.expanded_key().verifying_key().encode(),
     )
     .expect("public key");
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages"))
         .expect("store")
@@ -2902,7 +2902,7 @@ fn staged_uploads(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 async fn an_upload_that_stops_is_answered_408_and_leaves_nothing_staged() {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let window = std::time::Duration::from_millis(300);
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
@@ -2967,7 +2967,7 @@ async fn an_upload_that_stops_is_answered_408_and_leaves_nothing_staged() {
 async fn two_uploads_of_one_entry_at_once_do_not_share_a_staging_file() {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
     let state = Arc::new(
@@ -3057,7 +3057,7 @@ async fn two_uploads_of_one_entry_at_once_do_not_share_a_staging_file() {
 async fn an_upload_in_progress_counts_against_the_ceiling_and_a_cancelled_one_leaves_nothing() {
     use tokio::io::AsyncWriteExt as _;
 
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
     let state = Arc::new(
@@ -3146,7 +3146,7 @@ async fn an_upload_in_progress_counts_against_the_ceiling_and_a_cancelled_one_le
 /// Verifies: SEC-tls13-bounded-input-capped-waits
 #[tokio::test]
 async fn a_download_past_the_limit_is_answered_429_after_thirty_seconds() {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let clock = support::ManualClock::new();
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
@@ -3339,7 +3339,7 @@ async fn spawn_with_floors(
     public: &[u8],
     audit: Option<Arc<dyn fleet_server::audit::Audit>>,
 ) -> TestServer {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let floors = fleet_server::floors::PackageFloors::open(Box::new(
         fleet_server::fs::FsFloorStore::open(&dir.join("fleet-configs")),
     ))

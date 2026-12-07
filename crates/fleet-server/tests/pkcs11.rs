@@ -58,7 +58,7 @@ fn renewing(old_pem: &str, old_key: &KeyPair) -> String {
 }
 
 fn der(pem: &str) -> Vec<u8> {
-    opamp::tls::certificates(pem.as_bytes()).expect("pem")[0]
+    fleet_tls::certificates(pem.as_bytes()).expect("pem")[0]
         .as_ref()
         .to_vec()
 }

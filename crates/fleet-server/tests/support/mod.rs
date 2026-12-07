@@ -76,7 +76,7 @@ async fn spawn_full(
     stale_after: std::time::Duration,
 ) -> TestServer {
     // What main() does at startup: without a process provider, reqwest refuses to build a client.
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(
         state_on(dir.path())
@@ -319,7 +319,7 @@ impl ManualClock {
 pub async fn spawn_with_agent_rate(
     limits: fleet_server::agent_rate::Limits,
 ) -> (TestServer, Arc<ManualClock>) {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let clock = ManualClock::new();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(state_on(dir.path()).with_agent_rate(Some(Arc::new(
@@ -341,7 +341,7 @@ pub async fn spawn_with_agent_rate(
 /// The same real router with own-telemetry destinations to offer (CLT-agent-and-gateway-measures).
 #[allow(dead_code)] // each integration-test binary uses a different subset of this scaffolding
 pub async fn spawn_with_telemetry(offer: fleet_server::fleet::TelemetryOffer) -> TestServer {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(state_on(dir.path()).with_telemetry_offer(offer));
     let (addr, rest_addr) =

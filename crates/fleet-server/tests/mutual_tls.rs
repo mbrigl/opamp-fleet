@@ -203,7 +203,7 @@ type OpenAgents =
 /// The CAs a revocation can name, as `main` takes them from `[tls]` and `[enrolment]`.
 fn authorities(pki: &Pki, bootstrap: Option<&Pki>) -> Vec<fleet_server::revocation::Authority> {
     let of = |role: &str, ca: &Pki| {
-        let der = opamp::tls::certificates(ca.ca_pem.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(ca.ca_pem.as_bytes()).expect("pem");
         let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
         fleet_server::revocation::Authority {
             role: role.to_string(),
@@ -235,7 +235,7 @@ struct Served {
 async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
     // Before anything a test builds: a reqwest or rustls client made without a process provider
     // panics, and which test reaches that first depends on the order the tests run in.
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
     let test_clock = setup.clock.clone().unwrap_or_else(|| clock.clone());
@@ -489,7 +489,7 @@ async fn bootstrap_key(served: &Served, operator_client: &reqwest::Client, seria
 }
 
 fn client(ca_pem: &str, identity: Option<(&str, &str)>) -> reqwest::Client {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let mut builder = reqwest::Client::builder()
         .use_rustls_tls()
         .tls_certs_only([reqwest::Certificate::from_pem(ca_pem.as_bytes()).expect("ca")])
@@ -1239,7 +1239,7 @@ async fn the_operator_plane_counts_its_failures_in_a_table_of_its_own() {
 
 /// The issuer and serial of a certificate in PEM.
 fn cert_id(pem: &str) -> CertId {
-    let der = opamp::tls::certificates(pem.as_bytes()).expect("pem");
+    let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
     fleet_server::ca::facts(der[0].as_ref()).expect("facts").id
 }
 
@@ -1254,7 +1254,7 @@ async fn websocket(
     key: &str,
     authorization: Option<&str>,
 ) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let port = agent_port(served);
     let tcp = tokio::net::TcpStream::connect(format!("127.0.0.1:{port}"))
         .await
@@ -1282,11 +1282,11 @@ async fn websocket_over(
     tcp: tokio::net::TcpStream,
 ) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-    let config = opamp::tls::client_builder()
-        .with_root_certificates(opamp::tls::root_store(served.ca_pem.as_bytes()).expect("roots"))
+    let config = fleet_tls::client_builder()
+        .with_root_certificates(fleet_tls::root_store(served.ca_pem.as_bytes()).expect("roots"))
         .with_client_auth_cert(
-            opamp::tls::certificates(cert.as_bytes()).expect("cert"),
-            opamp::tls::private_key(key.as_bytes()).expect("key"),
+            fleet_tls::certificates(cert.as_bytes()).expect("cert"),
+            fleet_tls::private_key(key.as_bytes()).expect("key"),
         )
         .expect("client auth");
     let mut request = served
@@ -1797,7 +1797,7 @@ async fn a_session_is_closed_when_its_certificate_expires() {
 /// A WebSocket to the Agent plane presenting `cert` over a connection whose receive buffer is
 /// small, so the Server's sends wait on it soon once it reads nothing.
 async fn websocket_reading_little(served: &Served, cert: &str, key: &str) -> Socket {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let socket = tokio::net::TcpSocket::new_v4().expect("socket");
     socket.set_recv_buffer_size(4096).expect("receive buffer");
     let tcp = socket
@@ -2168,7 +2168,7 @@ fn renewal_csr(old_cert: &str, old_key: &str) -> Vec<u8> {
     use sha2::{Digest as _, Sha256};
     let old_key = KeyPair::from_pem(old_key).expect("old key");
     let new_key = KeyPair::generate().expect("new key");
-    let old_der = opamp::tls::certificates(old_cert.as_bytes()).expect("pem")[0].to_vec();
+    let old_der = fleet_tls::certificates(old_cert.as_bytes()).expect("pem")[0].to_vec();
     let signature = old_key
         .sign(&fleet_core::renewal::statement(&Sha256::digest(
             new_key.subject_public_key_info(),
@@ -2254,7 +2254,7 @@ async fn a_csr_over_a_gateways_certificate_needs_a_renewal_proof() {
     );
     assert_eq!(
         fleet_server::ca::facts(
-            opamp::tls::certificates(renewed.as_bytes()).expect("pem")[0].as_ref()
+            fleet_tls::certificates(renewed.as_bytes()).expect("pem")[0].as_ref()
         )
         .expect("facts")
         .host,
@@ -3577,12 +3577,11 @@ async fn an_unmarked_member_asking_for_the_list_leaves_a_refusal() {
         fetch_list(&served, &member, None).await.status(),
         reqwest::StatusCode::FORBIDDEN
     );
-    let host = fleet_server::ca::facts(
-        opamp::tls::certificates(cert.as_bytes()).expect("pem")[0].as_ref(),
-    )
-    .expect("facts")
-    .host
-    .expect("a host");
+    let host =
+        fleet_server::ca::facts(fleet_tls::certificates(cert.as_bytes()).expect("pem")[0].as_ref())
+            .expect("facts")
+            .host
+            .expect("a host");
 
     let all = entries(dir.path(), "gateway_list.refused", 1).await;
     let refused = named(&all, "gateway_list.refused");
@@ -3616,7 +3615,7 @@ async fn a_marked_gateway_is_handed_the_revoked_certificates_with_their_renewals
         "an unmarked member is handed the list"
     );
     let host = fleet_server::ca::facts(
-        opamp::tls::certificates(gateway_cert.as_bytes()).expect("pem")[0].as_ref(),
+        fleet_tls::certificates(gateway_cert.as_bytes()).expect("pem")[0].as_ref(),
     )
     .expect("facts")
     .host
@@ -3748,7 +3747,7 @@ fn is_unavailable(reply: &ServerToAgent) -> bool {
 
 /// The host a certificate in PEM names.
 fn host_of(pem: &str) -> String {
-    let der = opamp::tls::certificates(pem.as_bytes()).expect("pem");
+    let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
     fleet_server::ca::facts(der[0].as_ref())
         .expect("facts")
         .host
@@ -4674,7 +4673,7 @@ async fn operator_peer_reading_nothing(
         .expect("std");
     stream.set_nonblocking(false).expect("blocking");
     let mut roots = rustls::RootCertStore::empty();
-    for certificate in opamp::tls::certificates(served.ca_pem.as_bytes()).expect("CA") {
+    for certificate in fleet_tls::certificates(served.ca_pem.as_bytes()).expect("CA") {
         roots.add(certificate).expect("root");
     }
     let config = rustls::ClientConfig::builder()
@@ -5144,7 +5143,7 @@ async fn a_bootstrap_certificate_issued_with_a_password_is_a_pkcs12_file_until_r
     let opened = fleet_core::pkcs12::file::open(&file, PASSWORD).expect("opens");
     assert_eq!(
         opened.certificate_der,
-        opamp::tls::certificates(cert.as_bytes()).expect("pem")[0].as_ref(),
+        fleet_tls::certificates(cert.as_bytes()).expect("pem")[0].as_ref(),
         "the certificate issued"
     );
     let recorded = entries(audit_dir.path(), "enrolment.bootstrap_p12_downloaded", 2).await;
@@ -5718,7 +5717,7 @@ async fn a_renewal_by_its_proof_carries_the_proven_certificates_values() {
 
 /// The six subject values of a certificate in PEM.
 fn values_of(pem: &str) -> fleet_server::revocation::SubjectValues {
-    let der = opamp::tls::certificates(pem.as_bytes()).expect("pem");
+    let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
     fleet_server::ca::facts(der[0].as_ref())
         .expect("facts")
         .subject_values
@@ -6107,7 +6106,7 @@ fn bootstrap_csr(cert: &str, signing_key: &str, renewal: Option<(&str, &str)>) -
     let new_key = KeyPair::generate().expect("new key");
     let new_key_sha256 = Sha256::digest(new_key.subject_public_key_info());
     let proof = |prefix: &str, statement: Vec<u8>, cert: &str, key: &str| {
-        let der = opamp::tls::certificates(cert.as_bytes()).expect("pem")[0].to_vec();
+        let der = fleet_tls::certificates(cert.as_bytes()).expect("pem")[0].to_vec();
         let signature = KeyPair::from_pem(key)
             .expect("key")
             .sign(&statement)
@@ -6231,7 +6230,7 @@ async fn an_enrolment_request_proves_the_handshakes_bootstrap_certificate() {
     assert!(pending.iter().any(|request| request.id == proven_id));
     served.state.approve_enrolment(&proven_id).expect("approve");
     let issued = issued(send(csr).await).expect("the issued certificate");
-    let der = opamp::tls::certificates(issued.as_bytes()).expect("pem");
+    let der = fleet_tls::certificates(issued.as_bytes()).expect("pem");
     let values = fleet_server::ca::facts(der[0].as_ref())
         .expect("facts")
         .subject_values;
@@ -6397,7 +6396,7 @@ async fn an_enrolment_through_a_gateway_is_decided_as_any_enrolment() {
     assert_eq!(reply.instance_uid, uid.as_bytes());
     let certificate = issued(reply).expect("the issued certificate");
     let facts = fleet_server::ca::facts(
-        opamp::tls::certificates(certificate.as_bytes()).expect("pem")[0].as_ref(),
+        fleet_tls::certificates(certificate.as_bytes()).expect("pem")[0].as_ref(),
     )
     .expect("facts");
     let host = facts.host.expect("a host");
@@ -6741,7 +6740,7 @@ async fn a_proof_copying_the_gateways_issuer_and_serial_spends_no_members_tokens
     // A CA of the fleet's client CA's name — not its key — and a certificate of the Gateway's
     // serial under it.
     let impostor = Pki::new();
-    let presented = opamp::tls::certificates(gateway_cert.as_bytes()).expect("pem")[0].to_vec();
+    let presented = fleet_tls::certificates(gateway_cert.as_bytes()).expect("pem")[0].to_vec();
     let (_, parsed) = x509_parser::parse_x509_certificate(&presented).expect("parses");
     let key = KeyPair::generate().expect("key");
     let mut params = CertificateParams::new(vec!["gw".to_string()]).expect("params");
@@ -6820,7 +6819,7 @@ fn handed_out(reply: &ServerToAgent, attacker: &KeyPair) -> String {
     let Some(pem) = issued(reply.clone()) else {
         return format!("no certificate, {:?}", reply.error_response);
     };
-    let der = opamp::tls::certificates(pem.as_bytes()).expect("pem")[0].to_vec();
+    let der = fleet_tls::certificates(pem.as_bytes()).expect("pem")[0].to_vec();
     let facts = fleet_server::ca::facts(&der).expect("facts");
     let attackers = {
         use sha2::{Digest as _, Sha256};

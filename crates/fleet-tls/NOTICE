@@ -1,0 +1,4 @@
+fleet-tls — TLS 1.3 for both ends of a connection, and the HTTPS clients built on it
+Copyright 2026 Markus Brigl
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).

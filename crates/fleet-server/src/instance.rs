@@ -1536,7 +1536,7 @@ mod tests {
     #[tokio::test]
     async fn a_request_is_answered_503_once_the_leases_clock_has_passed_its_lapse() {
         use std::sync::atomic::{AtomicU64, Ordering};
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let suspended = Arc::new(AtomicU64::new(0));
         let monotonic = crate::clock::Elapsed::monotonic();
         let clock = crate::clock::Elapsed::new({

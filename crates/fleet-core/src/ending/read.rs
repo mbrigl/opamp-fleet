@@ -1,7 +1,7 @@
 //! A certificate's end read with `x509-parser` and `time`
 //! (OPS-operator-program-fleetctl §6): what the Server's and the operator
 //! tool's `pki status` list, and what the running Server watches, read and put in words once.
-//! Each program reads the file's certificates through `opamp::tls`; this module reads the end of
+//! Each program reads the file's certificates through `fleet_tls`; this module reads the end of
 //! one. The Server reads every certificate of a file, each CA of a bundle included
 //! (SEC-agent-plane-ml-dsa-chains §4).
 

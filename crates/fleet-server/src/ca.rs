@@ -140,7 +140,7 @@ impl ClientCa {
             Some(file) => {
                 let pem = std::fs::read(file)
                     .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-                let certificates = opamp::tls::certificates(&pem)
+                let certificates = fleet_tls::certificates(&pem)
                     .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
                 if certificates.is_empty() {
                     return Err(format!("{} holds no certificate", file.display()));
@@ -1384,7 +1384,7 @@ fn leaf_name(path: &std::path::Path, ca_der: &[u8]) -> Result<String, String> {
 /// The first certificate of the CA file at `path`, DER, by the reader the operator tool uses.
 fn first_certificate(path: &std::path::Path) -> Result<Vec<u8>, String> {
     let pem = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    opamp::tls::first_certificate(&pem)
+    fleet_tls::first_certificate(&pem)
         .map(|der| der.as_ref().to_vec())
         .map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
@@ -1507,7 +1507,7 @@ mod tests {
     fn client_ca(validity_days: u32) -> ClientCa {
         let (cert_pem, key_pem) = ca();
         let key = KeyPair::from_pem(&key_pem).expect("ca key");
-        let ca_der = opamp::tls::certificates(cert_pem.as_bytes()).expect("ca")[0]
+        let ca_der = fleet_tls::certificates(cert_pem.as_bytes()).expect("ca")[0]
             .as_ref()
             .to_vec();
         ClientCa {
@@ -1612,7 +1612,7 @@ mod tests {
             )
             .expect("issued")
             .pem;
-        let der = opamp::tls::certificates(issued.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(issued.as_bytes()).expect("pem");
         let (_, cert) = X509Certificate::from_der(der[0].as_ref()).expect("parse");
         assert_eq!(
             cert.subject().to_string(),
@@ -2130,7 +2130,7 @@ mod tests {
 
     /// The DER of a PEM certificate.
     fn cert_der(pem: &str) -> Vec<u8> {
-        opamp::tls::certificates(pem.as_bytes()).expect("pem")[0].to_vec()
+        fleet_tls::certificates(pem.as_bytes()).expect("pem")[0].to_vec()
     }
 
     /// `victim`'s proof, copied into a request of a key of the attacker's own.
@@ -2205,7 +2205,7 @@ mod tests {
     /// No code of the Server, of `fleet-core`, of `fleet-pki` or of the Gateway — its tests
     /// included — reads PEM with a reader of its own but `fleet_pki::csr::der`: a request is
     /// decoded there alone, so two readers cannot read two requests from one. A certificate's PEM
-    /// is read by `opamp::tls::certificates`, which no request reaches.
+    /// is read by `fleet_tls::certificates`, which no request reaches.
     /// Verifies: SEC-admission-by-client-certificate
     #[test]
     fn no_code_reads_a_request_through_another_pem_reader() {
@@ -2338,7 +2338,7 @@ mod tests {
                 "twelve chars",
             )
             .expect("signed");
-        let der = opamp::tls::certificates(pair.certificate_pem.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(pair.certificate_pem.as_bytes()).expect("pem");
         let (_, cert) = X509Certificate::from_der(der[0].as_ref()).expect("parse");
         assert_eq!(
             cert.subject().to_string(),
@@ -2411,7 +2411,7 @@ mod tests {
             )
             .expect("signed");
         let opened = fleet_core::pkcs12::file::open(&pair.pkcs12, "twelve chars").expect("opens");
-        let der = opamp::tls::certificates(pair.certificate_pem.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(pair.certificate_pem.as_bytes()).expect("pem");
         assert_eq!(
             opened.certificate_der,
             der[0].as_ref(),
@@ -2450,7 +2450,7 @@ mod tests {
 
     /// Each attribute of a subject with its OID and the tag of its string type, in order.
     fn attributes_of(pem: &str) -> Vec<(String, x509_parser::der_parser::asn1_rs::Tag, String)> {
-        let der = opamp::tls::certificates(pem.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
         let (_, cert) = X509Certificate::from_der(der[0].as_ref()).expect("parse");
         cert.subject()
             .iter_attributes()

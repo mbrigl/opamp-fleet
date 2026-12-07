@@ -191,8 +191,10 @@ const MAX_REDIRECTS: usize = 5;
 /// A download client over `tls`: TLS 1.3, no redirect of its own — every hop is checked here
 /// (`send_download`) — and per-operation timeouts rather than one for the whole transfer, since a
 /// large artifact over a modest link legitimately takes minutes.
-pub(crate) fn download_client(tls: opamp::client::ClientTls) -> Result<reqwest::Client, String> {
-    tls.https_client(opamp::client::Timeouts::PerOperation {
+pub(crate) fn download_client(
+    tls: fleet_tls::client::ClientTls,
+) -> Result<reqwest::Client, String> {
+    tls.https_client(fleet_tls::client::Timeouts::PerOperation {
         connect: std::time::Duration::from_secs(30),
         read: std::time::Duration::from_secs(60),
     })
@@ -1298,7 +1300,7 @@ mod tests {
     }
 
     fn origin_for(endpoint: &str) -> (ServerOrigin, reqwest::Client) {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let config: ClientConfig =
             toml::from_str(&format!("endpoint = \"{endpoint}\"\n")).expect("config");
         let client =
@@ -1975,7 +1977,7 @@ mod tests {
         state: &Path,
         artifact: &[u8],
     ) -> (ClientConfig, PackageDownload) {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let (keypair, public) = keypair();
         let mut config: ClientConfig = toml::from_str(&format!(
             "endpoint = \"ws://{server}/v1/opamp\"\nstate_dir = '{}'\n",
@@ -2132,7 +2134,7 @@ mod tests {
     #[cfg(feature = "post-quantum")]
     #[tokio::test]
     async fn a_client_with_both_keys_downloads_and_verifies_a_pair() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let artifact = resumed_artifact();
         let (server, _) = flaky(artifact.clone(), Vec::new()).await;
         let dir = tempfile::tempdir().expect("tempdir");

@@ -220,7 +220,7 @@ impl Role {
             .password(&self.password)
             .connect_timeout(Duration::from_secs(10));
         let roots = self.ca_file.as_ref().map(|path| {
-            opamp::tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
+            fleet_tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
                 .expect("roots")
         });
         if roots.is_some() {
@@ -235,7 +235,7 @@ impl Role {
                     let client = match roots {
                         Some(roots) => {
                             let tls = tokio_postgres_rustls::MakeRustlsConnect::new(
-                                opamp::tls::client_builder()
+                                fleet_tls::client_builder()
                                     .with_root_certificates(roots)
                                     .with_no_client_auth(),
                             );
@@ -288,7 +288,7 @@ impl Role {
         let path = format!("SET search_path = {}", self.name);
         let statement = statement.to_string();
         let roots = self.ca_file.as_ref().map(|path| {
-            opamp::tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
+            fleet_tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
                 .expect("roots")
         });
         if roots.is_some() {
@@ -303,7 +303,7 @@ impl Role {
                     let client = match roots {
                         Some(roots) => {
                             let tls = tokio_postgres_rustls::MakeRustlsConnect::new(
-                                opamp::tls::client_builder()
+                                fleet_tls::client_builder()
                                     .with_root_certificates(roots)
                                     .with_no_client_auth(),
                             );
@@ -491,7 +491,7 @@ impl Pki {
     ) -> Vec<HostTls> {
         let threads = std::thread::available_parallelism().map_or(4, usize::from);
         let chunk = count.div_ceil(threads).max(1);
-        let roots = opamp::tls::root_store(self.server_pem.as_bytes()).expect("roots");
+        let roots = fleet_tls::root_store(self.server_pem.as_bytes()).expect("roots");
         let name = &name;
         std::thread::scope(|scope| {
             let parts: Vec<_> = (0..count)
@@ -521,7 +521,7 @@ impl Pki {
                                 )];
                                 params.serial_number = Some(SerialNumber::from(serial));
                                 let cert = params.signed_by(&key, &issuer).expect("signed");
-                                let config = opamp::tls::client_builder()
+                                let config = fleet_tls::client_builder()
                                     .with_root_certificates(roots.clone())
                                     .with_client_auth_cert(
                                         vec![cert.der().clone()],
@@ -1507,7 +1507,7 @@ fn failover(loss: Loss) {
     if !stack_named() {
         return;
     }
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let role = Role::named();
     let bucket = Bucket::named();
     let pki = Pki::new();
@@ -1885,7 +1885,7 @@ fn g20_the_operator_plane_answers_within_2_s_while_a_killed_agent_plane_instance
     if !stack_named() {
         return;
     }
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let role = Role::named();
     let bucket = Bucket::named();
     let pki = Pki::new();
@@ -2284,7 +2284,7 @@ fn g20_three_instances_carry_the_presence_and_notifications_of_100_000_agents() 
             }
         );
     }
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let role = Role::named();
     let bucket = Bucket::named();
     let pki = Pki::new();

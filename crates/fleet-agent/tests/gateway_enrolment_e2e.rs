@@ -78,7 +78,7 @@ impl Ca {
     }
 
     fn authority(&self, role: &str) -> fleet_server::revocation::Authority {
-        let der = opamp::tls::certificates(self.pem.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(self.pem.as_bytes()).expect("pem");
         let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
         fleet_server::revocation::Authority {
             role: role.to_string(),
@@ -112,7 +112,7 @@ struct Fleet {
 impl Fleet {
     /// `bootstrap` names the Gateway's `[gateway.tls] bootstrap_ca_file`, or leaves it out.
     async fn start(bootstrap: bool) -> Self {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let pki = dir.path();
         let client_ca = Ca::new(pki, "client-ca");
@@ -307,13 +307,13 @@ impl Fleet {
     /// A WebSocket upgrade through the Gateway as the peer `(cert, key)`: the status it is refused
     /// with, or `None` when it upgraded.
     async fn upgrade(&self, cert: &str, key: &str) -> Option<u16> {
-        let config = opamp::tls::client_builder()
+        let config = fleet_tls::client_builder()
             .with_root_certificates(
-                opamp::tls::root_store(self.client_ca.pem.as_bytes()).expect("roots"),
+                fleet_tls::root_store(self.client_ca.pem.as_bytes()).expect("roots"),
             )
             .with_client_auth_cert(
-                opamp::tls::certificates(cert.as_bytes()).expect("cert"),
-                opamp::tls::private_key(key.as_bytes()).expect("key"),
+                fleet_tls::certificates(cert.as_bytes()).expect("cert"),
+                fleet_tls::private_key(key.as_bytes()).expect("key"),
             )
             .expect("client config");
         let request =
@@ -344,7 +344,7 @@ fn bootstrap_csr(cert: &str, key: &str) -> Vec<u8> {
     use rcgen::{PublicKeyData as _, SigningKey as _};
     use sha2::{Digest as _, Sha256};
     let new_key = KeyPair::generate().expect("new key");
-    let der = opamp::tls::certificates(cert.as_bytes()).expect("pem")[0].to_vec();
+    let der = fleet_tls::certificates(cert.as_bytes()).expect("pem")[0].to_vec();
     let signature = KeyPair::from_pem(key)
         .expect("key")
         .sign(&fleet_core::bootstrap_proof::statement(&Sha256::digest(
@@ -544,7 +544,7 @@ async fn the_client_enrols_through_a_gateway_and_then_reports_through_it() {
             std::fs::read(state_dir.join("client-cert.pem")).ok()
         })
         .await;
-    let host = fleet_server::ca::facts(opamp::tls::certificates(&issued).expect("pem")[0].as_ref())
+    let host = fleet_server::ca::facts(fleet_tls::certificates(&issued).expect("pem")[0].as_ref())
         .expect("facts")
         .host
         .expect("a host");

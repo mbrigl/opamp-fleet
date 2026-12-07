@@ -116,9 +116,9 @@ impl Session {
     async fn open(self) -> tokio_postgres::Client {
         match self.roots {
             Some(roots) => {
-                opamp::tls::install_ring_provider();
+                fleet_tls::install_ring_provider();
                 let tls = tokio_postgres_rustls::MakeRustlsConnect::new(
-                    opamp::tls::client_builder()
+                    fleet_tls::client_builder()
                         .with_root_certificates(roots)
                         .with_no_client_auth(),
                 );
@@ -281,7 +281,7 @@ impl Schema {
             .user(&self.config.user)
             .password(password.trim());
         let roots = self.config.ca_file.as_ref().map(|path| {
-            opamp::tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
+            fleet_tls::root_store(&std::fs::read(path).expect("FLEET_TEST_POSTGRES_CA_FILE"))
                 .expect("roots")
         });
         if roots.is_some() {
@@ -347,7 +347,7 @@ impl Pki {
     }
 
     fn authorities(&self) -> Vec<fleet_server::revocation::Authority> {
-        let der = opamp::tls::certificates(self.ca_pem.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(self.ca_pem.as_bytes()).expect("pem");
         let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
         vec![fleet_server::revocation::Authority {
             role: "client".to_string(),
@@ -626,7 +626,7 @@ impl Instance {
         gated: Option<Gated>,
         planes: OpenPlanes,
     ) -> Self {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let name = schema.name.clone();
         let database = tokio::task::spawn_blocking(move || match version {
@@ -920,11 +920,11 @@ type Socket =
 /// A WebSocket to `instance`'s Agent plane presenting `cert`.
 async fn websocket(instance: &Instance, pki: &Pki, cert: &str, key: &str) -> Socket {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-    let config = opamp::tls::client_builder()
-        .with_root_certificates(opamp::tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
+    let config = fleet_tls::client_builder()
+        .with_root_certificates(fleet_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
         .with_client_auth_cert(
-            opamp::tls::certificates(cert.as_bytes()).expect("cert"),
-            opamp::tls::private_key(key.as_bytes()).expect("key"),
+            fleet_tls::certificates(cert.as_bytes()).expect("cert"),
+            fleet_tls::private_key(key.as_bytes()).expect("key"),
         )
         .expect("client auth");
     let request = format!("wss://localhost:{}/v1/opamp", instance.agent.port())
@@ -987,7 +987,7 @@ async fn closed_within(socket: &mut Socket, within: Duration) -> Option<(u16, St
 }
 
 fn cert_id(pem: &str) -> CertId {
-    let der = opamp::tls::certificates(pem.as_bytes()).expect("pem");
+    let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
     fleet_server::ca::facts(der[0].as_ref()).expect("facts").id
 }
 
@@ -2344,7 +2344,7 @@ async fn an_etag_one_instance_answered_is_answered_304_by_another() {
     let b = Instance::start(&pki, &schema, schema.config_on(schema.config.port)).await;
     let (cert, key) = pki.issue_to_host("gw-1");
     let gateway = agent_client(&pki, &cert, &key);
-    let der = opamp::tls::certificates(cert.as_bytes()).expect("pem");
+    let der = fleet_tls::certificates(cert.as_bytes()).expect("pem");
     let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
     let on_a = a.revocations.clone();
     let marked = tokio::task::spawn_blocking(move || {
@@ -2469,7 +2469,7 @@ impl fleet_server::fleet::CertificateSigner for Issuing {
             ca_key_pem: self.ca_key_pem.clone(),
         };
         let (pem, _) = pki.issue_to_host(host);
-        let der = opamp::tls::certificates(pem.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
         let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
         Ok(fleet_server::revocation::Signed { pem, facts })
     }
@@ -2720,7 +2720,7 @@ fn renewing(old_pem: &str, old_key: &KeyPair) -> (String, KeyPair) {
     use rcgen::{PublicKeyData as _, SigningKey as _};
     use sha2::{Digest, Sha256};
     let new_key = KeyPair::generate().expect("new key");
-    let old_der = opamp::tls::certificates(old_pem.as_bytes()).expect("pem")[0]
+    let old_der = fleet_tls::certificates(old_pem.as_bytes()).expect("pem")[0]
         .as_ref()
         .to_vec();
     let signature = old_key
@@ -2772,7 +2772,7 @@ async fn certificate_for(socket: &mut Socket, report: &AgentToServer, within: Du
 fn signed_by(pem: &str, ca_pem: &str) -> bool {
     use x509_parser::prelude::{FromDer, X509Certificate};
     let der = |pem: &str| {
-        opamp::tls::certificates(pem.as_bytes()).expect("pem")[0]
+        fleet_tls::certificates(pem.as_bytes()).expect("pem")[0]
             .as_ref()
             .to_vec()
     };
@@ -3525,7 +3525,7 @@ async fn a_renewal_whose_notification_is_missed_is_refused_once_its_predecessor_
     let (renewed, _) = pki.issue("edge-01");
     let old = cert_id(&old);
     let renewed = {
-        let der = opamp::tls::certificates(renewed.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(renewed.as_bytes()).expect("pem");
         fleet_server::ca::facts(der[0].as_ref()).expect("facts")
     };
     let renewed_id = renewed.id.clone();
@@ -5188,11 +5188,11 @@ async fn gateway_timed(
 
 /// A WebSocket to the Gateway at `downstream`, presenting `cert`.
 async fn behind(downstream: SocketAddr, pki: &Pki, cert: &str, key: &str) -> Socket {
-    let config = opamp::tls::client_builder()
-        .with_root_certificates(opamp::tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
+    let config = fleet_tls::client_builder()
+        .with_root_certificates(fleet_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
         .with_client_auth_cert(
-            opamp::tls::certificates(cert.as_bytes()).expect("cert"),
-            opamp::tls::private_key(key.as_bytes()).expect("key"),
+            fleet_tls::certificates(cert.as_bytes()).expect("cert"),
+            fleet_tls::private_key(key.as_bytes()).expect("key"),
         )
         .expect("client auth");
     tokio_tungstenite::connect_async_tls_with_config(

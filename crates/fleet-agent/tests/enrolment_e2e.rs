@@ -154,7 +154,7 @@ async fn a_bootstrap_p12_enrols_and_its_key_is_never_written() {
     let key_pem = std::fs::read_to_string(pki.join("bootstrap-key.pem")).expect("key");
     let cert_pem = std::fs::read(pki.join("bootstrap.pem")).expect("cert");
     let key = KeyPair::from_pem(&key_pem).expect("key");
-    let cert_der = opamp::tls::certificates(&cert_pem).expect("cert")[0].to_vec();
+    let cert_der = fleet_tls::certificates(&cert_pem).expect("cert")[0].to_vec();
     let p12_dir = pki.join("fleet-files");
     std::fs::create_dir_all(&p12_dir).expect("dir");
     let p12 = p12_dir.join("bootstrap.p12");
@@ -357,7 +357,7 @@ async fn enrol_and_renew(scheme: &str) {
             use sha2::Digest as _;
             let pem = std::fs::read(served.dir.path().join("bootstrap.pem")).expect("bootstrap");
             hex::encode(sha2::Sha256::digest(
-                opamp::tls::certificates(&pem).expect("pem")[0].as_ref(),
+                fleet_tls::certificates(&pem).expect("pem")[0].as_ref(),
             ))
         },
         "queued under the bootstrap certificate it proves"

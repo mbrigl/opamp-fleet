@@ -17,15 +17,17 @@ path = "src/main.rs"
 # PKG-signatures-hybrid-ml-dsa §14: the ML-DSA-65 key and signature only in a build with this
 # feature, off by default and on in the release artifacts. Without it every ML-DSA option is
 # refused, naming the feature.
-# It also turns on the hybrid TLS key exchange of `opamp` (SEC-key-exchange-hybrid-ml-kem §7).
+# It also turns on the hybrid TLS key exchange of `fleet-tls` (SEC-key-exchange-hybrid-ml-kem §7).
 # It also brings the ML-DSA-65 CAs and server certificates of `pki`, built with `x509-cert`
 # (SEC-agent-plane-ml-dsa-chains §3, §16 to §18).
-post-quantum = ["dep:ml-dsa", "dep:x509-cert", "fleet-core/post-quantum", "fleet-pki/post-quantum", "opamp/post-quantum"]
+post-quantum = ["dep:ml-dsa", "dep:x509-cert", "fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum"]
 
 [dependencies]
 clap.workspace = true
-# The ring provider every binary installs at startup (DEV-eight-crates-tls-pki-apart, SEC-tls13-bounded-input-capped-waits).
-opamp = { workspace = true, features = ["client"] }
+# The ring provider every binary installs at startup, and every HTTPS client the tool builds
+# (DEV-eight-crates-tls-pki-apart §22, §25, SEC-tls13-bounded-input-capped-waits). Never `opamp`:
+# the tool speaks no OpAMP.
+fleet-tls = { workspace = true, features = ["client"] }
 # What the tool shares with the Client, and never the Client itself (DEV-eight-crates-tls-pki-apart §22):
 # `archive` — the 7z Unix-mode convention, used when packing, and the unpackers, used by `pack` to
 # read back each `.7z` it writes and by the tests to open what these tools produce; `tree`, the
@@ -97,3 +99,6 @@ fleet-server = { path = "../fleet-server" }
 # OPS-operator-program-fleetctl: the end-to-end test also runs the real Client in-process. A development dependency
 # links into no artifact.
 fleet-agent = { path = "../fleet-agent" }
+# The end-to-end tests hand the real Server a listener handle. A development dependency links into
+# no artifact (DEV-eight-crates-tls-pki-apart §22).
+opamp = { workspace = true, features = ["server"] }
