@@ -11,7 +11,9 @@ Every caller, in the Server, the Client, the operator tool, `fleet-core`, the te
 workspace, names the new paths, and no module re-exports the old ones. The structural test gives
 the new crate's modules their roles and gains the two tests the record names, with the rules for
 `fleet-pki`. The Rust check lints `fleet-pki` per feature and refuses a Client build that turns
-on `issue`. The architecture overview describes the crate. It is a pure move: no existing
+on `issue`. The architecture overview describes the crate. The commit that moves the certificate
+module repoints the link targets of the three accepted ADRs that link it, and changes no text of
+them, as the human instructed on 2026-12-07. It is a pure move: no existing
 assertion changes, and the hand-off lists every mechanical change the spec allows.
 
 The first commit, on the human's instruction, is the acceptance of the record: the two status
@@ -44,8 +46,8 @@ the changelog moved to the new identifier.
       project documentation check run, then no marker or citation names the superseded record
       outside the ADR directory and the changelog.
 - [ ] Given the three accepted ADRs that link the moved certificate module, when the
-      documentation check runs, then it passes, by the way the human instructed
-      ([spec](spec.md), *The links that the move breaks*).
+      documentation check runs, then it passes: the commit that moves the file repoints the link
+      targets alone, and says the human instructed it on 2026-12-07.
 - [ ] Given the architecture overview, when the structural test's overview check runs, then
       every module of `fleet-pki` and the new host reading is named.
 
@@ -92,5 +94,5 @@ with the human — nothing runs unattended
 and this ticket moves the certificate code the Server's CA and every admission rest on, rewrites the
 citations of a record across 88 files, and changes the checks that gate every merge. Stop: if an
 existing assertion would have to change, if `fleet-pki` cannot drop a dependency on `fleet-core`
-without changing behaviour, or if the human has not instructed how the broken links are handled, the
-session hands off with a note under `.scratch/`.
+without changing behaviour, or if a moved file is linked from an accepted ADR beyond the three the
+spec names, the session hands off with a note under `.scratch/`.

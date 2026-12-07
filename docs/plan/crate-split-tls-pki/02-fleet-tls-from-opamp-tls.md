@@ -12,7 +12,9 @@ has the features `client` and `post-quantum`. Its ML-DSA-65 key provider loads a
 The operator tool drops `opamp`. Every caller names the new paths, and no module re-exports the
 old ones. The structural test gains the rules for `fleet-tls`, the Rust check lints it per feature
 and refuses a classical `opamp` that links `fleet-pki`, and the architecture overview, `opamp`'s
-README and the security hardening guide name the new paths. It is a pure move: no existing
+README and the security hardening guide name the new paths. The commit that moves the TLS module
+repoints the link targets of the two accepted ADRs that link it, and changes no text of them, as
+the human instructed on 2026-12-07. It is a pure move: no existing
 assertion changes, and the hand-off lists every mechanical change the spec allows.
 
 ## Acceptance criteria
@@ -43,8 +45,8 @@ assertion changes, and the hand-off lists every mechanical change the spec allow
 - [ ] Given every HTTPS client of the Client, the Gateway and the operator tool, when the tests of
       the TLS 1.3 floor, the refused redirect and the timeouts run, then they pass unchanged.
 - [ ] Given the two accepted ADRs that link the moved TLS module, when the documentation check
-      runs, then it passes, by the way the human instructed ([spec](spec.md), *The links that
-      the move breaks*).
+      runs, then it passes: the commit that moves the file repoints the link targets alone, and
+      says the human instructed it on 2026-12-07.
 - [ ] Given the architecture overview, when the structural test's overview check runs, then
       every module of `fleet-tls` is named.
 
@@ -99,6 +101,7 @@ with the human — nothing runs unattended
 and this ticket moves the TLS floor every connection of both ends rests on, the publishable crate's
 public API and the checks that gate every merge. Stop: if an existing assertion would have to
 change, if loading the ML-DSA-65 key through `fleet-pki` changes an asserted error or refusal, or if
-`opamp`'s public `Connection` cannot name `fleet-tls`'s `ClientTls` without a re-export, the session
+`opamp`'s public `Connection` cannot name `fleet-tls`'s `ClientTls` without a re-export, or if a
+moved file is linked from an accepted ADR beyond the two the spec names, the session
 hands off with a note under `.scratch/`. In the first case it may land the move without the key
 dedupe, leave the backlog entry, and say so.

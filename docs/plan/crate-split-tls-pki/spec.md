@@ -98,7 +98,7 @@ behaviour changes: a host, an operator and the Server see nothing of the split.
   is one line, old identifier to new. On the human's instruction, that change is the first commit
   of ticket 01. The record names two tests that ticket 01 writes, so the flip cannot land on
   `main` before them.
-- **The links that the move breaks: a decision for the human.** Five accepted ADRs link a file
+- **The links that the move breaks: the human's instruction.** Five accepted ADRs link a file
   that moves, and the documentation check fails on a broken link:
   - [SEC-admission-by-client-certificate](../../adr/SEC-admission-by-client-certificate.md), the
     root of the certificate module (ticket 01);
@@ -113,11 +113,10 @@ behaviour changes: a host, an operator and the Server see nothing of the split.
   Nobody may rewrite an accepted ADR outside a normalization
   ([NUC-decisions-are-proposed-then-accepted §6](../../adr/NUC-decisions-are-proposed-then-accepted.md)).
   A normalization cannot repoint them: it starts only with no ticket under `docs/plan/`, and before
-  the move the new paths do not exist. So this plan asks the human to instruct that a ticket
-  repoints those links, and only their targets, in the commit that moves the file. The commit
-  records the instruction, as it records a status flip. The other way is a record that supersedes
-  each of the five, which this plan does not recommend for a path. Without the instruction, a ticket
-  stops before it moves a linked file.
+  the move the new paths do not exist. The human instructed on 2026-12-07 that tickets 01 and 02
+  repoint the link targets of these five links, and nothing else. The commit that moves the file
+  repoints its links, changes no text of the ADR, and says that the human instructed it on
+  2026-12-07. No other line of an accepted ADR changes.
 - **`fleet-pki`** takes the certificate module of `fleet-core` whole, and the strict decode of a
   request and the reading of a requested URI from its request module. The proofs, their URIs and
   the choice between them stay in `fleet-core`. The URI that names a host, and its reading from a
@@ -135,9 +134,16 @@ behaviour changes: a host, an operator and the Server see nothing of the split.
   ([NUC-large-work-is-planned §8](../../adr/NUC-large-work-is-planned.md)). That entry was the
   human's to triage; the human's decision of 2026-12-07 to split the crates is the triage. The
   two verifications of an ML-DSA-65 signature stay as they are; they are a follow-up.
-- **`opamp`** depends on `fleet-tls` directly, as the record recommends. The record marks this for
-  the human: the alternative takes the TLS by an abstraction and keeps `opamp` free of the second
-  crate, at the cost of the floor holding only where the application keeps it.
+- **The human's decisions of 2026-12-07**, after the first draft of the record:
+  - `opamp` depends on `fleet-tls` directly. The abstraction of the TLS stays a rejected
+    alternative in the record, open to a later ADR if a registry user asks for it.
+  - `fleet-tls` has the feature `client`, which holds `ClientTls`, the timeouts and the HTTPS
+    client builder, so `opamp`'s `server` feature links no `reqwest`.
+  - The operator tool depends on no `opamp`.
+  - The host URI, the reading of a host from a certificate and the proofs stay in `fleet-core`;
+    the strict decode of a request and the reading of a requested URI move to `fleet-pki`.
+  - A test that needs both halves moves to `fleet-core`'s tests with its name and assertions
+    unchanged.
 - **The operator tool** drops `opamp` and builds its HTTPS clients with `fleet-tls` (ticket 02).
 - **Manifests.** The two crates set `publish = true`, carry their own version below 1.0, a
   description, the workspace's licence and a README. Nobody runs `cargo publish`; the maintainer

@@ -41,6 +41,16 @@ decision on 2026-12-07 to split the crates is that triage.
 OpAMP specification defines. The goals are logical separation and publishability. The human asked
 about separate repositories and was advised against them.
 
+**What the human confirmed on 2026-12-07,** after the first draft of this record:
+
+- `opamp` depends on `fleet-tls` directly, not on an abstraction of the TLS;
+- `fleet-tls` has a feature `client`, so `opamp`'s `server` feature links no HTTPS client;
+- the operator tool does not depend on `opamp`;
+- the host URI, the reading of a host from a certificate and the proofs stay in `fleet-core`, and
+  the generic reading of a request moves to `fleet-pki`;
+- a test that needs both a neutral crate and `fleet-core` moves to `fleet-core`'s tests, with its
+  name and its assertions unchanged.
+
 **What the split does not buy.** A change to `fleet-tls` recompiles `opamp` and both ends, as a
 change to `opamp::tls` does today. Two more crates can compile in parallel with `fleet-core`. No
 build time was measured, and this record claims no gain in it.
@@ -516,8 +526,8 @@ None.
   workspace, which a registry user may prefer. Not chosen: the TLS 1.3 floor of
   [DEV-eight-crates-tls-pki-apart §4](DEV-eight-crates-tls-pki-apart.md) holds today because `opamp`
   builds the configuration itself. Handed one, it would hold only where the application keeps it.
-  The abstraction can still come in a later record when a user asks for it. **For the human:** this
-  record recommends the direct dependency.
+  The human chose the direct dependency on 2026-12-07. The abstraction can still come in a later
+  record when a user asks for it.
 - **`fleet-tls` depends on `fleet-pki` in every build.** Rejected: a classical build of `opamp`
   would link `rcgen` and `x509-parser` for ML-DSA code it does not carry.
 - **`fleet-tls` without a `client` feature.** Simpler. Rejected: `opamp`'s `server` feature would
