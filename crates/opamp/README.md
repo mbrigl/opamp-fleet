@@ -21,7 +21,11 @@ Two features add each side on top, end to end, and neither is on by default:
 
 - `client` — `opamp::client`: an agent's protocol state machine, a `Session` the program
   implements, and the WebSocket and plain-HTTP transports with backoff, heartbeat, limits and
-  throttling. A `Connection` describes the endpoint, the credential, and in a
+  throttling. The backoff, the reading of a `Retry-After`, and the bounded opening of a WebSocket
+  with the bounds of a silent one are those of
+  [fleet-transport](https://crates.io/crates/fleet-transport): `fleet_transport::client::Backoff`,
+  `fleet_transport::response::retry_after_seconds` and `fleet_transport::client::ws`. A
+  `Connection` describes the endpoint, the credential, and in a
   [fleet-tls](https://crates.io/crates/fleet-tls) `ClientTls` the trust anchors and the client
   certificate; the crate builds the TLS configuration and the HTTP client from it.
 - `server` — `opamp::server`: one endpoint for both transports around a `Handler` the program

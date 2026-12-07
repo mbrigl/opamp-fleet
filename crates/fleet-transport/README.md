@@ -33,13 +33,34 @@ Behind `server` it holds the listener a server serves an axum router on:
 With `post-quantum`, which turns on that of `fleet-tls`, a listener serves a second, ML-DSA
 identity to a peer that names its CA.
 
-Behind `client` or `server`, `fleet_transport::websocket` holds the one configuration of every
-WebSocket either side opens. `client` holds nothing more yet, and `response` nothing.
+Behind `client` it holds what a client shares with every other:
 
-Some items of `server::pace`, `server::listen` and `websocket` are public only so that a
-WebSocket server in another crate can read the floor and the sessions from the request it
-upgrades. They are hidden from the documentation and are no stable API; a paced WebSocket upgrade
-of this crate replaces them.
+- `fleet_transport::client::Backoff` — the wait between attempts to connect: exponential from one
+  second to a minute, with equal jitter, half the step plus a random share of the other half, so a
+  fleet that lost its server together does not come back on the same instants. The first wait
+  after a connection that stood was lost is drawn over 30 seconds, from zero. A wait a server
+  names is waited, floored at the next step and capped at 300 seconds.
+- `fleet_transport::client::ws::open` — the opening of a WebSocket, with its socket type
+  `Socket` and its error `Connect`. It takes the endpoint, the headers of the upgrade request,
+  the TLS connector, the message limit, a bound and an optional local address. One bound holds
+  the name's resolution, and one bound holds each address in turn, the TCP connection, the TLS
+  handshake and the upgrade together. An address not reached gives way to the next; an address
+  that answered ends the attempt with its answer. The TLS server name and the `Host` header are
+  the endpoint's name. `connect` and `connect_from` open one WebSocket without a bound.
+
+`client` turns on `response`, which holds what a client reads of an HTTP response:
+
+- `fleet_transport::response::retry_after_seconds` — a `Retry-After` in delta-seconds; an HTTP
+  date or anything else is `None`.
+
+Behind `client` or `server`, `fleet_transport::websocket` holds the one configuration of every
+WebSocket either side opens.
+
+Some items of `server::pace`, `server::listen`, `websocket` and `client` are public only so that a
+WebSocket server or client in another crate can read the floor and the sessions from the request
+it upgrades, floor a named wait, or act on a silent WebSocket. They are hidden from the
+documentation and are no stable API; a paced WebSocket upgrade and a liveness helper of this crate
+replace them.
 
 ## Versions
 

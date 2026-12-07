@@ -84,12 +84,16 @@ Nine crates in one workspace
   `client::ws`, one connection for every Agent of the session — and `client::connection`, which
   builds a connection and its headers from a `Connection` the application fills in, with its TLS
   and its HTTP client taken from the `fleet_tls::client::ClientTls` the `Connection` holds. The
-  WebSocket driver ends a connection on which nothing arrived for one heartbeat interval
-  (`client::ws::Silence`)
-  ([API-silent-websocket-is-ended](adr/API-silent-websocket-is-ended.md)),
-  and both drivers draw their reconnects and their waits after a refusal or an `Unavailable` from
-  `client::backoff`. The Client's reconnect jitter draws its spread from `random`. `uid` is the
-  `InstanceUid` and `attributes` the attribute keys both sides use.
+  WebSocket driver ends a connection on which nothing arrived for one heartbeat interval: it
+  derives the bounds from the heartbeat with `opamp::client::ws::silence_of` and acts on them
+  through `fleet_transport::client::ws::Silence`
+  ([API-silent-websocket-is-ended](adr/API-silent-websocket-is-ended.md)).
+  Both drivers draw their reconnects and their waits after a refusal or an `Unavailable` from
+  `fleet_transport::client::Backoff`, and read a `Retry-After` with
+  `fleet_transport::response::retry_after_seconds`. What a refusal, its `Retry-After` and an
+  `Unavailable` mean to a session stays in the drivers. The WebSocket driver, the probe and
+  `Connection::connect_websocket` open their socket with `fleet_transport::client::ws::open`.
+  `uid` is the `InstanceUid` and `attributes` the attribute keys both sides use.
   Behind `server`, the endpoint around a `Handler`, which answers a WebSocket's pings while it
   handles a message, and holds each WebSocket message and write to the floor of the listener it
   is served on, read from the request it upgrades. After its close frame
@@ -132,7 +136,8 @@ Nine crates in one workspace
   `Retry-After` over HTTP/1.1 alone, and is closed. Past a budget of 64 such answers, it is
   closed on accept
   ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)).
-  The listener draws that spread, and the closing instants of a spread drain, from `random`. It
+  The listener draws that spread, and the closing instants of a spread drain, from `random`, as
+  the backoff of `client` draws its jitter. It
   puts the peer address, the peer certificate, its floor and the set of upgraded sessions into
   every request, and a WebSocket server on it reads the last three from the request it upgrades.
   Every listener chooses the suite by its own order
@@ -143,8 +148,20 @@ Nine crates in one workspace
   Behind `client` or `server`, `websocket` is the one configuration of every WebSocket either
   side opens: the receive limit and a read buffer of 4 KiB, sized to an Agent's messages. The
   items `opamp` reads of `server` and `websocket` are public only for it, and hidden from the
-  documentation, until the crate offers a paced WebSocket upgrade of its own. The features
-  `response` and `client` hold nothing more so far.
+  documentation, until the crate offers a paced WebSocket upgrade of its own.
+  Behind `client`, `client::backoff` is the `Backoff` every reconnect and every retry of the Client
+  waits along: exponential from one second to a minute with equal jitter, the first wait after a
+  lost connection drawn over 30 seconds, and a wait a server names floored at the next step and
+  capped at 300 seconds
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)). The
+  Supervisor's restarts of a Managed Process and the package downloads wait along it too.
+  `client::ws` opens a WebSocket within one bound on the name's resolution and one on each
+  address in turn, from a local address where the caller names one, and holds `Silence`, the
+  ping and end bounds of a silent WebSocket. Its inputs are neutral: the endpoint, the headers,
+  the connector, the message limit, the bound and the local address. `client` turns on
+  `response`, whose `response` module reads a `Retry-After` in delta-seconds.
+  `Backoff::at_least_a_step` and `Silence` are public only for `opamp` and the Gateway's upstream
+  pool, and hidden from the documentation.
 - **`fleet-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
   named by nothing of this project: no URI, no product name, no workspace crate but `fleet-pki`,
   and that one only behind `post-quantum`
