@@ -68,8 +68,7 @@ fetch behaves as today. The installation chapters of the manual say how.
 
 ## Blocked by
 
-- docs/plan/http-proxy/03-no-proxy-list.md
-- docs/plan/http-proxy/04-proxy-basic-auth.md
+- docs/plan/http-proxy/02-https-no-proxy-and-basic-auth.md
 
 ## Mode
 
