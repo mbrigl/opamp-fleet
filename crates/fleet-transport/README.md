@@ -62,10 +62,17 @@ Behind `client` it holds what a client shares with every other:
   for the ping bound and to end the connection once nothing arrived for the end bound. A pong is a
   sign of life as much as a message. The caller pings and ends in its own way.
 
-`client` turns on `response`, which holds what a client reads of an HTTP response:
+`client` turns on `response`, which holds what a client reads of an HTTP response with
+[reqwest](https://crates.io/crates/reqwest), and adds `reqwest` alone:
 
-- `fleet_transport::response::retry_after_seconds` — a `Retry-After` in delta-seconds; an HTTP
-  date or anything else is `None`.
+- `fleet_transport::response::read_within` — a response's body read into memory within a limit.
+  A body whose `Content-Length` states more than the limit is refused before it is read; any
+  other is abandoned at the first chunk past the limit. Its error, `ReadError`, says which of the
+  two it was, or that the read failed, so each caller words the refusal itself.
+- `fleet_transport::response::retry_after` — the `Retry-After` of a header map in delta-seconds.
+  The map is `http`'s, so the response of a refused WebSocket handshake serves as well.
+- `fleet_transport::response::retry_after_seconds` — a `Retry-After` value in delta-seconds; an
+  HTTP date or anything else is `None`.
 
 Every WebSocket either side opens takes one configuration: the message limit, the frame limit
 moved with it, and a read buffer of 4 KiB.

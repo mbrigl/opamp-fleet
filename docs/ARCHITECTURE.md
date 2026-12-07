@@ -90,9 +90,11 @@ Nine crates in one workspace
   ([API-silent-websocket-is-ended](adr/API-silent-websocket-is-ended.md)).
   Both drivers draw their reconnects and their waits after a refusal or an `Unavailable` from
   `fleet_transport::client::Backoff`, and read a `Retry-After` with
-  `fleet_transport::response::retry_after_seconds`. What a refusal, its `Retry-After` and an
-  `Unavailable` mean to a session stays in the drivers. The WebSocket driver, the probe and
-  `Connection::connect_websocket` open their socket with `fleet_transport::client::ws::open`.
+  `fleet_transport::response::retry_after`; the plain-HTTP driver reads its bodies within the
+  message size limit with `fleet_transport::response::read_within`. What a refusal, its
+  `Retry-After` and an `Unavailable` mean to a session stays in the drivers. The WebSocket
+  driver, the probe and `Connection::connect_websocket` open their socket with
+  `fleet_transport::client::ws::open`.
   `uid` is the `InstanceUid` and `attributes` the attribute keys both sides use.
   Behind `server`, the endpoint around a `Handler`, which answers a WebSocket's pings while it
   handles a message. Its WebSocket upgrade is `fleet-transport`'s paced upgrade: the handler's
@@ -167,8 +169,14 @@ Nine crates in one workspace
   limit, the bound and the local address. It holds `Silence`, the ping and end bounds of a silent
   WebSocket, and `Liveness`, the watch that reads a socket within them and tells its caller when
   to ping and when to end; `opamp`'s WebSocket driver and the Gateway's upstream pool read their
-  sockets through it. `client` turns on `response`, whose `response` module reads a `Retry-After`
-  in delta-seconds.
+  sockets through it. `client` turns on `response`, which adds `reqwest` alone. Its adapter
+  `response` holds what a client reads of an HTTP response: `read_within`, a body read into
+  memory within a limit, refused before it is read when its `Content-Length` states more and at
+  the first chunk past the limit otherwise, with an error that says which, so that each caller
+  words the refusal itself; `retry_after`, the `Retry-After` of a header map in delta-seconds;
+  and `retry_after_seconds`, the reading of the value. `opamp`'s drivers, the Client's package
+  download, the Gateway's fetches of the revocation list and the floors, and the operator tool
+  read through it.
 - **`fleet-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
   named by nothing of this project: no URI, no product name, no workspace crate but `fleet-pki`,
   and that one only behind `post-quantum`
@@ -265,8 +273,10 @@ Nine crates in one workspace
   (OPS-operator-program-fleetctl §29); no command calls it yet. `fetch` reads every download
   within a cap, and `fetch::upstream` holds the parsers of what upstream sends; the crate has no
   library, so the fuzz targets `checksum_file` and `release_listing` compile that file by its path
-  (Q-2). It builds its HTTPS clients with `fleet-tls` and names no `opamp`. The crate depends on
-  neither end: what it shares with the Client — the 7z Unix-mode convention
+  (Q-2). What it holds in memory it reads with `fleet_transport::response::read_within`, and it
+  names `fleet-transport` with `response` alone, so it links no WebSocket and no server stack
+  through it. It builds its HTTPS clients with `fleet-tls` and names no `opamp`. The crate
+  depends on neither end: what it shares with the Client — the 7z Unix-mode convention
   (`archive::unix_mode_attributes`; its tests also use the unpacker), the links a tree package
   keeps (`tree::KeptLink`, `tree::is_kept`), the PKCS#12 reader (`identity::pkcs12::open`), and
   the reads of an administrator's file (`nofollow::read_privileged` with `nofollow::Named`,
