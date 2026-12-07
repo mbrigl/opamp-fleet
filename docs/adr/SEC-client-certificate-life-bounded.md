@@ -1,6 +1,6 @@
 # SEC-client-certificate-life-bounded: The Server refuses a client certificate life above 90 days at startup
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
 - **Applies to:** `[client_ca] validity_days` of `server.toml`, its check in `crates/fleet-server/src/config.rs`, the life `crates/fleet-server/src/ca.rs` gives a classical or an ML-DSA-65 client certificate, `config/server.toml`, and every document that names the life of a client certificate or the upgrade step that lowers it

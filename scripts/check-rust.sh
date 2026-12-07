@@ -31,11 +31,29 @@
 # file there that names "CARGO_MANIFEST_DIR" reads the tree, so it carries that mark or a line
 # `//! Not structural: <reason>`; one with neither fails the run before any build.
 #
+# With --changed, which scripts/check-all.sh passes in its own changed mode, the run covers the
+# affected crates only (DEV-local-checks-scope-affected-crates): the crates the branch changed,
+# against the merge base with origin/main, else main, untracked files included, and every
+# workspace crate that depends on one of them by a normal, build or development dependency,
+# transitively, read from 'cargo tree'. A crate is changed by a path in its directory, or by a
+# file outside it that one of its sources compiles in through include_str! or include_bytes!. The
+# default pass builds, tests and lints the affected crates, and the post-quantum pass those of
+# them whose manifest declares the feature. The lints of opamp per feature, the lints of
+# fleet-agent per kind with its test without any, and the token tests of fleet-server and of
+# fleet-tools run where that crate is affected. The fuzz targets are checked where fuzz/ changed
+# or an affected crate is one fuzz/Cargo.toml depends on. The tests that read the tree, the
+# refusal of an unmarked one, the dependency-graph checks of the post-quantum feature and the
+# format check run in every scope. A change to the root Cargo.toml, Cargo.lock,
+# rust-toolchain.toml, a file under .cargo/, this script or a library it sources runs the whole
+# workspace, as does a run on main or without a merge base. The first line names the affected
+# crates, or why the run is whole. CI runs the script without --changed, so the whole workspace,
+# on every pull request.
+#
 # Needs the Rust toolchain of rust-toolchain.toml, and SoftHSM2 for the tests of the keys on a
 # token; the Dev Container provides both.
 #
 # Usage:
-#     scripts/check-rust.sh [--root <dir>]
+#     scripts/check-rust.sh [--root <dir>] [--changed]
 # Exit code 0 when everything passes; the first failing command ends the run.
 # It exits 2 on an argument it does not read or a root that is no directory.
 
@@ -43,11 +61,120 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
-usage="scripts/check-rust.sh [--root <dir>]"
+# The libraries this script sources, by the directives above each 'source': a change to one runs
+# the whole workspace in changed mode. Read before enter_root changes the directory.
+mapfile -t own_inputs < <(echo scripts/check-rust.sh
+  sed -n 's|^[[:space:]]*# shellcheck .*source=\(lib/[A-Za-z0-9_.-]*\).*|scripts/\1|p' "${BASH_SOURCE[0]}")
+usage="scripts/check-rust.sh [--root <dir>] [--changed]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
-rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
+changed_mode=0
+if [[ "${ARGS[0]-}" == --changed ]]; then
+  changed_mode=1
+  ARGS=("${ARGS[@]:1}")
+fi
+rest_args "${BASH_SOURCE[0]}" "$usage" 0 ${ARGS[@]+"${ARGS[@]}"}
 
 command -v cargo >/dev/null || { echo "cargo is required (rust-toolchain.toml names the toolchain)" >&2; exit 1; }
+
+mapfile -t members < <(sed -n 's/^members *= *\[\(.*\)\]/\1/p' Cargo.toml \
+  | tr -d '" ' | tr ',' '\n')
+(( ${#members[@]} )) || { echo "Cargo.toml names no workspace members on one line" >&2; exit 1; }
+
+# The scope of a run in changed mode. WHOLE says why a run covers the whole workspace; empty, the
+# run covers the crates of AFFECTED, in the order of the members.
+WHOLE="" AFFECTED=()
+if ((changed_mode)); then
+  # shellcheck source-path=SCRIPTDIR source=lib/git.sh
+  source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
+  branch="$(git symbolic-ref --short -q HEAD 2>/dev/null || true)"
+  base="$(main_merge_base HEAD || true)"
+  changed=()
+  if [[ "$branch" == main ]]; then
+    WHOLE="the checkout is on main"
+  elif [[ -z "$base" ]]; then
+    WHOLE="no merge base with origin/main or main"
+  else
+    # NUL-separated, as scripts/check-all.sh reads them: on lines, git quotes a special character.
+    mapfile -d '' -t changed < <(git diff -z --name-only --no-renames "$base" --
+      git ls-files -z --others --exclude-standard)
+  fi
+  fuzz_changed=0
+  for path in ${changed[@]+"${changed[@]}"}; do
+    if [[ "$path" == fuzz/* ]]; then fuzz_changed=1; fi
+  done
+  for path in ${changed[@]+"${changed[@]}"}; do
+    case "$path" in
+      Cargo.toml | Cargo.lock | rust-toolchain.toml | .cargo/*) WHOLE="$path changed" ;;
+    esac
+    for input in "${own_inputs[@]}"; do
+      if [[ "$path" == "$input" ]]; then WHOLE="$path changed"; fi
+    done
+    if [[ -n "$WHOLE" ]]; then break; fi
+  done
+fi
+if ((changed_mode)) && [[ -z "$WHOLE" ]]; then
+  # Each member's package name, and the members it depends on directly, from Cargo's resolve with
+  # every feature on, so no edge behind a feature is missed: 'cargo tree' prints each member at
+  # depth 0, then its direct dependencies at depth 1, each member in full.
+  declare -A name_of=() deps_of=()
+  for member in "${members[@]}"; do name_of[$member]=""; done
+  graph="$(cargo tree --workspace --locked -e normal,build,dev --target all --all-features \
+    --depth 1 --no-dedupe --prefix depth --format '{p}')"
+  root="" phys="$(pwd -P)"
+  while read -r line; do
+    [[ "$line" =~ ^([01])([A-Za-z0-9_-]+)\ v[^\ ]+\ \(([^\)]+)\) ]] || continue
+    dir="${BASH_REMATCH[3]#"$ROOT"/}" dir="${dir#"$phys"/}"
+    [[ -v "name_of[$dir]" ]] || continue
+    name_of[$dir]="${BASH_REMATCH[2]}"
+    if [[ "${BASH_REMATCH[1]}" == 0 ]]; then
+      root="${BASH_REMATCH[2]}"
+    elif [[ -n "$root" && "${BASH_REMATCH[2]}" != "$root" ]]; then
+      deps_of[$root]+=" ${BASH_REMATCH[2]} "
+    fi
+  done <<< "$graph"
+  # The changed crates: a changed path in a member's directory, or a file a member's source
+  # compiles in, resolved against the directory of the source that names it.
+  declare -A affected=()
+  for member in "${members[@]}"; do
+    for path in ${changed[@]+"${changed[@]}"}; do
+      if [[ "$path" == "$member"/* ]]; then affected[${name_of[$member]}]=1; fi
+    done
+    while IFS=: read -r file literal; do
+      included="$(realpath -m --relative-to="$ROOT" "$(dirname "$file")/$literal")"
+      for path in ${changed[@]+"${changed[@]}"}; do
+        if [[ "$path" == "$included" ]]; then affected[${name_of[$member]}]=1; fi
+      done
+    done < <(grep -rEo --include='*.rs' 'include_(str|bytes)!\("[^"]+"\)' "$member" 2>/dev/null \
+      | sed -E 's/include_(str|bytes)!\("([^"]+)"\)$/\2/')
+  done
+  # The crates that depend on an affected one, until none is added.
+  grown=1
+  while ((grown)); do
+    grown=0
+    for crate in "${!deps_of[@]}"; do
+      [[ -v "affected[$crate]" ]] && continue
+      for dep in ${deps_of[$crate]}; do
+        if [[ -v "affected[$dep]" ]]; then affected[$crate]=1; grown=1; break; fi
+      done
+    done
+  done
+  for member in "${members[@]}"; do
+    if [[ -v "affected[${name_of[$member]}]" ]]; then AFFECTED+=("${name_of[$member]}"); fi
+  done
+  if ((${#AFFECTED[@]} == ${#members[@]})); then
+    WHOLE="every crate is affected"
+    AFFECTED=()
+  fi
+fi
+if ((changed_mode)) && [[ -n "$WHOLE" ]]; then
+  echo "check-rust: the whole workspace, as $WHOLE."
+elif ((changed_mode)); then
+  echo "check-rust: affected crates: ${AFFECTED[*]:-none}; CI runs the whole workspace."
+fi
+scoped=0
+if ((changed_mode)) && [[ -z "$WHOLE" ]]; then scoped=1; fi
+# in_scope <crate> — whether the run covers the crate: the whole workspace, or an affected crate.
+in_scope() { ((!scoped)) || [[ " ${AFFECTED[*]-} " == *" $1 "* ]]; }
 
 # The tests of the keys on a PKCS#11 token run against SoftHSM2 where it is installed, a token
 # directory of their own in a temporary directory; a CI run without it fails, and so does a run
@@ -62,12 +189,9 @@ trap 'rm -rf "$log" ${SOFTHSM_DIR:+"$SOFTHSM_DIR"}' EXIT
 # crate. The crates come in the order of the workspace's members, which lists a crate after those
 # it depends on. Each run resolves features for the whole workspace, as the build below does, so
 # the two share every artifact. The workspace's tests below run them again, in a few seconds.
-mapfile -t members < <(sed -n 's/^members *= *\[\(.*\)\]/\1/p' Cargo.toml \
-  | tr -d '" ' | tr ',' '\n')
-(( ${#members[@]} )) || { echo "Cargo.toml names no workspace members on one line" >&2; exit 1; }
 # A test that reads the tree through "CARGO_MANIFEST_DIR" and carries neither the mark nor the
 # reason it is left out is named, so a structural test cannot miss the early run unseen.
-structural=() unmarked=()
+structural=() readers=() unmarked=()
 for member in "${members[@]}"; do
   for file in "$member"/tests/*.rs; do
     [[ -f "$file" ]] || continue
@@ -75,9 +199,12 @@ for member in "${members[@]}"; do
     IFS= read -r first < "$file" || true
     if [[ "$first" == "//! Structural:"* ]]; then
       structural+=("$file")
-    elif grep -qF '"CARGO_MANIFEST_DIR"' "$file" \
-      && ! grep -qE '^//! Not structural:[[:space:]]*[^[:space:]]' "$file"; then
-      unmarked+=("$file")
+    elif grep -qF '"CARGO_MANIFEST_DIR"' "$file"; then
+      if grep -qE '^//! Not structural:[[:space:]]*[^[:space:]]' "$file"; then
+        readers+=("$file")
+      else
+        unmarked+=("$file")
+      fi
     fi
   done
 done
@@ -91,13 +218,63 @@ fi
 for file in ${structural[@]+"${structural[@]}"}; do
   cargo test --workspace --locked --test "$(basename "$file" .rs)"
 done
+# The tests on the stores run in scripts/check-store.sh, which runs the whole library and the
+# integration tests that open them, and the G-20 tests in scripts/check-g20.sh. Run here as well,
+# they would run twice, and two test processes on one database open twice the schemas each caps
+# itself at. So the workspace's tests run without the variables that name a store or the G-20
+# stack, and their tests on them skip. A store's variables are dropped by their prefix, so one
+# added later is dropped too.
+unnamed=(-u FLEET_G20_STACK)
+for name in "${!FLEET_TEST_POSTGRES_@}" "${!FLEET_TEST_S3_@}"; do unnamed+=(-u "$name"); done
+# In a scope, the other tests that read the tree run too, one run each with the workspace's
+# features as the structural ones: a change outside every crate may break them.
+if ((scoped)); then
+  for file in ${readers[@]+"${readers[@]}"}; do
+    env "${unnamed[@]}" cargo test --workspace --locked --test "$(basename "$file" .rs)"
+  done
+fi
+# The crates of the default pass: the workspace, or in a scope the affected crates, which may be
+# none.
+sel=(--workspace)
+if ((scoped)); then
+  sel=()
+  for c in ${AFFECTED[@]+"${AFFECTED[@]}"}; do sel+=(-p "$c"); done
+fi
 # The crates with the feature, and the feature of each, as Cargo takes them at the workspace root.
 pq_crates=(opamp fleet-core fleet-agent fleet-server fleet-tools)
 pq_features="$(printf '%s/post-quantum,' "${pq_crates[@]}")"
 pq_features="${pq_features%,}"
 pq_packs=()
 for c in "${pq_crates[@]}"; do pq_packs+=(-p "$c"); done
-cargo build --workspace --locked
+graph_features="$pq_features"
+# In a scope, the post-quantum pass covers the affected crates whose manifest declares the
+# feature, in the order of the members; a crate without it, such as fleet-util, has no such pass.
+# It turns the feature on in each crate with it that those crates depend on directly as well,
+# development dependencies included, as the whole run does: a test of fleet-tools runs
+# fleet-server, which fleet-tools' own feature leaves without it. Cargo takes a feature of no
+# crate further away, and a dependency of a dependency takes it through its parent's feature.
+pq_sel=(--workspace)
+if ((scoped)); then
+  declare -A declares=() built=()
+  pq_sel=() pq_packs=()
+  for member in "${members[@]}"; do
+    c="${name_of[$member]}"
+    grep -q '^post-quantum *=' <<< "$(sed -n '/^\[features\]/,/^\[/p' "$member/Cargo.toml")" || continue
+    declares[$c]=1
+    if in_scope "$c"; then pq_packs+=(-p "$c") built[$c]=1; fi
+  done
+  for c in "${!built[@]}"; do
+    for dep in ${deps_of[$c]-}; do built[$dep]=1; done
+  done
+  pq_features=""
+  for member in "${members[@]}"; do
+    c="${name_of[$member]}"
+    if [[ -v "declares[$c]" && -v "built[$c]" ]]; then pq_features+="$c/post-quantum,"; fi
+  done
+  pq_features="${pq_features%,}"
+  pq_sel=(${pq_packs[@]+"${pq_packs[@]}"})
+fi
+if ((${#sel[@]})); then cargo build "${sel[@]}" --locked; fi
 # What every target of the workspace links, build scripts included, development dependencies not.
 # Read whole, not piped into 'grep -q': under pipefail a match that ends grep early can fail the
 # pipe and read as no match.
@@ -105,7 +282,7 @@ linked() {
   cargo tree --workspace --locked -e normal,build --target all --prefix none "$@" | awk '{ print $1 }'
 }
 default_graph="$(linked)"
-pq_graph="$(linked --features "$pq_features")"
+pq_graph="$(linked --features "$graph_features")"
 for pq in "ml-dsa PKG-signatures-hybrid-ml-dsa §14" \
   "libcrux-ml-kem SEC-key-exchange-hybrid-ml-kem §7"; do
   read -r crate clause <<< "$pq"
@@ -120,38 +297,53 @@ for pq in "ml-dsa PKG-signatures-hybrid-ml-dsa §14" \
     exit 1
   fi
 done
-cargo build --workspace --locked --features "$pq_features"
-# The tests on the stores run in scripts/check-store.sh, which runs the whole library and the
-# integration tests that open them, and the G-20 tests in scripts/check-g20.sh. Run here as well,
-# they would run twice, and two test processes on one database open twice the schemas each caps
-# itself at. So the workspace's tests run without the variables that name a store or the G-20
-# stack, and their tests on them skip. A store's variables are dropped by their prefix, so one
-# added later is dropped too.
-unnamed=(-u FLEET_G20_STACK)
-for name in "${!FLEET_TEST_POSTGRES_@}" "${!FLEET_TEST_S3_@}"; do unnamed+=(-u "$name"); done
-env "${unnamed[@]}" cargo test --workspace --locked
-env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features"
+if ((${#pq_sel[@]})); then cargo build "${pq_sel[@]}" --locked --features "$pq_features"; fi
+if ((${#sel[@]})); then env "${unnamed[@]}" cargo test "${sel[@]}" --locked; fi
+if ((${#pq_packs[@]})); then
+  env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features"
+fi
 # The test harness keeps a passing test's output to itself, so the tests of the keys on a token
 # run again with theirs shown, for the skip they would say aloud.
 if [[ -n "${FLEET_TEST_PKCS11_MODULE:-}" ]]; then
-  cargo test -p fleet-server --test pkcs11 --locked -- --nocapture 2>&1 | tee "$log"
-  cargo test -p fleet-tools --locked -- --nocapture token 2>&1 | tee -a "$log"
+  if in_scope fleet-server; then
+    cargo test -p fleet-server --test pkcs11 --locked -- --nocapture 2>&1 | tee "$log"
+  fi
+  if in_scope fleet-tools; then
+    cargo test -p fleet-tools --locked -- --nocapture token 2>&1 | tee -a "$log"
+  fi
   if softhsm_skipped "$log"; then
     exit 1
   fi
 fi
 cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo clippy --workspace --all-targets --locked --features "$pq_features" -- -D warnings
-for feature in "" client server post-quantum client,post-quantum server,post-quantum; do
-  cargo clippy -p opamp --all-targets --locked --no-default-features --features "$feature" -- -D warnings
-done
+if ((${#sel[@]})); then cargo clippy "${sel[@]}" --all-targets --locked -- -D warnings; fi
+if ((${#pq_sel[@]})); then
+  cargo clippy "${pq_sel[@]}" --all-targets --locked --features "$pq_features" -- -D warnings
+fi
+if in_scope opamp; then
+  for feature in "" client server post-quantum client,post-quantum server,post-quantum; do
+    cargo clippy -p opamp --all-targets --locked --no-default-features --features "$feature" -- -D warnings
+  done
+fi
 # The wrapped kinds are the features of fleet-agent's [features] table other than `default` and
 # `post-quantum`, read from there so that a kind adds its feature and nothing here.
 mapfile -t kinds < <(sed -n '/^\[features\]/,/^\[/{/^[a-z0-9_-]* *=/p;}' crates/fleet-agent/Cargo.toml \
   | cut -d= -f1 | tr -d ' ' | grep -vx -e default -e post-quantum || true)
-for feature in "" "${kinds[@]}"; do
-  cargo clippy -p fleet-agent --all-targets --locked --no-default-features --features "$feature" -- -D warnings
-done
-cargo test -p fleet-agent --locked --no-default-features
-cargo check --manifest-path fuzz/Cargo.toml --locked --target-dir "${CARGO_TARGET_DIR:-target}"
+if in_scope fleet-agent; then
+  for feature in "" "${kinds[@]}"; do
+    cargo clippy -p fleet-agent --all-targets --locked --no-default-features --features "$feature" -- -D warnings
+  done
+  cargo test -p fleet-agent --locked --no-default-features
+fi
+# In a scope, the fuzz targets are checked when a path under fuzz/ changed or an affected crate is
+# one that fuzz/Cargo.toml depends on by its path.
+fuzz=1
+if ((scoped)); then
+  fuzz="$fuzz_changed"
+  while read -r dir; do
+    if [[ -n "${name_of[$dir]-}" ]] && in_scope "${name_of[$dir]}"; then fuzz=1; fi
+  done < <(sed -n 's|^[A-Za-z0-9_-]* *= *{.*path *= *"\.\./\([^"]*\)".*|\1|p' fuzz/Cargo.toml 2>/dev/null)
+fi
+if ((fuzz)); then
+  cargo check --manifest-path fuzz/Cargo.toml --locked --target-dir "${CARGO_TARGET_DIR:-target}"
+fi

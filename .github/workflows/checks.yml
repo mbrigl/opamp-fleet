@@ -262,6 +262,8 @@ jobs:
         run: bash scripts/check-shell.sh
       - name: Self-test the glibc floor check
         run: bash scripts/test-check-glibc-floor.sh
+      - name: Self-test the Rust check and its changed mode
+        run: bash scripts/test-check-rust.sh
 
   rust:
     runs-on: ubuntu-latest

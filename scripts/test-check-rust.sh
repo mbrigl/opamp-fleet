@@ -1,0 +1,387 @@
+#!/usr/bin/env bash
+#
+# Self-test of scripts/check-rust.sh and its changed mode. Verifies: DEV-local-checks-scope-affected-crates
+#
+# Each case runs a copy of the check in a throwaway git repository: a workspace of six crates named
+# as this repository's, with the manifests, the tests and the fuzz manifest the check reads, and a
+# stub `cargo` first on PATH. The stub writes each command it receives to a file and answers the
+# query of the workspace's graph with a fixed resolve, the graph of this repository's crates. A case
+# changes paths on a branch, runs the check, and asserts the commands the stub received and the
+# first line the check printed. Nothing is built. Cases also hold that the check runner passes
+# --changed to the check only in its own changed mode, and that the `checks.yml` workflow runs the
+# check without it.
+#
+# Inputs: scripts/check-rust.sh scripts/lib/ scripts/check-all.sh .github/workflows/checks.yml
+#
+# Usage:
+#     scripts/test-check-rust.sh
+# Exit code 0 when every case passes, 1 otherwise.
+
+set -uo pipefail
+
+# shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
+
+# g <dir> <git args...> — git in the fixture with an identity, so that commits need no config.
+g() {
+  local dir="$1"; shift
+  fixture "$dir"
+  git -C "$dir" -c user.name=t -c user.email=t@example.invalid "$@"
+}
+
+PQ="opamp/post-quantum,fleet-core/post-quantum,fleet-agent/post-quantum,fleet-server/post-quantum,fleet-tools/post-quantum"
+GRAPH_QUERY="tree --workspace --locked -e normal,build,dev --target all --all-features --depth 1 --no-dedupe --prefix depth --format {p}"
+
+# The workspace, its members in the order of this repository's manifest. Each crate with the
+# post-quantum feature declares it; fleet-agent declares two wrapped kinds besides.
+repo="$work/repo"
+mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
+cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
+cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" "$repo/scripts/lib/"
+members=(opamp fleet-core fleet-util fleet-server fleet-agent fleet-tools)
+{
+  printf '[workspace]\nmembers = ['
+  for m in "${members[@]}"; do printf '"crates/%s"%s' "$m" "$([[ "$m" == fleet-tools ]] || echo ', ')"; done
+  printf ']\n'
+} > "$repo/Cargo.toml"
+for m in "${members[@]}"; do
+  mkdir -p "$repo/crates/$m/src" "$repo/crates/$m/tests"
+  printf '[package]\nname = "%s"\n' "$m" > "$repo/crates/$m/Cargo.toml"
+  case "$m" in
+    fleet-util) ;;
+    fleet-agent) printf '\n[features]\ndefault = ["kind-a", "kind-b"]\npost-quantum = []\nkind-a = []\nkind-b = []\n\n[dependencies]\n' \
+      >> "$repo/crates/$m/Cargo.toml" ;;
+    *) printf '\n[features]\npost-quantum = []\n\n[dependencies]\n' >> "$repo/crates/$m/Cargo.toml" ;;
+  esac
+  printf '//! %s\n' "$m" > "$repo/crates/$m/src/lib.rs"
+done
+# fleet-tools compiles in one file of config/examples/, not the other.
+printf 'pub const X: &str = include_str!("../../../config/examples/x.yaml");\n' >> "$repo/crates/fleet-tools/src/lib.rs"
+: > "$repo/config/examples/x.yaml"
+: > "$repo/config/examples/y.yaml"
+# A structural test, a test that reads the tree and says why it is not structural, and a plain one.
+printf '//! Structural: reads a source.\n' > "$repo/crates/fleet-core/tests/marked.rs"
+printf '//! Runs a script.\n//!\n//! Not structural: it runs the script.\nconst D: &str = env!("CARGO_MANIFEST_DIR");\n' \
+  > "$repo/crates/fleet-tools/tests/reader.rs"
+printf '//! A test.\n' > "$repo/crates/fleet-server/tests/plain.rs"
+printf '[package]\nname = "fuzz"\n\n[dependencies]\n' > "$repo/fuzz/Cargo.toml"
+for m in opamp fleet-agent fleet-server fleet-core fleet-util; do
+  printf '%s = { path = "../crates/%s" }\n' "$m" "$m" >> "$repo/fuzz/Cargo.toml"
+done
+: > "$repo/Cargo.lock"
+: > "$repo/rust-toolchain.toml"
+: > "$repo/.cargo/config.toml"
+: > "$repo/docs/a.md"
+# The resolve of this repository's workspace, as 'cargo tree' prints the graph query: each member
+# at depth 0 and its direct dependencies at depth 1, a crate of the registry among them.
+{
+  echo "0opamp v0.20.0 (@ROOT@/crates/opamp)"
+  echo "1prost v0.14.1"
+  echo "0fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
+  echo "0fleet-util v0.8.11 (@ROOT@/crates/fleet-util)"
+  echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
+  echo "0fleet-server v0.8.11 (@ROOT@/crates/fleet-server)"
+  for d in fleet-core opamp fleet-agent; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  echo "0fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)"
+  for d in fleet-core fleet-util opamp fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  echo "0fleet-tools v0.8.11 (@ROOT@/crates/fleet-tools)"
+  for d in fleet-core fleet-util opamp fleet-agent fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+} > "$work/graph"
+cat > "$repo/bin/cargo" <<'STUB'
+#!/bin/sh
+echo "$*" >> "$CARGO_CALLS"
+case "$*" in
+  *"--depth 1"*) sed "s|@ROOT@|$PWD|g" "$CARGO_GRAPH" ;;
+esac
+exit 0
+STUB
+chmod +x "$repo/bin/cargo"
+git -C "$repo" init -q -b main
+g "$repo" add -A
+g "$repo" commit -q -m init
+calls="$work/calls"
+
+# The commands of the run of the whole workspace, in their order, as the stub receives them.
+whole=(
+  "test --workspace --locked --test marked"
+  "build --workspace --locked"
+  "tree --workspace --locked -e normal,build --target all --prefix none"
+  "tree --workspace --locked -e normal,build --target all --prefix none --features $PQ"
+  "build --workspace --locked --features $PQ"
+  "test --workspace --locked"
+  "test -p opamp -p fleet-core -p fleet-agent -p fleet-server -p fleet-tools --locked --features $PQ"
+  "test -p fleet-server --test pkcs11 --locked -- --nocapture"
+  "test -p fleet-tools --locked -- --nocapture token"
+  "fmt --all --check"
+  "clippy --workspace --all-targets --locked -- -D warnings"
+  "clippy --workspace --all-targets --locked --features $PQ -- -D warnings"
+)
+for f in "" client server post-quantum client,post-quantum server,post-quantum; do
+  whole+=("clippy -p opamp --all-targets --locked --no-default-features --features $f -- -D warnings")
+done
+for f in "" kind-a kind-b; do
+  whole+=("clippy -p fleet-agent --all-targets --locked --no-default-features --features $f -- -D warnings")
+done
+whole+=(
+  "test -p fleet-agent --locked --no-default-features"
+  "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
+)
+
+# branch <path>... — the branch 'feature' from main, with each path changed, a new one untracked:
+# a comment line added, so a changed script still runs.
+branch() {
+  local p
+  g "$repo" switch -q -f -C feature main
+  git -C "$repo" clean -q -fd -e bin
+  for p in "$@"; do
+    mkdir -p "$repo/$(dirname "$p")"
+    echo '# changed' >> "$repo/$p"
+  done
+}
+
+# rust [args...] — run the copy in the fixture, the stub answering the graph query from $GRAPH,
+# else from the resolve above; sets OUT to its output, RC to its exit code, and
+# CALLS to the commands the stub received, one per line.
+rust() {
+  : > "$calls"
+  OUT="$(cd "$repo" && env -i PATH="$repo/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
+    CARGO_GRAPH="${GRAPH:-$work/graph}" FLEET_TEST_PKCS11_MODULE=stub bash scripts/check-rust.sh "$@" 2>&1)"
+  RC=$?
+  CALLS="$(cat "$calls")"
+}
+
+# ran <case> <command> — the stub received the command; not_ran — it did not.
+ran() { check "$1: runs '$2'" grep -qxF -- "$2" <<< "$CALLS"; }
+not_ran() { check "$1: does not run '$2'" test "$(grep -cxF -- "$2" <<< "$CALLS")" -eq 0; }
+
+# The commands of the default pass that name crates: build, tests and lint.
+DEFAULT_PASS='^(build|test) (-p [a-z-]+ )+--locked$|^clippy (-p [a-z-]+ )+--all-targets --locked -- -D warnings$'
+
+# packs <crate>... — the crates as the -p arguments of one command.
+packs() { local c out=""; for c in "$@"; do out+="-p $c "; done; echo "${out% }"; }
+
+# --- the whole workspace ---------------------------------------------------------------------
+
+expected="$(printf '%s\n' "${whole[@]}")"
+branch crates/fleet-tools/src/lib.rs
+rust
+check "without --changed, the check passes" test "$RC" -eq 0
+check "without --changed, the stub receives exactly the commands of the whole run" test "$CALLS" = "$expected"
+[[ "$CALLS" == "$expected" ]] || diff <(echo "$expected") <(echo "$CALLS") | sed 's/^/    /' >&2
+
+for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml scripts/check-rust.sh \
+  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/git.sh; do
+  branch crates/fleet-tools/src/lib.rs "$path"
+  rust --changed
+  check "a change to $path: the check passes" test "$RC" -eq 0
+  check "a change to $path runs the whole workspace" test "$CALLS" = "$expected"
+  check "a change to $path: the first line says why the run is whole" \
+    test "$(head -n 1 <<< "$OUT")" = "check-rust: the whole workspace, as $path changed."
+done
+
+g "$repo" switch -q -f main
+echo changed >> "$repo/crates/fleet-tools/src/lib.rs"
+rust --changed
+check "on main, the run is whole" test "$CALLS" = "$expected"
+check "on main, the first line says so" \
+  test "$(head -n 1 <<< "$OUT")" = "check-rust: the whole workspace, as the checkout is on main."
+git -C "$repo" checkout -q -- .
+
+# Without a merge base: the branch has no main to compare with.
+g "$repo" switch -q -f -C feature main
+g "$repo" branch -q -m main trunk
+rust --changed
+check "without a merge base, the run is whole" test "$CALLS" = "$expected"
+check "without a merge base, the first line says so" \
+  test "$(head -n 1 <<< "$OUT")" = "check-rust: the whole workspace, as no merge base with origin/main or main."
+g "$repo" branch -q -m trunk main
+
+# --- the affected crates ---------------------------------------------------------------------
+
+# The affected crates for a change in each crate, those that depend on it included, in the order
+# of the members: the table of DEV-local-checks-scope-affected-crates.
+while IFS='|' read -r crate affected; do
+  # shellcheck disable=SC2086 # one crate per word
+  set -- $affected
+  branch "crates/$crate/src/lib.rs"
+  rust --changed
+  name="a change to $crate"
+  check "$name: the check passes" test "$RC" -eq 0
+  check "$name: the first line names the affected crates" \
+    test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: $*; CI runs the whole workspace."
+  ran "$name" "build $(packs "$@") --locked"
+  ran "$name" "test $(packs "$@") --locked"
+  ran "$name" "clippy $(packs "$@") --all-targets --locked -- -D warnings"
+  not_ran "$name" "build --workspace --locked"
+  not_ran "$name" "test --workspace --locked"
+done <<'TABLE'
+opamp|opamp fleet-server fleet-agent fleet-tools
+fleet-core|fleet-core fleet-util fleet-server fleet-agent fleet-tools
+fleet-util|fleet-util fleet-server fleet-agent fleet-tools
+fleet-server|fleet-server fleet-agent fleet-tools
+fleet-agent|fleet-server fleet-agent fleet-tools
+fleet-tools|fleet-tools
+TABLE
+
+# A change that affects every crate runs the whole workspace, and says so.
+branch crates/opamp/src/lib.rs crates/fleet-core/src/lib.rs
+rust --changed
+check "a change that affects every crate runs the whole workspace" test "$(grep -v '^tree .*--depth 1' <<< "$CALLS")" = "$expected"
+check "a change that affects every crate: the first line says so" \
+  test "$(head -n 1 <<< "$OUT")" = "check-rust: the whole workspace, as every crate is affected."
+
+# A crate is changed by a file outside its directory that it compiles in, and by an untracked file.
+branch config/examples/x.yaml
+rust --changed
+check "a file fleet-tools compiles in changes fleet-tools" \
+  test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: fleet-tools; CI runs the whole workspace."
+branch crates/fleet-tools/src/new.rs
+rust --changed
+check "an untracked file of fleet-tools changes fleet-tools" \
+  test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: fleet-tools; CI runs the whole workspace."
+
+# No affected crate: a change to a document, or to a file of config/examples/ no crate compiles in.
+for path in docs/a.md config/examples/y.yaml; do
+  branch "$path"
+  rust --changed
+  name="a change to $path alone"
+  check "$name: the check passes" test "$RC" -eq 0
+  check "$name: the first line names no affected crate" \
+    test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: none; CI runs the whole workspace."
+  ran "$name" "$GRAPH_QUERY"
+  ran "$name" "test --workspace --locked --test marked"
+  ran "$name" "test --workspace --locked --test reader"
+  ran "$name" "tree --workspace --locked -e normal,build --target all --prefix none"
+  ran "$name" "tree --workspace --locked -e normal,build --target all --prefix none --features $PQ"
+  ran "$name" "fmt --all --check"
+  not_ran "$name" "build --workspace --locked"
+  not_ran "$name" "test --workspace --locked"
+  not_ran "$name" "clippy --workspace --all-targets --locked -- -D warnings"
+  check "$name: no build, test or lint of the default pass names a crate" \
+    test "$(grep -cE "$DEFAULT_PASS" <<< "$CALLS")" -eq 0
+done
+
+# A test that reads the tree without a mark or a reason ends a scoped run as it ends a whole one.
+branch docs/a.md
+mkdir -p "$repo/crates/fleet-util/tests"
+printf '//! Reads.\nconst D: &str = env!("CARGO_MANIFEST_DIR");\n' > "$repo/crates/fleet-util/tests/unmarked.rs"
+rust --changed
+check "an unmarked test that reads the tree fails a scoped run" test "$RC" -ne 0
+check "an unmarked test that reads the tree is named" grep -qF "crates/fleet-util/tests/unmarked.rs" <<< "$OUT"
+rm "$repo/crates/fleet-util/tests/unmarked.rs"
+
+# --- the post-quantum pass, the feature matrices, the token tests and the fuzz check ------------
+
+# The post-quantum pass covers the affected crates whose manifest declares the feature.
+branch crates/fleet-util/src/lib.rs
+rust --changed
+name="a change to fleet-util"
+# The feature is on in every crate with it that the three depend on, as in the whole run.
+pq5="opamp/post-quantum,fleet-core/post-quantum,fleet-server/post-quantum,fleet-agent/post-quantum,fleet-tools/post-quantum"
+ran "$name" "build -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
+ran "$name" "test -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
+ran "$name" "clippy -p fleet-server -p fleet-agent -p fleet-tools --all-targets --locked --features $pq5 -- -D warnings"
+check "$name: the post-quantum pass leaves fleet-util out, which has no such feature" \
+  test "$(grep -c 'fleet-util/post-quantum' <<< "$CALLS")" -eq 0
+check "$name: the post-quantum pass covers no crate of the workspace but the affected" \
+  test "$(grep -cE '^(build|clippy) --workspace .*--features' <<< "$CALLS")" -eq 0
+
+# fleet-tools alone: its token test, and neither the opamp lints, the kind lints, the token test of
+# fleet-server nor the fuzz check.
+branch crates/fleet-tools/src/lib.rs
+rust --changed
+name="a change to fleet-tools"
+ran "$name" "test -p fleet-tools --locked -- --nocapture token"
+not_ran "$name" "test -p fleet-server --test pkcs11 --locked -- --nocapture"
+not_ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
+not_ran "$name" "test -p fleet-agent --locked --no-default-features"
+check "$name: no opamp feature lint" test "$(grep -c '^clippy -p opamp --all-targets --locked --no-default-features' <<< "$CALLS")" -eq 0
+check "$name: no fleet-agent kind lint" test "$(grep -c '^clippy -p fleet-agent .*--no-default-features' <<< "$CALLS")" -eq 0
+# Its development dependency fleet-server takes the feature too, which fleet-tools' own leaves off.
+ran "$name" "build -p fleet-tools --locked --features $pq5"
+ran "$name" "test -p fleet-tools --locked --features $pq5"
+
+# A change under fuzz/ alone checks the fuzz targets, and nothing of the default pass.
+branch fuzz/fuzz_targets/a.rs
+rust --changed
+name="a change under fuzz/ alone"
+check "$name: the first line names no affected crate" \
+  test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: none; CI runs the whole workspace."
+ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
+
+# opamp: its six feature lints, and the fuzz check, as fuzz/ depends on it.
+branch crates/opamp/src/lib.rs
+rust --changed
+name="a change to opamp"
+check "$name: the six opamp feature lints" test "$(grep -c '^clippy -p opamp --all-targets --locked --no-default-features' <<< "$CALLS")" -eq 6
+ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
+
+# fleet-agent: its lints without and with each kind, its test without kinds, both token tests.
+branch crates/fleet-agent/src/lib.rs
+rust --changed
+name="a change to fleet-agent"
+for f in "" kind-a kind-b; do
+  ran "$name" "clippy -p fleet-agent --all-targets --locked --no-default-features --features $f -- -D warnings"
+done
+ran "$name" "test -p fleet-agent --locked --no-default-features"
+ran "$name" "test -p fleet-server --test pkcs11 --locked -- --nocapture"
+ran "$name" "test -p fleet-tools --locked -- --nocapture token"
+
+# A crate nothing else depends on turns the feature on in itself and in what it depends on only.
+branch crates/fleet-core/src/lib.rs
+rust --changed
+ran "a change to fleet-core" "test -p fleet-core -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
+branch crates/opamp/src/lib.rs
+rust --changed
+ran "a change to opamp" "test -p opamp -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
+
+# The feature reaches only the direct dependencies: Cargo refuses a feature of a crate further
+# away, which takes it through its parent's own feature. A resolve in which fleet-tools depends on
+# fleet-agent alone, and fleet-agent on the rest: fleet-tools' block, the last, cut to that one.
+sed '/^0fleet-tools /q' "$work/graph" > "$work/graph-chain"
+echo "1fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)" >> "$work/graph-chain"
+branch crates/fleet-tools/src/lib.rs
+GRAPH="$work/graph-chain" rust --changed
+ran "a change to fleet-tools over a chain" \
+  "test -p fleet-tools --locked --features fleet-agent/post-quantum,fleet-tools/post-quantum"
+
+# A document alone: none of them.
+branch docs/a.md
+rust --changed
+name="a change to a document alone"
+check "$name: no post-quantum pass" test "$(grep -cE '^(build|test|clippy) .*--features .*post-quantum' <<< "$CALLS")" -eq 0
+check "$name: no token test" test "$(grep -c -- '--nocapture' <<< "$CALLS")" -eq 0
+check "$name: no feature or kind lint" test "$(grep -c '^clippy' <<< "$CALLS")" -eq 0
+not_ran "$name" "test -p fleet-agent --locked --no-default-features"
+not_ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
+
+# --- the callers -----------------------------------------------------------------------------
+
+# The checks.yml workflow runs the check without --changed, so CI runs the whole workspace.
+wf="$ROOT/.github/workflows/checks.yml"
+check "checks.yml runs scripts/check-rust.sh" grep -qE 'run:[[:space:]]+bash scripts/check-rust\.sh[[:space:]]*$' "$wf"
+check "checks.yml never runs scripts/check-rust.sh with --changed" \
+  test "$(grep -cE 'check-rust\.sh.*--changed' "$wf")" -eq 0
+
+# The check runner passes --changed to the check in its own changed mode, and only then: a copy of
+# the runner whose scripts are stubs that print their arguments.
+runner="$work/runner"
+mkdir -p "$runner/scripts/lib"
+cp "$ROOT/scripts/check-all.sh" "$runner/scripts/"
+cp "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/bash.sh" "$runner/scripts/lib/"
+while IFS= read -r line; do
+  [[ "$line" =~ ^[[:space:]]*run[[:space:]]+\"[^\"]*\"[[:space:]]+(scripts/[A-Za-z0-9._-]+\.sh) ]] || continue
+  printf '#!/usr/bin/env bash\necho "RAN %s $*"\n' "${BASH_REMATCH[1]}" > "$runner/${BASH_REMATCH[1]}"
+done < "$ROOT/scripts/check-all.sh"
+git -C "$runner" init -q -b main
+g "$runner" add -A
+g "$runner" commit -q -m init
+g "$runner" switch -q -c feature
+out="$(FLEET_MIN_FREE_GB=0 bash "$runner/scripts/check-all.sh" --changed 2>&1)"
+check "the runner in changed mode passes --changed to the check" \
+  grep -qE 'RAN scripts/check-rust\.sh --changed$' <<< "$out"
+out="$(FLEET_MIN_FREE_GB=0 bash "$runner/scripts/check-all.sh" 2>&1)"
+check "the runner without --changed runs the check without it" \
+  grep -qE 'RAN scripts/check-rust\.sh $' <<< "$out"
+
+summary "Rust check self-test"

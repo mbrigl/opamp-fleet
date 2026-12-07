@@ -282,7 +282,12 @@ run "Check runner self-test" scripts/test-check-all.sh
 run "Git hooks self-test" scripts/test-git-hooks.sh
 run "Shell lint self-test" scripts/test-check-shell.sh
 run "Shell lint" scripts/check-shell.sh
-run "Build, test and lint" scripts/check-rust.sh
+run "Rust check self-test" scripts/test-check-rust.sh
+# The Rust check takes the changed mode too, and then checks the affected crates only
+# (DEV-local-checks-scope-affected-crates); CI runs it on the whole workspace.
+rust_mode=()
+((changed_mode)) && rust_mode=(--changed)
+run "Build, test and lint" scripts/check-rust.sh ${rust_mode[@]+"${rust_mode[@]}"}
 # The development tools a maintainer runs by hand: the development PKI, the toolchain's extra
 # tools, the test Configurations of a development Server, and the vendored Shiki bundle.
 # On instruction: scripts/dev-pki.sh

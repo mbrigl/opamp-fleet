@@ -8,6 +8,11 @@
 # Each self-test runs with the repository-locating variables aimed at a sentinel repository; the
 # sentinel's config, index, refs and HEAD must come out as they went in.
 #
+# The inputs are the self-tests it runs, and what each of them reads: its check or sensor, the
+# libraries, the hooks, the fixture tables, and the files of the tree they copy or read.
+#
+# Inputs: scripts/test-git-hooks.sh scripts/test-sensor-revision-due.sh scripts/test-sensor-tests-kept.sh scripts/test-check-docs.sh scripts/test-check-traceability.sh scripts/test-sensor-review-binding.sh scripts/sensor-revision-due.sh scripts/sensor-tests-kept.sh scripts/check-docs.sh scripts/check-traceability.sh scripts/sensor-review-binding.sh scripts/lib/ scripts/fixtures/ .githooks/ .gitattributes .agents/skills/propose-adr/concepts/toolchain.md docs/adr/NUC-checks-are-bash.md
+#
 # Usage:
 #     scripts/test-fixture-isolation.sh
 # Exit code 0 when every self-test leaves the sentinel alone, 1 otherwise.
