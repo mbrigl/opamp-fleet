@@ -112,9 +112,9 @@ an operator and the Server see nothing of the split.
     on 2026-12-07. It is a new interface, not a move, so its shape is settled with the human.
   - 05: the network helpers the products wrote again, as the human ordered on 2026-12-07: the
     read of a response body within a limit, written three times, and the reading of a response's
-    `Retry-After`, taken out of a header map in three places. Callers keep their wording. It is
-    blocked by ticket 04, and it starts only after the human approves the change to the record
-    that names the two helpers and their feature.
+    `Retry-After`, taken out of a header map in three places, behind the feature `response`.
+    Callers keep their wording. It is blocked by ticket 04. The human approved the record's wording
+    for the feature and the two helpers on 2026-12-07.
 - **The spread stands twice between tickets 02 and 03.** Ticket 02 moves the spread with the
   listener. The backoff still draws from `opamp`'s copy until ticket 03 moves it and deletes that
   copy. If the tickets land in one pull request, `main` never holds both.
@@ -149,8 +149,8 @@ an operator and the Server see nothing of the split.
   the move the new paths do not exist. The human instructed on 2026-12-07 that tickets 02 and 03
   repoint the link targets of these six links, and nothing else. The commit that moves a file
   repoints its links, changes no text of the ADR, and names the human's instruction of 2026-12-07.
-- **`fleet-transport`** has the features `client`, `server` and `post-quantum`, none on by
-  default. A default build is the loopback rule and has no dependency. `post-quantum` turns on
+- **`fleet-transport`** has the features `response`, `client`, `server` and `post-quantum`, none on
+  by default. A default build is the loopback rule and has no dependency. `post-quantum` turns on
   `fleet-tls`'s, so a listener serves its second, ML-DSA identity. The crate names no workspace
   crate but `fleet-tls`, and that one behind `server` alone until the proxy plan needs it behind
   `client`.

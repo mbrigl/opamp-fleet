@@ -19,8 +19,8 @@ wrote again join `fleet-transport`, and their callers use them. Checked against 
   that the read failed. Each caller keeps its own wording by mapping that error, so no asserted
   message changes.
 - **The `Retry-After` of a response.** `fleet-transport` reads the value in delta-seconds
-  (`retry_after_seconds`, moved there by ticket 03). Three places take the header out of a header
-  map around it:
+  (`response::retry_after_seconds`, moved there by ticket 03). Three places take the header out of a
+  header map around it:
   - `retry_after` in `opamp`'s plain-HTTP driver;
   - the refused upgrade in `opamp`'s WebSocket driver, inline;
   - `retry_after` in the Client's package download.
@@ -41,12 +41,15 @@ These do not qualify, and stay where they are:
   S3, and the Client's `transport` module;
 - the WebSocket liveness loop, which is ticket 04's.
 
-The operator tool builds HTTPS clients and opens no WebSocket. So the two helpers sit behind a
-feature of their own that adds `reqwest` alone, and the tool names `fleet-transport` with that
-feature only. The accepted record does not name this feature or these items yet. The ticket
-starts only after the human has approved the change to
-[DEV-nine-crates-transport-apart §29](../../adr/DEV-nine-crates-transport-apart.md) that the
-hand-off of PR #281 proposes, and that change has landed.
+The operator tool builds HTTPS clients and opens no WebSocket. So the two helpers sit behind the
+feature `response`, which adds `reqwest` alone, and the tool names `fleet-transport` with that
+feature only. The human approved this wording of
+[DEV-nine-crates-transport-apart §3](../../adr/DEV-nine-crates-transport-apart.md),
+[DEV-nine-crates-transport-apart §22](../../adr/DEV-nine-crates-transport-apart.md),
+[DEV-nine-crates-transport-apart §28](../../adr/DEV-nine-crates-transport-apart.md) and
+[DEV-nine-crates-transport-apart §29](../../adr/DEV-nine-crates-transport-apart.md) on
+2026-12-07, before PR #281 merged: `response::read_within`, `response::retry_after` and
+`response::retry_after_seconds` are stable API.
 
 ## Acceptance criteria
 
@@ -65,9 +68,9 @@ hand-off of PR #281 proposes, and that change has landed.
 - [ ] Given the workspace after this ticket, when the Rust check runs with and without
       `post-quantum`, then every test passes, none of them with a changed assertion.
 - [ ] Given the operator tool, when its graph is read, then it names `fleet-transport` with the
-      new feature alone and links no `tokio-tungstenite`, `axum` or `hyper` through it; its
+      `response` alone and links no `tokio-tungstenite`, `axum` or `hyper` through it; its
       dependency test still refuses `opamp`.
-- [ ] Given `fleet-transport` with the new feature alone, when it is linted and its neutrality and
+- [ ] Given `fleet-transport` with `response` alone, when it is linted and its neutrality and
       edge tests run, then they pass.
 
 ## Read first
@@ -82,8 +85,7 @@ hand-off of PR #281 proposes, and that change has landed.
 - The record: [DEV-nine-crates-transport-apart §3](../../adr/DEV-nine-crates-transport-apart.md),
   [DEV-nine-crates-transport-apart §16](../../adr/DEV-nine-crates-transport-apart.md),
   [DEV-nine-crates-transport-apart §22](../../adr/DEV-nine-crates-transport-apart.md) and
-  [DEV-nine-crates-transport-apart §29](../../adr/DEV-nine-crates-transport-apart.md), as the
-  approved change words them;
+  [DEV-nine-crates-transport-apart §29](../../adr/DEV-nine-crates-transport-apart.md);
   [SEC-tls13-bounded-input-capped-waits §4](../../adr/SEC-tls13-bounded-input-capped-waits.md)
   for the named wait; [OPS-operator-program-fleetctl](../../adr/OPS-operator-program-fleetctl.md)
   for the tool's caps (Q-2).
@@ -100,10 +102,9 @@ hand-off of PR #281 proposes, and that change has landed.
 
 with the human — nothing runs unattended
 ([DEV-maintainer-decides-agents-implement §5](../../adr/DEV-maintainer-decides-agents-implement.md)),
-and this ticket adds a feature and a stable item to a published crate on a record change the
-human approves first. Ticket 04 blocks it, not ticket 03 alone: ticket 04 rewrites `opamp`'s
-WebSocket driver, and the HTTP proxy plan, worked before ticket 04, gives `fleet-transport`'s
-`client` its `reqwest` and changes the package download. Worked after both, it touches settled
-code. Stop: if a caller's asserted message would have to change, if the two header map types
-differ after all, if the tool would link more than `reqwest` through the new feature, or if the
-record change is not approved, the session hands off with a note under `.scratch/`.
+and this ticket adds stable items to a published crate. Ticket 04 blocks it, not ticket 03 alone:
+ticket 04 rewrites `opamp`'s WebSocket driver, and the HTTP proxy plan, worked before ticket 04,
+gives `fleet-transport`'s `client` its `reqwest` and changes the package download. Worked after
+both, it touches settled code. Stop: if a caller's asserted message would have to change, if the two
+header map types differ after all, or if the tool would link more than `reqwest` through `response`,
+the session hands off with a note under `.scratch/`.

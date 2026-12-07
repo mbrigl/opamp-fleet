@@ -2,10 +2,13 @@
 
 ## What to build
 
-`fleet-transport` takes, behind its `client` feature, `opamp`'s backoff with `retry_after_seconds`,
-and from `opamp`'s WebSocket driver the bounded opening of a WebSocket with its socket type, its
-connect error and the bounds of `Silence` with `next`, as
+`fleet-transport` takes, behind its `client` feature, `opamp`'s backoff, and from `opamp`'s
+WebSocket driver the bounded opening of a WebSocket with its socket type, its connect error and the
+bounds of `Silence` with `next`, as
 [DEV-nine-crates-transport-apart §29](../../adr/DEV-nine-crates-transport-apart.md) lists them.
+`retry_after_seconds` goes to the feature `response`, which adds `reqwest` alone and which `client`
+turns on, as the map of
+[DEV-nine-crates-transport-apart §28](../../adr/DEV-nine-crates-transport-apart.md) has it.
 `opamp`'s copy of the spread goes. The WebSocket and plain-HTTP drivers stay in `opamp`, with what a
 refusal, its `Retry-After` and an `Unavailable` mean to a session, and take the moved items from the
 new crate. The opening takes neutral inputs: the endpoint, the headers of the upgrade request, the

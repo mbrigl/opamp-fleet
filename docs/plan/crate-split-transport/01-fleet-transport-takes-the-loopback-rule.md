@@ -5,7 +5,7 @@
 The tracer bullet. A new crate `fleet-transport` takes the rule that plaintext goes to the loopback
 IP literals alone from `opamp`'s endpoint module: `check_url`, `is_plaintext`, `host_of` and
 `is_loopback_literal`, with their tests. It is the crate's default build and has no dependency.
-The features `client`, `server` and `post-quantum` exist and are empty but for what
+The features `response`, `client`, `server` and `post-quantum` exist and are empty but for what
 [DEV-nine-crates-transport-apart §29](../../adr/DEV-nine-crates-transport-apart.md) gives the
 default build. `opamp`'s `client` and `server` features name the crate, the connection description
 and the listener refuse plaintext through it, and every caller in the Server and the Client names
