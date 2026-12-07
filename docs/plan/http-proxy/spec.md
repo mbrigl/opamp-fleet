@@ -90,13 +90,16 @@ one enrols in one step. The decision and its reasons are
 
 ## Implementation decisions
 
-- One proxy description belongs to `opamp`'s connection description and to the HTTPS clients
-  `opamp` builds. One function decides per URL; the WebSocket and `reqwest` call it, the latter
-  through a custom proxy. The no-proxy grammar and the loopback rule live there, so both transports
-  agree by construction.
+- **Order.** This plan starts after the plan `crate-split-transport`, as the human ordered on
+  2026-12-07, so the tunnel lands in `fleet-transport` directly
+  ([DEV-nine-crates-transport-apart §29](../../adr/DEV-nine-crates-transport-apart.md)).
+- One proxy description belongs to `opamp`'s connection description and to the HTTPS clients the
+  Client builds. One function in `fleet-transport` decides per URL; the WebSocket opening and
+  `reqwest` call it, the latter through a custom proxy. The no-proxy grammar and the loopback rule
+  live there, so both transports agree by construction.
 - The WebSocket opens TCP to the proxy, runs its own small `CONNECT` exchange and hands the same
-  TCP stream to the TLS and upgrade it uses today. The public socket type stays. No dependency is
-  added to the `client` feature.
+  TCP stream to the TLS and upgrade it uses today. The public socket type stays. The exchange
+  adds no dependency to `fleet-transport`'s `client` feature.
 - Without `[proxy]`, every HTTPS client is built with `reqwest`'s proxies switched off. With it,
   every HTTPS client is built with the custom proxy, which switches off the environment too.
 - The URL grammar, the no-proxy grammar and every refusal are those of the record, clauses 1, 4
@@ -119,8 +122,10 @@ one enrols in one step. The decision and its reasons are
 - A recording `CONNECT` proxy, written once as test support, sits between the test client and a
   test listener. It records each `CONNECT` target and can answer 200, 407, another status, an
   oversized head, bytes past the head, or nothing.
-- The `opamp` client is tested at the seam its transport tests use today: the WebSocket tests in
-  its client module and the client-connection integration tests.
+- The tunnel and the proxy decision are tested where the bounded opening is tested, in
+  `fleet-transport`'s client module. The `opamp` client is tested at the seam its transport tests
+  use today: the WebSocket tests in its client module and the client-connection integration
+  tests.
 - The proxy variables are tested in an integration test binary of their own, which sets them
   before it builds a client, since the environment is shared by the whole process.
 - The Client's configuration is tested where `supervisor.toml` refusals are tested today.
