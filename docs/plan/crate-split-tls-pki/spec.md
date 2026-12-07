@@ -27,8 +27,10 @@ behaviour changes: a host, an operator and the Server see nothing of the split.
 
 - **What changes:** where the TLS and the certificate code live, the paths callers name them by,
   the dependencies and features of `opamp`, `fleet-core` and the operator tool, the workspace's
-  member list, the crate lists of the checks and the release workflow, and the fuzz workspace's
-  dependencies.
+  member list, the crate lists of the checks, and the fuzz workspace's dependencies. The release
+  workflow's post-quantum list names `fleet-core` and the crates of the shipped programs, no
+  publishable crate, and it stays unchanged: each program's crate forwards `post-quantum` to
+  `fleet-pki` and `fleet-tls`.
 - **What must stay, unchanged:** every behaviour of the moved code. The TLS 1.3 floor, the order
   of the suites, the hybrid group, the ML-DSA-65 verification, key provider and anchor rule, the
   properties of every HTTPS client, the reading and verifying of certificates and requests, the
@@ -154,8 +156,9 @@ behaviour changes: a host, an operator and the Server see nothing of the split.
   `fleet-pki`; ticket 02 adds the rules for `fleet-tls`.
 - **The checks** take the new crates where they name crates: the post-quantum crate list and the
   per-feature lint of the Rust check, its two new link checks, the Client platform check's
-  feature list, the build-hardening check's crate roots, the changelog sensor's shipped paths, the
-  release workflow's post-quantum list, and each one's self-test where it has one.
+  feature list, the build-hardening check's crate roots, the changelog sensor's shipped paths, and
+  each one's self-test where it has one. The release workflow's post-quantum list names no
+  publishable crate and stays unchanged, as the human decided on 2026-12-07.
 - **The architecture overview** describes eight crates and names every module with a role, since
   the structural test fails on one it does not name. Each ticket updates it for what it moved.
 - **The `feat/` branches** (`feat/glpi`, `feat/icinga2`, `feat/telegraf`, `feat/server-drafts`)
