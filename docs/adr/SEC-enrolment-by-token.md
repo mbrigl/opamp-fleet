@@ -1,7 +1,7 @@
 # SEC-enrolment-by-token: Enrolment by a token on a listener of its own, still approved by an operator
 
-- **Status:** 🟡 proposed
-- **Date:** 2026-12-06
+- **Status:** 🟢 accepted
+- **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
 - **Applies to:** the enrolment listener and its admission in `crates/fleet-server/src/transport.rs` and `crates/fleet-server/src/agent_cases.rs`, the enrolment tokens in a new `crates/fleet-server/src/enrolment_token.rs` with their filesystem and PostgreSQL adapters, the requester of a pending request in `crates/fleet-server/src/enrolment.rs`, the `/api/v1/enrolment-tokens` routes in `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/operator_cases.rs`, the `[enrolment]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the `[enrolment]` section of `supervisor.toml` and its parsing in `crates/fleet-agent/src/config.rs`, the enrolment in `crates/fleet-agent/src/service/enrol.rs`, `service install` and its questionnaire in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/config_init.rs`, the Enrolments tab in `crates/fleet-server/static/index.html`, and every document that tells an operator how to issue, hand out or delete an enrolment token or how a host enrols with one
 

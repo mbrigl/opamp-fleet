@@ -1,7 +1,7 @@
 # CLT-proxy-tunnels-by-connect: The Client reaches off the loopback through the one HTTP proxy `supervisor.toml` names, by `CONNECT` alone
 
-- **Status:** 🟡 proposed
-- **Date:** 2026-12-06
+- **Status:** 🟢 accepted
+- **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
 - **Applies to:** every outbound connection of the Client and the Gateway: the proxy decision, the `CONNECT` exchange and the HTTPS clients in `crates/opamp/src/client/connection.rs` and `crates/opamp/src/client/ws.rs`, the `[proxy]` section of `supervisor.toml` in `crates/fleet-agent/src/config.rs`, the proxy options of `service install` and `service config` in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/config_init.rs`, the `.msi` in `packaging/windows/`, the install scripts in `packaging/install/`, the refusal of an offered `proxy` in `docs/CONFORMANCE.md`, and every document that tells an operator how a Client reaches its Server through a proxy
 
