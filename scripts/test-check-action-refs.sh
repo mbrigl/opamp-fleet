@@ -8,6 +8,8 @@
 # every other case breaks one thing OPS-actions-pinned-by-sha decides, or writes a reference in a form the check
 # has to read like the plain one.
 #
+# Inputs: scripts/check-action-refs.sh scripts/lib/
+#
 # Usage:
 #     scripts/test-check-action-refs.sh
 # Exit code 0 when every case passes, 1 otherwise.

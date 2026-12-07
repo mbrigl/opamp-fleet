@@ -7,6 +7,8 @@
 # on PATH that answers with a given releases list or fails, and asserts the exit code and the line
 # the check prints. Nothing reaches the network.
 #
+# Inputs: scripts/check-protocol-baseline.sh scripts/lib/
+#
 # Usage:
 #     scripts/test-check-protocol-baseline.sh
 # Exit code 0 when every case passes, 1 otherwise.
