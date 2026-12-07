@@ -410,10 +410,11 @@ printf '//! A test.\n//! Structural: no.\n' > "$rust/crates/a/tests/later.rs"
 printf '//! A test.\n' > "$rust/crates/b/tests/plain.rs"
 cat > "$rust/bin/cargo" <<'STUB'
 #!/bin/sh
-# The graphs of the two link checks name their roots, as a real 'cargo tree' does.
+# The graphs of the three link checks name their roots, as a real 'cargo tree' does.
 case "$*" in
   "tree -p fleet-agent "*) echo "fleet-agent v0.0.0 (/x) []" ;;
   "tree -p opamp "*) printf 'opamp v0.0.0 (/x)\nfleet-tls v0.0.0 (/x)\n' ;;
+  "tree -p fleet-transport "*) echo "fleet-transport v0.0.0 (/x)" ;;
 esac
 [ "$*" = "test --workspace --locked" ] || exit 0
 env | grep -E '^FLEET_(TEST_POSTGRES_|TEST_S3_|G20_STACK=)' | sed 's/^/LEAKED /'
@@ -441,6 +442,7 @@ echo "$*" >> "$CARGO_CALLS"
 case "$*" in
   "tree -p fleet-agent "*) echo "fleet-agent v0.0.0 (/x) []" ;;
   "tree -p opamp "*) printf 'opamp v0.0.0 (/x)\nfleet-tls v0.0.0 (/x)\n' ;;
+  "tree -p fleet-transport "*) echo "fleet-transport v0.0.0 (/x)" ;;
 esac
 exit 0
 STUB

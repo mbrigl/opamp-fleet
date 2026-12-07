@@ -103,6 +103,10 @@ r="$(repo tls)"
 change "$r" crates/fleet-tls/src/lib.rs "fix(tls): a bundle is read in order"
 expect 0 "a fix to fleet-tls's src/: listed" "$r" "fix(tls): a bundle is read in order"
 
+r="$(repo transport)"
+change "$r" crates/fleet-transport/src/lib.rs "fix(transport): a bracketed host is read alike"
+expect 0 "a fix to fleet-transport's src/: listed" "$r" "fix(transport): a bracketed host is read alike"
+
 r="$(repo ui)"
 change "$r" crates/fleet-server/static/app.js "fix(server): the page shows the version"
 expect 0 "a fix to a crate's static/: listed" "$r" "fix(server): the page shows the version"
