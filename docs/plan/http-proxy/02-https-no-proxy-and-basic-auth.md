@@ -101,7 +101,8 @@ entry.
 
 ## Read first
 
-- Touches: `crates/opamp/src/client/connection.rs`, `crates/opamp/src/client/http.rs`,
+- Touches: `crates/fleet-tls/src/client.rs` for the HTTPS client builder,
+  `crates/opamp/src/client/connection.rs`, `crates/opamp/src/client/http.rs`,
   `crates/opamp/tests/`, `crates/fleet-agent/src/packages.rs`, `crates/fleet-agent/src/floors.rs`,
   `crates/fleet-agent/src/telemetry.rs`, `crates/fleet-agent/src/gateway/cache.rs`,
   `crates/fleet-agent/src/gateway/revocations.rs`, `crates/fleet-agent/src/gateway/floors.rs`,
