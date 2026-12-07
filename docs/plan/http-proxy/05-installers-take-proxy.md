@@ -54,7 +54,8 @@ fetch behaves as today. The installation chapters of the manual say how.
   `crates/fleet-agent/tests/msi_exe_command.rs`,
   `crates/fleet-agent/tests/install_roots.rs`, `docs/manual/client-install.md`,
   `docs/manual/client-install-packages.md`, `CHANGELOG.md`.
-- The record: [CLT-proxy-tunnels-by-connect §10](../../adr/CLT-proxy-tunnels-by-connect.md);
+- The record:
+  [CLT-proxy-tunnel-in-fleet-transport §10](../../adr/CLT-proxy-tunnel-in-fleet-transport.md);
   [CLT-msi-enrols-in-one-step](../../adr/CLT-msi-enrols-in-one-step.md);
   [CLT-install-script-and-winget](../../adr/CLT-install-script-and-winget.md);
   [CLT-install-script-holds-its-msi](../../adr/CLT-install-script-holds-its-msi.md);

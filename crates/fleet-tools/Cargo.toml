@@ -8,7 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 # One binary, `opamp-fleetctl`, and no library: nothing in this workspace depends on this crate —
-# the arrow points the other way (OPS-operator-program-fleetctl §1, DEV-eight-crates-tls-pki-apart).
+# the arrow points the other way (OPS-operator-program-fleetctl §1, DEV-nine-crates-transport-apart).
 [[bin]]
 name = "opamp-fleetctl"
 path = "src/main.rs"
@@ -25,10 +25,10 @@ post-quantum = ["dep:ml-dsa", "dep:x509-cert", "fleet-core/post-quantum", "fleet
 [dependencies]
 clap.workspace = true
 # The ring provider every binary installs at startup, and every HTTPS client the tool builds
-# (DEV-eight-crates-tls-pki-apart §22, §25, SEC-tls13-bounded-input-capped-waits). Never `opamp`:
+# (DEV-nine-crates-transport-apart §22, §25, SEC-tls13-bounded-input-capped-waits). Never `opamp`:
 # the tool speaks no OpAMP.
 fleet-tls = { workspace = true, features = ["client"] }
-# What the tool shares with the Client, and never the Client itself (DEV-eight-crates-tls-pki-apart §22):
+# What the tool shares with the Client, and never the Client itself (DEV-nine-crates-transport-apart §22):
 # `archive` — the 7z Unix-mode convention, used when packing, and the unpackers, used by `pack` to
 # read back each `.7z` it writes and by the tests to open what these tools produce; `tree`, the
 # links a kind's tree keeps; and the readers of the operator's PKCS#12 and password files. Checking
@@ -38,7 +38,7 @@ fleet-util.workspace = true
 # The PKCS#11 primitives the Server and the operator program share (SEC-admission-by-client-certificate).
 fleet-core = { workspace = true, features = ["pkcs11"] }
 # The `pki` commands make the fleet's CAs and certificates through `fleet-pki`'s `issue`
-# (DEV-eight-crates-tls-pki-apart §24).
+# (DEV-nine-crates-transport-apart §24).
 fleet-pki = { workspace = true, features = ["issue"] }
 # PKG-signed-packages-and-delivery: `pack` writes the containers a Client can open, so it needs the *writers* — `compress`
 # for 7z, and the gzip/tar pair for `.tar.gz` and for the tree `opamp-fleetctl package fetch`
@@ -61,7 +61,7 @@ sha2.workspace = true
 # Every hash, key, and signature these tools print is hex — the form the REST API and
 # `supervisor.toml` take them in.
 hex.workspace = true
-# DEV-eight-crates-tls-pki-apart: `opamp-fleetctl package fetch` asks which agent, which version, and which platforms. The
+# DEV-nine-crates-transport-apart: `opamp-fleetctl package fetch` asks which agent, which version, and which platforms. The
 # Client needs the same crate for its interactive install (CLT-installed-service-capped-log), so this is one workspace
 # dependency serving two crates rather than a second prompt library.
 dialoguer.workspace = true
@@ -100,5 +100,5 @@ fleet-server = { path = "../fleet-server" }
 # links into no artifact.
 fleet-agent = { path = "../fleet-agent" }
 # The end-to-end tests hand the real Server a listener handle. A development dependency links into
-# no artifact (DEV-eight-crates-tls-pki-apart §22).
+# no artifact (DEV-nine-crates-transport-apart §22).
 opamp = { workspace = true, features = ["server"] }

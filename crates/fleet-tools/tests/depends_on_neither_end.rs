@@ -1,6 +1,6 @@
 //! Structural: reads the operator tool's manifest and the workspace's graph.
 //!
-//! The operator tool depends on neither end (DEV-eight-crates-tls-pki-apart §22).
+//! The operator tool depends on neither end (DEV-nine-crates-transport-apart §22).
 //!
 //! What it shares with the Client is in `fleet-util`, so its `[dependencies]`, in every target
 //! table, name neither `fleet-agent` nor `fleet-server`. They name no `opamp` either: the tool
@@ -14,7 +14,7 @@ use std::path::Path;
 const ENDS: &[&str] = &["fleet-agent", "fleet-server"];
 
 /// What the tool's manifest must not name outside its development dependencies: the two ends, and
-/// `opamp` (DEV-eight-crates-tls-pki-apart §22).
+/// `opamp` (DEV-nine-crates-transport-apart §22).
 const NOT_NAMED: &[&str] = &["fleet-agent", "fleet-server", "opamp"];
 
 /// Every crate of [`NOT_NAMED`] a dependency table of `manifest` names, with the table it is named
@@ -50,7 +50,7 @@ fn ends_named(manifest: &str) -> Vec<String> {
 }
 
 /// The tool's manifest names neither end nor `opamp` outside its development dependencies.
-/// Verifies: DEV-eight-crates-tls-pki-apart
+/// Verifies: DEV-nine-crates-transport-apart
 #[test]
 fn the_operator_tool_depends_on_neither_end() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
@@ -143,8 +143,8 @@ fn linked(metadata: &serde_json::Value, root: &str) -> Vec<(String, Vec<String>)
 
 /// What the tool links, through any chain of normal dependencies on the host's platform, includes
 /// neither end: a workspace crate the tool depends on cannot bring one in either
-/// (DEV-eight-crates-tls-pki-apart §22). The manifest test above covers the tool's tables for every platform.
-/// Verifies: DEV-eight-crates-tls-pki-apart
+/// (DEV-nine-crates-transport-apart §22). The manifest test above covers the tool's tables for every platform.
+/// Verifies: DEV-nine-crates-transport-apart
 #[test]
 fn the_operator_tool_links_neither_end() {
     let rustc = std::process::Command::new(std::env::var("RUSTC").unwrap_or("rustc".into()))

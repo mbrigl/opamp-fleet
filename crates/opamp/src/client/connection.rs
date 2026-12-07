@@ -1,9 +1,9 @@
-//! One upstream connection, described once and built here (DEV-eight-crates-tls-pki-apart).
+//! One upstream connection, described once and built here (DEV-nine-crates-transport-apart).
 //!
 //! The application says *what* to connect with: the endpoint, the credential, the trust anchors and
 //! the identity, the limit and the intervals. Everything else is built in this module: the headers
 //! and the transport, with the rustls configuration for `wss://` and the HTTP client for `https://`
-//! taken from `fleet-tls`'s [`ClientTls`] (DEV-eight-crates-tls-pki-apart §8). The same
+//! taken from `fleet-tls`'s [`ClientTls`] (DEV-nine-crates-transport-apart §8). The same
 //! description drives a long-running connection ([`run`]), a one-shot proof that offered settings
 //! work ([`probe`]), and a single socket for a caller that drives its own ([`connect_websocket`]).
 
@@ -239,7 +239,7 @@ mod tests {
         }
     }
 
-    /// Verifies: DEV-eight-crates-tls-pki-apart
+    /// Verifies: DEV-nine-crates-transport-apart
     #[test]
     fn the_scheme_picks_the_transport_and_anything_else_is_refused() {
         assert_eq!(Scheme::of("wss://h/v1/opamp"), Ok(Scheme::WebSocket));
@@ -250,7 +250,7 @@ mod tests {
         assert!(Scheme::of("h/v1/opamp").is_err());
     }
 
-    /// Verifies: DEV-eight-crates-tls-pki-apart, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: DEV-nine-crates-transport-apart, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn plaintext_is_refused_off_the_loopback_literals() {
         let allowed = |endpoint| connection(endpoint, Some("Bearer t")).scheme();
@@ -279,7 +279,7 @@ mod tests {
             .is_err());
     }
 
-    /// Verifies: DEV-eight-crates-tls-pki-apart
+    /// Verifies: DEV-nine-crates-transport-apart
     /// The probe of an offered endpoint that accepts the TCP connection and never answers fails
     /// once the bound has passed, rather than holding the session that asked for it
     /// (API-silent-websocket-is-ended §3).
@@ -324,7 +324,7 @@ mod tests {
     }
 
     /// The credential header is marked sensitive, and one that is no header value is refused.
-    /// Verifies: DEV-eight-crates-tls-pki-apart
+    /// Verifies: DEV-nine-crates-transport-apart
     #[test]
     fn the_credential_header_is_sensitive() {
         let headers = connection("ws://h/v1/opamp", Some("Bearer t"))

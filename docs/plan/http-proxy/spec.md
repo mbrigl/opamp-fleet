@@ -20,7 +20,7 @@ the floors, the Gateway's fetches, and the Client's own telemetry. TLS 1.3, the 
 and the ML-DSA anchor rule hold inside the tunnel exactly as on a direct connection. No proxy comes
 from the environment, the platform or the Server. The installers take the proxy, so a host behind
 one enrols in one step. The decision and its reasons are
-[CLT-proxy-tunnels-by-connect](../../adr/CLT-proxy-tunnels-by-connect.md).
+[CLT-proxy-tunnel-in-fleet-transport](../../adr/CLT-proxy-tunnel-in-fleet-transport.md).
 
 ## Existing behaviour
 
@@ -145,8 +145,7 @@ one enrols in one step. The decision and its reasons are
 
 ## ADR impact
 
-Binding: [CLT-proxy-tunnels-by-connect](../../adr/CLT-proxy-tunnels-by-connect.md) (proposed; it
-must be accepted before ticket 01 starts),
+Binding: [CLT-proxy-tunnel-in-fleet-transport](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
 [SEC-tls13-bounded-input-capped-waits](../../adr/SEC-tls13-bounded-input-capped-waits.md),
 [SEC-connection-settings-never-plaintext](../../adr/SEC-connection-settings-never-plaintext.md),
 [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md),
@@ -159,10 +158,10 @@ must be accepted before ticket 01 starts),
 [CLT-installed-service-capped-log](../../adr/CLT-installed-service-capped-log.md),
 [PKG-signed-packages-and-delivery](../../adr/PKG-signed-packages-and-delivery.md),
 [SRV-configuration-toml-and-environment](../../adr/SRV-configuration-toml-and-environment.md),
-[DEV-eight-crates-tls-pki-apart](../../adr/DEV-eight-crates-tls-pki-apart.md),
+[DEV-nine-crates-transport-apart](../../adr/DEV-nine-crates-transport-apart.md),
 [DEV-timed-waits-need-reasons](../../adr/DEV-timed-waits-need-reasons.md),
 [DEV-maintainer-decides-agents-implement](../../adr/DEV-maintainer-decides-agents-implement.md), and
 the `NUC-` ADRs as the sensor lists them. The record touches the reasons of
 SEC-connection-settings-never-plaintext §8 and CLT-agent-and-gateway-measures §39 and the list of
-DEV-eight-crates-tls-pki-apart §8 without contradicting them; the next normalization folds the
+DEV-nine-crates-transport-apart §8 without contradicting them; the next normalization folds the
 new reason and the new field into them. No further ADR is needed.

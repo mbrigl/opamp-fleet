@@ -12,7 +12,7 @@
 # Client runs on: fleet-util's no-follow file operations and unpackers have a Unix and a Windows
 # path, opamp's listener wakes its writers differently on each (SEC-writes-held-to-pace-floor),
 # fleet-core is what the Client shares with the Server, fleet-pki reads the certificates of
-# both, and fleet-tls builds the TLS and the HTTPS clients of both (DEV-eight-crates-tls-pki-apart).
+# both, and fleet-tls builds the TLS and the HTTPS clients of both (DEV-nine-crates-transport-apart).
 # opamp is built with both of its features, as a Gateway serves its downstreams on its listener.
 # fleet-tools is linted with them: every Client archive carries `opamp-fleetctl`, Windows
 # included (OPS-operator-program-fleetctl). Each crate with the post-quantum feature is built with

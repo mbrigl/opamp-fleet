@@ -51,15 +51,16 @@ changelog wait for ticket 02.
   `crates/fleet-agent/src/gateway/pool.rs`, `crates/fleet-agent/src/test_support.rs`,
   `crates/fleet-agent/tests/e2e.rs`, `crates/fleet-agent/tests/gateway_e2e.rs`,
   `docs/CONFORMANCE.md`.
-- The record: [CLT-proxy-tunnels-by-connect §1](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §2](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §3](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §5](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §6](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §8](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §9](../../adr/CLT-proxy-tunnels-by-connect.md);
+- The record:
+  [CLT-proxy-tunnel-in-fleet-transport §1](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §2](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §3](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §5](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §6](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §8](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §9](../../adr/CLT-proxy-tunnel-in-fleet-transport.md);
   [API-silent-websocket-is-ended §3](../../adr/API-silent-websocket-is-ended.md);
-  [DEV-eight-crates-tls-pki-apart §8](../../adr/DEV-eight-crates-tls-pki-apart.md);
+  [DEV-nine-crates-transport-apart §8](../../adr/DEV-nine-crates-transport-apart.md);
   [SEC-tls13-bounded-input-capped-waits §6](../../adr/SEC-tls13-bounded-input-capped-waits.md);
   [DEV-timed-waits-need-reasons](../../adr/DEV-timed-waits-need-reasons.md) for the proxy that
   never answers.

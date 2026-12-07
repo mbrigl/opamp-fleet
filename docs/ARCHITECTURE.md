@@ -73,10 +73,10 @@ The parts the system is made of, each with one responsibility, named in the voca
 golden path and the test pattern an agent copies from are named here.
 
 Eight crates in one workspace
-([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md)):
+([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md)):
 
 - **`opamp`** — the OpAMP communication layer, publishable on its own
-  ([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md)).
+  ([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md)).
   Always the
   generated types (`proto`), the framing of a WebSocket message behind its varint header (`frame`),
   and the endpoint's body rules. Behind `client`, an Agent's protocol state machine
@@ -123,8 +123,8 @@ Eight crates in one workspace
 - **`fleet-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
   named by nothing of this project: no URI, no product name, no workspace crate but `fleet-pki`,
   and that one only behind `post-quantum`
-  ([DEV-eight-crates-tls-pki-apart §25](adr/DEV-eight-crates-tls-pki-apart.md),
-  [DEV-eight-crates-tls-pki-apart §27](adr/DEV-eight-crates-tls-pki-apart.md)). Its root reads
+  ([DEV-nine-crates-transport-apart §25](adr/DEV-nine-crates-transport-apart.md),
+  [DEV-nine-crates-transport-apart §27](adr/DEV-nine-crates-transport-apart.md)). Its root reads
   PEM (`fleet_tls::certificates`, `fleet_tls::private_key`), carries an `Identity`, and builds the
   ring provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it.
   It reads no file. Behind the feature `client`, the adapter `client` holds `ClientTls`, which CAs
@@ -141,8 +141,8 @@ Eight crates in one workspace
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 - **`fleet-pki`** — keys, certificate requests and certificates, publishable on its own and named
   by nothing of this project: no URI, no product name, no other workspace crate
-  ([DEV-eight-crates-tls-pki-apart §24](adr/DEV-eight-crates-tls-pki-apart.md),
-  [DEV-eight-crates-tls-pki-apart §27](adr/DEV-eight-crates-tls-pki-apart.md)). Its root is the
+  ([DEV-nine-crates-transport-apart §24](adr/DEV-nine-crates-transport-apart.md),
+  [DEV-nine-crates-transport-apart §27](adr/DEV-nine-crates-transport-apart.md)). Its root is the
   rule of what a certificate is known by — its issuer as the hash of its name (`name_hash`), its
   serial without separators or leading zeros, and the 20-octet bound on it — read with
   `x509-parser` by the adapter `read`, which also verifies a signature and tells whether a CA
@@ -189,7 +189,7 @@ Eight crates in one workspace
   It reads certificates and requests through `fleet-pki`, the one workspace crate it names, and
   issues none: only its tests turn on `issue`.
 - **`fleet-util`** — what the Client and the operator tool share and the Server does not use
-  ([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md)):
+  ([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md)):
   the unpackers of a package's artifact and the 7z Unix-mode convention (`archive`), the links a
   kind's tree package keeps, which `opamp-fleetctl` packs and the Client creates (`tree`), though
   no kind on `main` states one yet, the file operations that follow no link (`nofollow`), the
@@ -587,7 +587,7 @@ nowhere and the test does not exempt it.
   `install`, the Gateway's package cache, and the second service's purge on Windows, which goes
   by path — works by path in directories that account owns and no other account may write.
 - **Client configuration** — `config` is what `supervisor.toml` may say and the rules it must meet
-  ([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md));
+  ([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md));
   `config_file` reads it from disk, makes
   its
   directories absolute, finds the identity the state directory holds, and redacts the text the
@@ -597,7 +597,7 @@ nowhere and the test does not exempt it.
   settings verification in `connection`, the Gateway's upstream pool (`gateway::pool`) and its
   downstream listener, and the Supervisor Endpoint (`supervisor::endpoint`) use the same `opamp`
   and `fleet-tls` building blocks
-  ([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md)).
+  ([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md)).
   The Gateway's
   `revocations` keeps the list it fetches from its Server and refuses what that list names
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)),

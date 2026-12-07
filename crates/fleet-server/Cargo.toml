@@ -1,6 +1,6 @@
 [package]
 name = "fleet-server"
-description = "OpAMP Fleet Server: dual-transport OpAMP endpoint, REST API, and bundled UI (DEV-eight-crates-tls-pki-apart, SEC-tls13-bounded-input-capped-waits)"
+description = "OpAMP Fleet Server: dual-transport OpAMP endpoint, REST API, and bundled UI (DEV-nine-crates-transport-apart, SEC-tls13-bounded-input-capped-waits)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -26,11 +26,11 @@ post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/
 [dependencies]
 opamp = { workspace = true, features = ["server"] }
 # The TLS of both planes, of the stores' connections and of the audit export
-# (DEV-eight-crates-tls-pki-apart §4).
+# (DEV-nine-crates-transport-apart §4).
 fleet-tls.workspace = true
 # The PKCS#11 primitives the Server and the operator program share (SEC-admission-by-client-certificate).
 fleet-core = { workspace = true, features = ["pkcs11"] }
-# The client and bootstrap CAs issue through `fleet-pki`'s `issue` (DEV-eight-crates-tls-pki-apart §24).
+# The client and bootstrap CAs issue through `fleet-pki`'s `issue` (DEV-nine-crates-transport-apart §24).
 fleet-pki = { workspace = true, features = ["issue"] }
 # Streaming a stored package artifact into the response body (PKG-signed-packages-and-delivery) — the same workspace
 # dependency the Client already builds on, promoted from dev-only.
@@ -54,7 +54,7 @@ constant_time_eq.workspace = true
 # SEC-admission-by-client-certificate: which CA issued the certificate a connection carries — the client CA's member, or the
 # bootstrap CA's enrolling host. The parser rcgen itself uses, already in the tree.
 x509-parser = { workspace = true, features = ["verify"] }
-# The configuration the listener of `opamp` serves with (DEV-eight-crates-tls-pki-apart).
+# The configuration the listener of `opamp` serves with (DEV-nine-crates-transport-apart).
 rustls.workspace = true
 rcgen.workspace = true
 # The CA keys and the audit key on a PKCS#11 token, signing through rcgen's `SigningKey`
@@ -94,7 +94,7 @@ zeroize.workspace = true
 x509-cert = { workspace = true, optional = true, features = ["builder", "pem"] }
 
 [dev-dependencies]
-# The tests connect as a Client does, through `ClientTls` (DEV-eight-crates-tls-pki-apart §25).
+# The tests connect as a Client does, through `ClientTls` (DEV-nine-crates-transport-apart §25).
 fleet-tls = { workspace = true, features = ["client"] }
 # A Gateway in front of two instances in one test process
 # (SRV-instance-opens-chosen-planes §21).

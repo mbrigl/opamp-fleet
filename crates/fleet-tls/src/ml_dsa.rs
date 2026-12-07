@@ -5,7 +5,7 @@
 //! Everything here goes through rustls' public traits, so `ring` stays the provider and no C
 //! enters the build. ML-DSA is the pure variant with an empty context. The key is `fleet-pki`'s:
 //! it is read from PKCS#8 and signs, hedged with randomness from `ring`'s system random source,
-//! there (DEV-eight-crates-tls-pki-apart §25). A key is ML-DSA-65 alone: a public key, a
+//! there (DEV-nine-crates-transport-apart §25). A key is ML-DSA-65 alone: a public key, a
 //! signature or a private key of ML-DSA-44 or ML-DSA-87 is refused, not read.
 
 use std::sync::{Arc, LazyLock};

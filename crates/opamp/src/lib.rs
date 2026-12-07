@@ -1,4 +1,4 @@
-//! The OpAMP communication layer (API-protocol-pinned-interop-checked, DEV-eight-crates-tls-pki-apart). Without features it is the wire layer: the
+//! The OpAMP communication layer (API-protocol-pinned-interop-checked, DEV-nine-crates-transport-apart). Without features it is the wire layer: the
 //! protobuf types generated from the specification, the WebSocket framing, the endpoint's body
 //! rules, `InstanceUid`, and the attribute keys an `AgentDescription` is read by.
 //!
@@ -12,7 +12,7 @@
 //!   server side of an Agent's protocol state, and the listener it is served on.
 //!
 //! Both build their TLS with `fleet-tls` from the material the application hands them
-//! (DEV-eight-crates-tls-pki-apart §4). The crate reads no file and no configuration format.
+//! (DEV-nine-crates-transport-apart §4). The crate reads no file and no configuration format.
 //!
 //! This crate's version follows the specification's: `0.20.x` is generated from opamp-spec
 //! `v0.20.0`, which [`BASELINE`] states.
@@ -49,9 +49,9 @@ pub const BASELINE: &str = env!("OPAMP_BASELINE");
 
 #[cfg(test)]
 mod tests {
-    /// The crate's `MAJOR.MINOR` is the Baseline's (DEV-eight-crates-tls-pki-apart), so the dependency a user declares
+    /// The crate's `MAJOR.MINOR` is the Baseline's (DEV-nine-crates-transport-apart), so the dependency a user declares
     /// says which OpAMP it speaks. Moving the Baseline without moving the version fails here.
-    /// Verifies: DEV-eight-crates-tls-pki-apart
+    /// Verifies: DEV-nine-crates-transport-apart
     #[test]
     fn the_crate_version_is_the_baselines() {
         let minor_of = |v: &str| {

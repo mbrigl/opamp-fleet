@@ -5,7 +5,7 @@
 //! `/v1/opamp` serves the whole protocol: a request carrying the protobuf `Content-Type` is the
 //! plain-HTTP transport, a WebSocket upgrade is the other — exactly the detection the Baseline
 //! describes. The communication is `opamp::server`'s, shared with the Gateway and the Supervisor
-//! Endpoint (DEV-eight-crates-tls-pki-apart); what is the Server's is the [`Fleet`] handler, which hands
+//! Endpoint (DEV-nine-crates-transport-apart); what is the Server's is the [`Fleet`] handler, which hands
 //! every decoded report to [`AgentCases`], so transport is carriage, never semantics. Every route
 //! of the plane reaches state through [`AgentCases`] alone (SRV-two-use-case-layers §2).
 
@@ -33,7 +33,7 @@ use crate::packages::{PackageId, Platform};
 use crate::tls::Peer;
 
 /// The endpoint path the Baseline names as the default, and the protobuf media type it requires —
-/// both from the shared crate, because the Gateway serves the same endpoint (DEV-eight-crates-tls-pki-apart).
+/// both from the shared crate, because the Gateway serves the same endpoint (DEV-nine-crates-transport-apart).
 pub use opamp::endpoint::{OPAMP_PATH, PROTOBUF_CONTENT_TYPE};
 
 /// What a message is refused with while the instance holds no lease it can prove.

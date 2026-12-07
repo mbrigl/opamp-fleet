@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 #
 # Builds, tests and lints the Cargo workspace: the commands of README.md → "Build, Test & Run",
-# with the lockfile held as it is (DEV-eight-crates-tls-pki-apart §15). scripts/check-all.sh runs it as the local
+# with the lockfile held as it is (DEV-nine-crates-transport-apart §15). scripts/check-all.sh runs it as the local
 # gate, and the 'rust' job of .github/workflows/checks.yml runs it in CI, so the build and the
 # tests are part of what a push and a merge wait for (AGENTS.md §5).
 #
 # The opamp crate is linted once per feature as well: inside the workspace Cargo builds it with
 # every feature any crate asks for, so only a build of each feature on its own shows that it
-# stands alone (DEV-eight-crates-tls-pki-apart). So is fleet-pki, with no feature, with `issue`,
+# stands alone (DEV-nine-crates-transport-apart). So is fleet-pki, with no feature, with `issue`,
 # with `post-quantum` and with both, and fleet-tls, with no feature, with `client`, with
-# `post-quantum` and with both (DEV-eight-crates-tls-pki-apart §3).
+# `post-quantum` and with both (DEV-nine-crates-transport-apart §3).
 #
-# The Client links no issuing code (DEV-eight-crates-tls-pki-apart §24): the normal dependency
+# The Client links no issuing code (DEV-nine-crates-transport-apart §24): the normal dependency
 # graph of fleet-agent, read for that package alone with every feature of it on, must not turn on
 # `issue` of fleet-pki. A build of several packages unifies their features, and the Client's tests
 # turn `issue` on, so only the graph of the one package shows what its release build links. The
 # check runs in every scope.
 #
-# A classical opamp links no certificate code (DEV-eight-crates-tls-pki-apart §25, §26): the
+# A classical opamp links no certificate code (DEV-nine-crates-transport-apart §25, §26): the
 # normal dependency graph of opamp, read for that package alone with `client` and `server` and
 # without `post-quantum`, must not name fleet-pki, which fleet-tls names only behind
 # `post-quantum`. Either graph must name its root, or the check fails as one that cannot run. The
@@ -37,7 +37,7 @@
 # The fuzz targets of fuzz/ are a workspace of their own, so --workspace never compiles them. They
 # are checked here on the stable toolchain, into the workspace's target directory, so a change to a
 # function a target calls fails the required checks and not only the Fuzz workflow (specification
-# Q-2, DEV-eight-crates-tls-pki-apart §15). The check compiles libFuzzer's C++ sources, which needs a C++ compiler;
+# Q-2, DEV-nine-crates-transport-apart §15). The check compiles libFuzzer's C++ sources, which needs a C++ compiler;
 # the fuzzing itself needs nightly and runs in .github/workflows/fuzz.yml.
 #
 # The structural tests run first, so a change they refuse fails before the workspace's build. A
@@ -317,19 +317,19 @@ done
 if ! client_graph="$(cargo tree -p fleet-agent --locked -e normal --target all --all-features \
   --prefix none --format '{p} [{f}]')"; then
   echo "'cargo tree -p fleet-agent' failed, so the check that the Client links no issuing code" \
-    "(DEV-eight-crates-tls-pki-apart §24) cannot run" >&2
+    "(DEV-nine-crates-transport-apart §24) cannot run" >&2
   exit 1
 fi
 # A graph that does not name its root is no graph of the Client, and proves nothing.
 if ! grep -qE '^fleet-agent ' <<< "$client_graph"; then
   echo "'cargo tree -p fleet-agent' printed no graph of fleet-agent, so the check that the Client" \
-    "links no issuing code (DEV-eight-crates-tls-pki-apart §24) cannot run" >&2
+    "links no issuing code (DEV-nine-crates-transport-apart §24) cannot run" >&2
   exit 1
 fi
 client_pki="$(grep -E '^fleet-pki ' <<< "$client_graph" || true)"
 if grep -qE '\[([^]]*,)?issue(,[^]]*)?\]' <<< "$client_pki"; then
   echo "the Client links issuing code: the normal dependency graph of fleet-agent turns on" \
-    "'issue' of fleet-pki, which only its tests may (DEV-eight-crates-tls-pki-apart §24);" \
+    "'issue' of fleet-pki, which only its tests may (DEV-nine-crates-transport-apart §24);" \
     "'cargo tree -p fleet-agent -e normal,features -i fleet-pki' shows the path" >&2
   exit 1
 fi
@@ -338,19 +338,19 @@ fi
 if ! opamp_graph="$(cargo tree -p opamp --locked -e normal --target all --no-default-features \
   --features client,server --prefix none --format '{p}')"; then
   echo "'cargo tree -p opamp' failed, so the check that a classical opamp links no fleet-pki" \
-    "(DEV-eight-crates-tls-pki-apart §25) cannot run" >&2
+    "(DEV-nine-crates-transport-apart §25) cannot run" >&2
   exit 1
 fi
 # A graph that names neither opamp nor its fleet-tls is no graph of opamp, and proves nothing.
 if ! grep -qE '^opamp ' <<< "$opamp_graph" || ! grep -qE '^fleet-tls ' <<< "$opamp_graph"; then
   echo "'cargo tree -p opamp' printed no graph that names opamp and fleet-tls, so the check that" \
-    "a classical opamp links no fleet-pki (DEV-eight-crates-tls-pki-apart §25) cannot run" >&2
+    "a classical opamp links no fleet-pki (DEV-nine-crates-transport-apart §25) cannot run" >&2
   exit 1
 fi
 if grep -qE '^fleet-pki ' <<< "$opamp_graph"; then
   echo "a classical opamp links fleet-pki: the normal dependency graph of opamp with client and" \
     "server and without post-quantum names it, which fleet-tls takes only behind post-quantum" \
-    "(DEV-eight-crates-tls-pki-apart §25, §26); 'cargo tree -p opamp -e normal,features" \
+    "(DEV-nine-crates-transport-apart §25, §26); 'cargo tree -p opamp -e normal,features" \
     "--no-default-features --features client,server -i fleet-pki' shows the path" >&2
   exit 1
 fi

@@ -26,7 +26,7 @@ this ticket is deleted, with the reason in the commit.
   `.devcontainer/`, `.github/workflows/checks.yml`, `README.md` (*Build, Test & Run*).
 - The record:
   [DEV-local-checks-scope-affected-crates](../../adr/DEV-local-checks-scope-affected-crates.md);
-  [DEV-eight-crates-tls-pki-apart §15](../../adr/DEV-eight-crates-tls-pki-apart.md);
+  [DEV-nine-crates-transport-apart §15](../../adr/DEV-nine-crates-transport-apart.md);
   [OPS-actions-pinned-by-sha](../../adr/OPS-actions-pinned-by-sha.md) for a tool CI installs.
 - Golden path: how the Dev Container and CI install cargo-deny at one version.
 - Seam: the self-test of the Rust check with its stub `cargo`.

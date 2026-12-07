@@ -43,7 +43,7 @@ async fn spawn() -> (std::net::SocketAddr, tempfile::TempDir) {
 /// the Server. Without that measure it would be held open indefinitely — hyper's own default
 /// timeout resolves to nothing while no timer is installed, and neither `axum::serve` nor
 /// `axum_server` installs one.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2, DEV-eight-crates-tls-pki-apart
+/// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2, DEV-nine-crates-transport-apart
 #[tokio::test]
 async fn a_connection_that_never_finishes_its_headers_is_hung_up_on() {
     let (addr, _dir) = spawn().await;

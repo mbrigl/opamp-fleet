@@ -1,6 +1,6 @@
 //! The host a certificate names, read with `x509-parser` from a certificate `fleet_pki::read`
 //! took: the adapter the Server's admission and a Gateway's downstream admission read it through,
-//! beside the rule in [`super`] (DEV-eight-crates-tls-pki-apart §27).
+//! beside the rule in [`super`] (DEV-nine-crates-transport-apart §27).
 
 use x509_parser::prelude::X509Certificate;
 

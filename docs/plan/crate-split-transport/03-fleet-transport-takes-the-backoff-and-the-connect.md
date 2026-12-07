@@ -74,8 +74,8 @@ plan starts.
   [CLT-agent-and-gateway-measures](../../adr/CLT-agent-and-gateway-measures.md) and
   [SRV-instance-opens-chosen-planes](../../adr/SRV-instance-opens-chosen-planes.md), whose rules
   the moved and the remaining driver code keep;
-  [CLT-proxy-tunnels-by-connect §9](../../adr/CLT-proxy-tunnels-by-connect.md), whose tunnel the
-  moved opening will carry.
+  [CLT-proxy-tunnel-in-fleet-transport §9](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  whose tunnel the moved opening will carry.
 - Golden path: ticket 02 for a module that moves while its caller stays.
 - Seam: the WebSocket driver's unit tests, the backoff's unit tests, `opamp`'s client-connection
   tests, the Gateway's end-to-end tests, and the Supervisor's process tests.

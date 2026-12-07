@@ -652,7 +652,7 @@ mod tests {
         );
     }
 
-    /// A file that does not parse fails startup loudly rather than being skipped (DEV-eight-crates-tls-pki-apart's
+    /// A file that does not parse fails startup loudly rather than being skipped (DEV-nine-crates-transport-apart's
     /// principle, as every store here applies it).
     /// Verifies: SRV-fleet-record-agents-hosts
     #[test]
