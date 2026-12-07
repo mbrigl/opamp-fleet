@@ -151,11 +151,7 @@ pub async fn run_from<S: Session, X: StopSignal>(
                 if response.status() == StatusCode::SERVICE_UNAVAILABLE
                     || response.status() == StatusCode::TOO_MANY_REQUESTS =>
             {
-                retry_after = response
-                    .headers()
-                    .get(tokio_tungstenite::tungstenite::http::header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(fleet_transport::response::retry_after_seconds);
+                retry_after = fleet_transport::response::retry_after(response.headers());
                 warn!(
                     endpoint = %settings.endpoint,
                     status = %response.status(),

@@ -8,7 +8,8 @@
 //!   name's resolution and one on each address in turn. It holds the bounds of a silent WebSocket
 //!   too, and the watch that pings one and ends it.
 //! - `response`, behind the `response` feature, which `client` turns on, holds what a client reads
-//!   of an HTTP response: the `Retry-After` in delta-seconds.
+//!   of an HTTP response with `reqwest`: a body within a limit, and the `Retry-After` in
+//!   delta-seconds.
 //! - `server`, behind the `server` feature, holds the listener: TLS 1.3 from the material the
 //!   application hands it, the bounds on connection setup, the connection cap and rate, the pace
 //!   floors on bodies, WebSocket messages and writes, and the peer certificate and address carried

@@ -205,7 +205,14 @@ async fn exchange(
     if status == reqwest::StatusCode::SERVICE_UNAVAILABLE
         || status == reqwest::StatusCode::TOO_MANY_REQUESTS
     {
-        let after = retry_after(response.headers()).unwrap_or(MIN_RETRY_INTERVAL);
+        // `Retry-After` as delta-seconds, the form a throttling Server sends. The header's other
+        // form — an HTTP date — is deliberately not parsed: doing so means an IMF-fixdate parser,
+        // and pulling a dependency in for it is an architecture-relevant decision (`AGENTS.md`
+        // §3.1) that a fallback answers just as well. An unparsable value waits the Baseline's
+        // *"minimum recommended retry interval"* of 30 seconds — which for a Server that is
+        // overloaded is the conservative reading of a header it sent to be given room.
+        let after = fleet_transport::response::retry_after(response.headers())
+            .unwrap_or(MIN_RETRY_INTERVAL);
         return Err(Exchange::Throttled { status, after });
     }
     // `413` is the size limit the Baseline puts on the Server's receiving side, and it adds: *"after
@@ -220,9 +227,9 @@ async fn exchange(
     if !status.is_success() {
         return Err(Exchange::failed(&format!("the server answered {status}")));
     }
-    let body = read_within(response, limit)
+    let body = fleet_transport::response::read_within(response, limit)
         .await
-        .map_err(|e| Exchange::failed(&e))?;
+        .map_err(|e| Exchange::failed(&unreadable(&e)))?;
     ServerToAgent::decode(body.as_slice())
         .map_err(|e| Exchange::failed(&format!("undecodable response: {e}")))
 }
@@ -265,40 +272,22 @@ impl std::fmt::Display for Exchange {
     }
 }
 
-/// `Retry-After` as delta-seconds, the form a throttling Server sends.
-///
-/// The header's other form — an HTTP date — is deliberately not parsed: doing so means an
-/// IMF-fixdate parser, and pulling a dependency in for it is an architecture-relevant decision
-/// (`AGENTS.md` §3.1) that a fallback answers just as well. An unparsable value yields `None`, and
-/// the caller then waits the Baseline's *"minimum recommended retry interval"* of 30 seconds — which
-/// for a Server that is overloaded is the conservative reading of a header it sent to be given room.
-fn retry_after(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
-    fleet_transport::response::retry_after_seconds(
-        headers.get(reqwest::header::RETRY_AFTER)?.to_str().ok()?,
-    )
-}
-
-/// Reads a response body, refusing one that grows past `limit`.
+/// The refusal of a body past `limit`, stated or grown, in the driver's words.
 ///
 /// The Baseline requires the Client to enforce the limit on what it *receives*, after any
-/// decompression — so the body is taken chunk by chunk (reqwest has already inflated gzip by
-/// then) and abandoned the moment it grows too big, rather than buffered whole and measured
-/// afterwards, which is the allocation the limit exists to prevent.
-async fn read_within(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, String> {
-    let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| format!("cannot read the response: {e}"))?
-    {
-        if body.len() + chunk.len() > limit {
-            return Err(format!(
-                "discarding the response: it exceeds the {limit}-byte message size limit"
-            ));
+/// decompression — so `fleet_transport::response::read_within` takes the body chunk by chunk
+/// (reqwest has already inflated gzip by then) and abandons it the moment it grows too big, rather
+/// than buffering it whole and measuring it afterwards, which is the allocation the limit exists
+/// to prevent. A body whose `Content-Length` states more is refused before it is read.
+fn unreadable(error: &fleet_transport::response::ReadError) -> String {
+    use fleet_transport::response::ReadError;
+    match error {
+        ReadError::StatedPastLimit { limit, .. } | ReadError::PastLimit { limit, .. } => {
+            format!("discarding the response: it exceeds the {limit}-byte message size limit")
         }
-        body.extend_from_slice(&chunk);
+        ReadError::Failed(e) => format!("cannot read the response: {e}"),
+        _ => format!("cannot read the response: {error}"),
     }
-    Ok(body)
 }
 
 #[cfg(test)]
@@ -609,5 +598,58 @@ mod tests {
             .await
             .expect_err("the body is not a valid message");
         assert!(err.to_string().contains("undecodable"), "{err}");
+    }
+
+    /// A response whose `Content-Length` states more than the limit is refused before its body
+    /// arrives, and one without a length at the first chunk past the limit, though the server
+    /// holds the connection open in both: the same words as a body read whole past the limit.
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    #[tokio::test]
+    async fn a_response_past_the_limit_is_refused_without_waiting_for_its_end() {
+        install_ring_provider();
+        for head in [
+            "HTTP/1.1 200 OK\r\ncontent-length: 4096\r\n\r\n",
+            "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n400\r\n",
+        ] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind");
+            let addr = listener.local_addr().expect("addr");
+            tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.expect("accept");
+                let mut scratch = [0u8; 1024];
+                let _ = stream.read(&mut scratch).await;
+                let _ = stream.write_all(head.as_bytes()).await;
+                if head.contains("chunked") {
+                    // Two chunks of 1 KiB each: the second takes the body past the limit.
+                    let _ = stream.write_all(&[0u8; 1024]).await;
+                    let _ = stream.write_all(b"\r\n400\r\n").await;
+                    let _ = stream.write_all(&[0u8; 1024]).await;
+                    let _ = stream.write_all(b"\r\n").await;
+                }
+                let _ = stream.flush().await;
+                // Held open: a read that waited for the body's end would never return.
+                let _ = stream.read(&mut scratch).await;
+            });
+            let url = format!("http://{addr}/v1/opamp");
+            let err = tokio::time::timeout(
+                // timed: a deadline only a defect reaches, since the body never ends.
+                Duration::from_secs(10),
+                exchange(
+                    &reqwest::Client::new(),
+                    &url,
+                    AgentToServer::default(),
+                    1500,
+                ),
+            )
+            .await
+            .expect("refused without the body's end")
+            .expect_err("the response exceeds the limit");
+            assert_eq!(
+                err.to_string(),
+                "discarding the response: it exceeds the 1500-byte message size limit",
+                "{head:?}"
+            );
+        }
     }
 }

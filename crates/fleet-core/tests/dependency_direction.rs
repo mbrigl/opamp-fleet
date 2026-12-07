@@ -115,8 +115,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The system's randomness, with `ring`, for the listener's spread and the backoff's
             // jitter.
             ("random", Adapter),
-            // The reading of a `Retry-After`, on the standard library alone, behind `response`.
-            ("response", Core),
+            // The read of a body within a limit and the reading of a `Retry-After`, with `reqwest`,
+            // behind `response` (DEV-nine-crates-transport-apart §29).
+            ("response", Adapter),
             // The listener and its pace floors, with `axum`, `axum-server`, `hyper`, `socket2`,
             // `rustls` and `fleet-tls`, behind `server` (DEV-nine-crates-transport-apart §6, §29).
             ("server", Adapter),

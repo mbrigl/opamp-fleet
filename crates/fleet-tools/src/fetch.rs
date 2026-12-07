@@ -1512,7 +1512,7 @@ fn answered(url: &str, status: reqwest::StatusCode, reason: &str) -> String {
 /// The reason a refusal carries, at most [`MAX_REFUSAL`] bytes of it. Empty when it is longer or
 /// cannot be read, since the status alone still says what happened.
 async fn refusal_text(response: reqwest::Response, url: &str) -> String {
-    read_within(response, url, MAX_REFUSAL)
+    body_within(response, url, MAX_REFUSAL)
         .await
         .map(|body| String::from_utf8_lossy(&body).into_owned())
         .unwrap_or_default()
@@ -1592,11 +1592,19 @@ fn succeeded(response: reqwest::Response, url: &str) -> Result<reqwest::Response
 /// body is read. A response that states no length, or a smaller one, is bounded while it is read.
 fn refuse_stated_length(response: &reqwest::Response, url: &str, max: u64) -> Result<(), String> {
     match response.content_length() {
-        Some(stated) if stated > max => Err(format!(
-            "{url} states {stated} bytes, more than the {max} this tool reads from it"
-        )),
+        Some(stated) if stated > max => Err(states_more(url, stated, max)),
         _ => Ok(()),
     }
+}
+
+/// The refusal of a body whose `Content-Length` states `stated` bytes, more than `max`.
+fn states_more(url: &str, stated: u64, max: u64) -> String {
+    format!("{url} states {stated} bytes, more than the {max} this tool reads from it")
+}
+
+/// The refusal of a body that passed `max` bytes while it was read.
+fn sent_more(url: &str, max: u64) -> String {
+    format!("{url} sent more than the {max} bytes this tool reads from it")
 }
 
 /// Whether a body passes `max` bytes with the next piece of `len` bytes, after `read` bytes. Each
@@ -1605,41 +1613,35 @@ fn refuse_stated_length(response: &reqwest::Response, url: &str, max: u64) -> Re
 /// goes on.
 fn passes_cap(read: u64, len: usize, max: u64, url: &str) -> Result<(), String> {
     if read.saturating_add(len as u64) > max {
-        return Err(format!(
-            "{url} sent more than the {max} bytes this tool reads from it"
-        ));
+        return Err(sent_more(url, max));
     }
     Ok(())
 }
 
-/// A response's body, at most `max` bytes of it (specification Q-2): refused up front when its
-/// `Content-Length` states more, and as soon as it passes `max` otherwise.
-async fn read_within(
-    mut response: reqwest::Response,
-    url: &str,
-    max: u64,
-) -> Result<Vec<u8>, String> {
-    refuse_stated_length(&response, url, max)?;
-    let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
+/// A response's body, at most `max` bytes of it (specification Q-2), read with
+/// `fleet_transport::response::read_within`: refused up front when its `Content-Length` states
+/// more, and as soon as it passes `max` otherwise.
+async fn body_within(response: reqwest::Response, url: &str, max: u64) -> Result<Vec<u8>, String> {
+    use fleet_transport::response::ReadError;
+    let limit = usize::try_from(max).unwrap_or(usize::MAX);
+    fleet_transport::response::read_within(response, limit)
         .await
-        .map_err(|e| format!("cannot read {url}: {}", because(&e)))?
-    {
-        passes_cap(body.len() as u64, chunk.len(), max, url)?;
-        body.extend_from_slice(&chunk);
-    }
-    Ok(body)
+        .map_err(|error| match error {
+            ReadError::StatedPastLimit { stated, .. } => states_more(url, stated, max),
+            ReadError::PastLimit { .. } => sent_more(url, max),
+            ReadError::Failed(e) => format!("cannot read {url}: {}", because(&e)),
+            other => format!("cannot read {url}: {other}"),
+        })
 }
 
 /// Streams an artifact to disk, at most `max` bytes of it. An agent release is hundreds of
 /// megabytes, and a tool that read one into memory to write it straight back out would be choosing
 /// the one shape that cannot work on a small host.
 ///
-/// The cap is held as [`read_within`] holds it, so a release host cannot fill the operator's
-/// disk. A download that fails after the file is created, past its cap or for any other reason,
-/// removes what it wrote: a truncated artifact is nothing to inspect, and leaving it invites
-/// uploading it.
+/// The cap is held as [`body_within`] holds it, in the same words, so a release host cannot fill
+/// the operator's disk. A download that fails after the file is created, past its cap or for any
+/// other reason, removes what it wrote: a truncated artifact is nothing to inspect, and leaving it
+/// invites uploading it.
 async fn download_within(url: &str, dest: &Path, max: u64) -> Result<(), String> {
     use std::io::Write;
 
@@ -1673,7 +1675,7 @@ async fn download_within(url: &str, dest: &Path, max: u64) -> Result<(), String>
 /// For the small answers — a checksum file, a JSON listing — where holding the whole body is the
 /// simplest thing that works, once `max` bounds it.
 async fn get_bytes_within(url: &str, max: u64) -> Result<Vec<u8>, String> {
-    read_within(get(url).await?, url, max).await
+    body_within(get(url).await?, url, max).await
 }
 
 /// An answer of GitHub's API, at most [`MAX_GITHUB_ANSWER`] bytes of it.
@@ -1687,7 +1689,7 @@ async fn get_github(url: &str) -> Result<Vec<u8>, String> {
             response.status()
         ));
     }
-    read_within(succeeded(response, url)?, url, MAX_GITHUB_ANSWER).await
+    body_within(succeeded(response, url)?, url, MAX_GITHUB_ANSWER).await
 }
 
 #[cfg(test)]

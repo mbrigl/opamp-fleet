@@ -6,7 +6,8 @@
 //! table, name neither `fleet-agent` nor `fleet-server`. They name no `opamp` either: the tool
 //! speaks no OpAMP, and builds its HTTPS clients with `fleet-tls`. Its `[dev-dependencies]` may
 //! name all three: the end-to-end tests run the real Server and the real Client in-process, and a
-//! development dependency links into no artifact.
+//! development dependency links into no artifact. It names `fleet-transport` with `response` alone,
+//! so it links no WebSocket and no server stack through it.
 
 use std::path::Path;
 
@@ -214,4 +215,114 @@ fn a_chain_through_another_package_is_followed() {
             "fleet-server: fleet-tools → fleet-util → fleet-server"
         ]
     );
+}
+
+/// The features and the direct normal dependencies of the first `fleet-transport` in the output
+/// of `cargo tree --prefix depth -f '{p} [{f}]'`, each dependency by its name.
+fn transport_in_tree(tree: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let mut lines = tree.lines();
+    let (depth, features) = lines.by_ref().find_map(|line| {
+        let depth: String = line.chars().take_while(char::is_ascii_digit).collect();
+        let rest = &line[depth.len()..];
+        rest.starts_with("fleet-transport ").then(|| {
+            let features = rest
+                .rsplit_once('[')
+                .and_then(|(_, f)| f.split_once(']'))
+                .map(|(f, _)| f)
+                .unwrap_or_default();
+            let features = features
+                .split(',')
+                .filter(|f| !f.is_empty())
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            (depth.parse::<usize>().expect("a depth"), features)
+        })
+    })?;
+    let mut deps = Vec::new();
+    for line in lines {
+        let digits: String = line.chars().take_while(char::is_ascii_digit).collect();
+        let Ok(d) = digits.parse::<usize>() else {
+            continue;
+        };
+        if d <= depth {
+            break;
+        }
+        if d == depth + 1 {
+            let name = line[digits.len()..].split(' ').next().unwrap_or_default();
+            deps.push(name.to_owned());
+        }
+    }
+    Some((features, deps))
+}
+
+/// The tool names `fleet-transport` with its `response` feature alone, so what it links through
+/// it is `reqwest`, which it names itself: no WebSocket and no server stack, neither `axum` nor
+/// `tokio-tungstenite` (DEV-nine-crates-transport-apart §22, §29). Read from the tool's own
+/// resolved graph, as `cargo build -p fleet-tools` resolves it, on the host's platform.
+/// Verifies: DEV-nine-crates-transport-apart
+#[test]
+fn the_operator_tool_takes_fleet_transport_with_response_alone() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let manifest: toml::Table = std::fs::read_to_string(&path)
+        .expect("read the tool's manifest")
+        .parse()
+        .expect("the manifest parses");
+    let named = &manifest["dependencies"]["fleet-transport"];
+    assert_eq!(
+        named.get("features").and_then(toml::Value::as_array),
+        Some(&vec![toml::Value::from("response")]),
+        "{}: fleet-transport with `response` alone",
+        path.display()
+    );
+
+    // `cargo tree -e normal`, not `cargo metadata`: it resolves the features as `cargo build -p
+    // fleet-tools` does, without the development units, where the metadata unifies them across
+    // the workspace and its tests (the dev-dependency on `fleet-transport` turns on `server`). It
+    // reads the host's platform only, as the build does.
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
+    let output = std::process::Command::new(std::env::var("CARGO").unwrap_or("cargo".into()))
+        .args(["tree", "-p", "fleet-tools", "-e", "normal", "--locked"])
+        .args(["--prefix", "depth", "-f", "{p} [{f}]"])
+        .arg("--manifest-path")
+        .arg(&workspace)
+        .output()
+        .expect("run cargo tree");
+    assert!(
+        output.status.success(),
+        "cargo tree: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let tree = String::from_utf8(output.stdout).expect("utf-8");
+    let (features, deps) = transport_in_tree(&tree).expect("the tool links fleet-transport");
+    assert_eq!(
+        features,
+        ["response"],
+        "the features fleet-transport is built with"
+    );
+    assert_eq!(
+        deps,
+        ["reqwest"],
+        "what the tool links through fleet-transport"
+    );
+}
+
+/// The reader takes the features and the direct dependencies of `fleet-transport` and stops at
+/// the next package at its depth or above.
+#[test]
+fn the_transport_is_read_out_of_a_tree() {
+    let tree = "0fleet-tools v0.8.11 (/x) []\n\
+                1fleet-transport v0.1.0 (/y) [client,response]\n\
+                2reqwest v0.13.5 [gzip] (*)\n\
+                2tokio-tungstenite v0.30.0 []\n\
+                3tungstenite v0.30.0 []\n\
+                1fleet-util v0.8.11 (/z) []\n\
+                2axum v0.8.0 []\n";
+    assert_eq!(
+        transport_in_tree(tree),
+        Some((
+            vec!["client".to_owned(), "response".to_owned()],
+            vec!["reqwest".to_owned(), "tokio-tungstenite".to_owned()]
+        ))
+    );
+    assert_eq!(transport_in_tree("0fleet-tools v0.8.11 (/x) []\n"), None);
 }

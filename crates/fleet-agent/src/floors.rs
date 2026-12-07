@@ -400,9 +400,14 @@ pub async fn fetch_from(config: &ClientConfig, path: &str) -> Result<Vec<u8>, St
     if !response.status().is_success() {
         return Err(format!("{url} answered {}", response.status()));
     }
-    crate::gateway::revocations::read_within(response, MAX_BYTES)
+    fleet_transport::response::read_within(response, MAX_BYTES)
         .await
-        .map_err(|e| format!("{url}: an unreadable body: {e}"))
+        .map_err(|e| {
+            format!(
+                "{url}: an unreadable body: {}",
+                crate::gateway::revocations::unreadable(&e)
+            )
+        })
 }
 
 #[cfg(test)]
@@ -532,6 +537,63 @@ mod tests {
                 std::fs::read_to_string(dir.path().join(FILE)).expect("read"),
                 content,
                 "{what}: the file is the operator's to repair"
+            );
+        }
+    }
+
+    /// A body of the floors past [`MAX_BYTES`] is refused, before it is read when its
+    /// `Content-Length` states more and at the first chunk past the limit otherwise, though the
+    /// server holds the connection open; in the words of the Gateway's list.
+    /// Verifies: Q-2
+    #[tokio::test]
+    async fn a_body_of_the_floors_past_the_limit_is_refused_without_waiting_for_its_end() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        fleet_tls::install_ring_provider();
+        for stated in [true, false] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind");
+            let server = listener.local_addr().expect("addr");
+            tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.expect("accept");
+                let mut scratch = [0u8; 4096];
+                let _ = stream.read(&mut scratch).await;
+                if stated {
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n",
+                        MAX_BYTES + 1
+                    );
+                    let _ = stream.write_all(head.as_bytes()).await;
+                } else {
+                    let _ = stream
+                        .write_all(b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n")
+                        .await;
+                    // Chunks of 64 KiB, one more than the limit holds.
+                    for _ in 0..=MAX_BYTES / 0x1_0000 {
+                        let _ = stream.write_all(b"10000\r\n").await;
+                        let _ = stream.write_all(&[b' '; 0x1_0000]).await;
+                        let _ = stream.write_all(b"\r\n").await;
+                    }
+                }
+                let _ = stream.flush().await;
+                // Held open: a read that waited for the body's end would never return.
+                let _ = stream.read(&mut scratch).await;
+            });
+            let dir = tempfile::tempdir().expect("tempdir");
+            let path = dir.path().join(crate::config_init::FILE_NAME);
+            std::fs::write(&path, format!("endpoint = \"ws://{server}/v1/opamp\"\n"))
+                .expect("write");
+            let config = ClientConfig::load(&path).expect("config");
+            // timed: a deadline only a defect reaches, since the body never ends.
+            let fetched = tokio::time::timeout(Duration::from_secs(10), fetch(&config))
+                .await
+                .expect("refused without the body's end");
+            assert_eq!(
+                fetched,
+                Err(format!(
+                    "http://{server}{PATH}: an unreadable body: it exceeds {MAX_BYTES} bytes"
+                )),
+                "stated: {stated}"
             );
         }
     }

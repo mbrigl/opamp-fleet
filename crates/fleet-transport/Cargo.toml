@@ -1,6 +1,6 @@
 [package]
 name = "fleet-transport"
-description = "The connections every end shares, below any protocol: the rule that plaintext goes to the loopback IP literals alone, with a hardened TLS listener, a paced WebSocket upgrade, a bounded WebSocket connect with a watch on its silence and a jittered backoff behind features"
+description = "The connections every end shares, below any protocol: the rule that plaintext goes to the loopback IP literals alone, with a hardened TLS listener, a paced WebSocket upgrade, a bounded WebSocket connect with a watch on its silence, a jittered backoff, and a bounded read of a response behind features"
 # The crate's own version, below 1.0, not the product's release number in `[workspace.package]`
 # (DEV-nine-crates-transport-apart §2).
 version = "0.1.0"
@@ -17,8 +17,8 @@ include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 # No feature is on by default: a default build is the loopback rule and has no dependency
 # (DEV-nine-crates-transport-apart §29).
 [features]
-# What a client reads of an HTTP response: the `Retry-After` in delta-seconds
-# (DEV-nine-crates-transport-apart §29).
+# What a client reads of an HTTP response: a body within a limit and the `Retry-After` in
+# delta-seconds, with `reqwest` alone (DEV-nine-crates-transport-apart §29).
 response = ["dep:reqwest"]
 # The backoff with its jitter, the bounded opening of a WebSocket, the bounds of a silent one and
 # the watch that pings and ends it, and the one WebSocket configuration a client shares with a server. It turns on `response`
@@ -53,9 +53,8 @@ futures-util = { workspace = true, optional = true }
 # (DEV-nine-crates-transport-apart §26).
 rustls = { workspace = true, optional = true }
 fleet-tls = { workspace = true, optional = true }
-# The HTTP client whose responses `response` will read: the bounded read of a body and the
-# `Retry-After` of a header map, which ticket 05 of the plan `crate-split-transport` brings
-# (DEV-nine-crates-transport-apart §29).
+# The HTTP client whose responses `response` reads: the bounded read of a body and the
+# `Retry-After` of a header map (DEV-nine-crates-transport-apart §29).
 reqwest = { workspace = true, optional = true }
 
 [dev-dependencies]

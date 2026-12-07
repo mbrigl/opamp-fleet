@@ -80,6 +80,9 @@ toml.workspace = true
 # provider is installed at startup through the Client's own helper, since `rustls-no-provider`
 # refuses to build a client without one.
 reqwest.workspace = true
+# The read of a body within its cap, from the crate the Client reads its bodies with, and with
+# `response` alone: no WebSocket and no server stack (DEV-nine-crates-transport-apart §22, §29).
+fleet-transport = { workspace = true, features = ["response"] }
 rustls.workspace = true
 tokio.workspace = true
 serde_json.workspace = true

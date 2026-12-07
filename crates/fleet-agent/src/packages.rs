@@ -415,7 +415,7 @@ impl Waits {
         if !busy {
             return Ok(None);
         }
-        let Some(after) = retry_after(response) else {
+        let Some(after) = fleet_transport::response::retry_after(response.headers()) else {
             return Ok(None);
         };
         let wait = after
@@ -453,18 +453,6 @@ impl Waits {
         }
         Ok(wait)
     }
-}
-
-/// A `Retry-After` in seconds, read as the drivers read it; an HTTP date is not used, and neither
-/// is anything unreadable.
-fn retry_after(response: &reqwest::Response) -> Option<std::time::Duration> {
-    fleet_transport::response::retry_after_seconds(
-        response
-            .headers()
-            .get(reqwest::header::RETRY_AFTER)?
-            .to_str()
-            .ok()?,
-    )
 }
 
 /// Attaches the offered headers to a request.
