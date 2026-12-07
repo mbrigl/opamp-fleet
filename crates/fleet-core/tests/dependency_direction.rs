@@ -111,6 +111,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The recording `CONNECT` proxy the tests of every crate share, on `tokio`; built for
             // the crate's tests alone, and included by `#[path]` from other crates' tests.
             ("client::connect_proxy", Adapter),
+            // Every HTTPS client of a client, `fleet-tls`'s `reqwest` builder with the one proxy
+            // decision set on it (CLT-proxy-tunnel-in-fleet-transport §8, §9).
+            ("client::https", Adapter),
             // The `CONNECT` exchange a WebSocket opens its tunnel through the proxy with, on
             // `tokio` (CLT-proxy-tunnel-in-fleet-transport §5, §6).
             ("client::tunnel", Adapter),

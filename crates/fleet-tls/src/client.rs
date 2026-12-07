@@ -25,13 +25,16 @@ pub enum Timeouts {
     },
 }
 
-/// What every HTTPS client of a Client starts from: rustls, no redirect followed, and `timeouts`.
-/// A redirect is never followed by the client itself: a caller that may go to another address
-/// checks each hop where it knows which addresses are allowed. It carries no trust and no TLS 1.3
+/// What every HTTPS client of a Client starts from: rustls, no redirect followed, no proxy, and
+/// `timeouts`. A redirect is never followed by the client itself: a caller that may go to another
+/// address checks each hop where it knows which addresses are allowed. No proxy is read from the
+/// environment (`ALL_PROXY`, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`) or the platform; a caller
+/// that goes through a proxy sets it on the builder itself. It carries no trust and no TLS 1.3
 /// floor yet: [`ClientTls::https_builder`] adds both.
 fn base_builder(timeouts: Timeouts) -> reqwest::ClientBuilder {
     let builder = reqwest::Client::builder()
         .use_rustls_tls()
+        .no_proxy()
         .redirect(reqwest::redirect::Policy::none());
     match timeouts {
         Timeouts::Total(total) => builder.timeout(total),
@@ -180,7 +183,7 @@ impl ClientTls {
     }
 
     /// The builder of an HTTPS client with this trust and identity, TLS 1.3 only, following no
-    /// redirect, bounded by `timeouts`: for a caller that adds to it before it builds, such as
+    /// redirect, through no proxy, bounded by `timeouts`: for a caller that adds to it before it builds, such as
     /// default headers.
     ///
     /// # Errors
@@ -189,8 +192,8 @@ impl ClientTls {
         self.apply(base_builder(timeouts))
     }
 
-    /// An HTTPS client with this trust and identity, TLS 1.3 only, following no redirect, bounded
-    /// by `timeouts`: the way a Client builds every HTTPS client but the OpAMP plane's, which
+    /// An HTTPS client with this trust and identity, TLS 1.3 only, following no redirect, through
+    /// no proxy, bounded by `timeouts`: the way a Client builds every HTTPS client but the OpAMP plane's, which
     /// starts from the same builder.
     ///
     /// # Errors

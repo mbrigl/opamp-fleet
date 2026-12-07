@@ -22,8 +22,9 @@ Two features add to it, and neither is on by default:
 
 - `client` — `fleet_tls::client`: `ClientTls`, which CAs a client trusts and what it presents;
   `Timeouts`; and the HTTPS clients built from them with
-  [reqwest](https://crates.io/crates/reqwest): TLS 1.3 alone, no redirect followed, bounded by
-  their timeouts. Without a CA of its own a client trusts the web roots of
+  [reqwest](https://crates.io/crates/reqwest): TLS 1.3 alone, no redirect followed, no proxy
+  read from the environment or the platform, bounded by their timeouts. Without a CA of its own
+  a client trusts the web roots of
   [webpki-roots](https://crates.io/crates/webpki-roots).
 - `post-quantum` — the hybrid key exchange X25519MLKEM768, offered first in front of ring's
   X25519, P-256 and P-384, with ML-KEM-768 from

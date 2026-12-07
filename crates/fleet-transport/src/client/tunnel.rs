@@ -13,8 +13,8 @@ use super::ws::Connect;
 /// §6).
 pub(crate) const HEAD_LIMIT: usize = 8 * 1024;
 
-/// Asks the proxy on `stream`, named `proxy` in a message, for a tunnel to `authority`, and
-/// reads its answer. The tunnel is open once the proxy answers 200 with nothing past its head.
+/// Asks the proxy on `stream`, named `proxy` in a message, for a tunnel to `authority`, with
+/// `authorization` as its `Proxy-Authorization` where one is given, and reads its answer. The tunnel is open once the proxy answers 200 with nothing past its head.
 ///
 /// An I/O error, or a proxy that closes before its head ends, is a [`Connect::Refused`] with
 /// [`WsError::Io`]: the proxy was not reached, and its next address may be. An answer that is
@@ -23,12 +23,14 @@ pub(crate) const HEAD_LIMIT: usize = 8 * 1024;
 pub(crate) async fn connect<S: AsyncRead + AsyncWrite + Unpin>(
     stream: &mut S,
     authority: &str,
+    authorization: Option<&str>,
     proxy: &str,
 ) -> Result<(), Connect> {
     let io = |e: std::io::Error| Connect::Refused(WsError::Io(e));
-    // The `Host` names the same authority as the request line (RFC 9110 §9.3.6).
-    let request = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n");
-    stream.write_all(request.as_bytes()).await.map_err(io)?;
+    stream
+        .write_all(&request(authority, authorization))
+        .await
+        .map_err(io)?;
     stream.flush().await.map_err(io)?;
     let mut head = Vec::with_capacity(1024);
     let mut buffer = [0u8; 1024];
@@ -62,6 +64,10 @@ pub(crate) async fn connect<S: AsyncRead + AsyncWrite + Unpin>(
              before the TLS handshake"
         ))),
         200 => Ok(()),
+        407 if authorization.is_some() => Err(Connect::Tunnel(format!(
+            "{proxy} refused the credentials for the CONNECT to {authority} \
+             (407 Proxy Authentication Required)"
+        ))),
         407 => Err(Connect::Tunnel(format!(
             "{proxy} demands credentials for the CONNECT to {authority} \
              (407 Proxy Authentication Required)"
@@ -70,6 +76,34 @@ pub(crate) async fn connect<S: AsyncRead + AsyncWrite + Unpin>(
             "{proxy} refused the CONNECT to {authority} with HTTP {status}"
         ))),
     }
+}
+
+/// The `CONNECT` request: the `Host` names the same authority as the request line (RFC 9110
+/// §9.3.6), and the `Proxy-Authorization` rides along where one is given. The buffer holds the
+/// credential, so it is wiped on drop and sized up front: a reallocation would free a copy of it
+/// unwiped (CLT-proxy-tunnel-in-fleet-transport §7).
+fn request(authority: &str, authorization: Option<&str>) -> zeroize::Zeroizing<Vec<u8>> {
+    const AUTH: &[u8] = b"Proxy-Authorization: ";
+    let length =
+        2 * authority.len() + 29 + authorization.map_or(0, |value| AUTH.len() + value.len() + 2);
+    let mut request = zeroize::Zeroizing::new(Vec::with_capacity(length));
+    for part in [
+        b"CONNECT ",
+        authority.as_bytes(),
+        b" HTTP/1.1\r\nHost: ",
+        authority.as_bytes(),
+        b"\r\n",
+    ] {
+        request.extend_from_slice(part);
+    }
+    if let Some(value) = authorization {
+        request.extend_from_slice(AUTH);
+        request.extend_from_slice(value.as_bytes());
+        request.extend_from_slice(b"\r\n");
+    }
+    request.extend_from_slice(b"\r\n");
+    debug_assert_eq!(request.len(), length, "the request was sized up front");
+    request
 }
 
 fn too_long(proxy: &str) -> Connect {
@@ -101,9 +135,17 @@ mod tests {
     /// Runs the exchange against a proxy that answers `answer`, and gives back the outcome with
     /// the request the proxy read.
     async fn exchange(answer: &[u8]) -> (Result<(), Connect>, String) {
+        exchange_with(answer, None).await
+    }
+
+    /// [`exchange`], with `authorization` as the `Proxy-Authorization`.
+    async fn exchange_with(
+        answer: &[u8],
+        authorization: Option<&str>,
+    ) -> (Result<(), Connect>, String) {
         let (mut ours, mut theirs) = tokio::io::duplex(64 * 1024);
         theirs.write_all(answer).await.expect("answer");
-        let outcome = connect(&mut ours, "fleet.example:443", "the proxy").await;
+        let outcome = connect(&mut ours, "fleet.example:443", authorization, "the proxy").await;
         drop(ours);
         let mut request = String::new();
         theirs.read_to_string(&mut request).await.expect("request");
@@ -137,6 +179,32 @@ mod tests {
         let (outcome, _) = exchange(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n").await;
         let message = tunnel_message(outcome);
         assert!(message.contains("demands credentials"), "{message}");
+    }
+
+    /// With Basic, the request carries the `Proxy-Authorization` and nothing else beside the
+    /// `Host`, and a 407 to it says the proxy refused the credentials.
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[tokio::test]
+    async fn a_credential_rides_the_connect_and_a_407_to_it_says_it_was_refused() {
+        let value = "Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==";
+        let (outcome, request) =
+            exchange_with(b"HTTP/1.1 200 Connection established\r\n\r\n", Some(value)).await;
+        assert!(outcome.is_ok(), "{outcome:?}");
+        assert_eq!(
+            request,
+            format!(
+                "CONNECT fleet.example:443 HTTP/1.1\r\nHost: fleet.example:443\r\n\
+                 Proxy-Authorization: {value}\r\n\r\n"
+            )
+        );
+        let (outcome, _) = exchange_with(
+            b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n",
+            Some(value),
+        )
+        .await;
+        let message = tunnel_message(outcome);
+        assert!(message.contains("refused the credentials"), "{message}");
+        assert!(!message.contains("QWxh"), "{message}");
     }
 
     /// Verifies: CLT-proxy-tunnel-in-fleet-transport
@@ -184,7 +252,7 @@ mod tests {
     async fn a_proxy_that_closes_before_answering_is_not_reached() {
         let (mut ours, theirs) = tokio::io::duplex(1024);
         drop(theirs);
-        match connect(&mut ours, "fleet.example:443", "the proxy").await {
+        match connect(&mut ours, "fleet.example:443", None, "the proxy").await {
             Err(Connect::Refused(WsError::Io(_))) => {}
             other => panic!("an I/O error: {other:?}"),
         }

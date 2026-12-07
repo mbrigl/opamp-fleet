@@ -209,7 +209,7 @@ pub async fn open_through(
         bound,
         local,
         addresses,
-        Some(&authority),
+        Some((&authority, proxy.authorization())),
     )
     .await
 }
@@ -256,8 +256,9 @@ async fn open_each(
 }
 
 /// [`open_each`], where `addresses` are those of the endpoint, or, with `tunnel`, those of a
-/// proxy, each asked by `CONNECT` for the authority `tunnel` names before the TLS and the upgrade
-/// run on the same stream. A proxy that answered the `CONNECT` ends the attempt, as an address
+/// proxy, each asked by `CONNECT` for the authority `tunnel` names, with its
+/// `Proxy-Authorization` where it holds one, before the TLS and the upgrade run on the same
+/// stream. A proxy that answered the `CONNECT` ends the attempt, as an address
 /// that answered the upgrade does.
 #[allow(clippy::too_many_arguments)]
 async fn attempt_each(
@@ -268,7 +269,7 @@ async fn attempt_each(
     bound: Duration,
     local: Option<IpAddr>,
     addresses: Vec<SocketAddr>,
-    tunnel: Option<&str>,
+    tunnel: Option<(&str, Option<&str>)>,
 ) -> Result<Socket, Connect> {
     // How an address is named in a message: a proxy's says so.
     let named = |remote: SocketAddr| match tunnel {
@@ -285,8 +286,9 @@ async fn attempt_each(
             let mut stream = stream_to(remote, local)
                 .await
                 .map_err(|e| Connect::Refused(WsError::Io(e)))?;
-            if let Some(authority) = tunnel {
-                super::tunnel::connect(&mut stream, authority, &named(remote)).await?;
+            if let Some((authority, authorization)) = tunnel {
+                super::tunnel::connect(&mut stream, authority, authorization, &named(remote))
+                    .await?;
             }
             client_async_tls_with_config(
                 request,
@@ -345,7 +347,7 @@ pub enum Connect {
     Refused(WsError),
     /// The proxy answered the `CONNECT` with anything but a 200, with a head past 8 KiB, or with
     /// bytes past its head (CLT-proxy-tunnel-in-fleet-transport §5, §6). A 407 says the proxy
-    /// demands credentials.
+    /// demands credentials, or, to a `CONNECT` that carried them, that it refused them.
     Tunnel(String),
 }
 
@@ -1028,7 +1030,7 @@ mod tests {
                     Duration::from_secs(5),
                     None,
                     vec![proxy.addr(), next.local_addr().expect("addr")],
-                    Some("fleet.example:443"),
+                    Some(("fleet.example:443", None)),
                 ),
             )
             .await;
@@ -1072,7 +1074,7 @@ mod tests {
                 interval,
                 None,
                 vec![silent.local_addr().expect("addr"), proxy.addr()],
-                Some(&format!("localhost:{}", server.port())),
+                Some((&format!("localhost:{}", server.port()), None)),
             ),
         )
         .await;

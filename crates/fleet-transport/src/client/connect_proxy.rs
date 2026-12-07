@@ -1,8 +1,8 @@
 //! A recording HTTP `CONNECT` proxy for tests, written once and included by `#[path]` wherever a
 //! test puts a proxy between a client and its server (CLT-proxy-tunnel-in-fleet-transport).
 //!
-//! It listens on `127.0.0.1`, records the target of every `CONNECT` it reads, and answers as the
-//! test asks: it opens the tunnel and relays both ways, answers a fixed head, or never answers.
+//! It listens on `127.0.0.1`, records the target of every `CONNECT` it reads and the
+//! `Proxy-Authorization` it carried, and answers as the test asks: it opens the tunnel and relays both ways, answers a fixed head, or never answers.
 //! It names nothing but `tokio`, so every crate's tests can include it.
 
 #![allow(dead_code)]
@@ -29,6 +29,8 @@ pub enum Answer {
 pub struct RecordingProxy {
     addr: SocketAddr,
     targets: Arc<Mutex<Vec<(String, Instant)>>>,
+    /// The `Proxy-Authorization` of every `CONNECT`, in order, `None` where it carried none.
+    authorizations: Arc<Mutex<Vec<Option<String>>>>,
     /// How many `CONNECT`s have been read, for a test to wait on.
     count: tokio::sync::watch::Receiver<usize>,
     task: tokio::task::JoinHandle<()>,
@@ -49,6 +51,8 @@ impl RecordingProxy {
         let addr = listener.local_addr().expect("the proxy's address");
         let targets = Arc::new(Mutex::new(Vec::new()));
         let recorded = Arc::clone(&targets);
+        let authorizations = Arc::new(Mutex::new(Vec::new()));
+        let carried = Arc::clone(&authorizations);
         let (counted, count) = tokio::sync::watch::channel(0);
         let counted = Arc::new(counted);
         let task = tokio::spawn(async move {
@@ -59,6 +63,7 @@ impl RecordingProxy {
                     stream,
                     answer.clone(),
                     Arc::clone(&recorded),
+                    Arc::clone(&carried),
                     Arc::clone(&counted),
                 ));
             }
@@ -66,6 +71,7 @@ impl RecordingProxy {
         RecordingProxy {
             addr,
             targets,
+            authorizations,
             count,
             task,
         }
@@ -97,6 +103,14 @@ impl RecordingProxy {
             .expect("the proxy runs");
     }
 
+    /// The `Proxy-Authorization` each `CONNECT` carried, in order, `None` where it carried none.
+    pub fn authorizations(&self) -> Vec<Option<String>> {
+        self.authorizations
+            .lock()
+            .expect("the authorizations")
+            .clone()
+    }
+
     /// When each `CONNECT` was read, in order.
     pub fn arrivals(&self) -> Vec<Instant> {
         let targets = self.targets.lock().expect("the targets");
@@ -108,6 +122,7 @@ async fn serve(
     mut stream: TcpStream,
     answer: Answer,
     recorded: Arc<Mutex<Vec<(String, Instant)>>>,
+    carried: Arc<Mutex<Vec<Option<String>>>>,
     counted: Arc<tokio::sync::watch::Sender<usize>>,
 ) {
     if matches!(answer, Answer::Silent) {
@@ -136,6 +151,15 @@ async fn serve(
             .await;
         return;
     };
+    let authorization = line.lines().skip(1).find_map(|header| {
+        let (name, value) = header.split_once(':')?;
+        name.eq_ignore_ascii_case("proxy-authorization")
+            .then(|| value.trim().to_string())
+    });
+    carried
+        .lock()
+        .expect("the authorizations")
+        .push(authorization);
     recorded
         .lock()
         .expect("the targets")
