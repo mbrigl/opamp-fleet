@@ -1,6 +1,6 @@
 [package]
 name = "fleet-transport"
-description = "The connections every end shares, below any protocol: the rule that plaintext goes to the loopback IP literals alone, with a hardened TLS listener, a paced WebSocket upgrade, a bounded WebSocket connect with a watch on its silence, a jittered backoff, and a bounded read of a response behind features"
+description = "The connections every end shares, below any protocol: the rule that plaintext goes to the loopback IP literals alone and the one decision of what goes through an HTTP proxy, with a hardened TLS listener, a paced WebSocket upgrade, a bounded WebSocket connect, through a CONNECT tunnel where one is named, with a watch on its silence, a jittered backoff, and a bounded read of a response behind features"
 # The crate's own version, below 1.0, not the product's release number in `[workspace.package]`
 # (DEV-nine-crates-transport-apart §2).
 version = "0.1.0"

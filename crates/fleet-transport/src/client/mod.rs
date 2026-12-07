@@ -7,6 +7,11 @@
 //! - [`ws`] — the opening of a WebSocket within its bounds, and the bounds of a silent one.
 
 mod backoff;
+// The recording proxy the tests of every crate share, included where the WebSocket is tested.
+#[cfg(test)]
+#[path = "../../tests/support/connect_proxy.rs"]
+mod connect_proxy;
+mod tunnel;
 pub mod ws;
 
 pub use backoff::Backoff;

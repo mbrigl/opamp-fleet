@@ -56,7 +56,20 @@ Behind `client` it holds what a client shares with every other:
   the name's resolution, and one bound holds each address in turn, the TCP connection, the TLS
   handshake and the upgrade together. An address not reached gives way to the next; an address
   that answered ends the attempt with its answer. The TLS server name and the `Host` header are
-  the endpoint's name. It is the crate's one way to open a WebSocket.
+  the endpoint's name. It is `open_through` without a proxy.
+- `fleet_transport::proxy::Proxy` — the one HTTP proxy a client reaches off the loopback through.
+  `Proxy::parse` reads `http://<host>:<port>` and refuses any other scheme, user information, a
+  path, a query, a fragment and a missing port. `Proxy::tunnels` decides, for a URL, whether a
+  connection to it goes through the proxy: a host that is a loopback IP literal, in `127.0.0.0/8`
+  or `::1`, never does, and every other host does, without resolving a name.
+- `fleet_transport::client::ws::open_through` — `open`, through a `Proxy` where the proxy's
+  decision sends the endpoint through it. It resolves the proxy's name within the bound and tries
+  each of its addresses in turn: the TCP connection, a `CONNECT` for the endpoint's host as
+  written and its port, the proxy's answer head read within 8 KiB, the TLS handshake and the
+  upgrade together within one bound, on the same TCP stream, so the socket type stays. A proxy
+  that answers anything but a `200`, a head past 8 KiB or bytes past the head ends the attempt
+  with `Connect::Tunnel`; a `407` says the proxy demands credentials. A plaintext endpoint the
+  proxy would carry is refused. It and `open` are the crate's one way to open a WebSocket.
 - `fleet_transport::client::ws::Liveness` — the watch on a silent WebSocket. It reads the socket
   within a `Silence`, the ping and end bounds, and tells the caller to ping once nothing arrived
   for the ping bound and to end the connection once nothing arrived for the end bound. A pong is a

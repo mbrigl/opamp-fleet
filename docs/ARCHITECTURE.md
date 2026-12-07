@@ -166,7 +166,18 @@ Nine crates in one workspace
   `client::ws` opens a WebSocket within one bound on the name's resolution and one on each
   address in turn, from a local address where the caller names one; it is the crate's one way to
   open a WebSocket. Its inputs are neutral: the endpoint, the headers, the connector, the message
-  limit, the bound and the local address. It holds `Silence`, the ping and end bounds of a silent
+  limit, the bound and the local address. Behind `client` too, `proxy` holds `Proxy`, the one
+  HTTP proxy `supervisor.toml` names, with the grammar of its URL, and `Proxy::tunnels`, the one
+  decision of which URLs go through it, where a loopback IP literal never does
+  ([CLT-proxy-tunnel-in-fleet-transport](adr/CLT-proxy-tunnel-in-fleet-transport.md)).
+  `open_through` takes a `Proxy` besides: where the
+  proxy's decision sends the endpoint through it, each address of the proxy gets the TCP
+  connection, the `CONNECT` exchange of `client::tunnel` read within 8 KiB, the TLS handshake
+  and the upgrade within one bound,
+  on the same TCP stream, so the socket type is the same; a proxy that answers anything but a
+  `200` ends the attempt with `Connect::Tunnel`. `opamp`'s connection description carries the
+  proxy, so the Client's runtime, the probe of an offered endpoint and the Gateway's upstream
+  pool open through it. It holds `Silence`, the ping and end bounds of a silent
   WebSocket, and `Liveness`, the watch that reads a socket within them and tells its caller when
   to ping and when to end; `opamp`'s WebSocket driver and the Gateway's upstream pool read their
   sockets through it. `client` turns on `response`, which adds `reqwest` alone. Its adapter

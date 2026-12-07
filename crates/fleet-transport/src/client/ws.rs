@@ -20,6 +20,8 @@ use tokio_tungstenite::{client_async_tls_with_config, MaybeTlsStream, WebSocketS
 
 pub use tokio_tungstenite::Connector;
 
+use crate::proxy::Proxy;
+
 /// One open WebSocket to a server.
 pub type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -127,6 +129,8 @@ impl Liveness {
 /// wait without end, and one dead address does not hide the next
 /// (API-silent-websocket-is-ended §3). With `local`, every connection is opened from it.
 ///
+/// It is [`open_through`] without a proxy.
+///
 /// # Errors
 /// Returns why the socket could not be opened.
 pub async fn open(
@@ -137,19 +141,67 @@ pub async fn open(
     bound: Duration,
     local: Option<IpAddr>,
 ) -> Result<Socket, Connect> {
-    let (_, host, port) = target(endpoint, headers)?;
-    let addresses =
-        match tokio::time::timeout(bound, tokio::net::lookup_host((host.as_str(), port))).await {
-            Ok(Ok(addresses)) => addresses.collect(),
-            Ok(Err(e)) => return Err(Connect::Refused(WsError::Io(e))),
-            Err(_) => {
-                return Err(timed_out(format!(
-                    "{host} did not resolve within {} ms",
-                    bound.as_millis()
-                )))
-            }
-        };
-    open_each(
+    open_through(
+        endpoint,
+        headers,
+        connector,
+        max_message_size,
+        bound,
+        local,
+        None,
+    )
+    .await
+}
+
+/// [`open`], through `proxy` where [`Proxy::tunnels`] decides the endpoint goes through it
+/// (CLT-proxy-tunnel-in-fleet-transport §5, §6, §9).
+///
+/// Through the proxy, the proxy's name is resolved within `bound`, and the endpoint's name is
+/// left to the proxy. Each address of the proxy is tried in turn, within one `bound` for the TCP
+/// connection, the `CONNECT` exchange, the TLS handshake and the upgrade together. The exchange
+/// asks for `<endpoint host as written>:<port>`, the port 443 where a `wss://` endpoint names none,
+/// and reads the proxy's answer head up to 8 KiB. The TLS and the upgrade then run on the same TCP
+/// stream as on a direct connection, with the endpoint's name as the TLS server name and the
+/// `Host`. An address of the proxy not reached gives way to the next; a proxy that answered the
+/// `CONNECT` with anything but a 200 ends the attempt with [`Connect::Tunnel`].
+///
+/// # Errors
+/// Returns why the socket could not be opened. A plaintext endpoint the proxy would carry is
+/// refused as [`Connect::InvalidEndpoint`]: plaintext stays on the loopback IP literals, so none
+/// reaches a proxy (CLT-proxy-tunnel-in-fleet-transport §3).
+pub async fn open_through(
+    endpoint: &str,
+    headers: &HeaderMap,
+    connector: Option<Connector>,
+    max_message_size: usize,
+    bound: Duration,
+    local: Option<IpAddr>,
+    proxy: Option<&Proxy>,
+) -> Result<Socket, Connect> {
+    let (request, host, port) = target(endpoint, headers)?;
+    let Some(proxy) = proxy.filter(|proxy| proxy.tunnels(endpoint)) else {
+        let addresses = resolve(&host, port, bound).await?;
+        return open_each(
+            endpoint,
+            headers,
+            connector.as_ref(),
+            max_message_size,
+            bound,
+            local,
+            addresses,
+        )
+        .await;
+    };
+    if crate::loopback::is_plaintext(endpoint) {
+        return Err(Connect::InvalidEndpoint(format!(
+            "{endpoint}: plaintext is for the loopback IP literals alone, and never goes through \
+             the proxy {proxy}"
+        )));
+    }
+    // The host as the endpoint writes it, an IPv6 literal in its brackets.
+    let authority = format!("{}:{port}", request.uri().host().unwrap_or(host.as_str()));
+    let addresses = resolve(proxy.host(), proxy.port(), bound).await?;
+    attempt_each(
         endpoint,
         headers,
         connector.as_ref(),
@@ -157,8 +209,21 @@ pub async fn open(
         bound,
         local,
         addresses,
+        Some(&authority),
     )
     .await
+}
+
+/// The addresses of `host`, resolved within `bound`.
+async fn resolve(host: &str, port: u16, bound: Duration) -> Result<Vec<SocketAddr>, Connect> {
+    match tokio::time::timeout(bound, tokio::net::lookup_host((host, port))).await {
+        Ok(Ok(addresses)) => Ok(addresses.collect()),
+        Ok(Err(e)) => Err(Connect::Refused(WsError::Io(e))),
+        Err(_) => Err(timed_out(format!(
+            "{host} did not resolve within {} ms",
+            bound.as_millis()
+        ))),
+    }
 }
 
 /// Opens a WebSocket to the first of `addresses`, in their order, that one is opened to within
@@ -177,6 +242,39 @@ async fn open_each(
     local: Option<IpAddr>,
     addresses: Vec<SocketAddr>,
 ) -> Result<Socket, Connect> {
+    attempt_each(
+        endpoint,
+        headers,
+        connector,
+        max_message_size,
+        bound,
+        local,
+        addresses,
+        None,
+    )
+    .await
+}
+
+/// [`open_each`], where `addresses` are those of the endpoint, or, with `tunnel`, those of a
+/// proxy, each asked by `CONNECT` for the authority `tunnel` names before the TLS and the upgrade
+/// run on the same stream. A proxy that answered the `CONNECT` ends the attempt, as an address
+/// that answered the upgrade does.
+#[allow(clippy::too_many_arguments)]
+async fn attempt_each(
+    endpoint: &str,
+    headers: &HeaderMap,
+    connector: Option<&Connector>,
+    max_message_size: usize,
+    bound: Duration,
+    local: Option<IpAddr>,
+    addresses: Vec<SocketAddr>,
+    tunnel: Option<&str>,
+) -> Result<Socket, Connect> {
+    // How an address is named in a message: a proxy's says so.
+    let named = |remote: SocketAddr| match tunnel {
+        Some(_) => format!("the proxy at {remote}"),
+        None => remote.to_string(),
+    };
     let mut last = None;
     for remote in addresses
         .into_iter()
@@ -184,9 +282,12 @@ async fn open_each(
     {
         let attempt = async {
             let (request, _, _) = target(endpoint, headers)?;
-            let stream = stream_to(remote, local)
+            let mut stream = stream_to(remote, local)
                 .await
                 .map_err(|e| Connect::Refused(WsError::Io(e)))?;
+            if let Some(authority) = tunnel {
+                super::tunnel::connect(&mut stream, authority, &named(remote)).await?;
+            }
             client_async_tls_with_config(
                 request,
                 stream,
@@ -203,15 +304,17 @@ async fn open_each(
             Ok(Err(Connect::Refused(WsError::Io(e)))) => {
                 last = Some(Connect::Refused(WsError::Io(std::io::Error::new(
                     e.kind(),
-                    format!("{remote}: {e}"),
+                    format!("{}: {e}", named(remote)),
                 ))));
             }
             Ok(Err(e @ Connect::Refused(WsError::Tls(_)))) => last = Some(e),
-            // Reached: something answered the upgrade, and its answer is the attempt's.
+            // Reached: something answered the upgrade, or a proxy answered the `CONNECT`, and its
+            // answer is the attempt's.
             Ok(Err(answered)) => return Err(answered),
             Err(_) => {
                 last = Some(timed_out(format!(
-                    "nothing arrived from {remote} within {} ms of opening the connection",
+                    "nothing arrived from {} within {} ms of opening the connection",
+                    named(remote),
                     bound.as_millis()
                 )));
             }
@@ -232,13 +335,18 @@ fn timed_out(message: String) -> Connect {
     )))
 }
 
-/// Why [`open`] failed.
+/// Why [`open`] or [`open_through`] failed.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Connect {
     /// The endpoint is not a WebSocket URL; trying again will not help.
     InvalidEndpoint(String),
     /// The server could not be reached, or it refused the upgrade.
     Refused(WsError),
+    /// The proxy answered the `CONNECT` with anything but a 200, with a head past 8 KiB, or with
+    /// bytes past its head (CLT-proxy-tunnel-in-fleet-transport §5, §6). A 407 says the proxy
+    /// demands credentials.
+    Tunnel(String),
 }
 
 impl std::fmt::Display for Connect {
@@ -246,6 +354,7 @@ impl std::fmt::Display for Connect {
         match self {
             Connect::InvalidEndpoint(e) => f.write_str(e),
             Connect::Refused(e) => e.fmt(f),
+            Connect::Tunnel(e) => f.write_str(e),
         }
     }
 }
@@ -784,5 +893,296 @@ mod tests {
             Some("fleet.example"),
             "the server name is the name"
         );
+    }
+
+    use crate::client::connect_proxy::{Answer, RecordingProxy};
+
+    /// A WebSocket server on `127.0.0.1` that completes one upgrade over plaintext.
+    async fn plain_server() -> (SocketAddr, tokio::task::JoinHandle<()>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.expect("accept");
+            let _socket = accept_async(stream).await.expect("handshake");
+        });
+        (addr, server)
+    }
+
+    /// Through a proxy, the WebSocket asks it by `CONNECT` for the endpoint's host as written and
+    /// its port, and runs TLS and the upgrade on the same stream: the TLS server name is the
+    /// endpoint's name, and the certificate for that name is accepted
+    /// (CLT-proxy-tunnel-in-fleet-transport §5, §9).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[tokio::test]
+    async fn through_the_proxy_the_tls_and_the_upgrade_are_the_endpoints() {
+        fleet_tls::install_ring_provider();
+        let key = rcgen::KeyPair::generate().expect("key");
+        let cert = rcgen::CertificateParams::new(vec!["localhost".to_string()])
+            .expect("params")
+            .self_signed(&key)
+            .expect("certificate");
+        let server_config = fleet_tls::server_builder()
+            .with_no_client_auth()
+            .with_single_cert(
+                fleet_tls::certificates(cert.pem().as_bytes()).expect("certificate"),
+                fleet_tls::private_key(key.serialize_pem().as_bytes()).expect("key"),
+            )
+            .expect("server configuration");
+        let client_config = fleet_tls::client_builder()
+            .with_root_certificates(fleet_tls::root_store(cert.pem().as_bytes()).expect("roots"))
+            .with_no_client_auth();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let address = listener.local_addr().expect("addr");
+        let server = tokio::task::spawn_blocking(move || {
+            let (tcp, _) = listener.accept().expect("accept");
+            let connection =
+                rustls::ServerConnection::new(std::sync::Arc::new(server_config)).expect("tls");
+            let mut host = None;
+            // The callback's error type is tungstenite's, large as it is.
+            #[allow(clippy::result_large_err)]
+            let record = |request: &tokio_tungstenite::tungstenite::handshake::server::Request,
+                          response| {
+                host = request
+                    .headers()
+                    .get("host")
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_string);
+                Ok(response)
+            };
+            let socket = tokio_tungstenite::tungstenite::accept_hdr(
+                rustls::StreamOwned::new(connection, tcp),
+                record,
+            )
+            .expect("handshake");
+            (
+                socket.get_ref().conn.server_name().map(str::to_string),
+                host,
+            )
+        });
+        let proxy = RecordingProxy::start(Answer::Tunnel).await;
+        let endpoint = format!("wss://localhost:{}/v1/opamp", address.port());
+        let opened = bounded(
+            "the attempt",
+            open_through(
+                &endpoint,
+                &HeaderMap::new(),
+                Some(Connector::Rustls(std::sync::Arc::new(client_config))),
+                4096,
+                Duration::from_secs(5),
+                None,
+                Some(&crate::proxy::Proxy::parse(&proxy.url()).expect("proxy")),
+            ),
+        )
+        .await;
+        assert!(opened.is_ok(), "the tunnel opens: {opened:?}");
+        let (name, host) = bounded("the server", server)
+            .await
+            .expect("the server task");
+        assert_eq!(
+            proxy.targets(),
+            vec![format!("localhost:{}", address.port())],
+            "the proxy was asked for the endpoint's host as written"
+        );
+        assert_eq!(name.as_deref(), Some("localhost"), "the TLS server name");
+        assert_eq!(
+            host,
+            Some(format!("localhost:{}", address.port())),
+            "the Host"
+        );
+    }
+
+    /// A proxy that answers the `CONNECT` with anything but a 200 ends the attempt with a
+    /// message naming its answer, and the next address of the proxy is not tried: the proxy was
+    /// reached (CLT-proxy-tunnel-in-fleet-transport §5, §6).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[tokio::test]
+    async fn a_proxy_that_answers_no_200_ends_the_attempt_naming_its_answer() {
+        let mut too_long = b"HTTP/1.1 200 OK\r\n".to_vec();
+        too_long.resize(9 * 1024, b'a');
+        for (answer, names) in [
+            (
+                b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n".to_vec(),
+                "demands credentials",
+            ),
+            (b"HTTP/1.1 403 Forbidden\r\n\r\n".to_vec(), "HTTP 403"),
+            (too_long, "head past 8192 bytes"),
+            (
+                b"HTTP/1.1 200 OK\r\n\r\nearly".to_vec(),
+                "bytes past the head",
+            ),
+        ] {
+            let proxy = RecordingProxy::start(Answer::Raw(answer)).await;
+            let next = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            next.set_nonblocking(true).expect("non-blocking");
+            let opened = bounded(
+                "the attempt",
+                attempt_each(
+                    "wss://fleet.example/v1/opamp",
+                    &HeaderMap::new(),
+                    None,
+                    4096,
+                    Duration::from_secs(5),
+                    None,
+                    vec![proxy.addr(), next.local_addr().expect("addr")],
+                    Some("fleet.example:443"),
+                ),
+            )
+            .await;
+            match opened {
+                Err(Connect::Tunnel(message)) => {
+                    assert!(message.contains(names), "{names}: {message}");
+                    assert!(
+                        message.contains(&proxy.addr().to_string()),
+                        "the proxy is named: {message}"
+                    );
+                }
+                other => panic!("{names}: a refused tunnel, not {other:?}"),
+            }
+            assert!(
+                matches!(next.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+                "{names}: the next address was not tried"
+            );
+        }
+    }
+
+    /// A proxy name whose first address accepts the TCP connection and never answers gives way
+    /// to the next once its own interval has passed (CLT-proxy-tunnel-in-fleet-transport §6).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[tokio::test]
+    async fn a_proxy_address_not_reached_within_its_interval_gives_way_to_the_next() {
+        // The kernel completes the TCP connection into the backlog; nothing ever answers it.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let proxy = RecordingProxy::start(Answer::Tunnel).await;
+        let (server, served) = plain_server().await;
+        let interval = Duration::from_millis(500);
+        let endpoint = format!("ws://localhost:{}/v1/opamp", server.port());
+        let started = tokio::time::Instant::now();
+        let opened = bounded(
+            "the attempt",
+            attempt_each(
+                &endpoint,
+                &HeaderMap::new(),
+                None,
+                4096,
+                interval,
+                None,
+                vec![silent.local_addr().expect("addr"), proxy.addr()],
+                Some(&format!("localhost:{}", server.port())),
+            ),
+        )
+        .await;
+        let took = started.elapsed();
+        assert!(opened.is_ok(), "the second address opens: {opened:?}");
+        assert!(took >= interval, "the first had its interval: {took:?}");
+        assert!(
+            took < interval + WITHIN,
+            "and the second was tried right after it: {took:?}"
+        );
+        bounded("the server", served)
+            .await
+            .expect("the server task");
+    }
+
+    /// An attempt to a proxy that never answers fails once the bound has passed
+    /// (API-silent-websocket-is-ended §3, CLT-proxy-tunnel-in-fleet-transport §6).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport, API-silent-websocket-is-ended
+    #[tokio::test]
+    async fn an_attempt_to_a_proxy_that_never_answers_fails_within_the_bound() {
+        let proxy = RecordingProxy::start(Answer::Silent).await;
+        let bound = Duration::from_millis(500);
+        let started = tokio::time::Instant::now();
+        let opened = bounded(
+            "the attempt",
+            open_through(
+                "wss://fleet.example/v1/opamp",
+                &HeaderMap::new(),
+                None,
+                4096,
+                bound,
+                None,
+                Some(&crate::proxy::Proxy::parse(&proxy.url()).expect("proxy")),
+            ),
+        )
+        .await;
+        let failed = started.elapsed();
+        let error = opened.expect_err("a proxy that never answers fails the attempt");
+        assert!(error.to_string().contains("the proxy at"), "{error}");
+        assert!(failed >= bound, "not before the bound: {failed:?}");
+        assert!(
+            failed < bound + WITHIN,
+            "once the bound passes, within {WITHIN:?} of it: {failed:?}"
+        );
+    }
+
+    /// The `CONNECT` names an IPv6 literal endpoint in its brackets, with the port 443 a `wss://`
+    /// endpoint takes when it names none (CLT-proxy-tunnel-in-fleet-transport §5).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[tokio::test]
+    async fn an_ipv6_literal_is_asked_for_in_its_brackets() {
+        let proxy = RecordingProxy::start(Answer::Raw(
+            b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n".to_vec(),
+        ))
+        .await;
+        let opened = bounded(
+            "the attempt",
+            open_through(
+                "wss://[2001:db8::2]/v1/opamp",
+                &HeaderMap::new(),
+                None,
+                4096,
+                // timed: the attempt's bound, which only a defect reaches here
+                Duration::from_secs(5),
+                None,
+                Some(&crate::proxy::Proxy::parse(&proxy.url()).expect("proxy")),
+            ),
+        )
+        .await;
+        assert!(matches!(opened, Err(Connect::Tunnel(_))), "{opened:?}");
+        assert_eq!(proxy.targets(), ["[2001:db8::2]:443"]);
+    }
+
+    /// A loopback IP literal is connected to directly, the proxy notwithstanding; a plaintext
+    /// endpoint the proxy would carry is refused before anything is sent
+    /// (CLT-proxy-tunnel-in-fleet-transport §3).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[tokio::test]
+    async fn the_loopback_never_goes_through_the_proxy_and_plaintext_never_reaches_it() {
+        let proxy = RecordingProxy::start(Answer::Tunnel).await;
+        let through = crate::proxy::Proxy::parse(&proxy.url()).expect("proxy");
+        let (server, served) = plain_server().await;
+        let opened = bounded(
+            "the attempt",
+            open_through(
+                &format!("ws://127.0.0.1:{}/v1/opamp", server.port()),
+                &HeaderMap::new(),
+                None,
+                4096,
+                Duration::from_secs(5),
+                None,
+                Some(&through),
+            ),
+        )
+        .await;
+        assert!(opened.is_ok(), "the loopback opens directly: {opened:?}");
+        bounded("the server", served)
+            .await
+            .expect("the server task");
+        let refused = open_through(
+            &format!("ws://localhost:{}/v1/opamp", server.port()),
+            &HeaderMap::new(),
+            None,
+            4096,
+            Duration::from_secs(5),
+            None,
+            Some(&through),
+        )
+        .await;
+        assert!(
+            matches!(refused, Err(Connect::InvalidEndpoint(_))),
+            "{refused:?}"
+        );
+        assert!(proxy.targets().is_empty(), "{:?}", proxy.targets());
     }
 }

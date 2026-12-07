@@ -108,10 +108,16 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("client", Adapter),
             // The backoff draws its jitter from `random`.
             ("client::backoff", Adapter),
+            // The `CONNECT` exchange a WebSocket opens its tunnel through the proxy with, on
+            // `tokio` (CLT-proxy-tunnel-in-fleet-transport §5, §6).
+            ("client::tunnel", Adapter),
             ("client::ws", Adapter),
             // The rule that plaintext goes to the loopback literals alone, on the standard library's
             // address types (DEV-nine-crates-transport-apart §29).
             ("loopback", Core),
+            // The one proxy, its no-proxy list and the decision which connection goes through it,
+            // on the standard library and `zeroize` (CLT-proxy-tunnel-in-fleet-transport §1, §3).
+            ("proxy", Core),
             // The system's randomness, with `ring`, for the listener's spread and the backoff's
             // jitter.
             ("random", Adapter),

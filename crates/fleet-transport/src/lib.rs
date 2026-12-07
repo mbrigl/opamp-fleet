@@ -7,6 +7,9 @@
 //!   attempts, with its jitter, and the opening of a WebSocket within its bounds: one bound on the
 //!   name's resolution and one on each address in turn. It holds the bounds of a silent WebSocket
 //!   too, and the watch that pings one and ends it.
+//! - `proxy`, behind the `client` feature, holds the one HTTP proxy a client reaches off the
+//!   loopback through, with the grammar of its URL and the one decision of which URLs go through
+//!   it. The `CONNECT` tunnel a WebSocket opens through it is in `client`.
 //! - `response`, behind the `response` feature, which `client` turns on, holds what a client reads
 //!   of an HTTP response with `reqwest`: a body within a limit, and the `Retry-After` in
 //!   delta-seconds.
@@ -25,6 +28,9 @@
 #[cfg_attr(docsrs, doc(cfg(feature = "client")))]
 pub mod client;
 pub mod loopback;
+#[cfg(feature = "client")]
+#[cfg_attr(docsrs, doc(cfg(feature = "client")))]
+pub mod proxy;
 #[cfg(any(feature = "client", feature = "server"))]
 mod random;
 #[cfg(feature = "response")]
