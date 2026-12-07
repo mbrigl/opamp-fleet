@@ -970,6 +970,7 @@ mod tests {
                 &HeaderMap::new(),
                 Some(Connector::Rustls(std::sync::Arc::new(client_config))),
                 4096,
+                // timed: the attempt's bound, which only a defect reaches here
                 Duration::from_secs(5),
                 None,
                 Some(&crate::proxy::Proxy::parse(&proxy.url()).expect("proxy")),
@@ -1023,6 +1024,7 @@ mod tests {
                     &HeaderMap::new(),
                     None,
                     4096,
+                    // timed: the attempt's bound, which only a defect reaches here
                     Duration::from_secs(5),
                     None,
                     vec![proxy.addr(), next.local_addr().expect("addr")],
@@ -1056,6 +1058,7 @@ mod tests {
         let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let proxy = RecordingProxy::start(Answer::Tunnel).await;
         let (server, served) = plain_server().await;
+        // timed: the bound under test, which the test measures the attempt against
         let interval = Duration::from_millis(500);
         let endpoint = format!("ws://localhost:{}/v1/opamp", server.port());
         let started = tokio::time::Instant::now();
@@ -1091,6 +1094,7 @@ mod tests {
     #[tokio::test]
     async fn an_attempt_to_a_proxy_that_never_answers_fails_within_the_bound() {
         let proxy = RecordingProxy::start(Answer::Silent).await;
+        // timed: the bound under test, which the test measures the attempt against
         let bound = Duration::from_millis(500);
         let started = tokio::time::Instant::now();
         let opened = bounded(
@@ -1159,6 +1163,7 @@ mod tests {
                 &HeaderMap::new(),
                 None,
                 4096,
+                // timed: the attempt's bound, which only a defect reaches here
                 Duration::from_secs(5),
                 None,
                 Some(&through),
@@ -1174,6 +1179,7 @@ mod tests {
             &HeaderMap::new(),
             None,
             4096,
+            // timed: the attempt's bound, which only a defect reaches here
             Duration::from_secs(5),
             None,
             Some(&through),
