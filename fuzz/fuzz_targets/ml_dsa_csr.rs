@@ -3,7 +3,7 @@
 //! again. Verifies: Q-2
 #![no_main]
 
-use fleet_core::x509::ml_dsa;
+use fleet_pki::ml_dsa;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

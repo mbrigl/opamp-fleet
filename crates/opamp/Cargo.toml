@@ -1,7 +1,7 @@
 [package]
 name = "opamp"
 description = "The OpAMP communication layer: protobuf types generated from the specification, framing and body rules, and an agent's client and a server endpoint with their TLS and listener"
-# The Baseline's MAJOR.MINOR, and a patch number of the crate's own (DEV-six-crates-tokio-axum-socket2) — not the product's
+# The Baseline's MAJOR.MINOR, and a patch number of the crate's own (DEV-eight-crates-tls-pki-apart) — not the product's
 # release number in `[workspace.package]`. A test fails when it disagrees with `BASELINE`.
 version = "0.20.0"
 edition.workspace = true
@@ -15,7 +15,7 @@ categories = ["network-programming", "encoding"]
 include = ["build.rs", "src/**", "proto/**", "README.md", "LICENSE", "NOTICE"]
 
 # Neither side is on by default: without features this is the wire layer alone, and a program that
-# wants only the types pulls no web framework (DEV-six-crates-tokio-axum-socket2).
+# wants only the types pulls no web framework (DEV-eight-crates-tls-pki-apart).
 [features]
 client = ["dep:tokio", "dep:tracing", "dep:ring", "dep:tokio-tungstenite", "dep:futures-util", "dep:reqwest", "dep:rustls", "dep:webpki-roots", "dep:zeroize"]
 server = ["dep:tokio", "dep:tracing", "dep:ring", "dep:axum", "dep:axum-server", "dep:hyper", "dep:hyper-util", "dep:socket2", "dep:tokio-tungstenite", "dep:futures-util", "dep:rustls", "dep:zeroize"]
@@ -32,7 +32,7 @@ post-quantum = ["dep:libcrux-ml-kem", "dep:ml-dsa"]
 [dependencies]
 prost.workspace = true
 uuid.workspace = true
-# DEV-six-crates-tokio-axum-socket2: the endpoint's gzip MUST, written once for both ends.
+# DEV-eight-crates-tls-pki-apart: the endpoint's gzip MUST, written once for both ends.
 flate2.workspace = true
 tokio = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
@@ -43,12 +43,12 @@ tokio-tungstenite = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
-# The TLS both sides build from the material an application hands them (DEV-six-crates-tokio-axum-socket2): rustls with
+# The TLS both sides build from the material an application hands them (DEV-eight-crates-tls-pki-apart): rustls with
 # the ring provider, never a system library (SEC-tls13-bounded-input-capped-waits).
 rustls = { workspace = true, optional = true }
 # The trust anchors a client uses when the application names no CA of its own.
 webpki-roots = { workspace = true, optional = true }
-# The key an `Identity` carries is wiped when it is dropped (DEV-six-crates-tokio-axum-socket2).
+# The key an `Identity` carries is wiped when it is dropped (DEV-eight-crates-tls-pki-apart).
 zeroize = { workspace = true, optional = true }
 # ML-KEM-768 of the hybrid key exchange, only with `post-quantum`
 # (SEC-key-exchange-hybrid-ml-kem §4).
@@ -57,7 +57,7 @@ libcrux-ml-kem = { workspace = true, optional = true }
 # load from PKCS#8 in the `seed` form, sign hedged and are wiped on drop
 # (SEC-agent-plane-ml-dsa-chains §1, §3).
 ml-dsa = { workspace = true, optional = true, features = ["rand_core", "zeroize"] }
-# The server listener (DEV-six-crates-tokio-axum-socket2): TLS termination with a handshake bound, and the hyper timer
+# The server listener (DEV-eight-crates-tls-pki-apart): TLS termination with a handshake bound, and the hyper timer
 # without which the header-read bound of SEC-tls13-bounded-input-capped-waits silently does nothing.
 axum-server = { workspace = true, optional = true }
 hyper-util = { workspace = true, optional = true }

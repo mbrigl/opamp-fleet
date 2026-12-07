@@ -1,4 +1,4 @@
-//! The TLS both sides of a connection share (DEV-six-crates-tokio-axum-socket2). Behind either feature.
+//! The TLS both sides of a connection share (DEV-eight-crates-tls-pki-apart). Behind either feature.
 //!
 //! This module turns material into what rustls takes, and opens no file. Which CA to trust and
 //! which certificate to present is the application's policy, so the application reads the files
@@ -20,7 +20,7 @@ mod x25519_mlkem768;
 /// The one protocol version either side speaks (specification Q-3).
 pub const PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::TLS13];
 
-/// The ring provider with the three TLS 1.3 suites and nothing else (DEV-six-crates-tokio-axum-socket2). A provider without
+/// The ring provider with the three TLS 1.3 suites and nothing else (DEV-eight-crates-tls-pki-apart). A provider without
 /// a TLS 1.2 suite cannot negotiate TLS 1.2, whoever builds the configuration from it.
 ///
 /// The suites with a 256-bit key come first, AES-256-GCM before ChaCha20-Poly1305, and
@@ -92,7 +92,7 @@ pub struct Identity {
     /// The certificate, followed by any intermediates.
     pub cert_pem: Vec<u8>,
     /// The private key of the first certificate, wiped when the identity is dropped
-    /// (DEV-six-crates-tokio-axum-socket2).
+    /// (DEV-eight-crates-tls-pki-apart).
     pub key_pem: Zeroizing<Vec<u8>>,
 }
 
@@ -179,7 +179,7 @@ mod tests {
         (cert.pem(), key.serialize_pem())
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum-socket2
+    /// Verifies: DEV-eight-crates-tls-pki-apart
     #[test]
     fn reads_a_certificate_and_a_key() {
         let (cert_pem, key_pem) = pair();
@@ -189,7 +189,7 @@ mod tests {
 
     /// A bundle is several anchors in one file, and all of them have to arrive — a CA file read as
     /// its first certificate alone would silently stop trusting the rest of the fleet's issuers.
-    /// Verifies: DEV-six-crates-tokio-axum-socket2
+    /// Verifies: DEV-eight-crates-tls-pki-apart
     #[test]
     fn reads_every_certificate_of_a_bundle_in_order() {
         let (first, _) = pair();
@@ -201,7 +201,7 @@ mod tests {
     }
 
     /// Fail closed: a file with no certificate in it is not an empty trust store.
-    /// Verifies: DEV-six-crates-tokio-axum-socket2
+    /// Verifies: DEV-eight-crates-tls-pki-apart
     #[test]
     fn a_file_holding_no_certificate_is_an_error() {
         assert!(certificates(b"").is_err());
@@ -214,7 +214,7 @@ mod tests {
     }
 
     /// A CA file's authority is its first certificate, wherever a key stands beside it.
-    /// Verifies: DEV-six-crates-tokio-axum-socket2
+    /// Verifies: DEV-eight-crates-tls-pki-apart
     #[test]
     fn the_first_certificate_of_a_file_is_its_first_certificate_block() {
         let (first, key_pem) = pair();
@@ -243,7 +243,7 @@ mod tests {
 
     /// The key of an identity is held in a buffer wiped when it is dropped: were it a plain buffer
     /// again, this would not compile.
-    /// Verifies: DEV-six-crates-tokio-axum-socket2
+    /// Verifies: DEV-eight-crates-tls-pki-apart
     #[test]
     fn the_key_of_an_identity_is_held_in_a_zeroizing_buffer() {
         fn key_of(identity: Identity) -> Zeroizing<Vec<u8>> {
@@ -256,7 +256,7 @@ mod tests {
         assert_eq!(*key_of(identity), [1, 2, 3]);
     }
 
-    /// Verifies: DEV-six-crates-tokio-axum-socket2, SEC-tls13-bounded-input-capped-waits, SEC-connection-settings-never-plaintext, Q-3
+    /// Verifies: DEV-eight-crates-tls-pki-apart, SEC-tls13-bounded-input-capped-waits, SEC-connection-settings-never-plaintext, Q-3
     #[test]
     fn the_provider_offers_tls_1_3_suites_alone() {
         let provider = provider();
@@ -351,7 +351,7 @@ mod tests {
     }
 
     /// A key file that holds no key is an error, not an empty identity.
-    /// Verifies: DEV-six-crates-tokio-axum-socket2
+    /// Verifies: DEV-eight-crates-tls-pki-apart
     #[test]
     fn a_file_holding_no_key_is_an_error() {
         assert!(private_key(b"").is_err());

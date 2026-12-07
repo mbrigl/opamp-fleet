@@ -1,4 +1,4 @@
-//! Structural: reads the sources of the workspace's library crates.
+//! Structural: reads the sources and the manifests of the workspace's library crates.
 //!
 //! The dependency direction of DEV-ports-and-adapters: a module of the core depends on no adapter and on no
 //! technology. Every source file of the workspace's library crates has a role in `ROLES`; the core
@@ -10,6 +10,11 @@
 //!
 //! The test reads source text, not the compiled crate, so every `cfg` branch is checked whatever
 //! the host — the Windows and macOS paths included. Code under `#[cfg(test)]` is not checked.
+//!
+//! The crate edges of DEV-eight-crates-tls-pki-apart §26 and §27: a crate below the ends names in
+//! its manifest only the workspace crates `CRATE_EDGES` gives it, no crate re-exports an item of a
+//! neutral crate, and the shipped code of a neutral crate names no URI, no name and no workspace
+//! crate of this project.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -74,6 +79,24 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         ],
     ),
     (
+        "fleet-pki",
+        &[
+            // The rule of a certificate's name and serial, with `sha2` and `hex` alone.
+            ("", Core),
+            // The strict decode of a request and the URIs it asks for, with `x509-parser`.
+            ("csr", Adapter),
+            // What every issued certificate gets, with `ring`, `rcgen` and `time`, behind `issue`.
+            ("issue", Adapter),
+            // A host or CA key of either kind, with `rcgen` and, with `post-quantum`, `ml-dsa`.
+            ("key", Adapter),
+            // ML-DSA-65 keys, requests and certificates, with `ml-dsa`, `x509-cert` and `ring`
+            // (SEC-agent-plane-ml-dsa-chains).
+            ("ml_dsa", Adapter),
+            // A certificate read and verified, with `x509-parser` and `ring`.
+            ("read", Adapter),
+        ],
+    ),
+    (
         "fleet-core",
         &[
             ("", Root),
@@ -82,12 +105,15 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The link of an audit record's hash chain, which the Server and the Client share.
             ("audit_chain", Core),
             ("bootstrap_proof", Core),
-            // Reading what a CSR asks for, with `x509-parser`.
+            // The proofs a CSR carries, read through `fleet_pki::csr`.
             ("csr", Adapter),
             ("ending", Core),
             // A certificate's end read with `x509-parser` and `time`.
             ("ending::read", Adapter),
+            // The URI that names a host, and the host one that names none is taken for.
             ("host", Core),
+            // The host a certificate names, read with `x509-parser`.
+            ("host::read", Adapter),
             ("naming", Core),
             ("package", Core),
             // The check of a package signature pair, with `ring` and `ml-dsa`
@@ -105,16 +131,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The shape of the Gateways' revocation list, which the Server writes and a Gateway reads.
             ("revocation_list", Core),
             ("version", Core),
-            // What a client certificate is known by; read with `x509-parser`, and issued with
-            // `ring` and `rcgen`.
-            ("x509", Core),
-            ("x509::issue", Adapter),
-            // A host or CA key of either kind, with `rcgen` and, with `post-quantum`, `ml-dsa`.
-            ("x509::key", Adapter),
-            // ML-DSA-65 keys, requests and certificates, with `ml-dsa`, `x509-cert` and `ring`
-            // (SEC-agent-plane-ml-dsa-chains).
-            ("x509::ml_dsa", Adapter),
-            ("x509::read", Adapter),
         ],
     ),
     (
@@ -327,7 +343,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("package", Adapter),
             ("pki", Adapter),
             // The ML-DSA-65 CAs and server certificates, with `x509-cert` through
-            // `fleet_core::x509::ml_dsa`, only with `post-quantum` (SEC-agent-plane-ml-dsa-chains).
+            // `fleet_pki::ml_dsa`, only with `post-quantum` (SEC-agent-plane-ml-dsa-chains).
             ("pki::ml_dsa", Adapter),
             ("signing", Adapter),
             ("token", Adapter),
@@ -371,6 +387,7 @@ const CLOCKS: &[&str] = &["SystemTime", "Instant"];
 /// The workspace crates a core module may reach into, by the name code uses for them.
 const WORKSPACE_CRATES: &[(&str, &str)] = &[
     ("opamp", "opamp"),
+    ("fleet_pki", "fleet-pki"),
     ("fleet_core", "fleet-core"),
     ("fleet_util", "fleet-util"),
 ];
@@ -517,10 +534,10 @@ impl Named {
 /// A token and the line it is on.
 type Located = (Token, usize);
 
-/// The tokens split into the `pub use` declarations — re-exports, a module's API rather than a
-/// dependency of its own code — and everything else.
-fn split_reexports(tokens: Vec<Located>) -> (Vec<Located>, Vec<Located>) {
-    let (mut rest, mut reexports) = (Vec::new(), Vec::new());
+/// The tokens split into the declarations `pub <keyword>` opens, each up to its `;`, and
+/// everything else. A restricted visibility such as `pub(crate)` counts as `pub`.
+fn split_pub(tokens: Vec<Located>, keyword: &str) -> (Vec<Located>, Vec<Located>) {
+    let (mut rest, mut declared) = (Vec::new(), Vec::new());
     let mut i = 0;
     while i < tokens.len() {
         let mut j = i;
@@ -534,13 +551,13 @@ fn split_reexports(tokens: Vec<Located>) -> (Vec<Located>, Vec<Located>) {
             }
             if tokens
                 .get(j)
-                .is_some_and(|t| t.0 == Token::Ident("use".into()))
+                .is_some_and(|t| t.0 == Token::Ident(keyword.into()))
             {
                 while j < tokens.len() && tokens[j].0 != Token::Punct(';') {
-                    reexports.push(tokens[j].clone());
+                    declared.push(tokens[j].clone());
                     j += 1;
                 }
-                reexports.push((Token::Punct(';'), tokens.get(j).map_or(0, |t| t.1)));
+                declared.push((Token::Punct(';'), tokens.get(j).map_or(0, |t| t.1)));
                 i = j + 1;
                 continue;
             }
@@ -548,7 +565,13 @@ fn split_reexports(tokens: Vec<Located>) -> (Vec<Located>, Vec<Located>) {
         rest.push(tokens[i].clone());
         i += 1;
     }
-    (rest, reexports)
+    (rest, declared)
+}
+
+/// The tokens split into the `pub use` declarations — re-exports, a module's API rather than a
+/// dependency of its own code — and everything else.
+fn split_reexports(tokens: Vec<Located>) -> (Vec<Located>, Vec<Located>) {
+    split_pub(tokens, "use")
 }
 
 /// Every path the tokens name, with `use` groups expanded: `use std::{fs, io::Read}` is
@@ -1333,6 +1356,342 @@ fn a_reexport_is_judged_by_where_the_item_is() {
         "opamp::client::Session"
     )
     .is_none());
+}
+
+/// The workspace crates each crate below the ends names, in any dependency table of its manifest
+/// (DEV-eight-crates-tls-pki-apart §26). The Server, the Client and the operator tool are not held
+/// here: `who_shares.rs` and `depends_on_neither_end.rs` hold what they may name.
+const CRATE_EDGES: &[(&str, &[&str])] = &[
+    ("fleet-pki", &[]),
+    ("opamp", &[]),
+    ("fleet-core", &["fleet-pki"]),
+    ("fleet-util", &["fleet-core"]),
+];
+
+/// The neutral crates, by the name code uses for them: no crate re-exports an item of one, and
+/// their shipped code names nothing of this project (DEV-eight-crates-tls-pki-apart §26, §27).
+const NEUTRAL_CRATES: &[(&str, &str)] = &[("fleet_pki", "fleet-pki")];
+
+/// What names this project in a literal or a doc comment of a neutral crate, matched without case:
+/// its URIs and its name (DEV-eight-crates-tls-pki-apart §27).
+const PROJECT_NAMES: &[&str] = &[
+    "urn:opamp-fleet:",
+    "opamp-fleet",
+    "opamp fleet",
+    "opamp_fleet",
+];
+
+/// The manifest at `path`, parsed.
+fn read_manifest(path: PathBuf) -> toml::Table {
+    fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+        .parse()
+        .expect("the manifest parses")
+}
+
+/// The `[workspace.dependencies]` of the workspace's manifest, which a member names with
+/// `workspace = true`.
+fn workspace_dependencies() -> toml::Table {
+    read_manifest(crates_dir().join("../Cargo.toml"))
+        .get("workspace")
+        .and_then(|w| w.get("dependencies"))
+        .and_then(toml::Value::as_table)
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// The package names of the workspace's members, read from the workspace's manifest.
+fn workspace_packages() -> BTreeSet<String> {
+    let root = read_manifest(crates_dir().join("../Cargo.toml"));
+    root["workspace"]["members"]
+        .as_array()
+        .expect("members")
+        .iter()
+        .map(|member| {
+            let manifest = read_manifest(
+                crates_dir()
+                    .join("..")
+                    .join(member.as_str().expect("a path"))
+                    .join("Cargo.toml"),
+            );
+            manifest["package"]["name"]
+                .as_str()
+                .expect("a name")
+                .to_string()
+        })
+        .collect()
+}
+
+/// Each workspace crate of `workspace` that the manifest `manifest` of `krate` names and `allowed`
+/// does not hold, with the table it is named in: normal, build and development dependencies, at
+/// the top and for every target. A renamed dependency counts by its package name, and so does one
+/// taken with `workspace = true` from `inherited`, the workspace's `[workspace.dependencies]`,
+/// which may rename it there.
+fn edges_breaking(
+    krate: &str,
+    manifest: &str,
+    workspace: &BTreeSet<String>,
+    inherited: &toml::Table,
+    allowed: &[&str],
+) -> Vec<String> {
+    let manifest: toml::Table = manifest.parse().expect("the manifest parses");
+    let mut tables = vec![(String::new(), &manifest)];
+    if let Some(targets) = manifest.get("target").and_then(toml::Value::as_table) {
+        for (cfg, target) in targets {
+            if let Some(target) = target.as_table() {
+                tables.push((format!("target.{cfg}."), target));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for (prefix, table) in tables {
+        for kind in ["dependencies", "build-dependencies", "dev-dependencies"] {
+            let Some(deps) = table.get(kind).and_then(toml::Value::as_table) else {
+                continue;
+            };
+            for (key, value) in deps {
+                let package = value.get("package").and_then(toml::Value::as_str);
+                let inherits = value.get("workspace").and_then(toml::Value::as_bool) == Some(true);
+                let package = package
+                    .or_else(|| {
+                        inherits
+                            .then(|| inherited.get(key)?.get("package")?.as_str())
+                            .flatten()
+                    })
+                    .unwrap_or(key);
+                if package != krate && workspace.contains(package) && !allowed.contains(&package) {
+                    found.push(format!(
+                        "crates/{krate}/Cargo.toml: [{prefix}{kind}] names {package}"
+                    ));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Each `pub use` of the shipped code `src` that re-exports an item of a neutral crate, and each
+/// `pub type` that hands one on under an alias, by its line.
+fn neutral_reexports(src: &str) -> Vec<String> {
+    let (rest, mut declared) = split_reexports(tokenize(src));
+    declared.extend(split_pub(rest, "type").1);
+    paths(&declared)
+        .into_iter()
+        .filter(|named| {
+            named
+                .segments
+                .first()
+                .is_some_and(|root| NEUTRAL_CRATES.iter().any(|(name, _)| name == root))
+        })
+        .map(|named| format!("{}: re-exports {}", named.line, named.segments.join("::")))
+        .collect()
+}
+
+/// Each crate names in any dependency table only the workspace crates below it, and no crate
+/// re-exports an item of a neutral crate (DEV-eight-crates-tls-pki-apart §26).
+/// Verifies: DEV-eight-crates-tls-pki-apart
+#[test]
+fn each_crate_names_only_the_workspace_crates_below_it() {
+    let workspace = workspace_packages();
+    let inherited = workspace_dependencies();
+    let mut broken = Vec::new();
+    for &(krate, allowed) in CRATE_EDGES {
+        let path = crates_dir().join(krate).join("Cargo.toml");
+        let manifest =
+            fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        broken.extend(edges_breaking(
+            krate, &manifest, &workspace, &inherited, allowed,
+        ));
+    }
+    for &(krate, _) in ROLES {
+        let src = crates_dir().join(krate).join("src");
+        let mut files = Vec::new();
+        rust_files(&src, &mut files);
+        files.sort();
+        for file in files {
+            let shown = file
+                .strip_prefix(crates_dir())
+                .unwrap()
+                .display()
+                .to_string();
+            broken.extend(
+                neutral_reexports(&fs::read_to_string(&file).unwrap())
+                    .into_iter()
+                    .map(|why| format!("{shown}:{why}")),
+            );
+        }
+    }
+    assert!(
+        broken.is_empty(),
+        "a crate names a workspace crate DEV-eight-crates-tls-pki-apart §26 does not allow it, \
+         or re-exports an item of a neutral crate: {broken:#?}"
+    );
+}
+
+/// The edge rule finds a workspace crate in each dependency table, under a rename too, and lets a
+/// crate name the crates it may and any crate outside the workspace, a rename in the workspace's
+/// `[workspace.dependencies]` too; the re-export rule finds a `pub use` of a neutral crate's item
+/// and a `pub type` alias of one, and not a private `use` or `type` of one or one in test code.
+#[test]
+fn the_edge_rule_finds_a_crate_it_does_not_allow_and_a_reexport() {
+    let workspace: BTreeSet<String> = ["fleet-pki", "fleet-core", "opamp", "fleet-agent"]
+        .map(String::from)
+        .into();
+    let manifest = "[dependencies]\nfleet-pki = { path = \"a\" }\nring = \"0.17\"\n\
+         [dev-dependencies]\nfleet-core = { path = \"b\" }\n\
+         [target.'cfg(unix)'.build-dependencies]\nend = { package = \"fleet-agent\", path = \"c\" }\n";
+    assert_eq!(
+        edges_breaking("fleet-pki", manifest, &workspace, &toml::Table::new(), &[]),
+        [
+            "crates/fleet-pki/Cargo.toml: [dev-dependencies] names fleet-core",
+            "crates/fleet-pki/Cargo.toml: [target.cfg(unix).build-dependencies] names fleet-agent",
+        ]
+    );
+    assert_eq!(
+        edges_breaking(
+            "fleet-core",
+            manifest,
+            &workspace,
+            &toml::Table::new(),
+            &["fleet-pki"]
+        ),
+        ["crates/fleet-core/Cargo.toml: [target.cfg(unix).build-dependencies] names fleet-agent",]
+    );
+    let inherited: toml::Table = "end = { path = \"c\", package = \"fleet-agent\" }\n\
+                                  fleet-pki = { path = \"a\" }\nring = \"0.17\"\n"
+        .parse()
+        .expect("the table parses");
+    let inheriting = "[dependencies]\nend.workspace = true\nfleet-pki.workspace = true\n\
+                      ring.workspace = true\n";
+    assert_eq!(
+        edges_breaking(
+            "fleet-core",
+            inheriting,
+            &workspace,
+            &inherited,
+            &["fleet-pki"]
+        ),
+        ["crates/fleet-core/Cargo.toml: [dependencies] names fleet-agent"]
+    );
+    let src = "use fleet_pki::read::Ca;\npub use fleet_pki::name_hash;\n\
+               pub(crate) use fleet_pki::{key::Key, read as reader};\n\
+               pub use fleet_core::host::HOST_URI_PREFIX;\n\
+               #[cfg(test)]\nmod tests { pub use fleet_pki::csr; }\n\
+               pub type Ca = fleet_pki::read::Ca;\ntype Own = fleet_pki::read::Ca;\n\
+               pub(crate) type Read<T> = Result<T, fleet_pki::read::Error>;\n";
+    assert_eq!(
+        neutral_reexports(src),
+        [
+            "2: re-exports fleet_pki::name_hash",
+            "3: re-exports fleet_pki::key::Key",
+            "3: re-exports fleet_pki::read",
+            "7: re-exports fleet_pki::read::Ca",
+            "9: re-exports fleet_pki::read::Error",
+        ]
+    );
+}
+
+/// Every literal and doc comment of the shipped code `src` that names this project, and every
+/// path into a workspace crate that `may_name` does not hold, by its line.
+fn names_of_this_project(src: &str, may_name: &[&str]) -> Vec<String> {
+    fn literals(stream: TokenStream, out: &mut Vec<(String, usize)>) {
+        for tree in stream {
+            match tree {
+                TokenTree::Literal(literal) => {
+                    out.push((literal.to_string(), literal.span().start().line));
+                }
+                TokenTree::Group(group) => literals(group.stream(), out),
+                _ => {}
+            }
+        }
+    }
+    let file = source::shipped(src).expect("the source parses");
+    let mut texts = Vec::new();
+    literals(file.to_token_stream(), &mut texts);
+    let mut found: Vec<(usize, String)> = texts
+        .into_iter()
+        .filter_map(|(text, line)| {
+            let lower = text.to_lowercase();
+            PROJECT_NAMES
+                .iter()
+                .find(|name| lower.contains(*name))
+                .map(|name| (line, format!("names {name}")))
+        })
+        .collect();
+    let crates: Vec<String> = ROLES.iter().map(|(k, _)| k.replace('-', "_")).collect();
+    for Named { segments, line, .. } in paths(&tokenize(src)) {
+        let Some(root) = segments.first() else {
+            continue;
+        };
+        if crates.contains(root) && !may_name.contains(&root.as_str()) {
+            found.push((line, format!("names {}", segments.join("::"))));
+        }
+    }
+    found.sort();
+    found
+        .into_iter()
+        .map(|(line, why)| format!("{line}: {why}"))
+        .collect()
+}
+
+/// The shipped code of the neutral crates names no URI of this project, not its name and no
+/// workspace crate but each other (DEV-eight-crates-tls-pki-apart §27).
+/// Verifies: DEV-eight-crates-tls-pki-apart
+#[test]
+fn the_neutral_crates_name_nothing_of_this_project() {
+    let mut found = Vec::new();
+    for &(name, krate) in NEUTRAL_CRATES {
+        let may_name: Vec<&str> = NEUTRAL_CRATES
+            .iter()
+            .map(|(other, _)| *other)
+            .filter(|other| *other != name)
+            .collect();
+        let src = crates_dir().join(krate).join("src");
+        let mut files = Vec::new();
+        rust_files(&src, &mut files);
+        files.sort();
+        assert!(!files.is_empty(), "{krate} has shipped code");
+        for file in files {
+            let shown = file
+                .strip_prefix(crates_dir())
+                .unwrap()
+                .display()
+                .to_string();
+            found.extend(
+                names_of_this_project(&fs::read_to_string(&file).unwrap(), &may_name)
+                    .into_iter()
+                    .map(|why| format!("{shown}:{why}")),
+            );
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a neutral crate names this project: {found:#?}"
+    );
+}
+
+/// The neutrality check finds this project's URI in a literal, its name in a doc comment, and a
+/// path into a workspace crate, and passes a crate the caller may name, the protocol's own name and
+/// test code.
+#[test]
+fn the_neutrality_check_finds_a_uri_a_name_and_a_path() {
+    let src = r#"//! Reads a certificate of the OpAMP protocol.
+use fleet_core::host;
+pub const PREFIX: &str = "urn:opamp-fleet:host:";
+/// Made for Opamp-Fleet.
+pub fn f() { opamp::tls::provider(); fleet_tls::provider(); }
+#[cfg(test)]
+mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
+"#;
+    assert_eq!(
+        names_of_this_project(src, &["fleet_tls"]),
+        [
+            "2: names fleet_core::host",
+            "3: names urn:opamp-fleet:",
+            "4: names opamp-fleet",
+            "5: names opamp::tls::provider",
+        ]
+    );
 }
 
 /// Composition roots no adapter may name, by crate and module, and why: an adapter that calls one

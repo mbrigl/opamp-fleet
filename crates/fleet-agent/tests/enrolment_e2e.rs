@@ -39,7 +39,7 @@ async fn past(state: &AppState, after: u64) {
 /// WebSocket transport: the approval issues one certificate and the renewal one more. The request
 /// proves the bootstrap certificate it is queued under.
 /// Verifies: SEC-admission-by-client-certificate, CLT-modes-and-gateway
-/// Verifies: DEV-six-crates-tokio-axum-socket2
+/// Verifies: DEV-eight-crates-tls-pki-apart
 #[tokio::test]
 async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket() {
     enrol_and_renew("wss").await;
@@ -47,7 +47,7 @@ async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket() 
 
 /// The same over plain HTTP polling.
 /// Verifies: SEC-admission-by-client-certificate, CLT-modes-and-gateway
-/// Verifies: DEV-six-crates-tokio-axum-socket2
+/// Verifies: DEV-eight-crates-tls-pki-apart
 #[tokio::test(flavor = "multi_thread")]
 async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_http() {
     enrol_and_renew("https").await;
@@ -341,8 +341,8 @@ async fn enrol_and_renew(scheme: &str) {
     // The request proves the bootstrap certificate it was queued under (CLT-modes-and-gateway).
     let csr = std::fs::read(state_dir.join(fleet_agent::tls::PENDING_CSR_FILE)).expect("csr");
     assert!(
-        fleet_core::csr::requested_uri(
-            &fleet_core::csr::der(&csr).expect("one PEM block"),
+        fleet_pki::csr::requested_uri(
+            &fleet_pki::csr::der(&csr).expect("one PEM block"),
             fleet_core::bootstrap_proof::URI_PREFIX
         )
         .expect("a request")

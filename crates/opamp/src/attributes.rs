@@ -1,5 +1,5 @@
 //! The attribute keys an `AgentDescription` carries, and reading a string out of a set of them
-//! (DEV-six-crates-tokio-axum-socket2).
+//! (DEV-eight-crates-tls-pki-apart).
 //!
 //! An `AgentDescription` carries its identity as `KeyValue` pairs, and the keys are fixed strings:
 //! the `service.*` keys the Baseline names, and OpenTelemetry semantic-convention keys of `os.*`
@@ -183,7 +183,7 @@ mod tests {
 
     /// The rule PKG-signed-packages-and-delivery leans on: an Agent that reports its type as an empty string reports no
     /// type, so it matches no package rather than every untyped one.
-    /// Verifies: DEV-six-crates-tokio-axum-socket2
+    /// Verifies: DEV-eight-crates-tls-pki-apart
     #[test]
     fn an_empty_string_is_not_a_value() {
         assert_eq!(string_value(&attrs(), SERVICE_VERSION), None);

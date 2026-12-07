@@ -120,6 +120,8 @@ out="$(bash "$CHECK" --list 2> "$work/stderr")" || sed 's/^/    /' "$work/stderr
 for c in fleet-agent fleet-util opamp fleet-core; do
   check "this workspace's list holds $c" grep -qx "$c" <<< "$out"
 done
+check "this workspace's list holds fleet-pki, which the Client reads certificates with" \
+  grep -qx fleet-pki <<< "$out"
 check "this workspace's list holds no fleet-server" test -z "$(grep -x fleet-server <<< "$out")"
 outside=""
 while IFS= read -r c; do [[ -d "$ROOT/crates/$c" ]] || outside+=" $c"; done <<< "$out"

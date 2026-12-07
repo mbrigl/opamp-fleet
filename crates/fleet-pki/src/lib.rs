@@ -1,13 +1,19 @@
-//! What a client certificate is known by, on the Server and on a Gateway alike: the host it names,
-//! its issuer and serial as the Server's register and revocation list name it, and the bound on
-//! its serial (CLT-modes-and-gateway, SEC-admission-by-client-certificate, SEC-bootstrap-certificates-and-enrolment §11).
+//! Keys, certificate signing requests and X.509 certificates, named by nothing of any product
+//! that uses them (DEV-eight-crates-tls-pki-apart §24, §27): what a certificate is known by, its
+//! issuer and serial as a register or a revocation list names it, and the bound on its serial
+//! (SEC-admission-by-client-certificate, SEC-bootstrap-certificates-and-enrolment §11).
 //!
-//! This module is the rule. [`read`] reads it from a certificate with `x509-parser`, and [`issue`]
-//! holds what every certificate this project makes gets: its serial and how far its life starts
-//! before it is signed. [`key`] is a host or CA key of either kind, and `ml_dsa`, only in a build
-//! with `post-quantum`, reads ML-DSA-65 requests and builds ML-DSA-65 certificates with
+//! This module is the rule. [`read`] reads it from a certificate with `x509-parser`, and `issue`,
+//! only in a build with the feature `issue`, holds what every certificate it makes gets: its
+//! serial and how far its life starts before it is signed. [`key`] is a host or CA key of either
+//! kind, [`csr`] decodes a request strictly and reads a URI it asks for, and `ml_dsa`, only in a
+//! build with `post-quantum`, reads ML-DSA-65 requests and builds ML-DSA-65 certificates with
 //! `x509-cert` (SEC-agent-plane-ml-dsa-chains).
 
+#![forbid(unsafe_code)]
+
+pub mod csr;
+#[cfg(feature = "issue")]
 pub mod issue;
 pub mod key;
 #[cfg(feature = "post-quantum")]
@@ -15,9 +21,6 @@ pub mod ml_dsa;
 pub mod read;
 
 use sha2::{Digest as _, Sha256};
-
-/// The SAN URI prefix naming the host a certificate was issued to (SEC-bootstrap-certificates-and-enrolment §11).
-pub const HOST_URI_PREFIX: &str = "urn:opamp-fleet:host:";
 
 /// The most octets a serial has: RFC 5280 4.1.2.2's 20, the length the register and every
 /// Gateway's list are bounded on (Q-2).

@@ -1,11 +1,17 @@
-//! The host a client certificate that names none is taken for.
+//! The host a client certificate names, and the host one that names none is taken for.
 //!
 //! A certificate the Server issues names its host (`urn:opamp-fleet:host:<id>`). One an operator
 //! provisioned may name none; the Server gives it a host derived from its issuer and serial when it
 //! first renews it (SEC-bootstrap-certificates-and-enrolment §11), and a Gateway binds its Agents to that same host before the
-//! renewal (CLT-modes-and-gateway §15), so the renewal does not move them.
+//! renewal (CLT-modes-and-gateway §15), so the renewal does not move them. [`read`] reads the host a
+//! certificate names, on the Server and on a Gateway alike (DEV-eight-crates-tls-pki-apart §27).
+
+pub mod read;
 
 use sha2::{Digest as _, Sha256};
+
+/// The SAN URI prefix naming the host a certificate was issued to (SEC-bootstrap-certificates-and-enrolment §11).
+pub const HOST_URI_PREFIX: &str = "urn:opamp-fleet:host:";
 
 /// The host derived from a certificate's issuer — the SHA-256 of its DER-encoded name, lowercase
 /// hex — and its serial, normalized to lowercase hex without leading zeros: the first 16 bytes of

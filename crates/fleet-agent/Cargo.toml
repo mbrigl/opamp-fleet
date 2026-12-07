@@ -2,7 +2,7 @@
 name = "fleet-agent"
 description = "OpAMP Fleet Client: the process an operator installs to place a machine under management (CLT-modes-and-gateway)"
 # The test stubs (src/bin/stub_*.rs) are further binaries; `cargo run -p fleet-agent` means this one.
-# The operator tools are not here at all: they are `crates/fleet-tools` (DEV-six-crates-tokio-axum-socket2).
+# The operator tools are not here at all: they are `crates/fleet-tools` (DEV-eight-crates-tls-pki-apart).
 default-run = "supervisor"
 version.workspace = true
 edition.workspace = true
@@ -25,15 +25,19 @@ default = []
 # on in the release artifacts. Without it `[packages] verification_key_ml_dsa` fails the start.
 # Not a wrapped kind: scripts/check-rust.sh leaves it out of the kinds it lints one by one.
 # It also turns on the hybrid TLS key exchange of `opamp` (SEC-key-exchange-hybrid-ml-kem §7).
-post-quantum = ["fleet-core/post-quantum", "opamp/post-quantum"]
+post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "opamp/post-quantum"]
 
 [dependencies]
 clap.workspace = true
 # The Client is an Agent upstream and a server for the Gateway and the Supervisor Endpoint.
 opamp = { workspace = true, features = ["client", "server"] }
 fleet-core.workspace = true
+# Reading certificates and requests. Never with `issue` here: the Client issues nothing, and
+# scripts/check-rust.sh fails a normal dependency graph of this crate that turns it on
+# (DEV-eight-crates-tls-pki-apart §24).
+fleet-pki.workspace = true
 # What the Client shares with the operator tool: the unpackers, the reads that follow no link, the
-# password-file reader and the bootstrap identity (DEV-six-crates-tokio-axum-socket2).
+# password-file reader and the bootstrap identity (DEV-eight-crates-tls-pki-apart).
 fleet-util.workspace = true
 # CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers: service lifecycle and the content hash in the install layout's manifest.
 service-manager.workspace = true
@@ -76,7 +80,7 @@ async-trait.workspace = true
 # `host.mac` (CLT-agent-and-gateway-measures).
 sysinfo = { workspace = true, features = ["network"] }
 # The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway) is `opamp::server`'s, an axum router;
-# its WebSocket upgrade is `opamp`'s own (DEV-six-crates-tokio-axum-socket2). The HTTP engine under it — hyper, tower,
+# its WebSocket upgrade is `opamp`'s own (DEV-eight-crates-tls-pki-apart). The HTTP engine under it — hyper, tower,
 # http-body — is already linked through reqwest; this adds the routing layer.
 axum.workspace = true
 # SEC-secrets-wiped-client-copies-locked: the Client's keys, the password and bytes of a
@@ -168,6 +172,9 @@ post_trans_script = "../../packaging/linux/posttrans"
 "/usr/sbin/useradd" = "*"
 
 [dev-dependencies]
+# The tests issue certificates of either kind; only they turn on `issue`
+# (DEV-eight-crates-tls-pki-apart §24).
+fleet-pki = { workspace = true, features = ["issue"] }
 # Virtual time, so a bound measured in minutes is tested in milliseconds.
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"
@@ -184,7 +191,7 @@ plist = "1"
 # would let it do.
 rustls.workspace = true
 # Tests build the `.tar.gz` fixtures the Client then installs; the unpackers themselves are
-# `fleet-util`'s (DEV-six-crates-tokio-axum-socket2).
+# `fleet-util`'s (DEV-eight-crates-tls-pki-apart).
 flate2.workspace = true
 tar.workspace = true
 # CLT-plugins-act-through-the-core: the end-to-end test runs the real Server in-process against the real Client binary.

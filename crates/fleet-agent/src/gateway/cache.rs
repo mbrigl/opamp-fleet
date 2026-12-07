@@ -100,7 +100,7 @@ impl Artifact {
 /// would take it.
 #[must_use]
 pub fn host_of(der: &[u8]) -> Option<String> {
-    fleet_core::x509::read::host(&fleet_core::x509::read::certificate(der).ok()?)
+    fleet_core::host::read::host(&fleet_pki::read::certificate(der).ok()?)
 }
 
 /// The host a downstream certificate speaks as (CLT-modes-and-gateway §15): the one it names, else the
@@ -117,8 +117,8 @@ pub fn speaker_of(der: &[u8]) -> Option<String> {
 /// its `notAfter`, and the certificate as the revocation list names it.
 #[must_use]
 pub fn end_of(der: &[u8]) -> Option<End> {
-    let cert = fleet_core::x509::read::certificate(der).ok()?;
-    let (issuer, serial) = fleet_core::x509::read::id(&cert);
+    let cert = fleet_pki::read::certificate(der).ok()?;
+    let (issuer, serial) = fleet_pki::read::id(&cert);
     Some(End {
         not_after: cert.validity().not_after.timestamp(),
         issuer,
@@ -2016,7 +2016,7 @@ mod tests {
         let key = rcgen::KeyPair::generate().expect("key");
         let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
         params.subject_alt_names.push(rcgen::SanType::URI(
-            format!("{}{host}", fleet_core::x509::HOST_URI_PREFIX)
+            format!("{}{host}", fleet_core::host::HOST_URI_PREFIX)
                 .try_into()
                 .expect("uri"),
         ));

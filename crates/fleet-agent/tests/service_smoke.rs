@@ -2775,7 +2775,7 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
     let (_, block) = x509_parser::pem::parse_x509_pem(&held).expect("PEM");
     let held = block.parse_x509().expect("a certificate");
     assert_eq!(
-        fleet_server::revocation::normalize_serial(&hex::encode(held.raw_serial())),
+        fleet_pki::normalize_serial(&hex::encode(held.raw_serial())),
         issued.facts.id.serial,
         "the state directory holds another certificate than the one issued"
     );

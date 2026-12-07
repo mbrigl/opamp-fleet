@@ -4,7 +4,7 @@
 #![no_main]
 
 use fleet_core::renewal;
-use fleet_core::x509::read;
+use fleet_pki::read;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {

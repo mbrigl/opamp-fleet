@@ -880,7 +880,7 @@ Further tests carry `Verifies: SEC-bootstrap-certificates-and-enrolment`:
 - [`crates/fleet-agent/tests/service_smoke.rs`](../../crates/fleet-agent/tests/service_smoke.rs):
   `a_wrong_bootstrap_password_fails_the_install_before_anything_is_written` and
   `an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_certificate`.
-- [`crates/fleet-core/src/x509/read.rs`](../../crates/fleet-core/src/x509/read.rs):
+- [`crates/fleet-core/src/x509/read.rs`](../../crates/fleet-core/src/host/read.rs):
   `a_certificate_is_known_by_its_host_issuer_and_serial`.
 - [`crates/fleet-server/src/bootstrap.rs`](../../crates/fleet-server/src/bootstrap.rs):
   `a_failed_entry_keeps_no_pkcs12_file`,

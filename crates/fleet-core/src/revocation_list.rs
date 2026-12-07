@@ -1,10 +1,10 @@
 //! The list of revoked certificates the Server hands a host marked as a Gateway, and the Gateway
 //! reads (SEC-admission-by-client-certificate §34, CLT-modes-and-gateway §14): where it is served
 //! and the shape of its JSON body. The Server writes the body and the Gateway parses it, so both
-//! ends name the same types (DEV-six-crates-tokio-axum-socket2 §16).
+//! ends name the same types (DEV-eight-crates-tls-pki-apart §16).
 //!
 //! The body is `{"certificates":[{"issuer":…,"serial":…},…]}`: each certificate by the SHA-256 of
-//! its issuer's DER-encoded name and its serial in lowercase hex ([`crate::x509::read::id`]). The
+//! its issuer's DER-encoded name and its serial in lowercase hex ([`fleet_pki::read::id`]). The
 //! fields are written in this order, which the `ETag` the Server derives from the body depends on.
 
 use serde::{Deserialize, Serialize};

@@ -1157,7 +1157,7 @@ Further tests carry `Verifies: SEC-admission-by-client-certificate`:
 - [`crates/fleet-core/src/renewal.rs`](../../crates/fleet-core/src/renewal.rs):
   `a_length_past_the_content_does_not_parse` and
   `a_proof_round_trips_and_a_torn_one_does_not_parse`.
-- [`crates/fleet-core/src/x509.rs`](../../crates/fleet-core/src/x509.rs):
+- [`crates/fleet-core/src/x509.rs`](../../crates/fleet-pki/src/lib.rs):
   `a_serial_is_named_one_way`.
 - [`crates/fleet-server/src/agent_cases.rs`](../../crates/fleet-server/src/agent_cases.rs):
   `the_gateways_list_body_keeps_its_bytes`.

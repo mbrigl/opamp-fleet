@@ -95,6 +95,10 @@ r="$(repo deps)"
 change "$r" Cargo.lock "fix(deps): take up a patched crate"
 expect 0 "a fix to Cargo.lock: listed" "$r" "fix(deps): take up a patched crate"
 
+r="$(repo pki)"
+change "$r" crates/fleet-pki/src/lib.rs "fix(pki): a serial is read alike"
+expect 0 "a fix to fleet-pki's src/: listed" "$r" "fix(pki): a serial is read alike"
+
 r="$(repo ui)"
 change "$r" crates/fleet-server/static/app.js "fix(server): the page shows the version"
 expect 0 "a fix to a crate's static/: listed" "$r" "fix(server): the page shows the version"

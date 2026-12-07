@@ -7,8 +7,8 @@
 use std::str::FromStr as _;
 use std::time::{Duration, SystemTime};
 
-use fleet_core::x509::issue::Role;
-use fleet_core::x509::ml_dsa::{Authority, Leaf, MlDsaKey};
+use fleet_pki::issue::Role;
+use fleet_pki::ml_dsa::{Authority, Leaf, MlDsaKey};
 use x509_cert::der::asn1::{Ia5String, OctetString};
 use x509_cert::der::pem::LineEnding;
 use x509_cert::ext::pkix::name::GeneralName;
@@ -123,7 +123,7 @@ pub fn key_pem() -> String {
 #[must_use]
 pub fn request(common_name: &str) -> (String, String) {
     let key = MlDsaKey::generate().expect("ML-DSA-65 key");
-    let der = fleet_core::x509::ml_dsa::build_request(
+    let der = fleet_pki::ml_dsa::build_request(
         &key,
         Name::from_str(&format!("CN={common_name}")).expect("name"),
         &[],
@@ -153,7 +153,7 @@ pub fn renewal_request(renewed_der: &[u8], sign: impl Fn(&[u8]) -> Vec<u8>) -> (
         base64::engine::general_purpose::URL_SAFE_NO_PAD
             .encode(fleet_core::renewal::encode(renewed_der, &signature))
     );
-    let der = fleet_core::x509::ml_dsa::build_request(
+    let der = fleet_pki::ml_dsa::build_request(
         &key,
         Name::from_str("CN=renewal").expect("name"),
         &[proof],
@@ -169,7 +169,7 @@ pub fn renewal_request(renewed_der: &[u8], sign: impl Fn(&[u8]) -> Vec<u8>) -> (
 /// What an ML-DSA-65 key in PEM signs `message` into, for a renewal proof.
 #[must_use]
 pub fn ml_dsa_signs(key_pem: &str, message: &[u8]) -> Vec<u8> {
-    fleet_core::x509::key::Key::from_pem(key_pem)
+    fleet_pki::key::Key::from_pem(key_pem)
         .expect("key")
         .sign(message)
         .expect("sign")

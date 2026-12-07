@@ -140,7 +140,7 @@ mod tests {
                 &spki,
             )
             .expect("spki");
-        crate::x509::read::verify(&spki, b"a statement", &signature).expect("verifies");
+        crate::read::verify(&spki, b"a statement", &signature).expect("verifies");
         assert!(Key::from_pem("not a key").is_err());
     }
 
@@ -160,8 +160,8 @@ mod tests {
         for (signer, verifier) in [(&key, &read), (&read, &key)] {
             let signature = signer.sign(b"a statement").expect("sign");
             let spki = verifier.spki().expect("spki");
-            crate::x509::ml_dsa::verify(&spki, b"a statement", &signature).expect("verifies");
-            assert!(crate::x509::ml_dsa::verify(&spki, b"another", &signature).is_err());
+            crate::ml_dsa::verify(&spki, b"a statement", &signature).expect("verifies");
+            assert!(crate::ml_dsa::verify(&spki, b"another", &signature).is_err());
         }
         let (_, info) = SubjectPublicKeyInfo::from_der(&spki).expect("spki");
         let raw = info.subject_public_key.data.to_vec();

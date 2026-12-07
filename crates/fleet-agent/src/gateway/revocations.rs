@@ -159,8 +159,8 @@ impl RevocationList {
 /// either: one that does not parse, or whose serial is longer than the 20 octets the list is
 /// bounded on, which the list therefore cannot judge.
 pub(crate) fn certificate_id(der: &[u8]) -> Option<(String, String)> {
-    let certificate = fleet_core::x509::read::certificate(der).ok()?;
-    Some(fleet_core::x509::read::id(&certificate))
+    let certificate = fleet_pki::read::certificate(der).ok()?;
+    Some(fleet_pki::read::id(&certificate))
 }
 
 /// The revoked certificates a list body from the Server names, each by issuer hash and serial.

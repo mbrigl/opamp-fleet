@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use fleet_core::naming;
 // The serial and the start every certificate gets, as the client CA's (OPS-operator-program-fleetctl §5).
-use fleet_core::x509::issue::{self, random_serial, Role, CLOCK_SKEW};
+use fleet_pki::issue::{self, random_serial, Role, CLOCK_SKEW};
 use rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, IsCa, Issuer, KeyPair,
     KeyUsagePurpose, SanType,
@@ -3068,7 +3068,7 @@ mod tests {
         let (_, leaf) = X509Certificate::from_der(&leaf_der).expect("leaf");
         let (_, ca) = X509Certificate::from_der(&ca_der).expect("ca");
         assert!(is_ml_dsa(&leaf_der));
-        fleet_core::x509::ml_dsa::verify(
+        fleet_pki::ml_dsa::verify(
             ca.public_key().raw,
             leaf.tbs_certificate.as_ref(),
             leaf.signature_value.data.as_ref(),
