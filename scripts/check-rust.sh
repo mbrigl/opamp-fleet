@@ -37,7 +37,11 @@
 # workspace crate that depends on one of them by a normal, build or development dependency,
 # transitively, read from 'cargo tree'. A crate is changed by a path in its directory, or by a
 # file outside it that one of its sources compiles in through include_str! or include_bytes!. The
-# default pass builds, tests and lints the affected crates. The tests that read the tree, the
+# default pass builds, tests and lints the affected crates, and the post-quantum pass those of
+# them whose manifest declares the feature. The lints of opamp per feature, the lints of
+# fleet-agent per kind with its test without any, and the token tests of fleet-server and of
+# fleet-tools run where that crate is affected. The fuzz targets are checked where fuzz/ changed
+# or an affected crate is one fuzz/Cargo.toml depends on. The tests that read the tree, the
 # refusal of an unmarked one, the dependency-graph checks of the post-quantum feature and the
 # format check run in every scope. A change to the root Cargo.toml, Cargo.lock,
 # rust-toolchain.toml, a file under .cargo/, this script or a library it sources runs the whole
@@ -94,6 +98,10 @@ if ((changed_mode)); then
     mapfile -d '' -t changed < <(git diff -z --name-only --no-renames "$base" --
       git ls-files -z --others --exclude-standard)
   fi
+  fuzz_changed=0
+  for path in ${changed[@]+"${changed[@]}"}; do
+    if [[ "$path" == fuzz/* ]]; then fuzz_changed=1; fi
+  done
   for path in ${changed[@]+"${changed[@]}"}; do
     case "$path" in
       Cargo.toml | Cargo.lock | rust-toolchain.toml | .cargo/*) WHOLE="$path changed" ;;
@@ -165,6 +173,8 @@ elif ((changed_mode)); then
 fi
 scoped=0
 if ((changed_mode)) && [[ -z "$WHOLE" ]]; then scoped=1; fi
+# in_scope <crate> — whether the run covers the crate: the whole workspace, or an affected crate.
+in_scope() { ((!scoped)) || [[ " ${AFFECTED[*]-} " == *" $1 "* ]]; }
 
 # The tests of the keys on a PKCS#11 token run against SoftHSM2 where it is installed, a token
 # directory of their own in a temporary directory; a CI run without it fails, and so does a run
@@ -236,6 +246,24 @@ pq_features="$(printf '%s/post-quantum,' "${pq_crates[@]}")"
 pq_features="${pq_features%,}"
 pq_packs=()
 for c in "${pq_crates[@]}"; do pq_packs+=(-p "$c"); done
+graph_features="$pq_features"
+# In a scope, the post-quantum pass covers the affected crates whose manifest declares the
+# feature, in the order of the members; a crate without it, such as fleet-util, has no such pass.
+pq_sel=(--workspace)
+if ((scoped)); then
+  pq_crates=() pq_sel=()
+  for member in "${members[@]}"; do
+    c="${name_of[$member]}"
+    in_scope "$c" || continue
+    grep -q '^post-quantum *=' <<< "$(sed -n '/^\[features\]/,/^\[/p' "$member/Cargo.toml")" || continue
+    pq_crates+=("$c")
+  done
+  pq_features="$(printf '%s/post-quantum,' ${pq_crates[@]+"${pq_crates[@]}"})"
+  pq_features="${pq_features%,}"
+  pq_packs=()
+  for c in ${pq_crates[@]+"${pq_crates[@]}"}; do pq_packs+=(-p "$c"); done
+  pq_sel=(${pq_packs[@]+"${pq_packs[@]}"})
+fi
 if ((${#sel[@]})); then cargo build "${sel[@]}" --locked; fi
 # What every target of the workspace links, build scripts included, development dependencies not.
 # Read whole, not piped into 'grep -q': under pipefail a match that ends grep early can fail the
@@ -244,7 +272,7 @@ linked() {
   cargo tree --workspace --locked -e normal,build --target all --prefix none "$@" | awk '{ print $1 }'
 }
 default_graph="$(linked)"
-pq_graph="$(linked --features "$pq_features")"
+pq_graph="$(linked --features "$graph_features")"
 for pq in "ml-dsa PKG-signatures-hybrid-ml-dsa §14" \
   "libcrux-ml-kem SEC-key-exchange-hybrid-ml-kem §7"; do
   read -r crate clause <<< "$pq"
@@ -259,30 +287,53 @@ for pq in "ml-dsa PKG-signatures-hybrid-ml-dsa §14" \
     exit 1
   fi
 done
-cargo build --workspace --locked --features "$pq_features"
+if ((${#pq_sel[@]})); then cargo build "${pq_sel[@]}" --locked --features "$pq_features"; fi
 if ((${#sel[@]})); then env "${unnamed[@]}" cargo test "${sel[@]}" --locked; fi
-env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features"
+if ((${#pq_packs[@]})); then
+  env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features"
+fi
 # The test harness keeps a passing test's output to itself, so the tests of the keys on a token
 # run again with theirs shown, for the skip they would say aloud.
 if [[ -n "${FLEET_TEST_PKCS11_MODULE:-}" ]]; then
-  cargo test -p fleet-server --test pkcs11 --locked -- --nocapture 2>&1 | tee "$log"
-  cargo test -p fleet-tools --locked -- --nocapture token 2>&1 | tee -a "$log"
+  if in_scope fleet-server; then
+    cargo test -p fleet-server --test pkcs11 --locked -- --nocapture 2>&1 | tee "$log"
+  fi
+  if in_scope fleet-tools; then
+    cargo test -p fleet-tools --locked -- --nocapture token 2>&1 | tee -a "$log"
+  fi
   if softhsm_skipped "$log"; then
     exit 1
   fi
 fi
 cargo fmt --all --check
 if ((${#sel[@]})); then cargo clippy "${sel[@]}" --all-targets --locked -- -D warnings; fi
-cargo clippy --workspace --all-targets --locked --features "$pq_features" -- -D warnings
-for feature in "" client server post-quantum client,post-quantum server,post-quantum; do
-  cargo clippy -p opamp --all-targets --locked --no-default-features --features "$feature" -- -D warnings
-done
+if ((${#pq_sel[@]})); then
+  cargo clippy "${pq_sel[@]}" --all-targets --locked --features "$pq_features" -- -D warnings
+fi
+if in_scope opamp; then
+  for feature in "" client server post-quantum client,post-quantum server,post-quantum; do
+    cargo clippy -p opamp --all-targets --locked --no-default-features --features "$feature" -- -D warnings
+  done
+fi
 # The wrapped kinds are the features of fleet-agent's [features] table other than `default` and
 # `post-quantum`, read from there so that a kind adds its feature and nothing here.
 mapfile -t kinds < <(sed -n '/^\[features\]/,/^\[/{/^[a-z0-9_-]* *=/p;}' crates/fleet-agent/Cargo.toml \
   | cut -d= -f1 | tr -d ' ' | grep -vx -e default -e post-quantum || true)
-for feature in "" "${kinds[@]}"; do
-  cargo clippy -p fleet-agent --all-targets --locked --no-default-features --features "$feature" -- -D warnings
-done
-cargo test -p fleet-agent --locked --no-default-features
-cargo check --manifest-path fuzz/Cargo.toml --locked --target-dir "${CARGO_TARGET_DIR:-target}"
+if in_scope fleet-agent; then
+  for feature in "" "${kinds[@]}"; do
+    cargo clippy -p fleet-agent --all-targets --locked --no-default-features --features "$feature" -- -D warnings
+  done
+  cargo test -p fleet-agent --locked --no-default-features
+fi
+# In a scope, the fuzz targets are checked when a path under fuzz/ changed or an affected crate is
+# one that fuzz/Cargo.toml depends on by its path.
+fuzz=1
+if ((scoped)); then
+  fuzz="$fuzz_changed"
+  while read -r dir; do
+    if [[ -n "${name_of[$dir]-}" ]] && in_scope "${name_of[$dir]}"; then fuzz=1; fi
+  done < <(sed -n 's|^[A-Za-z0-9_-]* *= *{.*path *= *"\.\./\([^"]*\)".*|\1|p' fuzz/Cargo.toml 2>/dev/null)
+fi
+if ((fuzz)); then
+  cargo check --manifest-path fuzz/Cargo.toml --locked --target-dir "${CARGO_TARGET_DIR:-target}"
+fi

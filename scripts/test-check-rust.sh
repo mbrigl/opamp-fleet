@@ -262,6 +262,70 @@ check "an unmarked test that reads the tree fails a scoped run" test "$RC" -ne 0
 check "an unmarked test that reads the tree is named" grep -qF "crates/fleet-util/tests/unmarked.rs" <<< "$OUT"
 rm "$repo/crates/fleet-util/tests/unmarked.rs"
 
+# --- the post-quantum pass, the feature matrices, the token tests and the fuzz check ------------
+
+# The post-quantum pass covers the affected crates whose manifest declares the feature.
+branch crates/fleet-util/src/lib.rs
+rust --changed
+name="a change to fleet-util"
+pq3="fleet-server/post-quantum,fleet-agent/post-quantum,fleet-tools/post-quantum"
+ran "$name" "build -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq3"
+ran "$name" "test -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq3"
+ran "$name" "clippy -p fleet-server -p fleet-agent -p fleet-tools --all-targets --locked --features $pq3 -- -D warnings"
+check "$name: the post-quantum pass leaves fleet-util out, which has no such feature" \
+  test "$(grep -c 'fleet-util/post-quantum' <<< "$CALLS")" -eq 0
+check "$name: the post-quantum pass covers no crate of the workspace but the affected" \
+  test "$(grep -cE '^(build|clippy) --workspace .*--features' <<< "$CALLS")" -eq 0
+
+# fleet-tools alone: its token test, and neither the opamp lints, the kind lints, the token test of
+# fleet-server nor the fuzz check.
+branch crates/fleet-tools/src/lib.rs
+rust --changed
+name="a change to fleet-tools"
+ran "$name" "test -p fleet-tools --locked -- --nocapture token"
+not_ran "$name" "test -p fleet-server --test pkcs11 --locked -- --nocapture"
+not_ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
+not_ran "$name" "test -p fleet-agent --locked --no-default-features"
+check "$name: no opamp feature lint" test "$(grep -c '^clippy -p opamp --all-targets --locked --no-default-features' <<< "$CALLS")" -eq 0
+check "$name: no fleet-agent kind lint" test "$(grep -c '^clippy -p fleet-agent .*--no-default-features' <<< "$CALLS")" -eq 0
+ran "$name" "build -p fleet-tools --locked --features fleet-tools/post-quantum"
+
+# A change under fuzz/ alone checks the fuzz targets, and nothing of the default pass.
+branch fuzz/fuzz_targets/a.rs
+rust --changed
+name="a change under fuzz/ alone"
+check "$name: the first line names no affected crate" \
+  test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: none; CI runs the whole workspace."
+ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
+
+# opamp: its six feature lints, and the fuzz check, as fuzz/ depends on it.
+branch crates/opamp/src/lib.rs
+rust --changed
+name="a change to opamp"
+check "$name: the six opamp feature lints" test "$(grep -c '^clippy -p opamp --all-targets --locked --no-default-features' <<< "$CALLS")" -eq 6
+ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
+
+# fleet-agent: its lints without and with each kind, its test without kinds, both token tests.
+branch crates/fleet-agent/src/lib.rs
+rust --changed
+name="a change to fleet-agent"
+for f in "" kind-a kind-b; do
+  ran "$name" "clippy -p fleet-agent --all-targets --locked --no-default-features --features $f -- -D warnings"
+done
+ran "$name" "test -p fleet-agent --locked --no-default-features"
+ran "$name" "test -p fleet-server --test pkcs11 --locked -- --nocapture"
+ran "$name" "test -p fleet-tools --locked -- --nocapture token"
+
+# A document alone: none of them.
+branch docs/a.md
+rust --changed
+name="a change to a document alone"
+check "$name: no post-quantum pass" test "$(grep -cE '^(build|test|clippy) .*--features .*post-quantum' <<< "$CALLS")" -eq 0
+check "$name: no token test" test "$(grep -c -- '--nocapture' <<< "$CALLS")" -eq 0
+check "$name: no feature or kind lint" test "$(grep -c '^clippy' <<< "$CALLS")" -eq 0
+not_ran "$name" "test -p fleet-agent --locked --no-default-features"
+not_ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
+
 # --- the callers -----------------------------------------------------------------------------
 
 # The checks.yml workflow runs the check without --changed, so CI runs the whole workspace.

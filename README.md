@@ -86,6 +86,17 @@ structural tests first, each as `cargo test --workspace --test <name>`, then the
 and the lints. A structural test is a file of `crates/*/tests/` whose first line begins
 `//! Structural:`. A change those tests refuse thus fails before the workspace's build.
 
+Locally, `scripts/check-all.sh --changed`, the mode the git hooks run, passes `--changed` on to
+`check-rust.sh`. It then checks only the affected crates: the crates the branch changed and every
+crate that depends on them. Their build, tests and lints run, and so do the `post-quantum` pass of
+those with the feature, the per-feature lints of `opamp` and the per-kind lints of `fleet-agent`
+when those are affected, their token tests, and the fuzz check when `fuzz/` or a crate it depends
+on is affected. The tests that read the tree, the dependency-graph checks and the format check run
+in every scope. A change to the root `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`
+or the check itself checks the whole workspace. The first line of the run names the affected
+crates. CI checks the whole workspace on every pull request
+([DEV-local-checks-scope-affected-crates](docs/adr/DEV-local-checks-scope-affected-crates.md)).
+
 - **Build:** `cargo build --workspace`
 - **Test:** `cargo test --workspace`
 - **Lint:** `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings`
