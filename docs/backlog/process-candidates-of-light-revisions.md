@@ -43,6 +43,8 @@ its evidence and the date of the revision that found it.
 - 2026-12-06, check cost: `scripts/check-rust.sh` builds, tests and lints four crates twice, by
   default and with `post-quantum`; `check-all` went from about 630 s to 1140 s (314da0db8) and the
   disk filled once. The feature build could run its gated crates' tests only, or in CI only.
+  2026-12-07: the disk filled again at a link step in ticket 01 of `crate-split-tls-pki`, and the
+  pre-push `check-all` of its ticket 02 took 1202 s.
 - 2026-12-06, check: the release artifacts are built with `post-quantum`, but the store checks,
   G-20, the service smoke and the interop run the default build, and no CI job lints the default
   build on Windows or macOS. Evidence: the doubts of #266.
@@ -50,6 +52,21 @@ its evidence and the date of the revision that found it.
   executed. Evidence: the hand-offs of tickets 03 and 04 of `hybrid-package-signatures`.
 - 2026-12-06, check: an ADR's Enforcement named a test file that holds no such test (fixed in
   efd30ca6a). A check could hold that every test path an Enforcement names exists.
+- 2026-12-07, check: `scripts/test-check-all.sh` stubs the `cargo` calls of
+  `scripts/check-rust.sh`, so a new `cargo tree` query in `check-rust.sh` breaks a self-test that
+  the targeted checks of a change to `check-rust.sh` do not run. Evidence: in ticket 02 of
+  `crate-split-tls-pki`, the two new link checks' root guards failed `test-check-all.sh`, found
+  only by the pre-push `check-all` and fixed by a stub change folded into 184dc9a03. A
+  self-test could own its stubs, or `check-rust.sh` could name the self-tests that stub it.
+- 2026-12-07, plan writing: the spec of `crate-split-tls-pki` had ticket 01 add `fleet-pki` to the
+  post-quantum list of `.github/workflows/release.yml`, a list that
+  `crates/fleet-tools/tests/release_workflow.rs` asserts verbatim. Ticket 01 stopped on it, the
+  human decided to leave the list, and ticket 02 corrected the spec (184dc9a03). A spec that
+  changes a file could name the tests that read that file, found by a search for its path.
+- 2026-12-07, measures: the hand-offs of both tickets of `crate-split-tls-pki` read
+  `tokens - | checks - s | review rounds 0`, though ticket 02 had a review whose seven findings
+  were folded in and its pre-push `check-all` took 1202 s. Step 6 of the revision had no
+  measures to read for the second revision running.
 
 **Idea.** The human decides later which lines become tickets. The next deep revision takes this
 entry up
