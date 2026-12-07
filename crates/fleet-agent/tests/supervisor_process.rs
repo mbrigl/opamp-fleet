@@ -2,7 +2,7 @@
 //! the health-gated apply, the binary swap and its rollback (PKG-signed-packages-and-delivery), and the tree install
 //! (PKG-signed-packages-and-delivery).
 //!
-//! An integration test rather than a unit test, and that is the reason DEV-six-crates-tokio-axum-socket2 exists: these cases
+//! An integration test rather than a unit test, and that is the reason DEV-eight-crates-tls-pki-apart exists: these cases
 //! need the supervision core **and** a real program to spawn, and Cargo hands a test the path of a
 //! helper binary "only … when building an integration test or benchmark". As unit tests inside a
 //! binary crate they could reach no such program, so they ran `/bin/sh` scripts and were gated to

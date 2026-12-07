@@ -278,7 +278,7 @@ impl Member {
 pub trait DeploymentBackend: Send + Sync {
     /// Every persisted Deployment, once, when the store opens. One that cannot be read fails the
     /// open and names where it is: a channel that silently vanished would withdraw nothing and
-    /// offer nothing, and say neither (DEV-six-crates-tokio-axum-socket2's principle).
+    /// offer nothing, and say neither (DEV-eight-crates-tls-pki-apart's principle).
     fn load(&self) -> Result<Vec<Deployment>, String>;
 
     /// Creates a Deployment without members, or replaces the Selector of the one stored, in one

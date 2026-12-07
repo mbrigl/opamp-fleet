@@ -73,10 +73,10 @@ The parts the system is made of, each with one responsibility, named in the voca
 golden path and the test pattern an agent copies from are named here.
 
 Six crates in one workspace
-([DEV-six-crates-tokio-axum-socket2](adr/DEV-six-crates-tokio-axum-socket2.md)):
+([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md)):
 
 - **`opamp`** — the OpAMP communication layer, publishable on its own
-  ([DEV-six-crates-tokio-axum-socket2](adr/DEV-six-crates-tokio-axum-socket2.md)).
+  ([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md)).
   Always the
   generated types (`proto`), the framing of a WebSocket message behind its varint header (`frame`),
   and the endpoint's body rules. Behind `client`, an Agent's protocol state machine
@@ -165,7 +165,7 @@ Six crates in one workspace
   a renewal proof's ML-DSA-65 signature
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 - **`fleet-util`** — what the Client and the operator tool share and the Server does not use
-  ([DEV-six-crates-tokio-axum-socket2](adr/DEV-six-crates-tokio-axum-socket2.md)):
+  ([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md)):
   the unpackers of a package's artifact and the 7z Unix-mode convention (`archive`), the links a
   kind's tree package keeps, which `opamp-fleetctl` packs and the Client creates (`tree`), though
   no kind on `main` states one yet, the file operations that follow no link (`nofollow`), the
@@ -563,7 +563,7 @@ nowhere and the test does not exempt it.
   `install`, the Gateway's package cache, and the second service's purge on Windows, which goes
   by path — works by path in directories that account owns and no other account may write.
 - **Client configuration** — `config` is what `supervisor.toml` may say and the rules it must meet
-  ([DEV-six-crates-tokio-axum-socket2](adr/DEV-six-crates-tokio-axum-socket2.md));
+  ([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md));
   `config_file` reads it from disk, makes
   its
   directories absolute, finds the identity the state directory holds, and redacts the text the
@@ -573,7 +573,7 @@ nowhere and the test does not exempt it.
   settings verification in `connection`, the Gateway's upstream pool (`gateway::pool`) and its
   downstream listener, and the Supervisor Endpoint (`supervisor::endpoint`) use the same `opamp`
   building blocks
-  ([DEV-six-crates-tokio-axum-socket2](adr/DEV-six-crates-tokio-axum-socket2.md)).
+  ([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md)).
   The Gateway's
   `revocations` keeps the list it fetches from its Server and refuses what that list names
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)),

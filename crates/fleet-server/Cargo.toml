@@ -1,6 +1,6 @@
 [package]
 name = "fleet-server"
-description = "OpAMP Fleet Server: dual-transport OpAMP endpoint, REST API, and bundled UI (DEV-six-crates-tokio-axum-socket2, SEC-tls13-bounded-input-capped-waits)"
+description = "OpAMP Fleet Server: dual-transport OpAMP endpoint, REST API, and bundled UI (DEV-eight-crates-tls-pki-apart, SEC-tls13-bounded-input-capped-waits)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -48,7 +48,7 @@ constant_time_eq.workspace = true
 # SEC-admission-by-client-certificate: which CA issued the certificate a connection carries — the client CA's member, or the
 # bootstrap CA's enrolling host. The parser rcgen itself uses, already in the tree.
 x509-parser = { workspace = true, features = ["verify"] }
-# The configuration the listener of `opamp` serves with (DEV-six-crates-tokio-axum-socket2).
+# The configuration the listener of `opamp` serves with (DEV-eight-crates-tls-pki-apart).
 rustls.workspace = true
 rcgen.workspace = true
 # The CA keys and the audit key on a PKCS#11 token, signing through rcgen's `SigningKey`

@@ -1,4 +1,4 @@
-//! The OpAMP Fleet Client, as a library (DEV-six-crates-tokio-axum-socket2).
+//! The OpAMP Fleet Client, as a library (DEV-eight-crates-tls-pki-apart).
 //!
 //! Every module of the Client lives here and `src/main.rs` is reduced to starting a process. The
 //! reason is testability rather than reuse: Cargo will only hand a test the path of a helper binary

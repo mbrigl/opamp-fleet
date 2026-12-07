@@ -11,7 +11,7 @@
 # one fleet-agent reaches only through a dev-dependency. Each of them runs on every platform the
 # Client runs on: fleet-util's no-follow file operations and unpackers have a Unix and a Windows
 # path, opamp's listener wakes its writers differently on each (SEC-writes-held-to-pace-floor),
-# and fleet-core is what the Client shares with the Server (DEV-six-crates-tokio-axum-socket2).
+# and fleet-core is what the Client shares with the Server (DEV-eight-crates-tls-pki-apart).
 # opamp is built with both of its features, as a Gateway serves its downstreams on its listener.
 # fleet-tools is linted with them: every Client archive carries `opamp-fleetctl`, Windows
 # included (OPS-operator-program-fleetctl). Each crate with the post-quantum feature is built with

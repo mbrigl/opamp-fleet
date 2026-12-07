@@ -154,10 +154,10 @@ must be accepted before ticket 01 starts),
 [CLT-installed-service-capped-log](../../adr/CLT-installed-service-capped-log.md),
 [PKG-signed-packages-and-delivery](../../adr/PKG-signed-packages-and-delivery.md),
 [SRV-configuration-toml-and-environment](../../adr/SRV-configuration-toml-and-environment.md),
-[DEV-six-crates-tokio-axum-socket2](../../adr/DEV-six-crates-tokio-axum-socket2.md),
+[DEV-eight-crates-tls-pki-apart](../../adr/DEV-eight-crates-tls-pki-apart.md),
 [DEV-timed-waits-need-reasons](../../adr/DEV-timed-waits-need-reasons.md),
 [DEV-maintainer-decides-agents-implement](../../adr/DEV-maintainer-decides-agents-implement.md), and
 the `NUC-` ADRs as the sensor lists them. The record touches the reasons of
 SEC-connection-settings-never-plaintext §8 and CLT-agent-and-gateway-measures §39 and the list of
-DEV-six-crates-tokio-axum-socket2 §8 without contradicting them; the next normalization folds the
+DEV-eight-crates-tls-pki-apart §8 without contradicting them; the next normalization folds the
 new reason and the new field into them. No further ADR is needed.

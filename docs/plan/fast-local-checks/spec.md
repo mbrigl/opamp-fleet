@@ -117,7 +117,7 @@ affected) or the checks of both builds that
 Binding:
 [DEV-local-checks-scope-affected-crates](../../adr/DEV-local-checks-scope-affected-crates.md)
 (proposed; it must be accepted before tickets 01 and 03 start),
-[DEV-six-crates-tokio-axum-socket2](../../adr/DEV-six-crates-tokio-axum-socket2.md),
+[DEV-eight-crates-tls-pki-apart](../../adr/DEV-eight-crates-tls-pki-apart.md),
 [PKG-signatures-hybrid-ml-dsa](../../adr/PKG-signatures-hybrid-ml-dsa.md),
 [SEC-key-exchange-hybrid-ml-kem](../../adr/SEC-key-exchange-hybrid-ml-kem.md),
 [CLT-plugins-act-through-the-core](../../adr/CLT-plugins-act-through-the-core.md),

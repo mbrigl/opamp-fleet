@@ -5,7 +5,7 @@
 
 use libfuzzer_sys::fuzz_target;
 
-// `fleet-tools` has no library (DEV-six-crates-tokio-axum-socket2 §22), so the parsers are compiled in by
+// `fleet-tools` has no library (DEV-eight-crates-tls-pki-apart §22), so the parsers are compiled in by
 // their path. This target calls four of them.
 #[allow(
     dead_code,

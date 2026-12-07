@@ -1,6 +1,6 @@
 //! Structural: reads the sources that use the PKCS#11 primitives.
 //!
-//! The PKCS#11 primitives are written once, in `fleet_core::pkcs11`, as DEV-six-crates-tokio-axum-socket2 §16 has
+//! The PKCS#11 primitives are written once, in `fleet_core::pkcs11`, as DEV-eight-crates-tls-pki-apart §16 has
 //! code both an end and the operator tool would implement identically live, and clause 18 has a
 //! measurement that finds one written twice move it there. The Server's token adapter, the
 //! operator program's, and the operator program's test token all use it, and none restates the
@@ -45,8 +45,8 @@ fn code(source: &str) -> String {
         .join("\n")
 }
 
-/// DEV-six-crates-tokio-axum-socket2 §16 and §18: one PKCS#11 adapter, which every token user calls.
-/// Verifies: DEV-six-crates-tokio-axum-socket2
+/// DEV-eight-crates-tls-pki-apart §16 and §18: one PKCS#11 adapter, which every token user calls.
+/// Verifies: DEV-eight-crates-tls-pki-apart
 #[test]
 fn every_user_of_a_token_calls_the_primitives_of_the_core_and_restates_none() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
