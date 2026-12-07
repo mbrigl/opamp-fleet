@@ -105,6 +105,9 @@ fleet-tls = { workspace = true, features = ["client"] }
 # The Client depends on the Server only for its own tests, so this is no cycle.
 fleet-agent = { path = "../fleet-agent" }
 tokio-tungstenite.workspace = true
+# The tests open their WebSockets as a Client does, through `fleet-transport`'s `client`
+# (DEV-nine-crates-transport-apart §29).
+fleet-transport = { workspace = true, features = ["client"] }
 tempfile = "3"
 # The capability matrix reads the production code as a syntax tree (G-12).
 syn.workspace = true

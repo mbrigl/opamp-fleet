@@ -17,7 +17,7 @@ include = ["build.rs", "src/**", "proto/**", "README.md", "LICENSE", "NOTICE"]
 # Neither side is on by default: without features this is the wire layer alone, and a program that
 # wants only the types pulls no web framework (DEV-nine-crates-transport-apart).
 [features]
-client = ["dep:tokio", "dep:tracing", "dep:ring", "dep:tokio-tungstenite", "dep:futures-util", "dep:reqwest", "dep:rustls", "dep:fleet-tls", "fleet-tls/client", "dep:fleet-transport", "fleet-transport/client"]
+client = ["dep:tokio", "dep:tracing", "dep:tokio-tungstenite", "dep:futures-util", "dep:reqwest", "dep:rustls", "dep:fleet-tls", "fleet-tls/client", "dep:fleet-transport", "fleet-transport/client"]
 server = ["dep:tokio", "dep:tracing", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:tokio-tungstenite", "dep:futures-util", "dep:fleet-transport", "fleet-transport/server"]
 # Turns on `post-quantum` of `fleet-tls` (DEV-nine-crates-transport-apart §3): the hybrid key
 # exchange X25519MLKEM768 in `fleet_tls::provider()`, offered first beside the classical groups,
@@ -35,9 +35,6 @@ uuid.workspace = true
 flate2.workspace = true
 tokio = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
-# The reconnect jitter's randomness — the `ring` the client's TLS already links
-# (SEC-tls13-bounded-input-capped-waits).
-ring = { workspace = true, optional = true }
 tokio-tungstenite = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
@@ -49,8 +46,9 @@ fleet-tls = { workspace = true, optional = true }
 rustls = { workspace = true, optional = true }
 # The connections both sides share, below the protocol (DEV-nine-crates-transport-apart §26, §29):
 # the rule that plaintext goes to the loopback literals alone, by which the connection description
-# refuses it, the one WebSocket configuration, and the listener with its pace floors, whose request
-# extensions the endpoint reads.
+# refuses it, the one WebSocket configuration, the backoff, the reading of a `Retry-After`, the
+# bounded opening of a WebSocket and the bounds of a silent one, which both drivers take, and the
+# listener with its pace floors, whose request extensions the endpoint reads.
 fleet-transport = { workspace = true, optional = true }
 # The endpoint's WebSocket upgrade, which takes the connection through hyper
 # (DEV-nine-crates-transport-apart §5, §13).
@@ -77,6 +75,8 @@ h2.workspace = true
 # (SEC-agent-plane-ml-dsa-chains §3), and the keys that sign them.
 x509-cert = { workspace = true, features = ["builder", "pem"] }
 ml-dsa = { workspace = true, features = ["rand_core", "pkcs8"] }
+# The randomness the ML-DSA keys of those tests are drawn from.
+ring.workspace = true
 
 [[test]]
 name = "server_endpoint"

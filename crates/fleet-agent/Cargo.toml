@@ -36,9 +36,11 @@ opamp = { workspace = true, features = ["client", "server"] }
 # (DEV-nine-crates-transport-apart §25).
 fleet-tls = { workspace = true, features = ["client"] }
 # The rule that plaintext goes to the loopback literals alone, by which the configuration and
-# every offered endpoint are checked, and the listener the Gateway's downstream endpoint and the
-# Supervisor Endpoint serve on (DEV-nine-crates-transport-apart §6, §29).
-fleet-transport = { workspace = true, features = ["server"] }
+# every offered endpoint are checked, the listener the Gateway's downstream endpoint and the
+# Supervisor Endpoint serve on, the backoff of the restarts and the downloads, the reading of a
+# `Retry-After`, and the bounds of the Gateway's silent upstream connections
+# (DEV-nine-crates-transport-apart §6, §29).
+fleet-transport = { workspace = true, features = ["client", "server"] }
 fleet-core.workspace = true
 # Reading certificates and requests. Never with `issue` here: the Client issues nothing, and
 # scripts/check-rust.sh fails a normal dependency graph of this crate that turns it on

@@ -1,5 +1,6 @@
-//! The randomness the listener draws its spread from: the `Retry-After` and closing instants of a
-//! listener that sheds load (SEC-tls13-bounded-input-capped-waits).
+//! The randomness the spreads of this crate draw from: the `Retry-After` and closing instants of a
+//! listener that sheds load, and the jitter of a client's backoff
+//! (SEC-tls13-bounded-input-capped-waits).
 
 /// A uniform draw over `[0, bound)`, from the system's randomness — `ring` is already linked for
 /// the TLS, so this needs no new dependency for a handful of jitter bits.

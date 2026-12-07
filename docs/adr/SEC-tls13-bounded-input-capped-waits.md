@@ -988,7 +988,7 @@ The transports and the message size limit (clauses 1 to 3):
 
 Reconnection, the cap on a named wait, and the bound on new connections (clause 4):
 
-- [`crates/opamp/src/client/backoff.rs`](../../crates/opamp/src/client/backoff.rs):
+- [`crates/opamp/src/client/backoff.rs`](../../crates/fleet-transport/src/client/backoff.rs):
   `backoff_doubles_and_caps_within_its_jittered_bounds`,
   `two_backoffs_do_not_produce_the_same_ladder`,
   `the_first_reconnect_after_a_lost_connection_is_drawn_over_thirty_seconds` and

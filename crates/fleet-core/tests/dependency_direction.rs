@@ -56,15 +56,12 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("uid", Core),
             ("client", Core),
             ("client::protocol", Core),
-            ("client::backoff", Adapter),
             ("client::connection", Adapter),
             ("client::http", Adapter),
             ("client::ws", Adapter),
             ("server", Adapter),
             // The server side of an Agent's protocol state, with no I/O.
             ("server::protocol", Core),
-            // The system's randomness, with `ring`, for the reconnect jitter.
-            ("random", Adapter),
         ],
     ),
     (
@@ -105,11 +102,20 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         "fleet-transport",
         &[
             ("", Root),
+            // The backoff and the opening of a WebSocket within its bounds, with `tokio` and
+            // `tungstenite`, behind `client` (DEV-nine-crates-transport-apart §29).
+            ("client", Adapter),
+            // The backoff draws its jitter from `random`.
+            ("client::backoff", Adapter),
+            ("client::ws", Adapter),
             // The rule that plaintext goes to the loopback literals alone, on the standard library's
             // address types (DEV-nine-crates-transport-apart §29).
             ("loopback", Core),
-            // The system's randomness, with `ring`, for the listener's spread.
+            // The system's randomness, with `ring`, for the listener's spread and the backoff's
+            // jitter.
             ("random", Adapter),
+            // The reading of a `Retry-After`, on the standard library alone, behind `response`.
+            ("response", Core),
             // The listener and its pace floors, with `axum`, `axum-server`, `hyper`, `socket2`,
             // `rustls` and `fleet-tls`, behind `server` (DEV-nine-crates-transport-apart §6, §29).
             ("server", Adapter),
@@ -1370,14 +1376,15 @@ fn a_reexport_is_judged_by_where_the_item_is() {
         let segments: Vec<String> = path.split("::").map(String::from).collect();
         violation(krate, module, &segments, &locked, &reexports)
     };
-    // `opamp::client` is core and re-exports the backoff, whose jitter reads the system's randomness.
+    // `opamp::client` is core and re-exports the connection description, which builds TLS and an
+    // HTTP client.
     assert!(judged(
         "fleet-agent",
         "supervisor::restart",
-        "opamp::client::Backoff"
+        "opamp::client::Connection"
     )
     .is_some());
-    assert!(judged("opamp", "client", "backoff::Backoff").is_some());
+    assert!(judged("opamp", "client", "connection::Connection").is_some());
     // What `opamp::client` defines itself is core.
     assert!(judged(
         "fleet-agent",

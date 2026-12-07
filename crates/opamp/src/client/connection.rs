@@ -10,6 +10,7 @@
 use std::time::Duration;
 
 use fleet_tls::client::{ClientTls, Timeouts};
+use fleet_transport::client::ws::{Connector, Socket};
 use fleet_transport::loopback::check_url;
 use prost::Message as _;
 use tokio_tungstenite::tungstenite::http::header::AUTHORIZATION;
@@ -133,8 +134,8 @@ impl Connection {
             .map_err(|e| format!("cannot build the HTTP client: {e}"))
     }
 
-    fn connector(&self) -> Result<Option<ws::Connector>, String> {
-        Ok(self.tls.rustls_config()?.map(ws::Connector::Rustls))
+    fn connector(&self) -> Result<Option<Connector>, String> {
+        Ok(self.tls.rustls_config()?.map(Connector::Rustls))
     }
 
     fn ws_settings(&self) -> Result<ws::Settings, String> {
@@ -156,7 +157,7 @@ impl Connection {
     /// # Errors
     /// Returns an error when the material cannot be used, no address of the server can be
     /// reached within its bound, or the server refused the upgrade.
-    pub async fn connect_websocket(&self) -> Result<ws::Socket, String> {
+    pub async fn connect_websocket(&self) -> Result<Socket, String> {
         self.scheme()?;
         ws::open(&self.ws_settings()?, None)
             .await

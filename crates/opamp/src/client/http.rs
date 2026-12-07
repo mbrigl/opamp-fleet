@@ -11,10 +11,11 @@ use std::time::Duration;
 use crate::endpoint::PROTOBUF_CONTENT_TYPE;
 use crate::proto::{AgentToServer, ServerToAgent};
 use crate::uid::InstanceUid;
+use fleet_transport::client::Backoff;
 use prost::Message;
 use tracing::{info, warn};
 
-use super::{AfterReply, Backoff, Ended, ReportSink, Session, StopSignal};
+use super::{AfterReply, Ended, ReportSink, Session, StopSignal};
 
 /// One plain-HTTP connection's material, built by the application.
 pub struct Settings {
@@ -272,7 +273,9 @@ impl std::fmt::Display for Exchange {
 /// the caller then waits the Baseline's *"minimum recommended retry interval"* of 30 seconds — which
 /// for a Server that is overloaded is the conservative reading of a header it sent to be given room.
 fn retry_after(headers: &reqwest::header::HeaderMap) -> Option<Duration> {
-    super::retry_after_seconds(headers.get(reqwest::header::RETRY_AFTER)?.to_str().ok()?)
+    fleet_transport::response::retry_after_seconds(
+        headers.get(reqwest::header::RETRY_AFTER)?.to_str().ok()?,
+    )
 }
 
 /// Reads a response body, refusing one that grows past `limit`.

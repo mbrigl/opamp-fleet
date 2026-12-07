@@ -5,7 +5,9 @@
 //!   means for the protocol.
 //! - [`ws`] and [`http`] — the two transports, each a driver for one connection: connecting with
 //!   backoff, the heartbeat or poll interval, framing, the message size limit in both directions,
-//!   the 1009 close, throttling, and the goodbye.
+//!   the 1009 close, throttling, and the goodbye. The backoff, the reading of a `Retry-After`, and
+//!   on a WebSocket the bounded opening and the bounds of a silent connection are
+//!   `fleet-transport`'s (DEV-nine-crates-transport-apart §7).
 //! - [`connection`] — one connection described once, from which the transport, its TLS, its HTTP
 //!   client and its headers are built; the probe that proves offered settings.
 //!
@@ -18,13 +20,11 @@ use std::time::Duration;
 
 use crate::proto::{AgentToServer, ServerToAgent};
 
-mod backoff;
 pub mod connection;
 pub mod http;
 pub mod protocol;
 pub mod ws;
 
-pub use backoff::Backoff;
 pub use connection::Connection;
 
 /// The application's side of one connection, carrying any number of Agents. A driver never calls
@@ -107,30 +107,4 @@ pub trait ReportSink {
 pub trait StopSignal {
     /// Resolves once a stop is requested, and at once on every call after that.
     fn requested(&mut self) -> impl Future<Output = ()> + Send;
-}
-
-/// A `Retry-After` value in delta-seconds, the form a Server that throttles sends; an HTTP date or
-/// anything else unparsable is `None`, and the caller falls back to its own wait.
-///
-/// Both drivers read the header with it, and so may an application that asks the same Server for
-/// something else — a package download, say.
-#[must_use]
-pub fn retry_after_seconds(value: &str) -> Option<Duration> {
-    value.trim().parse::<u64>().ok().map(Duration::from_secs)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Delta-seconds are read, surrounding blanks and all; an HTTP date, a negative or a fraction
-    /// is not, and the caller falls back to its own wait.
-    #[test]
-    fn retry_after_is_read_in_delta_seconds_only() {
-        assert_eq!(retry_after_seconds("0"), Some(Duration::ZERO));
-        assert_eq!(retry_after_seconds(" 30 "), Some(Duration::from_secs(30)));
-        for unreadable in ["Wed, 21 Oct 2015 07:28:00 GMT", "-1", "1.5", "soon", ""] {
-            assert_eq!(retry_after_seconds(unreadable), None, "{unreadable:?}");
-        }
-    }
 }

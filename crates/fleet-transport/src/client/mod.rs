@@ -1,0 +1,12 @@
+//! What a client of a server shares with every other, below any protocol, behind the `client`
+//! feature (DEV-nine-crates-transport-apart §29).
+//!
+//! - [`Backoff`] — the wait between attempts to connect: exponential from one second to a minute
+//!   with equal jitter, a first wait after a lost connection drawn over a window, and a wait a
+//!   server names floored at the next step and capped.
+//! - [`ws`] — the opening of a WebSocket within its bounds, and the bounds of a silent one.
+
+mod backoff;
+pub mod ws;
+
+pub use backoff::Backoff;

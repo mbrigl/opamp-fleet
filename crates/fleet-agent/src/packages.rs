@@ -441,7 +441,7 @@ impl Waits {
     pub(crate) fn resume_wait(
         &mut self,
         url: &str,
-        backoff: &mut opamp::client::Backoff,
+        backoff: &mut fleet_transport::client::Backoff,
     ) -> Result<std::time::Duration, String> {
         let wait = backoff.advance().min(self.per_wait);
         if !self.begin(wait) {
@@ -458,7 +458,7 @@ impl Waits {
 /// A `Retry-After` in seconds, read as the drivers read it; an HTTP date is not used, and neither
 /// is anything unreadable.
 fn retry_after(response: &reqwest::Response) -> Option<std::time::Duration> {
-    opamp::client::retry_after_seconds(
+    fleet_transport::response::retry_after_seconds(
         response
             .headers()
             .get(reqwest::header::RETRY_AFTER)?
@@ -725,7 +725,7 @@ impl Resuming<'_> {
         use tokio::io::AsyncWriteExt as _;
 
         let mut waits = Waits::new(self.patience);
-        let mut backoff = opamp::client::Backoff::new();
+        let mut backoff = fleet_transport::client::Backoff::new();
         let mut resumes = 0u32;
         // The bytes in the staging file, and the artifact's size once an answer named it.
         let (mut held, mut size) = (0u64, None::<u64>);

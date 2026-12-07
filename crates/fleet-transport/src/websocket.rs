@@ -33,8 +33,9 @@ mod tests {
 
     /// A WebSocket holds a read buffer sized to an Agent's messages, not `tungstenite`'s 128 KiB,
     /// while the receive limit and the per-frame cap stay the configured limit, and the write side
-    /// stays at its defaults. That `opamp`'s endpoint and its client socket build their
-    /// configuration nowhere else is held in `opamp`, beside the sources it reads.
+    /// stays at its defaults. That `opamp`'s endpoint builds its configuration nowhere else is held
+    /// in `opamp`, and that the opening of a client's WebSocket does is held here, each beside the
+    /// sources it reads.
     /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn every_websocket_reads_into_a_small_buffer_under_the_configured_limit() {
@@ -53,5 +54,22 @@ mod tests {
                 default.accept_unmasked_frames
             );
         }
+    }
+
+    /// The opening of a client's WebSocket builds its configuration nowhere but from
+    /// [`websocket_config`]. This is the half of the configuration's test that reads the sources
+    /// of this crate (DEV-nine-crates-transport-apart §29).
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    #[test]
+    fn every_websocket_of_this_crate_takes_the_one_configuration() {
+        let source = include_str!("client/ws.rs");
+        assert!(
+            source.contains("crate::websocket::websocket_config("),
+            "client/ws.rs does not build its WebSocket configuration from websocket::websocket_config"
+        );
+        assert!(
+            !source.contains("WebSocketConfig"),
+            "client/ws.rs builds a WebSocket configuration of its own"
+        );
     }
 }

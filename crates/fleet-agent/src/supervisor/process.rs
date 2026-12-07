@@ -26,7 +26,7 @@ use crate::supervisor::ports::{
     REFUSED, UNREACHABLE,
 };
 use crate::supervisor::restart::{AfterFailure, RestartPolicy};
-use opamp::client::Backoff;
+use fleet_transport::client::Backoff;
 
 /// How a plugin wants its Managed Process invoked, rebuilt whenever the configuration changed.
 #[derive(Clone)]

@@ -539,7 +539,7 @@ mod tests {
         };
         let named = agent.receive(&day).retry_after.expect("a named wait");
         assert_eq!(
-            crate::client::backoff::Backoff::new().at_least_a_step(named),
+            fleet_transport::client::Backoff::new().at_least_a_step(named),
             Duration::from_secs(300)
         );
     }

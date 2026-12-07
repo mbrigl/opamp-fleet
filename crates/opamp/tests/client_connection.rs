@@ -370,7 +370,7 @@ async fn a_websocket_message_larger_than_the_read_buffer_arrives_whole() {
     let addr = listener.local_addr().expect("addr");
     tokio::spawn(async move { axum::serve(listener, router).await });
 
-    let mut socket = opamp::client::ws::connect(
+    let mut socket = fleet_transport::client::ws::connect(
         &format!("ws://{addr}/v1/opamp"),
         &HeaderMap::new(),
         None,
