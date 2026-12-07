@@ -7,9 +7,9 @@
 //! - [`ws`] — the opening of a WebSocket within its bounds, and the bounds of a silent one.
 
 mod backoff;
-// The recording proxy the tests of every crate share, included where the WebSocket is tested.
+// The recording proxy the tests of every crate share: here, it ships with the crate and is
+// compiled for its tests alone; other crates include the file by `#[path]` from their tests.
 #[cfg(test)]
-#[path = "../../tests/support/connect_proxy.rs"]
 mod connect_proxy;
 mod tunnel;
 pub mod ws;

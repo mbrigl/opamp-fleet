@@ -8,6 +8,7 @@ use crate::frame;
 use crate::proto::{AgentToServer, ServerToAgent};
 use fleet_transport::client::ws::{Connect, Connector, Live, Liveness, Silence, Socket};
 use fleet_transport::client::Backoff;
+use fleet_transport::proxy::Proxy;
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::http::{HeaderMap, StatusCode};
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -30,6 +31,9 @@ pub struct Settings {
     pub max_message_size: usize,
     /// A routine report per Agent this often; `None` sends none.
     pub heartbeat: Option<Duration>,
+    /// The HTTP proxy every connection whose endpoint it decides to carry goes through, by
+    /// `CONNECT` (CLT-proxy-tunnel-in-fleet-transport §9); `None` connects directly.
+    pub proxy: Option<Proxy>,
 }
 
 /// How long a reconnect on verified settings waits for the Server to answer the close of the
@@ -163,6 +167,11 @@ pub async fn run_from<S: Session, X: StopSignal>(
                 warn!(endpoint = %settings.endpoint, error = %e, "cannot connect");
             }
             Err(Connect::InvalidEndpoint(e)) => return Err(e),
+            // A proxy that refused the tunnel, or a failure `fleet-transport` adds later: a
+            // failed attempt, which waits the next step (CLT-proxy-tunnel-in-fleet-transport §6).
+            Err(e) => {
+                warn!(endpoint = %settings.endpoint, error = %e, "cannot connect");
+            }
         }
 
         // No connection stands until the next one is open, whether this one was lost, was
@@ -192,15 +201,18 @@ pub async fn run_from<S: Session, X: StopSignal>(
 /// `fleet-transport` opens it within one silence bound, which the heartbeat sets, for the name's
 /// resolution and for each address in turn, so an endpoint that accepts and never answers is a
 /// failed attempt rather than a wait without end, and one dead address does not hide the next
-/// (API-silent-websocket-is-ended §3).
+/// (API-silent-websocket-is-ended §3). Through the settings' proxy, where it carries the
+/// endpoint, the same bound holds the proxy's name and each of its addresses
+/// (CLT-proxy-tunnel-in-fleet-transport §6).
 pub(crate) async fn open(settings: &Settings, local: Option<IpAddr>) -> Result<Socket, Connect> {
-    fleet_transport::client::ws::open(
+    fleet_transport::client::ws::open_through(
         &settings.endpoint,
         &settings.headers,
         settings.connector.clone(),
         settings.max_message_size,
         silence_of(settings.heartbeat).end_after,
         local,
+        settings.proxy.as_ref(),
     )
     .await
 }
@@ -588,6 +600,7 @@ mod tests {
             connector: None,
             max_message_size: 4096,
             heartbeat: None,
+            proxy: None,
         };
         let (mut quiet, mut never) = (Quiet, Never);
         let back = tokio::time::timeout(Backoff::AFTER_LOSS + Duration::from_secs(10), async {
@@ -781,6 +794,7 @@ mod tests {
             connector: None,
             max_message_size: 4096,
             heartbeat: None,
+            proxy: None,
         }
     }
 
@@ -912,6 +926,7 @@ mod tests {
             connector: None,
             max_message_size: 4096,
             heartbeat: None,
+            proxy: None,
         };
         let (mut throttled, mut never) = (
             Throttled {
@@ -996,6 +1011,7 @@ mod tests {
             connector: None,
             max_message_size: 4096,
             heartbeat: None,
+            proxy: None,
         };
         let (mut throttled, mut never) = (
             Throttled {
@@ -1165,6 +1181,7 @@ mod tests {
             connector: None,
             max_message_size: 4096,
             heartbeat: Some(heartbeat),
+            proxy: None,
         }
     }
 
@@ -1323,6 +1340,7 @@ mod tests {
             connector: None,
             max_message_size: LIMIT,
             heartbeat: None,
+            proxy: None,
         };
         let (socket, _) = bounded(
             "the connection",

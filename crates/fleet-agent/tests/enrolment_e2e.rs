@@ -4,11 +4,14 @@
 //! certificate.
 
 mod common;
+#[path = "../../fleet-transport/src/client/connect_proxy.rs"]
+mod connect_proxy;
 mod enrolling;
 
 use std::path::Path;
 use std::time::Duration;
 
+use connect_proxy::{Answer, RecordingProxy};
 use enrolling::Served;
 use fleet_server::fleet::AppState;
 use rcgen::KeyPair;
@@ -51,6 +54,52 @@ async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket() 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_http() {
     enrol_and_renew("https").await;
+}
+
+/// A Client with `[proxy] url` and a `wss://` endpoint off the loopback reaches its Server through
+/// the proxy, which is asked for the endpoint's host as written and its port: its enrolment
+/// request arrives, and once approved, the Server admits it by the certificate it was issued and
+/// keeps its messages (CLT-proxy-tunnel-in-fleet-transport §1, §2, §5).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn a_client_with_a_proxy_reaches_its_server_through_it() {
+    let served = Served::start(600).await;
+    let proxy = RecordingProxy::start(Answer::Tunnel).await;
+    let _client = served.client(
+        "wss",
+        &format!(
+            "heartbeat_interval_secs = 1\n[proxy]\nurl = {:?}\n",
+            proxy.url()
+        ),
+    );
+    let id = common::wait_until_within(Duration::from_secs(20), "an enrolment request", || {
+        served
+            .enrolment
+            .pending()
+            .first()
+            .map(|pending| pending.id.clone())
+    })
+    .await;
+    let before = proxy.targets().len();
+    assert!(before > 0, "the enrolment went around the proxy");
+    served.state.approve_enrolment(&id).expect("approve");
+    // timed: a deadline, not a wait, as long as the enrolment's own above.
+    common::wait_until_within(Duration::from_secs(20), "the issued certificate", || {
+        held(&served.state_dir)
+    })
+    .await;
+    // An enrolling host is no Agent of the fleet: a message the Server keeps came on a connection
+    // it admitted by the issued certificate, and that connection went through the proxy too.
+    past(&served.state, 0).await;
+    let targets = proxy.targets();
+    assert!(
+        targets.len() > before,
+        "the admitted connection went around the proxy: {targets:?}"
+    );
+    assert!(!targets.is_empty(), "the Client went around the proxy");
+    for target in targets {
+        assert_eq!(target, format!("localhost:{}", served.port));
+    }
 }
 
 /// With heartbeats off, the request still reaches the queue at once: it never waits for a message

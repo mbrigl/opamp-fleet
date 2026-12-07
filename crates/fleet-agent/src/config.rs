@@ -58,6 +58,9 @@ pub struct ClientConfig {
     pub gateway: Option<GatewayConfig>,
     /// Optional TLS trust override for `wss://` / `https://` endpoints.
     pub tls: Option<TlsConfig>,
+    /// The one HTTP proxy this Client reaches off the loopback through, by `CONNECT`
+    /// (CLT-proxy-tunnel-in-fleet-transport §1); absent means it connects directly.
+    pub proxy: Option<ProxyConfig>,
     /// An `[auth]` section a file written for an earlier version still holds. The Client sends
     /// no credential (SEC-admission-by-client-certificate §3): the section is read only so that it does not fail the
     /// load — whatever keys it has — and nothing in it is kept. Its presence is what
@@ -1048,6 +1051,41 @@ impl GatewayConfig {
     }
 }
 
+/// `[proxy]` (CLT-proxy-tunnel-in-fleet-transport §1).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProxyConfig {
+    /// `http://<host>:<port>`, read when the file is: any other form fails the start, naming
+    /// `[proxy] url`. Optional here only so that a section without it fails the start naming the
+    /// key, rather than with the parser's words.
+    #[serde(default, deserialize_with = "proxy_url")]
+    pub url: Option<fleet_transport::proxy::Proxy>,
+}
+
+impl ProxyConfig {
+    /// A section that names no proxy is a configuration error, not a direct connection.
+    fn check(&self) -> Result<(), String> {
+        match self.url {
+            Some(_) => Ok(()),
+            None => Err(
+                "[proxy] url is required — write url = \"http://<host>:<port>\", or drop the \
+                 section to connect directly"
+                    .to_string(),
+            ),
+        }
+    }
+}
+
+/// Reads `[proxy] url` through `fleet-transport`'s grammar, naming the key in a refusal.
+fn proxy_url<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<fleet_transport::proxy::Proxy>, D::Error> {
+    let url = String::deserialize(deserializer)?;
+    fleet_transport::proxy::Proxy::parse(&url)
+        .map(Some)
+        .map_err(|e| serde::de::Error::custom(format!("[proxy] url: {e}")))
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TlsConfig {
@@ -1173,6 +1211,7 @@ impl Default for ClientConfig {
             attributes: BTreeMap::new(),
             gateway: None,
             tls: None,
+            proxy: None,
             leftover_auth: None,
             packages: None,
             leftover_self_update: None,
@@ -1255,6 +1294,11 @@ impl ClientConfig {
             .map_err(|e| format!("{}: {e}", path.display()))?;
         if let Some(tls) = &config.tls {
             tls.check()
+                .map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        if let Some(proxy) = &config.proxy {
+            proxy
+                .check()
                 .map_err(|e| format!("{}: {e}", path.display()))?;
         }
         // Ignoring the old section would turn a written `enabled = false` into consent the moment
@@ -1749,6 +1793,39 @@ mod tests {
         std::fs::write(&path, "[logging]\nremote_level_secs = 60\n").expect("write");
         let loaded = ClientConfig::load(&path).expect("a minute loads");
         assert_eq!(loaded.logging.remote_level_secs, 60);
+    }
+
+    /// `[proxy] url` names an HTTP proxy by `http://<host>:<port>`, and every other form fails the
+    /// start naming the key, as does a section without it (CLT-proxy-tunnel-in-fleet-transport
+    /// §1).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn a_proxy_url_of_another_form_or_none_fails_the_start_naming_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        for body in [
+            "url = \"https://proxy.corp:3128\"",
+            "url = \"socks5://proxy.corp:1080\"",
+            "url = \"http://user:secret@proxy.corp:3128\"",
+            "url = \"http://proxy.corp:3128/path\"",
+            "url = \"http://proxy.corp:3128?q=1\"",
+            "url = \"http://proxy.corp:3128#f\"",
+            "url = \"http://proxy.corp\"",
+            "",
+        ] {
+            std::fs::write(&path, format!("[proxy]\n{body}\n")).expect("write");
+            let err = ClientConfig::load(&path).expect_err(body);
+            assert!(err.contains("[proxy] url"), "{body}: {err}");
+        }
+        std::fs::write(&path, "[proxy]\nurl = \"http://[fd00::1]:3128/\"\n").expect("write");
+        let loaded = ClientConfig::load(&path).expect("a proxy URL loads");
+        let proxy = loaded.proxy.and_then(|proxy| proxy.url).expect("the proxy");
+        assert_eq!(proxy.to_string(), "http://[fd00::1]:3128");
+        std::fs::write(&path, "endpoint = \"wss://fleet.example/v1/opamp\"\n").expect("write");
+        assert!(
+            ClientConfig::load(&path).expect("loads").proxy.is_none(),
+            "without the section, no proxy"
+        );
     }
 
     /// CLT-installed-service-capped-log: the rename must not turn a managed host into a silent one. A missing

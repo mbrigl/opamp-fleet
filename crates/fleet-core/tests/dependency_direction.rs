@@ -108,6 +108,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("client", Adapter),
             // The backoff draws its jitter from `random`.
             ("client::backoff", Adapter),
+            // The recording `CONNECT` proxy the tests of every crate share, on `tokio`; built for
+            // the crate's tests alone, and included by `#[path]` from other crates' tests.
+            ("client::connect_proxy", Adapter),
             // The `CONNECT` exchange a WebSocket opens its tunnel through the proxy with, on
             // `tokio` (CLT-proxy-tunnel-in-fleet-transport §5, §6).
             ("client::tunnel", Adapter),
@@ -1172,6 +1175,11 @@ fn a_role_without_a_source_file_is_reported() {
 /// and module path, each with the reason. Every other module with a role is named there, so a new
 /// module reaches the overview in the change that adds it (NUC-documents-are-fixed §4).
 const OVERVIEW_EXEMPT: &[(&str, &str, &str)] = &[
+    (
+        "fleet-transport",
+        "client::connect_proxy",
+        "the recording CONNECT proxy the tests of every crate share; built for tests alone",
+    ),
     (
         "fleet-agent",
         "bin::stub_agent",

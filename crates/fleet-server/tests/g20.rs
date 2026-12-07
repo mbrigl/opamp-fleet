@@ -1222,6 +1222,7 @@ impl Fleet {
             connector: Some(tls.connector.clone()),
             max_message_size: 4 << 20,
             heartbeat: Some(HEARTBEAT),
+            proxy: None,
         };
         let mut session = Sim {
             host,

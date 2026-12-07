@@ -12,6 +12,7 @@ use std::time::Duration;
 use fleet_tls::client::{ClientTls, Timeouts};
 use fleet_transport::client::ws::{Connector, Socket};
 use fleet_transport::loopback::check_url;
+use fleet_transport::proxy::Proxy;
 use prost::Message as _;
 use tokio_tungstenite::tungstenite::http::header::AUTHORIZATION;
 use tokio_tungstenite::tungstenite::http::{HeaderMap, HeaderValue};
@@ -62,6 +63,9 @@ pub struct Connection {
     pub heartbeat: Option<Duration>,
     /// On plain HTTP, how long to wait between cycles once nothing is owed.
     pub poll: Duration,
+    /// The HTTP proxy a WebSocket goes through where the proxy's decision carries its endpoint
+    /// (CLT-proxy-tunnel-in-fleet-transport §9); `None` connects directly.
+    pub proxy: Option<Proxy>,
 }
 
 impl std::fmt::Debug for Connection {
@@ -77,6 +81,7 @@ impl std::fmt::Debug for Connection {
             .field("max_message_size", &self.max_message_size)
             .field("heartbeat", &self.heartbeat)
             .field("poll", &self.poll)
+            .field("proxy", &self.proxy)
             .finish()
     }
 }
@@ -145,6 +150,7 @@ impl Connection {
             connector: self.connector()?,
             max_message_size: self.max_message_size,
             heartbeat: self.heartbeat,
+            proxy: self.proxy.clone(),
         })
     }
 
@@ -237,6 +243,7 @@ mod tests {
             max_message_size: 1024,
             heartbeat: None,
             poll: Duration::from_secs(1),
+            proxy: None,
         }
     }
 
