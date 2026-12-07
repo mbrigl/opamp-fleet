@@ -213,6 +213,15 @@ carries a date once its tag exists.
   renewal, a new entry in the fleet view. A Gateway on such a certificate admits nobody after that
   renewal until you mark its new host as a Gateway; mark it at once, or have the Gateway enrol
   before the upgrade.
+- **The Server refuses a client certificate life above 90 days**
+  ([SEC-client-certificate-life-bounded](docs/adr/SEC-client-certificate-life-bounded.md)).
+  `[client_ca] validity_days` now runs from 1 to 90, for the classical and the ML-DSA-65 client
+  certificate alike. A longer life stops the Server at startup, naming `[client_ca] validity_days`
+  and the bound. An earlier release started with any value, so a `server.toml` with
+  `validity_days = 3650` issued host certificates that lived ten years. **What to do:** before
+  the upgrade, lower `validity_days` to 90 or less where it names more; the default of 30 is not
+  affected. An earlier Server starts with the lowered value too, and a rollback needs no change.
+  Certificates already issued keep their life until they are renewed.
 - **A leftover `[packages] allowed_sources` is refused as an unknown key**
   ([PKG-signed-packages-and-delivery §51](docs/adr/PKG-signed-packages-and-delivery.md)). The
   Client's start still fails on it, now with ``unknown field `allowed_sources` `` in place of a

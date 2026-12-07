@@ -18,6 +18,13 @@ A fleet that holds [ML-DSA-65 certificates](setup.md#ml-dsa-65-certificates) rol
 only after it takes the ML-DSA server CA out of every host's `server-ca.pem`. A Server rolled back
 first serves the classical chain alone, and cuts off every host that holds that CA.
 
+**Before the Server is upgraded to 0.8.11 or later, lower `[client_ca] validity_days` to 90 or
+less.** From 0.8.11 on, the Server refuses a longer life at startup, naming
+`[client_ca] validity_days` and the bound of 90 ([`[client_ca]`](server.md#client_ca)). The
+classical and the ML-DSA-65 client CA share the setting. An earlier Server starts with the lowered
+value too, so lower it first and upgrade after. Certificates already issued keep their life until
+they are renewed. A rollback to an earlier Server needs no change: it accepts any value.
+
 ## From 0.8.8 to 0.8.9
 
 A 0.8.8 fleet takes 0.8.9 as it took every release: the Server first, then the Clients. The

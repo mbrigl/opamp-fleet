@@ -63,9 +63,10 @@ in front of the Agent plane passes the TLS connection through
 
 ## Why the certificate is short-lived and renewed
 
-A client certificate lives 30 days by default (`[client_ca] validity_days`). At two thirds of its
-life the Client makes a new key on the host and asks for a successor over its current certificate.
-No operator takes part. Each renewal replaces the key, not only the certificate.
+A client certificate lives 30 days by default (`[client_ca] validity_days`), and at most 90.
+At two thirds of its life the Client makes a new key on the host and asks for a successor over
+its current certificate. No operator takes part. Each renewal replaces the key, not only the
+certificate.
 
 This buys three things:
 
@@ -89,4 +90,4 @@ every new key it makes. Against a host that is compromised now, revoke its certi
 **What it costs.** A host renews only once two thirds of its certificate's life have passed. A
 host that goes offline just before that has a third of the life left, and if it stays away longer,
 its certificate ends and it must enrol again. Choose `validity_days` at least three times the
-longest time a host may be away.
+longest time a host may be away. At the most, 90 days, that time is 30 days.
