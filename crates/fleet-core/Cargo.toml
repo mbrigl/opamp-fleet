@@ -72,3 +72,6 @@ ml-dsa = { workspace = true, features = ["getrandom"] }
 syn.workspace = true
 quote.workspace = true
 proc-macro2 = { workspace = true, features = ["span-locations"] }
+# The crate edges are read from the dependency tables of every manifest
+# (DEV-eight-crates-tls-pki-apart §26).
+toml.workspace = true
