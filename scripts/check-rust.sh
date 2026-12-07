@@ -341,6 +341,21 @@ if grep -qE '\[([^]]*,)?issue(,[^]]*)?\]' <<< "$client_pki"; then
     "'cargo tree -p fleet-agent -e normal,features -i fleet-pki' shows the path" >&2
   exit 1
 fi
+# The Client reads no proxy setting of the platform: reqwest's 'system-proxy', and the
+# 'client-proxy-system' of hyper-util it turns on, stay off (CLT-proxy-tunnel-in-fleet-transport §8).
+if ! grep -qE '^reqwest ' <<< "$client_graph"; then
+  echo "'cargo tree -p fleet-agent' printed no reqwest, so the check that the Client reads no" \
+    "proxy setting of the platform (CLT-proxy-tunnel-in-fleet-transport §8) cannot run" >&2
+  exit 1
+fi
+client_http="$(grep -E '^(reqwest|hyper-util) ' <<< "$client_graph" || true)"
+if grep -qE '\[([^]]*,)?(system-proxy|client-proxy-system)(,[^]]*)?\]' <<< "$client_http"; then
+  echo "the Client reads the platform's proxy settings: the normal dependency graph of" \
+    "fleet-agent turns on 'system-proxy' of reqwest or 'client-proxy-system' of hyper-util" \
+    "(CLT-proxy-tunnel-in-fleet-transport §8); 'cargo tree -p fleet-agent -e normal,features" \
+    "-i reqwest' shows the path" >&2
+  exit 1
+fi
 # opamp's normal graph with both sides and without post-quantum, each line a package. Read on its
 # own, so a failing 'cargo tree' fails the run instead of reading as no fleet-pki.
 if ! opamp_graph="$(cargo tree -p opamp --locked -e normal --target all --no-default-features \
