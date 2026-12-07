@@ -664,7 +664,7 @@ mod tests {
     #[tokio::test]
     async fn verify_sends_no_authorization_even_when_one_is_offered() {
         // The `http` probe builds a reqwest client, which needs a process-wide provider.
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         for scheme in ["ws", "http"] {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
                 .await
@@ -844,11 +844,11 @@ mod tests {
     /// Verifies: SEC-connection-settings-never-plaintext
     #[tokio::test]
     async fn verify_presents_the_client_certificate_in_force() {
+        use fleet_tls::Identity;
         use opamp::server::listen::{ClientAuth, Handle, Listener, ServerTls};
-        use opamp::tls::Identity;
         use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
 
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let ca_key = KeyPair::generate().expect("ca key");
         let mut params = CertificateParams::new(vec!["test-ca".to_string()]).expect("params");

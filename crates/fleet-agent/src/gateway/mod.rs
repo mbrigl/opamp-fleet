@@ -36,6 +36,7 @@ use std::sync::{Arc, Mutex};
 use crate::telemetry::{CertificateEnds, CertificateRole, GatewayCounts, OpenConnection, Refusal};
 use axum::http::{header, StatusCode};
 use fleet_pki::read::Ca;
+use fleet_tls::Identity;
 use opamp::proto::{AgentToServer, ServerToAgent};
 use opamp::server::listen::{
     ClientAuth, Handle, Listener, PeerCertificate, ServerTls, HEADER_READ_TIMEOUT,
@@ -43,7 +44,6 @@ use opamp::server::listen::{
 use opamp::server::{
     Closing, Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transport, Unreadable,
 };
-use opamp::tls::Identity;
 use opamp::uid::InstanceUid;
 use tokio::sync::{mpsc, oneshot};
 use tracing::{debug, info, warn};
@@ -472,7 +472,7 @@ fn server_tls(
 
 /// Each CA certificate of a PEM file.
 fn cas_of(path: &std::path::Path, pem: &[u8]) -> Result<Vec<Ca>, String> {
-    opamp::tls::certificates(pem)
+    fleet_tls::certificates(pem)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?
         .iter()
         .map(|der| {
@@ -1040,7 +1040,7 @@ mod tests {
         top: &str,
         gateway_keys: &str,
     ) -> Forwarding {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let config: Arc<ClientConfig> = Arc::new(
             toml::from_str(&format!(
                 "endpoint = \"ws://{server}/v1/opamp\"\nstate_dir = {:?}\n{top}\

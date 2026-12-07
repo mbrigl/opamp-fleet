@@ -397,7 +397,7 @@ mod tests {
     fn classical() -> rustls::crypto::CryptoProvider {
         rustls::crypto::CryptoProvider {
             kx_groups: rustls::crypto::ring::default_provider().kx_groups,
-            ..crate::tls::provider()
+            ..crate::provider()
         }
     }
 
@@ -412,12 +412,12 @@ mod tests {
         let mut roots = rustls::RootCertStore::empty();
         roots.add(cert.clone()).expect("trust");
         let client_config = rustls::ClientConfig::builder_with_provider(Arc::new(client))
-            .with_protocol_versions(crate::tls::PROTOCOL_VERSIONS)
+            .with_protocol_versions(crate::PROTOCOL_VERSIONS)
             .expect("versions")
             .with_root_certificates(roots)
             .with_no_client_auth();
         let server_config = rustls::ServerConfig::builder_with_provider(Arc::new(server))
-            .with_protocol_versions(crate::tls::PROTOCOL_VERSIONS)
+            .with_protocol_versions(crate::PROTOCOL_VERSIONS)
             .expect("versions")
             .with_no_client_auth()
             .with_single_cert(vec![cert], key)
@@ -473,7 +473,7 @@ mod tests {
     #[test]
     fn a_client_and_a_server_with_the_feature_negotiate_the_hybrid() {
         let (client, server) =
-            handshake(crate::tls::provider(), crate::tls::provider(), |_| {}).expect("handshake");
+            handshake(crate::provider(), crate::provider(), |_| {}).expect("handshake");
         assert_eq!(negotiated(&client, &server), NamedGroup::X25519MLKEM768);
         assert_eq!(client.handshake_kind(), Some(HandshakeKind::Full));
     }
@@ -484,7 +484,7 @@ mod tests {
     #[test]
     fn a_client_with_the_feature_and_a_classical_server_negotiate_x25519_without_a_retry() {
         let (client, server) =
-            handshake(crate::tls::provider(), classical(), |_| {}).expect("handshake");
+            handshake(crate::provider(), classical(), |_| {}).expect("handshake");
         assert_eq!(negotiated(&client, &server), NamedGroup::X25519);
         assert_eq!(client.handshake_kind(), Some(HandshakeKind::Full));
         assert_eq!(server.handshake_kind(), Some(HandshakeKind::Full));
@@ -494,7 +494,7 @@ mod tests {
     #[test]
     fn a_classical_client_and_a_server_with_the_feature_negotiate_x25519() {
         let (client, server) =
-            handshake(classical(), crate::tls::provider(), |_| {}).expect("handshake");
+            handshake(classical(), crate::provider(), |_| {}).expect("handshake");
         assert_eq!(negotiated(&client, &server), NamedGroup::X25519);
         assert_eq!(client.handshake_kind(), Some(HandshakeKind::Full));
     }
@@ -508,7 +508,7 @@ mod tests {
         let entry = [0x11, 0xEC, 0x04, 0x60];
         for offset in [0, 1087, 1088, 1119] {
             let tampered = std::sync::atomic::AtomicBool::new(false);
-            let result = handshake(crate::tls::provider(), crate::tls::provider(), |flight| {
+            let result = handshake(crate::provider(), crate::provider(), |flight| {
                 if let Some(at) = flight.windows(4).position(|w| w == entry) {
                     flight[at + 4 + offset] ^= 0x01;
                     tampered.store(true, std::sync::atomic::Ordering::SeqCst);

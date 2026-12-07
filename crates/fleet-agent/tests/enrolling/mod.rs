@@ -81,7 +81,7 @@ impl Ca {
     }
 
     fn authority(&self, role: &str) -> fleet_server::revocation::Authority {
-        let der = opamp::tls::certificates(self.pem.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(self.pem.as_bytes()).expect("pem");
         let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
         fleet_server::revocation::Authority {
             role: role.to_string(),

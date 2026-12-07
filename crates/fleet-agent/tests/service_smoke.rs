@@ -2520,7 +2520,7 @@ fn fleet_files(served: &enrolling::Served, dir: &Path) -> rcgen::KeyPair {
     )
     .expect("a key");
     let cert = std::fs::read(pki.join("bootstrap.pem")).expect("bootstrap certificate");
-    let cert = opamp::tls::certificates(&cert).expect("pem")[0].to_vec();
+    let cert = fleet_tls::certificates(&cert).expect("pem")[0].to_vec();
     std::fs::create_dir_all(dir).expect("fleet files dir");
     std::fs::write(
         dir.join(fleet_agent::config_init::BOOTSTRAP_P12_FILE),
@@ -2751,7 +2751,7 @@ fn an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_cer
         "the configuration names the CA copied from the fleet's files"
     );
     // The copy holds the CA's certificates, encoded again: nothing else the file had is copied.
-    let certificates = |path: &Path| opamp::tls::certificates(&read(path)).expect("certificates");
+    let certificates = |path: &Path| fleet_tls::certificates(&read(path)).expect("certificates");
     assert_eq!(
         certificates(&ca_copy),
         certificates(&server.dir.path().join("client-ca.pem")),

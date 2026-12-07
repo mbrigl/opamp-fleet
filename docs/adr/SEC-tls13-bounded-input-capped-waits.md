@@ -1022,7 +1022,7 @@ TLS 1.3 alone and plaintext on LOOPBACK alone (clauses 2, 5 and 6):
   build in the Dev Container, which has no cmake.
   [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs)
   exercises the rustls stack on both ends.
-- [`crates/opamp/src/tls.rs`](../../crates/opamp/src/tls.rs):
+- [`crates/opamp/src/tls.rs`](../../crates/fleet-tls/src/lib.rs):
   `the_provider_offers_tls_1_3_suites_alone` (clause 5);
   [`crates/opamp/src/endpoint.rs`](../../crates/opamp/src/endpoint.rs):
   `only_the_loopback_literals_are_loopback` (clause 6).

@@ -79,7 +79,7 @@ impl Pki {
 
 /// A downstream peer's client, trusting `ca_pem` and presenting `(cert, key)`.
 fn client(ca_pem: &str, (cert, key): (String, String)) -> reqwest::Client {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let mut pem = key.into_bytes();
     pem.extend_from_slice(cert.as_bytes());
     reqwest::Client::builder()
@@ -369,7 +369,7 @@ async fn spawn_gateway(
 ) -> (SocketAddr, tokio::sync::watch::Sender<bool>) {
     // What the binary does first (`main.rs`): the Gateway fetches its revocation list as soon as it
     // starts, before the test's own `client()` would install the provider.
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let (cert, key) = pki.issue("127.0.0.1", None);
     let write = |file: &str, content: &str| {
         let path = dir.join(file);
@@ -977,12 +977,12 @@ async fn a_websocket_downstream_receives_the_offer_and_the_artifact() {
     let (gateway, _stop) = spawn_gateway(server, &pki, dir.path(), 1 << 20).await;
     let (cert, key) = pki.issue("edge-01", Some("h1"));
 
-    opamp::tls::install_ring_provider();
-    let tls = opamp::tls::client_builder()
-        .with_root_certificates(opamp::tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
+    fleet_tls::install_ring_provider();
+    let tls = fleet_tls::client_builder()
+        .with_root_certificates(fleet_tls::root_store(pki.ca_pem.as_bytes()).expect("roots"))
         .with_client_auth_cert(
-            opamp::tls::certificates(cert.as_bytes()).expect("cert"),
-            opamp::tls::private_key(key.as_bytes()).expect("key"),
+            fleet_tls::certificates(cert.as_bytes()).expect("cert"),
+            fleet_tls::private_key(key.as_bytes()).expect("key"),
         )
         .expect("client config");
     let request = tokio_tungstenite::tungstenite::client::IntoClientRequest::into_client_request(
@@ -1068,7 +1068,7 @@ async fn a_body_without_content_length_is_cut_at_the_limit() {
 async fn a_revoked_certificate_is_refused_on_the_download_route() {
     let pki = Pki::new();
     let (cert, key) = pki.issue("edge-01", Some("h1"));
-    let der = opamp::tls::certificates(cert.as_bytes()).expect("pem");
+    let der = fleet_tls::certificates(cert.as_bytes()).expect("pem");
     let (_, parsed) = x509_parser::parse_x509_certificate(der[0].as_ref()).expect("parse");
     let serial = hex::encode(parsed.raw_serial());
     let serial = serial.trim_start_matches('0').to_string();
@@ -1224,7 +1224,7 @@ async fn a_client_behind_a_gateway_installs_from_an_upstream_slower_than_its_rea
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_it() {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let pki = dir.path();
     let path = |file: &str| pki.join(file).display().to_string();
@@ -1251,7 +1251,7 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
     }
 
     let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
-    let der = opamp::tls::certificates(ca.pem().as_bytes()).expect("pem");
+    let der = fleet_tls::certificates(ca.pem().as_bytes()).expect("pem");
     let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
     let revocations = Arc::new(
         fleet_server::revocation::Revocations::open(

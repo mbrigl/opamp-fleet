@@ -1137,11 +1137,11 @@ mod tests {
         );
         let cert = std::fs::read(state_dir.join(crate::tls::LEFT_CERT_FILE)).expect("cert");
         assert_eq!(
-            opamp::tls::certificates(&cert).expect("a certificate"),
-            opamp::tls::certificates(cert_pem.as_bytes()).expect("the p12's")
+            fleet_tls::certificates(&cert).expect("a certificate"),
+            fleet_tls::certificates(cert_pem.as_bytes()).expect("the p12's")
         );
         let key = std::fs::read(state_dir.join(crate::tls::LEFT_KEY_FILE)).expect("key");
-        opamp::tls::private_key(&key).expect("a key");
+        fleet_tls::private_key(&key).expect("a key");
         for (name, contents) in &left {
             assert!(
                 !contents

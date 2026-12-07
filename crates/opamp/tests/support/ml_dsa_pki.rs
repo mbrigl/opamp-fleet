@@ -6,9 +6,9 @@
 use std::str::FromStr as _;
 use std::time::Duration;
 
+use fleet_tls::Identity;
 use ml_dsa::signature::Keypair as _;
 use ml_dsa::MlDsa65;
-use opamp::tls::Identity;
 use ring::rand::SecureRandom as _;
 use x509_cert::builder::profile::BuilderProfile;
 use x509_cert::builder::{Builder as _, CertificateBuilder};

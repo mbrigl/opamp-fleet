@@ -3,7 +3,7 @@
 //! instance holds, the notifications they share, and the schema the Server applies itself
 //! (SRV-instance-opens-chosen-planes).
 //!
-//! The connection is TLS 1.3 on the *ring*-only client of `opamp::tls`, the database's
+//! The connection is TLS 1.3 on the *ring*-only client of `fleet_tls`, the database's
 //! certificate verified against the public roots or the root `ca_file` names and its host name
 //! checked — what libpq calls `verify-full`. Plaintext only to a loopback IP literal, and only when
 //! `tls = false` says so. Every setting comes from `[database.postgres]`: the configuration is
@@ -1179,7 +1179,7 @@ fn tls(config: &PostgresConfig) -> Result<Tls, String> {
             roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
         },
     };
-    let client = opamp::tls::client_builder()
+    let client = fleet_tls::client_builder()
         .with_root_certificates(roots)
         .with_no_client_auth();
     Ok(Tls::Rustls(MakeRustlsConnect::new(client)))
@@ -1190,7 +1190,7 @@ fn ca_roots(path: &Path) -> Result<rustls::RootCertStore, String> {
     let named = |e: String| format!("[database.postgres] ca_file {}: {e}", path.display());
     let pem = std::fs::read(path).map_err(|e| named(e.to_string()))?;
     let mut roots = rustls::RootCertStore::empty();
-    for certificate in opamp::tls::certificates(&pem).map_err(named)? {
+    for certificate in fleet_tls::certificates(&pem).map_err(named)? {
         roots.add(certificate).map_err(|e| named(e.to_string()))?;
     }
     if roots.is_empty() {
@@ -2242,11 +2242,11 @@ mod tests {
     fn tls_database(certificate: &str, key: &str) -> (u16, Arc<AtomicBool>) {
         use std::io::{Read as _, Write as _};
         let config = Arc::new(
-            opamp::tls::server_builder()
+            fleet_tls::server_builder()
                 .with_no_client_auth()
                 .with_single_cert(
-                    opamp::tls::certificates(certificate.as_bytes()).expect("certificate"),
-                    opamp::tls::private_key(key.as_bytes()).expect("key"),
+                    fleet_tls::certificates(certificate.as_bytes()).expect("certificate"),
+                    fleet_tls::private_key(key.as_bytes()).expect("key"),
                 )
                 .expect("server config"),
         );

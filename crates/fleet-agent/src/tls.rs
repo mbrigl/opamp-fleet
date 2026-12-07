@@ -7,8 +7,8 @@
 
 use std::path::Path;
 
-use opamp::client::ClientTls;
-use opamp::tls::Identity;
+use fleet_tls::client::ClientTls;
+use fleet_tls::Identity;
 use zeroize::Zeroizing;
 
 use crate::config::ClientConfig;
@@ -150,7 +150,7 @@ pub(crate) fn certificates_file(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 pub(crate) fn certificates_in(path: &Path, pem: Vec<u8>) -> Result<Vec<u8>, String> {
-    opamp::tls::certificates(&pem).map_err(|e| format!("{}: {e}", path.display()))?;
+    fleet_tls::certificates(&pem).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(pem)
 }
 
@@ -163,7 +163,7 @@ pub(crate) fn key_file(path: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
 
 pub(crate) fn key_in(path: &Path, pem: Vec<u8>) -> Result<Zeroizing<Vec<u8>>, String> {
     let pem = Zeroizing::new(pem);
-    opamp::tls::private_key(&pem)
+    fleet_tls::private_key(&pem)
         .map(Zeroizing::new)
         .map_err(|_| format!("{} contains no private key", path.display()))?;
     Ok(pem)
@@ -285,7 +285,7 @@ mod tests {
         let identity =
             fleet_util::identity::pkcs12::open(&p12, &bytes, "twelve chars").expect("opens");
         assert_eq!(
-            opamp::tls::certificates(&identity.cert_pem).expect("pem")[0].as_ref(),
+            fleet_tls::certificates(&identity.cert_pem).expect("pem")[0].as_ref(),
             cert.der().as_ref()
         );
 

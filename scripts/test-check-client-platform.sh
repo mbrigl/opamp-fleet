@@ -122,6 +122,8 @@ for c in fleet-agent fleet-util opamp fleet-core; do
 done
 check "this workspace's list holds fleet-pki, which the Client reads certificates with" \
   grep -qx fleet-pki <<< "$out"
+check "this workspace's list holds fleet-tls, which the Client builds its TLS with" \
+  grep -qx fleet-tls <<< "$out"
 check "this workspace's list holds no fleet-server" test -z "$(grep -x fleet-server <<< "$out")"
 outside=""
 while IFS= read -r c; do [[ -d "$ROOT/crates/$c" ]] || outside+=" $c"; done <<< "$out"

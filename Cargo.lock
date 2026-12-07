@@ -1047,6 +1047,7 @@ dependencies = [
  "fleet-core",
  "fleet-pki",
  "fleet-server",
+ "fleet-tls",
  "fleet-util",
  "futures-util",
  "hex",
@@ -1148,6 +1149,7 @@ dependencies = [
  "fleet-agent",
  "fleet-core",
  "fleet-pki",
+ "fleet-tls",
  "futures-util",
  "hex",
  "libc",
@@ -1187,6 +1189,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "fleet-tls"
+version = "0.1.0"
+dependencies = [
+ "fleet-pki",
+ "libcrux-ml-kem",
+ "ml-dsa",
+ "rcgen",
+ "reqwest",
+ "ring",
+ "rustls",
+ "webpki-roots 1.0.12",
+ "zeroize",
+]
+
+[[package]]
 name = "fleet-tools"
 version = "0.8.11"
 dependencies = [
@@ -1198,6 +1215,7 @@ dependencies = [
  "fleet-core",
  "fleet-pki",
  "fleet-server",
+ "fleet-tls",
  "fleet-util",
  "hex",
  "ml-dsa",
@@ -2422,11 +2440,11 @@ dependencies = [
  "axum",
  "axum-server",
  "flate2",
+ "fleet-tls",
  "futures-util",
  "h2",
  "hyper",
  "hyper-util",
- "libcrux-ml-kem",
  "ml-dsa",
  "prost",
  "prost-build",
@@ -2441,9 +2459,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
- "webpki-roots 1.0.12",
  "x509-cert 0.3.0",
- "zeroize",
 ]
 
 [[package]]

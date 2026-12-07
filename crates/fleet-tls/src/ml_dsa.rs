@@ -3,15 +3,14 @@
 //! that loads an ML-DSA-65 key in the PKCS#8 `seed` form and hands every other key to `ring`.
 //!
 //! Everything here goes through rustls' public traits, so `ring` stays the provider and no C
-//! enters the build. ML-DSA is the pure variant with an empty context; a signature is hedged with
-//! randomness from `ring`'s system random source. A key is ML-DSA-65 alone: a public key, a
+//! enters the build. ML-DSA is the pure variant with an empty context. The key is `fleet-pki`'s:
+//! it is read from PKCS#8 and signs, hedged with randomness from `ring`'s system random source,
+//! there (DEV-eight-crates-tls-pki-apart §25). A key is ML-DSA-65 alone: a public key, a
 //! signature or a private key of ML-DSA-44 or ML-DSA-87 is refused, not read.
 
 use std::sync::{Arc, LazyLock};
 
-use ml_dsa::signature::rand_core::{TryCryptoRng, TryRng};
-use ml_dsa::{EncodedVerifyingKey, MlDsa65, Seed};
-use ring::rand::SecureRandom as _;
+use ml_dsa::{EncodedVerifyingKey, MlDsa65};
 use rustls::crypto::{KeyProvider, WebPkiSupportedAlgorithms};
 use rustls::pki_types::{
     alg_id, AlgorithmIdentifier, InvalidSignature, PrivateKeyDer, SignatureVerificationAlgorithm,
@@ -19,28 +18,12 @@ use rustls::pki_types::{
 };
 use rustls::sign::{Signer, SigningKey};
 use rustls::{SignatureAlgorithm, SignatureScheme};
-use zeroize::Zeroize as _;
 
 /// The length of an ML-DSA-65 public key (FIPS 204, Table 2).
 pub const PUBLIC_KEY_LEN: usize = 1952;
 
 /// The length of an ML-DSA-65 signature (FIPS 204, Table 2).
 pub const SIGNATURE_LEN: usize = 3309;
-
-/// What a PKCS#8 file of an ML-DSA-65 key in the `seed` form holds before its seed: the version
-/// 0, the algorithm identifier of RFC 9881 with absent parameters, and the `[0]` tag of a
-/// 32-byte seed inside the private key's octet string.
-const SEED_PKCS8_PREFIX: [u8; 22] = [
-    0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04,
-    0x03, 0x12, 0x04, 0x22, 0x80, 0x20,
-];
-
-/// The DER of an ML-DSA-65 SubjectPublicKeyInfo before its key: a SEQUENCE of the algorithm
-/// identifier and a BIT STRING of 1 952 bytes with no unused bits.
-const SPKI_PREFIX: [u8; 22] = [
-    0x30, 0x82, 0x07, 0xb2, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03,
-    0x12, 0x03, 0x82, 0x07, 0xa1, 0x00,
-];
 
 /// Whether `signature` is an ML-DSA-65 signature over `message` by the public key `public_key`,
 /// in the pure variant with an empty context. A key or a signature of another length, ML-DSA-44's
@@ -58,9 +41,8 @@ pub fn verifies(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
 /// The issuer of the certificate `der`, as the DER of its name, outer SEQUENCE included: the form
 /// in which a ClientHello names a CA in `certificate_authorities`. `None` when `der` is not a
 /// certificate this reader can walk.
-#[cfg(feature = "server")]
 #[must_use]
-pub(crate) fn issuer_of(der: &[u8]) -> Option<Vec<u8>> {
+pub fn issuer_of(der: &[u8]) -> Option<Vec<u8>> {
     let rest = from_issuer(der)?;
     let (_, after) = element(rest, 0x30)?; // issuer
     Some(rest[..rest.len() - after.len()].to_vec())
@@ -194,8 +176,8 @@ impl KeyProvider for Keys {
         key_der: PrivateKeyDer<'static>,
     ) -> Result<Arc<dyn SigningKey>, rustls::Error> {
         if let PrivateKeyDer::Pkcs8(pkcs8) = &key_der {
-            if let Some(seed) = seed_of(pkcs8.secret_pkcs8_der()) {
-                let key = MlDsaKey::from_seed(seed);
+            if let Some(key) = seed_of(pkcs8.secret_pkcs8_der()) {
+                let key = MlDsaKey::new(key)?;
                 // The PKCS#8 holds the seed in clear; it goes once the key is expanded
                 // (SEC-secrets-wiped-client-copies-locked).
                 drop(zeroize::Zeroizing::new(key_der));
@@ -211,33 +193,28 @@ impl KeyProvider for Keys {
 /// The key provider the provider holds.
 pub(crate) static KEYS: &dyn KeyProvider = &Keys;
 
-/// The 32-byte seed of a PKCS#8 ML-DSA-65 key in the `seed` form, or `None` for any other key.
-fn seed_of(pkcs8: &[u8]) -> Option<&[u8]> {
-    pkcs8
-        .strip_prefix(SEED_PKCS8_PREFIX.as_slice())
-        .filter(|seed| seed.len() == 32)
+/// The key a PKCS#8 ML-DSA-65 key in the `seed` form holds, read by `fleet-pki`, or `None` for
+/// any other key.
+fn seed_of(pkcs8: &[u8]) -> Option<fleet_pki::ml_dsa::MlDsaKey> {
+    fleet_pki::ml_dsa::MlDsaKey::from_pkcs8_der(pkcs8).ok()
 }
 
-/// An ML-DSA-65 signing key and the DER of its public key. Its seed and its expanded key are
-/// wiped when the last signer that holds it is dropped (SEC-secrets-wiped-client-copies-locked).
+/// An ML-DSA-65 signing key of `fleet-pki` and the DER of its public key. Its seed and its
+/// expanded key are wiped when the last signer that holds it is dropped
+/// (SEC-secrets-wiped-client-copies-locked).
 struct MlDsaKey {
-    key: Arc<ml_dsa::SigningKey<MlDsa65>>,
+    key: Arc<fleet_pki::ml_dsa::MlDsaKey>,
     spki: Vec<u8>,
 }
 
 impl MlDsaKey {
-    /// The key a 32-byte `seed` expands to. The copy of the seed made here is wiped.
-    fn from_seed(seed: &[u8]) -> Self {
-        let mut held = Seed::default();
-        held.copy_from_slice(seed);
-        let key = ml_dsa::SigningKey::<MlDsa65>::from_seed(&held);
-        held.zeroize();
-        let mut spki = SPKI_PREFIX.to_vec();
-        spki.extend_from_slice(&key.expanded_key().verifying_key().encode());
-        Self {
+    /// `key`, with its public key encoded once.
+    fn new(key: fleet_pki::ml_dsa::MlDsaKey) -> Result<Self, rustls::Error> {
+        let spki = key.spki().map_err(rustls::Error::General)?;
+        Ok(Self {
             key: Arc::new(key),
             spki,
-        }
+        })
     }
 }
 
@@ -266,7 +243,7 @@ impl SigningKey for MlDsaKey {
 }
 
 /// Signs a CertificateVerify with `0x0905`.
-struct MlDsaSigner(Arc<ml_dsa::SigningKey<MlDsa65>>);
+struct MlDsaSigner(Arc<fleet_pki::ml_dsa::MlDsaKey>);
 
 impl std::fmt::Debug for MlDsaSigner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -277,9 +254,7 @@ impl std::fmt::Debug for MlDsaSigner {
 impl Signer for MlDsaSigner {
     fn sign(&self, message: &[u8]) -> Result<Vec<u8>, rustls::Error> {
         self.0
-            .expanded_key()
-            .sign_randomized(message, b"", &mut SystemRandom)
-            .map(|signature| signature.encode().to_vec())
+            .sign(message)
             .map_err(|_| rustls::Error::General("cannot sign with the ML-DSA-65 key".into()))
     }
 
@@ -287,45 +262,6 @@ impl Signer for MlDsaSigner {
         SignatureScheme::ML_DSA_65
     }
 }
-
-/// `ring`'s system random source, as the randomness that hedges an ML-DSA signature.
-struct SystemRandom;
-
-/// The system random source failed to fill a buffer.
-#[derive(Debug)]
-struct Unavailable;
-
-impl std::fmt::Display for Unavailable {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("the system random source is unavailable")
-    }
-}
-
-impl std::error::Error for Unavailable {}
-
-impl TryRng for SystemRandom {
-    type Error = Unavailable;
-
-    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
-        let mut bytes = [0u8; 4];
-        self.try_fill_bytes(&mut bytes)?;
-        Ok(u32::from_le_bytes(bytes))
-    }
-
-    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
-        let mut bytes = [0u8; 8];
-        self.try_fill_bytes(&mut bytes)?;
-        Ok(u64::from_le_bytes(bytes))
-    }
-
-    fn try_fill_bytes(&mut self, dst: &mut [u8]) -> Result<(), Self::Error> {
-        ring::rand::SystemRandom::new()
-            .fill(dst)
-            .map_err(|_| Unavailable)
-    }
-}
-
-impl TryCryptoRng for SystemRandom {}
 
 /// The verifier of a Client whose trust holds ML-DSA-65 CAs
 /// (SEC-agent-plane-ml-dsa-chains §11): it names those CAs in `certificate_authorities`, offers
@@ -355,7 +291,7 @@ pub(crate) fn anchored_verifier(
             all: ML_DSA_65_ALONE,
             mapping: &[(SignatureScheme::ML_DSA_65, &[&MlDsa65Verification])],
         },
-        ..super::provider()
+        ..crate::provider()
     };
     let inner =
         rustls::client::WebPkiServerVerifier::builder_with_provider(roots.into(), provider.into())
@@ -416,7 +352,24 @@ impl rustls::client::danger::ServerCertVerifier for Anchored {
 
 #[cfg(test)]
 mod tests {
+    use ring::rand::SecureRandom as _;
+
     use super::*;
+
+    /// What a PKCS#8 file of an ML-DSA-65 key in the `seed` form holds before its seed: the version
+    /// 0, the algorithm identifier of RFC 9881 with absent parameters, and the `[0]` tag of a
+    /// 32-byte seed inside the private key's octet string.
+    const SEED_PKCS8_PREFIX: [u8; 22] = [
+        0x30, 0x34, 0x02, 0x01, 0x00, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03,
+        0x04, 0x03, 0x12, 0x04, 0x22, 0x80, 0x20,
+    ];
+
+    /// The DER of an ML-DSA-65 SubjectPublicKeyInfo before its key: a SEQUENCE of the algorithm
+    /// identifier and a BIT STRING of 1 952 bytes with no unused bits.
+    const SPKI_PREFIX: [u8; 22] = [
+        0x30, 0x82, 0x07, 0xb2, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04,
+        0x03, 0x12, 0x03, 0x82, 0x07, 0xa1, 0x00,
+    ];
 
     /// A fresh ML-DSA-65 key from a random seed, and that seed as PKCS#8.
     fn key() -> (ml_dsa::SigningKey<MlDsa65>, Vec<u8>) {
@@ -434,7 +387,7 @@ mod tests {
 
     fn sign(key: &ml_dsa::SigningKey<MlDsa65>, message: &[u8]) -> Vec<u8> {
         key.expanded_key()
-            .sign_randomized(message, b"", &mut SystemRandom)
+            .sign_deterministic(message, b"")
             .expect("sign")
             .encode()
             .to_vec()
@@ -542,8 +495,12 @@ mod tests {
             .is_err());
     }
 
-    /// The signing key the provider holds wipes its seed and its expanded key when it is
-    /// dropped: `ml-dsa` is built with `zeroize`, which makes both `ZeroizeOnDrop`.
+    /// An ML-DSA-65 signing key of `ml-dsa`, as this build links it, wipes its seed and its
+    /// expanded key when it is dropped: `ml-dsa` is built with `zeroize`, which makes both
+    /// `ZeroizeOnDrop`. The provider holds `fleet-pki`'s key, which wraps that signing key; that
+    /// the key it loads wipes on drop is held by
+    /// `an_ml_dsa_key_round_trips_through_pem_and_is_known_by_its_public_key` in
+    /// `crates/fleet-pki/src/key.rs`.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
     #[test]
     fn a_loaded_key_wipes_its_seed_and_expanded_key_on_drop() {

@@ -1433,7 +1433,7 @@ impl std::fmt::Debug for RuntimeBoundClient {
 fn exporter_tls(
     settings: &TelemetryConnectionSettings,
     config: &ClientConfig,
-) -> Result<opamp::client::ClientTls, String> {
+) -> Result<fleet_tls::client::ClientTls, String> {
     let offered = settings
         .certificate
         .as_ref()
@@ -1443,7 +1443,7 @@ fn exporter_tls(
         Some(cert) => crate::tls::client_tls_for(config, Some(cert)),
         None => crate::tls::exempt_trust(config),
     };
-    tls.map(|tls| opamp::client::ClientTls {
+    tls.map(|tls| fleet_tls::client::ClientTls {
         exempt: true,
         ..tls
     })
@@ -1471,7 +1471,7 @@ fn exporter_client(
     // The timeout belongs here rather than on the exporter: `opentelemetry-otlp` keeps its own for
     // the client it would have built, and never applies it to this one.
     let client = tls
-        .and_then(|tls| tls.https_client(opamp::client::Timeouts::Total(EXPORT_TIMEOUT)))
+        .and_then(|tls| tls.https_client(fleet_tls::client::Timeouts::Total(EXPORT_TIMEOUT)))
         .map_err(|e| format!("{field}: {e}"))?;
     // Captured here, on the runtime thread that applies the offer — the exporter thread this is
     // handed to has no runtime of its own to ask.
@@ -1678,7 +1678,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn a_private_network_destination_is_refused_in_cleartext() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let telemetry = Telemetry::new();
         let offer = ConnectionSettingsOffers {
             own_metrics: Some(destination("http://192.168.10.5:4318/v1/metrics")),
@@ -1696,7 +1696,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn a_loopback_destination_is_allowed_in_cleartext() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let telemetry = Telemetry::new();
         let offer = ConnectionSettingsOffers {
             own_metrics: Some(destination("http://127.0.0.1:4318/v1/metrics")),
@@ -1714,7 +1714,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn an_empty_endpoint_stops_reporting_and_refuses_nothing() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let telemetry = Telemetry::new();
         let running = ConnectionSettingsOffers {
             own_metrics: Some(destination("http://127.0.0.1:4318/v1/metrics")),
@@ -1767,7 +1767,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn a_changed_offer_on_the_same_endpoint_is_put_in_force_again() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let telemetry = Telemetry::new();
         let endpoint = "http://127.0.0.1:4318/v1/logs";
         let first = ConnectionSettingsOffers {
@@ -1803,7 +1803,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn an_offered_certificate_is_presented_by_the_exporter() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         // What the CSR flow leaves behind: the key the request was made for, and the certificate
         // the Server signed for it. Self-signed here — nothing verifies the chain in this test, the
@@ -1847,7 +1847,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn an_offered_certificate_without_its_key_is_refused_and_named() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let config = ClientConfig {
             state_dir: dir.path().to_path_buf(),
@@ -2002,7 +2002,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test]
     async fn an_export_to_a_destination_that_never_answers_gives_up() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("http://{}/v1/metrics", listener.local_addr().unwrap());
         let _silent = tokio::spawn(async move {
@@ -2064,7 +2064,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn replacing_a_silent_destination_does_not_wait_for_its_flush() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let telemetry = Telemetry::new();
         let silent = ConnectionSettingsOffers {
             own_metrics: Some(destination(&silent_destination().await)),
@@ -2107,7 +2107,7 @@ mod tests {
     /// Verifies: CLT-agent-and-gateway-measures
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_destination_that_refuses_the_connection_stops_nothing() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         // Port 1, where nothing listens, so every connection is refused at once on every system.
         // No test binds it: a test's port is drawn from the ephemeral range. A port bound and
         // never listened on refuses on Linux, but on macOS a connection to it waits instead.
@@ -2150,7 +2150,7 @@ mod tests {
     async fn the_exporter_client_speaks_tls_1_3_alone() {
         use tokio::io::AsyncReadExt as _;
 
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("https://{}/v1/metrics", listener.local_addr().unwrap());
         let hello = tokio::spawn(async move {
@@ -2231,7 +2231,7 @@ mod tests {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
         use tracing_subscriber::layer::SubscriberExt as _;
 
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("http://{}/v1/traces", listener.local_addr().unwrap());
         let (tx, rx) = tokio::sync::oneshot::channel();
@@ -2353,7 +2353,7 @@ mod tests {
 
     /// The same, as the bytes the receiver got.
     async fn exported_bytes(record: impl FnOnce(&SdkMeterProvider)) -> Vec<u8> {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let (endpoint, rx) = receiving_one("/v1/metrics").await;
         let provider = metric_provider(
             &destination(&endpoint),
@@ -2734,14 +2734,17 @@ mod tests {
     /// Whether a client of `tls` completes a TLS handshake with a server presenting the classical
     /// `chain` for `localhost`, in memory.
     #[cfg(feature = "post-quantum")]
-    fn accepts_classical(tls: &opamp::client::ClientTls, chain: (String, rcgen::KeyPair)) -> bool {
+    fn accepts_classical(
+        tls: &fleet_tls::client::ClientTls,
+        chain: (String, rcgen::KeyPair),
+    ) -> bool {
         use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
-        let server = rustls::ServerConfig::builder_with_provider(opamp::tls::provider().into())
+        let server = rustls::ServerConfig::builder_with_provider(fleet_tls::provider().into())
             .with_protocol_versions(&[&rustls::version::TLS13])
             .expect("TLS 1.3")
             .with_no_client_auth()
             .with_single_cert(
-                opamp::tls::certificates(chain.0.as_bytes()).expect("chain"),
+                fleet_tls::certificates(chain.0.as_bytes()).expect("chain"),
                 PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(chain.1.serialize_der())),
             )
             .expect("server config");
@@ -2780,7 +2783,7 @@ mod tests {
     #[test]
     fn telemetry_and_mirrors_accept_a_classical_chain_beside_an_ml_dsa_anchor() {
         use std::str::FromStr as _;
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let ca_key = rcgen::KeyPair::generate().expect("key");
         let mut ca = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");

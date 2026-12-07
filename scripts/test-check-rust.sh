@@ -2,12 +2,12 @@
 #
 # Self-test of scripts/check-rust.sh and its changed mode. Verifies: DEV-local-checks-scope-affected-crates
 #
-# Each case runs a copy of the check in a throwaway git repository: a workspace of seven crates named
-# as this repository's, with the manifests, the tests and the fuzz manifest the check reads, and a
-# stub `cargo` first on PATH. The stub writes each command it receives to a file and answers the
-# query of the workspace's graph with a fixed resolve, the graph of this repository's crates. A case
-# changes paths on a branch, runs the check, and asserts the commands the stub received and the
-# first line the check printed. Nothing is built. Cases also hold that the check runner passes
+# Each case runs a copy of the check in a throwaway git repository: a workspace of eight crates
+# named as this repository's, with the manifests, the tests and the fuzz manifest the check reads,
+# and a stub `cargo` first on PATH. The stub writes each command it receives to a file and answers
+# the query of the workspace's graph with a fixed resolve, the graph of this repository's crates.
+# A case changes paths on a branch, runs the check, and asserts the commands the stub received and
+# the first line the check printed. Nothing is built. Cases also hold that the check runner passes
 # --changed to the check only in its own changed mode, and that the `checks.yml` workflow runs the
 # check without it.
 #
@@ -29,18 +29,19 @@ g() {
   git -C "$dir" -c user.name=t -c user.email=t@example.invalid "$@"
 }
 
-PQ="opamp/post-quantum,fleet-pki/post-quantum,fleet-core/post-quantum,fleet-agent/post-quantum,fleet-server/post-quantum,fleet-tools/post-quantum"
+PQ="fleet-pki/post-quantum,fleet-tls/post-quantum,opamp/post-quantum,fleet-core/post-quantum,fleet-agent/post-quantum,fleet-server/post-quantum,fleet-tools/post-quantum"
 GRAPH_QUERY="tree --workspace --locked -e normal,build,dev --target all --all-features --depth 1 --no-dedupe --prefix depth --format {p}"
 CLIENT_QUERY="tree -p fleet-agent --locked -e normal --target all --all-features --prefix none --format {p} [{f}]"
+OPAMP_QUERY="tree -p opamp --locked -e normal --target all --no-default-features --features client,server --prefix none --format {p}"
 
 # The workspace, its members in the order of this repository's manifest. Each crate with the
-# post-quantum feature declares it; fleet-agent declares two wrapped kinds besides, and fleet-pki
-# `issue`.
+# post-quantum feature declares it; fleet-agent declares two wrapped kinds besides, fleet-pki
+# `issue` and fleet-tls `client`.
 repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
 cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
 cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" "$repo/scripts/lib/"
-members=(opamp fleet-pki fleet-core fleet-util fleet-server fleet-agent fleet-tools)
+members=(fleet-pki fleet-tls opamp fleet-core fleet-util fleet-server fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
   for m in "${members[@]}"; do printf '"crates/%s"%s' "$m" "$([[ "$m" == fleet-tools ]] || echo ', ')"; done
@@ -52,6 +53,7 @@ for m in "${members[@]}"; do
   case "$m" in
     fleet-util) ;;
     fleet-pki) printf '\n[features]\nissue = []\npost-quantum = []\n' >> "$repo/crates/$m/Cargo.toml" ;;
+    fleet-tls) printf '\n[features]\nclient = []\npost-quantum = []\n' >> "$repo/crates/$m/Cargo.toml" ;;
     fleet-agent) printf '\n[features]\ndefault = ["kind-a", "kind-b"]\npost-quantum = []\nkind-a = []\nkind-b = []\n\n[dependencies]\n' \
       >> "$repo/crates/$m/Cargo.toml" ;;
     *) printf '\n[features]\npost-quantum = []\n\n[dependencies]\n' >> "$repo/crates/$m/Cargo.toml" ;;
@@ -68,7 +70,7 @@ printf '//! Runs a script.\n//!\n//! Not structural: it runs the script.\nconst 
   > "$repo/crates/fleet-tools/tests/reader.rs"
 printf '//! A test.\n' > "$repo/crates/fleet-server/tests/plain.rs"
 printf '[package]\nname = "fuzz"\n\n[dependencies]\n' > "$repo/fuzz/Cargo.toml"
-for m in opamp fleet-agent fleet-server fleet-pki fleet-core fleet-util; do
+for m in opamp fleet-agent fleet-server fleet-tls fleet-pki fleet-core fleet-util; do
   printf '%s = { path = "../crates/%s" }\n' "$m" "$m" >> "$repo/fuzz/Cargo.toml"
 done
 : > "$repo/Cargo.lock"
@@ -78,20 +80,23 @@ done
 # The resolve of this repository's workspace, as 'cargo tree' prints the graph query: each member
 # at depth 0 and its direct dependencies at depth 1, a crate of the registry among them.
 {
-  echo "0opamp v0.20.0 (@ROOT@/crates/opamp)"
-  echo "1prost v0.14.1"
   echo "0fleet-pki v0.1.0 (@ROOT@/crates/fleet-pki)"
   echo "1ring v0.17.14"
+  echo "0fleet-tls v0.1.0 (@ROOT@/crates/fleet-tls)"
+  echo "1fleet-pki v0.1.0 (@ROOT@/crates/fleet-pki)"
+  echo "0opamp v0.20.0 (@ROOT@/crates/opamp)"
+  echo "1prost v0.14.1"
+  echo "1fleet-tls v0.1.0 (@ROOT@/crates/fleet-tls)"
   echo "0fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
   echo "1fleet-pki v0.1.0 (@ROOT@/crates/fleet-pki)"
   echo "0fleet-util v0.8.11 (@ROOT@/crates/fleet-util)"
   echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
   echo "0fleet-server v0.8.11 (@ROOT@/crates/fleet-server)"
-  for d in fleet-pki fleet-core opamp fleet-agent; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in fleet-pki fleet-tls fleet-core opamp fleet-agent; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)"
-  for d in fleet-pki fleet-core fleet-util opamp fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in fleet-pki fleet-tls fleet-core fleet-util opamp fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-tools v0.8.11 (@ROOT@/crates/fleet-tools)"
-  for d in fleet-pki fleet-core fleet-util opamp fleet-agent fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in fleet-pki fleet-tls fleet-core fleet-util opamp fleet-agent fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
 } > "$work/graph"
 cat > "$repo/bin/cargo" <<'STUB'
 #!/bin/sh
@@ -100,7 +105,14 @@ case "$*" in
   *"--depth 1"*) sed "s|@ROOT@|$PWD|g" "$CARGO_GRAPH" ;;
   "tree -p fleet-agent "*)
     if [ -n "${CARGO_CLIENT_FAIL:-}" ]; then echo "error: package ID specification" >&2; exit 101; fi
+    if [ -n "${CARGO_CLIENT_EMPTY:-}" ]; then exit 0; fi
+    echo "fleet-agent v0.8.11 (/x/crates/fleet-agent) [default]"
     if [ -n "${CARGO_CLIENT_PKI:-}" ]; then echo "$CARGO_CLIENT_PKI"; fi ;;
+  "tree -p opamp "*)
+    if [ -n "${CARGO_OPAMP_FAIL:-}" ]; then echo "error: package ID specification" >&2; exit 101; fi
+    if [ -n "${CARGO_OPAMP_EMPTY:-}" ]; then exit 0; fi
+    printf 'opamp v0.20.0 (/x/crates/opamp)\nfleet-tls v0.1.0 (/x/crates/fleet-tls)\n'
+    if [ -n "${CARGO_OPAMP_PKI:-}" ]; then echo "$CARGO_OPAMP_PKI"; fi ;;
 esac
 exit 0
 STUB
@@ -117,9 +129,10 @@ whole=(
   "tree --workspace --locked -e normal,build --target all --prefix none"
   "tree --workspace --locked -e normal,build --target all --prefix none --features $PQ"
   "$CLIENT_QUERY"
+  "$OPAMP_QUERY"
   "build --workspace --locked --features $PQ"
   "test --workspace --locked"
-  "test -p opamp -p fleet-pki -p fleet-core -p fleet-agent -p fleet-server -p fleet-tools --locked --features $PQ"
+  "test -p fleet-pki -p fleet-tls -p opamp -p fleet-core -p fleet-agent -p fleet-server -p fleet-tools --locked --features $PQ"
   "test -p fleet-server --test pkcs11 --locked -- --nocapture"
   "test -p fleet-tools --locked -- --nocapture token"
   "fmt --all --check"
@@ -131,6 +144,9 @@ for f in "" client server post-quantum client,post-quantum server,post-quantum; 
 done
 for f in "" issue post-quantum issue,post-quantum; do
   whole+=("clippy -p fleet-pki --all-targets --locked --no-default-features --features $f -- -D warnings")
+done
+for f in "" client post-quantum client,post-quantum; do
+  whole+=("clippy -p fleet-tls --all-targets --locked --no-default-features --features $f -- -D warnings")
 done
 for f in "" kind-a kind-b; do
   whole+=("clippy -p fleet-agent --all-targets --locked --no-default-features --features $f -- -D warnings")
@@ -153,14 +169,18 @@ branch() {
 }
 
 # rust [args...] — run the copy in the fixture, the stub answering the graph query from $GRAPH,
-# else from the resolve above, and the query of the Client's graph with $CLIENT_PKI, or failing it
-# when $CLIENT_FAIL is set; sets OUT to its output, RC to its exit code, and CALLS to the commands
-# the stub received, one per line.
+# else from the resolve above; the query of the Client's graph with fleet-agent and $CLIENT_PKI,
+# with nothing when $CLIENT_EMPTY is set, or failing it when $CLIENT_FAIL is set; and the query of
+# opamp's graph with opamp, fleet-tls and $OPAMP_PKI, with nothing when $OPAMP_EMPTY is set, or
+# failing it when $OPAMP_FAIL is set. Sets OUT to its output, RC to its exit code, and CALLS to
+# the commands the stub received, one per line.
 rust() {
   : > "$calls"
   OUT="$(cd "$repo" && env -i PATH="$repo/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
     CARGO_GRAPH="${GRAPH:-$work/graph}" CARGO_CLIENT_PKI="${CLIENT_PKI:-}" \
-    CARGO_CLIENT_FAIL="${CLIENT_FAIL:-}" \
+    CARGO_CLIENT_FAIL="${CLIENT_FAIL:-}" CARGO_OPAMP_PKI="${OPAMP_PKI:-}" \
+    CARGO_OPAMP_FAIL="${OPAMP_FAIL:-}" CARGO_CLIENT_EMPTY="${CLIENT_EMPTY:-}" \
+    CARGO_OPAMP_EMPTY="${OPAMP_EMPTY:-}" \
     FLEET_TEST_PKCS11_MODULE=stub bash scripts/check-rust.sh "$@" 2>&1)"
   RC=$?
   CALLS="$(cat "$calls")"
@@ -231,8 +251,8 @@ while IFS='|' read -r crate affected; do
   not_ran "$name" "build --workspace --locked"
   not_ran "$name" "test --workspace --locked"
 done <<'TABLE'
+fleet-tls|fleet-tls opamp fleet-server fleet-agent fleet-tools
 opamp|opamp fleet-server fleet-agent fleet-tools
-fleet-pki|fleet-pki fleet-core fleet-util fleet-server fleet-agent fleet-tools
 fleet-core|fleet-core fleet-util fleet-server fleet-agent fleet-tools
 fleet-util|fleet-util fleet-server fleet-agent fleet-tools
 fleet-server|fleet-server fleet-agent fleet-tools
@@ -240,8 +260,9 @@ fleet-agent|fleet-server fleet-agent fleet-tools
 fleet-tools|fleet-tools
 TABLE
 
-# A change that affects every crate runs the whole workspace, and says so.
-branch crates/opamp/src/lib.rs crates/fleet-pki/src/lib.rs
+# A change that affects every crate runs the whole workspace, and says so: every crate depends on
+# fleet-pki, through fleet-tls or fleet-core.
+branch crates/fleet-pki/src/lib.rs
 rust --changed
 check "a change that affects every crate runs the whole workspace" test "$(grep -v '^tree .*--depth 1' <<< "$CALLS")" = "$expected"
 check "a change that affects every crate: the first line says so" \
@@ -294,7 +315,7 @@ branch crates/fleet-util/src/lib.rs
 rust --changed
 name="a change to fleet-util"
 # The feature is on in every crate with it that the three depend on, as in the whole run.
-pq5="opamp/post-quantum,fleet-pki/post-quantum,fleet-core/post-quantum,fleet-server/post-quantum,fleet-agent/post-quantum,fleet-tools/post-quantum"
+pq5="fleet-pki/post-quantum,fleet-tls/post-quantum,opamp/post-quantum,fleet-core/post-quantum,fleet-server/post-quantum,fleet-agent/post-quantum,fleet-tools/post-quantum"
 ran "$name" "build -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
 ran "$name" "test -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
 ran "$name" "clippy -p fleet-server -p fleet-agent -p fleet-tools --all-targets --locked --features $pq5 -- -D warnings"
@@ -383,6 +404,19 @@ branch crates/fleet-tools/src/lib.rs
 rust --changed
 check "a change to fleet-tools: no fleet-pki feature lint" \
   test "$(grep -c '^clippy -p fleet-pki --all-targets --locked --no-default-features' <<< "$CALLS")" -eq 0
+check "a change to fleet-tools: no fleet-tls feature lint" \
+  test "$(grep -c '^clippy -p fleet-tls --all-targets --locked --no-default-features' <<< "$CALLS")" -eq 0
+
+# fleet-tls: its four feature lints, and the fuzz check, as fuzz/ depends on it.
+branch crates/fleet-tls/src/lib.rs
+rust --changed
+name="a change to fleet-tls"
+for f in "" client post-quantum client,post-quantum; do
+  ran "$name" "clippy -p fleet-tls --all-targets --locked --no-default-features --features $f -- -D warnings"
+done
+check "$name: no fleet-pki feature lint" \
+  test "$(grep -c '^clippy -p fleet-pki --all-targets --locked --no-default-features' <<< "$CALLS")" -eq 0
+ran "$name" "check --manifest-path fuzz/Cargo.toml --locked --target-dir target"
 
 # --- the Client's link to issuing code --------------------------------------------------------
 
@@ -412,6 +446,46 @@ name="the query of the Client's graph fails"
 check "$name: the check fails" test "$RC" -ne 0
 check "$name: it says the query failed" grep -qF "'cargo tree -p fleet-agent' failed" <<< "$OUT"
 not_ran "$name" "build --workspace --locked --features $PQ"
+
+# --- opamp's link to fleet-pki ------------------------------------------------------------------
+
+# The normal graph of opamp alone, with both sides and without post-quantum, is read in every
+# scope, and fails the run when it names fleet-pki.
+branch docs/a.md
+rust --changed
+ran "a change to a document alone" "$OPAMP_QUERY"
+branch crates/fleet-tools/src/lib.rs
+OPAMP_PKI="fleet-pki v0.1.0 (/x/crates/fleet-pki)" rust
+name="a classical opamp's graph names fleet-pki"
+check "$name: the check fails" test "$RC" -ne 0
+check "$name: it says a classical opamp links fleet-pki" \
+  grep -qF "a classical opamp links fleet-pki" <<< "$OUT"
+not_ran "$name" "build --workspace --locked --features $PQ"
+# A crate whose name only begins with fleet-pki is not it.
+branch crates/fleet-tools/src/lib.rs
+OPAMP_PKI="fleet-pki-extra v0.1.0" rust
+check "a classical opamp's graph without fleet-pki: the check passes" test "$RC" -eq 0
+# A 'cargo tree' that fails gives no graph, and that must not read as an opamp free of fleet-pki.
+branch crates/fleet-tools/src/lib.rs
+OPAMP_FAIL=1 rust
+name="the query of opamp's graph fails"
+check "$name: the check fails" test "$RC" -ne 0
+check "$name: it says the query failed" grep -qF "'cargo tree -p opamp' failed" <<< "$OUT"
+not_ran "$name" "build --workspace --locked --features $PQ"
+
+# A 'cargo tree' that succeeds and prints no graph of its root must not read as a clean graph.
+branch crates/fleet-tools/src/lib.rs
+OPAMP_EMPTY=1 rust
+name="the query of opamp's graph prints nothing"
+check "$name: the check fails" test "$RC" -ne 0
+check "$name: it says no graph names opamp" \
+  grep -qF "printed no graph that names opamp and fleet-tls" <<< "$OUT"
+branch crates/fleet-tools/src/lib.rs
+CLIENT_EMPTY=1 rust
+name="the query of the Client's graph prints nothing"
+check "$name: the check fails" test "$RC" -ne 0
+check "$name: it says no graph names fleet-agent" \
+  grep -qF "printed no graph of fleet-agent" <<< "$OUT"
 
 # --- the callers -----------------------------------------------------------------------------
 

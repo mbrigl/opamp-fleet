@@ -1903,7 +1903,7 @@ mod tests {
     }
 
     fn config(server: std::net::SocketAddr, state: &Path, capacity: u64) -> Arc<ClientConfig> {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         Arc::new(
             toml::from_str(&format!(
                 "endpoint = \"ws://{server}/v1/opamp\"\nstate_dir = {:?}\n\

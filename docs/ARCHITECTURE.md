@@ -72,7 +72,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-Seven crates in one workspace
+Eight crates in one workspace
 ([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md)):
 
 - **`opamp`** — the OpAMP communication layer, publishable on its own
@@ -82,10 +82,10 @@ Seven crates in one workspace
   and the endpoint's body rules. Behind `client`, an Agent's protocol state machine
   (`client::protocol`), the two transports — `client::http`, one POST per exchange, and
   `client::ws`, one connection for every Agent of the session — and `client::connection`, which
-  builds a connection, its TLS and its HTTP client from a `Connection` the application fills in,
-  and every other HTTPS client of the Client through `ClientTls::https_client`: TLS 1.3, no
-  redirect followed, bounded by its `Timeouts`. The WebSocket driver ends a connection on which
-  nothing arrived for one heartbeat interval (`client::ws::Silence`)
+  builds a connection and its headers from a `Connection` the application fills in, with its TLS
+  and its HTTP client taken from the `fleet_tls::client::ClientTls` the `Connection` holds. The
+  WebSocket driver ends a connection on which nothing arrived for one heartbeat interval
+  (`client::ws::Silence`)
   ([API-silent-websocket-is-ended](adr/API-silent-websocket-is-ended.md)),
   and both drivers draw their reconnects and their waits after a refusal or an `Unavailable` from
   `client::backoff`. Both ends draw their spread from `random`: the Client's reconnect jitter and
@@ -114,18 +114,30 @@ Seven crates in one workspace
   hyper's upgrade and reads its frames with `tokio-tungstenite`, the library the client side
   uses too. Both sides take their WebSocket configuration from `websocket`: the receive limit
   and a read buffer of 4 KiB, sized to an Agent's messages.
-  `tls` reads PEM and installs the ring provider, its TLS 1.3 suites with 256-bit keys first, and
-  every listener chooses the suite by its own order
-  ([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). It reads no file and
-  knows nothing of this project. With the `post-quantum` feature, `tls::x25519_mlkem768` adds the
-  hybrid key exchange X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`,
-  X25519 from ring.
-  With the same feature, `tls::ml_dsa` verifies ML-DSA-65 under `0x0905` beside ring's
-  algorithms and loads an ML-DSA-65 key, with `ml-dsa`; a listener then holds a second, ML-DSA
-  identity and presents it to a peer that names its CA. A `ClientTls` whose CA file holds an
-  ML-DSA CA names those CAs, offers `0x0905` alone and accepts only an ML-DSA chain, on `wss://`
-  and on `https://` alike, since its HTTPS clients take the rustls configuration it builds; its
-  exempt form (`ClientTls::exempt`) offers and accepts what it would without the anchor
+  Both sides build their TLS with `fleet-tls`, the one workspace crate `opamp` names; every
+  listener chooses the suite by its own order
+  ([SEC-suites-prefer-256-bit-keys](adr/SEC-suites-prefer-256-bit-keys.md)). With the
+  `post-quantum` feature, which turns on `fleet-tls`'s, a listener holds a second, ML-DSA identity
+  and presents it to a peer that names its CA
+  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
+- **`fleet-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
+  named by nothing of this project: no URI, no product name, no workspace crate but `fleet-pki`,
+  and that one only behind `post-quantum`
+  ([DEV-eight-crates-tls-pki-apart §25](adr/DEV-eight-crates-tls-pki-apart.md),
+  [DEV-eight-crates-tls-pki-apart §27](adr/DEV-eight-crates-tls-pki-apart.md)). Its root reads
+  PEM (`fleet_tls::certificates`, `fleet_tls::private_key`), carries an `Identity`, and builds the
+  ring provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it.
+  It reads no file. Behind the feature `client`, the adapter `client` holds `ClientTls`, which CAs
+  a client trusts and what it presents, and builds every HTTPS client of the Client, the Gateway and
+  the operator tool through `ClientTls::https_client`: TLS 1.3, no redirect followed, bounded by
+  its `Timeouts`. With the `post-quantum` feature, `x25519_mlkem768` adds the hybrid key exchange
+  X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`, X25519 from ring.
+  With the same feature, `fleet_tls::ml_dsa` verifies ML-DSA-65 under `0x0905` beside ring's
+  algorithms with `ml-dsa`, and loads an ML-DSA-65 key and signs with it through `fleet-pki`'s
+  `ml_dsa`. A `ClientTls` whose CA file holds an ML-DSA CA names those CAs, offers `0x0905` alone
+  and accepts only an ML-DSA chain, on `wss://` and on `https://` alike, since its HTTPS clients
+  take the rustls configuration it builds; its exempt form (`ClientTls::exempt`) offers and
+  accepts what it would without the anchor
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 - **`fleet-pki`** — keys, certificate requests and certificates, publishable on its own and named
   by nothing of this project: no URI, no product name, no other workspace crate
@@ -166,7 +178,7 @@ Seven crates in one workspace
   of the Server's and the Client's audit chains (`audit_chain`), where the Server serves
   the Gateways' revocation list and the shape of its body, which the Server writes and a Gateway
   reads (`revocation_list`),
-  the first certificate of a CA file is read by `opamp::tls::first_certificate` — and the
+  the first certificate of a CA file is read by `fleet_tls::first_certificate` — and the
   bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing with
   `p12-keystore` is the adapter `pkcs12::file` (SEC-bootstrap-certificates-and-enrolment) — and,
   behind the feature `pkcs11` that only the Server and the operator tool turn on, what both do alike
@@ -204,12 +216,12 @@ Seven crates in one workspace
   (OPS-operator-program-fleetctl §29); no command calls it yet. `fetch` reads every download
   within a cap, and `fetch::upstream` holds the parsers of what upstream sends; the crate has no
   library, so the fuzz targets `checksum_file` and `release_listing` compile that file by its path
-  (Q-2). The crate depends on neither end: what it
-  shares with the Client — the 7z Unix-mode convention (`archive::unix_mode_attributes`; its tests
-  also use the unpacker), the links a tree package keeps (`tree::KeptLink`, `tree::is_kept`), the
-  PKCS#12 reader (`identity::pkcs12::open`), and the reads of an administrator's file
-  (`nofollow::read_privileged` with `nofollow::Named`, `password::read_password_file`) — it takes
-  from `fleet-util`.
+  (Q-2). It builds its HTTPS clients with `fleet-tls` and names no `opamp`. The crate depends on
+  neither end: what it shares with the Client — the 7z Unix-mode convention
+  (`archive::unix_mode_attributes`; its tests also use the unpacker), the links a tree package
+  keeps (`tree::KeptLink`, `tree::is_kept`), the PKCS#12 reader (`identity::pkcs12::open`), and
+  the reads of an administrator's file (`nofollow::read_privileged` with `nofollow::Named`,
+  `password::read_password_file`) — it takes from `fleet-util`.
 
 Inside the Server and the Client the code is ports and adapters
 ([DEV-ports-and-adapters](adr/DEV-ports-and-adapters.md)): a **core** that holds the domain and owns
@@ -584,7 +596,7 @@ nowhere and the test does not exempt it.
   describes the upstream `Connection` from `supervisor.toml` and runs the Engine over it. The
   settings verification in `connection`, the Gateway's upstream pool (`gateway::pool`) and its
   downstream listener, and the Supervisor Endpoint (`supervisor::endpoint`) use the same `opamp`
-  building blocks
+  and `fleet-tls` building blocks
   ([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md)).
   The Gateway's
   `revocations` keeps the list it fetches from its Server and refuses what that list names

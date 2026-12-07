@@ -232,7 +232,7 @@ fn act(operator: u16, cert: &str) {
 /// `count` acts, one after the other on one connection; each must be answered, whatever its
 /// status.
 fn acts(operator: u16, cert: &str, count: usize) {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

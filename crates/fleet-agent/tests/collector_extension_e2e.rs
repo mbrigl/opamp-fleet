@@ -68,7 +68,7 @@ fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
 // Verifies: G-16, CLT-modes-and-gateway
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_collector_extensions_own_report_reaches_the_fleet_as_its_supervisors_agent() {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(common::fleet_state(dir.path()));
     let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());

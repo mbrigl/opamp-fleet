@@ -33,7 +33,7 @@ struct Pki {
 
 impl Pki {
     fn new() -> Self {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let ca_key = KeyPair::generate().expect("ca key");
         let mut params = CertificateParams::new(Vec::<String>::new()).expect("params");
         params
@@ -101,11 +101,11 @@ impl Pki {
         WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
         tokio_tungstenite::tungstenite::Error,
     > {
-        let config = opamp::tls::client_builder()
-            .with_root_certificates(opamp::tls::root_store(self.ca_pem.as_bytes()).expect("roots"))
+        let config = fleet_tls::client_builder()
+            .with_root_certificates(fleet_tls::root_store(self.ca_pem.as_bytes()).expect("roots"))
             .with_client_auth_cert(
-                opamp::tls::certificates(self.client_cert_pem.as_bytes()).expect("cert"),
-                opamp::tls::private_key(self.client_key_pem.as_bytes()).expect("key"),
+                fleet_tls::certificates(self.client_cert_pem.as_bytes()).expect("cert"),
+                fleet_tls::private_key(self.client_key_pem.as_bytes()).expect("key"),
             )
             .expect("client config");
         let (socket, _) = tokio_tungstenite::connect_async_tls_with_config(

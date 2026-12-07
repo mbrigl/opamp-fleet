@@ -710,7 +710,7 @@ mod tests {
 
     /// What a certificate, PEM, says about itself, as the Server reads it.
     fn read_certificate(pem: &str) -> Result<Facts, String> {
-        let der = opamp::tls::certificates(pem.as_bytes())?;
+        let der = fleet_tls::certificates(pem.as_bytes())?;
         crate::ca::facts(der.first().ok_or("no certificate")?.as_ref())
     }
 
@@ -942,7 +942,7 @@ mod tests {
         use rcgen::{PublicKeyData as _, SigningKey as _};
         use sha2::{Digest, Sha256};
         let new_key = rcgen::KeyPair::generate().expect("new key");
-        let old_der = opamp::tls::certificates(old_pem.as_bytes()).expect("pem");
+        let old_der = fleet_tls::certificates(old_pem.as_bytes()).expect("pem");
         let signature = old_key
             .sign(&fleet_core::renewal::statement(&Sha256::digest(
                 new_key.subject_public_key_info(),
@@ -987,7 +987,7 @@ mod tests {
         )
         .expect("ca key");
         let issuer = rcgen::Issuer::from_ca_cert_pem(&ca_pem, ca_key).expect("issuer");
-        let der = opamp::tls::certificates(of.pem.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(of.pem.as_bytes()).expect("pem");
         let (_, cert) = x509_parser::certificate::X509Certificate::from_der(
             der.first().expect("one certificate"),
         )
@@ -1285,7 +1285,7 @@ mod tests {
     #[cfg(feature = "post-quantum")]
     fn moving_from(pem: &str, key: &rcgen::KeyPair) -> (String, String) {
         use rcgen::SigningKey as _;
-        let der = opamp::tls::certificates(pem.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
         crate::test_support::ml_dsa_pki::renewal_request(der.first().expect("one"), |message| {
             key.sign(message).expect("sign")
         })
@@ -1296,7 +1296,7 @@ mod tests {
     #[cfg(feature = "post-quantum")]
     fn renewing_ml_dsa(pem: &str, key_pem: &str) -> (String, String) {
         use crate::test_support::ml_dsa_pki;
-        let der = opamp::tls::certificates(pem.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
         ml_dsa_pki::renewal_request(der.first().expect("one"), |message| {
             ml_dsa_pki::ml_dsa_signs(key_pem, message)
         })
@@ -1570,7 +1570,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let ml_dsa_ca = |dir: &std::path::Path| {
             let pem = std::fs::read_to_string(dir.join("client-ca-ml-dsa.pem")).expect("read");
-            let der = opamp::tls::certificates(pem.as_bytes()).expect("pem");
+            let der = fleet_tls::certificates(pem.as_bytes()).expect("pem");
             let facts = crate::ca::facts(der[0].as_ref()).expect("facts");
             crate::revocation::Authority {
                 role: "client".to_string(),
@@ -1630,7 +1630,7 @@ mod tests {
         use base64::Engine as _;
         use rcgen::{PublicKeyData as _, SigningKey as _};
         use sha2::{Digest, Sha256};
-        let old_der = opamp::tls::certificates(old_pem.as_bytes()).expect("pem");
+        let old_der = fleet_tls::certificates(old_pem.as_bytes()).expect("pem");
         let signature = old_key
             .sign(&fleet_core::renewal::statement(&Sha256::digest(
                 new_key.subject_public_key_info(),

@@ -1813,21 +1813,21 @@ mod tests {
     /// Verifies: API-silent-websocket-is-ended
     #[tokio::test]
     async fn the_tls_server_name_is_the_endpoints_name() {
-        crate::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let key = rcgen::KeyPair::generate().expect("key");
         let cert = rcgen::CertificateParams::new(vec!["fleet.example".to_string()])
             .expect("params")
             .self_signed(&key)
             .expect("certificate");
-        let server_config = crate::tls::server_builder()
+        let server_config = fleet_tls::server_builder()
             .with_no_client_auth()
             .with_single_cert(
-                crate::tls::certificates(cert.pem().as_bytes()).expect("certificate"),
-                crate::tls::private_key(key.serialize_pem().as_bytes()).expect("key"),
+                fleet_tls::certificates(cert.pem().as_bytes()).expect("certificate"),
+                fleet_tls::private_key(key.serialize_pem().as_bytes()).expect("key"),
             )
             .expect("server configuration");
-        let client_config = crate::tls::client_builder()
-            .with_root_certificates(crate::tls::root_store(cert.pem().as_bytes()).expect("roots"))
+        let client_config = fleet_tls::client_builder()
+            .with_root_certificates(fleet_tls::root_store(cert.pem().as_bytes()).expect("roots"))
             .with_no_client_auth();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let address = listener.local_addr().expect("addr");

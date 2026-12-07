@@ -626,7 +626,7 @@ async fn serve() {
         .init();
 
     // One TLS provider for the whole process (SEC-tls13-bounded-input-capped-waits): ring, never a system library.
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
 
     // The clock a lease and a sweep measure on counts a suspend of the host
     // (SRV-instance-opens-chosen-planes §3),
@@ -1125,7 +1125,7 @@ async fn serve() {
     // On files an approval writes its decision before its register entry: one a write between
     // the two left decided without its entry waits again (SRV-state-stores-contract-pair §9).
     let read_certificate = |pem: &str| {
-        let der = opamp::tls::certificates(pem.as_bytes())?;
+        let der = fleet_tls::certificates(pem.as_bytes())?;
         fleet_server::ca::facts(der.first().ok_or("no certificate in the PEM")?.as_ref())
     };
     match state.take_back_unregistered_approvals(&read_certificate) {

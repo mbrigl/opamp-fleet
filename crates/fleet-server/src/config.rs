@@ -4013,7 +4013,7 @@ mod tests {
     /// Verifies: SRV-instance-opens-chosen-planes, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn an_instance_of_one_plane_refuses_what_one_of_both_refuses_with_the_same_message() {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let at = |name: &str, content: &str| {
             let path = dir.path().join(name);

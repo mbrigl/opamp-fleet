@@ -7,8 +7,8 @@ use std::time::Duration;
 use axum::extract::ConnectInfo;
 use axum::routing::get;
 use axum::{Extension, Router};
+use fleet_tls::Identity;
 use opamp::server::listen::{ClientAuth, Handle, Listener, PeerCertificate, ServerTls};
-use opamp::tls::Identity;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -80,7 +80,7 @@ fn bind() -> (std::net::TcpListener, u16) {
 
 /// A TLS listener on an ephemeral port, with `client_auth`, and the port it is on.
 fn spawn_tls(pki: &Pki, client_auth: ClientAuth) -> u16 {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let tls = ServerTls {
         ml_dsa_identity: None,
         identity: pki.issue("localhost"),
@@ -94,7 +94,7 @@ fn spawn_tls(pki: &Pki, client_auth: ClientAuth) -> u16 {
 }
 
 fn client(pki: &Pki, identity: Option<&Identity>) -> reqwest::Client {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let mut builder = reqwest::Client::builder()
         .use_rustls_tls()
         .tls_certs_only([reqwest::Certificate::from_pem(pki.ca_pem.as_bytes()).expect("ca")]);
@@ -144,7 +144,7 @@ async fn a_connection_that_never_finishes_its_headers_is_hung_up_on() {
 /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
 #[tokio::test]
 async fn a_peer_silent_before_its_first_request_is_hung_up_on() {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     // timed: the bound is what the test decides; the wait below gives it eight times over.
     let bound = Duration::from_secs(1);
     let (listener, port) = bind();
@@ -184,7 +184,7 @@ async fn a_peer_silent_after_the_tls_handshake_is_hung_up_on() {
     // timed: the bound is what the test decides; the wait below gives it eight times over.
     let bound = Duration::from_secs(1);
     let pki = Pki::new();
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let tls = ServerTls {
         ml_dsa_identity: None,
         identity: pki.issue("localhost"),
@@ -366,7 +366,7 @@ async fn an_http2_peer_is_offered_a_hundred_streams_at_most() {
 /// A plain listener puts the peer's address into the request, and no certificate.
 #[tokio::test]
 async fn a_plain_listener_carries_the_peer_and_no_certificate() {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let (listener, port) = bind();
     spawn(Listener::new(listener, Handle::new()));
     let text = reqwest::get(format!("http://127.0.0.1:{port}/"))
@@ -465,7 +465,7 @@ async fn a_client_offering_only_tls_1_2_is_refused() {
     let pki = Pki::new();
     let port = spawn_tls(&pki, ClientAuth::None);
     let mut roots = rustls::RootCertStore::empty();
-    for cert in opamp::tls::certificates(pki.ca_pem.as_bytes()).expect("ca") {
+    for cert in fleet_tls::certificates(pki.ca_pem.as_bytes()).expect("ca") {
         roots.add(cert).expect("anchor");
     }
     let old = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
@@ -498,7 +498,7 @@ async fn a_client_offering_only_tls_1_2_is_refused() {
 /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
 #[tokio::test]
 async fn connections_past_the_cap_are_refused_while_established_ones_keep_working() {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let (listener, port) = bind();
     let handle = Handle::new();
     spawn(Listener::new(listener, handle.clone()).with_max_connections(2));
@@ -604,7 +604,7 @@ async fn new_connections_past_the_rate_are_answered_503_with_a_spread_retry_afte
 async fn a_tls_connection_past_the_rate_is_answered_503_over_http_1_1() {
     use std::io::{Read as _, Write as _};
     let pki = Pki::new();
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let tls = ServerTls {
         ml_dsa_identity: None,
         identity: pki.issue("localhost"),
@@ -620,8 +620,8 @@ async fn a_tls_connection_past_the_rate_is_answered_503_over_http_1_1() {
     );
     let ca = pki.ca_pem.clone();
     let connect = move || {
-        let mut config = opamp::tls::client_builder()
-            .with_root_certificates(opamp::tls::root_store(ca.as_bytes()).expect("roots"))
+        let mut config = fleet_tls::client_builder()
+            .with_root_certificates(fleet_tls::root_store(ca.as_bytes()).expect("roots"))
             .with_no_client_auth();
         config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
         let mut tls = rustls::ClientConnection::new(
@@ -673,7 +673,7 @@ async fn a_tls_connection_past_the_rate_is_answered_503_over_http_1_1() {
 async fn a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed() {
     use std::io::{Read as _, Write as _};
     let pki = Pki::new();
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let tls = ServerTls {
         ml_dsa_identity: None,
         identity: pki.issue("localhost"),
@@ -689,8 +689,8 @@ async fn a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed()
     );
     let ca = pki.ca_pem.clone();
     let connect = move |preface: bool| {
-        let mut config = opamp::tls::client_builder()
-            .with_root_certificates(opamp::tls::root_store(ca.as_bytes()).expect("roots"))
+        let mut config = fleet_tls::client_builder()
+            .with_root_certificates(fleet_tls::root_store(ca.as_bytes()).expect("roots"))
             .with_no_client_auth();
         config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
         let mut tls = rustls::ClientConnection::new(
@@ -1882,7 +1882,7 @@ async fn a_close_frame_its_peer_does_not_take_ends_the_session_below_the_floor()
 async fn each_cut_is_told_to_the_application_with_the_peer() {
     use futures_util::SinkExt;
 
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let pki = Pki::new();
     let tls = ServerTls {
         ml_dsa_identity: None,
@@ -1898,7 +1898,7 @@ async fn each_cut_is_told_to_the_application_with_the_peer() {
     let loud = std::sync::Arc::new(Loud::default());
     tokio::spawn(listener.with_tls(tls).serve(writing_router(loud.clone())));
     let agent = pki.issue("agent");
-    let presented = opamp::tls::first_certificate(&agent.cert_pem)
+    let presented = fleet_tls::first_certificate(&agent.cert_pem)
         .expect("certificate")
         .to_vec();
 
@@ -1922,12 +1922,12 @@ async fn each_cut_is_told_to_the_application_with_the_peer() {
     drop(response);
 
     // A WebSocket session whose replies its peer does not read.
-    let roots = opamp::tls::root_store(pki.ca_pem.as_bytes()).expect("roots");
-    let config = opamp::tls::client_builder()
+    let roots = fleet_tls::root_store(pki.ca_pem.as_bytes()).expect("roots");
+    let config = fleet_tls::client_builder()
         .with_root_certificates(roots)
         .with_client_auth_cert(
-            opamp::tls::certificates(&agent.cert_pem).expect("chain"),
-            opamp::tls::private_key(&agent.key_pem).expect("key"),
+            fleet_tls::certificates(&agent.cert_pem).expect("chain"),
+            fleet_tls::private_key(&agent.key_pem).expect("key"),
         )
         .expect("client config");
     let tcp = reluctant(port).await;

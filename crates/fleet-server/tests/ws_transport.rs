@@ -514,7 +514,7 @@ async fn a_session_past_its_burst_is_answered_unavailable_with_retry_info() {
 async fn a_shutdown_closes_the_websocket_sessions_before_serve_returns() {
     use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = std::sync::Arc::new(
         fleet_server::fleet::AppState::new(dir.path().join("fleet-configs"))

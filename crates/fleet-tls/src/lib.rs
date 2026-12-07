@@ -1,8 +1,20 @@
-//! The TLS both sides of a connection share (DEV-eight-crates-tls-pki-apart). Behind either feature.
+//! The TLS 1.3 of every end of a connection, and every HTTPS client, named by nothing of any
+//! product that uses them (DEV-eight-crates-tls-pki-apart §4, §25, §27).
 //!
-//! This module turns material into what rustls takes, and opens no file. Which CA to trust and
+//! This crate turns material into what rustls takes, and opens no file. Which CA to trust and
 //! which certificate to present is the application's policy, so the application reads the files
 //! and hands the bytes here. Where a file is meant, the application wraps the error with its path.
+//!
+//! - The root holds the provider, the TLS 1.3 builders, the PEM readers, the root store and
+//!   [`Identity`].
+//! - `client`, only in a build with the feature `client`, holds `ClientTls`, `Timeouts` and the
+//!   HTTPS client builder.
+//! - `ml_dsa`, only in a build with `post-quantum`, holds ML-DSA-65 in the provider, on the key of
+//!   `fleet-pki` (SEC-agent-plane-ml-dsa-chains); `x25519_mlkem768` holds the hybrid key exchange
+//!   (SEC-key-exchange-hybrid-ml-kem).
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![forbid(unsafe_code)]
 
 use std::sync::Arc;
 
@@ -12,7 +24,11 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::SupportedProtocolVersion;
 use zeroize::Zeroizing;
 
+#[cfg(feature = "client")]
+#[cfg_attr(docsrs, doc(cfg(feature = "client")))]
+pub mod client;
 #[cfg(feature = "post-quantum")]
+#[cfg_attr(docsrs, doc(cfg(feature = "post-quantum")))]
 pub mod ml_dsa;
 #[cfg(feature = "post-quantum")]
 mod x25519_mlkem768;
@@ -20,8 +36,9 @@ mod x25519_mlkem768;
 /// The one protocol version either side speaks (specification Q-3).
 pub const PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&rustls::version::TLS13];
 
-/// The ring provider with the three TLS 1.3 suites and nothing else (DEV-eight-crates-tls-pki-apart). A provider without
-/// a TLS 1.2 suite cannot negotiate TLS 1.2, whoever builds the configuration from it.
+/// The ring provider with the three TLS 1.3 suites and nothing else
+/// (DEV-eight-crates-tls-pki-apart). A provider without a TLS 1.2 suite cannot negotiate TLS 1.2,
+/// whoever builds the configuration from it.
 ///
 /// The suites with a 256-bit key come first, AES-256-GCM before ChaCha20-Poly1305, and
 /// AES-128-GCM last, in every build: a 256-bit key keeps a 128-bit margin against Grover's search
@@ -60,9 +77,10 @@ pub fn provider() -> CryptoProvider {
 /// Installs [`provider`] as the process-wide rustls provider — ring, never a system library
 /// (SEC-tls13-bounded-input-capped-waits), with the hybrid key exchange of `libcrux-ml-kem` in
 /// front of ring's groups in a build with `post-quantum` (SEC-key-exchange-hybrid-ml-kem) — once;
-/// later calls are no-ops. A binary calls it at startup, before anything builds a TLS client. reqwest's `rustls-no-provider` feature refuses to build a client without a process
-/// provider, which is the guarantee that keeps aws-lc-rs and its cmake out of the build; and since
-/// reqwest builds its own configuration from this provider, it speaks TLS 1.3 alone too.
+/// later calls are no-ops. A binary calls it at startup, before anything builds a TLS client.
+/// reqwest's `rustls-no-provider` feature refuses to build a client without a process provider,
+/// which is the guarantee that keeps aws-lc-rs and its cmake out of the build; and since reqwest
+/// builds its own configuration from this provider, it speaks TLS 1.3 alone too.
 pub fn install_ring_provider() {
     if CryptoProvider::get_default().is_none() {
         // A concurrent second install can still lose the race; losing to the same provider is fine.

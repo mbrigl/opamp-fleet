@@ -4,11 +4,14 @@
 # tool, and `fleet-util`, what only the Client and the tool share (DEV-eight-crates-tls-pki-apart).
 # Keys, certificate requests and certificates are in `fleet-pki`, publishable and named by nothing
 # of this project, with issuing behind its feature `issue` (DEV-eight-crates-tls-pki-apart §24).
+# The TLS of every end and every HTTPS client are in `fleet-tls`, publishable and named by nothing
+# of this project too, with the HTTPS clients behind its feature `client`
+# (DEV-eight-crates-tls-pki-apart §25).
 # One workspace, one lockfile, one pinned toolchain (`rust-toolchain.toml`), so both ends
 # resolve the same compiler and dependency versions and cannot drift apart on the wire format.
 [workspace]
 resolver = "2"
-members = ["crates/opamp", "crates/fleet-pki", "crates/fleet-core", "crates/fleet-util", "crates/fleet-server", "crates/fleet-agent", "crates/fleet-tools"]
+members = ["crates/fleet-pki", "crates/fleet-tls", "crates/opamp", "crates/fleet-core", "crates/fleet-util", "crates/fleet-server", "crates/fleet-agent", "crates/fleet-tools"]
 
 [workspace.package]
 version = "0.8.11"
@@ -21,6 +24,7 @@ publish = false
 [workspace.dependencies]
 opamp = { path = "crates/opamp", version = "0.20" }
 fleet-pki = { path = "crates/fleet-pki", version = "0.1" }
+fleet-tls = { path = "crates/fleet-tls", version = "0.1" }
 fleet-core = { path = "crates/fleet-core" }
 fleet-util = { path = "crates/fleet-util" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs", "io-util", "process"] }
@@ -81,8 +85,8 @@ tar = "0.4"
 # promise. The default `alloc` feature and no derive. At least 1.9.1, the first whose `Zeroizing`
 # `Debug` shows no content. Already in the tree through `dialoguer`, `der`, `pkcs8`, `pkcs12`,
 # `rustls` and `rustls-pki-types`; it pulls no TLS or crypto backend, so
-# SEC-tls13-bounded-input-capped-waits holds. Both features of `opamp` name it for the key of an
-# `Identity` (DEV-eight-crates-tls-pki-apart §3).
+# SEC-tls13-bounded-input-capped-waits holds. `fleet-tls` names it for the key of an `Identity`
+# (DEV-eight-crates-tls-pki-apart §4).
 zeroize = "1.9.1"
 # Encoding Basic credentials into their Authorization header value (SEC-admission-by-client-certificate).
 base64 = "0.23"
@@ -97,7 +101,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 # TLS via rustls with the *ring* provider — no system OpenSSL and no cmake/aws-lc build (SEC-tls13-bounded-input-capped-waits).
 # The provider is installed once at each binary's startup.
 # `tls12` stays enabled because reqwest requires it; TLS 1.3 alone is enforced where the provider and
-# every configuration are built (`opamp::tls`, DEV-eight-crates-tls-pki-apart).
+# every configuration are built (`fleet_tls`, DEV-eight-crates-tls-pki-apart).
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 # Ed25519 verification of downloaded package artifacts (PKG-signed-packages-and-delivery) — the same ring already vendored
 # for TLS, used directly, so no new crypto backend enters the build.
@@ -189,7 +193,7 @@ object_store = { version = "0.14.2", default-features = false, features = ["aws-
 # The Server's records in PostgreSQL (SRV-state-stores-contract-pair). `tokio-postgres` speaks the protocol in plain SQL
 # and reads no `PG*` variable; `with-serde_json-1` maps `jsonb` to `serde_json::Value`, already in
 # the tree. `deadpool-postgres` pools the connections on the Tokio runtime. `tokio-postgres-rustls`
-# carries them over the TLS 1.3, *ring*-only client of `opamp::tls`: its `ring` feature, never
+# carries them over the TLS 1.3, *ring*-only client of `fleet_tls`: its `ring` feature, never
 # `aws-lc-rs` (SEC-tls13-bounded-input-capped-waits).
 tokio-postgres = { version = "0.7.18", default-features = false, features = ["runtime", "with-serde_json-1"] }
 deadpool-postgres = { version = "0.14.2", default-features = false, features = ["rt_tokio_1"] }

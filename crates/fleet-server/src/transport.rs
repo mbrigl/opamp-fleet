@@ -506,7 +506,7 @@ mod tests {
     /// Asks `url` with the `Range` values `ranges`: the status, the `Content-Range`, the
     /// `Content-Length` and the body.
     async fn ask(url: &str, ranges: &[&str]) -> (u16, Option<String>, Option<u64>, Vec<u8>) {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let mut request = reqwest::Client::new().get(url);
         for range in ranges {
             request = request.header(reqwest::header::RANGE, *range);

@@ -1050,6 +1050,7 @@ dependencies = [
  "dialoguer",
  "fleet-core",
  "fleet-pki",
+ "fleet-tls",
  "fleet-util",
  "futures-util",
  "hex",
@@ -1114,6 +1115,7 @@ dependencies = [
  "fleet-core",
  "fleet-pki",
  "fleet-server",
+ "fleet-tls",
  "fleet-util",
  "libfuzzer-sys",
  "opamp",
@@ -1155,6 +1157,7 @@ dependencies = [
  "flate2",
  "fleet-core",
  "fleet-pki",
+ "fleet-tls",
  "futures-util",
  "hex",
  "libc",
@@ -1183,6 +1186,20 @@ dependencies = [
  "utoipa-axum",
  "webpki-roots 1.0.12",
  "x509-parser",
+ "zeroize",
+]
+
+[[package]]
+name = "fleet-tls"
+version = "0.1.0"
+dependencies = [
+ "fleet-pki",
+ "libcrux-ml-kem",
+ "ml-dsa",
+ "reqwest",
+ "ring",
+ "rustls",
+ "webpki-roots 1.0.12",
  "zeroize",
 ]
 
@@ -2392,11 +2409,10 @@ dependencies = [
  "axum",
  "axum-server",
  "flate2",
+ "fleet-tls",
  "futures-util",
  "hyper",
  "hyper-util",
- "libcrux-ml-kem",
- "ml-dsa",
  "prost",
  "prost-build",
  "protox",
@@ -2408,8 +2424,6 @@ dependencies = [
  "tokio-tungstenite",
  "tracing",
  "uuid",
- "webpki-roots 1.0.12",
- "zeroize",
 ]
 
 [[package]]

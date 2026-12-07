@@ -80,7 +80,7 @@ impl Fleet {
 
     /// The same, with the Server's rate limit on the Agent plane armed (SEC-tls13-bounded-input-capped-waits).
     async fn start_with(mark: bool, agent_rate: Option<fleet_server::agent_rate::Limits>) -> Self {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let pki = dir.path();
         let ca = Ca::new(pki);
@@ -88,7 +88,7 @@ impl Fleet {
         ca.issue(pki, "gateway-listener", "127.0.0.1");
 
         let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
-        let der = opamp::tls::certificates(ca.pem.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(ca.pem.as_bytes()).expect("pem");
         let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
         let revocations = Arc::new(
             Revocations::open(
@@ -235,7 +235,7 @@ impl Fleet {
         let cert = self.ca.issue(self.dir.path(), name, name);
         let key =
             std::fs::read_to_string(self.dir.path().join(format!("{name}-key.pem"))).expect("key");
-        let der = opamp::tls::certificates(cert.as_bytes()).expect("pem");
+        let der = fleet_tls::certificates(cert.as_bytes()).expect("pem");
         let serial = fleet_server::ca::facts(der[0].as_ref())
             .expect("facts")
             .id
@@ -340,11 +340,11 @@ impl Fleet {
         >,
         tokio_tungstenite::tungstenite::Error,
     > {
-        let config = opamp::tls::client_builder()
-            .with_root_certificates(opamp::tls::root_store(self.ca.pem.as_bytes()).expect("roots"))
+        let config = fleet_tls::client_builder()
+            .with_root_certificates(fleet_tls::root_store(self.ca.pem.as_bytes()).expect("roots"))
             .with_client_auth_cert(
-                opamp::tls::certificates(cert.as_bytes()).expect("cert"),
-                opamp::tls::private_key(key.as_bytes()).expect("key"),
+                fleet_tls::certificates(cert.as_bytes()).expect("cert"),
+                fleet_tls::private_key(key.as_bytes()).expect("key"),
             )
             .expect("client config");
         let request =

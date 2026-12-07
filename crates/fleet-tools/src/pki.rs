@@ -939,7 +939,7 @@ pub fn add_ml_dsa(options: &AddMlDsaOptions) -> Result<Vec<String>, String> {
     let existing = |file: &Path| -> Result<String, String> {
         let pem = std::fs::read_to_string(file)
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-        opamp::tls::certificates(pem.as_bytes())
+        fleet_tls::certificates(pem.as_bytes())
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         Ok(pem)
     };
@@ -1400,7 +1400,7 @@ pub use fleet_core::ending::read::Ending;
 /// Returns the message to print when the file cannot be read or holds no certificate.
 pub fn read_ending(file: &Path) -> Result<Ending, String> {
     let pem = std::fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-    let der = opamp::tls::first_certificate(&pem)
+    let der = fleet_tls::first_certificate(&pem)
         .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
     Ending::read(file, der.as_ref())
 }
@@ -1427,7 +1427,7 @@ pub fn status(offline_dir: &Path) -> Result<Vec<Ending>, String> {
         }
         let pem =
             std::fs::read(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-        let certificates = opamp::tls::certificates(&pem)
+        let certificates = fleet_tls::certificates(&pem)
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         for der in certificates {
             if !seen.contains(&der) {
@@ -1590,7 +1590,7 @@ fn load_authority(dir: &Path, stem: &str) -> Result<Authority, String> {
     let key_file = dir.join(format!("{stem}-key.pem"));
     let cert_pem = std::fs::read(&cert_file)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
-    let der = opamp::tls::first_certificate(&cert_pem)
+    let der = fleet_tls::first_certificate(&cert_pem)
         .map_err(|e| format!("cannot read {}: {e}", cert_file.display()))?;
     let issuer = issue::authority(&cert_file, &der, issue::read_key(&key_file)?)?;
     let ending = read_ending(&cert_file)?;
@@ -1923,7 +1923,7 @@ mod tests {
 
     fn parsed(file: &Path) -> Vec<u8> {
         let pem = std::fs::read(file).expect("read");
-        opamp::tls::certificates(&pem).expect("pem")[0]
+        fleet_tls::certificates(&pem).expect("pem")[0]
             .as_ref()
             .to_vec()
     }
@@ -2735,7 +2735,7 @@ mod tests {
     /// Whether the certificate in `file` is signed by its own key.
     fn self_signed(file: &Path) -> bool {
         let pem = std::fs::read_to_string(file).expect("certificate");
-        let der = opamp::tls::certificates(pem.as_bytes()).expect("pem")[0]
+        let der = fleet_tls::certificates(pem.as_bytes()).expect("pem")[0]
             .as_ref()
             .to_vec();
         let (_, cert) = X509Certificate::from_der(&der).expect("parse");
@@ -2905,7 +2905,7 @@ mod tests {
     #[cfg(feature = "post-quantum")]
     fn all_certificates(file: &Path) -> Vec<Vec<u8>> {
         let pem = std::fs::read(file).expect("read");
-        opamp::tls::certificates(&pem)
+        fleet_tls::certificates(&pem)
             .expect("pem")
             .iter()
             .map(|der| der.as_ref().to_vec())

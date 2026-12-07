@@ -400,7 +400,7 @@ the peers support. It goes in three steps, each hybrid so a classical peer still
 1. the key exchange as X25519MLKEM768 with X25519 beside it — **taken**
    ([SEC-key-exchange-hybrid-ml-kem](adr/SEC-key-exchange-hybrid-ml-kem.md)). A build with the
    `post-quantum` feature, every release artifact among them, offers the hybrid first on every
-   connection built from `opamp::tls::provider()`, and X25519, P-256 and P-384 beside it; a
+   connection built from `fleet_tls::provider()`, and X25519, P-256 and P-384 beside it; a
    classical peer that takes X25519 connects without a HelloRetryRequest, one that takes only
    P-256 or P-384 with one, as before. ML-KEM-768 is Cryspen's `libcrux-ml-kem`: its portable and
    AVX2 code is formally verified, its NEON code is not, so every aarch64 build takes the portable

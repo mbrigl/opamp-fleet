@@ -13,8 +13,8 @@ use std::sync::Arc;
 use fleet_server::config::ServerConfig;
 use fleet_server::fleet::AppState;
 use fleet_server::revocation::Revocations;
-use opamp::client::connection::{ClientTls, Timeouts};
-use opamp::tls::Identity;
+use fleet_tls::client::{ClientTls, Timeouts};
+use fleet_tls::Identity;
 
 fn os(arg: &str) -> &std::ffi::OsStr {
     arg.as_ref()
@@ -159,7 +159,7 @@ fn first_pem(file: &Path) -> Vec<u8> {
 /// Verifies: SEC-agent-plane-ml-dsa-chains
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_server_from_the_init_fragment_presents_the_ml_dsa_chain() {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let (server_dir, offline_dir) = (dir.path().join("server"), dir.path().join("offline"));
     fleetctl(&[
@@ -195,7 +195,7 @@ async fn a_server_from_the_init_fragment_presents_the_ml_dsa_chain() {
 /// Verifies: SEC-agent-plane-ml-dsa-chains
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_server_from_the_add_ml_dsa_fragment_serves_both_chains() {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let (server_dir, offline_dir) = (dir.path().join("server"), dir.path().join("offline"));
     let with_dirs = |command: &'static str| {

@@ -6,15 +6,14 @@ use std::time::Duration;
 
 use axum::http::{header, StatusCode};
 use axum::routing::post;
+use fleet_tls::client::{ClientTls, Timeouts};
+use fleet_tls::Identity;
 use futures_util::{SinkExt, StreamExt};
-use opamp::client::{
-    AfterReply, ClientTls, Connection, Ended, ReportSink, Session, StopSignal, Timeouts,
-};
+use opamp::client::{AfterReply, Connection, Ended, ReportSink, Session, StopSignal};
 use opamp::frame;
 use opamp::proto::{AgentToServer, ServerToAgent};
 use opamp::server::listen::{ClientAuth, Handle, Listener, PeerCertificate, ServerTls};
 use opamp::server::{Handler, NoOutbound, Rejection, Reply, RequestInfo, Settings};
-use opamp::tls::Identity;
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
 use tokio_tungstenite::tungstenite::http::HeaderMap;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -110,7 +109,7 @@ fn serve(pki: &Pki) -> u16 {
 
 /// The endpoint over `tls`, plus a route that redirects.
 fn serve_tls(tls: ServerTls) -> u16 {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let tls = tls.rustls_config().expect("server config");
     let router = opamp::server::router(Arc::new(Gate), Settings::new(4096)).route(
         "/moved",
@@ -299,7 +298,7 @@ async fn a_run_carries_the_session_over_the_transport_the_scheme_names() {
 /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-3
 #[tokio::test]
 async fn a_tls12_only_server_fails_the_handshake() {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let pki = Pki::new();
     let identity = pki.issue("localhost");
     let tls = rustls::ServerConfig::builder_with_provider(Arc::new(
@@ -309,8 +308,8 @@ async fn a_tls12_only_server_fails_the_handshake() {
     .expect("tls 1.2")
     .with_no_client_auth()
     .with_single_cert(
-        opamp::tls::certificates(&identity.cert_pem).expect("cert"),
-        opamp::tls::private_key(&identity.key_pem).expect("key"),
+        fleet_tls::certificates(&identity.cert_pem).expect("cert"),
+        fleet_tls::private_key(&identity.key_pem).expect("key"),
     )
     .expect("server config");
     let router = opamp::server::router(Arc::new(Gate), Settings::new(4096));
@@ -660,7 +659,7 @@ fn a_client_with_ml_dsa_anchors_names_them_and_offers_0x0905_alone() {
         .expect("a file")
         .extend_from_slice(&second.cert_pem);
     let subjects = |pem: &[u8]| {
-        opamp::tls::root_store(pem)
+        fleet_tls::root_store(pem)
             .expect("a CA")
             .subjects()
             .iter()

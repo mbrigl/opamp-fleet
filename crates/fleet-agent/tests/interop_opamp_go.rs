@@ -163,7 +163,7 @@ struct OurServer {
 
 impl OurServer {
     async fn start() -> OurServer {
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let state = Arc::new(common::fleet_state(dir.path()));
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Agent plane");
@@ -768,7 +768,7 @@ impl Party {
 /// admission by a client certificate its client CA issued, required in the handshake. What does
 /// not act at the handshake — revocation, the audit record, rate limits — is left out.
 async fn our_tls_server(pki: &TestPki) -> (SocketAddr, Arc<AppState>, tempfile::TempDir) {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(common::fleet_state(dir.path()));
     let server = pki.issue(LOOPBACK);
@@ -948,7 +948,7 @@ mod ml_dsa_pki;
 async fn our_server_with_both_chains(
     pki: &TestPki,
 ) -> (SocketAddr, Arc<AppState>, tempfile::TempDir) {
-    opamp::tls::install_ring_provider();
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let state = Arc::new(common::fleet_state(dir.path()));
     let server = pki.issue(LOOPBACK);

@@ -443,7 +443,7 @@ state how Server capabilities bind the Client.
 - [`crates/fleet-server/src/fleet.rs`](../../crates/fleet-server/src/fleet.rs):
   `an_offered_heartbeat_interval_sets_the_budget` (clause 10).
 - TLS 1.3 is the provider's: `the_provider_offers_tls_1_3_suites_alone` in
-  [`crates/opamp/src/tls.rs`](../../crates/opamp/src/tls.rs) (clause 5).
+  [`crates/opamp/src/tls.rs`](../../crates/fleet-tls/src/lib.rs) (clause 5).
 
 The refusals of a credential, of offered headers and of plaintext on the loopback:
 

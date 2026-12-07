@@ -1356,7 +1356,7 @@ fn the_supply_chain_gate_checks_the_targets_the_release_builds() {
 }
 
 /// The post-quantum feature the release builds each shipped program with turns on the hybrid TLS
-/// key exchange of `opamp` too, so every release artifact offers X25519MLKEM768
+/// key exchange of `fleet-tls` too, so every release artifact offers X25519MLKEM768
 /// (SEC-key-exchange-hybrid-ml-kem §7).
 /// Verifies: SEC-key-exchange-hybrid-ml-kem
 #[test]
@@ -1370,7 +1370,7 @@ fn the_post_quantum_feature_of_each_shipped_program_turns_on_the_hybrid_key_exch
             .find(|line| line.starts_with("post-quantum = ["))
             .unwrap_or_else(|| panic!("{krate} has the post-quantum feature"));
         assert!(
-            feature.contains("\"opamp/post-quantum\""),
+            feature.contains("\"fleet-tls/post-quantum\""),
             "{krate}: {feature}"
         );
     }

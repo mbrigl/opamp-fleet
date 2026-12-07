@@ -151,9 +151,17 @@ impl MlDsaKey {
         if !is_ml_dsa_65(&info.algorithm.oid.to_string(), "the key")? {
             return Err("the key is no ML-DSA-65 key".to_string());
         }
-        ml_dsa::SigningKey::<MlDsa65>::try_from(info)
-            .map(|key| Self(Box::new(key)))
-            .map_err(|_| "the ML-DSA-65 key is not in the PKCS#8 seed form".to_string())
+        // The private key is the seed alone, `[0] IMPLICIT OCTET STRING` of 32 bytes (RFC 9881),
+        // copied into a buffer wiped on drop, so no copy of it is left behind unwiped.
+        let seed_form = info.algorithm.parameters.is_none()
+            && info.private_key.as_bytes().len() == 34
+            && info.private_key.as_bytes()[..2] == [0x80, 0x20];
+        if !seed_form {
+            return Err("the ML-DSA-65 key is not in the PKCS#8 seed form".to_string());
+        }
+        let mut seed = Zeroizing::new(ml_dsa::Seed::default());
+        seed.copy_from_slice(&info.private_key.as_bytes()[2..]);
+        Ok(Self(Box::new(ml_dsa::SigningKey::from_seed(&seed))))
     }
 
     /// The key as PKCS#8 PEM in the `seed` form, in a buffer wiped on drop.

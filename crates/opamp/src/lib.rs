@@ -11,8 +11,8 @@
 //! - `server` — `opamp::server`: one server endpoint for both transports around a handler, the
 //!   server side of an Agent's protocol state, and the listener it is served on.
 //!
-//! Both build their TLS with `opamp::tls` from the material the application hands them. The crate
-//! reads no file and no configuration format.
+//! Both build their TLS with `fleet-tls` from the material the application hands them
+//! (DEV-eight-crates-tls-pki-apart §4). The crate reads no file and no configuration format.
 //!
 //! This crate's version follows the specification's: `0.20.x` is generated from opamp-spec
 //! `v0.20.0`, which [`BASELINE`] states.
@@ -40,9 +40,6 @@ mod random;
 #[cfg(feature = "server")]
 #[cfg_attr(docsrs, doc(cfg(feature = "server")))]
 pub mod server;
-#[cfg(any(feature = "client", feature = "server"))]
-#[cfg_attr(docsrs, doc(cfg(any(feature = "client", feature = "server"))))]
-pub mod tls;
 pub mod uid;
 #[cfg(any(feature = "client", feature = "server"))]
 mod websocket;
