@@ -94,7 +94,7 @@ an operator and the Server see nothing of the split.
 ## Implementation decisions
 
 - **Order.** Three tickets of the move before the HTTP proxy plan, as the human ordered on
-  2026-12-07, and a fourth after it.
+  2026-12-07, and two after it.
   - 01, the tracer bullet: the crate with the loopback rule alone. It proves a new neutral crate,
     its place in the structural test, its per-feature lint, its neutrality, and the acceptance.
     The rule has callers at both ends, so the slice runs through the Server, the Client and
@@ -110,10 +110,16 @@ an operator and the Server see nothing of the split.
     them, and the items marked `#[doc(hidden)]` lose the mark or their public visibility. It is
     blocked by ticket 03 alone, and it is worked after the HTTP proxy plan, as the human ordered
     on 2026-12-07. It is a new interface, not a move, so its shape is settled with the human.
+  - 05: the network helpers the products wrote again, as the human ordered on 2026-12-07: the
+    read of a response body within a limit, written three times, and the reading of a response's
+    `Retry-After`, taken out of a header map in three places. Callers keep their wording. It is
+    blocked by ticket 04, and it starts only after the human approves the change to the record
+    that names the two helpers and their feature.
 - **The spread stands twice between tickets 02 and 03.** Ticket 02 moves the spread with the
   listener. The backoff still draws from `opamp`'s copy until ticket 03 moves it and deletes that
   copy. If the tickets land in one pull request, `main` never holds both.
-- **Acceptance.** All tickets wait for the human to accept the two records. Accepting
+- **Acceptance.** The human accepted both records on 2026-12-07. Their status lines flip in the
+  first commit of ticket 01, as planned, and not before. Accepting
   [DEV-nine-crates-transport-apart](../../adr/DEV-nine-crates-transport-apart.md) supersedes
   [DEV-eight-crates-tls-pki-apart](../../adr/DEV-eight-crates-tls-pki-apart.md), and accepting
   [CLT-proxy-tunnel-in-fleet-transport](../../adr/CLT-proxy-tunnel-in-fleet-transport.md)
@@ -178,13 +184,15 @@ an operator and the Server see nothing of the split.
   opening, `fleet-tls` for the HTTPS client builder, and `opamp` where the connection description
   changes.
 - **Tickets 01 to 03 land in one pull request,** as the human decided on 2026-12-07. Each still
-  ends green on its own. Ticket 04 lands in a pull request of its own after the HTTP proxy plan.
+  ends green on its own. Tickets 04 and 05 land in pull requests of their own after the HTTP proxy
+  plan.
 - **The human's decisions of 2026-12-07,** after the first draft of the records:
   - the name stays `fleet-transport`;
   - one crate, and the record supersedes the eight-crate record;
   - tickets 01 to 03 stay a pure move, and the widened items carry `#[doc(hidden)]` until ticket
     04 lands the stable API;
-  - tickets 02 and 03 repoint the six broken link targets.
+  - tickets 02 and 03 repoint the six broken link targets;
+  - ticket 05 moves the network helpers the products wrote again into `fleet-transport`.
 
 ## Testing decisions
 
@@ -210,7 +218,8 @@ an operator and the Server see nothing of the split.
   crate edge needs.
 - Moving the client TLS and the HTTPS client builder from `fleet-tls` into `fleet-transport`, which
   the record rejects for good.
-- The bounded read of a response body, which three places write.
+- The product flows that read or stream bodies of their own: the package download, the
+  Gateway's cache, the floors and the revocation semantics, the OTLP export, PostgreSQL and S3.
 - The `CONNECT` tunnel itself, which the HTTP proxy plan builds.
 - Running `cargo publish`, a release routine for the crate, and registry metadata beyond the
   manifest.
@@ -219,8 +228,8 @@ an operator and the Server see nothing of the split.
 ## ADR impact
 
 Binding: [DEV-nine-crates-transport-apart](../../adr/DEV-nine-crates-transport-apart.md) and
-[CLT-proxy-tunnel-in-fleet-transport](../../adr/CLT-proxy-tunnel-in-fleet-transport.md) (proposed;
-the human accepts both before ticket 01 starts, and they supersede
+[CLT-proxy-tunnel-in-fleet-transport](../../adr/CLT-proxy-tunnel-in-fleet-transport.md) (the human
+accepted both on 2026-12-07, their status lines flip in ticket 01, and they supersede
 [DEV-eight-crates-tls-pki-apart](../../adr/DEV-eight-crates-tls-pki-apart.md) and
 [CLT-proxy-tunnels-by-connect](../../adr/CLT-proxy-tunnels-by-connect.md)),
 [DEV-ports-and-adapters](../../adr/DEV-ports-and-adapters.md),
