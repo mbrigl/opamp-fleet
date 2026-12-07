@@ -2959,8 +2959,8 @@ mod tests {
             shutdown(),
             Knobs {
                 patience: Patience {
-                    per_wait: Duration::from_millis(10),
-                    total: Duration::from_millis(200),
+                    per_wait: Duration::from_millis(10), // timed: the fetch's patience, short
+                    total: Duration::from_millis(200),   // timed: so the refused fetch ends soon
                 },
                 ..Knobs::default()
             },
