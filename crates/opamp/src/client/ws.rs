@@ -275,7 +275,7 @@ async fn open_each(
             client_async_tls_with_config(
                 request,
                 stream,
-                Some(crate::websocket::websocket_config(
+                Some(fleet_transport::websocket::websocket_config(
                     settings.max_message_size,
                 )),
                 settings.connector.clone(),
@@ -378,7 +378,7 @@ pub async fn connect_from(
     local: Option<IpAddr>,
 ) -> Result<Socket, Connect> {
     let (request, host, port) = target(endpoint, headers)?;
-    let config = crate::websocket::websocket_config(max_message_size);
+    let config = fleet_transport::websocket::websocket_config(max_message_size);
     let Some(local) = local else {
         return connect_async_tls_with_config(request, Some(config), false, connector)
             .await

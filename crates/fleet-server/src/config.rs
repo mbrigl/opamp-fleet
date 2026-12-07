@@ -1410,7 +1410,7 @@ impl ClientCaConfig {
 }
 
 fn default_agent_max_connections() -> usize {
-    opamp::server::listen::DEFAULT_MAX_CONNECTIONS
+    fleet_transport::server::listen::DEFAULT_MAX_CONNECTIONS
 }
 
 fn default_max_new_connections_per_sec() -> u32 {

@@ -120,7 +120,7 @@ pub async fn serve_guarded(
     let rest_addr = operator_listener.local_addr().expect("local addr");
     // Through `listen::plane`, as the binary serves them (SEC-tls13-bounded-input-capped-waits), so the whole suite runs
     // against a Server whose connection setup is bounded the way a real one's is.
-    let handle = opamp::server::listen::Handle::new();
+    let handle = fleet_transport::server::listen::Handle::new();
     tokio::spawn(
         fleet_server::listen::plane(agent_listener, None, 1024, handle.clone()).serve(agents),
     );

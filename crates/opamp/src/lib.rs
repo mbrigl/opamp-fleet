@@ -8,10 +8,11 @@
 //!
 //! - `client` — `opamp::client`: an Agent's protocol state machine and its connection over either
 //!   transport, TLS included;
-//! - `server` — `opamp::server`: one server endpoint for both transports around a handler, the
-//!   server side of an Agent's protocol state, and the listener it is served on.
+//! - `server` — `opamp::server`: one server endpoint for both transports around a handler, and the
+//!   server side of an Agent's protocol state. The application serves its router on
+//!   `fleet-transport`'s listener (DEV-nine-crates-transport-apart §6).
 //!
-//! Both build their TLS with `fleet-tls` from the material the application hands them
+//! The client builds its TLS with `fleet-tls` from the material the application hands it
 //! (DEV-nine-crates-transport-apart §4). The crate reads no file and no configuration format.
 //!
 //! This crate's version follows the specification's: `0.20.x` is generated from opamp-spec
@@ -35,14 +36,12 @@ pub mod attributes;
 pub mod client;
 pub mod endpoint;
 pub mod frame;
-#[cfg(any(feature = "client", feature = "server"))]
+#[cfg(feature = "client")]
 mod random;
 #[cfg(feature = "server")]
 #[cfg_attr(docsrs, doc(cfg(feature = "server")))]
 pub mod server;
 pub mod uid;
-#[cfg(any(feature = "client", feature = "server"))]
-mod websocket;
 
 /// The opamp-spec release these types are generated from, e.g. `v0.20.0`.
 pub const BASELINE: &str = env!("OPAMP_BASELINE");
@@ -68,5 +67,27 @@ mod tests {
             env!("CARGO_PKG_VERSION"),
             super::BASELINE
         );
+    }
+
+    /// The endpoint and the client socket build their WebSocket configuration nowhere but from
+    /// `fleet_transport::websocket::websocket_config`, whose own test holds what it configures
+    /// (DEV-nine-crates-transport-apart §29). This is the half of the configuration's test that
+    /// reads the sources of this crate.
+    /// Verifies: SEC-tls13-bounded-input-capped-waits
+    #[test]
+    fn every_websocket_of_this_crate_takes_the_one_configuration() {
+        for (path, source) in [
+            ("server.rs", include_str!("server.rs")),
+            ("client/ws.rs", include_str!("client/ws.rs")),
+        ] {
+            assert!(
+                source.contains("fleet_transport::websocket::websocket_config("),
+                "{path} does not build its WebSocket configuration from websocket::websocket_config"
+            );
+            assert!(
+                !source.contains("WebSocketConfig"),
+                "{path} builds a WebSocket configuration of its own"
+            );
+        }
     }
 }

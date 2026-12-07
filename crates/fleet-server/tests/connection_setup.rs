@@ -10,10 +10,10 @@ use std::time::Duration;
 
 use fleet_server::agent_cases::Admission;
 use fleet_server::fleet::AppState;
+use fleet_transport::server::listen::Handle;
 use futures_util::{SinkExt, StreamExt};
 use opamp::frame;
 use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::server::listen::Handle;
 use opamp::uid::InstanceUid;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;

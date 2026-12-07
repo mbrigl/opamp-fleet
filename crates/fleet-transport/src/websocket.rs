@@ -12,13 +12,15 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 /// the buffer grows to the frame the header announces, and is filled 4 KiB at a time. The write
 /// buffer is left at its default, because it allocates nothing until a message is sent, and both
 /// ends flush each message they send.
-pub(crate) const READ_BUFFER_SIZE: usize = 4 * 1024;
+#[doc(hidden)]
+pub const READ_BUFFER_SIZE: usize = 4 * 1024;
 
 /// The configuration of every WebSocket either end opens: the receive limit, the per-frame cap
 /// moved with it, and the [`READ_BUFFER_SIZE`]. Left at its default, the per-frame cap would refuse
 /// messages *below* the configured limit, which is the limit's business, not the framing's. One
 /// function, so the Server's endpoint and the Client's socket cannot drift apart (DEV-nine-crates-transport-apart).
-pub(crate) fn websocket_config(limit: usize) -> WebSocketConfig {
+#[doc(hidden)]
+pub fn websocket_config(limit: usize) -> WebSocketConfig {
     WebSocketConfig::default()
         .read_buffer_size(READ_BUFFER_SIZE)
         .max_message_size(Some(limit))
@@ -31,13 +33,14 @@ mod tests {
 
     /// A WebSocket holds a read buffer sized to an Agent's messages, not `tungstenite`'s 128 KiB,
     /// while the receive limit and the per-frame cap stay the configured limit, and the write side
-    /// stays at its defaults. The Server's endpoint and the Client's socket build their
-    /// configuration nowhere else.
+    /// stays at its defaults. That `opamp`'s endpoint and its client socket build their
+    /// configuration nowhere else is held in `opamp`, beside the sources it reads.
     /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn every_websocket_reads_into_a_small_buffer_under_the_configured_limit() {
         let default = WebSocketConfig::default();
-        for limit in [4096, crate::frame::DEFAULT_MAX_MESSAGE_SIZE] {
+        // The second limit is a large one, 64 MiB.
+        for limit in [4096, 64 << 20] {
             let config = websocket_config(limit);
             assert_eq!(config.read_buffer_size, 4 * 1024);
             assert!(config.read_buffer_size < default.read_buffer_size);
@@ -48,19 +51,6 @@ mod tests {
             assert_eq!(
                 config.accept_unmasked_frames,
                 default.accept_unmasked_frames
-            );
-        }
-        for (path, source) in [
-            ("server.rs", include_str!("server.rs")),
-            ("client/ws.rs", include_str!("client/ws.rs")),
-        ] {
-            assert!(
-                source.contains("crate::websocket::websocket_config("),
-                "{path} does not build its WebSocket configuration from websocket::websocket_config"
-            );
-            assert!(
-                !source.contains("WebSocketConfig"),
-                "{path} builds a WebSocket configuration of its own"
             );
         }
     }

@@ -10,11 +10,12 @@
 # Client gains is tested without an edit here, and one only the Server builds stays out, as does
 # one fleet-agent reaches only through a dev-dependency. Each of them runs on every platform the
 # Client runs on: fleet-util's no-follow file operations and unpackers have a Unix and a Windows
-# path, opamp's listener wakes its writers differently on each (SEC-writes-held-to-pace-floor),
-# fleet-core is what the Client shares with the Server, fleet-pki reads the certificates of
+# path, fleet-core is what the Client shares with the Server, fleet-pki reads the certificates of
 # both, fleet-tls builds the TLS and the HTTPS clients of both, and fleet-transport holds the
-# connections both share (DEV-nine-crates-transport-apart).
-# opamp is built with both of its features, as a Gateway serves its downstreams on its listener.
+# connections both share, whose listener wakes its writers differently on each platform
+# (SEC-writes-held-to-pace-floor, DEV-nine-crates-transport-apart).
+# opamp is built with both of its features, as a Gateway serves its downstreams with its endpoint
+# on fleet-transport's listener, which fleet-agent names with `server`.
 # fleet-tools is linted with them: every Client archive carries `opamp-fleetctl`, Windows
 # included (OPS-operator-program-fleetctl). Each crate with the post-quantum feature is built with
 # it, as every release artifact is (PKG-signatures-hybrid-ml-dsa §14); the default build is

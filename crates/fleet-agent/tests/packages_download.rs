@@ -488,7 +488,7 @@ async fn tls_origin(
     next: Option<String>,
 ) -> (SocketAddr, std::sync::Arc<std::sync::atomic::AtomicBool>) {
     use axum::Extension;
-    use opamp::server::listen::{ClientAuth, Listener, PeerCertificate, ServerTls};
+    use fleet_transport::server::listen::{ClientAuth, Listener, PeerCertificate, ServerTls};
     let key = rcgen::KeyPair::generate().expect("key");
     let cert = rcgen::CertificateParams::new(vec!["127.0.0.1".to_string()])
         .expect("params")
@@ -538,7 +538,7 @@ async fn tls_origin(
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let addr = listener.local_addr().expect("addr");
     tokio::spawn(
-        Listener::new(listener, opamp::server::listen::Handle::new())
+        Listener::new(listener, fleet_transport::server::listen::Handle::new())
             .with_tls(config)
             .serve(app),
     );

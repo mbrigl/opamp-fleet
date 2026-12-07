@@ -491,7 +491,7 @@ const SMALL_FLOOD: usize = 512 * 1024;
 struct Served {
     addr: SocketAddr,
     handler: Arc<Echo>,
-    handle: opamp::server::listen::Handle,
+    handle: fleet_transport::server::listen::Handle,
     /// How many connections the listener cut below the write floor.
     stalled: Arc<Mutex<usize>>,
 }
@@ -508,10 +508,10 @@ fn listen(window: Option<Duration>) -> Served {
         .expect("bind");
     let listener = socket.listen(64).expect("listen").into_std().expect("std");
     let addr = listener.local_addr().expect("addr");
-    let handle = opamp::server::listen::Handle::new();
+    let handle = fleet_transport::server::listen::Handle::new();
     let stalled = Arc::new(Mutex::new(0));
     let counted = stalled.clone();
-    let mut listener = opamp::server::listen::Listener::new(listener, handle.clone())
+    let mut listener = fleet_transport::server::listen::Listener::new(listener, handle.clone())
         .telling_stalled_writes(move |_, _, _| *counted.lock().unwrap() += 1);
     if let Some(window) = window {
         listener = listener.with_pace(window, 1024);
@@ -546,7 +546,7 @@ async fn a_blocked_close_ends_when_cut(close: Close) {
             Served {
                 addr,
                 handler,
-                handle: opamp::server::listen::Handle::new(),
+                handle: fleet_transport::server::listen::Handle::new(),
                 stalled: Arc::default(),
             }
         }

@@ -61,14 +61,10 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("client::http", Adapter),
             ("client::ws", Adapter),
             ("server", Adapter),
-            ("server::listen", Adapter),
-            ("server::pace", Adapter),
             // The server side of an Agent's protocol state, with no I/O.
             ("server::protocol", Core),
-            // The system's randomness, with `ring`.
+            // The system's randomness, with `ring`, for the reconnect jitter.
             ("random", Adapter),
-            // The WebSocket configuration both ends share, with `tungstenite`.
-            ("websocket", Adapter),
         ],
     ),
     (
@@ -112,6 +108,15 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The rule that plaintext goes to the loopback literals alone, on the standard library's
             // address types (DEV-nine-crates-transport-apart §29).
             ("loopback", Core),
+            // The system's randomness, with `ring`, for the listener's spread.
+            ("random", Adapter),
+            // The listener and its pace floors, with `axum`, `axum-server`, `hyper`, `socket2`,
+            // `rustls` and `fleet-tls`, behind `server` (DEV-nine-crates-transport-apart §6, §29).
+            ("server", Adapter),
+            ("server::listen", Adapter),
+            ("server::pace", Adapter),
+            // The WebSocket configuration both sides share, with `tungstenite`.
+            ("websocket", Adapter),
         ],
     ),
     (

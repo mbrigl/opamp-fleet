@@ -1218,10 +1218,10 @@ dependencies = [
  "fleet-pki",
  "fleet-server",
  "fleet-tls",
+ "fleet-transport",
  "fleet-util",
  "hex",
  "ml-dsa",
- "opamp",
  "rcgen",
  "reqwest",
  "ring",
@@ -1243,6 +1243,23 @@ dependencies = [
 [[package]]
 name = "fleet-transport"
 version = "0.1.0"
+dependencies = [
+ "axum",
+ "axum-server",
+ "fleet-tls",
+ "futures-util",
+ "h2",
+ "hyper",
+ "hyper-util",
+ "rcgen",
+ "reqwest",
+ "ring",
+ "rustls",
+ "socket2",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+]
 
 [[package]]
 name = "fleet-util"
@@ -2444,7 +2461,6 @@ name = "opamp"
 version = "0.20.0"
 dependencies = [
  "axum",
- "axum-server",
  "flate2",
  "fleet-tls",
  "fleet-transport",
@@ -2460,7 +2476,6 @@ dependencies = [
  "reqwest",
  "ring",
  "rustls",
- "socket2",
  "tokio",
  "tokio-tungstenite",
  "tracing",

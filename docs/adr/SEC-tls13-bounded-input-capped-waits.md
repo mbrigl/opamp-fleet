@@ -973,7 +973,7 @@ The transports and the message size limit (clauses 1 to 3):
   `scheme_selects_the_transport`, `rejects_an_unknown_scheme_and_unknown_keys` (clause 2);
   [`crates/fleet-agent/tests/http_transport_e2e.rs`](../../crates/fleet-agent/tests/http_transport_e2e.rs):
   `a_configuration_rollout_reaches_a_polling_client` (clause 2).
-- [`crates/opamp/src/websocket.rs`](../../crates/opamp/src/websocket.rs):
+- [`crates/opamp/src/websocket.rs`](../../crates/fleet-transport/src/websocket.rs):
   `every_websocket_reads_into_a_small_buffer_under_the_configured_limit` (clause 3). Both ends
   build their WebSocket configuration there, with the configured limit.
 - [`crates/opamp/tests/client_connection.rs`](../../crates/opamp/tests/client_connection.rs):
@@ -1008,7 +1008,7 @@ Reconnection, the cap on a named wait, and the bound on new connections (clause 
   `a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed` and
   `a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed`: a connection past
   the rate that speaks HTTP/2 anyway gets no answer and is closed;
-- [`crates/opamp/src/server/listen.rs`](../../crates/opamp/src/server/listen.rs):
+- [`crates/opamp/src/server/listen.rs`](../../crates/fleet-transport/src/server/listen.rs):
   `the_bucket_takes_its_rate_and_refills_at_it`, the rate of 200 a second without a listener;
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
   `the_new_connection_rate_and_the_drain_are_bounded`, the default of 200 and the refused `0`.
@@ -1143,8 +1143,8 @@ Connection setup, the drain, the pace floor, the connection cap and HTTP/2 (clau
     [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs): the
     listener's `SETTINGS` frame carries `SETTINGS_MAX_CONCURRENT_STREAMS` of 100;
   - `an_http2_peer_that_answers_no_ping_is_dropped` in
-    [`crates/opamp/src/server/listen.rs`](../../crates/opamp/src/server/listen.rs), with both
-    keep-alive bounds driven short;
+    [`crates/opamp/src/server/listen.rs`](../../crates/fleet-transport/src/server/listen.rs),
+    with both keep-alive bounds driven short;
   - `a_listener_pings_http2_every_thirty_seconds_and_waits_twenty` in the same file: a listener
     built without the test's seam carries the stated keep-alive bounds.
 

@@ -10,11 +10,9 @@
 //! which the handler calls.
 //!
 //! [`router`] hands out an axum [`Router`], so a surface can add its admission layers and
-//! neighbouring routes. [`listen`] serves the result, with its TLS and its bounds on connection
-//! setup.
+//! neighbouring routes. `fleet_transport::server::listen` serves the result, with its TLS and its
+//! bounds on connection setup (DEV-nine-crates-transport-apart §6).
 
-pub mod listen;
-pub mod pace;
 pub mod protocol;
 
 use std::future::Future;
@@ -30,6 +28,7 @@ use axum::http::{header, Extensions, HeaderMap, StatusCode, Version};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, MethodRouter};
 use axum::Router;
+use fleet_transport::server::{listen, pace};
 use futures_util::{SinkExt as _, StreamExt as _};
 use prost::Message as _;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -363,7 +362,7 @@ async fn upgrade<H: Handler>(
             let stream = pace::FrameMeter::new(hyper_util::rt::TokioIo::new(upgraded));
             // The transport's own guard, so an oversized frame is refused before it is buffered whole;
             // the loop still checks, because that is what turns the refusal into the 1009 close.
-            let config = crate::websocket::websocket_config(limit);
+            let config = fleet_transport::websocket::websocket_config(limit);
             let socket = WebSocketStream::from_raw_socket(stream, Role::Server, Some(config)).await;
             let messages = floor.map(pace::Messages::new);
             serve_socket(socket, endpoint, connection, outbound, messages, sessions).await;

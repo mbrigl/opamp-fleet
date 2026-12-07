@@ -101,4 +101,4 @@ fleet-server = { path = "../fleet-server" }
 fleet-agent = { path = "../fleet-agent" }
 # The end-to-end tests hand the real Server a listener handle. A development dependency links into
 # no artifact (DEV-nine-crates-transport-apart §22).
-opamp = { workspace = true, features = ["server"] }
+fleet-transport = { workspace = true, features = ["server"] }

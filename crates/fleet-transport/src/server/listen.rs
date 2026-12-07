@@ -38,8 +38,8 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 
 use super::pace::{self, H2Meter, Pace, WriteFloor, Writes, MIN_PACE_BYTES, PACE_WINDOW};
+use crate::loopback::is_loopback_literal;
 use fleet_tls::{certificates, private_key, provider, root_store, server_builder, Identity};
-use fleet_transport::loopback::is_loopback_literal;
 
 /// How long a connection may take to its first request, and an HTTP/1 request to its request line
 /// and headers: hyper's own default, with the timer that makes it take effect. It bounds nothing
@@ -147,7 +147,8 @@ impl Handle {
 /// The WebSocket sessions one listener has upgraded to: the signal that tells them to close, and
 /// their tasks, so a shutdown can wait for them and cut what outlives its deadline.
 #[derive(Clone)]
-pub(crate) struct Sessions {
+#[doc(hidden)]
+pub struct Sessions {
     shutdown: tokio::sync::watch::Receiver<Option<Option<Instant>>>,
     spread: Arc<std::sync::Mutex<Option<Instant>>>,
     /// This session's instant to close in a spread drain, drawn once: the loop that waits for it
@@ -159,7 +160,8 @@ pub(crate) struct Sessions {
 
 impl Sessions {
     /// Runs one session as a task of this listener's.
-    pub(crate) fn spawn(&self, session: impl Future<Output = ()> + Send + 'static) {
+    #[doc(hidden)]
+    pub fn spawn(&self, session: impl Future<Output = ()> + Send + 'static) {
         let mut tasks = self.tasks.lock().expect("sessions lock");
         // Ended sessions are reaped here, so a long-lived listener holds no record of them.
         while tasks.try_join_next().is_some() {}
@@ -168,7 +170,8 @@ impl Sessions {
 
     /// Resolves once the listener is shutting down and this session's turn to close has come: at
     /// once, or at an instant drawn over the window of a spread drain.
-    pub(crate) async fn closing(&mut self) {
+    #[doc(hidden)]
+    pub async fn closing(&mut self) {
         let _ = self.shutdown.wait_for(Option::is_some).await;
         let turn = *self.turn.get_or_insert_with(|| {
             let now = Instant::now();

@@ -12,7 +12,7 @@ use std::time::Duration;
 use axum::extract::Request;
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use opamp::server::listen::PeerCertificate;
+use fleet_transport::server::listen::PeerCertificate;
 use tokio::time::Instant;
 use tracing::{info, warn};
 

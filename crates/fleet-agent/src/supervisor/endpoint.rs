@@ -14,8 +14,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::locked::{Locked, SecretKind};
+use fleet_transport::server::listen::{Handle, Listener, HEADER_READ_TIMEOUT};
 use opamp::proto::{AgentToServer, ServerCapabilities, ServerToAgent, ServerToAgentFlags};
-use opamp::server::listen::{Handle, Listener, HEADER_READ_TIMEOUT};
 use opamp::server::{Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transports};
 use tracing::{debug, info, warn};
 use zeroize::Zeroizing;

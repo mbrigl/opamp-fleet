@@ -94,7 +94,7 @@ fn serve(config: &ServerConfig) -> (u16, fleet_server::ca::ClientCa) {
             listener,
             Some(planes.agent.rustls_config().expect("agent plane config")),
             64,
-            opamp::server::listen::Handle::new(),
+            fleet_transport::server::listen::Handle::new(),
         )
         .serve(fleet_server::agent_app(state, admission)),
     );

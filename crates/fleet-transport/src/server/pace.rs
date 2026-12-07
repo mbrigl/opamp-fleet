@@ -48,9 +48,10 @@ pub const MIN_PACE_BYTES: u64 = 64 * 1024;
 
 /// The floor one listener holds its bodies and messages to, attached to every request it serves.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Pace {
-    pub(crate) window: Duration,
-    pub(crate) min_bytes: u64,
+#[doc(hidden)]
+pub struct Pace {
+    pub window: Duration,
+    pub min_bytes: u64,
 }
 
 /// Holds every request body to its listener's floor, and answers one that fell below it `408`.
@@ -143,7 +144,8 @@ fn paced(body: Body, pace: Pace, stalled: Arc<AtomicBool>) -> Body {
 
 /// What the frame reader has learned of one socket's data messages.
 #[derive(Default, Debug, Clone, Copy)]
-pub(crate) struct Progress {
+#[doc(hidden)]
+pub struct Progress {
     /// A data message has begun and its final frame has not yet arrived whole.
     in_flight: bool,
     /// Payload bytes of data frames, in total.
@@ -154,20 +156,23 @@ pub(crate) struct Progress {
 
 /// A WebSocket's stream, read through: it follows the frame headers as the bytes arrive and
 /// records the progress of data messages, leaving the bytes themselves to the WebSocket library.
-pub(crate) struct FrameMeter<S> {
+#[doc(hidden)]
+pub struct FrameMeter<S> {
     inner: S,
     parser: Parser,
 }
 
 impl<S> FrameMeter<S> {
-    pub(crate) fn new(inner: S) -> Self {
+    #[doc(hidden)]
+    pub fn new(inner: S) -> Self {
         FrameMeter {
             inner,
             parser: Parser::default(),
         }
     }
 
-    pub(crate) fn progress(&self) -> Progress {
+    #[doc(hidden)]
+    pub fn progress(&self) -> Progress {
         self.parser.progress
     }
 }
@@ -282,26 +287,30 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for FrameMeter<S> {
 /// a row, with no message completed between them and less than the floor of data read, has fallen
 /// below it. A message that begins just before a check is therefore given at least one whole
 /// window.
-pub(crate) struct Messages {
+#[doc(hidden)]
+pub struct Messages {
     pace: Pace,
     at_check: Progress,
 }
 
 impl Messages {
-    pub(crate) fn new(pace: Pace) -> Self {
+    #[doc(hidden)]
+    pub fn new(pace: Pace) -> Self {
         Messages {
             pace,
             at_check: Progress::default(),
         }
     }
 
-    pub(crate) fn window(&self) -> Duration {
+    #[doc(hidden)]
+    pub fn window(&self) -> Duration {
         self.pace.window
     }
 
     /// One window passed, and `now` is what the reader has seen. `true` when a message in flight
     /// has fallen below the floor.
-    pub(crate) fn check(&mut self, now: Progress) -> bool {
+    #[doc(hidden)]
+    pub fn check(&mut self, now: Progress) -> bool {
         let behind = now.in_flight
             && self.at_check.in_flight
             && now.completed == self.at_check.completed
@@ -312,7 +321,8 @@ impl Messages {
 
     /// The loop was busy past a check and read nothing meanwhile, so the peer's bytes waited on this
     /// side: the next window is the peer's to make, from here.
-    pub(crate) fn rebase(&mut self, now: Progress) {
+    #[doc(hidden)]
+    pub fn rebase(&mut self, now: Progress) {
         self.at_check = Progress {
             in_flight: false,
             ..now
@@ -335,7 +345,8 @@ impl Messages {
 /// Each has windows of its own. A window's clock runs only while bytes wait for the peer: it
 /// pauses while the socket takes what it is offered, and while a body waits on its own source.
 /// One window below the floor cuts the whole connection.
-pub(crate) struct Writes {
+#[doc(hidden)]
+pub struct Writes {
     pace: Pace,
     peer: Option<SocketAddr>,
     certificate: OnceLock<CertificateDer<'static>>,
@@ -523,7 +534,8 @@ impl Writes {
     }
 
     /// The connection was upgraded: what waits from here is a WebSocket session's.
-    pub(crate) fn upgraded(&self) {
+    #[doc(hidden)]
+    pub fn upgraded(&self) {
         self.upgraded.store(true, Ordering::Release);
     }
 
@@ -1182,7 +1194,8 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for H2Meter<S> {
 
 /// A connection's [`Writes`], carried into each of its requests.
 #[derive(Clone)]
-pub(crate) struct WriteFloor(pub(crate) Arc<Writes>);
+#[doc(hidden)]
+pub struct WriteFloor(pub Arc<Writes>);
 
 /// The largest frame a response body hands hyper at once: a quarter of the floor, so what hyper
 /// has taken of a body is known to the floor's measure, and 16 KiB at most, the default frame of

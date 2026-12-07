@@ -17,8 +17,8 @@ use axum::http::{header, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
+use fleet_transport::server::listen::PeerCertificate;
 use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::server::listen::PeerCertificate;
 use opamp::server::{
     Closing, Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Unreadable,
 };

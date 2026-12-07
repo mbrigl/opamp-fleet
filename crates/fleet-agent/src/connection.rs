@@ -845,7 +845,7 @@ mod tests {
     #[tokio::test]
     async fn verify_presents_the_client_certificate_in_force() {
         use fleet_tls::Identity;
-        use opamp::server::listen::{ClientAuth, Handle, Listener, ServerTls};
+        use fleet_transport::server::listen::{ClientAuth, Handle, Listener, ServerTls};
         use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
 
         fleet_tls::install_ring_provider();

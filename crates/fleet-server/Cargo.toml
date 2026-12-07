@@ -29,8 +29,9 @@ opamp = { workspace = true, features = ["server"] }
 # (DEV-nine-crates-transport-apart §4).
 fleet-tls.workspace = true
 # The rule that plaintext goes to the loopback literals alone, by which the configuration and the
-# audit export are checked (DEV-nine-crates-transport-apart §29).
-fleet-transport.workspace = true
+# audit export are checked, and the listener both planes serve on
+# (DEV-nine-crates-transport-apart §6, §29).
+fleet-transport = { workspace = true, features = ["server"] }
 # The PKCS#11 primitives the Server and the operator program share (SEC-admission-by-client-certificate).
 fleet-core = { workspace = true, features = ["pkcs11"] }
 # The client and bootstrap CAs issue through `fleet-pki`'s `issue` (DEV-nine-crates-transport-apart §24).
@@ -57,7 +58,7 @@ constant_time_eq.workspace = true
 # SEC-admission-by-client-certificate: which CA issued the certificate a connection carries — the client CA's member, or the
 # bootstrap CA's enrolling host. The parser rcgen itself uses, already in the tree.
 x509-parser = { workspace = true, features = ["verify"] }
-# The configuration the listener of `opamp` serves with (DEV-nine-crates-transport-apart).
+# The configuration the listener of `fleet-transport` serves with (DEV-nine-crates-transport-apart).
 rustls.workspace = true
 rcgen.workspace = true
 # The CA keys and the audit key on a PKCS#11 token, signing through rcgen's `SigningKey`
