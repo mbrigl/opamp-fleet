@@ -649,6 +649,94 @@ mod tests {
         verify(&spki, b"a statement", &second).expect("verifies");
     }
 
+    /// The seed of the key forms below, and the SPKI (DER) of the key it derives.
+    fn seeded() -> (ml_dsa::Seed, Vec<u8>) {
+        let seed = ml_dsa::Seed::from([7u8; 32]);
+        let key = ml_dsa::SigningKey::<MlDsa65>::from_seed(&seed);
+        let spki = SubjectPublicKeyInfoOwned::from_key(&key.verifying_key())
+            .expect("spki")
+            .to_der()
+            .expect("der");
+        (seed, spki)
+    }
+
+    /// The key of `seed` as PKCS#8 DER in the `seed` form, as `ml-dsa` encodes it: version 1
+    /// (`v1(0)`), no attributes, no public key.
+    fn seed_form_der(seed: &ml_dsa::Seed) -> Vec<u8> {
+        use ml_dsa::pkcs8::EncodePrivateKey as _;
+        ml_dsa::SigningKey::<MlDsa65>::from_seed(seed)
+            .to_pkcs8_der()
+            .expect("pkcs8")
+            .as_bytes()
+            .to_vec()
+    }
+
+    /// A v2 PKCS#8 key (RFC 5958) loads from its seed, and the `[1]` public key beside it, here
+    /// another key's, is ignored.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn a_v2_key_loads_from_its_seed_and_ignores_the_public_key_beside_it() {
+        let (seed, derived) = seeded();
+        let v1 = seed_form_der(&seed);
+        let other = MlDsaKey::generate().expect("key");
+        let other_public = other.public_key();
+        let mut info = ml_dsa::pkcs8::PrivateKeyInfoRef::try_from(v1.as_slice()).expect("v1");
+        info.public_key =
+            Some(ml_dsa::pkcs8::der::asn1::BitStringRef::from_bytes(&other_public).expect("bits"));
+        let v2 = info.to_der().expect("v2");
+        // A SEQUENCE with a two-byte long-form length, then the version: INTEGER 1, v2(1).
+        assert_eq!(
+            v2[..2],
+            [0x30, 0x82],
+            "the document is no long-form SEQUENCE"
+        );
+        assert_eq!(
+            v2[4..7],
+            [0x02, 0x01, 0x01],
+            "the document's version is not INTEGER 1, v2(1)"
+        );
+
+        let loaded = MlDsaKey::from_pkcs8_der(&v2).expect("a v2 key loads");
+        let spki = loaded.spki().expect("spki");
+        assert_eq!(spki, derived, "the key is not the one its seed derives");
+        assert_ne!(
+            spki,
+            other.spki().expect("spki"),
+            "the embedded key was taken"
+        );
+    }
+
+    /// A v1 PKCS#8 key with `[0]` attributes loads from its seed. `pkcs8` 0.11 encodes no
+    /// attributes, so the DER is built by hand: one `friendlyName` attribute (PKCS#9) appended
+    /// to the `seed` form.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn a_v1_key_with_attributes_loads_from_its_seed() {
+        let (seed, derived) = seeded();
+        let v1 = seed_form_der(&seed);
+        assert_eq!(
+            v1[..2],
+            [0x30, 0x34],
+            "the seed form is not 52 bytes in a SEQUENCE"
+        );
+        let attributes: [u8; 21] = [
+            0xa0, 0x13, // [0] IMPLICIT SET OF Attribute
+            0x30, 0x11, // Attribute
+            0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x14, // friendlyName
+            0x31, 0x04, 0x1e, 0x02, 0x00, 0x6b, // SET { BMPString "k" }
+        ];
+        let mut der = vec![0x30, 0x34 + 21];
+        der.extend_from_slice(&v1[2..]);
+        der.extend_from_slice(&attributes);
+
+        let loaded = MlDsaKey::from_pkcs8_der(&der).expect("a key with attributes loads");
+        assert_eq!(
+            loaded.spki().expect("spki"),
+            derived,
+            "the key is not the one its seed derives"
+        );
+    }
+
     /// A self-signed certificate and a request of `P`, built with `x509-cert`.
     #[cfg(feature = "issue")]
     fn of_set<P>() -> (Vec<u8>, Vec<u8>)
