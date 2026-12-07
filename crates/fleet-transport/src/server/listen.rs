@@ -147,8 +147,7 @@ impl Handle {
 /// The WebSocket sessions one listener has upgraded to: the signal that tells them to close, and
 /// their tasks, so a shutdown can wait for them and cut what outlives its deadline.
 #[derive(Clone)]
-#[doc(hidden)]
-pub struct Sessions {
+pub(crate) struct Sessions {
     shutdown: tokio::sync::watch::Receiver<Option<Option<Instant>>>,
     spread: Arc<std::sync::Mutex<Option<Instant>>>,
     /// This session's instant to close in a spread drain, drawn once: the loop that waits for it
@@ -160,8 +159,7 @@ pub struct Sessions {
 
 impl Sessions {
     /// Runs one session as a task of this listener's.
-    #[doc(hidden)]
-    pub fn spawn(&self, session: impl Future<Output = ()> + Send + 'static) {
+    pub(crate) fn spawn(&self, session: impl Future<Output = ()> + Send + 'static) {
         let mut tasks = self.tasks.lock().expect("sessions lock");
         // Ended sessions are reaped here, so a long-lived listener holds no record of them.
         while tasks.try_join_next().is_some() {}
@@ -170,8 +168,7 @@ impl Sessions {
 
     /// Resolves once the listener is shutting down and this session's turn to close has come: at
     /// once, or at an instant drawn over the window of a spread drain.
-    #[doc(hidden)]
-    pub async fn closing(&mut self) {
+    pub(crate) async fn closing(&mut self) {
         let _ = self.shutdown.wait_for(Option::is_some).await;
         let turn = *self.turn.get_or_insert_with(|| {
             let now = Instant::now();
@@ -443,11 +440,12 @@ impl Listener {
         self
     }
 
-    /// Sets the floor on the pace of bodies and messages, [`PACE_WINDOW`] and [`MIN_PACE_BYTES`]
-    /// unless stated, and with it the floor on what the listener writes. For a test to drive them
-    /// short: the floors are no setting (SEC-tls13-bounded-input-capped-waits §18,
-    /// SEC-writes-held-to-pace-floor §1).
-    #[doc(hidden)]
+    /// Sets the floor on the pace of bodies and messages, and with it the floor on what the
+    /// listener writes: `min_bytes` within every `window`, once a body or a message has begun and
+    /// while bytes wait for the peer (SEC-tls13-bounded-input-capped-waits §18,
+    /// SEC-writes-held-to-pace-floor §1). A listener that is not given one holds [`MIN_PACE_BYTES`]
+    /// within every [`PACE_WINDOW`]. Whether the floors are a setting of a product is that
+    /// product's rule.
     #[must_use]
     pub fn with_pace(mut self, window: Duration, min_bytes: u64) -> Self {
         self.pace = (window, min_bytes);

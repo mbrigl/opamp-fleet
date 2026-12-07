@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::frame;
 use crate::proto::{AgentToServer, ServerToAgent};
-use fleet_transport::client::ws::{Connect, Connector, Silence, Socket};
+use fleet_transport::client::ws::{Connect, Connector, Live, Liveness, Silence, Socket};
 use fleet_transport::client::Backoff;
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::http::{HeaderMap, StatusCode};
@@ -246,15 +246,12 @@ async fn serve<S: Session, X: StopSignal>(
     // A Server that sends nothing for a heartbeat interval, not even the pong to a ping sent
     // half-way, is taken for lost: frozen, without power or cut off, it closes nothing, and TCP
     // would hold the connection for many minutes
-    // (API-silent-websocket-is-ended).
-    let silence = silence_of(settings.heartbeat);
-    let mut heard = tokio::time::Instant::now();
-    let mut pinged = None;
+    // (API-silent-websocket-is-ended). `fleet-transport`'s watch says when to ping and when to end.
+    let mut liveness = Liveness::new(silence_of(settings.heartbeat));
     // Whether a reply has been handled on this connection, not one that throttled.
     let mut answered = false;
 
     loop {
-        let quiet_until = silence.next(heard, pinged);
         let heartbeat_due = async {
             match heartbeat.as_mut() {
                 Some(interval) => {
@@ -264,7 +261,29 @@ async fn serve<S: Session, X: StopSignal>(
             }
         };
         tokio::select! {
-            incoming = socket.next() => {
+            live = liveness.next(&mut socket) => {
+                let incoming = match live {
+                    Live::Arrived(incoming) => incoming,
+                    Live::Ping => {
+                        if socket.send(Message::Ping(Vec::new().into())).await.is_err() {
+                            return Served::ConnectionLost;
+                        }
+                        continue;
+                    }
+                    Live::Silent => {
+                        // Nothing to close gracefully: a Server that does not answer a ping would
+                        // not read a close frame either.
+                        warn!(
+                            bound_ms = u64::try_from(liveness.silence().end_after.as_millis())
+                                .unwrap_or(u64::MAX),
+                            "nothing arrived from the server within the bound; ending the connection"
+                        );
+                        return Served::ConnectionLost;
+                    }
+                    // What a later version of the watch may ask for, which this driver does not
+                    // know, needs nothing of it.
+                    _ => continue,
+                };
                 let message = match incoming {
                     Some(Ok(message)) => message,
                     // The connection was capped at the receive limit, so a Server past it arrives
@@ -277,9 +296,6 @@ async fn serve<S: Session, X: StopSignal>(
                     }
                     None => return Served::ConnectionLost,
                 };
-                // Anything that arrives is a sign of life, a pong as much as a message.
-                heard = tokio::time::Instant::now();
-                pinged = None;
                 match message {
                     Message::Binary(data) => {
                         let reply: ServerToAgent = match frame::decode(&data, limit) {
@@ -355,21 +371,6 @@ async fn serve<S: Session, X: StopSignal>(
                 if send_all(&mut socket, session.routine(), limit).await.is_err() {
                     return Served::ConnectionLost;
                 }
-            }
-            () = tokio::time::sleep_until(quiet_until) => {
-                if pinged.is_some() {
-                    // Nothing to close gracefully: a Server that does not answer a ping would not
-                    // read a close frame either.
-                    warn!(
-                        bound_ms = u64::try_from(silence.end_after.as_millis()).unwrap_or(u64::MAX),
-                        "nothing arrived from the server within the bound; ending the connection"
-                    );
-                    return Served::ConnectionLost;
-                }
-                if socket.send(Message::Ping(Vec::new().into())).await.is_err() {
-                    return Served::ConnectionLost;
-                }
-                pinged = Some(tokio::time::Instant::now());
             }
             () = stop.requested() => {
                 say_goodbye(&mut socket, session, limit).await;

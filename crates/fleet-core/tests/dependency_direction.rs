@@ -102,8 +102,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         "fleet-transport",
         &[
             ("", Root),
-            // The backoff and the opening of a WebSocket within its bounds, with `tokio` and
-            // `tungstenite`, behind `client` (DEV-nine-crates-transport-apart §29).
+            // The backoff, the opening of a WebSocket within its bounds and the watch on a silent
+            // one, with `tokio` and `tungstenite`, behind `client`
+            // (DEV-nine-crates-transport-apart §29).
             ("client", Adapter),
             // The backoff draws its jitter from `random`.
             ("client::backoff", Adapter),
@@ -121,6 +122,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("server", Adapter),
             ("server::listen", Adapter),
             ("server::pace", Adapter),
+            // The paced WebSocket upgrade, with `axum`, `hyper` and `tungstenite`
+            // (DEV-nine-crates-transport-apart §29).
+            ("server::upgrade", Adapter),
             // The WebSocket configuration both sides share, with `tungstenite`.
             ("websocket", Adapter),
         ],

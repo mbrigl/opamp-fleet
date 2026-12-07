@@ -1,6 +1,6 @@
 [package]
 name = "fleet-transport"
-description = "The connections every end shares, below any protocol: the rule that plaintext goes to the loopback IP literals alone, with a hardened TLS listener, a bounded WebSocket connect and a jittered backoff behind features"
+description = "The connections every end shares, below any protocol: the rule that plaintext goes to the loopback IP literals alone, with a hardened TLS listener, a paced WebSocket upgrade, a bounded WebSocket connect with a watch on its silence and a jittered backoff behind features"
 # The crate's own version, below 1.0, not the product's release number in `[workspace.package]`
 # (DEV-nine-crates-transport-apart §2).
 version = "0.1.0"
@@ -20,12 +20,12 @@ include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 # What a client reads of an HTTP response: the `Retry-After` in delta-seconds
 # (DEV-nine-crates-transport-apart §29).
 response = ["dep:reqwest"]
-# The backoff with its jitter, the bounded opening of a WebSocket, the bounds of a silent one, and
-# the one WebSocket configuration a client shares with a server. It turns on `response`
+# The backoff with its jitter, the bounded opening of a WebSocket, the bounds of a silent one and
+# the watch that pings and ends it, and the one WebSocket configuration a client shares with a server. It turns on `response`
 # (DEV-nine-crates-transport-apart §29).
 client = ["response", "dep:tokio", "dep:tracing", "dep:ring", "dep:tokio-tungstenite", "dep:futures-util"]
-# The listener with its bounds and pace floors, the set of upgraded sessions a drain closes, and
-# the one WebSocket configuration (DEV-nine-crates-transport-apart §6, §29).
+# The listener with its bounds and pace floors, the paced WebSocket upgrade whose sessions a drain
+# closes, and the one WebSocket configuration (DEV-nine-crates-transport-apart §6, §29).
 server = ["dep:tokio", "dep:tracing", "dep:ring", "dep:axum", "dep:axum-server", "dep:hyper", "dep:hyper-util", "dep:socket2", "dep:tokio-tungstenite", "dep:futures-util", "dep:rustls", "dep:fleet-tls"]
 # Turns on `post-quantum` of `fleet-tls`, so a listener serves a second, ML-DSA identity
 # (DEV-nine-crates-transport-apart §29, SEC-agent-plane-ml-dsa-chains §9). It takes effect with
@@ -73,6 +73,10 @@ h2.workspace = true
 
 [[test]]
 name = "server_listen"
+required-features = ["server"]
+
+[[test]]
+name = "server_upgrade"
 required-features = ["server"]
 
 # docs.rs shows every part, each marked with the feature it needs.

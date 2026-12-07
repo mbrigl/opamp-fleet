@@ -12,15 +12,13 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 /// the buffer grows to the frame the header announces, and is filled 4 KiB at a time. The write
 /// buffer is left at its default, because it allocates nothing until a message is sent, and both
 /// ends flush each message they send.
-#[doc(hidden)]
-pub const READ_BUFFER_SIZE: usize = 4 * 1024;
+pub(crate) const READ_BUFFER_SIZE: usize = 4 * 1024;
 
 /// The configuration of every WebSocket either end opens: the receive limit, the per-frame cap
 /// moved with it, and the [`READ_BUFFER_SIZE`]. Left at its default, the per-frame cap would refuse
 /// messages *below* the configured limit, which is the limit's business, not the framing's. One
 /// function, so the Server's endpoint and the Client's socket cannot drift apart (DEV-nine-crates-transport-apart).
-#[doc(hidden)]
-pub fn websocket_config(limit: usize) -> WebSocketConfig {
+pub(crate) fn websocket_config(limit: usize) -> WebSocketConfig {
     WebSocketConfig::default()
         .read_buffer_size(READ_BUFFER_SIZE)
         .max_message_size(Some(limit))
@@ -56,9 +54,10 @@ mod tests {
         }
     }
 
-    /// The opening of a client's WebSocket builds its configuration nowhere but from
-    /// [`websocket_config`]. This is the half of the configuration's test that reads the sources
-    /// of this crate (DEV-nine-crates-transport-apart §29).
+    /// The opening of a client's WebSocket and the paced upgrade of a server's build their
+    /// configuration nowhere but from [`websocket_config`]. This is the half of the
+    /// configuration's test that reads the sources of this crate
+    /// (DEV-nine-crates-transport-apart §29).
     /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn every_websocket_of_this_crate_takes_the_one_configuration() {
@@ -70,6 +69,15 @@ mod tests {
         assert!(
             !source.contains("WebSocketConfig"),
             "client/ws.rs builds a WebSocket configuration of its own"
+        );
+        let source = include_str!("server/upgrade.rs");
+        assert!(
+            source.contains("crate::websocket::websocket_config("),
+            "server/upgrade.rs does not build its WebSocket configuration from websocket::websocket_config"
+        );
+        assert!(
+            !source.contains("WebSocketConfig"),
+            "server/upgrade.rs builds a WebSocket configuration of its own"
         );
     }
 }

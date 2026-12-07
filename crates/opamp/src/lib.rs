@@ -67,18 +67,18 @@ mod tests {
         );
     }
 
-    /// The endpoint builds its WebSocket configuration nowhere but from
-    /// `fleet_transport::websocket::websocket_config`, whose own test holds what it configures
-    /// (DEV-nine-crates-transport-apart §29). The client socket is opened by `fleet-transport`,
-    /// whose own scan holds its configuration; the client's sources here build none of their own.
-    /// This is the half of the configuration's test that reads the sources of this crate.
+    /// The endpoint's socket is built by `fleet-transport`'s paced upgrade, and the client's is
+    /// opened by `fleet-transport`; that both take `websocket_config` is held by the scan of the
+    /// same name there, and what it configures by that function's own test
+    /// (DEV-nine-crates-transport-apart §29). The endpoint goes through that upgrade, and the
+    /// sources here build no configuration of their own. This is the half of the configuration's test that reads the sources of this crate.
     /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn every_websocket_of_this_crate_takes_the_one_configuration() {
         let source = include_str!("server.rs");
         assert!(
-            source.contains("fleet_transport::websocket::websocket_config("),
-            "server.rs does not build its WebSocket configuration from websocket::websocket_config"
+            source.contains("Upgrade::check(") && source.contains(".accept("),
+            "server.rs does not take its WebSocket over through fleet-transport's paced upgrade"
         );
         assert!(
             !source.contains("WebSocketConfig"),

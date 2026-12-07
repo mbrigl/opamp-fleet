@@ -71,10 +71,6 @@ impl Backoff {
     /// next step where that is longer, so a wait of zero, or one shorter than the step, still
     /// waits the step (SEC-tls13-bounded-input-capped-waits §4). It takes the step, so refusals
     /// in a row grow along the backoff.
-    ///
-    /// Public only for the WebSocket and HTTP drivers of another crate, and no stable API
-    /// (DEV-nine-crates-transport-apart §29).
-    #[doc(hidden)]
     pub fn at_least_a_step(&mut self, named: Duration) -> Duration {
         named.min(Self::NAMED_WAIT_CAP).max(self.advance())
     }

@@ -46,12 +46,13 @@ fleet-tls = { workspace = true, optional = true }
 rustls = { workspace = true, optional = true }
 # The connections both sides share, below the protocol (DEV-nine-crates-transport-apart §26, §29):
 # the rule that plaintext goes to the loopback literals alone, by which the connection description
-# refuses it, the one WebSocket configuration, the backoff, the reading of a `Retry-After`, the
-# bounded opening of a WebSocket and the bounds of a silent one, which both drivers take, and the
-# listener with its pace floors, whose request extensions the endpoint reads.
+# refuses it, the backoff, the reading of a `Retry-After`, the bounded opening of a WebSocket and
+# the watch on a silent one, which both drivers take, and the listener with its pace floors and
+# the paced WebSocket upgrade the endpoint builds on.
 fleet-transport = { workspace = true, optional = true }
-# The endpoint's WebSocket upgrade, which takes the connection through hyper
-# (DEV-nine-crates-transport-apart §5, §13).
+# Named by `server` as DEV-nine-crates-transport-apart §3 lists it. The upgrade that takes the
+# connection through hyper is `fleet-transport`'s paced upgrade now, so `opamp`'s code names
+# neither; the record's list waits for the next normalization.
 hyper-util = { workspace = true, optional = true }
 hyper = { workspace = true, optional = true }
 
