@@ -147,8 +147,8 @@ Both binaries hold their configuration to a strict parse.
    - `tokio-tungstenite` is the client's own WebSocket library, so both sides frame alike.
    - The lint runs `opamp` with no feature, with `client`, with `server`, and with each of them
      and `post-quantum`.
-   - The lint runs `fleet-transport` with no feature, with `client`, with `server`, and with each
-     of them and `post-quantum`.
+   - The lint runs `fleet-transport` with no feature, with `response`, with `client`, with
+     `server`, and with each of `client` and `server` and `post-quantum`.
    - The lint runs `fleet-tls` with no feature, with `client`, with `post-quantum` and with both.
    - The lint runs `fleet-pki` with no feature, with `issue`, with `post-quantum` and with both.
    - docs.rs builds each crate with all features.
@@ -449,7 +449,8 @@ Both binaries hold their configuration to a strict parse.
     ([OPS-operator-program-fleetctl](OPS-operator-program-fleetctl.md)) and has no library.
     - Its `[dependencies]` must not name `fleet-agent` or `fleet-server`, in any target table.
     - Its `[dependencies]` must not name `opamp`. The tool speaks no OpAMP.
-    - It uses `fleet-tls`, `fleet-pki`, the items of `fleet-core` and the items of `fleet-util` that
+    - It uses `fleet-tls`, `fleet-pki`, `fleet-transport` with its `response` feature alone, the
+      items of `fleet-core` and the items of `fleet-util` that
       [DEV-nine-crates-transport-apart §17](DEV-nine-crates-transport-apart.md) names, rather than
       restating them.
     - It reads the operator's PKCS#12 file and its password file with the readers the Client uses
@@ -551,7 +552,7 @@ Both binaries hold their configuration to a strict parse.
     - `crates/opamp/src/client/backoff.rs` and `opamp::client::Backoff` are
       `crates/fleet-transport/src/client/backoff.rs` and `fleet_transport::client::Backoff`.
     - `opamp::client::retry_after_seconds` in `crates/opamp/src/client/mod.rs` is
-      `fleet_transport::client::retry_after_seconds`.
+      `fleet_transport::response::retry_after_seconds`.
     - The opening of a WebSocket in `crates/opamp/src/client/ws.rs` (`open`, `open_each`,
       `connect`, `connect_from`, `Connect`, `Socket`, `Connector`) is
       `crates/fleet-transport/src/client/ws.rs` and `fleet_transport::client::ws`.
@@ -583,7 +584,6 @@ Both binaries hold their configuration to a strict parse.
       - `client::Backoff`, exponential from one second to a minute with equal jitter. It draws
         the first wait after a lost connection over a window, and it floors and caps a named wait
         ([SEC-tls13-bounded-input-capped-waits §4](SEC-tls13-bounded-input-capped-waits.md));
-      - `client::retry_after_seconds`, the reading of a `Retry-After` in delta-seconds;
       - `client::ws::open`, the opening of a WebSocket, with the socket type `client::ws::Socket`
         and the connect error `client::ws::Connect`. One bound holds the name's resolution, and
         one bound holds each address in turn
@@ -591,6 +591,17 @@ Both binaries hold their configuration to a strict parse.
       - `client::ws::Silence`, the ping and end bounds of a silent WebSocket and `next`, the
         instant they are next acted on
         ([API-silent-websocket-is-ended](API-silent-websocket-is-ended.md)).
+    - Behind `response`, it holds what a client reads of an HTTP response:
+      - `response::read_within`, the read of a body into memory within a limit. It refuses a body
+        whose `Content-Length` states more than the limit before it reads it. It stops at the
+        first chunk past the limit. Its error says which of the two it was, or that the read
+        failed, and each caller words the refusal itself;
+      - `response::retry_after`, the `Retry-After` of a header map in delta-seconds;
+      - `response::retry_after_seconds`, the reading of the value.
+    - `response` adds `reqwest`. `client` turns on `response`.
+    - The operator tool may name `fleet-transport` with `response` alone. It then links no
+      WebSocket and no server stack through it.
+    - The items of `response` are stable API.
     - `client::ws::open` takes neutral inputs: the endpoint, the headers of the upgrade request,
       the connector, the message limit, the bound and the local address. It takes no
       `opamp::client::ws::Settings`, which carries the heartbeat. `opamp` derives the bound from
@@ -1042,7 +1053,8 @@ The tests below carry `Verifies: DEV-nine-crates-transport-apart`.
 - `crates/opamp/src/client/protocol.rs`, `ws.rs` and `http.rs` keep the client-side MUSTs under
   test ([DEV-nine-crates-transport-apart §7](DEV-nine-crates-transport-apart.md)).
 - `crates/fleet-transport/src/client/backoff.rs` and `crates/fleet-transport/src/client/ws.rs` hold
-  the backoff, the reading of a `Retry-After`, the bounded opening and `Silence`
+  the backoff, the bounded opening and `Silence`, and `crates/fleet-transport/src/response.rs`
+  holds the reading of a `Retry-After`
   ([DEV-nine-crates-transport-apart §29](DEV-nine-crates-transport-apart.md)). Their tests move
   with them under their names.
 - These tests hold the client connection and its cleartext rule
