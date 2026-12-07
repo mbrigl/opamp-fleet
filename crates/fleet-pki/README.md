@@ -1,0 +1,38 @@
+# fleet-pki
+
+Keys, certificate signing requests and X.509 certificates for Rust, read with
+[x509-parser](https://crates.io/crates/x509-parser) and signed with
+[rcgen](https://crates.io/crates/rcgen) on [ring](https://crates.io/crates/ring). It names no
+product, reads no configuration format and opens no file but the CA files a caller names.
+
+Without features it reads and verifies:
+
+- `fleet_pki` — what a certificate is known by: the hash of its issuer's name (`name_hash`), its
+  serial without separators or leading zeros (`normalize_serial`), and RFC 5280's bound of 20
+  octets on a serial.
+- `fleet_pki::read` — a certificate taken only when its serial fits that bound, its issuer and
+  serial, a signature verified with its key, and whether a CA issued it directly.
+- `fleet_pki::key` — a private key: read from and written to PKCS#8 PEM, its public key, its
+  fingerprint, and a signature with it. Every decoded copy is wiped on drop.
+- `fleet_pki::csr` — the strict decode of a PEM request, exactly one block and nothing around it,
+  and the reading of a URI it asks for.
+
+Two features add to it, and neither is on by default:
+
+- `issue` — `fleet_pki::issue`: a random positive serial of 16 bytes, a life that starts five
+  minutes before it is signed, a leaf by its role, and the authority that signs with a CA's
+  certificate and key. A program that only reads certificates leaves it off and links no issuing
+  code.
+- `post-quantum` — `fleet_pki::ml_dsa`: ML-DSA-65 of FIPS 204 with
+  [ml-dsa](https://crates.io/crates/ml-dsa) and [x509-cert](https://crates.io/crates/x509-cert):
+  a key in the PKCS#8 `seed` form, hedged signatures, requests read and built, and with `issue`
+  as well a CA that issues ML-DSA-65 certificates. ML-DSA-44 and ML-DSA-87 are refused, naming
+  their set. A default build carries no ML-DSA code.
+
+## Versions
+
+The crate carries a version of its own, below 1.0, apart from the product it is built in.
+
+## Licence
+
+Apache-2.0.

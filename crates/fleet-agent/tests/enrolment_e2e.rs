@@ -341,8 +341,8 @@ async fn enrol_and_renew(scheme: &str) {
     // The request proves the bootstrap certificate it was queued under (CLT-modes-and-gateway).
     let csr = std::fs::read(state_dir.join(fleet_agent::tls::PENDING_CSR_FILE)).expect("csr");
     assert!(
-        fleet_core::csr::requested_uri(
-            &fleet_core::csr::der(&csr).expect("one PEM block"),
+        fleet_pki::csr::requested_uri(
+            &fleet_pki::csr::der(&csr).expect("one PEM block"),
             fleet_core::bootstrap_proof::URI_PREFIX
         )
         .expect("a request")

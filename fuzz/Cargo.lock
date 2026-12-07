@@ -1049,6 +1049,7 @@ dependencies = [
  "clap",
  "dialoguer",
  "fleet-core",
+ "fleet-pki",
  "fleet-util",
  "futures-util",
  "hex",
@@ -1089,6 +1090,7 @@ version = "0.8.11"
 dependencies = [
  "cryptoki",
  "der 0.8.3",
+ "fleet-pki",
  "git2",
  "hex",
  "ml-dsa",
@@ -1100,7 +1102,6 @@ dependencies = [
  "serde",
  "sha2",
  "time",
- "x509-cert 0.3.0",
  "x509-parser",
  "zeroize",
 ]
@@ -1111,6 +1112,7 @@ version = "0.0.0"
 dependencies = [
  "fleet-agent",
  "fleet-core",
+ "fleet-pki",
  "fleet-server",
  "fleet-util",
  "libfuzzer-sys",
@@ -1122,6 +1124,21 @@ dependencies = [
  "toml",
  "x509-cert 0.3.0",
  "x509-parser",
+]
+
+[[package]]
+name = "fleet-pki"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "ml-dsa",
+ "rcgen",
+ "ring",
+ "sha2",
+ "time",
+ "x509-cert 0.3.0",
+ "x509-parser",
+ "zeroize",
 ]
 
 [[package]]
@@ -1137,6 +1154,7 @@ dependencies = [
  "deadpool-postgres",
  "flate2",
  "fleet-core",
+ "fleet-pki",
  "futures-util",
  "hex",
  "libc",

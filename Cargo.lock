@@ -1045,6 +1045,7 @@ dependencies = [
  "dialoguer",
  "flate2",
  "fleet-core",
+ "fleet-pki",
  "fleet-server",
  "fleet-util",
  "futures-util",
@@ -1095,6 +1096,7 @@ version = "0.8.11"
 dependencies = [
  "cryptoki",
  "der 0.8.3",
+ "fleet-pki",
  "git2",
  "hex",
  "ml-dsa",
@@ -1108,6 +1110,21 @@ dependencies = [
  "serde",
  "sha2",
  "syn 3.0.10",
+ "time",
+ "x509-cert 0.3.0",
+ "x509-parser",
+ "zeroize",
+]
+
+[[package]]
+name = "fleet-pki"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "ml-dsa",
+ "rcgen",
+ "ring",
+ "sha2",
  "tempfile",
  "time",
  "x509-cert 0.3.0",
@@ -1129,6 +1146,7 @@ dependencies = [
  "flate2",
  "fleet-agent",
  "fleet-core",
+ "fleet-pki",
  "futures-util",
  "hex",
  "libc",
@@ -1177,6 +1195,7 @@ dependencies = [
  "flate2",
  "fleet-agent",
  "fleet-core",
+ "fleet-pki",
  "fleet-server",
  "fleet-util",
  "hex",

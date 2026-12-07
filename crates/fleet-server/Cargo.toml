@@ -19,13 +19,15 @@ path = "src/main.rs"
 # served as bytes.
 # It also turns on the hybrid TLS key exchange of `opamp` (SEC-key-exchange-hybrid-ml-kem §7).
 # It also signs and serves the Agent plane's ML-DSA-65 chains, with the `x509-cert` the ML-DSA
-# certificates of `fleet-core` are built with (SEC-agent-plane-ml-dsa-chains §3).
-post-quantum = ["fleet-core/post-quantum", "opamp/post-quantum", "dep:x509-cert"]
+# certificates of `fleet-pki` are built with (SEC-agent-plane-ml-dsa-chains §3).
+post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "opamp/post-quantum", "dep:x509-cert"]
 
 [dependencies]
 opamp = { workspace = true, features = ["server"] }
 # The PKCS#11 primitives the Server and the operator program share (SEC-admission-by-client-certificate).
 fleet-core = { workspace = true, features = ["pkcs11"] }
+# The client and bootstrap CAs issue through `fleet-pki`'s `issue` (DEV-eight-crates-tls-pki-apart §24).
+fleet-pki = { workspace = true, features = ["issue"] }
 # Streaming a stored package artifact into the response body (PKG-signed-packages-and-delivery) — the same workspace
 # dependency the Client already builds on, promoted from dev-only.
 futures-util.workspace = true

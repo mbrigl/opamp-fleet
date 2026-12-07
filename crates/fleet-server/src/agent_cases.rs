@@ -1345,7 +1345,7 @@ impl AgentCases {
         // A request that is not one PEM block, or that carries both proofs, is refused where any
         // CSR is.
         let pem = std::str::from_utf8(&csr.csr).ok()?;
-        let csr_der = fleet_core::csr::der(pem.as_bytes()).ok()?;
+        let csr_der = fleet_pki::csr::der(pem.as_bytes()).ok()?;
         fleet_core::csr::proof(&csr_der, fleet_core::csr::Proof::Bootstrap)
             .ok()
             .flatten()?;

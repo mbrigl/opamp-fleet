@@ -2795,8 +2795,8 @@ mod tests {
             .signed_by(&leaf_key, &issuer)
             .expect("leaf")
             .pem();
-        let ml_dsa = fleet_core::x509::ml_dsa::Authority::self_signed(
-            fleet_core::x509::ml_dsa::MlDsaKey::generate().expect("key"),
+        let ml_dsa = fleet_pki::ml_dsa::Authority::self_signed(
+            fleet_pki::ml_dsa::MlDsaKey::generate().expect("key"),
             x509_cert::name::Name::from_str("CN=ML-DSA Server CA").expect("name"),
             std::time::SystemTime::now() + std::time::Duration::from_secs(86_400),
         )

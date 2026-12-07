@@ -750,8 +750,8 @@ mod tests {
     fn bootstrap_proof_of(csr: &[u8]) -> Option<(Vec<u8>, bool)> {
         use base64::Engine as _;
         use sha2::{Digest as _, Sha256};
-        let der = fleet_core::csr::der(csr).expect("one PEM block");
-        let encoded = fleet_core::csr::requested_uri(&der, fleet_core::bootstrap_proof::URI_PREFIX)
+        let der = fleet_pki::csr::der(csr).expect("one PEM block");
+        let encoded = fleet_pki::csr::requested_uri(&der, fleet_core::bootstrap_proof::URI_PREFIX)
             .expect("a request")?;
         let content = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .decode(encoded)
@@ -829,8 +829,8 @@ mod tests {
             "a renewal is no enrolment"
         );
         assert!(
-            fleet_core::csr::requested_uri(
-                &fleet_core::csr::der(&renewal).expect("one PEM block"),
+            fleet_pki::csr::requested_uri(
+                &fleet_pki::csr::der(&renewal).expect("one PEM block"),
                 fleet_core::renewal::URI_PREFIX
             )
             .expect("a request")

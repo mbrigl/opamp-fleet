@@ -11,7 +11,7 @@
 //! approves it ([`crate::enrolment`], SEC-admission-by-client-certificate).
 
 use fleet_core::csr::Proof;
-use fleet_core::x509::issue::{self, Role, CLOCK_SKEW};
+use fleet_pki::issue::{self, Role, CLOCK_SKEW};
 use rcgen::{CertificateSigningRequestParams, Issuer, KeyPair, SanType};
 use x509_parser::prelude::{FromDer, X509Certificate};
 use zeroize::Zeroizing;
@@ -21,7 +21,7 @@ use crate::fleet::KeyKind;
 pub use crate::pkcs11::UseCase;
 use crate::revocation::{CertId, Facts, Signed, SubjectValues};
 
-pub use fleet_core::x509::HOST_URI_PREFIX;
+pub use fleet_core::host::HOST_URI_PREFIX;
 
 /// The issuing authority, loaded once at startup. Holding it parsed is what makes `AppState`'s
 /// capability honest: `AcceptsConnectionSettingsRequest` is declared only while this exists.
@@ -50,7 +50,7 @@ pub struct ClientCa {
 /// The ML-DSA client CA and the common name its certificates carry.
 #[cfg(feature = "post-quantum")]
 struct MlDsaCa {
-    authority: fleet_core::x509::ml_dsa::Authority,
+    authority: fleet_pki::ml_dsa::Authority,
     leaf_name: String,
 }
 
@@ -60,7 +60,7 @@ impl MlDsaCa {
     /// (SEC-agent-plane-ml-dsa-chains §5, §6): refused, naming the keys, unless the key is
     /// ML-DSA-65 and the certificate's.
     fn load(cert_file: &std::path::Path, key_file: &std::path::Path) -> Result<Self, String> {
-        use fleet_core::x509::key::Key;
+        use fleet_pki::key::Key;
         let der = first_certificate(cert_file)?;
         let pem = Zeroizing::new(
             std::fs::read_to_string(key_file)
@@ -77,7 +77,7 @@ impl MlDsaCa {
                 ))
             }
         };
-        let authority = fleet_core::x509::ml_dsa::Authority::new(&der, key).map_err(|e| {
+        let authority = fleet_pki::ml_dsa::Authority::new(&der, key).map_err(|e| {
             format!(
                 "[client_ca] key_file_ml_dsa {} does not sign with cert_file_ml_dsa {}: {e}",
                 key_file.display(),
@@ -96,9 +96,9 @@ impl MlDsaCa {
 /// issuer; `None` when it does not parse.
 fn kind_of_ca(der: &[u8]) -> Option<(String, KeyKind)> {
     let (_, certificate) = X509Certificate::from_der(der).ok()?;
-    let issuer = crate::revocation::name_hash(certificate.subject().as_raw());
+    let issuer = fleet_pki::name_hash(certificate.subject().as_raw());
     #[cfg(feature = "post-quantum")]
-    if fleet_core::x509::ml_dsa::names_ml_dsa_65(
+    if fleet_pki::ml_dsa::names_ml_dsa_65(
         &certificate.public_key().algorithm.algorithm.to_id_string(),
     ) {
         return Some((issuer, KeyKind::MlDsa65));
@@ -353,7 +353,7 @@ impl ClientCa {
     #[cfg(feature = "post-quantum")]
     fn sign_ml_dsa(
         &self,
-        request: fleet_core::x509::ml_dsa::Request,
+        request: fleet_pki::ml_dsa::Request,
         host: &str,
         subject: &SubjectValues,
     ) -> Result<Signed, String> {
@@ -363,7 +363,7 @@ impl ClientCa {
         let (skew, not_after) = self.life()?;
         let uri = Ia5String::new(&format!("{HOST_URI_PREFIX}{host}"))
             .map_err(|e| format!("cannot name the host {host:?}: {e}"))?;
-        let der = ca.authority.issue(fleet_core::x509::ml_dsa::Leaf {
+        let der = ca.authority.issue(fleet_pki::ml_dsa::Leaf {
             role: Role::Client,
             subject: x509_name(&crate::bootstrap::carried_attributes(
                 subject,
@@ -502,7 +502,7 @@ impl ClientCa {
             .own_cas()
             .into_iter()
             .chain(self.trusted.iter().map(Vec::as_slice))
-            .filter_map(|der| fleet_core::x509::read::Ca::of(der).ok())
+            .filter_map(|der| fleet_pki::read::Ca::of(der).ok())
             .any(|ca| ca.issued(&old));
         if !issued {
             return Err(refused("its certificate was not issued by this CA"));
@@ -515,7 +515,7 @@ impl ClientCa {
         }
         let new_key = Sha256::digest(requested_key(&csr_der)?);
         let statement = fleet_core::renewal::statement(&new_key);
-        fleet_core::x509::read::verify(old.public_key(), &statement, signature)
+        fleet_pki::read::verify(old.public_key(), &statement, signature)
             .map_err(|_| refused("its signature does not verify with the certificate's key"))?;
         facts(old_der).map(Some)
     }
@@ -536,7 +536,7 @@ impl ClientCa {
 pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
     use base64::Engine as _;
     use sha2::{Digest, Sha256};
-    let csr_der = fleet_core::csr::der(csr_pem.as_bytes())?;
+    let csr_der = fleet_pki::csr::der(csr_pem.as_bytes())?;
     let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Bootstrap)? else {
         return Ok(None);
     };
@@ -553,7 +553,7 @@ pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
     }
     let new_key = Sha256::digest(requested_key(&csr_der)?);
     let statement = fleet_core::bootstrap_proof::statement(&new_key);
-    fleet_core::x509::read::verify(certificate.public_key(), &statement, signature)
+    fleet_pki::read::verify(certificate.public_key(), &statement, signature)
         .map_err(|_| refused("its signature does not verify with the certificate's key"))?;
     Ok(Some(der.to_vec()))
 }
@@ -566,7 +566,7 @@ pub fn bootstrap_proof(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
 /// parse, or a request that carries a renewal proof beside it.
 pub fn bootstrap_proof_certificate(csr_pem: &str) -> Result<Option<Vec<u8>>, String> {
     use base64::Engine as _;
-    let csr_der = fleet_core::csr::der(csr_pem.as_bytes())?;
+    let csr_der = fleet_pki::csr::der(csr_pem.as_bytes())?;
     let Some(encoded) = fleet_core::csr::proof(&csr_der, Proof::Bootstrap)? else {
         return Ok(None);
     };
@@ -583,7 +583,7 @@ pub fn bootstrap_proof_certificate(csr_pem: &str) -> Result<Option<Vec<u8>>, Str
 #[must_use]
 pub fn cert_id(der: &[u8]) -> Option<CertId> {
     let (_, certificate) = X509Certificate::from_der(der).ok()?;
-    let (issuer, serial) = fleet_core::x509::read::id(&certificate);
+    let (issuer, serial) = fleet_pki::read::id(&certificate);
     Some(CertId { issuer, serial })
 }
 
@@ -596,10 +596,10 @@ pub fn facts(der: &[u8]) -> Result<Facts, String> {
     use sha2::{Digest, Sha256};
     // A serial past RFC 5280's 20 octets is refused here: the register and every Gateway's list
     // are bounded on that length (Q-2).
-    let cert = fleet_core::x509::read::certificate(der)?;
+    let cert = fleet_pki::read::certificate(der)?;
     let not_after = cert.validity().not_after.timestamp();
-    let host = fleet_core::x509::read::host(&cert);
-    let (issuer, serial) = fleet_core::x509::read::id(&cert);
+    let host = fleet_core::host::read::host(&cert);
+    let (issuer, serial) = fleet_pki::read::id(&cert);
     Ok(Facts {
         id: CertId { issuer, serial },
         issuer_name: name_text(cert.issuer()),
@@ -893,7 +893,7 @@ fn uuid_claims(value: &str) -> Vec<[u8; 16]> {
     claims
 }
 
-/// A PEM certificate signing request, decoded once and strictly ([`fleet_core::csr::der`]): its
+/// A PEM certificate signing request, decoded once and strictly ([`fleet_pki::csr::der`]): its
 /// DER, and what rcgen reads from those bytes — the request's self-signature verified. Every proof,
 /// claim, and signed key is read from one request this way, never through a second PEM reader.
 ///
@@ -901,7 +901,7 @@ fn uuid_claims(value: &str) -> Vec<[u8; 16]> {
 /// Returns the `BadRequest` text for a request that is not exactly one PEM block, does not parse,
 /// or whose signature does not verify.
 fn read_request(csr_pem: &str) -> Result<(Vec<u8>, Request), String> {
-    let der = fleet_core::csr::der(csr_pem.as_bytes())?;
+    let der = fleet_pki::csr::der(csr_pem.as_bytes())?;
     // An ML-DSA key is told by its algorithm and read with `x509-cert`; every other request is
     // rcgen's, as before (SEC-agent-plane-ml-dsa-chains §14).
     #[cfg(feature = "post-quantum")]
@@ -909,11 +909,11 @@ fn read_request(csr_pem: &str) -> Result<(Vec<u8>, Request), String> {
         x509_parser::certification_request::X509CertificationRequest::from_der(&der)
     {
         let algorithm = &request.certification_request_info.subject_pki.algorithm;
-        if fleet_core::x509::ml_dsa::is_ml_dsa_65(
+        if fleet_pki::ml_dsa::is_ml_dsa_65(
             &algorithm.algorithm.to_id_string(),
             "the request's key",
         )? {
-            let request = fleet_core::x509::ml_dsa::request(&der)?
+            let request = fleet_pki::ml_dsa::request(&der)?
                 .ok_or("the certificate signing request does not parse")?;
             return Ok((der, Request::MlDsa(request)));
         }
@@ -927,7 +927,7 @@ fn read_request(csr_pem: &str) -> Result<(Vec<u8>, Request), String> {
 enum Request {
     Classical(Box<CertificateSigningRequestParams>),
     #[cfg(feature = "post-quantum")]
-    MlDsa(fleet_core::x509::ml_dsa::Request),
+    MlDsa(fleet_pki::ml_dsa::Request),
 }
 
 /// A subject of `attributes` in their order, in the encodings [`distinguished_name`] gives a
@@ -2007,7 +2007,7 @@ mod tests {
 
     /// A renewal proof signed with an ECDSA P-256 key holds, the curve every Client makes its key
     /// on, and so does one signed with a P-384 key: each curve's arm of
-    /// `fleet_core::x509::read::verify` is pinned by name, not by rcgen's default.
+    /// `fleet_pki::read::verify` is pinned by name, not by rcgen's default.
     /// Verifies: SEC-admission-by-client-certificate
     #[test]
     fn a_renewal_proof_holds_for_an_old_key_on_p256_and_on_p384() {
@@ -2135,7 +2135,7 @@ mod tests {
 
     /// `victim`'s proof, copied into a request of a key of the attacker's own.
     fn grafted(victim: &str) -> String {
-        let victim = fleet_core::csr::der(victim.as_bytes()).expect("victim");
+        let victim = fleet_pki::csr::der(victim.as_bytes()).expect("victim");
         let proof = CertificateSigningRequestParams::from_der(&victim.as_slice().into())
             .expect("victim")
             .params
@@ -2202,10 +2202,10 @@ mod tests {
         }
     }
 
-    /// No code of the Server, of `fleet-core` or of the Gateway — its tests included — reads PEM
-    /// with a reader of its own but `fleet_core::csr::der`: a request is decoded there alone, so
-    /// two readers cannot read two requests from one. A certificate's PEM is read by
-    /// `opamp::tls::certificates`, which no request reaches.
+    /// No code of the Server, of `fleet-core`, of `fleet-pki` or of the Gateway — its tests
+    /// included — reads PEM with a reader of its own but `fleet_pki::csr::der`: a request is
+    /// decoded there alone, so two readers cannot read two requests from one. A certificate's PEM
+    /// is read by `opamp::tls::certificates`, which no request reaches.
     /// Verifies: SEC-admission-by-client-certificate
     #[test]
     fn no_code_reads_a_request_through_another_pem_reader() {
@@ -2231,11 +2231,12 @@ mod tests {
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("crates");
-        let the_reader = crates.join("fleet-core/src/csr.rs");
+        let the_reader = crates.join("fleet-pki/src/csr.rs");
         let mut files = Vec::new();
         for tree in [
             "fleet-server/src",
             "fleet-core/src",
+            "fleet-pki/src",
             "fleet-agent/src/gateway",
         ] {
             walk(&crates.join(tree), &mut files);
@@ -2728,11 +2729,11 @@ mod tests {
         assert_eq!(signed.facts.host.as_deref(), Some("host-1"));
         assert_eq!(signed.facts.subject_values, six_values());
         let der = cert_der(&signed.pem);
-        let certificate = fleet_core::x509::read::certificate(&der).expect("ML-DSA-65 leaf");
+        let certificate = fleet_pki::read::certificate(&der).expect("ML-DSA-65 leaf");
         assert!(crate::tls::is_client_auth_leaf(&certificate));
         assert_eq!(
             certificate.public_key().algorithm.algorithm.to_id_string(),
-            fleet_core::x509::ml_dsa::ID_ML_DSA_65
+            fleet_pki::ml_dsa::ID_ML_DSA_65
         );
         let classical = csr("edge-01");
         assert_eq!(ca.requested_kind(&classical), Ok(KeyKind::Classical));
@@ -2877,7 +2878,7 @@ mod tests {
             .expect("signed");
         let after = time::OffsetDateTime::now_utc();
         let der = cert_der(&signed.pem);
-        let not_after = fleet_core::x509::read::certificate(&der)
+        let not_after = fleet_pki::read::certificate(&der)
             .expect("leaf")
             .validity()
             .not_after

@@ -995,7 +995,7 @@ mod tests {
         let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
         params.serial_number = Some(rcgen::SerialNumber::from(cert.raw_serial().to_vec()));
         params.subject_alt_names.push(rcgen::SanType::URI(
-            format!("{}{host}", fleet_core::x509::HOST_URI_PREFIX)
+            format!("{}{host}", fleet_core::host::HOST_URI_PREFIX)
                 .try_into()
                 .expect("uri"),
         ));

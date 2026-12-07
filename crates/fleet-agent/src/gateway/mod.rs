@@ -35,7 +35,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::telemetry::{CertificateEnds, CertificateRole, GatewayCounts, OpenConnection, Refusal};
 use axum::http::{header, StatusCode};
-use fleet_core::x509::read::Ca;
+use fleet_pki::read::Ca;
 use opamp::proto::{AgentToServer, ServerToAgent};
 use opamp::server::listen::{
     ClientAuth, Handle, Listener, PeerCertificate, ServerTls, HEADER_READ_TIMEOUT,
@@ -151,7 +151,7 @@ fn not_an_enrolment(report: &AgentToServer, presented: &[u8]) -> Option<&'static
     }
     // Read as the Server reads it: one PEM block, nothing around it, and no renewal proof beside
     // the bootstrap proof (CLT-modes-and-gateway §21).
-    let encoded = match fleet_core::csr::der(&csr.csr)
+    let encoded = match fleet_pki::csr::der(&csr.csr)
         .and_then(|der| fleet_core::csr::proof(&der, fleet_core::csr::Proof::Bootstrap))
     {
         Ok(Some(encoded)) => encoded,

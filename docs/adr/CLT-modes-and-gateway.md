@@ -1074,7 +1074,7 @@ These tests carry `Verifies: CLT-modes-and-gateway`. The one marked Q-2 also car
     `a_requested_uri_is_found_by_its_prefix` (clauses 18, 20);
     `a_request_with_both_proofs_is_refused_whichever_is_read` and
     `a_request_is_exactly_one_pem_block` (clause 21).
-  - [`crates/fleet-core/src/x509/read.rs`](../../crates/fleet-core/src/x509/read.rs):
+  - [`crates/fleet-core/src/x509/read.rs`](../../crates/fleet-pki/src/read.rs):
     `a_ca_issued_only_what_it_signed_directly` (clauses 21, 25).
   - [`crates/fleet-agent/src/csr.rs`](../../crates/fleet-agent/src/csr.rs):
     `an_enrolment_request_proves_its_bootstrap_certificate` (clause 20).

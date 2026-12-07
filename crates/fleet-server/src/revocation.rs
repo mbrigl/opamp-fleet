@@ -55,7 +55,7 @@ impl CertId {
     }
 }
 
-pub use fleet_core::x509::{name_hash, normalize_serial, MAX_SERIAL_HEX};
+use fleet_pki::{name_hash, normalize_serial, MAX_SERIAL_HEX};
 
 /// A CA whose certificates can be revoked: the client CA or the bootstrap CA (SEC-admission-by-client-certificate §27).
 #[derive(Clone, Debug, PartialEq, Eq)]

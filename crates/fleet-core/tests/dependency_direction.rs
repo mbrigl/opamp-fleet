@@ -74,6 +74,24 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
         ],
     ),
     (
+        "fleet-pki",
+        &[
+            // The rule of a certificate's name and serial, with `sha2` and `hex` alone.
+            ("", Core),
+            // The strict decode of a request and the URIs it asks for, with `x509-parser`.
+            ("csr", Adapter),
+            // What every issued certificate gets, with `ring`, `rcgen` and `time`, behind `issue`.
+            ("issue", Adapter),
+            // A host or CA key of either kind, with `rcgen` and, with `post-quantum`, `ml-dsa`.
+            ("key", Adapter),
+            // ML-DSA-65 keys, requests and certificates, with `ml-dsa`, `x509-cert` and `ring`
+            // (SEC-agent-plane-ml-dsa-chains).
+            ("ml_dsa", Adapter),
+            // A certificate read and verified, with `x509-parser` and `ring`.
+            ("read", Adapter),
+        ],
+    ),
+    (
         "fleet-core",
         &[
             ("", Root),
@@ -82,12 +100,15 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The link of an audit record's hash chain, which the Server and the Client share.
             ("audit_chain", Core),
             ("bootstrap_proof", Core),
-            // Reading what a CSR asks for, with `x509-parser`.
+            // The proofs a CSR carries, read through `fleet_pki::csr`.
             ("csr", Adapter),
             ("ending", Core),
             // A certificate's end read with `x509-parser` and `time`.
             ("ending::read", Adapter),
+            // The URI that names a host, and the host one that names none is taken for.
             ("host", Core),
+            // The host a certificate names, read with `x509-parser`.
+            ("host::read", Adapter),
             ("naming", Core),
             ("package", Core),
             // The check of a package signature pair, with `ring` and `ml-dsa`
@@ -105,16 +126,6 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The shape of the Gateways' revocation list, which the Server writes and a Gateway reads.
             ("revocation_list", Core),
             ("version", Core),
-            // What a client certificate is known by; read with `x509-parser`, and issued with
-            // `ring` and `rcgen`.
-            ("x509", Core),
-            ("x509::issue", Adapter),
-            // A host or CA key of either kind, with `rcgen` and, with `post-quantum`, `ml-dsa`.
-            ("x509::key", Adapter),
-            // ML-DSA-65 keys, requests and certificates, with `ml-dsa`, `x509-cert` and `ring`
-            // (SEC-agent-plane-ml-dsa-chains).
-            ("x509::ml_dsa", Adapter),
-            ("x509::read", Adapter),
         ],
     ),
     (
@@ -327,7 +338,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("package", Adapter),
             ("pki", Adapter),
             // The ML-DSA-65 CAs and server certificates, with `x509-cert` through
-            // `fleet_core::x509::ml_dsa`, only with `post-quantum` (SEC-agent-plane-ml-dsa-chains).
+            // `fleet_pki::ml_dsa`, only with `post-quantum` (SEC-agent-plane-ml-dsa-chains).
             ("pki::ml_dsa", Adapter),
             ("signing", Adapter),
             ("token", Adapter),
@@ -371,6 +382,7 @@ const CLOCKS: &[&str] = &["SystemTime", "Instant"];
 /// The workspace crates a core module may reach into, by the name code uses for them.
 const WORKSPACE_CRATES: &[(&str, &str)] = &[
     ("opamp", "opamp"),
+    ("fleet_pki", "fleet-pki"),
     ("fleet_core", "fleet-core"),
     ("fleet_util", "fleet-util"),
 ];

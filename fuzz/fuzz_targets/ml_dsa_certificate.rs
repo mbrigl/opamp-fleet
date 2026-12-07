@@ -8,8 +8,8 @@ use std::str::FromStr as _;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
-use fleet_core::x509::ml_dsa::{Authority, MlDsaKey};
-use fleet_core::x509::read;
+use fleet_pki::ml_dsa::{Authority, MlDsaKey};
+use fleet_pki::read;
 use libfuzzer_sys::fuzz_target;
 
 fn ca() -> &'static read::Ca {
@@ -28,7 +28,7 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
     let _ = read::id(&certificate);
-    let _ = read::host(&certificate);
+    let _ = fleet_core::host::read::host(&certificate);
     assert!(
         !ca().issued(&certificate),
         "a certificate passed as issued by a key it never saw"

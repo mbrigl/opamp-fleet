@@ -9,13 +9,14 @@
 
 use std::path::Path;
 
-use fleet_core::x509::read::Ca;
+use fleet_pki::name_hash;
+use fleet_pki::read::Ca;
 use opamp::server::listen::{ClientAuth, ServerTls};
 use opamp::tls::Identity;
 use x509_parser::prelude::{FromDer, X509Certificate};
 
 use crate::config::{EnrolmentConfig, RestTlsConfig, TlsConfig};
-use crate::revocation::{name_hash, Authority, CertId, SubjectValues};
+use crate::revocation::{Authority, CertId, SubjectValues};
 
 /// The material each plane serves with, and who issued what the Agent plane admits.
 pub struct PlaneTls {
@@ -119,7 +120,7 @@ pub fn enrolling(certificate: &[u8]) -> Peer {
     let fingerprint = hex::encode(Sha256::digest(certificate));
     match X509Certificate::from_der(certificate) {
         Ok((_, parsed)) => {
-            let (issuer, serial) = fleet_core::x509::read::id(&parsed);
+            let (issuer, serial) = fleet_pki::read::id(&parsed);
             Peer::Enrolling {
                 subject: crate::ca::name_text(parsed.subject()),
                 carried: Box::new(crate::ca::carried_subject(parsed.subject())),
@@ -281,7 +282,7 @@ fn identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
 /// is, and refused unless the key is ML-DSA-65 and the certificate's.
 #[cfg(feature = "post-quantum")]
 fn ml_dsa_identity(cert_file: &Path, key_file: &Path) -> Result<Identity, String> {
-    use fleet_core::x509::key::Key;
+    use fleet_pki::key::Key;
     let identity = identity(cert_file, key_file)?;
     let pem = std::str::from_utf8(&identity.key_pem)
         .map_err(|_| format!("[tls] key_file_ml_dsa {} is no PEM", key_file.display()))?;
@@ -326,7 +327,7 @@ pub fn is_ml_dsa(ca: &Ca) -> bool {
     {
         use x509_parser::prelude::SubjectPublicKeyInfo;
         SubjectPublicKeyInfo::from_der(&ca.key).is_ok_and(|(_, key)| {
-            fleet_core::x509::ml_dsa::names_ml_dsa_65(&key.algorithm.algorithm.to_id_string())
+            fleet_pki::ml_dsa::names_ml_dsa_65(&key.algorithm.algorithm.to_id_string())
         })
     }
     #[cfg(not(feature = "post-quantum"))]

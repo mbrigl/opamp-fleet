@@ -1,0 +1,51 @@
+[package]
+name = "fleet-pki"
+description = "Keys, certificate signing requests and X.509 certificates: reading and verifying them, ML-DSA-65 behind a feature, and issuing behind another"
+# The crate's own version, below 1.0, not the product's release number in `[workspace.package]`
+# (DEV-eight-crates-tls-pki-apart §2).
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = true
+repository = "https://github.com/mbrigl/opamp-fleet"
+readme = "README.md"
+keywords = ["x509", "pki", "csr", "ml-dsa", "certificate"]
+categories = ["cryptography"]
+include = ["src/**", "README.md", "LICENSE", "NOTICE"]
+
+# Neither feature is on by default: a default build reads and verifies classical keys, requests
+# and certificates, carries no ML-DSA code, and issues nothing
+# (DEV-eight-crates-tls-pki-apart §24).
+[features]
+# What signs a certificate: the random serial, the clock skew, the leaf by its role, the authority
+# loaded from a CA's certificate and key file, and with `post-quantum` the ML-DSA-65 `Authority`
+# and `Leaf`. The Server and the operator tool turn it on; the Client must not, outside its tests.
+issue = ["dep:time"]
+# ML-DSA-65 keys, requests and certificates with `ml-dsa` and `x509-cert` (SEC-agent-plane-ml-dsa-chains
+# §1, §3). An ML-DSA key loads from PKCS#8 in the `seed` form, signs hedged and is wiped on drop.
+post-quantum = ["dep:ml-dsa", "dep:x509-cert", "ml-dsa/pkcs8", "ml-dsa/rand_core", "ml-dsa/zeroize"]
+
+[dependencies]
+# A classical key, read, written and signed with; and a request a test builds.
+rcgen.workspace = true
+# A certificate and a request as they are read, and a CA's signature checked with `verify`.
+x509-parser = { workspace = true, features = ["verify"] }
+# A name's hash and a key's fingerprint.
+sha2.workspace = true
+hex.workspace = true
+# A signature verified, and a serial drawn from the system's secure random source.
+ring.workspace = true
+# The date type rcgen speaks, which the clock skew of an issued certificate is given in.
+time = { workspace = true, optional = true }
+# Every PEM or DER copy of a private key is wiped on drop (SEC-secrets-wiped-client-copies-locked).
+zeroize.workspace = true
+# ML-DSA-65 of FIPS 204, only with `post-quantum`.
+ml-dsa = { workspace = true, optional = true }
+# Every ML-DSA certificate is built and every ML-DSA request read with `x509-cert`, which rcgen
+# cannot on ring. Only with `post-quantum`.
+x509-cert = { workspace = true, optional = true, features = ["builder", "pem"] }
+
+[dev-dependencies]
+# A CA's files written for the test that loads them.
+tempfile = "3"

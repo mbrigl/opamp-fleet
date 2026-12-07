@@ -72,7 +72,7 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-Six crates in one workspace
+Seven crates in one workspace
 ([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md)):
 
 - **`opamp`** — the OpAMP communication layer, publishable on its own
@@ -127,6 +127,25 @@ Six crates in one workspace
   and on `https://` alike, since its HTTPS clients take the rustls configuration it builds; its
   exempt form (`ClientTls::exempt`) offers and accepts what it would without the anchor
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
+- **`fleet-pki`** — keys, certificate requests and certificates, publishable on its own and named
+  by nothing of this project: no URI, no product name, no other workspace crate
+  ([DEV-eight-crates-tls-pki-apart §24](adr/DEV-eight-crates-tls-pki-apart.md),
+  [DEV-eight-crates-tls-pki-apart §27](adr/DEV-eight-crates-tls-pki-apart.md)). Its root is the
+  rule of what a certificate is known by — its issuer as the hash of its name (`name_hash`), its
+  serial without separators or leading zeros, and the 20-octet bound on it — read with
+  `x509-parser` by the adapter `read`, which also verifies a signature and tells whether a CA
+  (`read::Ca`) issued a certificate. `csr` decodes a request strictly, one PEM block and nothing
+  around it, and reads a URI it asks for. A host or CA key of either kind, with its PEM, public key,
+  fingerprint and signature, is the adapter `key`. Behind the feature `issue`, which only the
+  Server and the operator tool turn on, the adapter `issue` holds the random serial and the clock
+  skew every issued certificate gets, the shape of a leaf by its role and the loading of a CA from
+  its certificate and key file. Behind the feature `post-quantum`, the adapter `ml_dsa` holds the
+  ML-DSA-65 keys and reads and builds an ML-DSA-65 request with `x509-cert`; with `issue` as well,
+  it builds ML-DSA-65 CA and leaf certificates. Through it, `read` checks that an ML-DSA CA issued
+  a certificate and verifies a renewal proof's ML-DSA-65 signature
+  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)). The Client links it
+  without `issue`, and `scripts/check-rust.sh` fails a normal dependency graph of `fleet-agent`
+  that turns `issue` on.
 - **`fleet-core`** — what the Server and the Client implement identically beyond the protocol: the
   project's own `supervisor.*` attribute keys, which a Client states and the Server reads
   (`attributes`), the version taken apart (`version`), the platform aliases (`platform`), the
@@ -137,7 +156,9 @@ Six crates in one workspace
   `package::pair`, only with the feature `post-quantum`
   ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)), the
   renewal proof (`renewal`) and the bootstrap proof (`bootstrap_proof`) a CSR carries — read from
-  a CSR by the adapter `csr` — the host a certificate that names none is taken for, when a
+  a CSR by the adapter `csr` through `fleet-pki`'s — the URI that names a certificate's host and
+  the host a certificate that names none is taken for (`host`), with the host a certificate names
+  read by the adapter `host::read`, when a
   certificate counts as ending, with its end read and put in the line `pki status` prints by the
   adapter `ending::read`, for both programs and the running Server, what a certificate is called
   (`naming`),
@@ -145,11 +166,6 @@ Six crates in one workspace
   of the Server's and the Client's audit chains (`audit_chain`), where the Server serves
   the Gateways' revocation list and the shape of its body, which the Server writes and a Gateway
   reads (`revocation_list`),
-  what a client certificate is known by on the Server and on a Gateway alike — its host, its issuer
-  and serial, and the 20-octet bound on its serial — whose rule is the core `x509`, read with
-  `x509-parser` by the adapter `x509::read`, with the random serial and the clock skew every issued
-  certificate gets, the shape of a leaf by its role and the loading of a CA from its certificate
-  and key file, by the Server's two CAs and the operator tool alike, in the adapter `x509::issue`;
   the first certificate of a CA file is read by `opamp::tls::first_certificate` — and the
   bootstrap certificate's PKCS#12 file, whose rule is core and whose reading and writing with
   `p12-keystore` is the adapter `pkcs12::file` (SEC-bootstrap-certificates-and-enrolment) — and,
@@ -158,12 +174,8 @@ Six crates in one workspace
   the slot of a token by its label, the login, the curve P-256, a key's point and the DER of a
   token's signature
   ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md)).
-  A host or CA key of either kind, with its PEM, public key, fingerprint and signature, is the
-  adapter `x509::key`. Behind the feature `post-quantum`, the adapter `x509::ml_dsa` holds the
-  ML-DSA-65 keys, reads an ML-DSA-65 request, and builds ML-DSA-65 CA and leaf certificates with
-  `x509-cert`. Through it, `x509::read` checks that an ML-DSA CA issued a certificate and verifies
-  a renewal proof's ML-DSA-65 signature
-  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
+  It reads certificates and requests through `fleet-pki`, the one workspace crate it names, and
+  issues none: only its tests turn on `issue`.
 - **`fleet-util`** — what the Client and the operator tool share and the Server does not use
   ([DEV-eight-crates-tls-pki-apart](adr/DEV-eight-crates-tls-pki-apart.md)):
   the unpackers of a package's artifact and the 7z Unix-mode convention (`archive`), the links a
@@ -187,7 +199,7 @@ Six crates in one workspace
   — its `pki` commands make the fleet's certificates and, through
   `token`, the CA keys and the audit key on a PKCS#11 token, and `pki p12-extract` takes a pair out
   of a PKCS#12 file (OPS-operator-program-fleetctl). `pki::ml_dsa`, only with `post-quantum`, makes
-  the ML-DSA-65 CAs and server certificates through `fleet_core::x509::ml_dsa`
+  the ML-DSA-65 CAs and server certificates through `fleet_pki::ml_dsa`
   (SEC-agent-plane-ml-dsa-chains). `gpgv` verifies an upstream's OpenPGP signature
   (OPS-operator-program-fleetctl §29); no command calls it yet. `fetch` reads every download
   within a cap, and `fetch::upstream` holds the parsers of what upstream sends; the crate has no

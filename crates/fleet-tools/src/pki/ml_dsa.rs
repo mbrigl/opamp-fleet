@@ -1,6 +1,6 @@
 //! The ML-DSA-65 set of `opamp-fleetctl pki` (SEC-agent-plane-ml-dsa-chains §4, §16 to §18): the
 //! ML-DSA server CA, the ML-DSA client CA and the ML-DSA server certificate, built with
-//! `fleet_core::x509::ml_dsa` and `x509-cert` in the shapes the classical ones have
+//! `fleet_pki::ml_dsa` and `x509-cert` in the shapes the classical ones have
 //! (OPS-operator-program-fleetctl §9, §10, §13 and §18). Only a build with `post-quantum`
 //! carries this module.
 
@@ -8,9 +8,9 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use fleet_core::naming;
-use fleet_core::x509::issue::{Role, CLOCK_SKEW};
-use fleet_core::x509::key::Key;
-use fleet_core::x509::ml_dsa::{Authority, Leaf, MlDsaKey};
+use fleet_pki::issue::{Role, CLOCK_SKEW};
+use fleet_pki::key::Key;
+use fleet_pki::ml_dsa::{Authority, Leaf, MlDsaKey};
 use rcgen::SanType;
 use time::OffsetDateTime;
 use x509_cert::attr::AttributeTypeAndValue;
