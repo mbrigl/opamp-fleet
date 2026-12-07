@@ -90,4 +90,4 @@ every new key it makes. Against a host that is compromised now, revoke its certi
 **What it costs.** A host renews only once two thirds of its certificate's life have passed. A
 host that goes offline just before that has a third of the life left, and if it stays away longer,
 its certificate ends and it must enrol again. Choose `validity_days` at least three times the
-longest time a host may be away. At the most, 90 days, that time is 30 days.
+longest time a host may be away. At 90 days, the most it may be, a host may be away for 30 days.

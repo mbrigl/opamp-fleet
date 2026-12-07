@@ -3,8 +3,10 @@
 [← User Manual](README.md) · [The Server](server.md) · [The Client](client.md) ·
 [A host's life](lifecycle.md)
 
-This page takes a fleet to the release this manual describes, 0.8.9. It has two parts:
+This page takes a fleet to the release this manual describes, 0.8.9. It has three parts:
 
+- [From 0.8.10 to 0.8.11](#from-0810-to-0811): the one step a fleet takes before its Server
+  runs 0.8.11.
 - [From 0.8.8 to 0.8.9](#from-088-to-089): what an operator notices on a fleet that runs 0.8.8,
   and what, if anything, to do.
 - [From 0.5](#from-05): a fleet on a 0.5 release, in one pass. Such a fleet arrives at 0.8.9 too,
@@ -17,6 +19,8 @@ behaviour.
 A fleet that holds [ML-DSA-65 certificates](setup.md#ml-dsa-65-certificates) rolls its Server back
 only after it takes the ML-DSA server CA out of every host's `server-ca.pem`. A Server rolled back
 first serves the classical chain alone, and cuts off every host that holds that CA.
+
+## From 0.8.10 to 0.8.11
 
 **Before the Server is upgraded to 0.8.11 or later, lower `[client_ca] validity_days` to 90 or
 less.** From 0.8.11 on, the Server refuses a longer life at startup, naming
@@ -270,7 +274,8 @@ and its service stays down.
 3. **Edit `server.toml`.** Remove `advertised_url`: every package is offered as a path on this
    Server. Make `[connection_offer] endpoint` a `wss://` or `https://` URL, or remove it: an offer
    never moves a Client to plaintext, and the Server refuses to start on one. The Server refuses
-   either key at startup, naming it. A TLS-terminating proxy in front of the operator plane keeps
+   either key at startup, naming it. Lower `[client_ca] validity_days` to 90 or less; this Server
+   refuses a longer life at startup. A TLS-terminating proxy in front of the operator plane keeps
    the `Host` the browser sent, or a body-less `POST` from the UI is refused `403`.
 4. **Stop the Server and migrate**, as
    [Upgrading to one data directory](server.md#upgrading-to-one-data-directory) says, step by

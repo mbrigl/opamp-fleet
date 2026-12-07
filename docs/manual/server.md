@@ -667,8 +667,8 @@ private key on the [`[pkcs11]`](#pkcs11) token. Both or neither stop the Server 
 the two.
 
 `validity_days` is the life of every client certificate the Server issues, 30 by default. It runs
-from 1 to 90, so a copied key opens nothing after 90 days at the most. Any other value stops the
-Server at startup, naming `[client_ca] validity_days` and the bound.
+from 1 to 90, so a copied key opens nothing after 90 days at the most. A value above 90 stops the
+Server at startup, naming `[client_ca] validity_days` and the bound; so does 0.
 
 `cert_file_ml_dsa` and `key_file_ml_dsa`, both or neither, are the ML-DSA-65 client CA. Its key is
 a PKCS#8 PEM file in the `seed` form, never a label on the token. `validity_days` holds for both

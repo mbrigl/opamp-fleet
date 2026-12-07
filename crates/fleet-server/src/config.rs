@@ -1598,7 +1598,8 @@ pub const MAX_CLIENT_CERTIFICATE_DAYS: u32 = 90;
 
 /// A month: short enough that a certificate stolen unnoticed is good for weeks, not a quarter;
 /// long enough that a host offline for ten days still renews on its own, renewing at two thirds
-/// of the life (SEC-admission-by-client-certificate §8, §10).
+/// of the life (SEC-admission-by-client-certificate §8; the ten days correct its fortnight, as
+/// the Context of SEC-client-certificate-life-bounded says).
 fn default_validity_days() -> u32 {
     30
 }
