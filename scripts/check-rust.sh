@@ -249,27 +249,22 @@ for c in "${pq_crates[@]}"; do pq_packs+=(-p "$c"); done
 graph_features="$pq_features"
 # In a scope, the post-quantum pass covers the affected crates whose manifest declares the
 # feature, in the order of the members; a crate without it, such as fleet-util, has no such pass.
-# It turns the feature on in each crate with it that those crates depend on as well, development
-# dependencies included, as the whole run does: a test of fleet-tools runs fleet-server, which
-# fleet-tools' own feature leaves without it.
+# It turns the feature on in each crate with it that those crates depend on directly as well,
+# development dependencies included, as the whole run does: a test of fleet-tools runs
+# fleet-server, which fleet-tools' own feature leaves without it. Cargo takes a feature of no
+# crate further away, and a dependency of a dependency takes it through its parent's feature.
 pq_sel=(--workspace)
 if ((scoped)); then
   declare -A declares=() built=()
-  pq_crates=() pq_sel=() pq_packs=()
+  pq_sel=() pq_packs=()
   for member in "${members[@]}"; do
     c="${name_of[$member]}"
     grep -q '^post-quantum *=' <<< "$(sed -n '/^\[features\]/,/^\[/p' "$member/Cargo.toml")" || continue
     declares[$c]=1
-    if in_scope "$c"; then pq_crates+=("$c") pq_packs+=(-p "$c") built[$c]=1; fi
+    if in_scope "$c"; then pq_packs+=(-p "$c") built[$c]=1; fi
   done
-  grown=1
-  while ((grown)); do
-    grown=0
-    for c in "${!built[@]}"; do
-      for dep in ${deps_of[$c]-}; do
-        if [[ ! -v "built[$dep]" ]]; then built[$dep]=1; grown=1; fi
-      done
-    done
+  for c in "${!built[@]}"; do
+    for dep in ${deps_of[$c]-}; do built[$dep]=1; done
   done
   pq_features=""
   for member in "${members[@]}"; do

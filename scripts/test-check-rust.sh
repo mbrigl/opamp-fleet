@@ -139,12 +139,13 @@ branch() {
   done
 }
 
-# rust [args...] — run the copy in the fixture; sets OUT to its output, RC to its exit code, and
+# rust [args...] — run the copy in the fixture, the stub answering the graph query from $GRAPH,
+# else from the resolve above; sets OUT to its output, RC to its exit code, and
 # CALLS to the commands the stub received, one per line.
 rust() {
   : > "$calls"
   OUT="$(cd "$repo" && env -i PATH="$repo/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
-    CARGO_GRAPH="$work/graph" FLEET_TEST_PKCS11_MODULE=stub bash scripts/check-rust.sh "$@" 2>&1)"
+    CARGO_GRAPH="${GRAPH:-$work/graph}" FLEET_TEST_PKCS11_MODULE=stub bash scripts/check-rust.sh "$@" 2>&1)"
   RC=$?
   CALLS="$(cat "$calls")"
 }
@@ -297,6 +298,7 @@ not_ran "$name" "test -p fleet-agent --locked --no-default-features"
 check "$name: no opamp feature lint" test "$(grep -c '^clippy -p opamp --all-targets --locked --no-default-features' <<< "$CALLS")" -eq 0
 check "$name: no fleet-agent kind lint" test "$(grep -c '^clippy -p fleet-agent .*--no-default-features' <<< "$CALLS")" -eq 0
 # Its development dependency fleet-server takes the feature too, which fleet-tools' own leaves off.
+ran "$name" "build -p fleet-tools --locked --features $pq5"
 ran "$name" "test -p fleet-tools --locked --features $pq5"
 
 # A change under fuzz/ alone checks the fuzz targets, and nothing of the default pass.
@@ -332,6 +334,16 @@ ran "a change to fleet-core" "test -p fleet-core -p fleet-server -p fleet-agent 
 branch crates/opamp/src/lib.rs
 rust --changed
 ran "a change to opamp" "test -p opamp -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
+
+# The feature reaches only the direct dependencies: Cargo refuses a feature of a crate further
+# away, which takes it through its parent's own feature. A resolve in which fleet-tools depends on
+# fleet-agent alone, and fleet-agent on the rest: fleet-tools' block, the last, cut to that one.
+sed '/^0fleet-tools /q' "$work/graph" > "$work/graph-chain"
+echo "1fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)" >> "$work/graph-chain"
+branch crates/fleet-tools/src/lib.rs
+GRAPH="$work/graph-chain" rust --changed
+ran "a change to fleet-tools over a chain" \
+  "test -p fleet-tools --locked --features fleet-agent/post-quantum,fleet-tools/post-quantum"
 
 # A document alone: none of them.
 branch docs/a.md
