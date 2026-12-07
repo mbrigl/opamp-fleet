@@ -296,7 +296,7 @@ The list above is per mechanism; this is the same state per **surface**, since a
 one listener and not on its neighbour is the failure mode worth seeing at a glance. ✅ in force,
 ⚠️ partial, ❌ absent.
 
-- **Every listener below that serves OpAMP or the REST API** (`opamp::server::listen`,
+- **Every listener below that serves OpAMP or the REST API** (`fleet_transport::server::listen`,
   SEC-tls13-bounded-input-capped-waits §18): ✅ a body or WebSocket message that has begun delivers
   64 KiB in every 60 s or is cut off — `408`, or a `1008` close — while nothing has a deadline and
   an idle connection is left alone.
