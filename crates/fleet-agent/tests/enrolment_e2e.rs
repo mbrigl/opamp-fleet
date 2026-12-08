@@ -318,6 +318,7 @@ async fn an_install_with_the_proxy_options_enrols_through_the_proxy() {
             no_proxy: vec!["fleet.invalid".to_string()],
             basic: Some(("fleet".to_string(), password_file.clone())),
         }),
+        None,
         &fleet_agent::config_init::Beside::in_dir(&fleet),
         &data,
         &[&data],
@@ -869,4 +870,189 @@ fn the_client_refuses_a_token_it_must_not_use_naming_why() {
         assert!(refused.contains("chmod 600"), "{refused}");
         assert!(!refused.contains("b3Blbg"), "the token is shown: {refused}");
     }
+}
+
+/// `service install --endpoint … --enrolment-token-file … --enrolment-endpoint …` on a fresh host
+/// writes `[enrolment]` naming the enrolment listener and the copy of the token in the state
+/// directory, writes the copy there readable by its owner alone, leaves the file given as it is,
+/// prints no token, and starts no service (CLT-accounts-network-and-sysusers §9). The Client then
+/// started as the operator's start of the service starts it enrols with the token, and deletes the
+/// copy once connected with its issued certificate (SEC-enrolment-by-token §6).
+/// Verifies: SEC-enrolment-by-token
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_install_with_a_token_copies_it_and_the_service_enrols_with_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let served = Served::start_with_tokens(600).await;
+    let token = served.issue_token(1);
+    let secret = token.rsplit('.').next().expect("the secret").to_string();
+    let dir = served.dir.path();
+    let home = dir.join("home");
+    let root = dir.join("root");
+    let fleet = dir.join("fleet");
+    std::fs::create_dir_all(&home).expect("home");
+    std::fs::create_dir_all(&fleet).expect("fleet files");
+    std::fs::copy(dir.join("client-ca.pem"), fleet.join("server-ca.pem")).expect("the CA");
+    let given = token_file(&dir.join("fleet"), &token);
+    let args = [
+        "service".into(),
+        "install".into(),
+        "--user".into(),
+        "--root".into(),
+        root.clone().into_os_string(),
+        "--endpoint".into(),
+        format!("wss://localhost:{}/v1/opamp", served.port).into(),
+        "--fleet-files".into(),
+        fleet.clone().into_os_string(),
+        "--enrolment-token-file".into(),
+        given.clone().into_os_string(),
+        "--enrolment-endpoint".into(),
+        served.enrolment_endpoint("wss").into(),
+    ];
+    assert!(
+        !args
+            .iter()
+            .any(|arg: &std::ffi::OsString| arg.to_string_lossy().contains(&secret)),
+        "the command line holds the token"
+    );
+    // The registration itself has no user session to reach here, and may fail: what the
+    // install wrote before it is what this test reads.
+    let output = tokio::task::block_in_place(|| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_supervisor"))
+            .args(&args)
+            .env("HOME", &home)
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("XDG_DATA_HOME", home.join(".local/share"))
+            .env_remove("XDG_RUNTIME_DIR")
+            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .output()
+            .expect("run the install")
+    });
+    let printed = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!printed.contains(&secret), "{printed}");
+    let state_dir = root.join("state");
+    let copy = state_dir.join("enrolment-token");
+    assert!(printed.contains("copied the enrolment token"), "{printed}");
+    // The install starts no service for a token (CLT-accounts-network-and-sysusers §9): the
+    // operator starts it, as below.
+    assert!(
+        printed.contains("the service enrols with it once it is started"),
+        "{printed}"
+    );
+    assert!(!printed.contains("which enrols this host"), "{printed}");
+    assert_eq!(
+        std::fs::read_to_string(&copy).expect("the copy"),
+        format!("{token}\n")
+    );
+    let mode = std::fs::metadata(&copy).expect("meta").permissions().mode();
+    assert_eq!(mode & 0o777, 0o600, "readable by its owner alone");
+    assert_eq!(
+        std::fs::read_to_string(&given).expect("the file given"),
+        format!("{token}\n"),
+        "the file given is left as it is"
+    );
+    let text = std::fs::read_to_string(root.join("supervisor.toml")).expect("the file");
+    assert!(!text.contains(&secret), "{text}");
+    let written: toml::Table = text.parse().expect("TOML");
+    let enrolment = written["enrolment"].as_table().expect("[enrolment]");
+    assert_eq!(
+        enrolment["token_file"].as_str(),
+        Some(copy.to_str().expect("UTF-8"))
+    );
+    assert_eq!(
+        enrolment["endpoint"].as_str(),
+        Some(served.enrolment_endpoint("wss").as_str())
+    );
+
+    // The service: the program with the configuration and the state directory its unit names.
+    let log = std::fs::File::create(dir.join("service.log")).expect("output");
+    let mut service = std::process::Command::new(env!("CARGO_BIN_EXE_supervisor"))
+        .arg("--config")
+        .arg(root.join("supervisor.toml"))
+        .arg("--state-dir")
+        .arg(&state_dir)
+        .stdout(log.try_clone().expect("output"))
+        .stderr(log)
+        .spawn()
+        .expect("spawn the client");
+    // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
+    let pending = common::wait_until_within(Duration::from_secs(20), "a request", || {
+        served.enrolment.pending().first().cloned()
+    })
+    .await;
+    assert_eq!(
+        pending.requester.token(),
+        token.split('.').nth(1),
+        "filed under the token"
+    );
+    served
+        .state
+        .approve_enrolment(&pending.id)
+        .expect("approve");
+    // timed: a deadline, not a wait, as long as the enrolment's own above.
+    common::wait_until_within(Duration::from_secs(20), "the issued certificate", || {
+        held(&state_dir)
+    })
+    .await;
+    past(&served.state, 0).await;
+    // timed: a deadline, not a wait, as long as the enrolment's own above.
+    common::wait_until_within(Duration::from_secs(20), "the copy deleted", || {
+        (!copy.exists()).then_some(())
+    })
+    .await;
+    common::stop_client(&mut service);
+}
+
+/// `service install` with an enrolment token and a bootstrap identity among the fleet's files
+/// fails before anything is written, naming the option and the bootstrap identity: the two are two
+/// ways in, and the install takes one (SEC-enrolment-by-token §6).
+/// Verifies: SEC-enrolment-by-token
+#[cfg(unix)]
+#[test]
+fn an_install_with_a_token_and_a_bootstrap_identity_writes_nothing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("home");
+    let root = dir.path().join("root");
+    let fleet = dir.path().join("fleet");
+    std::fs::create_dir_all(&home).expect("home");
+    std::fs::create_dir_all(&fleet).expect("fleet files");
+    for name in ["server-ca.pem", "bootstrap.pem", "bootstrap-key.pem"] {
+        std::fs::write(fleet.join(name), "not read").expect("a fleet file");
+    }
+    let given = token_file(&dir.path().join("fleet"), "ofe1.aWQ.c2VjcmV0");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_supervisor"))
+        .args(["service", "install", "--user", "--root"])
+        .arg(&root)
+        .args(["--endpoint", "wss://localhost:9/v1/opamp", "--fleet-files"])
+        .arg(&fleet)
+        .arg("--enrolment-token-file")
+        .arg(&given)
+        .args(["--enrolment-endpoint", "wss://localhost:9/v1/opamp"])
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_DATA_HOME", home.join(".local/share"))
+        .env_remove("XDG_RUNTIME_DIR")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .output()
+        .expect("run the install");
+    let printed = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!output.status.success(), "{printed}");
+    assert!(printed.contains("--enrolment-token-file"), "{printed}");
+    assert!(printed.contains("bootstrap"), "{printed}");
+    assert!(printed.contains("two ways in"), "{printed}");
+    let mut written = Vec::new();
+    files_under(&root, &dir.path().join("none"), &mut written);
+    assert!(written.is_empty(), "the install wrote {written:?}");
+    assert_eq!(
+        std::fs::read_to_string(&given).expect("the file given"),
+        "ofe1.aWQ.c2VjcmV0\n"
+    );
 }

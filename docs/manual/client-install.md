@@ -171,7 +171,9 @@ restart the service to apply: supervisor service stop && supervisor service star
 | endpoint | always | Suggests `wss://127.0.0.1:4320/v1/opamp`. Plaintext off `127.0.0.1` and `::1` is asked again. |
 | the Agent's name | always | `name` in the file. |
 | CA of the Server | for `wss://` and `https://` | Copied beside `supervisor.toml` as `server-ca.pem`, owner-only. The original may go afterwards. |
-| bootstrap certificate and key | only while the state directory holds no `client-cert.pem` and `client-key.pem` | Used where they lie, never copied or written into the file. The questionnaire enrols and waits for approval. |
+| certificate or token | only while the state directory holds no `client-cert.pem` and `client-key.pem` | `certificate` asks for the bootstrap identity, `token` for an enrolment token. The default is `token` where the file has `[enrolment]`. |
+| bootstrap certificate and key | where `certificate` is answered | Used where they lie, never copied or written into the file. The questionnaire enrols and waits for approval. |
+| enrolment token file and enrolment listener | where `token` is answered | The token is copied into the state directory and named in [`[enrolment]`](client-connection.md#with-an-enrolment-token), and a pair `[tls]` names is removed. The service enrols with it once it is started; nothing waits here. |
 | package verification key | always | Empty: no package, the self-update included, until a key is set. `-` removes a key. A new file gets `self_update = true`. |
 | HTTP proxy | always | `[proxy] url`, `http://<host>:<port>`. Empty writes none; `-` removes the section, and the copy of the password file the install wrote. |
 | hosts reached directly | where a proxy is answered | `[proxy] no_proxy`, comma-separated. `-` clears the list. A `username` and `password_file` the file holds are kept, and the proxy must then be on a loopback IP literal. |
@@ -238,6 +240,43 @@ wrote /var/lib/opamp-fleet/supervisor.toml for wss://fleet.example.com/v1/opamp
 - `service config` deletes that copy when it removes `[proxy]`.
 - The password never stands on a command line, in the file, or in what the install prints.
 - Proxy options the Client would refuse fail the install before anything is written.
+
+### Enrolling with a token
+
+A host can enrol with an [enrolment token](client-connection.md#with-an-enrolment-token) instead of
+a bootstrap identity. Put the token an operator issued into a file, and name it beside `--endpoint`
+with the Server's enrolment listener:
+
+```console
+# opamp-fleet service install --endpoint wss://fleet.example.com:4320/v1/opamp \
+    --fleet-files /root/fleet \
+    --enrolment-token-file /root/fleet/enrolment-token \
+    --enrolment-endpoint wss://fleet.example.com:4322/v1/opamp
+copied /var/lib/opamp-fleet/server-ca.pem
+wrote /var/lib/opamp-fleet/supervisor.toml for wss://fleet.example.com:4320/v1/opamp
+copied the enrolment token to /var/lib/opamp-fleet/state/enrolment-token: the service enrols with it once it is started, and an operator approves its request by the key fingerprint in the service's log
+installed opamp-fleet
+  …
+start it with: supervisor service start
+# opamp-fleet service start
+```
+
+- The two options go together, and only beside `--endpoint`. They write a new file only. An
+  existing file is kept as it is, nothing is copied, and the install says so; enrol it with
+  `service config`.
+- The install reads the token file's first line once, at most 256 bytes, and leaves the file as it
+  is. It writes the token into `enrolment-token` in the state directory, owner-only, after the
+  state directory is cut off from other users on Windows, and hands it to the service's account
+  with the state directory. `[enrolment] token_file` names that copy.
+- The install neither starts the service nor waits for the approval. Start the service: it sends
+  the request with the token, logs its key fingerprint, and deletes the copy once it connected
+  with its issued certificate. `service uninstall` deletes the copy as well.
+- A bootstrap identity among the fleet's files and a token are two ways in: the install refuses
+  both, before anything is written. Remove the bootstrap files, or install without the token.
+- A plaintext enrolment endpoint off the loopback fails the install before anything is written,
+  naming `[enrolment] endpoint`.
+- The token never stands on a command line, in the file, or in what the install prints. The
+  `.msi`, `install.sh` and `install.ps1` do not pass a token yet: run `service install` itself.
 
 ## Running it under its own account
 

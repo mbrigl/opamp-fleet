@@ -36,6 +36,7 @@ pub fn written(state_dir: &Path) -> Vec<PathBuf> {
             crate::tls::PENDING_KEY_FILE,
             crate::tls::PENDING_CSR_FILE,
             crate::connection::SETTINGS_FILE,
+            crate::config::ENROLMENT_TOKEN_FILE,
         ]
         .map(|name| state_dir.join(name)),
     );
@@ -247,6 +248,37 @@ pub fn leave(config: &ClientConfig, written: &Written, roots: &[&Path]) -> Resul
     Ok(true)
 }
 
+/// Writes the enrolment token an install answered into `config`'s state directory, as
+/// [`ENROLMENT_TOKEN_FILE`](crate::config::ENROLMENT_TOKEN_FILE), for the service to enrol with
+/// when it starts (SEC-enrolment-by-token §6): owner-only, through a temporary name and a rename
+/// in the held directory, never through a link at the name, as [`leave`] leaves an identity. The
+/// install hands the state directory to the service's account, and on Windows has cut it off
+/// from other users first. Returns the copy's path.
+///
+/// # Errors
+/// Returns an error when the state directory cannot be prepared or the copy written.
+pub fn leave_token(
+    config: &ClientConfig,
+    token: &crate::locked::Locked<String>,
+) -> Result<PathBuf, String> {
+    Storage::enrolling(config.state_dir.clone())
+        .map_err(|e| format!("cannot prepare {}: {e}", config.state_dir.display()))?;
+    let dir = crate::csr::held(&config.state_dir)?;
+    let copy = config.state_dir.join(crate::config::ENROLMENT_TOKEN_FILE);
+    // Sized before it is filled, so no growth leaves an unwiped copy behind
+    // (SEC-secrets-wiped-client-copies-locked §2).
+    let mut contents = zeroize::Zeroizing::new(String::with_capacity(token.len() + 1));
+    contents.push_str(token);
+    contents.push('\n');
+    dir.write(
+        crate::config::ENROLMENT_TOKEN_FILE,
+        contents.as_bytes(),
+        0o600,
+    )
+    .map_err(|e| format!("cannot write {}: {e}", copy.display()))?;
+    Ok(copy)
+}
+
 /// The bootstrap identity `service install --no-wait` left the service (CLT-msi-enrols-in-one-step
 /// §4), read once into memory and bounded as a `bootstrap.p12` is
 /// (SEC-bootstrap-certificates-and-enrolment §15), where this Client is not enrolled. An enrolled
@@ -365,10 +397,11 @@ pub async fn with_token(config: ClientConfig, shutdown: Shutdown) -> Result<bool
     Ok(issued)
 }
 
-/// `service uninstall` (CLT-msi-enrols-in-one-step §4): deletes the bootstrap identity an install
-/// left in `state_dir` and keeps everything else there. A link at either name is removed as a
-/// link, its target kept. A state directory that is gone holds nothing to delete; one that is a
-/// link is refused. Returns whether anything was deleted.
+/// `service uninstall` (CLT-msi-enrols-in-one-step §4, SEC-enrolment-by-token §6): deletes the
+/// bootstrap identity and the copy of the enrolment token an install left in `state_dir`, and
+/// keeps everything else there. A link at any of these names is removed as a link, its target
+/// kept. A state directory that is gone holds nothing to delete; one that is a link is refused.
+/// Returns whether anything was deleted.
 ///
 /// # Errors
 /// Returns an error naming the file that cannot be deleted, or the state directory that cannot
@@ -379,13 +412,23 @@ pub fn forget_left_in(state_dir: &Path) -> Result<bool, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(e) => return Err(format!("cannot open {}: {e}", state_dir.display())),
     };
-    forget_left(&dir)
+    let identity = forget_left(&dir)?;
+    Ok(forget_in(&dir, &[crate::config::ENROLMENT_TOKEN_FILE])? || identity)
 }
 
 /// Deletes the identity an install left in `dir`, what of it is there; whether anything was.
 fn forget_left(dir: &HeldDir) -> Result<bool, String> {
+    forget_in(
+        dir,
+        &[crate::tls::LEFT_CERT_FILE, crate::tls::LEFT_KEY_FILE],
+    )
+}
+
+/// Deletes the entries `names` in `dir`, a link as a link, what of them is there; whether
+/// anything was.
+fn forget_in(dir: &HeldDir, names: &[&str]) -> Result<bool, String> {
     let mut deleted = false;
-    for name in [crate::tls::LEFT_CERT_FILE, crate::tls::LEFT_KEY_FILE] {
+    for name in names {
         match dir.remove(name) {
             Ok(()) => deleted = true,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -1346,6 +1389,43 @@ mod tests {
         }
     }
 
+    /// `service uninstall` deletes the copy of the enrolment token an install left, through the
+    /// held state directory, a link at its name as a link, and keeps everything else there.
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn an_uninstall_deletes_the_token_copy_an_install_left() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state_dir = dir.path().join("state");
+        let config = ClientConfig {
+            state_dir: state_dir.clone(),
+            ..ClientConfig::default()
+        };
+        let token = crate::locked::Locked::new(
+            crate::locked::SecretKind::EnrolmentToken,
+            "ofe1.aWQ.c2VjcmV0".to_string(),
+        );
+        let copy = leave_token(&config, &token).expect("left");
+        std::fs::write(state_dir.join(crate::storage::UID_FILE), "kept").expect("uid");
+
+        assert!(forget_left_in(&state_dir).expect("deleted"));
+        assert!(
+            std::fs::symlink_metadata(&copy).is_err(),
+            "the copy is gone"
+        );
+        assert!(state_dir.join(crate::storage::UID_FILE).exists());
+        assert!(!forget_left_in(&state_dir).expect("nothing left"));
+
+        #[cfg(unix)]
+        {
+            let target = dir.path().join("elsewhere");
+            std::fs::write(&target, "kept").expect("write");
+            std::os::unix::fs::symlink(&target, &copy).expect("link");
+            assert!(forget_left_in(&state_dir).expect("the link deleted"));
+            assert!(std::fs::symlink_metadata(&copy).is_err());
+            assert_eq!(std::fs::read_to_string(&target).expect("kept"), "kept");
+        }
+    }
+
     /// `config` with the `[proxy]` of `toml`, checked as a load checks it.
     fn with_proxy(mut config: ClientConfig, toml: &str) -> ClientConfig {
         let section: crate::config::ClientConfig = toml::from_str(toml).expect("a [proxy] section");
@@ -1448,5 +1528,45 @@ mod tests {
             .expect_err("a link at the password file");
         assert!(err.contains("[proxy] password_file"), "{err}");
         assert!(!err.contains("not-for-the-proxy"), "{err}");
+    }
+
+    /// The token an install answered lands in the state directory as `enrolment-token`, its line
+    /// alone, readable by its owner alone, and over a link at the name the link goes and its
+    /// target stays as it was (SEC-enrolment-by-token §6, CLT-accounts-network-and-sysusers §15).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn an_answered_token_is_left_in_the_state_directory_owner_only() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state_dir = dir.path().join("state");
+        let config = ClientConfig {
+            state_dir: state_dir.clone(),
+            ..ClientConfig::default()
+        };
+        let token = crate::locked::Locked::new(
+            crate::locked::SecretKind::EnrolmentToken,
+            "ofe1.aWQ.c2VjcmV0".to_string(),
+        );
+        #[cfg(unix)]
+        let target = {
+            std::fs::create_dir_all(&state_dir).expect("state");
+            let target = dir.path().join("elsewhere");
+            std::fs::write(&target, "kept").expect("write");
+            std::os::unix::fs::symlink(&target, state_dir.join("enrolment-token")).expect("link");
+            target
+        };
+        let copy = leave_token(&config, &token).expect("left");
+        assert_eq!(copy, state_dir.join("enrolment-token"));
+        assert_eq!(
+            std::fs::read_to_string(&copy).expect("read"),
+            "ofe1.aWQ.c2VjcmV0\n"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let meta = std::fs::symlink_metadata(&copy).expect("meta");
+            assert!(meta.is_file(), "the link was replaced");
+            assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+            assert_eq!(std::fs::read_to_string(target).expect("read"), "kept");
+        }
     }
 }

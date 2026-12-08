@@ -105,6 +105,9 @@ fn config_named(matches: &ArgMatches) -> bool {
 }
 
 /// Top-level subcommands.
+// Parsed once per run and matched at once, as `ServiceAction` is: a box would only move the
+// arguments of `install`.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Run the Client in the foreground (the default when no subcommand is given).
@@ -424,6 +427,28 @@ pub struct InstallArgs {
         requires_all = ["proxy", "proxy_username"]
     )]
     pub proxy_password_file: Option<PathBuf>,
+    // SEC-enrolment-by-token §6.
+    /// Enrol with the enrolment token in the first line of this file, instead of a bootstrap
+    /// identity, sending it to `--enrolment-endpoint` alone.
+    ///
+    /// The install copies the token into the state directory, readable by the Client's account
+    /// alone, writes `[enrolment]` naming the copy into the configuration it creates, and starts
+    /// the service, which enrols when it starts and deletes the copy once it connected with its
+    /// issued certificate. The file given is read once and left as it is. There is no way to give
+    /// the token on the command line or in the environment. Like `--endpoint`, it only ever
+    /// affects a file this install creates.
+    #[arg(
+        long,
+        value_name = "PATH",
+        requires_all = ["endpoint", "enrolment_endpoint"],
+        conflicts_with = "interactive"
+    )]
+    pub enrolment_token_file: Option<PathBuf>,
+    // SEC-enrolment-by-token §6.
+    /// The Server's enrolment listener, `wss://` or `https://`, that `--enrolment-token-file`'s
+    /// token goes to: its `[enrolment] token_listen`.
+    #[arg(long, value_name = "URL", requires = "enrolment_token_file")]
+    pub enrolment_endpoint: Option<String>,
     // CLT-msi-enrols-in-one-step.
     /// Leave the enrolment to the service instead of waiting for an operator's approval.
     ///
@@ -1332,6 +1357,53 @@ mod tests {
             &[
                 &base[..],
                 &["--proxy-username", "u", "--proxy-password-file", "/f"],
+            ]
+            .concat()[..],
+        ] {
+            assert!(Cli::try_parse_from(refused).is_err(), "{refused:?}");
+        }
+    }
+
+    /// The token rides `--endpoint` as the proxy does: `--enrolment-token-file` and
+    /// `--enrolment-endpoint` stand together, need the endpoint, and are no questionnaire's
+    /// (SEC-enrolment-by-token §6).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn install_takes_the_enrolment_token_beside_the_endpoint() {
+        let base = [
+            "client",
+            "service",
+            "install",
+            "--endpoint",
+            "wss://h/v1/opamp",
+        ];
+        let token = [
+            "--enrolment-token-file",
+            "/root/enrolment-token",
+            "--enrolment-endpoint",
+            "wss://h:4322/v1/opamp",
+        ];
+        let given = install(&[&base[..], &token[..]].concat());
+        assert_eq!(
+            given.enrolment_token_file.as_deref(),
+            Some(std::path::Path::new("/root/enrolment-token"))
+        );
+        assert_eq!(
+            given.enrolment_endpoint.as_deref(),
+            Some("wss://h:4322/v1/opamp")
+        );
+        let without = install(&base);
+        assert!(without.enrolment_token_file.is_none() && without.enrolment_endpoint.is_none());
+
+        for refused in [
+            &[
+                "client", "service", "install", token[0], token[1], token[2], token[3],
+            ][..],
+            &[&base[..], &token[..2]].concat()[..],
+            &[&base[..], &token[2..]].concat()[..],
+            &[
+                &["client", "service", "install", "--interactive"][..],
+                &token[..],
             ]
             .concat()[..],
         ] {

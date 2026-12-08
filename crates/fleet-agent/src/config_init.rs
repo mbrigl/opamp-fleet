@@ -303,6 +303,68 @@ pub struct Answers {
     /// `[proxy]` (CLT-proxy-tunnel-in-fleet-transport §10); `None` writes none, and an edit
     /// removes the section.
     pub proxy: Option<ProxyAnswer>,
+    /// `[enrolment]` (SEC-enrolment-by-token §6): the host enrols by a token; `None` writes none,
+    /// and an edit removes the section.
+    pub enrolment: Option<EnrolmentAnswer>,
+}
+
+/// `[enrolment]` as an install answers it (SEC-enrolment-by-token §6): the enrolment listener,
+/// and where the copy of the token lies, in the state directory, readable by the Client's
+/// account alone. The token itself is held apart, in [`Written::enrolment_token`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnrolmentAnswer {
+    /// `endpoint`, the Server's enrolment listener.
+    pub endpoint: String,
+    /// `token_file`, the copy of the token in the state directory.
+    pub token_file: PathBuf,
+}
+
+impl EnrolmentAnswer {
+    /// The answer for the enrolment listener `endpoint`, with the copy of the token in
+    /// `state_dir`, the state directory the service runs with.
+    ///
+    /// # Errors
+    /// Returns the refusal of `endpoint`, naming `[enrolment] endpoint`.
+    pub fn in_state_dir(endpoint: &str, state_dir: &Path) -> Result<Self, String> {
+        let endpoint = endpoint.trim();
+        crate::config::check_enrolment_endpoint(endpoint)?;
+        Ok(EnrolmentAnswer {
+            endpoint: endpoint.to_string(),
+            token_file: std::path::absolute(state_dir)
+                .map_err(|e| format!("cannot resolve {}: {e}", state_dir.display()))?
+                .join(crate::config::ENROLMENT_TOKEN_FILE),
+        })
+    }
+}
+
+/// The enrolment token in the first line of the file at `path`, read once by a privileged step as
+/// the administrator's file, through no link the service's account placed in `roots`, at most 256
+/// bytes of it (SEC-enrolment-by-token §6, CLT-accounts-network-and-sysusers §11). `named_by` says
+/// whose word the path is. `flag` names the option or the question that gave it. The token never
+/// appears in an error.
+///
+/// # Errors
+/// Returns an error naming `flag` and the file when it cannot be read or holds no token.
+pub fn read_enrolment_token(
+    path: &Path,
+    flag: &str,
+    (roots, state_dir): (&[&Path], Option<&Path>),
+    named_by: fleet_util::nofollow::Named,
+) -> Result<crate::locked::Locked<String>, String> {
+    let bytes = fleet_util::nofollow::read_privileged(
+        path,
+        roots,
+        state_dir,
+        named_by,
+        crate::config::ENROLMENT_TOKEN_LIMIT,
+    )
+    .map_err(|e| format!("{flag}: {e}"))?;
+    let token =
+        crate::config::enrolment_token_in(path, &bytes).map_err(|e| format!("{flag}: {e}"))?;
+    Ok(crate::locked::Locked::from_zeroizing(
+        crate::locked::SecretKind::EnrolmentToken,
+        token,
+    ))
 }
 
 /// `[proxy]` as an install answers it: the proxy options of `service install`, or the
@@ -393,6 +455,10 @@ pub struct Written {
     pub proxy: Option<ProxyConfig>,
     /// The copy of the proxy's password file this run wrote beside the configuration.
     pub proxy_password_copy: Option<PathBuf>,
+    /// The enrolment token this run answered, read once and held locked: the install writes it
+    /// into the state directory, which `[enrolment] token_file` names, once that directory is
+    /// cut off from other users, and the service enrols with it (SEC-enrolment-by-token §6).
+    pub enrolment_token: Option<crate::locked::Locked<String>>,
 }
 
 impl Written {
@@ -442,6 +508,12 @@ impl Offered {
                 .tls
                 .iter()
                 .flat_map(|tls| [&tls.ca_file, &tls.cert_file, &tls.key_file])
+                .chain(
+                    current
+                        .enrolment
+                        .iter()
+                        .map(|enrolment| &enrolment.token_file),
+                )
                 .flatten()
                 .cloned()
                 .collect(),
@@ -507,7 +579,7 @@ pub fn run(
     }
     beside.report();
     beside.verification_key_ml_dsa()?;
-    let (answers, bootstrap) = ask(current, enrolled, beside, password, account)?;
+    let (answers, bootstrap, enrolment_token) = ask(current, enrolled, beside, password, account)?;
     let ml_dsa = ml_dsa_taken(&answers, current, beside)?;
     let offered = Offered::of(current);
     let (answers, answered) = copy_ca_beside(answers, path, account.0, Some(account.1), &offered)?;
@@ -535,6 +607,12 @@ pub fn run(
     if let Some(gone) = forget_proxy_password(current, &answers, account.0)? {
         println!("deleted {}, which no proxy names any more", gone.display());
     }
+    if let Some(gone) = forget_enrolment_token(current, &answers, account.1)? {
+        println!(
+            "deleted {}, which no enrolment names any more",
+            gone.display()
+        );
+    }
     let proxy = answers
         .proxy
         .as_ref()
@@ -547,6 +625,7 @@ pub fn run(
         offered,
         proxy,
         proxy_password_copy: None,
+        enrolment_token,
     })
 }
 
@@ -751,6 +830,28 @@ pub fn edit(text: &str, answers: &Answers) -> Result<String, String> {
             doc.remove("proxy");
         }
     }
+    match &answers.enrolment {
+        Some(enrolment) => {
+            // A token and a bootstrap pair are two ways in, and the Client refuses both
+            // (SEC-enrolment-by-token §6): the pair a hand-written file names goes.
+            if let Some(tls) = doc
+                .get_mut("tls")
+                .and_then(toml_edit::Item::as_table_like_mut)
+            {
+                tls.remove("cert_file");
+                tls.remove("key_file");
+            }
+            let section = table(&mut doc, "enrolment")?;
+            section.insert(
+                "token_file",
+                toml_edit::value(enrolment.token_file.to_string_lossy().into_owned()),
+            );
+            section.insert("endpoint", toml_edit::value(enrolment.endpoint.as_str()));
+        }
+        None => {
+            doc.remove("enrolment");
+        }
+    }
     Ok(doc.to_string())
 }
 
@@ -850,7 +951,7 @@ pub fn run_with_endpoint(
     beside: &Beside,
 ) -> Result<Written, String> {
     let dir = path.parent().unwrap_or(Path::new("."));
-    run_given(path, endpoint, self_update, None, beside, dir, &[])
+    run_given(path, endpoint, self_update, None, None, beside, dir, &[])
 }
 
 /// [`run_with_endpoint`], with the proxy options of `service install` beside the endpoint
@@ -865,14 +966,20 @@ pub fn run_with_endpoint(
 /// handed back held, for the enrolment, and is never printed. A kept file is kept as it is, and
 /// takes none of the proxy options.
 ///
+/// With `enrolment`, a new file holds `[enrolment]`, naming the enrolment listener and the copy of
+/// the token in the state directory, which the install writes later
+/// (SEC-enrolment-by-token §6). A kept file takes neither.
+///
 /// # Errors
 /// Returns an error if the endpoint or the proxy options are not ones the loader would accept,
 /// if the password file cannot be read, or if a file cannot be created.
+#[allow(clippy::too_many_arguments)] // the install's options, each of its own kind
 pub fn run_given(
     path: &Path,
     endpoint: &str,
     self_update: bool,
     proxy: Option<&ProxyAnswer>,
+    enrolment: Option<&EnrolmentAnswer>,
     beside: &Beside,
     data_root: &Path,
     roots: &[&Path],
@@ -884,6 +991,12 @@ pub fn run_given(
             println!(
                 "warning: the proxy options are not written into the kept configuration; edit \
                  its [proxy] with `supervisor service config`, or by hand"
+            );
+        }
+        if enrolment.is_some() {
+            println!(
+                "warning: the enrolment token is not written into the kept configuration, nor \
+                 copied; enrol with `supervisor service config`, or edit its [enrolment] by hand"
             );
         }
         return Ok(Written {
@@ -917,6 +1030,7 @@ pub fn run_given(
         self_update,
         endpoint,
         proxy: proxy.cloned(),
+        enrolment: enrolment.cloned(),
     };
     if let Some(key) = &answers.verification_key {
         println!("took the package verification key {key} from beside the program");
@@ -968,6 +1082,7 @@ pub fn run_given(
         offered: Offered::default(),
         proxy: section,
         proxy_password_copy,
+        enrolment_token: None,
     })
 }
 
@@ -1037,6 +1152,42 @@ fn forget_proxy_password(
     }
 }
 
+/// Deletes the copy of the enrolment token an install wrote into `state_dir`, where the
+/// configuration `current` names it and `answers` no longer do: an edit that drops `[enrolment]`
+/// leaves no token behind (SEC-enrolment-by-token §6). The file is deleted through its held
+/// directory, never through a link at its name. Returns the path deleted.
+///
+/// # Errors
+/// Returns an error naming the copy when it cannot be deleted.
+fn forget_enrolment_token(
+    current: &ClientConfig,
+    answers: &Answers,
+    state_dir: &Path,
+) -> Result<Option<PathBuf>, String> {
+    let Some(named) = current.enrolment_token_file() else {
+        return Ok(None);
+    };
+    let copy = state_dir.join(crate::config::ENROLMENT_TOKEN_FILE);
+    if named != copy
+        || answers
+            .enrolment
+            .as_ref()
+            .is_some_and(|enrolment| enrolment.token_file == copy)
+    {
+        return Ok(None);
+    }
+    let held = match fleet_util::nofollow::HeldDir::open(state_dir) {
+        Ok(held) => held,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("cannot open {}: {e}", state_dir.display())),
+    };
+    match held.remove(crate::config::ENROLMENT_TOKEN_FILE) {
+        Ok(()) => Ok(Some(copy)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("cannot delete {}: {e}", copy.display())),
+    }
+}
+
 /// Says what a kept configuration does not take from `package-signing-key-ml-dsa.pub`: a kept
 /// file is never failed on nor changed, so a host installed before moves only by an edit
 /// (PKG-signatures-hybrid-ml-dsa §5).
@@ -1100,7 +1251,7 @@ pub fn ask(
     beside: &Beside,
     password: Option<&str>,
     account: (&[&Path], &Path),
-) -> Result<(Answers, Option<Bootstrap>), String> {
+) -> Result<Asked, String> {
     let defaults = Defaults::of(current, beside);
 
     let endpoint: String = Input::new()
@@ -1138,16 +1289,23 @@ pub fn ask(
     // its key, or a PKCS#12 file and its password (SEC-bootstrap-certificates-and-enrolment §16). There is no answer without
     // one, and no question asks for a credential (SEC-bootstrap-certificates-and-enrolment) — the password opens a file on this
     // host and is sent nowhere. An enrolled host renews what it was issued and is not asked.
-    let bootstrap = if enrolled {
+    //
+    // An enrolment token is the second way in (SEC-enrolment-by-token §6): chosen, the token file
+    // and the enrolment listener are asked, and no bootstrap identity.
+    let (bootstrap, enrolment, token) = if enrolled {
         println!("enrolled: this Client holds a certificate the Server issued");
-        None
+        (None, None, None)
+    } else if ask_by_token(current)? {
+        let (enrolment, token) = ask_token(current, &defaults.offered, account)?;
+        (None, Some(enrolment), Some(token))
     } else {
-        Some(ask_bootstrap(
+        let bootstrap = ask_bootstrap(
             (defaults.cert_file, defaults.key_file),
             &defaults.offered,
             password,
             account,
-        )?)
+        )?;
+        (Some(bootstrap), None, None)
     };
 
     // Without it nothing is installed, the Client's own updates included (PKG-signed-packages-and-delivery); an empty
@@ -1179,9 +1337,97 @@ pub fn ask(
             // edited file keeps the consent it states.
             self_update: current.self_update_package().is_some(),
             proxy: ask_proxy(current)?,
+            enrolment,
         },
         bootstrap,
+        token,
     ))
+}
+
+/// What [`ask`] hands back: the answers, the bootstrap identity to enrol with, and the enrolment
+/// token to copy, each where it was asked.
+pub type Asked = (
+    Answers,
+    Option<Bootstrap>,
+    Option<crate::locked::Locked<String>>,
+);
+
+/// The two ways in, as words the operator types: the bootstrap certificate, or an enrolment
+/// token (SEC-enrolment-by-token §6).
+const WAYS_IN: [&str; 2] = ["certificate", "token"];
+
+/// Whether the operator chooses to enrol by an enrolment token rather than a bootstrap
+/// certificate, offering what the file says: a token where it has `[enrolment]`.
+fn ask_by_token(current: &ClientConfig) -> Result<bool, String> {
+    let default = if current.enrolment.is_some() {
+        WAYS_IN[1]
+    } else {
+        WAYS_IN[0]
+    };
+    let way: String = Input::new()
+        .with_prompt("Enrol with a bootstrap certificate or an enrolment token (certificate/token)")
+        .default(default.to_string())
+        .validate_with(|input: &String| {
+            if is_way_in(input).is_some() {
+                Ok(())
+            } else {
+                Err("answer certificate or token".to_string())
+            }
+        })
+        .interact_text()
+        .map_err(prompt_failed)?;
+    Ok(is_way_in(&way) == Some(true))
+}
+
+/// Whether an answer to [`ask_by_token`] names the token (`Some(true)`), the certificate
+/// (`Some(false)`), or neither.
+#[must_use]
+pub fn is_way_in(answer: &str) -> Option<bool> {
+    let answer = answer.trim();
+    WAYS_IN
+        .iter()
+        .position(|way| way.eq_ignore_ascii_case(answer))
+        .map(|at| at == 1)
+}
+
+/// The enrolment token's file, read at once and asked again until it holds a token, and the
+/// enrolment listener, each offering what `[enrolment]` holds. The answer names the copy in the
+/// state directory, `account.1`, which the install writes (SEC-enrolment-by-token §6).
+fn ask_token(
+    current: &ClientConfig,
+    offered: &Offered,
+    account: (&[&Path], &Path),
+) -> Result<(EnrolmentAnswer, crate::locked::Locked<String>), String> {
+    let held = current.enrolment.as_ref();
+    let mut file_default = held
+        .and_then(|enrolment| enrolment.token_file.as_ref())
+        .map(|file| file.to_string_lossy().into_owned());
+    let token = loop {
+        let file = ask_path(
+            "File whose first line is the enrolment token (ofe1.…)",
+            file_default.clone(),
+        )?;
+        match read_enrolment_token(
+            &file,
+            "the enrolment token file",
+            (account.0, Some(account.1)),
+            offered.naming(&file),
+        ) {
+            Ok(token) => break token,
+            Err(why) => {
+                println!("{why}");
+                file_default = None;
+            }
+        }
+    };
+    let mut prompt = Input::<String>::new()
+        .with_prompt("The Server's enrolment listener (wss://<host>:<port>/v1/opamp)")
+        .validate_with(|input: &String| crate::config::check_enrolment_endpoint(input.trim()));
+    if let Some(endpoint) = held.and_then(|enrolment| enrolment.endpoint.clone()) {
+        prompt = prompt.default(endpoint);
+    }
+    let endpoint = prompt.interact_text().map_err(prompt_failed)?;
+    Ok((EnrolmentAnswer::in_state_dir(&endpoint, account.1)?, token))
 }
 
 /// The proxy questions (CLT-proxy-tunnel-in-fleet-transport §10): its URL, and then the hosts
@@ -1487,6 +1733,23 @@ pub fn render(answers: &Answers) -> String {
         }
     }
 
+    if let Some(enrolment) = &answers.enrolment {
+        out.push_str(
+            "\n# This host enrols with the enrolment token in token_file, sent to the Server's\n\
+             # enrolment listener alone. Once it connects with the certificate an operator\n\
+             # approved, the Client deletes the file.\n\
+             [enrolment]\n",
+        );
+        out.push_str(&format!(
+            "token_file = {}\n",
+            toml_string(&enrolment.token_file.to_string_lossy())
+        ));
+        out.push_str(&format!(
+            "endpoint = {}\n",
+            toml_string(&enrolment.endpoint)
+        ));
+    }
+
     out.push_str(if answers.self_update {
         "\n# self_update: consent for the Server to replace this Client's own binary, with\n\
          # the package named after its Agent type alone. Write `false` to withdraw it.\n\
@@ -1595,6 +1858,7 @@ mod tests {
             verification_key: None,
             self_update: true,
             proxy: None,
+            enrolment: None,
         }
     }
 
@@ -3111,6 +3375,7 @@ mod tests {
                 verification_key: None,
                 self_update: true,
                 proxy: None,
+                enrolment: None,
             },
         )
         .expect("edit");
@@ -3283,6 +3548,7 @@ mod tests {
             "wss://fleet.example.com/v1/opamp",
             true,
             Some(&given_proxy(&password_file)),
+            None,
             &Beside::default(),
             data.path(),
             &[data.path()],
@@ -3352,6 +3618,7 @@ mod tests {
                 no_proxy: Vec::new(),
                 basic: None,
             }),
+            None,
             &Beside::default(),
             data.path(),
             &[],
@@ -3384,6 +3651,7 @@ mod tests {
             "wss://kept.example/v1/opamp",
             true,
             Some(&given_proxy(&data.path().join("missing.pass"))),
+            None,
             &Beside::default(),
             data.path(),
             &[data.path()],
@@ -3441,6 +3709,7 @@ mod tests {
                 "wss://fleet.example.com/v1/opamp",
                 true,
                 Some(&proxy),
+                None,
                 &Beside::default(),
                 data.path(),
                 &[],
@@ -3609,6 +3878,7 @@ mod tests {
             "wss://fleet.example.com/v1/opamp",
             true,
             Some(&given_proxy(&password_file)),
+            None,
             &Beside::default(),
             data.path(),
             &[data.path()],
@@ -3634,6 +3904,7 @@ mod tests {
             "wss://fleet.example.com/v1/opamp",
             true,
             Some(&given_proxy(&password_file)),
+            None,
             &Beside::default(),
             data.path(),
             &[data.path()],
@@ -3712,5 +3983,201 @@ mod tests {
         loaded.read_proxy_password().expect("read");
         let held = loaded.proxy.and_then(|proxy| proxy.password).expect("held");
         assert_eq!(&**held, "pr0xy-pw");
+    }
+
+    /// `service install --endpoint` with an enrolment answer writes `[enrolment]` naming the
+    /// enrolment listener and the copy in the state directory, and the file loads, needing no
+    /// pair; a kept file takes none of it. Neither reads a token (SEC-enrolment-by-token §6).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn an_endpoint_install_writes_the_enrolment_and_a_kept_file_takes_none() {
+        let data = tempfile::tempdir().expect("data");
+        let path = data.path().join(FILE_NAME);
+        let state = data.path().join("state");
+        let enrolment =
+            EnrolmentAnswer::in_state_dir(" wss://fleet.example.com:4322/v1/opamp ", &state)
+                .expect("a TLS enrolment listener");
+        let written = run_given(
+            &path,
+            "wss://fleet.example.com/v1/opamp",
+            true,
+            None,
+            Some(&enrolment),
+            &Beside::default(),
+            data.path(),
+            &[data.path()],
+        )
+        .expect("written");
+        assert!(
+            written.enrolment_token.is_none(),
+            "run_given reads no token"
+        );
+        let loaded = ClientConfig::load(&path).expect("loads");
+        assert_eq!(
+            loaded.enrolment_token_file(),
+            Some(state.join(crate::config::ENROLMENT_TOKEN_FILE).as_path())
+        );
+        assert_eq!(
+            loaded
+                .enrolment
+                .as_ref()
+                .and_then(|e| e.endpoint.as_deref()),
+            Some("wss://fleet.example.com:4322/v1/opamp")
+        );
+        loaded
+            .check_admission()
+            .expect("the token stands in for a pair");
+
+        let before = std::fs::read_to_string(&path).expect("read");
+        let kept = run_given(
+            &path,
+            "wss://fleet.example.com/v1/opamp",
+            true,
+            None,
+            Some(&enrolment),
+            &Beside::default(),
+            data.path(),
+            &[data.path()],
+        )
+        .expect("a kept file is no error");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), before);
+        assert!(kept.answered.is_none());
+    }
+
+    /// An enrolment listener in plaintext off the loopback is refused before anything is written,
+    /// naming `[enrolment] endpoint`; on a loopback literal it is taken (SEC-enrolment-by-token §6).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn a_plaintext_enrolment_endpoint_off_the_loopback_is_refused_naming_the_key() {
+        let state = Path::new("/var/lib/opamp-fleet/state");
+        for refused in [
+            "ws://192.0.2.7:4322/v1/opamp",
+            "http://localhost:4322/v1/opamp",
+            "ftp://fleet.example/v1/opamp",
+        ] {
+            let err = EnrolmentAnswer::in_state_dir(refused, state).expect_err(refused);
+            assert!(err.contains("[enrolment] endpoint"), "{refused}: {err}");
+        }
+        EnrolmentAnswer::in_state_dir("ws://127.0.0.1:4322/v1/opamp", state)
+            .expect("plaintext on the loopback literal");
+    }
+
+    /// The questionnaire's token answer is written into an existing file and taken back out: an
+    /// edit with it sets `[enrolment]` and drops a hand-written bootstrap pair, the CA kept; an
+    /// edit without it removes the section and deletes the copy in the state directory, never a
+    /// file elsewhere. The way in is chosen by its word (SEC-enrolment-by-token §6).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn the_questionnaire_writes_the_token_answer_and_takes_it_back() {
+        assert_eq!(is_way_in(" Token "), Some(true));
+        assert_eq!(is_way_in("certificate"), Some(false));
+        assert_eq!(is_way_in("p12"), None);
+
+        let data = tempfile::tempdir().expect("data");
+        let state = data.path().join("state");
+        std::fs::create_dir_all(&state).expect("state");
+        let path = data.path().join(FILE_NAME);
+        std::fs::write(
+            &path,
+            "endpoint = \"wss://fleet.example.com/v1/opamp\"\n# mine\n[tls]\n\
+             ca_file = \"/data/server-ca.pem\"\ncert_file = \"b.pem\"\nkey_file = \"b-key.pem\"\n",
+        )
+        .expect("write");
+        let enrolment =
+            EnrolmentAnswer::in_state_dir("wss://fleet.example.com:4322/v1/opamp", &state)
+                .expect("answer");
+        let with = Answers {
+            ca_file: Some(PathBuf::from("/data/server-ca.pem")),
+            enrolment: Some(enrolment.clone()),
+            ..answers()
+        };
+        let edited = edit(&std::fs::read_to_string(&path).expect("read"), &with).expect("edit");
+        assert!(edited.contains("# mine"), "{edited}");
+        std::fs::write(&path, &edited).expect("write");
+        let loaded = ClientConfig::load(&path).expect("loads with the token alone");
+        assert_eq!(
+            loaded.enrolment_token_file(),
+            Some(enrolment.token_file.as_path())
+        );
+        let tls = loaded.tls.as_ref().expect("[tls]");
+        assert!(
+            tls.cert_file.is_none() && tls.key_file.is_none(),
+            "{edited}"
+        );
+        assert_eq!(
+            tls.ca_file.as_deref(),
+            Some(Path::new("/data/server-ca.pem"))
+        );
+
+        std::fs::write(&enrolment.token_file, "ofe1.aWQ.c2VjcmV0\n").expect("the copy");
+        let without = Answers {
+            enrolment: None,
+            ..with.clone()
+        };
+        assert!(!edit(&edited, &without)
+            .expect("edit")
+            .contains("[enrolment]"));
+        assert_eq!(
+            forget_enrolment_token(&loaded, &with, &state).expect("kept"),
+            None,
+            "an answer that keeps the copy keeps it"
+        );
+        assert_eq!(
+            forget_enrolment_token(&loaded, &without, &state).expect("deleted"),
+            Some(enrolment.token_file.clone())
+        );
+        assert!(!enrolment.token_file.exists());
+
+        let elsewhere = data.path().join("token");
+        std::fs::write(&elsewhere, "ofe1.aWQ.c2VjcmV0\n").expect("write");
+        let named_elsewhere = ClientConfig {
+            enrolment: Some(crate::config::EnrolmentConfig {
+                token_file: Some(elsewhere.clone()),
+                endpoint: Some(enrolment.endpoint.clone()),
+                token: None,
+            }),
+            ..ClientConfig::default()
+        };
+        assert_eq!(
+            forget_enrolment_token(&named_elsewhere, &without, &state).expect("left"),
+            None
+        );
+        assert!(elsewhere.exists(), "a file the install did not write stays");
+    }
+
+    /// The install reads the token file given once, its first line alone, held locked; a file
+    /// over 256 bytes, one that holds no token, and a link at a file the configuration offered
+    /// are refused, naming the flag and never the token (SEC-enrolment-by-token §6,
+    /// CLT-accounts-network-and-sysusers §11).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn the_install_reads_the_token_file_once_bounded_and_through_no_offered_link() {
+        let dir = tempfile::tempdir().expect("dir");
+        let file = dir.path().join("token");
+        let read = |path: &Path, named| {
+            read_enrolment_token(path, "--enrolment-token-file", (&[], None), named)
+        };
+        std::fs::write(&file, "ofe1.aWQ.c2VjcmV0\nsecond\n").expect("write");
+        let token = read(&file, fleet_util::nofollow::Named::ByAdministrator).expect("read");
+        assert_eq!(token.as_str(), "ofe1.aWQ.c2VjcmV0");
+        for text in [
+            format!("ofe1.aWQ.{}\n", "c".repeat(300)),
+            "c2VjcmV0\n".to_string(),
+        ] {
+            std::fs::write(&file, &text).expect("write");
+            let err = read(&file, fleet_util::nofollow::Named::ByAdministrator).expect_err(&text);
+            assert!(err.contains("--enrolment-token-file"), "{err}");
+            assert!(!err.contains("c2Vj") && !err.contains("cccc"), "{err}");
+        }
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link");
+            std::fs::write(&file, "ofe1.aWQ.c2VjcmV0\n").expect("write");
+            std::os::unix::fs::symlink(&file, &link).expect("link");
+            read(&link, fleet_util::nofollow::Named::ByAdministrator)
+                .expect("an administrator's link is followed");
+            read(&link, fleet_util::nofollow::Named::ByAccountFile)
+                .expect_err("a link at a file the configuration offered");
+        }
     }
 }

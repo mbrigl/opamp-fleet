@@ -291,6 +291,9 @@ The token never stands in a log line, the audit record or the configuration the 
 Over `https://` the request goes alone at every poll, as with a bootstrap certificate. A host behind
 a Gateway cannot enrol by token: a Gateway admits no peer without a certificate.
 
+[`service install --enrolment-token-file`](client-install.md#enrolling-with-a-token) writes the
+section and copies the token into the state directory.
+
 **Rules of the request:**
 
 - Until the request is answered, the Client keeps `client-key.pending.pem` and
