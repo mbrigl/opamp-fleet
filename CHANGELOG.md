@@ -19,6 +19,30 @@ carries a date once its tag exists.
 
 ### Added
 
+- **A host enrols with an enrolment token, still approved by an operator**
+  ([SEC-enrolment-by-token](docs/adr/SEC-enrolment-by-token.md)). `[enrolment] token_listen` in
+  `server.toml` opens the enrolment listener, a third port beside the Agent plane and the Operator
+  plane. It serves `/v1/opamp` alone, with the Agent plane's certificate, asks for no client
+  certificate, and admits nothing but a certificate request carrying `Authorization: Bearer
+  ofe1.<id>.<secret>`, inside an open window. A missing, wrong, ended, deleted or full token is
+  answered `401` and counts in the admission throttle. The Enrolments tab issues a token with the
+  six subject values, 1 to 90 days and 1 to 1024 hosts, shows it once with a copy button, lists and
+  deletes tokens, and names a pending request's token and its subject values; the API is
+  `POST`, `GET` and `DELETE /api/v1/enrolment-tokens`. `GET /api/v1/enrolments` lists `token` and
+  `token_subject` on a request by token, whose `bootstrap_*` fields are absent. The Server keeps
+  only the SHA-256 of a token's secret: in `data_dir/enrolment-tokens.json`, or in the table
+  `enrolment_tokens` of PostgreSQL (migration 25, which names 0.8.10 as the oldest Server;
+  `migrate-to-postgres` carries the tokens). On the Client, `[enrolment] token_file` and
+  `endpoint` in `supervisor.toml` enrol by the token in that file, sent to the enrolment listener
+  alone; `[tls] cert_file` and `key_file` are then not needed, and naming both fails the start.
+  The Client deletes the file once it connected with its issued certificate. `service install
+  --enrolment-token-file <path> --enrolment-endpoint <URL>` writes the section and copies the token
+  into the state directory; it starts no service, and the service enrols once you start it. The
+  questionnaire asks *certificate or token*. **What to do:**
+  nothing, unless you want hosts to enrol by token; then see
+  [Enrolment tokens](docs/manual/server.md#enrolment-tokens) and open the listener's port to the
+  hosts.
+
 - **The Client and the Gateway reach their Server through an HTTP proxy**
   ([CLT-proxy-tunnel-in-fleet-transport](docs/adr/CLT-proxy-tunnel-in-fleet-transport.md)).
   `[proxy] url = "http://<host>:<port>"` sends every connection off the loopback through that

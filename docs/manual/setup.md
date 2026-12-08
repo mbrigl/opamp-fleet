@@ -435,6 +435,57 @@ A few things worth knowing about these keys:
 A host configured by hand does not start yet: the enrolment window is still closed. A host the
 questionnaire enrolled is ready; start it with `sudo systemctl start opamp-fleet`.
 
+### Or enrol with a token
+
+A provisioning tool hands a host one line more easily than a file and its password. An
+**enrolment token** is that line ([Enrolment tokens](server.md#enrolment-tokens)). It needs the
+enrolment listener, a port of its own beside the Agent plane's, which the Server opens with
+`[enrolment] token_listen` in `server.toml`; open that port to the hosts as the Agent plane's:
+
+```toml
+[enrolment]
+bootstrap_ca_file = "bootstrap-ca.pem"
+token_listen = "0.0.0.0:4322"
+```
+
+**Issue a token** in the **Enrolments** tab under **Enrolment tokens**: the customer and the site,
+required, the other subject values, the days it is valid (10 by default, at most 90) and how many
+hosts may ask with it (1 by default, at most 1024). Press **Issue**. The tab shows the token once:
+press **Copy**. The Server keeps only a hash of it. Over the API:
+
+```console
+$ curl --cacert server-ca.pem -X POST -H 'Content-Type: application/json' \
+       -d '{"subject": {"organization": "Example Customer", "organizational_unit": "Vienna"},
+            "validity_days": 14, "max_hosts": 20}' \
+       https://127.0.0.1:4321/api/v1/enrolment-tokens
+{"id":"q3Vt…","token":"ofe1.q3Vt….Xc9a…",…}
+```
+
+**Install with it.** Write the token into a file on the host, readable by root only, beside
+`server-ca.pem` and `package-signing-key.pub`, and name both the file and the enrolment listener:
+
+```console
+$ sudo opamp-fleet service install --endpoint wss://fleet.example.com:4320/v1/opamp \
+    --fleet-files /etc/opamp \
+    --enrolment-token-file /etc/opamp/enrolment-token \
+    --enrolment-endpoint wss://fleet.example.com:4322/v1/opamp
+copied /var/lib/opamp-fleet/server-ca.pem
+wrote /var/lib/opamp-fleet/supervisor.toml for wss://fleet.example.com:4320/v1/opamp
+copied the enrolment token to /var/lib/opamp-fleet/state/enrolment-token: the service enrols with it once it is started, and an operator approves its request by the key fingerprint in the service's log
+installed opamp-fleet
+  …
+start it with: supervisor service start
+$ sudo opamp-fleet service start
+```
+
+The install copies the token into the state directory, readable by the service's account alone,
+and writes `[enrolment]` naming the copy and the listener. It does not start the service and does
+not wait: you start the service, which sends its request with the token and logs its key
+fingerprint, which you approve as [step 5](#5-enrol-the-client) shows. Once it holds its own
+certificate, the Client deletes its copy; the file you gave stays for you to remove.
+`--interactive` asks *certificate or token* instead of the bootstrap pair
+([Enrolling with a token](client-install.md#enrolling-with-a-token)).
+
 ## 5. Enrol the Client
 
 **Open the window**, for as long as you need to set up hosts. In the **Enrolments** tab, choose
@@ -456,11 +507,11 @@ INFO certificate request generated; an enrolling host waits for an operator's ap
 ```
 
 **Approve it.** Open the UI's **Enrolments** tab: it lists each waiting host with its full key
-fingerprint, its peer address, and the bootstrap certificate it carries: the subject values its
-host certificate will carry, and the serial and end it was issued with, or *not issued here* for
-one the Server did not issue. Compare the fingerprint with the one the host logged, check that the
-bootstrap
-certificate is the one you gave that host, then press **Approve**. The same over the API:
+fingerprint, its peer address, and what it enrols with: the bootstrap certificate's subject values,
+which its host certificate will carry, and the serial and end it was issued with, or *not issued
+here* for one the Server did not issue; or the token's subject values and id. Compare the
+fingerprint with the one the host logged, check that the bootstrap certificate or the token is the
+one you gave that host, then press **Approve**. The same over the API:
 
 ```console
 $ curl --cacert server-ca.pem https://127.0.0.1:4321/api/v1/enrolments
@@ -469,7 +520,8 @@ $ curl --cacert server-ca.pem https://127.0.0.1:4321/api/v1/enrolments
 $ curl --cacert server-ca.pem -X POST https://127.0.0.1:4321/api/v1/enrolments/3f9a…/approve
 ```
 
-Approve only a fingerprint you can match to a host you are setting up. A request you do not
+A request by token lists `"token":"q3Vt…"` and `"token_subject":{…}` in place of the bootstrap
+fields. Approve only a fingerprint you can match to a host you are setting up. A request you do not
 recognise is rejected with `…/reject`.
 
 The host receives its certificate within seconds, checks it by connecting with it, stores it, and

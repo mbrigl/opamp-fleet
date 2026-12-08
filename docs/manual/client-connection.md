@@ -247,9 +247,9 @@ sequenceDiagram
 ### With an enrolment token
 
 A host can enrol with an enrolment token instead of a bootstrap certificate: one line,
-`ofe1.<id>.<secret>`, in a file. An operator issues it in the Server's Enrolments tab. It is
-permission to ask, never admission: the operator still approves the host's request by its key
-fingerprint.
+`ofe1.<id>.<secret>`, in a file. An operator issues it in the Server's Enrolments tab
+([Enrolment tokens](server.md#enrolment-tokens)). It is permission to ask, never admission: the
+operator still approves the host's request by its key fingerprint.
 
 ```toml
 endpoint = "wss://fleet.example.com:4320/v1/opamp"
