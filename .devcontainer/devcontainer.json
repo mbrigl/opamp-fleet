@@ -77,10 +77,15 @@
   // `deny` installs cargo-deny at the version the workflows install, so scripts/check-deny.sh
   // checks both lockfiles before a push instead of skipping. scripts/check-build-hardening.sh
   // fails where the versions differ. Each run fetches the advisory database.
+  //
+  // `nextest` installs cargo-nextest at the version the `rust` job of checks.yml installs, the
+  // runner scripts/check-rust.sh runs the workspace's tests with (DEV-tests-run-by-nextest);
+  // scripts/test-check-rust.sh fails where the versions differ.
   "postCreateCommand": {
     "packages": "sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends shellcheck socat llvm clang lld softhsm2",
     "xwin": "cargo install --locked cargo-xwin@0.24.2 && rustup target add x86_64-pc-windows-msvc",
-    "deny": "cargo install --locked cargo-deny@0.20.2"
+    "deny": "cargo install --locked cargo-deny@0.20.2",
+    "nextest": "cargo install --locked cargo-nextest@0.9.152"
   },
 
   // Runs inside the container on every start, so the settings are set again should a session

@@ -1,9 +1,10 @@
 name: Checks
 
 # Enforces the repository's rules as CI. Pure bash + coreutils — nothing is installed but the Rust
-# toolchain of the Rust jobs, the stores the two store jobs start, and SoftHSM2, the PKCS#11 token
-# the rust job and the PostgreSQL store job test the Server's keys on a token against
-# (ShellCheck, used by the shell job, ships preinstalled on the GitHub-hosted runner image).
+# toolchain of the Rust jobs, cargo-nextest, the runner of the rust job's tests, the stores the two
+# store jobs start, and SoftHSM2, the PKCS#11 token the rust job and the PostgreSQL store job test
+# the Server's keys on a token against (ShellCheck, used by the shell job, ships preinstalled on
+# the GitHub-hosted runner image).
 # scripts/check-all.sh is the local equivalent; the rule docs/check-lists of scripts/check-docs.sh
 # holds its list, the jobs of this workflow, and the required checks named in CONTRIBUTING.md
 # together. A job runs each check after its self-test where it has one, and each script's header
@@ -278,6 +279,11 @@ jobs:
       # gives it a configuration of its own and fails a CI run without it.
       - name: Install SoftHSM2
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends softhsm2
+      # The runner of the workspace's tests, at the version the Dev Container installs
+      # (DEV-tests-run-by-nextest); scripts/test-check-rust.sh fails where they differ.
+      - uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
+        with:
+          tool: cargo-nextest@0.9.152
       # It needs Cargo, so it runs in the rust job; the client jobs below run the check itself.
       - name: Self-test the crates the Client platform check tests
         run: bash scripts/test-check-client-platform.sh

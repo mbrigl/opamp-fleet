@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
 # Self-test of scripts/check-rust.sh and its changed mode. Verifies: DEV-local-checks-scope-affected-crates
+# Verifies: DEV-tests-run-by-nextest
 #
 # Each case runs a copy of the check in a throwaway git repository: a workspace of nine crates
 # named as this repository's, with the manifests, the tests and the fuzz manifest the check reads,
@@ -9,9 +10,13 @@
 # A case changes paths on a branch, runs the check, and asserts the commands the stub received and
 # the first line the check printed. Nothing is built. Cases also hold that the check runner passes
 # --changed to the check only in its own changed mode, and that the `checks.yml` workflow runs the
-# check without it.
+# check without it. Others hold the runner of the tests: cargo-nextest without a retry, the
+# doctests under 'cargo test --doc', the store and G-20 variables unset for both, a missing or
+# failing cargo-nextest failing the check, the serial group of .config/nextest.toml, and one
+# cargo-nextest version in the Dev Container, the `rust` job and the check's install hint.
 #
 # Inputs: scripts/check-rust.sh scripts/lib/ scripts/check-all.sh .github/workflows/checks.yml
+#   .config/nextest.toml .devcontainer/devcontainer.json
 #
 # Usage:
 #     scripts/test-check-rust.sh
@@ -107,6 +112,15 @@ cat > "$repo/bin/cargo" <<'STUB'
 #!/bin/sh
 echo "$*" >> "$CARGO_CALLS"
 case "$*" in
+  "nextest run "* | "test "*" --doc")
+    echo "$* | pg=${FLEET_TEST_POSTGRES_URL:-} s3=${FLEET_TEST_S3_ENDPOINT:-} g20=${FLEET_G20_STACK:-}" \
+      >> "$CARGO_ENVS" ;;
+esac
+case "$*" in
+  "nextest --version")
+    if [ -n "${CARGO_NEXTEST_MISSING:-}" ]; then echo "error: no such command: nextest" >&2; exit 101; fi ;;
+  "nextest run "*)
+    if [ -n "${CARGO_NEXTEST_FAIL:-}" ]; then echo "error: test run failed" >&2; exit 100; fi ;;
   *"--depth 1"*) sed "s|@ROOT@|$PWD|g" "$CARGO_GRAPH" ;;
   "tree -p fleet-agent "*)
     if [ -n "${CARGO_CLIENT_FAIL:-}" ]; then echo "error: package ID specification" >&2; exit 101; fi
@@ -132,9 +146,11 @@ git -C "$repo" init -q -b main
 g "$repo" add -A
 g "$repo" commit -q -m init
 calls="$work/calls"
+envs="$work/envs"
 
 # The commands of the run of the whole workspace, in their order, as the stub receives them.
 whole=(
+  "nextest --version"
   "test --workspace --locked --test marked"
   "build --workspace --locked"
   "tree --workspace --locked -e normal,build --target all --prefix none"
@@ -143,8 +159,10 @@ whole=(
   "$OPAMP_QUERY"
   "$TRANSPORT_QUERY"
   "build --workspace --locked --features $PQ"
-  "test --workspace --locked"
-  "test -p fleet-pki -p fleet-tls -p fleet-transport -p opamp -p fleet-core -p fleet-agent -p fleet-server -p fleet-tools --locked --features $PQ"
+  "nextest run --workspace --locked --retries 0"
+  "test --workspace --locked --doc"
+  "nextest run -p fleet-pki -p fleet-tls -p fleet-transport -p opamp -p fleet-core -p fleet-agent -p fleet-server -p fleet-tools --locked --features $PQ --retries 0"
+  "test -p fleet-pki -p fleet-tls -p fleet-transport -p opamp -p fleet-core -p fleet-agent -p fleet-server -p fleet-tools --locked --features $PQ --doc"
   "test -p fleet-server --test pkcs11 --locked -- --nocapture"
   "test -p fleet-tools --locked -- --nocapture token"
   "fmt --all --check"
@@ -189,11 +207,17 @@ branch() {
 # the query of opamp's graph with opamp, fleet-tls and $OPAMP_PKI, with nothing when $OPAMP_EMPTY
 # is set, or failing it when $OPAMP_FAIL is set; and the query of fleet-transport's graph with
 # fleet-transport and $TRANSPORT_DEP, with nothing when $TRANSPORT_EMPTY is set, or failing it
-# when $TRANSPORT_FAIL is set. Sets OUT to its output, RC to its exit code, and CALLS to the
-# commands the stub received, one per line.
+# when $TRANSPORT_FAIL is set; and 'cargo nextest' missing when $NEXTEST_MISSING is set, or
+# its run failing when $NEXTEST_FAIL is set. The store and G-20 variables are set, as a
+# developer's may be. Sets OUT to its output, RC to its exit code, CALLS to the commands the stub
+# received, one per line, and ENVS to the test runs, each with the store and G-20 variables it saw.
 rust() {
   : > "$calls"
+  : > "$envs"
   OUT="$(cd "$repo" && env -i PATH="$repo/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
+    CARGO_ENVS="$envs" CARGO_NEXTEST_MISSING="${NEXTEST_MISSING:-}" \
+    CARGO_NEXTEST_FAIL="${NEXTEST_FAIL:-}" FLEET_TEST_POSTGRES_URL=pg \
+    FLEET_TEST_S3_ENDPOINT=s3 FLEET_G20_STACK=g20 \
     CARGO_GRAPH="${GRAPH:-$work/graph}" CARGO_CLIENT_PKI="${CLIENT_PKI:-}" \
     CARGO_CLIENT_FAIL="${CLIENT_FAIL:-}" CARGO_OPAMP_PKI="${OPAMP_PKI:-}" \
     CARGO_OPAMP_FAIL="${OPAMP_FAIL:-}" CARGO_CLIENT_EMPTY="${CLIENT_EMPTY:-}" \
@@ -202,14 +226,15 @@ rust() {
     FLEET_TEST_PKCS11_MODULE=stub bash scripts/check-rust.sh "$@" 2>&1)"
   RC=$?
   CALLS="$(cat "$calls")"
+  ENVS="$(cat "$envs")"
 }
 
 # ran <case> <command> — the stub received the command; not_ran — it did not.
 ran() { check "$1: runs '$2'" grep -qxF -- "$2" <<< "$CALLS"; }
 not_ran() { check "$1: does not run '$2'" test "$(grep -cxF -- "$2" <<< "$CALLS")" -eq 0; }
 
-# The commands of the default pass that name crates: build, tests and lint.
-DEFAULT_PASS='^(build|test) (-p [a-z-]+ )+--locked$|^clippy (-p [a-z-]+ )+--all-targets --locked -- -D warnings$'
+# The commands of the default pass that name crates: build, tests, doctests and lint.
+DEFAULT_PASS='^build (-p [a-z-]+ )+--locked$|^nextest run (-p [a-z-]+ )+--locked --retries 0$|^test (-p [a-z-]+ )+--locked --doc$|^clippy (-p [a-z-]+ )+--all-targets --locked -- -D warnings$'
 
 # packs <crate>... — the crates as the -p arguments of one command.
 packs() { local c out=""; for c in "$@"; do out+="-p $c "; done; echo "${out% }"; }
@@ -264,10 +289,11 @@ while IFS='|' read -r crate affected; do
   check "$name: the first line names the affected crates" \
     test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: $*; CI runs the whole workspace."
   ran "$name" "build $(packs "$@") --locked"
-  ran "$name" "test $(packs "$@") --locked"
+  ran "$name" "nextest run $(packs "$@") --locked --retries 0"
+  ran "$name" "test $(packs "$@") --locked --doc"
   ran "$name" "clippy $(packs "$@") --all-targets --locked -- -D warnings"
   not_ran "$name" "build --workspace --locked"
-  not_ran "$name" "test --workspace --locked"
+  not_ran "$name" "nextest run --workspace --locked --retries 0"
 done <<'TABLE'
 fleet-pki|fleet-pki fleet-tls opamp fleet-core fleet-util fleet-server fleet-agent fleet-tools
 fleet-tls|fleet-tls opamp fleet-server fleet-agent fleet-tools
@@ -313,7 +339,8 @@ for path in docs/a.md config/examples/y.yaml; do
   ran "$name" "tree --workspace --locked -e normal,build --target all --prefix none --features $PQ"
   ran "$name" "fmt --all --check"
   not_ran "$name" "build --workspace --locked"
-  not_ran "$name" "test --workspace --locked"
+  not_ran "$name" "nextest run --workspace --locked --retries 0"
+  not_ran "$name" "test --workspace --locked --doc"
   not_ran "$name" "clippy --workspace --all-targets --locked -- -D warnings"
   check "$name: no build, test or lint of the default pass names a crate" \
     test "$(grep -cE "$DEFAULT_PASS" <<< "$CALLS")" -eq 0
@@ -339,7 +366,8 @@ pq5="fleet-pki/post-quantum,fleet-tls/post-quantum,fleet-transport/post-quantum,
 # fleet-tools names fleet-transport through no direct dependency, so its own pass leaves it out.
 pq_tools="fleet-pki/post-quantum,fleet-tls/post-quantum,opamp/post-quantum,fleet-core/post-quantum,fleet-server/post-quantum,fleet-agent/post-quantum,fleet-tools/post-quantum"
 ran "$name" "build -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
-ran "$name" "test -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
+ran "$name" "nextest run -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --retries 0"
+ran "$name" "test -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --doc"
 ran "$name" "clippy -p fleet-server -p fleet-agent -p fleet-tools --all-targets --locked --features $pq5 -- -D warnings"
 check "$name: the post-quantum pass leaves fleet-util out, which has no such feature" \
   test "$(grep -c 'fleet-util/post-quantum' <<< "$CALLS")" -eq 0
@@ -359,7 +387,7 @@ check "$name: no opamp feature lint" test "$(grep -c '^clippy -p opamp --all-tar
 check "$name: no fleet-agent kind lint" test "$(grep -c '^clippy -p fleet-agent .*--no-default-features' <<< "$CALLS")" -eq 0
 # Its development dependency fleet-server takes the feature too, which fleet-tools' own leaves off.
 ran "$name" "build -p fleet-tools --locked --features $pq_tools"
-ran "$name" "test -p fleet-tools --locked --features $pq_tools"
+ran "$name" "nextest run -p fleet-tools --locked --features $pq_tools --retries 0"
 
 # A change under fuzz/ alone checks the fuzz targets, and nothing of the default pass.
 branch fuzz/fuzz_targets/a.rs
@@ -390,10 +418,10 @@ ran "$name" "test -p fleet-tools --locked -- --nocapture token"
 # A crate nothing else depends on turns the feature on in itself and in what it depends on only.
 branch crates/fleet-core/src/lib.rs
 rust --changed
-ran "a change to fleet-core" "test -p fleet-core -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
+ran "a change to fleet-core" "nextest run -p fleet-core -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --retries 0"
 branch crates/opamp/src/lib.rs
 rust --changed
-ran "a change to opamp" "test -p opamp -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
+ran "a change to opamp" "nextest run -p opamp -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --retries 0"
 
 # The feature reaches only the direct dependencies: Cargo refuses a feature of a crate further
 # away, which takes it through its parent's own feature. A resolve in which fleet-tools depends on
@@ -403,13 +431,13 @@ echo "1fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)" >> "$work/graph-chain"
 branch crates/fleet-tools/src/lib.rs
 GRAPH="$work/graph-chain" rust --changed
 ran "a change to fleet-tools over a chain" \
-  "test -p fleet-tools --locked --features fleet-agent/post-quantum,fleet-tools/post-quantum"
+  "nextest run -p fleet-tools --locked --features fleet-agent/post-quantum,fleet-tools/post-quantum --retries 0"
 
 # A document alone: none of them.
 branch docs/a.md
 rust --changed
 name="a change to a document alone"
-check "$name: no post-quantum pass" test "$(grep -cE '^(build|test|clippy) .*--features .*post-quantum' <<< "$CALLS")" -eq 0
+check "$name: no post-quantum pass" test "$(grep -cE '^(build|test|nextest run|clippy) .*--features .*post-quantum' <<< "$CALLS")" -eq 0
 check "$name: no token test" test "$(grep -c -- '--nocapture' <<< "$CALLS")" -eq 0
 check "$name: no feature or kind lint" test "$(grep -c '^clippy' <<< "$CALLS")" -eq 0
 not_ran "$name" "test -p fleet-agent --locked --no-default-features"
@@ -558,6 +586,69 @@ check "$name: the check fails" test "$RC" -ne 0
 check "$name: it says no graph names fleet-transport" \
   grep -qF "printed no graph of fleet-transport" <<< "$OUT"
 not_ran "$name" "build --workspace --locked --features $PQ"
+
+# --- the runner of the tests -------------------------------------------------------------------
+
+# Every test run of both passes, in both modes, sees no store and no G-20 variable, though the
+# developer's environment names them.
+branch crates/fleet-tools/src/lib.rs
+rust
+check "the whole run: four test runs see the variables" test "$(grep -c . <<< "$ENVS")" -eq 4
+check "the whole run: no test run sees a store or G-20 variable" \
+  test "$(grep -cv '| pg= s3= g20=$' <<< "$ENVS")" -eq 0
+branch crates/fleet-util/src/lib.rs
+rust --changed
+check "a scoped run: four test runs see the variables" test "$(grep -c . <<< "$ENVS")" -eq 4
+check "a scoped run: no test run sees a store or G-20 variable" \
+  test "$(grep -cv '| pg= s3= g20=$' <<< "$ENVS")" -eq 0
+check "a scoped run: every cargo-nextest run passes --retries 0" \
+  test "$(grep '^nextest run ' <<< "$CALLS" | grep -cv -- ' --retries 0$')" -eq 0
+
+# A selection without a library has no doctest: 'cargo test --doc' would refuse it.
+branch crates/fleet-tools/src/main.rs
+git -C "$repo" rm -q crates/fleet-tools/src/lib.rs
+rust --changed
+name="fleet-tools without a library"
+check "$name: the check passes" test "$RC" -eq 0
+ran "$name" "nextest run -p fleet-tools --locked --retries 0"
+check "$name: no doctest run" test "$(grep -c -- ' --doc$' <<< "$CALLS")" -eq 0
+
+# A failing cargo-nextest run fails the check, before anything after it.
+branch crates/fleet-tools/src/lib.rs
+NEXTEST_FAIL=1 rust
+name="a failing cargo-nextest run"
+check "$name: the check fails" test "$RC" -ne 0
+not_ran "$name" "test --workspace --locked --doc"
+not_ran "$name" "fmt --all --check"
+
+# Without cargo-nextest the check fails at once, names the install command, and runs no test
+# under 'cargo test' instead.
+branch crates/fleet-tools/src/lib.rs
+NEXTEST_MISSING=1 rust
+name="without cargo-nextest"
+check "$name: the check fails" test "$RC" -ne 0
+check "$name: it names the install command" \
+  grep -qF "cargo install --locked cargo-nextest@" <<< "$OUT"
+check "$name: it runs nothing after the query" test "$CALLS" = "nextest --version"
+
+# The configuration: no retry, and one serial group that runs one test at a time.
+nextest_toml="$ROOT/.config/nextest.toml"
+check ".config/nextest.toml configures no retry" \
+  test "$(grep -cE '^[[:space:]]*retries[[:space:]]*=' "$nextest_toml")" -eq 0
+check ".config/nextest.toml declares the serial group with max-threads = 1" \
+  grep -qxE 'serial[[:space:]]*=[[:space:]]*\{[[:space:]]*max-threads[[:space:]]*=[[:space:]]*1[[:space:]]*\}' "$nextest_toml"
+check ".config/nextest.toml assigns tests to the serial group" \
+  grep -qxE "test-group[[:space:]]*=[[:space:]]*'serial'" "$nextest_toml"
+
+# One cargo-nextest version: the Dev Container's install, the rust job's, and the check's hint.
+container_pin="$(grep -oE 'cargo-nextest@[0-9][^[:space:]",]*' "$ROOT/.devcontainer/devcontainer.json")"
+job_pin="$(sed -n '/^  rust:/,/^  [a-z-]*:$/p' "$ROOT/.github/workflows/checks.yml" | grep -oE 'tool: cargo-nextest@[0-9][^[:space:]]*' | sed 's/^tool: //')"
+hint_pin="$(grep -oE 'cargo-nextest@[0-9][^[:space:]"]*' "$ROOT/scripts/check-rust.sh")"
+check "the Dev Container installs cargo-nextest with cargo install --locked" \
+  grep -qF "cargo install --locked $container_pin" "$ROOT/.devcontainer/devcontainer.json"
+check "the Dev Container pins one cargo-nextest" test "$(grep -c . <<< "$container_pin")" -eq 1
+check "the rust job installs cargo-nextest at the Dev Container's version" test "$job_pin" = "$container_pin"
+check "the check names the Dev Container's version" test "$hint_pin" = "$container_pin"
 
 # --- the callers -----------------------------------------------------------------------------
 

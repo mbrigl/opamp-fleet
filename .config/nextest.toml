@@ -1,0 +1,27 @@
+# The configuration of cargo-nextest, the runner of the workspace's tests in scripts/check-rust.sh
+# (DEV-tests-run-by-nextest). It configures no retry: a test that fails once fails the run (§3).
+#
+# The serial group holds tests that fail when cargo-nextest runs them at once, each named by its
+# binary and its name (§4). Each is a hidden order dependence, a known defect. A test leaves the
+# group in the change that fixes it, and only an ADR adds one.
+#
+# fleet-agent's self_update_e2e: these tests build a Client from one shared checkout,
+# target/tmp/newer-client/checkout, and an in-process guard serialises them only under
+# 'cargo test'.
+
+[test-groups]
+serial = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = '''
+binary_id(fleet-agent::self_update_e2e) & (
+    test(=a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed)
+  | test(=a_new_version_that_never_reaches_the_server_rolls_back_at_its_deadline)
+  | test(=a_self_update_offered_with_a_supervisor_package_installs_after_it)
+  | test(=a_version_offered_again_on_probation_reports_installing_until_the_commit)
+  | test(=a_version_offered_on_probation_installs_after_the_commit)
+  | test(=managed_processes_stop_cleanly_on_the_self_update_restart)
+  | test(=the_client_installs_a_version_of_itself_and_reports_it_installed)
+)
+'''
+test-group = 'serial'
