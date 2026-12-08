@@ -1,6 +1,6 @@
 # DEV-tests-run-by-nextest: The Rust check runs the workspace's tests under cargo-nextest at one pinned version, the doctests under `cargo test --doc`, without retries, and a named group of order-dependent tests one at a time
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-08
 - **Deciders:** Markus Brigl
 - **Applies to:** the test runs of the default and the `post-quantum` pass of `scripts/check-rust.sh` and its self-test `scripts/test-check-rust.sh`, `.config/nextest.toml`, the cargo-nextest install of `.devcontainer/devcontainer.json` and of the `rust` job of `.github/workflows/checks.yml`, and the test commands of `README.md` (*Build, Test & Run*)
