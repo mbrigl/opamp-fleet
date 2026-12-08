@@ -207,13 +207,14 @@ impl Records {
         }
     }
 
-    /// The enrolment tokens (SEC-enrolment-by-token §7), on the filesystem alone until their
-    /// PostgreSQL adapter lands: the configuration refuses `[enrolment] token_listen` beside it.
+    /// The enrolment tokens (SEC-enrolment-by-token §7).
     #[must_use]
-    pub fn enrolment_tokens(&self) -> Option<Box<dyn enrolment_token::EnrolmentTokenStore>> {
+    pub fn enrolment_tokens(&self) -> Box<dyn enrolment_token::EnrolmentTokenStore> {
         match self {
-            Records::Files(dir) => Some(Box::new(fs::FsEnrolmentTokenStore::open(dir))),
-            Records::Postgres(_) => None,
+            Records::Files(dir) => Box::new(fs::FsEnrolmentTokenStore::open(dir)),
+            Records::Postgres(db) => Box::new(
+                postgres::enrolment_token::PgEnrolmentTokenStore::new(db.clone()),
+            ),
         }
     }
 

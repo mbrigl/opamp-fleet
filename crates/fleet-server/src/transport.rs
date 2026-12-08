@@ -120,6 +120,11 @@ async fn admit_token(
             "no enrolment window is open",
         )
             .into_response(),
+        Err(TokenRefused::HeldBack) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            crate::agent_cases::TOKENS_HELD_BACK,
+        )
+            .into_response(),
         Err(TokenRefused::Busy) => busy(),
         Ok(admitted) => {
             request.extensions_mut().insert(admitted);

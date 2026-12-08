@@ -275,6 +275,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("postgres::configs", Adapter),
             ("postgres::deployments", Adapter),
             ("postgres::enrolment", Adapter),
+            ("postgres::enrolment_token", Adapter),
             ("postgres::floors", Adapter),
             ("postgres::audit", Adapter),
             ("postgres::audit_prune", Adapter),

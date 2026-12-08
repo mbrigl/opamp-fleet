@@ -38,6 +38,11 @@ pub const DEFAULT_VALIDITY_DAYS: u32 = 10;
 /// The keys a token files where the operator names no bound (SEC-enrolment-by-token §3).
 pub const DEFAULT_MAX_HOSTS: u32 = 1;
 
+/// The first release that files a request by token. A release before it reads a pending request
+/// by bootstrap certificate alone, so while an instance of one serves the database, requests by
+/// token wait (SRV-instance-opens-chosen-planes §16).
+pub const FIRST_RELEASE: &str = "0.8.11";
+
 /// The most days a token lives (SEC-enrolment-by-token §3).
 pub const MAX_VALIDITY_DAYS: u32 = 90;
 
@@ -147,6 +152,16 @@ pub trait EnrolmentTokenStore: Send + Sync {
     /// # Errors
     /// Returns an error when the record cannot be written.
     fn unfile(&self, id: &str, key: &str) -> Result<(), String>;
+
+    /// Why requests by token wait now, `None` when they need not: an instance of a release before
+    /// [`FIRST_RELEASE`] serving the same records, which could not read such a request in the
+    /// queue. A store no other release shares answers `None`.
+    ///
+    /// # Errors
+    /// Returns an error when it cannot be asked.
+    fn held_back(&self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
 }
 
 /// A token just issued: the one answer that holds its secret.
@@ -373,6 +388,15 @@ impl EnrolmentTokens {
     /// Returns an error when the store cannot be read or written; nothing is then filed.
     pub fn file(&self, id: &str, key: &str) -> Result<Filing, String> {
         self.store.file(id, key, self.clock.now_ms())
+    }
+
+    /// Why requests by token wait now, `None` when they need not
+    /// ([`EnrolmentTokenStore::held_back`]).
+    ///
+    /// # Errors
+    /// Returns an error when the store cannot be asked.
+    pub fn held_back(&self) -> Result<Option<String>, String> {
+        self.store.held_back()
     }
 
     /// Takes back a key [`file`](Self::file) filed a moment ago, which the queue did not take in.

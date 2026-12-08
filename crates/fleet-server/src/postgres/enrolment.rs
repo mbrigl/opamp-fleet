@@ -190,7 +190,12 @@ impl EnrolmentStore for PgEnrolmentStore {
     ) -> Result<Took, String> {
         let document = serde_json::to_value(request).expect("a request serializes");
         let id = document["id"].as_str().unwrap_or_default().to_string();
+        // The share is counted by the request's bootstrap certificate, or by its token
+        // (SEC-enrolment-by-token §5). For a token request `$1` is the JSON `null`, and no stored
+        // request matches it: a request by token stores no `bootstrap`, so its path is SQL `NULL`.
+        // For a request by bootstrap certificate `$2` is SQL `NULL`, and `=` on it matches nothing.
         let bootstrap = document["requester"]["bootstrap"].clone();
+        let token = document["requester"]["token"].as_str().map(str::to_string);
         self.database.run(move |pool| async move {
             let mut client = client(&pool).await?;
             let transaction = client.transaction().await.map_err(sql)?;
@@ -230,9 +235,9 @@ impl EnrolmentStore for PgEnrolmentStore {
             let counts = transaction
                 .query_one(
                     "SELECT count(*), count(*) FILTER (WHERE (request -> 'requester' -> \
-                     'bootstrap')::jsonb = $1::jsonb), coalesce(max(position) + 1, 0) \
-                     FROM enrolment_requests",
-                    &[&bootstrap],
+                     'bootstrap')::jsonb = $1::jsonb OR request -> 'requester' ->> 'token' = $2), \
+                     coalesce(max(position) + 1, 0) FROM enrolment_requests",
+                    &[&bootstrap, &token],
                 )
                 .await
                 .map_err(sql)?;

@@ -931,7 +931,8 @@ domain and owner-only: `configurations/`, `deployments/`, `packages/` (metadata)
 artifacts, named by SHA-256, unless a bucket keeps them), `agents/` (each Agent's record, its labels
 inside), `hosts/`,
 `certificates/` (the register), `revocations.json`, `bootstrap/`, `enrolment.json` (the window and
-its queue), `package-floors.json` (the floor of each Agent type) and `audit/`
+its queue), `enrolment-tokens.json` (the enrolment tokens, by the hashes of their secrets),
+`package-floors.json` (the floor of each Agent type) and `audit/`
 ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md)).
 With `[database] store = "postgres"` the records are rows of one PostgreSQL database instead, and
 `data_dir` keeps, with the filesystem blob store, `blobs/` and an archived `audit/`; with the blobs

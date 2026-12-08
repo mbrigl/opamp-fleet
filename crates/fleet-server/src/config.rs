@@ -2096,13 +2096,6 @@ impl ServerConfig {
                         .to_string(),
                 );
             }
-            if self.database.postgres().is_some() {
-                return Err(
-                    "[enrolment] token_listen needs the filesystem store for now — the \
-                     enrolment tokens are not yet kept in PostgreSQL"
-                        .to_string(),
-                );
-            }
         }
         if self.enrolment.is_some() && self.client_ca.is_none() {
             return Err(
@@ -2994,8 +2987,8 @@ mod tests {
     }
 
     /// `[enrolment] token_listen` on the Agent plane's or the Operator plane's address, without
-    /// `[client_ca]`, or beside the PostgreSQL store (until the tokens live there too) fails
-    /// startup naming the key; on an address of its own it starts.
+    /// `[client_ca]` fails startup naming the key; on an address of its own it starts, beside the
+    /// PostgreSQL store too (SEC-enrolment-by-token §7).
     /// Verifies: SEC-enrolment-by-token
     #[test]
     fn token_listen_needs_an_address_of_its_own_and_the_client_ca() {
@@ -3036,14 +3029,21 @@ mod tests {
         let err = load(&enrolment("0.0.0.0:4322")).expect_err("without [client_ca]");
         assert!(err.contains("[enrolment] token_listen"), "{err}");
         assert!(err.contains("[client_ca]"), "{err}");
-        let err = load(&format!(
+        let config = load(&format!(
             "[database]\nstore = \"postgres\"\n[database.postgres]\nhost = \"127.0.0.1\"\n\
              dbname = \"fleet\"\nuser = \"fleet\"\npassword_file = \"pw\"\ntls = false\n\
              {client_ca}{}",
             enrolment("0.0.0.0:4322")
         ))
-        .expect_err("beside PostgreSQL");
-        assert!(err.contains("[enrolment] token_listen"), "{err}");
+        .expect("beside PostgreSQL");
+        assert!(config.database.postgres().is_some());
+        assert_eq!(
+            config
+                .enrolment
+                .as_ref()
+                .and_then(|enrolment| enrolment.token_listen),
+            Some("0.0.0.0:4322".parse().expect("an address"))
+        );
     }
 
     /// The share of the enrolment queue one bootstrap certificate may hold runs from 1 to 1024,

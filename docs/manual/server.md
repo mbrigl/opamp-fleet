@@ -799,6 +799,7 @@ an archived `audit/`, left under `data_dir`. With the filesystem store the layou
 | `revocations.json` | — | The revocation list |
 | `bootstrap/<issuer>-<serial>.json`, `.p12` | bootstrap certificate | Its record, and its PKCS#12 file when one was made |
 | `enrolment.json` | — | The enrolment window, its pending requests and the rejected keys |
+| `enrolment-tokens.json` | — | The enrolment tokens: each one's id, the SHA-256 of its secret and never the secret, its subject values, its end, `max_hosts` and the keys it filed |
 | `package-floors.json` | — | The floor the operator signed for each Agent type, with its signature |
 | `audit/audit-<first seq>.jsonl` | audit file | The audit record |
 
@@ -812,7 +813,8 @@ letters, digits, `.`, `_` and `-` has it written as `%XX` in its file name.
   `data_dir` one that admits only the Server's account and the administrators.
 - **One step per write.** Every record is written to a temporary file beside it and renamed into
   place, so a crash leaves the old document or the new one. The register, the revocation list,
-  the Hosts, the bootstrap records, the enrolment window, the floors and the audit reach the disk
+  the Hosts, the bootstrap records, the enrolment window, the enrolment tokens, the floors and the
+  audit reach the disk
   before the decision they answer is. A temporary file a crash left behind is removed at the next
   start.
 - **Nothing else is read.** A file or directory the layout does not name, a file that does not
@@ -909,6 +911,20 @@ address to one instance for as long as that instance is up:
   ten times in a minute is logged as `likely a duplicate instance_uid on two connections`, which
   is how a Client polling more often than every six seconds reads without affinity.
 - **A Gateway's connections share its address,** so under affinity they all reach one instance.
+
+With `[enrolment] token_listen`, every instance that opens the Agent plane opens the enrolment
+listener beside it. Put a TCP balancer that passes TLS through and keeps the peer's address in
+front of it too, with source-address affinity: a refused token counts in the admission throttle
+of the instance that refused it. The enrolment tokens live in the database. So every instance
+admits the same tokens, and a token deleted through any instance admits nothing more on every
+other at once. An instance counts a key a token files in the same step as it checks `max_hosts`,
+holding the token's row, so hosts asking at once through several instances never file more keys
+than the token allows. Each request that carries a token, wrong ones included, costs one query on
+the database pool the instance shares with its lease and all its other work. A flood of guesses
+that the throttle has not yet held back can so delay the lease's renewal and the fleet's writes;
+keep the listener's port open only to the hosts that enrol. While a live lease names a Server
+older than 0.8.11, which cannot read a request by token, every instance answers a token `503`
+and files nothing; enrolment by token resumes once the last older instance has stopped.
 
 When an instance is lost, the balancer sends its addresses to the others.
 

@@ -305,6 +305,8 @@ pub(crate) enum TokenRefused {
     NoToken,
     /// A valid token outside an enrolment window.
     NoEnrolmentWindow,
+    /// A valid token while an instance of a release before tokens serves the records.
+    HeldBack,
     /// The audit record is unavailable, and nothing is admitted without its record.
     Busy,
 }
@@ -539,6 +541,25 @@ impl AgentCases {
                 return Err(TokenRefused::NoToken);
             }
         };
+        // While an instance of a release that cannot read a request by token serves the records,
+        // none is taken (SRV-instance-opens-chosen-planes §16). The token was proved, so this is
+        // no guess, and counts nothing.
+        match self
+            .state
+            .enrolment_tokens()
+            .map(|tokens| tokens.held_back())
+        {
+            Some(Ok(Some(why))) => {
+                debug!(why = %why, "refused: requests by token wait for an older release to stop");
+                record_refusal("older_release");
+                return Err(TokenRefused::HeldBack);
+            }
+            Some(Err(e)) => {
+                warn!(error = %e, "cannot ask whether requests by token wait");
+                return Err(TokenRefused::Busy);
+            }
+            None | Some(Ok(None)) => {}
+        }
         // Unlike a bootstrap certificate's on the Agent plane, this refusal counts too: §4 counts
         // every refusal of the enrolment listener.
         if !admission.enrolment.as_ref().is_some_and(|e| e.is_open()) {
@@ -1463,6 +1484,16 @@ impl AgentCases {
         // in one step; a key it filed before is admitted again (SEC-enrolment-by-token §4 and §5).
         let mut filed_now = None;
         if let Some((tokens, id)) = tokens {
+            // An instance of an older release may have started since the admission
+            // (SRV-instance-opens-chosen-planes §16).
+            match tokens.held_back() {
+                Ok(None) => {}
+                Ok(Some(_)) => return Ok(unavailable(&report.instance_uid, TOKENS_HELD_BACK)),
+                Err(e) => {
+                    warn!(error = %e, "cannot ask whether requests by token wait");
+                    return Ok(unavailable(&report.instance_uid, TOKENS_UNREADABLE));
+                }
+            }
             match tokens.file(id, &request.key_fingerprint) {
                 Ok(Filing::Filed) => filed_now = Some((tokens, id)),
                 Ok(Filing::Held) => {}
@@ -1736,6 +1767,11 @@ impl AgentCases {
         }
     }
 }
+
+/// What a request by token is answered while an instance of an older release serves the records.
+pub(crate) const TOKENS_HELD_BACK: &str =
+    "an instance of an older release serves this fleet, and enrolment by token waits until it \
+     stops — retry later";
 
 /// What a request by token is answered while the tokens cannot be read.
 const TOKENS_UNREADABLE: &str = "the enrolment tokens cannot be read now — retry later";
