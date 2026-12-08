@@ -9,7 +9,11 @@
 
   "remoteUser": "vscode",
   "containerEnv": {
-    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
+    // Where forward-otlp.sh reaches the host. Empty on Podman and Docker Desktop, which name the
+    // host host.docker.internal; on Docker Engine on Linux, export it on the host as the bridge
+    // gateway (usually 172.17.0.1) before the container is built.
+    "OTLP_FORWARD_HOST": "${localEnv:OTLP_FORWARD_HOST}"
   },
   // The host's agent config directory. HOME is set on Linux and macOS, USERPROFILE on Windows;
   // exactly one of the two is non-empty, so concatenating both yields the home directory on every

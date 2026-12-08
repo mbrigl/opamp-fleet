@@ -106,8 +106,9 @@ container as a Managed Process — the first example in `config/supervisor.toml`
 when the container starts.
 
 The host is reached by the name Podman and Docker Desktop both give it, `host.docker.internal`.
-Docker Engine on Linux gives it no name; set `OTLP_FORWARD_HOST` in the container's environment to
-the host's address on the bridge (usually `172.17.0.1`).
+Docker Engine on Linux gives it no name; export `OTLP_FORWARD_HOST` on the host as the host's
+address on the bridge (usually `172.17.0.1`) before the container is built, and
+[`devcontainer.json`](../.devcontainer/devcontainer.json) passes it into the container.
 
 **The stores are published on the host's loopback alone.** rustfs and PostgreSQL hold a fixed
 development key pair and password, so they are published on `STORES_BIND`, `127.0.0.1` by default,
@@ -127,6 +128,9 @@ the host's containers and not from the network:
 ```sh
 STORES_BIND=172.17.0.1 docker compose -f observability/compose.yaml up -d
 ```
+
+To keep it for every start, put the line `STORES_BIND=172.17.0.1` into `observability/.env`, which
+Compose reads on its own and git ignores.
 
 Check from inside the container with
 `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9100/` — any HTTP status means the
