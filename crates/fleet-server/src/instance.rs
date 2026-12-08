@@ -1214,6 +1214,9 @@ pub struct Planes {
     pub agent: Option<Plane>,
     /// The Operator plane, where the instance opens it.
     pub operator: Option<Plane>,
+    /// The enrolment listener, where the instance opens the Agent plane and `[enrolment]
+    /// token_listen` names its address (SEC-enrolment-by-token §1).
+    pub enrolment: Option<Plane>,
     /// What a stop spreads the closing of the WebSocket sessions over.
     pub drain: Duration,
     /// The state whose audit record each plane tells of a connection it cut below the write
@@ -1288,6 +1291,7 @@ pub async fn serve(
     for (name, plane) in [
         (PlaneName::Agent, planes.agent),
         (PlaneName::Operator, planes.operator),
+        (PlaneName::Enrolment, planes.enrolment),
     ] {
         let Some(plane) = plane else { continue };
         opened.push(Opened {

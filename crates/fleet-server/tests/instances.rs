@@ -842,6 +842,7 @@ impl Instance {
                             max_new_connections_per_sec: None,
                         }
                     }),
+                    enrolment: None,
                     drain: Duration::from_secs(1),
                     state,
                     pace: None,

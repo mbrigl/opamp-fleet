@@ -22,6 +22,9 @@ use crate::revocation::{Authority, CertId, SubjectValues};
 pub struct PlaneTls {
     pub agent: ServerTls,
     pub operator: ServerTls,
+    /// The enrolment listener's: the Agent plane's certificates and keys, and no client
+    /// certificate asked (SEC-enrolment-by-token §1).
+    pub enrolment: ServerTls,
     pub issuers: Issuers,
     /// The CAs whose certificates can be revoked (SEC-admission-by-client-certificate §27).
     pub authorities: Vec<Authority>,
@@ -232,6 +235,11 @@ pub fn server_tls(
         },
         client_auth: ClientAuth::None,
     };
+    let enrolment = ServerTls {
+        ml_dsa_identity: ml_dsa_identity.clone(),
+        identity: identity.clone(),
+        client_auth: ClientAuth::None,
+    };
     Ok(PlaneTls {
         agent: ServerTls {
             ml_dsa_identity,
@@ -239,6 +247,7 @@ pub fn server_tls(
             client_auth: ClientAuth::Required { ca_pem },
         },
         operator,
+        enrolment,
         issuers,
         authorities,
     })

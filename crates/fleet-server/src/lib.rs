@@ -453,6 +453,12 @@ pub fn agent_app(state: Arc<AppState>, admission: agent_cases::Admission) -> Rou
     ))
 }
 
+/// The **enrolment listener** (SEC-enrolment-by-token §1): `/v1/opamp` alone, admitted by an
+/// enrolment token instead of a client certificate, for an enrolment request and nothing else.
+pub fn enrolment_app(state: Arc<AppState>, admission: agent_cases::Admission) -> Router {
+    transport::enrolment_router(Arc::new(agent_cases::AgentCases::new(state, admission)))
+}
+
 /// The **Operator plane** (SEC-tls13-bounded-input-capped-waits): the REST API, its OpenAPI document and docs page, and the
 /// bundled UI — on their own listener, guarded as a whole by `[rest.auth]` when one is configured
 /// (SEC-admission-by-client-certificate). Without it the plane is open, which is what its loopback default is for.

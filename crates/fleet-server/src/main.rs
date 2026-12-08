@@ -651,7 +651,14 @@ async fn serve() {
         .and_then(|planes| {
             let agent = planes.agent.rustls_config()?;
             let operator = planes.operator.rustls_config()?;
-            Ok((agent, operator, planes.issuers, planes.authorities))
+            let enrolment = planes.enrolment.rustls_config()?;
+            Ok((
+                agent,
+                operator,
+                planes.issuers,
+                planes.authorities,
+                enrolment,
+            ))
         }) {
         Ok(planes) => planes,
         Err(e) => {
@@ -706,6 +713,32 @@ async fn serve() {
         }
     };
     let limits = config.admission_throttle.limits();
+    // The enrolment tokens, where the enrolment listener is configured (SEC-enrolment-by-token §7).
+    let token_listen = config
+        .enrolment
+        .as_ref()
+        .and_then(|enrolment| enrolment.token_listen);
+    let enrolment_tokens = match token_listen.map(|_| {
+        records
+            .enrolment_tokens()
+            .ok_or_else(|| {
+                "[enrolment] token_listen needs the filesystem store for now".to_string()
+            })
+            .and_then(|store| {
+                fleet_server::enrolment_token::EnrolmentTokens::open_on(
+                    clock.clone(),
+                    Arc::new(fleet_server::token_secrets::SystemSecrets),
+                    store,
+                )
+            })
+    }) {
+        None => None,
+        Some(Ok(tokens)) => Some(Arc::new(tokens)),
+        Some(Err(e)) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
 
     let connection_offer = config
         .connection_offer
@@ -1105,6 +1138,7 @@ async fn serve() {
                 .with_client_ca(client_ca)
                 .with_enrolment(enrolment.clone())
                 .with_bootstrap(bootstrap)
+                .with_enrolment_tokens(enrolment_tokens)
                 .with_revocations(Some(revocations.clone()))
                 .with_floors(Some(floors))
                 .with_audit(Some(audit.clone()))
@@ -1143,7 +1177,20 @@ async fn serve() {
     // downloads their offers point at; operators reach the REST API, its docs, and the UI. Each
     // plane's use cases and router are built only where the instance opens that plane
     // (SRV-instance-opens-chosen-planes §24).
-    let (agent_tls, operator_tls, issuers, _) = planes;
+    let (agent_tls, operator_tls, issuers, _, enrolment_tls) = planes;
+    // The enrolment listener opens exactly where the Agent plane does (SEC-enrolment-by-token §1).
+    let enrolling = token_listen.filter(|_| opens.agent).map(|address| {
+        info!("the enrolment listener admits a certificate request by enrolment token");
+        (
+            address,
+            fleet_server::enrolment_app(
+                state.clone(),
+                fleet_server::agent_cases::Admission::new(false)
+                    .with_enrolment(fleet_server::tls::Issuers::default(), enrolment.clone())
+                    .with_audit(Some(audit.clone())),
+            ),
+        )
+    });
     let agents = opens.agent.then(|| {
         // The certificate is the whole of admission (SEC-admission-by-client-certificate): the configuration was refused at load
         // without the client CA.
@@ -1225,6 +1272,12 @@ async fn serve() {
     let operator_listener = operators
         .as_ref()
         .map(|_| bind(config.rest.listen, "the Operator plane"));
+    let enrolment_listener = enrolling
+        .as_ref()
+        .map(|(address, _)| bind(*address, "the enrolment listener"));
+    if let Some((address, _)) = enrolling.as_ref() {
+        info!(listen = %address, "serving enrolment by token over TLS");
+    }
     if agent_listener.is_some() {
         info!(listen = %config.listen, "serving the OpAMP endpoint and package downloads over TLS");
     }
@@ -1253,6 +1306,15 @@ async fn serve() {
                     max_new_connections_per_sec: None,
                 }
             }),
+            enrolment: enrolling
+                .zip(enrolment_listener)
+                .map(|((_, router), listener)| fleet_server::instance::Plane {
+                    router,
+                    listener,
+                    tls: enrolment_tls,
+                    max_connections: config.max_connections,
+                    max_new_connections_per_sec: Some(config.max_new_connections_per_sec),
+                }),
             drain: std::time::Duration::from_secs(config.drain_secs),
             state: state.clone(),
             pace: None,

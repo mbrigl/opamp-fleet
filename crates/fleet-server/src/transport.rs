@@ -26,7 +26,7 @@ use serde::Deserialize;
 
 use crate::agent_cases::{
     AgentCases, ArtifactBytes, ArtifactRefused, Connection, DownloadRefused, Proofs, Push, Refused,
-    Session, FORGOTTEN,
+    Session, TokenRefused, FORGOTTEN,
 };
 use crate::answers::{busy, peer_ip, throttled};
 use crate::packages::{PackageId, Platform};
@@ -79,6 +79,54 @@ pub fn router(cases: Arc<AgentCases>) -> Router {
         router = router.layer(middleware::from_fn_with_state(cases, admit));
     }
     router
+}
+
+/// The enrolment listener's router (SEC-enrolment-by-token §1 and §4): `/v1/opamp` on both
+/// transports, behind the admission by token, and nothing else — every other path answers `404`.
+/// The listener asks for no client certificate, and nothing here reads one.
+pub fn enrolment_router(cases: Arc<AgentCases>) -> Router {
+    let settings = Settings::new(cases.max_message_size());
+    opamp::server::router(Arc::new(Fleet(cases.clone())), settings)
+        // On the routes alone: a path the listener does not serve is `404` before any token is
+        // read (SEC-enrolment-by-token §1).
+        .route_layer(middleware::from_fn_with_state(cases, admit_token))
+}
+
+/// Admits every plain-HTTP POST and the upgrade GET of the enrolment listener by the token in its
+/// `Authorization` value, read before the body (SEC-enrolment-by-token §4). Every refusal but the
+/// closed window is the same `401`, without a challenge, and says nothing of which check failed.
+async fn admit_token(
+    State(cases): State<Arc<AgentCases>>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let peer = peer_ip(&request);
+    let websocket = request
+        .headers()
+        .get(header::UPGRADE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.eq_ignore_ascii_case("websocket"));
+    // One value, or none: two `Authorization` headers admit nothing.
+    let mut values = request.headers().get_all(header::AUTHORIZATION).iter();
+    let authorization = match (values.next(), values.next()) {
+        (Some(value), None) => Some(value.as_bytes()),
+        _ => None,
+    };
+    match cases.admit_token(peer, websocket, authorization) {
+        Err(TokenRefused::NoToken) => {
+            unauthorized("the enrolment listener requires a valid enrolment token")
+        }
+        Err(TokenRefused::NoEnrolmentWindow) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "no enrolment window is open",
+        )
+            .into_response(),
+        Err(TokenRefused::Busy) => busy(),
+        Ok(admitted) => {
+            request.extensions_mut().insert(admitted);
+            next.run(request).await
+        }
+    }
 }
 
 /// The package download route (SEC-admission-by-client-certificate §18), which the root wraps in
@@ -412,12 +460,19 @@ impl Handler for Fleet {
             .get::<Proofs>()
             .cloned()
             .unwrap_or_default();
-        Ok(self.0.connect(
-            proofs,
-            request.extensions.get::<Peer>(),
-            request.transport == opamp::server::Transport::WebSocket,
-            request.peer,
-        ))
+        self.0
+            .connect(
+                proofs,
+                request.extensions.get::<Peer>(),
+                request.extensions.get::<crate::enrolment_token::Admitted>(),
+                request.transport == opamp::server::Transport::WebSocket,
+                request.peer,
+            )
+            .ok_or_else(|| Rejection {
+                status: StatusCode::SERVICE_UNAVAILABLE,
+                headers: Vec::new(),
+                message: "this Server does not enrol".to_string(),
+            })
     }
 
     async fn on_message(&self, carrier: &mut Connection, report: AgentToServer) -> Reply {
