@@ -293,10 +293,17 @@ client_ca_file = "client-ca.pem"
 # The pending queue holds at most 1024 requests; those of one bootstrap certificate at most
 # max_pending_per_bootstrap of them (1 to 1024), a quarter by default.
 # bootstrap_ca_key_label names that key on the [pkcs11] token instead of bootstrap_ca_key_file.
+# token_listen opens the ENROLMENT LISTENER, where a host asks with an enrolment token in place of
+# a bootstrap certificate: TLS with [tls]'s certificate, no client certificate asked, /v1/opamp
+# alone. The request waits for an operator in the same queue. An operator issues a token, shown
+# once, with the subject values its hosts take:
+#   POST /api/v1/enrolment-tokens  {"subject": {"organization": "…", "organizational_unit": "…"}}
+# An address of its own, never listen's or [rest] listen's; the filesystem store only, for now.
 # [enrolment]
 # bootstrap_ca_file = "bootstrap-ca.pem"
 # bootstrap_ca_key_file = "bootstrap-ca-key.pem"
 # max_pending_per_bootstrap = 256
+# token_listen = "0.0.0.0:4322"
 
 # THE CA KEYS ON A PKCS#11 TOKEN, in place of key files: the token signs, and no key is on the
 # Server's disk. `opamp-fleetctl pki token-init`, run on this host, makes the client CA's, the

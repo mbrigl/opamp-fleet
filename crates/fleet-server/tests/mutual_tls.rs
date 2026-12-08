@@ -275,6 +275,7 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
             bootstrap_ca_key_file: key_file,
             bootstrap_ca_key_label: None,
             max_pending_per_bootstrap: fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+            token_listen: None,
         }
     });
     let bootstrap = enrolment_config.as_ref().map(|config| {
@@ -1130,6 +1131,7 @@ fn a_bootstrap_ca_sharing_its_subject_with_the_client_ca_is_refused() {
         bootstrap_ca_key_file: None,
         bootstrap_ca_key_label: None,
         max_pending_per_bootstrap: fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+        token_listen: None,
     };
     let Err(err) = fleet_server::tls::server_tls(&tls, None, Some(&enrolment)) else {
         panic!("a bootstrap CA indistinguishable from the client CA was accepted");

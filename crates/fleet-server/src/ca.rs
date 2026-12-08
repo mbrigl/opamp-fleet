@@ -2267,6 +2267,7 @@ mod tests {
             bootstrap_ca_key_file: Some(dir.join("bootstrap-ca-key.pem")),
             bootstrap_ca_key_label: None,
             max_pending_per_bootstrap: crate::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+            token_listen: None,
         }
     }
 

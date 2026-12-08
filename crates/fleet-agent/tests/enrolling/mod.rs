@@ -164,6 +164,7 @@ impl Served {
                 bootstrap_ca_key_label: None,
                 max_pending_per_bootstrap:
                     fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+                token_listen: None,
             }),
         )
         .expect("server material");

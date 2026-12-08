@@ -437,6 +437,7 @@ mod tests {
             bootstrap_ca_key_file: None,
             bootstrap_ca_key_label: None,
             max_pending_per_bootstrap: crate::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+            token_listen: None,
         };
         server_tls(&tls, None, Some(&enrolment))
             .expect("server material")

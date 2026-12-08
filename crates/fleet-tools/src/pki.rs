@@ -2399,6 +2399,7 @@ mod tests {
             bootstrap_ca_key_file: Some(out.join("bootstrap-ca-key.pem")),
             bootstrap_ca_key_label: None,
             max_pending_per_bootstrap: fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+            token_listen: None,
         };
         assert!(fleet_server::ca::BootstrapCa::from_config(&enrolment, None)
             .expect("the Server loads it")
