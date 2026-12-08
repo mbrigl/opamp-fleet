@@ -3011,8 +3011,9 @@ mod tests {
             std::fs::write(&path, format!("{TLS}{keys}")).expect("write");
             ServerConfig::load(&path)
         };
-        let enrolment =
-            |listen: &str| format!("[enrolment]\nbootstrap_ca_file = \"boot.pem\"\ntoken_listen = \"{listen}\"\n");
+        let enrolment = |listen: &str| {
+            format!("[enrolment]\nbootstrap_ca_file = \"boot.pem\"\ntoken_listen = \"{listen}\"\n")
+        };
         let config = load(&format!("{client_ca}{}", enrolment("0.0.0.0:4322")))
             .expect("an address of its own");
         assert_eq!(
@@ -3023,7 +3024,12 @@ mod tests {
                 .map(|listen| listen.to_string()),
             Some("0.0.0.0:4322".to_string())
         );
-        for taken in ["0.0.0.0:4320", "127.0.0.1:4320", "127.0.0.1:4321", "0.0.0.0:4321"] {
+        for taken in [
+            "0.0.0.0:4320",
+            "127.0.0.1:4320",
+            "127.0.0.1:4321",
+            "0.0.0.0:4321",
+        ] {
             let err = load(&format!("{client_ca}{}", enrolment(taken))).expect_err(taken);
             assert!(err.contains("[enrolment] token_listen"), "{taken}: {err}");
         }

@@ -328,6 +328,8 @@ nowhere and the test does not exempt it.
   ([SRV-state-stores-contract-pair](adr/SRV-state-stores-contract-pair.md));
   `BootstrapStore` under the
   `BootstrapCertificates` in `bootstrap`; `EnrolmentStore` under the `Enrolment` in `enrolment`;
+  `EnrolmentTokenStore` under the `EnrolmentTokens` in `enrolment_token`, which draws and
+  compares its secrets through `TokenSecrets`, whose adapter is `token_secrets::SystemSecrets`;
   `FloorStore` under the `PackageFloors` in `floors`, the floor the operator signed per Agent type
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md));
   `LedgerStore` in `revocation`; `AuditStore` in `audit_log`. The filesystem adapters are in `fs`,

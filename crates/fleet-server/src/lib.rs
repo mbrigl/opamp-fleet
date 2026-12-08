@@ -25,6 +25,7 @@ pub mod configs;
 pub mod credentials;
 pub mod deployments;
 pub mod enrolment;
+pub mod enrolment_token;
 pub mod fleet;
 pub mod floors;
 pub mod fs;
@@ -44,6 +45,7 @@ pub mod s3;
 mod test_support;
 pub mod throttle;
 pub mod tls;
+pub mod token_secrets;
 pub mod transport;
 
 use std::sync::Arc;
@@ -202,6 +204,16 @@ impl Records {
             Records::Postgres(db) => {
                 Box::new(postgres::enrolment::PgEnrolmentStore::new(db.clone()))
             }
+        }
+    }
+
+    /// The enrolment tokens (SEC-enrolment-by-token §7), on the filesystem alone until their
+    /// PostgreSQL adapter lands: the configuration refuses `[enrolment] token_listen` beside it.
+    #[must_use]
+    pub fn enrolment_tokens(&self) -> Option<Box<dyn enrolment_token::EnrolmentTokenStore>> {
+        match self {
+            Records::Files(dir) => Some(Box::new(fs::FsEnrolmentTokenStore::open(dir))),
+            Records::Postgres(_) => None,
         }
     }
 

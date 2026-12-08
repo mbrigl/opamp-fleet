@@ -1,0 +1,486 @@
+//! Enrolment tokens (SEC-enrolment-by-token §2, §3 and §7): permission to ask for enrolment on the
+//! enrolment listener without a certificate, never admission. An operator issues one for a rollout
+//! with the subject values its hosts take; the Server shows it once and keeps only the SHA-256 of
+//! its secret, beside its id, its subject values, its end and `max_hosts`, through the
+//! [`EnrolmentTokenStore`] port. A request on the enrolment listener carries it as
+//! `Authorization: Bearer ofe1.<id>.<secret>`, and [`EnrolmentTokens::admit`] reads it.
+//!
+//! No log line and no audit entry carries a secret: the issued token lives in a buffer wiped when
+//! it is dropped, and nothing here formats it.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use base64::Engine as _;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
+use zeroize::Zeroizing;
+
+use crate::bootstrap::Subject;
+use crate::fleet::Clock;
+use crate::revocation::SubjectValues;
+
+/// What every token starts with: its format's name and version.
+pub const PREFIX: &str = "ofe1";
+
+/// The random bytes of a token's id.
+pub const ID_BYTES: usize = 12;
+
+/// The random bytes of a token's secret.
+pub const SECRET_BYTES: usize = 32;
+
+/// The longest `Authorization` value the enrolment listener reads; a longer one is refused unread
+/// (SEC-enrolment-by-token §4).
+pub const MAX_HEADER_BYTES: usize = 256;
+
+/// The days a token lives where the operator names none (SEC-enrolment-by-token §3).
+pub const DEFAULT_VALIDITY_DAYS: u32 = 10;
+
+/// The keys a token files where the operator names no bound (SEC-enrolment-by-token §3).
+pub const DEFAULT_MAX_HOSTS: u32 = 1;
+
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// One token as the Server keeps it: never its secret.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Token {
+    /// The id, base64url without padding: what the operator, the queue and the audit name.
+    pub id: String,
+    /// The SHA-256 of the secret's 32 bytes, hex.
+    pub secret_sha256: String,
+    /// The values an approval of a request by this token carries into the host certificate.
+    pub subject: SubjectValues,
+    pub issued_ms: u64,
+    /// From this instant on the token admits nothing.
+    pub not_after_ms: u64,
+    pub max_hosts: u32,
+    /// The keys the token has filed, by their fingerprints.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filed: Vec<String>,
+}
+
+/// The tokens as they persist (SEC-enrolment-by-token §7).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Persisted {
+    #[serde(default)]
+    pub tokens: Vec<Token>,
+}
+
+/// The randomness a token's id and secret are drawn from, and the comparison a presented
+/// secret's hash is held to: the port that keeps the technology of both at the edge
+/// (DEV-ports-and-adapters). [`SystemSecrets`](crate::token_secrets::SystemSecrets) is its
+/// adapter.
+pub trait TokenSecrets: Send + Sync {
+    /// Fills `bytes` from the system's secure randomness.
+    ///
+    /// # Errors
+    /// Returns an error when the system yields no random bytes.
+    fn fill(&self, bytes: &mut [u8]) -> Result<(), String>;
+
+    /// Whether `a` and `b` are equal, compared in a time that does not tell where they differ.
+    fn equal(&self, a: &[u8], b: &[u8]) -> bool;
+}
+
+/// The enrolment tokens' port (DEV-ports-and-adapters, SRV-state-stores-contract-pair): where the
+/// tokens persist. The filesystem adapter
+/// ([`FsEnrolmentTokenStore`](crate::fs::FsEnrolmentTokenStore)) keeps them in
+/// `enrolment-tokens.json`.
+pub trait EnrolmentTokenStore: Send + Sync {
+    /// Every token persisted; none when nothing was.
+    ///
+    /// # Errors
+    /// Returns an error when the record exists but cannot be read.
+    fn load(&self) -> Result<Persisted, String>;
+
+    /// Persists `persisted` whole, before the act that changed it is answered.
+    ///
+    /// # Errors
+    /// Returns an error when it cannot be written; the act is then refused.
+    fn save(&self, persisted: &Persisted) -> Result<(), String>;
+}
+
+/// A token just issued: the one answer that holds its secret.
+pub struct Issued {
+    pub id: String,
+    /// `ofe1.<id>.<secret>`, wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
+    pub token: Zeroizing<String>,
+    pub subject: SubjectValues,
+    pub not_after_ms: u64,
+    pub max_hosts: u32,
+}
+
+impl std::fmt::Debug for Issued {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Issued")
+            .field("id", &self.id)
+            .field("token", &"<secret>")
+            .field("not_after_ms", &self.not_after_ms)
+            .field("max_hosts", &self.max_hosts)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Why a token is not issued.
+#[derive(Debug, PartialEq, Eq)]
+pub enum IssueError {
+    /// The request breaks a rule; the `400` text, naming the field.
+    Invalid(String),
+    /// The token cannot be made or persisted.
+    Failed(String),
+}
+
+/// What admitted a request on the enrolment listener: the token by its id, and the values an
+/// approval carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Admitted {
+    pub id: String,
+    pub subject: SubjectValues,
+}
+
+/// The tokens the Server issued, in memory and in their store.
+pub struct EnrolmentTokens {
+    clock: Arc<dyn Clock>,
+    secrets: Arc<dyn TokenSecrets>,
+    store: Box<dyn EnrolmentTokenStore>,
+    tokens: Mutex<BTreeMap<String, Token>>,
+}
+
+impl EnrolmentTokens {
+    /// The tokens `store` holds, their secrets drawn and compared through `secrets`.
+    ///
+    /// # Errors
+    /// Returns an error when the store cannot be read.
+    pub fn open_on(
+        clock: Arc<dyn Clock>,
+        secrets: Arc<dyn TokenSecrets>,
+        store: Box<dyn EnrolmentTokenStore>,
+    ) -> Result<Self, String> {
+        let tokens = store
+            .load()?
+            .tokens
+            .into_iter()
+            .map(|token| (token.id.clone(), token))
+            .collect();
+        Ok(EnrolmentTokens {
+            clock,
+            secrets,
+            store,
+            tokens: Mutex::new(tokens),
+        })
+    }
+
+    /// Issues a token for `subject`, living `validity_days` (10 where absent) and filing at most
+    /// `max_hosts` keys (1 where absent), persisted before it is answered.
+    ///
+    /// # Errors
+    /// Returns [`IssueError::Invalid`] for a subject that breaks SEC-bootstrap-certificates-and-enrolment §1,
+    /// naming the attribute, and [`IssueError::Failed`] when it cannot be made or persisted.
+    pub fn issue(
+        &self,
+        subject: &Subject,
+        validity_days: Option<u32>,
+        max_hosts: Option<u32>,
+    ) -> Result<Issued, IssueError> {
+        // The rules of a bootstrap certificate's subject, the common name aside: the approval sets
+        // it.
+        subject.attributes("").map_err(IssueError::Invalid)?;
+        let values = SubjectValues {
+            country: subject.country.clone().unwrap_or_default(),
+            state: subject.state.clone().unwrap_or_default(),
+            locality: subject.locality.clone().unwrap_or_default(),
+            organization: subject.organization.clone().unwrap_or_default(),
+            organizational_unit: subject.organizational_unit.clone().unwrap_or_default(),
+            organization_identifier: subject.organization_identifier.clone().unwrap_or_default(),
+        };
+        let mut id = [0u8; ID_BYTES];
+        let mut secret = Zeroizing::new([0u8; SECRET_BYTES]);
+        self.secrets
+            .fill(&mut id)
+            .and_then(|()| self.secrets.fill(secret.as_mut()))
+            .map_err(|_| IssueError::Failed("no random bytes for a token".to_string()))?;
+        let id = encode(&id);
+        let issued_ms = self.clock.now_ms();
+        let days = u64::from(validity_days.unwrap_or(DEFAULT_VALIDITY_DAYS));
+        let token = Token {
+            id: id.clone(),
+            secret_sha256: hex::encode(Sha256::digest(secret.as_ref())),
+            subject: values.clone(),
+            issued_ms,
+            not_after_ms: issued_ms.saturating_add(days.saturating_mul(DAY_MS)),
+            max_hosts: max_hosts.unwrap_or(DEFAULT_MAX_HOSTS),
+            filed: Vec::new(),
+        };
+        let mut tokens = self.tokens.lock().expect("tokens lock");
+        let mut persisted = Persisted {
+            tokens: tokens.values().cloned().collect(),
+        };
+        persisted.tokens.push(token.clone());
+        self.store.save(&persisted).map_err(IssueError::Failed)?;
+        tokens.insert(id.clone(), token.clone());
+        let secret = Zeroizing::new(encode(secret.as_ref()));
+        Ok(Issued {
+            token: Zeroizing::new(format!("{PREFIX}.{id}.{}", secret.as_str())),
+            id,
+            subject: values,
+            not_after_ms: token.not_after_ms,
+            max_hosts: token.max_hosts,
+        })
+    }
+
+    /// Takes back the token `id`, issued a moment ago and never handed out: what an issue whose
+    /// audit entry cannot be written leaves.
+    ///
+    /// # Errors
+    /// Returns an error when the store cannot be written; the token then stays.
+    pub fn withdraw(&self, id: &str) -> Result<(), String> {
+        let mut tokens = self.tokens.lock().expect("tokens lock");
+        let persisted = Persisted {
+            tokens: tokens
+                .values()
+                .filter(|token| token.id != id)
+                .cloned()
+                .collect(),
+        };
+        self.store.save(&persisted)?;
+        tokens.remove(id);
+        Ok(())
+    }
+
+    /// The token an `Authorization` value names, when it exists, its secret matches, and it has
+    /// not ended (SEC-enrolment-by-token §4). A value longer than [`MAX_HEADER_BYTES`] is not
+    /// read. `None` says nothing of which check failed.
+    #[must_use]
+    pub fn admit(&self, authorization: Option<&[u8]>) -> Option<Admitted> {
+        let (id, secret) = bearer(authorization?)?;
+        let digest = Sha256::digest(secret.as_slice());
+        let tokens = self.tokens.lock().expect("tokens lock");
+        let token = tokens.get(&id)?;
+        let stored = hex::decode(&token.secret_sha256).ok()?;
+        if !self.secrets.equal(&stored, digest.as_slice()) {
+            return None;
+        }
+        self.in_force(token)
+    }
+
+    /// The token `id` while it has not ended: what a request it admitted is checked against again
+    /// before it is filed.
+    #[must_use]
+    pub fn valid(&self, id: &str) -> Option<Admitted> {
+        let tokens = self.tokens.lock().expect("tokens lock");
+        self.in_force(tokens.get(id)?)
+    }
+
+    fn in_force(&self, token: &Token) -> Option<Admitted> {
+        (self.clock.now_ms() < token.not_after_ms).then(|| Admitted {
+            id: token.id.clone(),
+            subject: token.subject.clone(),
+        })
+    }
+}
+
+fn encode(bytes: &[u8]) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// The id and the secret of `Bearer ofe1.<id>.<secret>`, or `None` for a value that is longer
+/// than [`MAX_HEADER_BYTES`] or not of that form. The scheme's name is matched without regard to
+/// case (RFC 9110 §11.1).
+fn bearer(value: &[u8]) -> Option<(String, Zeroizing<Vec<u8>>)> {
+    if value.len() > MAX_HEADER_BYTES {
+        return None;
+    }
+    let value = std::str::from_utf8(value).ok()?;
+    let (scheme, token) = value.split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("Bearer") {
+        return None;
+    }
+    let mut parts = token.trim_matches(' ').split('.');
+    let (Some(PREFIX), Some(id), Some(secret), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return None;
+    };
+    let engine = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    if engine.decode(id).ok()?.len() != ID_BYTES {
+        return None;
+    }
+    let secret = Zeroizing::new(engine.decode(secret).ok()?);
+    (secret.len() == SECRET_BYTES).then(|| (id.to_string(), secret))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct At(std::sync::atomic::AtomicU64);
+    impl Clock for At {
+        fn now_ms(&self) -> u64 {
+            self.0.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    #[derive(Default)]
+    struct Kept(Mutex<Persisted>);
+    impl EnrolmentTokenStore for Arc<Kept> {
+        fn load(&self) -> Result<Persisted, String> {
+            Ok(self.0.lock().expect("lock").clone())
+        }
+        fn save(&self, persisted: &Persisted) -> Result<(), String> {
+            *self.0.lock().expect("lock") = persisted.clone();
+            Ok(())
+        }
+    }
+
+    /// The system's secrets, as the Server draws them.
+    pub(crate) fn secrets() -> Arc<dyn TokenSecrets> {
+        Arc::new(crate::token_secrets::SystemSecrets)
+    }
+
+    fn subject() -> Subject {
+        Subject {
+            organization: Some("Acme".to_string()),
+            organizational_unit: Some("Plant 7".to_string()),
+            ..Subject::default()
+        }
+    }
+
+    fn authorization(token: &str) -> Vec<u8> {
+        format!("Bearer {token}").into_bytes()
+    }
+
+    /// A token is `ofe1.<id>.<secret>` of 12 and 32 random bytes; it admits while it has not
+    /// ended, by its secret alone; the store keeps the hash of its secret and never the secret.
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn a_token_admits_by_its_secret_and_is_kept_as_a_hash() {
+        let clock = Arc::new(At(1_000.into()));
+        let kept = Arc::new(Kept::default());
+        let tokens = EnrolmentTokens::open_on(clock.clone(), secrets(), Box::new(kept.clone()))
+            .expect("open");
+        let issued = tokens.issue(&subject(), None, None).expect("issue");
+        let parts: Vec<&str> = issued.token.split('.').collect();
+        assert_eq!(parts.len(), 3);
+        assert_eq!(parts[0], PREFIX);
+        assert_eq!(parts[1], issued.id);
+        assert_eq!(parts[1].len(), 16);
+        assert_eq!(parts[2].len(), 43);
+        assert_eq!(issued.not_after_ms, 1_000 + 10 * DAY_MS);
+        assert_eq!(issued.max_hosts, 1);
+
+        let admitted = tokens
+            .admit(Some(&authorization(&issued.token)))
+            .expect("admitted");
+        assert_eq!(admitted.id, issued.id);
+        assert_eq!(admitted.subject.organization, "Acme");
+        assert_eq!(admitted.subject.organizational_unit, "Plant 7");
+        assert!(tokens
+            .admit(Some(
+                format!("bearer  {}", issued.token.as_str()).as_bytes()
+            ))
+            .is_some());
+
+        let stored = serde_json::to_string(&*kept.0.lock().expect("lock")).expect("json");
+        assert!(!stored.contains(parts[2]), "{stored}");
+        let secret = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(parts[2])
+            .expect("secret");
+        assert!(
+            stored.contains(&hex::encode(Sha256::digest(&secret))),
+            "{stored}"
+        );
+
+        // A wrong secret, an unknown id, another form or none at all admits nothing.
+        let other = encode(&[7u8; SECRET_BYTES]);
+        let unknown = encode(&[9u8; ID_BYTES]);
+        for refused in [
+            format!("{PREFIX}.{}.{other}", issued.id),
+            format!("{PREFIX}.{unknown}.{}", parts[2]),
+            format!("ofe2.{}.{}", issued.id, parts[2]),
+            format!("{PREFIX}.{}.{}.x", issued.id, parts[2]),
+            format!("{PREFIX}.{}", issued.id),
+        ] {
+            assert!(
+                tokens.admit(Some(&authorization(&refused))).is_none(),
+                "{refused}"
+            );
+        }
+        assert!(tokens
+            .admit(Some(format!("Basic {}", issued.token.as_str()).as_bytes()))
+            .is_none());
+        assert!(tokens.admit(None).is_none());
+
+        // An ended token admits nothing.
+        clock
+            .0
+            .store(issued.not_after_ms, std::sync::atomic::Ordering::SeqCst);
+        assert!(tokens.admit(Some(&authorization(&issued.token))).is_none());
+        assert!(tokens.valid(&issued.id).is_none());
+    }
+
+    /// An `Authorization` value longer than 256 bytes is not read, however it ends.
+    /// Verifies: SEC-enrolment-by-token, Q-2
+    #[test]
+    fn a_header_past_256_bytes_is_not_read() {
+        let tokens = EnrolmentTokens::open_on(
+            Arc::new(At(1_000.into())),
+            secrets(),
+            Box::new(Arc::new(Kept::default())),
+        )
+        .expect("open");
+        let issued = tokens.issue(&subject(), None, None).expect("issue");
+        let mut long = format!("Bearer {}", issued.token.as_str());
+        long.push_str(&" ".repeat(MAX_HEADER_BYTES - long.len()));
+        assert!(tokens.admit(Some(long.as_bytes())).is_some());
+        long.push(' ');
+        assert!(tokens.admit(Some(long.as_bytes())).is_none());
+    }
+
+    /// A subject that breaks the rules of a bootstrap certificate's is refused, naming the field,
+    /// and nothing is kept.
+    /// Verifies: SEC-enrolment-by-token, SEC-bootstrap-certificates-and-enrolment
+    #[test]
+    fn a_subject_without_organization_is_refused() {
+        let kept = Arc::new(Kept::default());
+        let tokens = EnrolmentTokens::open_on(
+            Arc::new(At(1_000.into())),
+            secrets(),
+            Box::new(kept.clone()),
+        )
+        .expect("open");
+        let refused = tokens
+            .issue(
+                &Subject {
+                    organization: None,
+                    ..subject()
+                },
+                None,
+                None,
+            )
+            .expect_err("refused");
+        assert!(
+            matches!(&refused, IssueError::Invalid(e) if e.contains("subject.organization")),
+            "{refused:?}"
+        );
+        assert!(kept.0.lock().expect("lock").tokens.is_empty());
+    }
+
+    /// A token withdrawn is gone from the store and admits nothing.
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn a_withdrawn_token_admits_nothing() {
+        let kept = Arc::new(Kept::default());
+        let tokens = EnrolmentTokens::open_on(
+            Arc::new(At(1_000.into())),
+            secrets(),
+            Box::new(kept.clone()),
+        )
+        .expect("open");
+        let issued = tokens.issue(&subject(), Some(1), Some(2)).expect("issue");
+        assert_eq!(issued.max_hosts, 2);
+        tokens.withdraw(&issued.id).expect("withdraw");
+        assert!(tokens.admit(Some(&authorization(&issued.token))).is_none());
+        assert!(kept.0.lock().expect("lock").tokens.is_empty());
+    }
+}

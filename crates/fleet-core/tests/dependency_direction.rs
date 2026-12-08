@@ -223,6 +223,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("configs", Core),
             ("deployments", Core),
             ("enrolment", Core),
+            ("enrolment_token", Core),
             ("fleet", Core),
             ("fleet::approval", Core),
             ("fleet::delivery", Core),
@@ -258,6 +259,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("fs::configs", Adapter),
             ("fs::deployments", Adapter),
             ("fs::enrolment", Adapter),
+            ("fs::enrolment_token", Adapter),
             ("fs::floors", Adapter),
             ("fs::packages", Adapter),
             ("fs::revocation", Adapter),
@@ -286,6 +288,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // Test-only: the log capture the unit tests share, bound to `tracing_subscriber`.
             ("test_support", Adapter),
             ("tls", Adapter),
+            // The system's randomness and a constant-time comparison, with `ring` and
+            // `constant_time_eq`, behind the enrolment tokens' `TokenSecrets`.
+            ("token_secrets", Adapter),
             ("transport", Adapter),
         ],
     ),
