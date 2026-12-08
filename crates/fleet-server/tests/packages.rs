@@ -703,6 +703,7 @@ async fn a_version_waiting_for_its_rollout_cannot_be_fetched() {
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn an_artifact_past_the_configured_limit_is_refused() {
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
     let state = Arc::new(
@@ -1613,6 +1614,7 @@ async fn a_set_waits_until_rolled_out_and_is_immutable_while_assigned() {
 /// Verifies: PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_package_store_has_a_total_size_ceiling() {
+    fleet_tls::install_ring_provider();
     let dir = tempfile::tempdir().expect("tempdir");
     let store = PackageStore::open(dir.path().join("packages")).expect("store");
     // A ceiling of 10 KiB: the first 8 KiB artifact fits, a second does not.
