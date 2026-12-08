@@ -592,7 +592,27 @@ fn install(
         // it — standing unless this install was told to withdraw it (CLT-self-update-one-lifecycle) — and so do the CA
         // and the verification key beside the program (SEC-bootstrap-certificates-and-enrolment §17).
         let self_update = !args.no_self_update;
-        written = config_init::run_with_endpoint(&config_path, endpoint, self_update, &beside)?;
+        // The proxy rides along, into a file this install creates, and its password file is
+        // copied beside it (CLT-proxy-tunnel-in-fleet-transport §10).
+        let password_file = args
+            .proxy_password_file
+            .as_deref()
+            .map(absolute)
+            .transpose()?;
+        let proxy = args.proxy.as_ref().map(|url| config_init::ProxyAnswer {
+            url: url.clone(),
+            no_proxy: args.no_proxy.iter().map(|e| e.trim().to_string()).collect(),
+            basic: args.proxy_username.clone().zip(password_file),
+        });
+        written = config_init::run_given(
+            &config_path,
+            endpoint,
+            self_update,
+            proxy.as_ref(),
+            &beside,
+            &data_root,
+            &[&data_root, &layout_root],
+        )?;
     } else if !config_path.exists() {
         // Not an error — automation must not break — but never silent: without this file the
         // service refuses to start.
@@ -691,7 +711,11 @@ fn install(
                 &state_dir,
                 &supervisors_root,
                 &config_path,
-                written.ca_copy().map(Path::to_path_buf).as_slice(),
+                &written
+                    .copies()
+                    .into_iter()
+                    .map(Path::to_path_buf)
+                    .collect::<Vec<_>>(),
             ),
         );
         halt_recorded(
@@ -832,8 +856,8 @@ fn install(
                     kept,
                 )?,
             );
-            // The copy beside a configuration named outside the data root is not under it.
-            skipped.extend(run_as.hand_over(written.ca_copy().as_slice(), kept)?);
+            // The copies beside a configuration named outside the data root are not under it.
+            skipped.extend(run_as.hand_over(&written.copies(), kept)?);
             for skipped in skipped {
                 println!("warning: {}", skipped.warning(run_as.account()));
             }

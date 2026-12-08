@@ -1,7 +1,7 @@
 //! `supervisor.toml` on disk (SRV-configuration-toml-and-environment): reading the file, the directories it names made absolute
-//! against the working directory, and the identity the state directory holds. What the file must
-//! say is [`config`](crate::config)'s; this is only where it comes from, and how its text is
-//! redacted before it is reported.
+//! against the working directory, the identity the state directory holds, and the `[proxy]`
+//! password file it names. What the file must say is [`config`](crate::config)'s; this is only
+//! where it comes from, and how its text is redacted before it is reported.
 
 use std::path::{Path, PathBuf};
 
@@ -373,6 +373,27 @@ pub(crate) fn replace(
     dir.write_owned(name, contents, mode, owner)
         .and_then(|()| dir.sync())
         .map_err(|e| format!("cannot write {}: {e}", path.display()))
+}
+
+/// The `[proxy]` password on disk (CLT-proxy-tunnel-in-fleet-transport §7): its read, the file
+/// I/O behind what [`config`](crate::config) holds and checks.
+impl ClientConfig {
+    /// Reads the `[proxy]` password into the locked buffer and sets Basic on the proxy: what the
+    /// running Client and Gateway do once, at start, before any connection
+    /// (CLT-proxy-tunnel-in-fleet-transport §7). A load does not, so a privileged step that loads
+    /// the file reads no password file (CLT-accounts-network-and-sysusers §11). Without `username`
+    /// it does nothing.
+    ///
+    /// # Errors
+    /// Returns an error naming `[proxy] password_file` when the file cannot be read, a link stands
+    /// at its name or its directory's, it holds more than 4 KiB, is not UTF-8, or its first line
+    /// is empty.
+    pub fn read_proxy_password(&mut self) -> Result<(), String> {
+        match &mut self.proxy {
+            Some(proxy) => proxy.read_password_by(fleet_util::nofollow::read),
+            None => Ok(()),
+        }
+    }
 }
 
 #[cfg(test)]

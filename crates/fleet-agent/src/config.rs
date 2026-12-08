@@ -1138,11 +1138,60 @@ impl ProxyConfig {
         Ok(())
     }
 
-    /// Reads the password `password_file` names into the locked buffer and sets Basic on the
-    /// proxy; without `username`, nothing. The file is read without following a link at its name
-    /// or its directory's.
-    fn read_password(&mut self) -> Result<(), String> {
-        let (Some(username), Some(path)) = (&self.username, &self.password_file) else {
+    /// `[proxy]` from the proxy options of an install, checked as a loaded section is
+    /// ([`ProxyConfig::resolve`]): `url`, the `no_proxy` entries, and Basic's `username` with its
+    /// `password_file`. No file is read (CLT-proxy-tunnel-in-fleet-transport §10).
+    ///
+    /// # Errors
+    /// Returns the refusal of the section, naming its key or entry.
+    pub fn given(
+        url: &str,
+        no_proxy: &[String],
+        basic: Option<(&str, &Path)>,
+    ) -> Result<Self, String> {
+        let mut section = ProxyConfig {
+            url: Some(
+                fleet_transport::proxy::Proxy::parse(url.trim())
+                    .map_err(|e| format!("[proxy] url: {e}"))?,
+            ),
+            no_proxy: (!no_proxy.is_empty()).then(|| no_proxy.to_vec()),
+            username: basic.map(|(username, _)| username.to_string()),
+            password_file: basic.map(|(_, file)| file.to_path_buf()),
+            inline_password: None,
+            password: None,
+        };
+        section.resolve()?;
+        Ok(section)
+    }
+
+    /// Reads the password `password_file` names with `read`, which is handed the path and the
+    /// most the file may hold, and sets it as [`ProxyConfig::take_password`] does; without
+    /// `username`, or with the password already held, nothing. A privileged step passes a read
+    /// that follows no link the service's account can place (CLT-accounts-network-and-sysusers
+    /// §11).
+    ///
+    /// # Errors
+    /// Returns an error naming `[proxy] password_file` when the file cannot be read, holds more
+    /// than 4 KiB, is not UTF-8, or its first line is empty.
+    pub fn read_password_by(
+        &mut self,
+        read: impl FnOnce(&Path, u64) -> std::io::Result<zeroize::Zeroizing<Vec<u8>>>,
+    ) -> Result<(), String> {
+        let (None, Some(_), Some(path)) = (&self.password, &self.username, &self.password_file)
+        else {
+            return Ok(());
+        };
+        let password = proxy_password(path, read(path, PROXY_PASSWORD_LIMIT))?;
+        self.take_password(password)
+    }
+
+    /// Holds `password` in the locked buffer and sets Basic of `username` and it on the proxy:
+    /// the password `password_file` holds, already read; without `username` or `url`, nothing.
+    ///
+    /// # Errors
+    /// Returns an error naming the keys when the proxy refuses the credential.
+    pub fn take_password(&mut self, password: zeroize::Zeroizing<String>) -> Result<(), String> {
+        let Some(username) = &self.username else {
             return Ok(());
         };
         let Some(proxy) = self.url.take() else {
@@ -1150,7 +1199,7 @@ impl ProxyConfig {
         };
         let password = crate::locked::Locked::from_zeroizing(
             crate::locked::SecretKind::ProxyPassword,
-            proxy_password(path)?,
+            password,
         );
         let proxy = proxy
             .with_basic(username, &password)
@@ -1164,14 +1213,19 @@ impl ProxyConfig {
 /// The most a `[proxy] password_file` may hold.
 const PROXY_PASSWORD_LIMIT: u64 = 4096;
 
-/// The password `[proxy] password_file` holds: its first line, without its `\n` or `\r\n`, in a
-/// buffer wiped when it is dropped. A link at the file's name or its directory's, a file of more
-/// than 4 KiB, one that is not UTF-8, or one with an empty first line is refused, naming the key.
-fn proxy_password(path: &Path) -> Result<zeroize::Zeroizing<String>, String> {
+/// The password `[proxy] password_file` holds, from what `read` read of it: its first line,
+/// without its `\n` or `\r\n` and without a leading UTF-8 byte order mark, in a buffer wiped when
+/// it is dropped. A failed read, one that is
+/// not UTF-8, or one with an empty first line is refused, naming the key.
+fn proxy_password(
+    path: &Path,
+    read: std::io::Result<zeroize::Zeroizing<Vec<u8>>>,
+) -> Result<zeroize::Zeroizing<String>, String> {
     let named = |why: &str| format!("[proxy] password_file {}: {why}", path.display());
-    let bytes = fleet_util::nofollow::read(path, PROXY_PASSWORD_LIMIT)
-        .map_err(|e| named(&e.to_string()))?;
+    let bytes = read.map_err(|e| named(&e.to_string()))?;
     let text = std::str::from_utf8(&bytes).map_err(|_| named("not UTF-8 text"))?;
+    // A byte order mark an editor wrote is no part of the password, as `install.ps1` reads it.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let line = text.split('\n').next().unwrap_or_default();
     let line = line.strip_suffix('\r').unwrap_or(line);
     if line.is_empty() {
@@ -1379,23 +1433,6 @@ impl ClientConfig {
     #[must_use]
     pub fn http_proxy(&self) -> Option<&fleet_transport::proxy::Proxy> {
         self.proxy.as_ref().and_then(|proxy| proxy.url.as_ref())
-    }
-
-    /// Reads the `[proxy]` password into the locked buffer and sets Basic on the proxy: what the
-    /// running Client and Gateway do once, at start, before any connection
-    /// (CLT-proxy-tunnel-in-fleet-transport §7). A load does not, so a privileged step that loads
-    /// the file reads no password file (CLT-accounts-network-and-sysusers §11). Without `username`
-    /// it does nothing.
-    ///
-    /// # Errors
-    /// Returns an error naming `[proxy] password_file` when the file cannot be read, a link stands
-    /// at its name or its directory's, it holds more than 4 KiB, is not UTF-8, or its first line
-    /// is empty.
-    pub fn read_proxy_password(&mut self) -> Result<(), String> {
-        match &mut self.proxy {
-            Some(proxy) => proxy.read_password(),
-            None => Ok(()),
-        }
     }
 
     /// Checks a configuration as it was read from `path`: every rule a file must meet before

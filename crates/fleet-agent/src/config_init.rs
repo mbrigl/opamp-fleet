@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 
 use dialoguer::{Input, Password};
 
-use crate::config::ClientConfig;
+use crate::config::{ClientConfig, ProxyConfig};
 
 /// The file name written inside the install root when the operator named no `--config` path
 /// (CLT-installed-service-capped-log): one rule for systemd, launchd, and the SCM instead of an `/etc` vs `/Library` vs
@@ -48,6 +48,10 @@ pub const VERIFICATION_KEY_ML_DSA_FILE: &str = "package-signing-key-ml-dsa.pub";
 /// The bootstrap certificate and its key in one password-protected file, which the install looks
 /// for beside its program (SEC-bootstrap-certificates-and-enrolment §14).
 pub const BOOTSTRAP_P12_FILE: &str = fleet_core::pkcs12::FILE_NAME;
+
+/// The copy of `--proxy-password-file` an install writes beside the configuration, which
+/// `[proxy] password_file` names (CLT-proxy-tunnel-in-fleet-transport §10).
+pub const PROXY_PASSWORD_FILE: &str = "proxy-password";
 
 /// The fleet's files that lie beside the program the install runs from, or in the directory
 /// `--fleet-files` names (SEC-bootstrap-certificates-and-enrolment §14): the questionnaire's defaults, and what a
@@ -296,6 +300,39 @@ pub struct Answers {
     /// decides whether that takes effect; only `--no-self-update` and the MSI's checkbox write
     /// `false`. A new file says which of the two it is; an edited file keeps what it says.
     pub self_update: bool,
+    /// `[proxy]` (CLT-proxy-tunnel-in-fleet-transport §10); `None` writes none, and an edit
+    /// removes the section.
+    pub proxy: Option<ProxyAnswer>,
+}
+
+/// `[proxy]` as an install answers it: the proxy options of `service install`, or the
+/// questionnaire's answers (CLT-proxy-tunnel-in-fleet-transport §10).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProxyAnswer {
+    /// `url`, `http://<host>:<port>`.
+    pub url: String,
+    /// `no_proxy`; empty writes none.
+    pub no_proxy: Vec<String>,
+    /// Basic's `username` and `password_file`. Given to `service install`, the file is the
+    /// administrator's, and the file written names the copy beside it instead. The questionnaire
+    /// asks for neither, and keeps what the file holds.
+    pub basic: Option<(String, PathBuf)>,
+}
+
+impl ProxyAnswer {
+    /// The section this answer writes, checked as a loaded one is; no file is read.
+    ///
+    /// # Errors
+    /// Returns the refusal of the section, naming its key or entry.
+    pub fn section(&self) -> Result<ProxyConfig, String> {
+        ProxyConfig::given(
+            &self.url,
+            &self.no_proxy,
+            self.basic
+                .as_ref()
+                .map(|(username, file)| (username.as_str(), file.as_path())),
+        )
+    }
 }
 
 /// A bootstrap identity found on this host, not yet opened (SEC-bootstrap-certificates-and-enrolment §14).
@@ -349,6 +386,13 @@ pub struct Written {
     /// link at their name where an answer kept one. A run that answered nothing kept the file,
     /// and the enrolment takes all of its `[tls]` paths as offered instead.
     pub offered: Offered,
+    /// The `[proxy]` this run answered, where it answered: the enrolment connects through it
+    /// rather than through what the file says by then. With Basic given to the install, the
+    /// password is held, read from the administrator's file; a password file the file named is
+    /// read by the enrolment through no link (CLT-proxy-tunnel-in-fleet-transport §10).
+    pub proxy: Option<ProxyConfig>,
+    /// The copy of the proxy's password file this run wrote beside the configuration.
+    pub proxy_password_copy: Option<PathBuf>,
 }
 
 impl Written {
@@ -358,6 +402,16 @@ impl Written {
     pub fn ca_copy(&self) -> Option<&Path> {
         let (copy, _) = self.answered.as_ref()?.ca.as_ref()?;
         Some(copy)
+    }
+
+    /// Every file the run wrote beside the configuration: the CA copy and the copy of the proxy's
+    /// password file, each where it wrote one.
+    #[must_use]
+    pub fn copies(&self) -> Vec<&Path> {
+        self.ca_copy()
+            .into_iter()
+            .chain(self.proxy_password_copy.as_deref())
+            .collect()
     }
 }
 
@@ -478,11 +532,21 @@ pub fn run(
         write_new(path, &rendered)?;
     }
     println!("wrote {}", path.display());
+    if let Some(gone) = forget_proxy_password(current, &answers, account.0)? {
+        println!("deleted {}, which no proxy names any more", gone.display());
+    }
+    let proxy = answers
+        .proxy
+        .as_ref()
+        .map(ProxyAnswer::section)
+        .transpose()?;
     Ok(Written {
         bootstrap,
         answered: Some(answered),
         named_over_kept: None,
         offered,
+        proxy,
+        proxy_password_copy: None,
     })
 }
 
@@ -622,11 +686,13 @@ fn replace(path: &Path, contents: &str) -> Result<(), String> {
 /// `toml_edit` keeps everything else byte for byte — comments, ordering, the `[[supervisor]]`
 /// blocks, the self-update consent. A CA is written only when one was answered: a loopback
 /// endpoint asks for none, and an edit that switches to one leaves the CA the file names standing.
-/// An answered verification key replaces the one in the file, and a removed one is removed.
+/// An answered verification key replaces the one in the file, and a removed one is removed. An
+/// answered proxy sets `[proxy] url`, `no_proxy` and Basic as answered, the section's other lines
+/// kept; no proxy removes the section (CLT-proxy-tunnel-in-fleet-transport §10).
 ///
 /// # Errors
-/// Returns an error if the text is not TOML, or names `[tls]` or `[packages]` as something other
-/// than a table.
+/// Returns an error if the text is not TOML, or names `[tls]`, `[packages]` or `[proxy]` as
+/// something other than a table.
 pub fn edit(text: &str, answers: &Answers) -> Result<String, String> {
     let mut doc: toml_edit::DocumentMut = text
         .parse()
@@ -653,6 +719,36 @@ pub fn edit(text: &str, answers: &Answers) -> Result<String, String> {
                 // anyway (PKG-signatures-hybrid-ml-dsa §5).
                 packages.remove("verification_key_ml_dsa");
             }
+        }
+    }
+    match &answers.proxy {
+        Some(proxy) => {
+            let section = table(&mut doc, "proxy")?;
+            section.insert("url", toml_edit::value(proxy.url.as_str()));
+            if proxy.no_proxy.is_empty() {
+                section.remove("no_proxy");
+            } else {
+                section.insert(
+                    "no_proxy",
+                    toml_edit::value(proxy.no_proxy.iter().collect::<toml_edit::Array>()),
+                );
+            }
+            match &proxy.basic {
+                Some((username, file)) => {
+                    section.insert("username", toml_edit::value(username.as_str()));
+                    section.insert(
+                        "password_file",
+                        toml_edit::value(file.to_string_lossy().into_owned()),
+                    );
+                }
+                None => {
+                    section.remove("username");
+                    section.remove("password_file");
+                }
+            }
+        }
+        None => {
+            doc.remove("proxy");
         }
     }
     Ok(doc.to_string())
@@ -753,9 +849,43 @@ pub fn run_with_endpoint(
     self_update: bool,
     beside: &Beside,
 ) -> Result<Written, String> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    run_given(path, endpoint, self_update, None, beside, dir, &[])
+}
+
+/// [`run_with_endpoint`], with the proxy options of `service install` beside the endpoint
+/// (CLT-proxy-tunnel-in-fleet-transport §10).
+///
+/// A new file holds `[proxy]` with `proxy`'s URL and no-proxy list. With Basic, the password
+/// file's first line is read once, as the administrator's file, with `roots` as the service's
+/// account's (CLT-accounts-network-and-sysusers §11). It is written owner-only into `data_root`
+/// as [`PROXY_PASSWORD_FILE`], wherever the configuration lies, and `password_file` names the
+/// copy. The copy is written once the file has rendered, and removed again where the file cannot
+/// be created. The password is
+/// handed back held, for the enrolment, and is never printed. A kept file is kept as it is, and
+/// takes none of the proxy options.
+///
+/// # Errors
+/// Returns an error if the endpoint or the proxy options are not ones the loader would accept,
+/// if the password file cannot be read, or if a file cannot be created.
+pub fn run_given(
+    path: &Path,
+    endpoint: &str,
+    self_update: bool,
+    proxy: Option<&ProxyAnswer>,
+    beside: &Beside,
+    data_root: &Path,
+    roots: &[&Path],
+) -> Result<Written, String> {
     beside.report();
     if keeping_existing(path) {
         warn_kept_without_ml_dsa(path, beside);
+        if proxy.is_some() {
+            println!(
+                "warning: the proxy options are not written into the kept configuration; edit \
+                 its [proxy] with `supervisor service config`, or by hand"
+            );
+        }
         return Ok(Written {
             named_over_kept: Some(endpoint.trim().to_string()),
             ..Written::default()
@@ -764,6 +894,16 @@ pub fn run_with_endpoint(
     // Before the file is created, not after: an install that wrote an unusable file and then failed
     // to load it would leave the operator correcting a file they never typed.
     validate_endpoint(endpoint)?;
+    let section = proxy
+        .map(ProxyAnswer::section)
+        .transpose()
+        .map_err(|e| format!("the proxy options: {e}"))?;
+    let password = proxy
+        .and_then(|proxy| proxy.basic.as_ref())
+        .map(|(_, file)| {
+            fleet_util::password::read_password_file(file, "--proxy-password-file", roots)
+        })
+        .transpose()?;
     // A new file is never written short of what the fleet files say
     // (PKG-signatures-hybrid-ml-dsa §5).
     let ml_dsa = beside.verification_key_ml_dsa()?;
@@ -776,6 +916,7 @@ pub fn run_with_endpoint(
         verification_key: beside.verification_key.clone().filter(|_| tls),
         self_update,
         endpoint,
+        proxy: proxy.cloned(),
     };
     if let Some(key) = &answers.verification_key {
         println!("took the package verification key {key} from beside the program");
@@ -786,20 +927,114 @@ pub fn run_with_endpoint(
         println!("took the ML-DSA-65 package verification key from beside the program");
     }
     // The CA beside the program is the administrator's, in none of the account's directories.
-    let (answers, answered) = copy_ca_beside(answers, path, &[], None, &Offered::default())?;
+    let (mut answers, answered) = copy_ca_beside(answers, path, &[], None, &Offered::default())?;
     report_copy(&answered);
+    let mut section = section;
+    let copy = std::path::absolute(data_root)
+        .map_err(|e| format!("cannot resolve {}: {e}", data_root.display()))?
+        .join(PROXY_PASSWORD_FILE);
+    if let (Some(_), Some(proxy), Some(section)) = (&password, &mut answers.proxy, &mut section) {
+        if let Some((_, file)) = &mut proxy.basic {
+            file.clone_from(&copy);
+        }
+        section.password_file = Some(copy.clone());
+    }
     let mut rendered = render(&answers);
     if let Some(key) = ml_dsa {
         rendered = with_ml_dsa_key(&rendered, key)?;
     }
-    write_new(path, &rendered)?;
+    // The copy before the file that names it, and gone again where the file cannot be created.
+    let mut proxy_password_copy = None;
+    if let (Some(password), Some(section)) = (password, &mut section) {
+        let held = copy_proxy_password(&password, &copy)?;
+        println!("copied the proxy's password file to {}", copy.display());
+        section.take_password(password)?;
+        proxy_password_copy = Some((held, copy));
+    }
+    if let Err(e) = write_new(path, &rendered) {
+        if let Some((held, copy)) = &proxy_password_copy {
+            if let Err(gone) = held.remove(PROXY_PASSWORD_FILE) {
+                println!("warning: cannot remove {}: {gone}", copy.display());
+            }
+        }
+        return Err(e);
+    }
+    let proxy_password_copy = proxy_password_copy.map(|(_, copy)| copy);
     println!("wrote {} for {}", path.display(), answers.endpoint);
     Ok(Written {
         bootstrap: None,
         answered: Some(answered),
         named_over_kept: None,
         offered: Offered::default(),
+        proxy: section,
+        proxy_password_copy,
     })
+}
+
+/// Writes `password` and a line break to `copy`, [`PROXY_PASSWORD_FILE`] in the data root:
+/// owner-only, through a temporary name and a rename in the held directory, never through a link
+/// at the name, as the CA copy is written. The install hands it to the service's account with the
+/// data root, and on Windows the data root is cut off from every other user first
+/// (CLT-accounts-network-and-sysusers §1, §11). Returns the held data root.
+///
+/// # Errors
+/// Returns an error naming the copy when it cannot be written.
+fn copy_proxy_password(
+    password: &str,
+    copy: &Path,
+) -> Result<fleet_util::nofollow::HeldDir, String> {
+    let dir = copy
+        .parent()
+        .ok_or_else(|| format!("{} names no directory", copy.display()))?;
+    let held = crate::config_file::held_dir(dir)?;
+    // Sized before it is filled, so no growth leaves an unwiped copy behind
+    // (SEC-secrets-wiped-client-copies-locked §2).
+    let mut contents = zeroize::Zeroizing::new(String::with_capacity(password.len() + 1));
+    contents.push_str(password);
+    contents.push('\n');
+    held.write(PROXY_PASSWORD_FILE, contents.as_bytes(), 0o600)
+        .map_err(|e| format!("cannot write {}: {e}", copy.display()))?;
+    Ok(held)
+}
+
+/// Deletes the copy of the proxy's password file an install wrote into one of `roots`, where the
+/// configuration `current` names it and `answers` no longer do: an edit that removes `[proxy]`
+/// leaves no password behind. The file is deleted through its held directory, never through a
+/// link at its name. Returns the path deleted.
+///
+/// # Errors
+/// Returns an error naming the copy when it cannot be deleted.
+fn forget_proxy_password(
+    current: &ClientConfig,
+    answers: &Answers,
+    roots: &[&Path],
+) -> Result<Option<PathBuf>, String> {
+    let Some(named) = current
+        .proxy
+        .as_ref()
+        .and_then(|proxy| proxy.password_file.as_ref())
+    else {
+        return Ok(None);
+    };
+    let kept = answers
+        .proxy
+        .as_ref()
+        .and_then(|proxy| proxy.basic.as_ref());
+    if kept.is_some_and(|(_, file)| file == named) {
+        return Ok(None);
+    }
+    let Some(root) = roots
+        .iter()
+        .find(|root| root.join(PROXY_PASSWORD_FILE) == *named)
+    else {
+        return Ok(None);
+    };
+    let held = crate::config_file::held_dir(root)?;
+    match held.remove(PROXY_PASSWORD_FILE) {
+        Ok(()) => Ok(Some(named.clone())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("cannot delete {}: {e}", named.display())),
+    }
 }
 
 /// Says what a kept configuration does not take from `package-signing-key-ml-dsa.pub`: a kept
@@ -943,9 +1178,101 @@ pub fn ask(
             // Not asked (CLT-self-update-one-lifecycle): the key above decides whether the consent takes effect, and an
             // edited file keeps the consent it states.
             self_update: current.self_update_package().is_some(),
+            proxy: ask_proxy(current)?,
         },
         bootstrap,
     ))
+}
+
+/// The proxy questions (CLT-proxy-tunnel-in-fleet-transport §10): its URL, and then the hosts
+/// and networks reached directly, each offering what `current` holds. `-` removes either. Basic
+/// is not asked: what the file holds of it is kept, and the URL is held to its loopback rule.
+fn ask_proxy(current: &ClientConfig) -> Result<Option<ProxyAnswer>, String> {
+    let defaults = ProxyDefaults::of(current);
+    let basic = defaults.basic.clone();
+    let check = |url: &str, no_proxy: &[String]| {
+        ProxyConfig::given(
+            url,
+            no_proxy,
+            basic
+                .as_ref()
+                .map(|(user, file)| (user.as_str(), file.as_path())),
+        )
+        .map(|_| ())
+    };
+    let mut prompt = Input::<String>::new()
+        .allow_empty(true)
+        .validate_with(|input: &String| match input.trim() {
+            "" | "-" => Ok(()),
+            url => check(url, &[]),
+        });
+    prompt = match defaults.url {
+        Some(url) => prompt
+            .with_prompt("HTTP proxy to the Server (http://<host>:<port>; - removes it)")
+            .default(url),
+        None => {
+            prompt.with_prompt("HTTP proxy to the Server (http://<host>:<port>; empty for none)")
+        }
+    };
+    let url = prompt.interact_text().map_err(prompt_failed)?;
+    let url = url.trim();
+    if url.is_empty() || url == "-" {
+        println!("no proxy: this Client connects to its Server directly");
+        return Ok(None);
+    }
+    let mut prompt = Input::<String>::new()
+        .allow_empty(true)
+        .validate_with(|input: &String| check(url, &no_proxy_list(input)));
+    prompt = match defaults.no_proxy {
+        Some(list) => prompt
+            .with_prompt("Hosts and networks reached directly (comma-separated; - clears them)")
+            .default(list),
+        None => prompt
+            .with_prompt("Hosts and networks reached directly (comma-separated; empty for none)"),
+    };
+    let no_proxy = no_proxy_list(&prompt.interact_text().map_err(prompt_failed)?);
+    Ok(Some(ProxyAnswer {
+        url: url.to_string(),
+        no_proxy,
+        basic,
+    }))
+}
+
+/// The entries of a comma-separated no-proxy list, each trimmed; empty, or `-`, is none.
+#[must_use]
+pub fn no_proxy_list(text: &str) -> Vec<String> {
+    match text.trim() {
+        "" | "-" => Vec::new(),
+        list => list
+            .split(',')
+            .map(|entry| entry.trim().to_string())
+            .collect(),
+    }
+}
+
+/// What the proxy questions offer: what `[proxy]` holds, and Basic, which an edit keeps.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ProxyDefaults {
+    url: Option<String>,
+    no_proxy: Option<String>,
+    basic: Option<(String, PathBuf)>,
+}
+
+impl ProxyDefaults {
+    fn of(current: &ClientConfig) -> Self {
+        let Some(proxy) = &current.proxy else {
+            return Self::default();
+        };
+        ProxyDefaults {
+            url: proxy.url.as_ref().map(ToString::to_string),
+            no_proxy: proxy
+                .no_proxy
+                .as_ref()
+                .filter(|list| !list.is_empty())
+                .map(|list| list.join(", ")),
+            basic: proxy.username.clone().zip(proxy.password_file.clone()),
+        }
+    }
 }
 
 /// The bootstrap identity: its certificate first, then the key of a PEM certificate, or the
@@ -1140,6 +1467,26 @@ pub fn render(answers: &Answers) -> String {
         ));
     }
 
+    if let Some(proxy) = &answers.proxy {
+        out.push_str(
+            "\n# The one HTTP proxy this Client reaches off the loopback through, by CONNECT.\n\
+             # Hosts and networks on no_proxy, and loopback IP literals, are reached directly.\n\
+             [proxy]\n",
+        );
+        out.push_str(&format!("url = {}\n", toml_string(&proxy.url)));
+        if !proxy.no_proxy.is_empty() {
+            let entries: Vec<String> = proxy.no_proxy.iter().map(|e| toml_string(e)).collect();
+            out.push_str(&format!("no_proxy = [{}]\n", entries.join(", ")));
+        }
+        if let Some((username, file)) = &proxy.basic {
+            out.push_str(&format!("username = {}\n", toml_string(username)));
+            out.push_str(&format!(
+                "password_file = {}\n",
+                toml_string(&file.to_string_lossy())
+            ));
+        }
+    }
+
     out.push_str(if answers.self_update {
         "\n# self_update: consent for the Server to replace this Client's own binary, with\n\
          # the package named after its Agent type alone. Write `false` to withdraw it.\n\
@@ -1247,6 +1594,7 @@ mod tests {
             ca_file: None,
             verification_key: None,
             self_update: true,
+            proxy: None,
         }
     }
 
@@ -2762,6 +3110,7 @@ mod tests {
                 ca_file: Some(PathBuf::from("/data/server-ca.pem")),
                 verification_key: None,
                 self_update: true,
+                proxy: None,
             },
         )
         .expect("edit");
@@ -2904,5 +3253,464 @@ mod tests {
         assert!(is_tls_endpoint("https://x/v1/opamp"));
         assert!(!is_tls_endpoint("ws://x/v1/opamp"));
         assert!(!is_tls_endpoint("http://x/v1/opamp"));
+    }
+
+    /// The proxy options of an install, with Basic: the administrator's password file.
+    fn given_proxy(password_file: &Path) -> ProxyAnswer {
+        ProxyAnswer {
+            url: "http://127.0.0.1:3128".to_string(),
+            no_proxy: vec!["fleet.lan".to_string(), "10.0.0.0/8".to_string()],
+            basic: Some(("fleet".to_string(), password_file.to_path_buf())),
+        }
+    }
+
+    /// `--proxy`, `--no-proxy`, `--proxy-username` and `--proxy-password-file` land as `[proxy]`
+    /// in the file an install creates. The password file's first line is copied beside it,
+    /// owner-only, `password_file` names the copy, and the file given is left as it is. The
+    /// password is held for the enrolment, which goes through the proxy with Basic, and the file
+    /// written holds no password (CLT-proxy-tunnel-in-fleet-transport §10).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn an_endpoint_install_writes_the_proxy_and_copies_its_password_file() {
+        let admin = tempfile::tempdir().expect("admin");
+        let data = tempfile::tempdir().expect("data");
+        let password_file = admin.path().join("proxy.pass");
+        std::fs::write(&password_file, "pr0xy-pw\r\nsecond line\n").expect("write");
+        let path = data.path().join(FILE_NAME);
+
+        let written = run_given(
+            &path,
+            "wss://fleet.example.com/v1/opamp",
+            true,
+            Some(&given_proxy(&password_file)),
+            &Beside::default(),
+            data.path(),
+            &[data.path()],
+        )
+        .expect("write");
+
+        let copy = data.path().join(PROXY_PASSWORD_FILE);
+        assert_eq!(written.proxy_password_copy.as_deref(), Some(copy.as_path()));
+        assert_eq!(written.copies(), [copy.as_path()]);
+        assert_eq!(
+            std::fs::read_to_string(&copy).expect("the copy"),
+            "pr0xy-pw\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&password_file).expect("the file given"),
+            "pr0xy-pw\r\nsecond line\n",
+            "the file given is left as it is"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&copy).expect("meta").permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "readable by its owner alone");
+        }
+
+        let text = std::fs::read_to_string(&path).expect("read back");
+        assert!(!text.contains("pr0xy-pw"), "{text}");
+        let mut loaded = ClientConfig::load(&path).expect("the written file loads");
+        let section = loaded.proxy.as_ref().expect("[proxy]");
+        assert_eq!(section.username.as_deref(), Some("fleet"));
+        assert_eq!(section.password_file.as_deref(), Some(copy.as_path()));
+        assert_eq!(
+            section.no_proxy.as_deref(),
+            Some(&["fleet.lan".to_string(), "10.0.0.0/8".to_string()][..])
+        );
+        let proxy = loaded.http_proxy().expect("the proxy");
+        assert_eq!(proxy.to_string(), "http://127.0.0.1:3128");
+        assert!(
+            !proxy.tunnels("wss://fleet.lan/v1/opamp"),
+            "the list is written"
+        );
+        assert!(proxy.tunnels("wss://fleet.example.com/v1/opamp"));
+        loaded
+            .read_proxy_password()
+            .expect("the running Client reads the copy");
+        assert!(loaded.http_proxy().expect("the proxy").authenticates());
+
+        let held = written.proxy.expect("the answered proxy");
+        assert_eq!(held.password_file.as_deref(), Some(copy.as_path()));
+        let held_proxy = held.url.as_ref().expect("the proxy");
+        assert!(held_proxy.authenticates(), "the enrolment sends Basic");
+        assert!(!held_proxy.tunnels("wss://fleet.lan/v1/opamp"));
+    }
+
+    /// Without Basic, the file holds `url` and `no_proxy` alone, and nothing is copied.
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn an_endpoint_install_writes_a_proxy_without_basic_and_copies_nothing() {
+        let data = tempfile::tempdir().expect("data");
+        let path = data.path().join(FILE_NAME);
+        let written = run_given(
+            &path,
+            "wss://fleet.example.com/v1/opamp",
+            true,
+            Some(&ProxyAnswer {
+                url: "http://proxy.corp:3128".to_string(),
+                no_proxy: Vec::new(),
+                basic: None,
+            }),
+            &Beside::default(),
+            data.path(),
+            &[],
+        )
+        .expect("write");
+        assert!(written.copies().is_empty());
+        assert!(!data.path().join(PROXY_PASSWORD_FILE).exists());
+        let loaded = ClientConfig::load(&path).expect("loads");
+        let section = loaded.proxy.as_ref().expect("[proxy]");
+        assert_eq!(section.no_proxy, None);
+        assert_eq!(section.username, None);
+        assert_eq!(
+            loaded.http_proxy().map(ToString::to_string).as_deref(),
+            Some("http://proxy.corp:3128")
+        );
+    }
+
+    /// An existing configuration is kept byte for byte with the proxy options, as with
+    /// `--endpoint`: nothing is copied, and the password file is not even read
+    /// (CLT-proxy-tunnel-in-fleet-transport §10).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn a_kept_configuration_takes_none_of_the_proxy_options() {
+        let data = tempfile::tempdir().expect("data");
+        let path = data.path().join(FILE_NAME);
+        let before = "endpoint = \"wss://kept.example/v1/opamp\"\n# mine\n";
+        std::fs::write(&path, before).expect("write");
+        let written = run_given(
+            &path,
+            "wss://kept.example/v1/opamp",
+            true,
+            Some(&given_proxy(&data.path().join("missing.pass"))),
+            &Beside::default(),
+            data.path(),
+            &[data.path()],
+        )
+        .expect("a kept file is no error");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), before);
+        assert!(written.proxy.is_none() && written.copies().is_empty());
+        assert!(!data.path().join(PROXY_PASSWORD_FILE).exists());
+    }
+
+    /// Proxy options the loader would refuse fail the install before anything is written, naming
+    /// the key: a URL of another form, a bad no-proxy entry, Basic to a proxy off the loopback,
+    /// and a password file that does not hold one.
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn proxy_options_the_loader_refuses_fail_before_anything_is_written() {
+        let admin = tempfile::tempdir().expect("admin");
+        let password_file = admin.path().join("proxy.pass");
+        std::fs::write(&password_file, "pr0xy-pw\n").expect("write");
+        let empty = admin.path().join("empty.pass");
+        std::fs::write(&empty, "\n").expect("write");
+        let cases = [
+            (
+                ProxyAnswer {
+                    url: "https://127.0.0.1:3128".to_string(),
+                    ..given_proxy(&password_file)
+                },
+                "[proxy] url",
+            ),
+            (
+                ProxyAnswer {
+                    no_proxy: vec!["*.corp".to_string()],
+                    ..given_proxy(&password_file)
+                },
+                "[proxy] no_proxy",
+            ),
+            (
+                ProxyAnswer {
+                    url: "http://proxy.corp:3128".to_string(),
+                    ..given_proxy(&password_file)
+                },
+                "[proxy] username",
+            ),
+            (given_proxy(&empty), "--proxy-password-file"),
+            (
+                given_proxy(&admin.path().join("missing.pass")),
+                "--proxy-password-file",
+            ),
+        ];
+        for (proxy, named) in cases {
+            let data = tempfile::tempdir().expect("data");
+            let path = data.path().join(FILE_NAME);
+            let err = run_given(
+                &path,
+                "wss://fleet.example.com/v1/opamp",
+                true,
+                Some(&proxy),
+                &Beside::default(),
+                data.path(),
+                &[],
+            )
+            .expect_err("refused");
+            assert!(err.contains(named), "{proxy:?}: {err}");
+            assert!(!err.contains("pr0xy-pw"), "{err}");
+            assert_eq!(
+                std::fs::read_dir(data.path()).expect("list").count(),
+                0,
+                "{proxy:?}: nothing written"
+            );
+        }
+    }
+
+    /// `[proxy]` renders and loads as answered, and an edit sets `url` and `no_proxy`, keeps
+    /// Basic as the file holds it, keeps everything else, and removes the section where no proxy
+    /// is answered (CLT-proxy-tunnel-in-fleet-transport §10).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn the_proxy_is_rendered_and_edited_and_loads() {
+        let rendered = render(&Answers {
+            proxy: Some(ProxyAnswer {
+                url: "http://[::1]:3128".to_string(),
+                no_proxy: vec![".corp.example".to_string()],
+                basic: Some(("fleet".to_string(), PathBuf::from("/d/proxy-password"))),
+            }),
+            ..answers()
+        });
+        let loaded: ClientConfig = toml::from_str(&rendered).expect("parses");
+        let loaded = loaded.checked(Path::new("rendered")).expect("checks");
+        assert_eq!(
+            loaded.http_proxy().map(ToString::to_string).as_deref(),
+            Some("http://[::1]:3128")
+        );
+        assert!(!loaded
+            .http_proxy()
+            .expect("proxy")
+            .tunnels("wss://gw.corp.example/v1/opamp"));
+        assert!(!render(&answers()).contains("[proxy]"));
+
+        let before = "endpoint = \"wss://fleet.example.com/v1/opamp\"\n\
+                      name = \"host-01\"\n\
+                      # the relay on this host\n\
+                      [proxy]\n\
+                      url = \"http://127.0.0.1:3128\"\n\
+                      no_proxy = [\"old.lan\"]\n\
+                      username = \"fleet\"\n\
+                      password_file = \"/d/proxy-password\"\n";
+        let current: ClientConfig = toml::from_str(before).expect("parses");
+        let offered = ProxyDefaults::of(&current);
+        assert_eq!(
+            offered,
+            ProxyDefaults {
+                url: Some("http://127.0.0.1:3128".to_string()),
+                no_proxy: Some("old.lan".to_string()),
+                basic: Some(("fleet".to_string(), PathBuf::from("/d/proxy-password"))),
+            },
+            "each question offers what the file holds"
+        );
+        assert_eq!(
+            ProxyDefaults::of(&ClientConfig::default()),
+            ProxyDefaults::default()
+        );
+
+        let after = edit(
+            before,
+            &Answers {
+                proxy: Some(ProxyAnswer {
+                    url: "http://127.0.0.2:8080".to_string(),
+                    no_proxy: no_proxy_list(" new.lan , 10.0.0.0/8"),
+                    basic: offered.basic.clone(),
+                }),
+                ..answers()
+            },
+        )
+        .expect("edit");
+        assert!(after.contains("# the relay on this host"), "{after}");
+        let edited: ClientConfig = toml::from_str(&after).expect("parses");
+        let section = edited.proxy.as_ref().expect("[proxy]");
+        assert_eq!(
+            section.no_proxy.as_deref(),
+            Some(&["new.lan".to_string(), "10.0.0.0/8".to_string()][..])
+        );
+        assert_eq!(section.username.as_deref(), Some("fleet"));
+        assert_eq!(
+            section.password_file.as_deref(),
+            Some(Path::new("/d/proxy-password"))
+        );
+        assert_eq!(
+            edited
+                .checked(Path::new("edited"))
+                .expect("checks")
+                .http_proxy()
+                .map(ToString::to_string)
+                .as_deref(),
+            Some("http://127.0.0.2:8080")
+        );
+
+        let cleared = edit(
+            before,
+            &Answers {
+                proxy: Some(ProxyAnswer {
+                    url: "http://127.0.0.1:3128".to_string(),
+                    no_proxy: no_proxy_list("-"),
+                    basic: None,
+                }),
+                ..answers()
+            },
+        )
+        .expect("edit");
+        let cleared: ClientConfig = toml::from_str(&cleared).expect("parses");
+        let section = cleared.proxy.as_ref().expect("[proxy]");
+        assert_eq!(
+            (section.no_proxy.as_ref(), section.username.as_ref()),
+            (None, None)
+        );
+
+        let removed = edit(before, &answers()).expect("edit");
+        assert!(!removed.contains("[proxy]"), "{removed}");
+        let added = edit(
+            "endpoint = \"wss://x/v1/opamp\"\n",
+            &Answers {
+                proxy: Some(ProxyAnswer {
+                    url: "http://proxy.corp:3128".to_string(),
+                    no_proxy: Vec::new(),
+                    basic: None,
+                }),
+                ..answers()
+            },
+        )
+        .expect("edit");
+        let added: ClientConfig = toml::from_str(&added).expect("parses");
+        assert!(added
+            .checked(Path::new("added"))
+            .expect("checks")
+            .http_proxy()
+            .is_some());
+    }
+
+    /// A no-proxy answer is a comma-separated list, each entry trimmed; empty or `-` is none.
+    #[test]
+    fn a_no_proxy_answer_is_a_comma_separated_list() {
+        assert_eq!(
+            no_proxy_list("a.lan, .corp ,10.0.0.0/8"),
+            ["a.lan", ".corp", "10.0.0.0/8"]
+        );
+        assert!(no_proxy_list("").is_empty());
+        assert!(no_proxy_list(" - ").is_empty());
+    }
+
+    /// The copy of the password file lies in the data root wherever the configuration lies, and a
+    /// configuration that cannot be created leaves no copy behind
+    /// (CLT-proxy-tunnel-in-fleet-transport §10).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn the_copy_lies_in_the_data_root_and_goes_with_a_failed_write() {
+        let admin = tempfile::tempdir().expect("admin");
+        let data = tempfile::tempdir().expect("data");
+        let elsewhere = tempfile::tempdir().expect("elsewhere");
+        let password_file = admin.path().join("proxy.pass");
+        std::fs::write(&password_file, "pr0xy-pw\n").expect("write");
+        let path = elsewhere.path().join(FILE_NAME);
+        let written = run_given(
+            &path,
+            "wss://fleet.example.com/v1/opamp",
+            true,
+            Some(&given_proxy(&password_file)),
+            &Beside::default(),
+            data.path(),
+            &[data.path()],
+        )
+        .expect("write");
+        let copy = data.path().join(PROXY_PASSWORD_FILE);
+        assert_eq!(written.proxy_password_copy.as_deref(), Some(copy.as_path()));
+        assert!(!elsewhere.path().join(PROXY_PASSWORD_FILE).exists());
+        let loaded = ClientConfig::load(&path).expect("loads");
+        assert_eq!(
+            loaded
+                .proxy
+                .and_then(|proxy| proxy.password_file)
+                .as_deref(),
+            Some(copy.as_path())
+        );
+
+        let data = tempfile::tempdir().expect("data");
+        let not_a_dir = elsewhere.path().join("not-a-directory");
+        std::fs::write(&not_a_dir, "").expect("write");
+        let err = run_given(
+            &not_a_dir.join(FILE_NAME),
+            "wss://fleet.example.com/v1/opamp",
+            true,
+            Some(&given_proxy(&password_file)),
+            &Beside::default(),
+            data.path(),
+            &[data.path()],
+        )
+        .expect_err("the file cannot be created");
+        assert!(!err.contains("pr0xy-pw"), "{err}");
+        assert!(
+            !data.path().join(PROXY_PASSWORD_FILE).exists(),
+            "the copy is gone with the failed write"
+        );
+    }
+
+    /// An edit that removes `[proxy]` deletes the copy an install wrote into a root; one that keeps
+    /// Basic, and a password file the install did not write, are left alone
+    /// (CLT-proxy-tunnel-in-fleet-transport §10).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn an_edit_without_the_proxy_deletes_the_installs_copy() {
+        let data = tempfile::tempdir().expect("data");
+        let copy = data.path().join(PROXY_PASSWORD_FILE);
+        let current = |file: &Path| -> ClientConfig {
+            toml::from_str(&format!(
+                "[proxy]\nurl = \"http://127.0.0.1:3128\"\nusername = \"fleet\"\n\
+                 password_file = {:?}\n",
+                file.display().to_string()
+            ))
+            .expect("parses")
+        };
+        let keeping = Answers {
+            proxy: Some(ProxyAnswer {
+                url: "http://127.0.0.1:3128".to_string(),
+                no_proxy: Vec::new(),
+                basic: Some(("fleet".to_string(), copy.clone())),
+            }),
+            ..answers()
+        };
+        std::fs::write(&copy, "pr0xy-pw\n").expect("write");
+        assert_eq!(
+            forget_proxy_password(&current(&copy), &keeping, &[data.path()]).expect("kept"),
+            None
+        );
+        assert!(copy.exists());
+        let other = data.path().join("mine.pass");
+        std::fs::write(&other, "pr0xy-pw\n").expect("write");
+        assert_eq!(
+            forget_proxy_password(&current(&other), &answers(), &[data.path()]).expect("left"),
+            None
+        );
+        assert!(other.exists(), "a file the install did not write");
+        assert_eq!(
+            forget_proxy_password(&current(&copy), &answers(), &[data.path()]).expect("deleted"),
+            Some(copy.clone())
+        );
+        assert!(!copy.exists());
+    }
+
+    /// The running Client reads a password file with a UTF-8 byte order mark as `install.ps1`
+    /// and the install read it: without the mark (CLT-proxy-tunnel-in-fleet-transport §10).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn the_running_client_reads_the_password_without_a_byte_order_mark() {
+        let dir = tempfile::tempdir().expect("dir");
+        let password = dir.path().join("proxy.pass");
+        std::fs::write(&password, "\u{feff}pr0xy-pw\r\n").expect("write");
+        let path = dir.path().join(FILE_NAME);
+        std::fs::write(
+            &path,
+            format!(
+                "[proxy]\nurl = \"http://127.0.0.1:3128\"\nusername = \"fleet\"\n\
+                 password_file = {:?}\n",
+                password.display().to_string()
+            ),
+        )
+        .expect("write");
+        let mut loaded = ClientConfig::load(&path).expect("loads");
+        loaded.read_proxy_password().expect("read");
+        let held = loaded.proxy.and_then(|proxy| proxy.password).expect("held");
+        assert_eq!(&**held, "pr0xy-pw");
     }
 }

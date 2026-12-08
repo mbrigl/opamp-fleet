@@ -75,6 +75,24 @@ pub fn run(config: &ClientConfig, written: &Written, roots: &[&Path]) -> Result<
     })
 }
 
+/// [`run`] on the caller's runtime, until the issued certificate is stored or `shutdown` ends
+/// the wait: the enrolment `service install` runs, with what `written` answered, the proxy
+/// among it (CLT-proxy-tunnel-in-fleet-transport §10).
+///
+/// # Errors
+/// Returns what [`run`] returns.
+pub async fn run_until(
+    config: &ClientConfig,
+    written: &Written,
+    roots: &[&Path],
+    shutdown: Shutdown,
+) -> Result<(), String> {
+    let Some(config) = prepare(config, written, roots)? else {
+        return Ok(());
+    };
+    connect(config, shutdown).await
+}
+
 /// Connect with `bootstrap` as the client identity and keep the connection until the Server's
 /// certificate is in the state directory (SEC-bootstrap-certificates-and-enrolment §9 and §10).
 ///
@@ -364,6 +382,9 @@ fn prepare(
     let mut config = config.clone();
     if let Some(answered) = &written.answered {
         take_answered(&mut config, answered);
+        // The proxy the run answered, or none, whatever the file says by then
+        // (CLT-proxy-tunnel-in-fleet-transport §10).
+        config.proxy.clone_from(&written.proxy);
     }
     holds_to_named(&config, written)?;
     // A run that answered nothing kept the file, and each `[tls]` path in it is the file's word,
@@ -414,8 +435,10 @@ fn take_answered(config: &mut ClientConfig, answered: &Answered) {
 }
 
 /// Reads what a privileged enrolment connects with, once, into `config`: the certificates of
-/// `[tls] ca_file`, and the bootstrap identity, which a `bootstrap.p12` already opened to in
-/// memory (SEC-bootstrap-certificates-and-enrolment §15). The connection then reads none of these files again.
+/// `[tls] ca_file`, the password of `[proxy] password_file` where none is held yet, and the
+/// bootstrap identity, which a `bootstrap.p12` already opened to in memory
+/// (SEC-bootstrap-certificates-and-enrolment §15). The connection then reads none of these files
+/// again.
 ///
 /// `service install` and `service config` run as root or an Administrator, and these paths come
 /// from answers whose defaults `supervisor.toml` gives, a file the service's account can rewrite
@@ -441,6 +464,20 @@ fn read_once(
     };
     if let (None, Some(ca)) = (&config.ca_pem, config.ca_file()) {
         config.ca_pem = Some(crate::tls::certificates_in(ca, read(ca)?.to_vec())?);
+    }
+    // The proxy's password, where the run holds none yet: `password_file` is the file's word,
+    // which the service's account may have written, and a link at its name is refused wherever
+    // it lies (CLT-proxy-tunnel-in-fleet-transport §10, CLT-accounts-network-and-sysusers §11).
+    if let Some(proxy) = &mut config.proxy {
+        proxy.read_password_by(|path, limit| {
+            fleet_util::nofollow::read_privileged(
+                path,
+                roots,
+                Some(&state_dir),
+                fleet_util::nofollow::Named::ByAccountFile,
+                limit,
+            )
+        })?;
     }
     config.bootstrap_identity = Some(match bootstrap {
         Bootstrap::Pair { cert, key } => fleet_util::identity::BootstrapIdentity {
@@ -1273,5 +1310,109 @@ mod tests {
             assert!(std::fs::symlink_metadata(state_dir.join(crate::tls::LEFT_KEY_FILE)).is_err());
             assert!(target.exists(), "what the link led to stays");
         }
+    }
+
+    /// `config` with the `[proxy]` of `toml`, checked as a load checks it.
+    fn with_proxy(mut config: ClientConfig, toml: &str) -> ClientConfig {
+        let section: crate::config::ClientConfig = toml::from_str(toml).expect("a [proxy] section");
+        config.proxy = section
+            .checked(Path::new("supervisor.toml"))
+            .expect("checks")
+            .proxy;
+        config
+    }
+
+    /// A run that answered a proxy enrols through it, Basic and its no-proxy list included,
+    /// whatever the file says by then; one that answered no proxy enrols directly
+    /// (CLT-proxy-tunnel-in-fleet-transport §10, CLT-accounts-network-and-sysusers §28).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn a_run_that_answered_a_proxy_enrols_through_it_whatever_the_file_says() {
+        let account = tempfile::tempdir().expect("account");
+        let admin = tempfile::tempdir().expect("admin");
+        let (ca, _) = pair();
+        let ca_path = admin.path().join("ca.pem");
+        std::fs::write(&ca_path, &ca).expect("ca");
+        let mut answered = crate::config::ProxyConfig::given(
+            "http://127.0.0.1:3128",
+            &["fleet.lan".to_string()],
+            Some(("fleet", &account.path().join("proxy-password"))),
+        )
+        .expect("a proxy");
+        answered
+            .take_password(zeroize::Zeroizing::new("pr0xy-pw".to_string()))
+            .expect("Basic");
+        // What the account rewrote: another proxy, whose password file is no file to read.
+        let rewritten = with_proxy(
+            config(account.path(), &ca_path),
+            "[proxy]\nurl = \"http://127.0.0.9:1\"\nusername = \"theirs\"\n\
+             password_file = \"/dev/zero\"\n",
+        );
+        let written = |proxy| {
+            enrolling(
+                bootstrap(admin.path()),
+                Written {
+                    answered: Some(Answered {
+                        endpoint: "wss://fleet.example.com/v1/opamp".to_string(),
+                        ca: None,
+                    }),
+                    proxy,
+                    ..Written::default()
+                },
+            )
+        };
+
+        let prepared = prepare_enrolling(&rewritten, &written(Some(answered)), &[account.path()])
+            .expect("prepared from the answers");
+        let proxy = prepared.http_proxy().expect("the answered proxy");
+        assert_eq!(proxy.to_string(), "http://127.0.0.1:3128");
+        assert!(proxy.authenticates());
+        assert!(!proxy.tunnels("wss://fleet.lan/v1/opamp"));
+        assert!(proxy.tunnels("wss://fleet.example.com/v1/opamp"));
+
+        let prepared = prepare_enrolling(&rewritten, &written(None), &[account.path()])
+            .expect("prepared from the answers");
+        assert!(prepared.http_proxy().is_none(), "no proxy was answered");
+    }
+
+    /// A run that answered nothing enrols through the file's proxy, and reads the password file
+    /// it names once, as the file's word: a link at its name is refused wherever it lies, and its
+    /// target is not read (CLT-proxy-tunnel-in-fleet-transport §10,
+    /// CLT-accounts-network-and-sysusers §11).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport, CLT-accounts-network-and-sysusers
+    #[cfg(unix)]
+    #[test]
+    fn a_kept_file_s_proxy_password_is_read_once_through_no_link() {
+        let account = tempfile::tempdir().expect("account");
+        let admin = tempfile::tempdir().expect("admin");
+        let (ca, _) = pair();
+        let ca_path = admin.path().join("ca.pem");
+        std::fs::write(&ca_path, &ca).expect("ca");
+        let secret = admin.path().join("secret");
+        std::fs::write(&secret, "not-for-the-proxy\n").expect("secret");
+        let password = admin.path().join("proxy-password");
+        std::fs::write(&password, "pr0xy-pw\n").expect("password");
+        let link = admin.path().join("linked-password");
+        std::os::unix::fs::symlink(&secret, &link).expect("link");
+        let kept = |file: &Path| {
+            with_proxy(
+                config(account.path(), &ca_path),
+                &format!(
+                    "[proxy]\nurl = \"http://127.0.0.1:3128\"\nusername = \"fleet\"\n\
+                     password_file = {:?}\n",
+                    file.display().to_string()
+                ),
+            )
+        };
+        let written = enrolling(bootstrap(admin.path()), Written::default());
+
+        let prepared =
+            prepare_enrolling(&kept(&password), &written, &[account.path()]).expect("prepared");
+        assert!(prepared.http_proxy().expect("the proxy").authenticates());
+
+        let err = prepare_enrolling(&kept(&link), &written, &[account.path()])
+            .expect_err("a link at the password file");
+        assert!(err.contains("[proxy] password_file"), "{err}");
+        assert!(!err.contains("not-for-the-proxy"), "{err}");
     }
 }

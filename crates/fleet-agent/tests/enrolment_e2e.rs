@@ -285,6 +285,106 @@ async fn the_questionnaires_enrolment_stores_the_issued_certificate_and_copies_n
     assert_eq!(beside, ["supervisor.toml"], "nothing copied beside it");
 }
 
+/// The enrolment `service install` runs with `--proxy`, `--no-proxy`, `--proxy-username` and
+/// `--proxy-password-file` goes through the proxy with Basic: the install writes `[proxy]` and the
+/// copy of the password file into the data root, and every `CONNECT` of the enrolment asks for the
+/// endpoint and carries the credential from the password held in memory
+/// (CLT-proxy-tunnel-in-fleet-transport §10).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test(flavor = "multi_thread")]
+async fn an_install_with_the_proxy_options_enrols_through_the_proxy() {
+    let served = Served::start(600).await;
+    let proxy = RecordingProxy::start(Answer::Tunnel).await;
+    let pki = served.dir.path();
+    let fleet = pki.join("fleet");
+    let data = pki.join("data");
+    std::fs::create_dir_all(&fleet).expect("fleet files");
+    std::fs::create_dir_all(&data).expect("data root");
+    std::fs::copy(
+        pki.join("client-ca.pem"),
+        fleet.join(fleet_agent::config_init::SERVER_CA_FILE),
+    )
+    .expect("the Server's CA");
+    let password_file = pki.join("proxy.pass");
+    std::fs::write(&password_file, "pr0xy-install\n").expect("password");
+    let config_path = data.join(fleet_agent::config_init::FILE_NAME);
+
+    let mut written = fleet_agent::config_init::run_given(
+        &config_path,
+        &format!("wss://localhost:{}/v1/opamp", served.port),
+        true,
+        Some(&fleet_agent::config_init::ProxyAnswer {
+            url: proxy.url(),
+            no_proxy: vec!["fleet.invalid".to_string()],
+            basic: Some(("fleet".to_string(), password_file.clone())),
+        }),
+        &fleet_agent::config_init::Beside::in_dir(&fleet),
+        &data,
+        &[&data],
+    )
+    .expect("the install writes the file");
+    written.bootstrap = Some(fleet_agent::config_init::Bootstrap::Pair {
+        cert: pki.join("bootstrap.pem"),
+        key: pki.join("bootstrap-key.pem"),
+    });
+    let mut config =
+        fleet_agent::config::ClientConfig::load_held(&config_path).expect("the file loads");
+    config.state_dir.clone_from(&served.state_dir);
+
+    let (_stop, shutdown) = fleet_agent::shutdown::shutdown_channel();
+    let enrolling = tokio::spawn(async move {
+        fleet_agent::service::enrol::run_until(&config, &written, &[&data], shutdown).await
+    });
+    let id = common::wait_until_within(Duration::from_secs(20), "an enrolment request", || {
+        served
+            .enrolment
+            .pending()
+            .first()
+            .map(|pending| pending.id.clone())
+    })
+    .await;
+    served.state.approve_enrolment(&id).expect("approve");
+    // timed: a deadline, not a wait, as long as the enrolment's own above.
+    tokio::time::timeout(Duration::from_secs(20), enrolling)
+        .await
+        .expect("the enrolment ends once the certificate is stored")
+        .expect("task")
+        .expect("enrolled");
+
+    assert!(held(&served.state_dir).is_some(), "the issued certificate");
+    let targets = proxy.targets();
+    assert!(!targets.is_empty(), "the enrolment went around the proxy");
+    for target in targets {
+        assert_eq!(target, format!("localhost:{}", served.port));
+    }
+    // `Basic` of `fleet:pr0xy-install`.
+    for authorization in proxy.authorizations() {
+        assert_eq!(
+            authorization.as_deref(),
+            Some("Basic ZmxlZXQ6cHIweHktaW5zdGFsbA==")
+        );
+    }
+    let copy = pki
+        .join("data")
+        .join(fleet_agent::config_init::PROXY_PASSWORD_FILE);
+    assert_eq!(
+        std::fs::read_to_string(&copy).expect("the copy"),
+        "pr0xy-install\n"
+    );
+    let text = std::fs::read_to_string(&config_path).expect("the file");
+    // Read as TOML: the writer quotes a path as a literal string where it holds a backslash.
+    let written: toml::Table = text.parse().expect("TOML");
+    assert_eq!(
+        written
+            .get("proxy")
+            .and_then(|proxy| proxy.get("password_file"))
+            .and_then(toml::Value::as_str),
+        Some(copy.display().to_string().as_str()),
+        "{text}"
+    );
+    assert!(!text.contains("pr0xy-install"), "{text}");
+}
+
 /// A `bootstrap.p12` enrols as the pair does, from memory: the questionnaire's enrolment opens it
 /// under its password and stores the issued certificate, and the bootstrap key it decrypted is in
 /// no file it writes (SEC-bootstrap-certificates-and-enrolment §15 and §16).

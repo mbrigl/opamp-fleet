@@ -3,7 +3,8 @@
 
 use std::path::Path;
 
-/// The password a password file holds: its first line, without its `\n` or `\r\n` (SEC-bootstrap-certificates-and-enrolment §18).
+/// The password a password file holds: its first line, without its `\n` or `\r\n` and without a
+/// leading UTF-8 byte order mark (SEC-bootstrap-certificates-and-enrolment §18).
 /// The file is read once and left as it is: the administrator's path, read as
 /// [`crate::nofollow::read_privileged`] reads one with `roots` as the service's account's, and a
 /// file of more than 4 KiB is refused (CLT-accounts-network-and-sysusers §11). `flag` is the option that named it,
@@ -29,6 +30,8 @@ pub fn read_password_file(
     .map_err(|e| format!("{flag}: {e}"))?;
     let text = std::str::from_utf8(&bytes)
         .map_err(|_| format!("{flag} {}: not UTF-8 text", path.display()))?;
+    // A byte order mark an editor wrote is no part of the password.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let line = text.split('\n').next().unwrap_or_default();
     let line = line.strip_suffix('\r').unwrap_or(line);
     if line.is_empty() {
@@ -68,6 +71,23 @@ mod tests {
         assert!(
             read_password_file(&file, "--password-file", &[]).is_err(),
             "over 4 KiB"
+        );
+    }
+
+    /// A UTF-8 byte order mark before the first line is no part of the password, as
+    /// `install.ps1` reads the file with `-Encoding UTF8` (CLT-proxy-tunnel-in-fleet-transport
+    /// §10).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn a_byte_order_mark_is_no_part_of_the_password() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("pass");
+        std::fs::write(&file, "\u{feff}pässwort\r\n").expect("write");
+        assert_eq!(
+            read_password_file(&file, "--proxy-password-file", &[])
+                .expect("read")
+                .as_str(),
+            "pässwort"
         );
     }
 }
