@@ -37,6 +37,7 @@ jobs:
           - csr_sign
           - archive_tree
           - pkcs12
+          - enrolment_token_header
           - revocation_list
           - supervisor_set
           - archive_member
