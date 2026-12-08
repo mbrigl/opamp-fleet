@@ -98,13 +98,19 @@ impl Dacl {
 
     /// The DACL with the explicit allow ACEs of `sid` replaced by `new`, placed after the other
     /// explicit ACEs and before the inherited ones, as the order of an ACL wants them: what
-    /// `icacls /grant:r` does.
+    /// `icacls /grant:r` does. Each trustee as written ([`Dacl::granting_by`]).
     #[must_use]
     pub fn granting(&self, sid: &str, new: &[String]) -> Dacl {
+        self.granting_by(sid, new, &as_written)
+    }
+
+    /// [`Dacl::granting`], with an ACE also of `sid` where `resolve` reads its trustee as `sid`.
+    #[must_use]
+    pub fn granting_by(&self, sid: &str, new: &[String], resolve: Resolve) -> Dacl {
         let mut kept: Vec<String> = self
             .aces
             .iter()
-            .filter(|ace| inherited(ace) || !(allows(ace) && trustee_is(ace, sid)))
+            .filter(|ace| inherited(ace) || !(allows(ace) && trustee_names(ace, sid, resolve)))
             .cloned()
             .collect();
         let at = kept
@@ -119,15 +125,21 @@ impl Dacl {
     }
 
     /// The DACL without an ACE that allows `sid` anything, explicit or inherited; one that denies
-    /// it stays.
+    /// it stays. Each trustee as written ([`Dacl::without_by`]).
     #[must_use]
     pub fn without(&self, sid: &str) -> Dacl {
+        self.without_by(sid, &as_written)
+    }
+
+    /// [`Dacl::without`], with an ACE also of `sid` where `resolve` reads its trustee as `sid`.
+    #[must_use]
+    pub fn without_by(&self, sid: &str, resolve: Resolve) -> Dacl {
         Dacl {
             flags: self.flags.clone(),
             aces: self
                 .aces
                 .iter()
-                .filter(|ace| !(allows(ace) && trustee_is(ace, sid)))
+                .filter(|ace| !(allows(ace) && trustee_names(ace, sid, resolve)))
                 .cloned()
                 .collect(),
         }
@@ -148,10 +160,17 @@ impl Dacl {
     }
 
     /// Whether the DACL holds `ace` as it is, its trustee written as a SID or as the alias the
-    /// system writes for it.
+    /// system writes for it ([`Dacl::holds_by`]).
     #[must_use]
     pub fn holds(&self, ace: &str) -> bool {
-        self.aces.iter().any(|held| same_ace(held, ace))
+        self.holds_by(ace, &as_written)
+    }
+
+    /// [`Dacl::holds`], with a held ACE's trustee also the same where `resolve` reads it as the
+    /// SID of `ace`'s.
+    #[must_use]
+    pub fn holds_by(&self, ace: &str, resolve: Resolve) -> bool {
+        self.aces.iter().any(|held| same_ace(held, ace, resolve))
     }
 
     /// The trustees, as the DACL writes them, beyond `keepers` that an allow ACE applying to the
@@ -263,7 +282,7 @@ impl Dacl {
 /// Whether two ACEs are the same however the system writes them: the same type, the same flags in
 /// any order, the same rights as a hex mask or as their aliases, and the same trustee as a SID or
 /// as its alias.
-fn same_ace(held: &str, ace: &str) -> bool {
+fn same_ace(held: &str, ace: &str, resolve: Resolve) -> bool {
     fn flags(ace: &str) -> Vec<&str> {
         let mut flags: Vec<&str> = field(ace, 1)
             .map(|f| tokens(f).collect())
@@ -279,7 +298,7 @@ fn same_ace(held: &str, ace: &str) -> bool {
         && field(held, 2).and_then(mask) == field(ace, 2).and_then(mask)
         && field(held, 2).and_then(mask).is_some()
         && (3..5).all(|i| field(held, i) == field(ace, i))
-        && trustee_is(held, trustee)
+        && trustee_names(held, trustee, resolve)
 }
 
 /// The rights an ACE's mask field names: a hex number, or the aliases the system writes for file
@@ -559,5 +578,36 @@ mod tests {
             dacl.opened_beyond(&keepers, &as_written),
             ["LA", "LG", "XX"]
         );
+    }
+
+    /// A grant replaces, a withdrawal removes, and a held ACE is found for an account the system
+    /// writes by an alias where the system reads that alias as the account's SID, `LA` for the
+    /// built-in Administrator among them; read as written, the alias is another account.
+    /// Verifies: CLT-accounts-network-and-sysusers
+    #[test]
+    fn an_account_written_by_alias_is_granted_withdrawn_and_found_by_its_sid() {
+        const ADMINISTRATOR: &str = "S-1-5-21-1-2-3-500";
+        let resolve =
+            |alias: &str| (alias == "LA").then(|| Sid::parse(ADMINISTRATOR).expect("sid"));
+        let dacl = Dacl::parse("D:(A;;FA;;;SY)(A;OICI;FA;;;LA)(A;ID;FA;;;BA)").expect("dacl");
+        let ace = allow(ADMINISTRATOR, READ_EXECUTE, "OICI");
+        assert_eq!(
+            dacl.granting_by(ADMINISTRATOR, std::slice::from_ref(&ace), &resolve)
+                .text(),
+            format!("D:(A;;FA;;;SY){ace}(A;ID;FA;;;BA)")
+        );
+        assert_eq!(
+            dacl.granting(ADMINISTRATOR, std::slice::from_ref(&ace))
+                .text(),
+            format!("D:(A;;FA;;;SY)(A;OICI;FA;;;LA){ace}(A;ID;FA;;;BA)")
+        );
+        assert_eq!(
+            dacl.without_by(ADMINISTRATOR, &resolve).text(),
+            "D:(A;;FA;;;SY)(A;ID;FA;;;BA)"
+        );
+        assert_eq!(dacl.without(ADMINISTRATOR), dacl);
+        let held = format!("(A;OICI;FA;;;{ADMINISTRATOR})");
+        assert!(dacl.holds_by(&held, &resolve));
+        assert!(!dacl.holds(&held));
     }
 }
