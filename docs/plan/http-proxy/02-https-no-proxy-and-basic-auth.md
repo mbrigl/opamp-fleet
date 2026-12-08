@@ -118,24 +118,24 @@ entry.
   `crates/fleet-agent/tests/connection_settings_e2e.rs`, `crates/opamp/src/client/ws.rs`,
   `crates/fleet-agent/src/locked.rs`, `crates/fleet-agent/tests/locked_pages.rs`.
 - The record, for the HTTPS part:
-  [CLT-proxy-tunnels-by-connect §2](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §3](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §5](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §6](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §8](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §9](../../adr/CLT-proxy-tunnels-by-connect.md);
+  [CLT-proxy-tunnel-in-fleet-transport §2](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §3](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §5](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §6](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §8](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §9](../../adr/CLT-proxy-tunnel-in-fleet-transport.md);
   [SEC-tls13-bounded-input-capped-waits §5](../../adr/SEC-tls13-bounded-input-capped-waits.md);
   [PKG-signed-packages-and-delivery](../../adr/PKG-signed-packages-and-delivery.md) for where a
   download may go;
   [SRV-configuration-toml-and-environment §1](../../adr/SRV-configuration-toml-and-environment.md).
 - The record, for the no-proxy list:
-  [CLT-proxy-tunnels-by-connect §3](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §4](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §9](../../adr/CLT-proxy-tunnels-by-connect.md);
+  [CLT-proxy-tunnel-in-fleet-transport §3](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §4](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §9](../../adr/CLT-proxy-tunnel-in-fleet-transport.md);
   [SEC-connection-settings-never-plaintext §5](../../adr/SEC-connection-settings-never-plaintext.md).
 - The record, for Basic authentication:
-  [CLT-proxy-tunnels-by-connect §5](../../adr/CLT-proxy-tunnels-by-connect.md),
-  [CLT-proxy-tunnels-by-connect §7](../../adr/CLT-proxy-tunnels-by-connect.md);
+  [CLT-proxy-tunnel-in-fleet-transport §5](../../adr/CLT-proxy-tunnel-in-fleet-transport.md),
+  [CLT-proxy-tunnel-in-fleet-transport §7](../../adr/CLT-proxy-tunnel-in-fleet-transport.md);
   [SEC-secrets-wiped-client-copies-locked §2](../../adr/SEC-secrets-wiped-client-copies-locked.md),
   [SEC-secrets-wiped-client-copies-locked §3](../../adr/SEC-secrets-wiped-client-copies-locked.md),
   [SEC-secrets-wiped-client-copies-locked §4](../../adr/SEC-secrets-wiped-client-copies-locked.md),

@@ -1,4 +1,4 @@
-//! The listener an OpAMP endpoint is served on (DEV-eight-crates-tls-pki-apart): TLS from the material the application
+//! The listener an OpAMP endpoint is served on (DEV-nine-crates-transport-apart): TLS from the material the application
 //! hands it, the bounds on connection setup of SEC-tls13-bounded-input-capped-waits, and what the handshake learned carried
 //! into every request.
 //!
@@ -38,7 +38,7 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 
 use super::pace::{self, H2Meter, Pace, WriteFloor, Writes, MIN_PACE_BYTES, PACE_WINDOW};
-use crate::endpoint::is_loopback_literal;
+use crate::loopback::is_loopback_literal;
 use fleet_tls::{certificates, private_key, provider, root_store, server_builder, Identity};
 
 /// How long a connection may take to its first request, and an HTTP/1 request to its request line
@@ -69,7 +69,7 @@ pub const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 pub const MAX_ANSWERED_PAST_THE_CAP: usize = 64;
 
 /// Shuts listeners down. One handle may drain several; how long a drain may take is the caller's
-/// to state (DEV-eight-crates-tls-pki-apart §6).
+/// to state (DEV-nine-crates-transport-apart §6).
 ///
 /// It is `axum_server`'s handle plus what that one cannot reach: the WebSocket sessions, which
 /// outlive the HTTP connection they were upgraded from and so are not counted by its drain. A
@@ -440,11 +440,12 @@ impl Listener {
         self
     }
 
-    /// Sets the floor on the pace of bodies and messages, [`PACE_WINDOW`] and [`MIN_PACE_BYTES`]
-    /// unless stated, and with it the floor on what the listener writes. For a test to drive them
-    /// short: the floors are no setting (SEC-tls13-bounded-input-capped-waits §18,
-    /// SEC-writes-held-to-pace-floor §1).
-    #[doc(hidden)]
+    /// Sets the floor on the pace of bodies and messages, and with it the floor on what the
+    /// listener writes: `min_bytes` within every `window`, once a body or a message has begun and
+    /// while bytes wait for the peer (SEC-tls13-bounded-input-capped-waits §18,
+    /// SEC-writes-held-to-pace-floor §1). A listener that is not given one holds [`MIN_PACE_BYTES`]
+    /// within every [`PACE_WINDOW`]. Whether the floors are a setting of a product is that
+    /// product's rule.
     #[must_use]
     pub fn with_pace(mut self, window: Duration, min_bytes: u64) -> Self {
         self.pace = (window, min_bytes);

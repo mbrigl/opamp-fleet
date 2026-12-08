@@ -1,5 +1,5 @@
 //! One OpAMP server endpoint, for every surface that speaks the Server side of the protocol
-//! (DEV-eight-crates-tls-pki-apart). Behind the `server` feature.
+//! (DEV-nine-crates-transport-apart). Behind the `server` feature.
 //!
 //! This crate carries the communication and nothing else: it tells a WebSocket upgrade from a
 //! plain-HTTP exchange as the specification describes, applies the media type, gzip and the
@@ -10,11 +10,11 @@
 //! which the handler calls.
 //!
 //! [`router`] hands out an axum [`Router`], so a surface can add its admission layers and
-//! neighbouring routes. [`listen`] serves the result, with its TLS and its bounds on connection
-//! setup.
+//! neighbouring routes. `fleet_transport::server::listen` serves the result, with its TLS and its
+//! bounds on connection setup (DEV-nine-crates-transport-apart §6). A WebSocket is upgraded through
+//! `fleet_transport::server::upgrade`, which holds the session to the listener's floors and drain;
+//! the session loop around the [`Handler`] is this crate's (DEV-nine-crates-transport-apart §5).
 
-pub mod listen;
-pub mod pace;
 pub mod protocol;
 
 use std::future::Future;
@@ -24,18 +24,17 @@ use std::sync::Arc;
 use crate::endpoint::{BodyError, OPAMP_PATH, PROTOBUF_CONTENT_TYPE};
 use crate::frame::{self, FrameError};
 use crate::proto::{AgentToServer, ServerToAgent};
-use axum::body::{Body, Bytes};
+use axum::body::Bytes;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
-use axum::http::{header, Extensions, HeaderMap, StatusCode, Version};
+use axum::http::{header, Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, MethodRouter};
 use axum::Router;
-use futures_util::{SinkExt as _, StreamExt as _};
+use fleet_transport::server::upgrade::{Drain, Received, Socket, Upgrade};
 use prost::Message as _;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
-use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Role};
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::WebSocketStream;
 use tracing::warn;
 
 /// The transport one connection arrived on.
@@ -277,111 +276,35 @@ fn peer_of(extensions: &Extensions) -> Option<SocketAddr> {
         .map(|ConnectInfo(peer)| *peer)
 }
 
-/// The WebSocket upgrade, answered here and taken over through hyper, so that `opamp` reads the
-/// frames itself and can judge a message by its data (DEV-eight-crates-tls-pki-apart §5).
+/// The WebSocket upgrade, on `fleet-transport`'s paced upgrade: it checks the request, the handler
+/// accepts or refuses the connection, and the upgrade answers it and takes the connection over
+/// through hyper, so that `opamp` reads the frames itself and can judge a message by its data
+/// (DEV-nine-crates-transport-apart §5).
 async fn upgrade<H: Handler>(
     State(endpoint): State<Arc<Endpoint<H>>>,
-    mut request: Request,
+    request: Request,
 ) -> Response {
-    let refuse = |why: &str| (StatusCode::BAD_REQUEST, why.to_string()).into_response();
-    // `get` routes HEAD here too; an upgrade is a GET (RFC 6455 §4.1).
-    if request.method() != axum::http::Method::GET {
-        return (
-            StatusCode::METHOD_NOT_ALLOWED,
-            "a WebSocket upgrade is a GET",
-        )
-            .into_response();
-    }
-    let headers = request.headers();
-    let has_token = |name: &header::HeaderName, token: &str| {
-        headers.get_all(name).iter().any(|value| {
-            value.to_str().is_ok_and(|value| {
-                value
-                    .split(',')
-                    .any(|part| part.trim().eq_ignore_ascii_case(token))
-            })
-        })
+    let upgrade = match Upgrade::check(request) {
+        Ok(upgrade) => upgrade,
+        Err(refusal) => return refusal,
     };
-    if request.version() != Version::HTTP_11 {
-        return refuse("a WebSocket upgrade needs HTTP/1.1");
-    }
-    if !has_token(&header::CONNECTION, "upgrade") || !has_token(&header::UPGRADE, "websocket") {
-        return refuse("expected a WebSocket upgrade");
-    }
-    if header_str(headers, &header::SEC_WEBSOCKET_VERSION) != "13" {
-        return refuse("the WebSocket version must be 13");
-    }
-    let Some(key) = headers.get(header::SEC_WEBSOCKET_KEY) else {
-        return refuse("the WebSocket key is missing");
-    };
-    let accept = tokio_tungstenite::tungstenite::handshake::derive_accept_key(key.as_bytes());
     let info = RequestInfo {
         transport: Transport::WebSocket,
-        headers,
-        extensions: request.extensions(),
-        peer: peer_of(request.extensions()),
+        headers: upgrade.headers(),
+        extensions: upgrade.extensions(),
+        peer: peer_of(upgrade.extensions()),
     };
     let (connection, outbound) = match endpoint.handler.on_connecting(&info) {
         Ok(accepted) => accepted,
         Err(refusal) => return refusal.into_response(),
     };
-    let floor = request.extensions().get::<pace::Pace>().copied();
-    let writes = request.extensions().get::<pace::WriteFloor>().cloned();
-    let Some(on_upgrade) = request
-        .extensions_mut()
-        .remove::<hyper::upgrade::OnUpgrade>()
-    else {
-        endpoint.handler.on_closed(connection);
-        return (
-            StatusCode::UPGRADE_REQUIRED,
-            "this connection cannot be upgraded",
-        )
-            .into_response();
-    };
     let limit = endpoint.limit;
-    // A session served by a `Listener` closes when the listener asks it to; one served any other
-    // way runs until its peer leaves.
-    let sessions = request.extensions().get::<listen::Sessions>().cloned();
-    let session = {
-        let sessions = sessions.clone();
-        async move {
-            let upgraded = match on_upgrade.await {
-                Ok(upgraded) => {
-                    // What waits for the peer from here is the session's
-                    // (SEC-writes-held-to-pace-floor §5).
-                    if let Some(pace::WriteFloor(writes)) = &writes {
-                        writes.upgraded();
-                    }
-                    upgraded
-                }
-                Err(e) => {
-                    warn!(error = %e, "a WebSocket upgrade failed");
-                    endpoint.handler.on_closed(connection);
-                    return;
-                }
-            };
-            let stream = pace::FrameMeter::new(hyper_util::rt::TokioIo::new(upgraded));
-            // The transport's own guard, so an oversized frame is refused before it is buffered whole;
-            // the loop still checks, because that is what turns the refusal into the 1009 close.
-            let config = crate::websocket::websocket_config(limit);
-            let socket = WebSocketStream::from_raw_socket(stream, Role::Server, Some(config)).await;
-            let messages = floor.map(pace::Messages::new);
-            serve_socket(socket, endpoint, connection, outbound, messages, sessions).await;
+    upgrade.accept(limit, move |socket| async move {
+        match socket {
+            Some(socket) => serve_socket(socket, endpoint, connection, outbound).await,
+            None => endpoint.handler.on_closed(connection),
         }
-    };
-    match &sessions {
-        Some(listener) => listener.spawn(session),
-        None => {
-            tokio::spawn(session);
-        }
-    }
-    Response::builder()
-        .status(StatusCode::SWITCHING_PROTOCOLS)
-        .header(header::CONNECTION, "upgrade")
-        .header(header::UPGRADE, "websocket")
-        .header(header::SEC_WEBSOCKET_ACCEPT, accept)
-        .body(Body::empty())
-        .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+    })
 }
 
 /// What was read from a WebSocket and waits for its turn: messages are handled in the order they
@@ -403,28 +326,19 @@ type Handling<'a, C> = std::pin::Pin<Box<dyn Future<Output = (C, Reply)> + Send 
 /// messages read meanwhile wait, at most [`WAITING_MESSAGES`] of them and no more bytes than the
 /// message limit, and are handed to the handler one at a time in the order they arrived.
 async fn serve_socket<H: Handler, S>(
-    mut socket: WebSocketStream<pace::FrameMeter<S>>,
+    mut socket: Socket<S>,
     endpoint: Arc<Endpoint<H>>,
     connection: H::Connection,
     mut outbound: Option<H::Outbound>,
-    mut messages: Option<pace::Messages>,
-    mut sessions: Option<listen::Sessions>,
 ) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     let handler: &H = &endpoint.handler;
     let limit = endpoint.limit;
-    // A listener that holds its connections to a floor (SEC-tls13-bounded-input-capped-waits §18) is judged once a window.
-    let mut check = messages.as_ref().map(|messages| {
-        let mut check = tokio::time::interval_at(
-            tokio::time::Instant::now() + messages.window(),
-            messages.window(),
-        );
-        // Checks a busy loop missed are not made up in a burst: two in a row would judge a message
-        // by what arrived in no time at all.
-        check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        check
-    });
+    // The listener's drain closes the session between messages, not while one is in hand, so the
+    // loop watches it itself. The socket holds the messages to the listener's floor
+    // (SEC-tls13-bounded-input-capped-waits §18).
+    let mut drain = socket.take_drain();
     // The connection is here while no message is being handled, and inside `handling` while one is.
     let mut connection = Some(connection);
     let mut handling: Option<Handling<'_, H::Connection>> = None;
@@ -439,17 +353,13 @@ async fn serve_socket<H: Handler, S>(
         tokio::select! {
             // A shutdown comes first, so a peer that keeps sending cannot hold its session past it,
             // but after the message in hand, whose reply still goes out. Then a handled message's
-            // reply, then the next message waiting, then what has arrived is read before a check
-            // judges it, so bytes that waited on this side while the loop was busy count for the
-            // peer.
+            // reply, then the next message waiting, then the socket, which reads what has arrived
+            // before a check judges it, so bytes that waited on this side while the loop was busy
+            // count for the peer.
             biased;
-            () = next_closing(&mut sessions), if idle => {
+            away = next_drain(&mut drain), if idle => {
                 // The listener is shutting down: the peer is told so, and reconnects to whatever
                 // serves this endpoint next.
-                let away = CloseFrame {
-                    code: CloseCode::Away,
-                    reason: "the server is shutting down".into(),
-                };
                 close_or_cut(&mut socket, Some(away), &mut outbound).await;
                 break;
             }
@@ -503,9 +413,9 @@ async fn serve_socket<H: Handler, S>(
                     }
                 }
             }
-            incoming = socket.next(), if reading => {
-                match incoming {
-                    Some(Ok(Message::Binary(data))) => {
+            received = receive(&mut socket, reading) => {
+                match received {
+                    Some(Received::Message(Message::Binary(data))) => {
                         waiting_bytes += data.len();
                         waiting.push_back(Incoming::Data(data));
                     }
@@ -513,18 +423,25 @@ async fn serve_socket<H: Handler, S>(
                     // surfaces here as a receive error rather than as a frame. It is answered with
                     // the 1009 close once the messages before it are handled; the send fails
                     // harmlessly when the connection is simply gone or already closing.
-                    Some(Err(e)) => {
+                    Some(Received::Failed(e)) => {
                         warn!(error = %e, "closing the WebSocket after a receive error");
                         waiting.push_back(Incoming::Failed);
                         ended = true;
                     }
-                    Some(Ok(Message::Close(_))) | None => {
+                    Some(Received::Message(Message::Close(_))) | None => {
                         waiting.push_back(Incoming::Closed);
                         ended = true;
                         closed = true;
                     }
-                    // The library answers pings itself; pongs and text need nothing from us.
-                    Some(Ok(_)) => {}
+                    // A message fell below its pace: the socket asks for the 1008 close.
+                    Some(Received::Closing(policy)) => {
+                        close_or_cut(&mut socket, Some(policy), &mut outbound).await;
+                        break;
+                    }
+                    // The library answers pings itself; pongs and text need nothing from us, nor
+                    // does what a later version of the socket may report that this loop does not
+                    // know.
+                    Some(_) => {}
                 }
             }
             item = next_outbound(&mut outbound), if idle && waiting.is_empty() => {
@@ -551,26 +468,6 @@ async fn serve_socket<H: Handler, S>(
                     gone |= sent == Sending::Gone;
                 }
                 if gone {
-                    break;
-                }
-            }
-            scheduled = next_check(&mut check) => {
-                let Some(messages) = messages.as_mut() else { continue };
-                let now = socket.get_ref().progress();
-                // A check this late means the loop was busy and read nothing meanwhile, and one
-                // while the socket is not read finds no progress the peer could have made: the
-                // peer is judged from here, not by what waited on this side.
-                if !reading || scheduled.elapsed() > messages.window() / 4 {
-                    messages.rebase(now);
-                    continue;
-                }
-                if messages.check(now) {
-                    warn!("closing the WebSocket: a message fell below its pace");
-                    let policy = CloseFrame {
-                        code: CloseCode::Policy,
-                        reason: "message below its pace".into(),
-                    };
-                    close_or_cut(&mut socket, Some(policy), &mut outbound).await;
                     break;
                 }
             }
@@ -601,7 +498,7 @@ async fn next_handled<C>(handling: &mut Option<Handling<'_, C>>) -> (C, Reply) {
 /// Puts a reply on the wire; after the peer's close, when it can no longer go out, it is reported
 /// unsent instead.
 async fn answer<H: Handler, S>(
-    socket: &mut WebSocketStream<S>,
+    socket: &mut Socket<S>,
     handler: &H,
     reply: Reply,
     limit: usize,
@@ -625,19 +522,25 @@ where
     sent
 }
 
-/// Resolves when the listener asks its sessions to close; never, for a session without one.
-async fn next_closing(sessions: &mut Option<listen::Sessions>) {
-    match sessions {
-        Some(sessions) => sessions.closing().await,
+/// Resolves with the `1001` close when the listener's drain reaches the session; never, for a
+/// session without one.
+async fn next_drain(drain: &mut Option<Drain>) -> CloseFrame {
+    match drain {
+        Some(drain) => drain.reached().await,
         None => std::future::pending().await,
     }
 }
 
-/// The next check of a paced socket, and when it was due; never, for one without a floor.
-async fn next_check(check: &mut Option<tokio::time::Interval>) -> tokio::time::Instant {
-    match check {
-        Some(check) => check.tick().await,
-        None => std::future::pending().await,
+/// The next of what the socket read and what it asks for while the loop reads; while it does not,
+/// only what the socket asks for, which is nothing once the loop holds the drain.
+async fn receive<S>(socket: &mut Socket<S>, reading: bool) -> Option<Received>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    if reading {
+        socket.next().await
+    } else {
+        Some(Received::Closing(socket.hold().await))
     }
 }
 
@@ -659,7 +562,7 @@ async fn next_cut<O: Outbound>(outbound: &mut Option<O>) {
 /// [`send_framed`], unless the application cuts the connection while the send waits for the peer:
 /// then the connection is gone. A send that goes through at once still goes.
 async fn send_or_cut<O: Outbound, S>(
-    socket: &mut WebSocketStream<S>,
+    socket: &mut Socket<S>,
     message: &ServerToAgent,
     limit: usize,
     outbound: &mut Option<O>,
@@ -674,68 +577,18 @@ where
     }
 }
 
-/// How long the endpoint reads on after its close frame, waiting for the peer to end its side.
-const CLOSE_DRAIN_TIME: std::time::Duration = std::time::Duration::from_secs(1);
-
-/// How many bytes the endpoint reads on after its close frame, at most.
-const CLOSE_DRAIN_BYTES: usize = 4 << 20;
-
-/// Sends a close frame, unless the application cuts the connection while it waits for the peer: a
-/// close frame the peer does not take ends nothing once the connection is cut
-/// (SEC-writes-held-to-pace-floor §4).
-///
-/// A close that went out is followed by [`drain_after_close`], which its own bounds end, not the
-/// cut. A cut that ended the session may be what sent the close, `1008` for a revocation. Raced
-/// against the drain, that cut would drop the socket at once. A peer that still sends could then
-/// read a reset instead of the close.
+/// Sends a close frame with `fleet-transport`'s [`Socket::close`], unless the application cuts the
+/// connection while it waits for the peer: a close frame the peer does not take ends nothing once
+/// the connection is cut (SEC-writes-held-to-pace-floor §4). A close that went out is followed by
+/// the socket's read of what the peer still sends, which its own bounds end, not the cut.
 async fn close_or_cut<O: Outbound, S>(
-    socket: &mut WebSocketStream<S>,
+    socket: &mut Socket<S>,
     frame: Option<CloseFrame>,
     outbound: &mut Option<O>,
 ) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
-    tokio::select! {
-        biased;
-        sent = socket.send(Message::Close(frame)) => {
-            if sent.is_err() {
-                return;
-            }
-        }
-        () = next_cut(outbound) => return,
-    }
-    drain_after_close(socket).await;
-}
-
-/// Ends the endpoint's side after its close frame, then reads and discards what the peer still
-/// sends, until the peer ends its side, [`CLOSE_DRAIN_BYTES`] have arrived, or
-/// [`CLOSE_DRAIN_TIME`] has passed.
-///
-/// A socket dropped with unread data in its receive buffer is reset rather than closed, on Windows
-/// at once. The reset can overtake the close frame, which the peer then never reads: a peer whose
-/// oversized message was refused would see a reset instead of `1009`. RFC 6455 §7.1.1 has the
-/// server close the TCP connection only after the closing handshake, or after a time.
-async fn drain_after_close<S>(socket: &mut WebSocketStream<S>)
-where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
-{
-    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-    let stream = socket.get_mut();
-    let drain = async {
-        if stream.shutdown().await.is_err() {
-            return;
-        }
-        let mut buffer = vec![0u8; 16 * 1024];
-        let mut read = 0usize;
-        while read < CLOSE_DRAIN_BYTES {
-            match stream.read(&mut buffer).await {
-                Ok(0) | Err(_) => return,
-                Ok(n) => read += n,
-            }
-        }
-    };
-    // Past the bound the socket is dropped as it is; the peer has had the time to read the close.
-    let _ = tokio::time::timeout(CLOSE_DRAIN_TIME, drain).await;
+    socket.close(frame, next_cut(outbound)).await;
 }
 
 /// What became of one message given to [`send_framed`].
@@ -751,11 +604,7 @@ enum Sending {
 /// Sends one framed message under the size limit. A message that would exceed it is **not** sent —
 /// the specification's MUST for the outbound direction — but discarded with a log line, since the
 /// fault is on this end and the connection is fine.
-async fn send_framed<S>(
-    socket: &mut WebSocketStream<S>,
-    message: &ServerToAgent,
-    limit: usize,
-) -> Sending
+async fn send_framed<S>(socket: &mut Socket<S>, message: &ServerToAgent, limit: usize) -> Sending
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
@@ -875,6 +724,9 @@ fn header_str<'a>(headers: &'a HeaderMap, name: &header::HeaderName) -> &'a str 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fleet_transport::server::pace;
+    use fleet_transport::server::upgrade::{CLOSE_DRAIN_BYTES, CLOSE_DRAIN_TIME};
+    use futures_util::{SinkExt as _, StreamExt as _};
     use std::io;
     use std::pin::Pin;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -883,6 +735,8 @@ mod tests {
     use std::time::Duration;
     use tokio::io::{AsyncRead, AsyncWrite, DuplexStream, ReadBuf};
     use tokio::sync::mpsc;
+    use tokio_tungstenite::tungstenite::protocol::Role;
+    use tokio_tungstenite::WebSocketStream;
 
     struct Pushes(mpsc::Receiver<()>);
 
@@ -978,6 +832,12 @@ mod tests {
 
     const LIMIT: usize = 4096;
 
+    /// The cap of the sockets the tests build, above the endpoint's [`LIMIT`]: a message past
+    /// `LIMIT` passes the transport and reaches the endpoint's decoding, which refuses it with
+    /// `1009`. A socket the upgrade builds is capped at the endpoint's limit itself, so there the
+    /// transport refuses it first, also with `1009`; `server_endpoint.rs` holds that path.
+    const TRANSPORT_LIMIT: usize = 2 * LIMIT;
+
     /// A session served over a socket that breaks when told to: the handler, the switch, the
     /// client's end, the push sender, and the session itself.
     async fn session() -> (
@@ -994,21 +854,14 @@ mod tests {
         });
         let (ours, theirs) = tokio::io::duplex(64 * 1024);
         let broken = Arc::new(AtomicBool::new(false));
-        let stream = pace::FrameMeter::new(Breaking {
+        let stream = Breaking {
             inner: ours,
             broken: broken.clone(),
-        });
-        let socket = WebSocketStream::from_raw_socket(stream, Role::Server, None).await;
+        };
+        let socket = Socket::from_raw_socket(stream, TRANSPORT_LIMIT, None).await;
         let client = WebSocketStream::from_raw_socket(theirs, Role::Client, None).await;
         let (pushes, outbound) = mpsc::channel(4);
-        let served = tokio::spawn(serve_socket(
-            socket,
-            endpoint,
-            (),
-            Some(Pushes(outbound)),
-            None,
-            None,
-        ));
+        let served = tokio::spawn(serve_socket(socket, endpoint, (), Some(Pushes(outbound))));
         (handler, broken, client, pushes, served)
     }
 
@@ -1215,7 +1068,7 @@ mod tests {
 
     /// [`gated`], held to a floor on its messages' pace.
     async fn gated_with(
-        floor: Option<pace::Messages>,
+        floor: Option<pace::Pace>,
     ) -> (
         Arc<Gated>,
         WebSocketStream<DuplexStream>,
@@ -1229,10 +1082,10 @@ mod tests {
         });
         let (ours, theirs) = tokio::io::duplex(256 * 1024);
         let (reads, read) = tokio::sync::watch::channel(0);
-        let stream = pace::FrameMeter::new(Watched { inner: ours, reads });
-        let socket = WebSocketStream::from_raw_socket(stream, Role::Server, None).await;
+        let stream = Watched { inner: ours, reads };
+        let socket = Socket::from_raw_socket(stream, TRANSPORT_LIMIT, floor).await;
         let client = WebSocketStream::from_raw_socket(theirs, Role::Client, None).await;
-        let served = tokio::spawn(serve_socket(socket, endpoint, (), None, floor, None));
+        let served = tokio::spawn(serve_socket(socket, endpoint, (), None));
         (handler, client, read, served)
     }
 
@@ -1452,10 +1305,10 @@ mod tests {
     #[tokio::test]
     async fn a_socket_not_read_while_messages_wait_is_not_judged_by_its_pace() {
         let window = Duration::from_millis(300);
-        let floor = pace::Messages::new(pace::Pace {
+        let floor = pace::Pace {
             window,
             min_bytes: 64 * 1024,
-        });
+        };
         let (handler, mut client, _read, _served) = gated_with(Some(floor)).await;
         send_report(&mut client, b"held").await;
         entered(&handler).await;
@@ -1492,10 +1345,10 @@ mod tests {
     #[tokio::test]
     async fn a_connection_cut_off_while_a_message_is_handled_closes_after_it() {
         let window = Duration::from_millis(300);
-        let floor = pace::Messages::new(pace::Pace {
+        let floor = pace::Pace {
             window,
             min_bytes: 64 * 1024,
-        });
+        };
         let (handler, mut client, _read, served) = gated_with(Some(floor)).await;
         send_report(&mut client, b"held").await;
         entered(&handler).await;
@@ -1659,8 +1512,7 @@ mod tests {
             limit: LIMIT,
         });
         let (ours, theirs) = tokio::io::duplex(buffer);
-        let socket =
-            WebSocketStream::from_raw_socket(pace::FrameMeter::new(ours), Role::Server, None).await;
+        let socket = Socket::from_raw_socket(ours, TRANSPORT_LIMIT, None).await;
         let client = WebSocketStream::from_raw_socket(theirs, Role::Client, None).await;
         let (revoke, revoked) = tokio::sync::watch::channel(false);
         let waiting = Arc::new(tokio::sync::Notify::new());
@@ -1668,14 +1520,7 @@ mod tests {
             revoked,
             waiting: waiting.clone(),
         };
-        let served = tokio::spawn(serve_socket(
-            socket,
-            endpoint,
-            (),
-            Some(outbound),
-            None,
-            None,
-        ));
+        let served = tokio::spawn(serve_socket(socket, endpoint, (), Some(outbound)));
         (client, revoke, waiting, served)
     }
 

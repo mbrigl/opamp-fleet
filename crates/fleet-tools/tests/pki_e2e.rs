@@ -142,7 +142,7 @@ async fn a_fleet_made_by_pki_init_admits_an_enrolled_host() {
             listener,
             Some(planes.agent.rustls_config().expect("agent plane config")),
             64,
-            opamp::server::listen::Handle::new(),
+            fleet_transport::server::listen::Handle::new(),
         )
         .serve(fleet_server::agent_app(state.clone(), admission)),
     );

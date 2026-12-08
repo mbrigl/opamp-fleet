@@ -1,4 +1,4 @@
-//! The Server's own configuration — TOML, from `server.toml` and its environment (DEV-eight-crates-tls-pki-apart,
+//! The Server's own configuration — TOML, from `server.toml` and its environment (DEV-nine-crates-transport-apart,
 //! SRV-configuration-toml-and-environment).
 
 use std::collections::BTreeMap;
@@ -249,7 +249,9 @@ impl AuditExportConfig {
         match endpoint.split_once("://").map(|(scheme, _)| scheme) {
             Some("https") => Ok(()),
             Some("http")
-                if opamp::endpoint::is_loopback_literal(opamp::endpoint::host_of(endpoint)) =>
+                if fleet_transport::loopback::is_loopback_literal(
+                    fleet_transport::loopback::host_of(endpoint),
+                ) =>
             {
                 Ok(())
             }
@@ -533,7 +535,7 @@ impl S3BlobsConfig {
     /// alone.
     #[must_use]
     pub fn allows_http(&self) -> bool {
-        opamp::endpoint::is_plaintext(&self.endpoint)
+        fleet_transport::loopback::is_plaintext(&self.endpoint)
     }
 
     fn check(&self) -> Result<(), String> {
@@ -542,7 +544,9 @@ impl S3BlobsConfig {
         match endpoint.split_once("://").map(|(scheme, _)| scheme) {
             Some("https") => {}
             Some("http")
-                if opamp::endpoint::is_loopback_literal(opamp::endpoint::host_of(endpoint)) => {}
+                if fleet_transport::loopback::is_loopback_literal(
+                    fleet_transport::loopback::host_of(endpoint),
+                ) => {}
             Some("http") => {
                 return Err(format!(
                     "[blobs.s3] endpoint {endpoint}: plaintext is for 127.0.0.1 and ::1 alone — \
@@ -858,7 +862,7 @@ impl PostgresConfig {
             ));
         }
         // Q-1: a credential never crosses a network unencrypted, the database password neither.
-        if !self.tls && !opamp::endpoint::is_loopback_literal(&self.host) {
+        if !self.tls && !fleet_transport::loopback::is_loopback_literal(&self.host) {
             return Err(format!(
                 "[database.postgres] tls = false is for a host that is a loopback IP literal \
                  (127.0.0.1 or ::1) alone, and host is {:?} — remove tls = false",
@@ -1108,7 +1112,7 @@ impl RestAuthConfig {
     }
 
     /// A section that authenticates nobody would lock the operator out of their own Server, and an
-    /// empty user or password is a half-written credential rather than an intent (DEV-eight-crates-tls-pki-apart).
+    /// empty user or password is a half-written credential rather than an intent (DEV-nine-crates-transport-apart).
     fn check(&self) -> Result<(), String> {
         if self.basic_users.is_empty() {
             return Err(
@@ -1149,7 +1153,7 @@ pub struct ConnectionOfferConfig {
 }
 
 impl ConnectionOfferConfig {
-    /// Loud validation (DEV-eight-crates-tls-pki-apart): no credential key, at least one offered field, and an endpoint
+    /// Loud validation (DEV-nine-crates-transport-apart): no credential key, at least one offered field, and an endpoint
     /// that keeps the fleet on TLS off the loopback.
     fn check(&self) -> Result<(), String> {
         for (key, value) in [
@@ -1175,9 +1179,9 @@ impl ConnectionOfferConfig {
         // An offer never moves a fleet to plaintext, on the loopback neither: whoever listens on
         // that port would be the fleet's Server, unproven (SEC-connection-settings-never-plaintext §1).
         if let Some(endpoint) = &self.endpoint {
-            opamp::endpoint::check_url(endpoint)
+            fleet_transport::loopback::check_url(endpoint)
                 .map_err(|e| format!("[connection_offer] endpoint {e}"))?;
-            if opamp::endpoint::is_plaintext(endpoint) {
+            if fleet_transport::loopback::is_plaintext(endpoint) {
                 return Err(format!(
                     "[connection_offer] endpoint {endpoint}: an offer never moves a fleet to \
                      plaintext — use wss:// or https://"
@@ -1215,7 +1219,7 @@ pub struct TelemetryOfferConfig {
 }
 
 impl TelemetryOfferConfig {
-    /// Loud validation (DEV-eight-crates-tls-pki-apart): an empty section offers nothing and is never what an operator
+    /// Loud validation (DEV-nine-crates-transport-apart): an empty section offers nothing and is never what an operator
     /// meant, and an endpoint that is not an OTLP/HTTP URL would be refused by every Agent.
     ///
     /// An endpoint set to the empty string passes both tests deliberately — it is a withdrawal
@@ -1357,7 +1361,7 @@ impl ClientCaConfig {
         )
     }
 
-    /// Loud validation (DEV-eight-crates-tls-pki-apart): a CA that cannot sign, or one whose certificates expire before
+    /// Loud validation (DEV-nine-crates-transport-apart): a CA that cannot sign, or one whose certificates expire before
     /// the Client would renew them, is a configuration error rather than a runtime surprise.
     fn check(&self) -> Result<(), String> {
         if self.validity_days == 0 {
@@ -1406,7 +1410,7 @@ impl ClientCaConfig {
 }
 
 fn default_agent_max_connections() -> usize {
-    opamp::server::listen::DEFAULT_MAX_CONNECTIONS
+    fleet_transport::server::listen::DEFAULT_MAX_CONNECTIONS
 }
 
 fn default_max_new_connections_per_sec() -> u32 {
@@ -2105,7 +2109,7 @@ impl ServerConfig {
                     .to_string(),
             );
         }
-        if !opamp::endpoint::is_loopback_literal(&self.rest.listen.ip().to_string())
+        if !fleet_transport::loopback::is_loopback_literal(&self.rest.listen.ip().to_string())
             && self.rest.auth.is_none()
         {
             return Err(format!(
@@ -2722,7 +2726,7 @@ mod tests {
         assert!(err.contains("at least one"), "{err}");
     }
 
-    /// Verifies: DEV-eight-crates-tls-pki-apart
+    /// Verifies: DEV-nine-crates-transport-apart
     #[test]
     fn rejects_unknown_keys() {
         assert!(toml::from_str::<ServerConfig>("listne = \"0.0.0.0:1\"").is_err());
@@ -2839,7 +2843,7 @@ mod tests {
         let err = ServerConfig::load(&path).expect_err("an empty section must fail startup");
         assert!(err.contains("[rest.auth.basic_users]"), "{err}");
 
-        // Bearer is not a scheme this plane has, and a typo fails loudly (DEV-eight-crates-tls-pki-apart, SEC-admission-by-client-certificate).
+        // Bearer is not a scheme this plane has, and a typo fails loudly (DEV-nine-crates-transport-apart, SEC-admission-by-client-certificate).
         assert!(toml::from_str::<ServerConfig>("[rest.auth]\nbearer_tokens = [\"tok\"]").is_err());
     }
 

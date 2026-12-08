@@ -238,35 +238,26 @@ async fn fetch_within(
         .get(reqwest::header::ETAG)
         .and_then(|value| value.to_str().ok())
         .map(str::to_string);
-    let body = read_within(response, limit)
+    let body = fleet_transport::response::read_within(response, limit)
         .await
-        .map_err(|e| format!("{url}: an unreadable list: {e}"))?;
+        .map_err(|e| format!("{url}: an unreadable list: {}", unreadable(&e)))?;
     let revoked = parse_list(&body).map_err(|e| format!("{url}: {e}"))?;
     let count = revoked.len();
     list.replace(revoked, etag);
     Ok(Some(count))
 }
 
-/// Reads a response body, abandoning it the moment it grows past `limit`, so a list too large to
-/// be the Server's is never held whole.
-pub(crate) async fn read_within(
-    mut response: reqwest::Response,
-    limit: usize,
-) -> Result<Vec<u8>, String> {
-    if response
-        .content_length()
-        .is_some_and(|length| length > limit as u64)
-    {
-        return Err(format!("it exceeds {limit} bytes"));
-    }
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        if body.len() + chunk.len() > limit {
-            return Err(format!("it exceeds {limit} bytes"));
+/// The refusal of a body read with `fleet_transport::response::read_within`, in the Gateway's
+/// words: a list too large to be the Server's, stated or grown, is never held whole.
+pub(crate) fn unreadable(error: &fleet_transport::response::ReadError) -> String {
+    use fleet_transport::response::ReadError;
+    match error {
+        ReadError::StatedPastLimit { limit, .. } | ReadError::PastLimit { limit, .. } => {
+            format!("it exceeds {limit} bytes")
         }
-        body.extend_from_slice(&chunk);
+        ReadError::Failed(e) => e.to_string(),
+        _ => error.to_string(),
     }
-    Ok(body)
 }
 
 #[cfg(test)]

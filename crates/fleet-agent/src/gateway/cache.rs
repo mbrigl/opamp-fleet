@@ -31,8 +31,8 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use fleet_transport::server::listen::PeerCertificate;
 use opamp::proto::{DownloadableFile, ServerToAgent};
-use opamp::server::listen::PeerCertificate;
 use opamp::uid::InstanceUid;
 use tracing::{debug, error, info, warn};
 

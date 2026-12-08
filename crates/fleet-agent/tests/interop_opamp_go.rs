@@ -170,7 +170,7 @@ impl OurServer {
         let addr = listener.local_addr().expect("local addr");
         let app =
             fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
-        let handle = opamp::server::listen::Handle::new();
+        let handle = fleet_transport::server::listen::Handle::new();
         tokio::spawn(fleet_server::listen::plane(listener, None, 64, handle).serve(app));
         OurServer {
             addr,
@@ -786,7 +786,7 @@ async fn our_tls_server(pki: &TestPki) -> (SocketAddr, Arc<AppState>, tempfile::
     let listener = std::net::TcpListener::bind((LOOPBACK, 0)).expect("bind the Agent plane");
     let addr = listener.local_addr().expect("local addr");
     let app = fleet_server::agent_app(state.clone(), admission);
-    let handle = opamp::server::listen::Handle::new();
+    let handle = fleet_transport::server::listen::Handle::new();
     tokio::spawn(fleet_server::listen::plane(listener, Some(agent_tls), 64, handle).serve(app));
     (addr, state, dir)
 }
@@ -980,7 +980,7 @@ async fn our_server_with_both_chains(
     let listener = std::net::TcpListener::bind((LOOPBACK, 0)).expect("bind the Agent plane");
     let addr = listener.local_addr().expect("local addr");
     let app = fleet_server::agent_app(state.clone(), admission);
-    let handle = opamp::server::listen::Handle::new();
+    let handle = fleet_transport::server::listen::Handle::new();
     tokio::spawn(fleet_server::listen::plane(listener, Some(agent_tls), 64, handle).serve(app));
     (addr, state, dir)
 }

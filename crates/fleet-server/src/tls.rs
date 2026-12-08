@@ -1,5 +1,5 @@
 //! The listeners' TLS material (SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate), read from the files `[tls]`,
-//! `[rest.tls]` and `[enrolment]` name and handed to `opamp`'s listener (DEV-eight-crates-tls-pki-apart).
+//! `[rest.tls]` and `[enrolment]` name and handed to `fleet-transport`'s listener (DEV-nine-crates-transport-apart §6).
 //!
 //! What is the Server's here is which material and why. The Agent plane requires a client
 //! certificate in the handshake, verified against the client CA and, while `[enrolment]` is set,
@@ -12,7 +12,7 @@ use std::path::Path;
 use fleet_pki::name_hash;
 use fleet_pki::read::Ca;
 use fleet_tls::Identity;
-use opamp::server::listen::{ClientAuth, ServerTls};
+use fleet_transport::server::listen::{ClientAuth, ServerTls};
 use x509_parser::prelude::{FromDer, X509Certificate};
 
 use crate::config::{EnrolmentConfig, RestTlsConfig, TlsConfig};

@@ -144,7 +144,7 @@ async fn spawn_with_packages_for_a_host() -> (TestServer, Member) {
     let admission = fleet_server::agent_cases::Admission::new(true)
         .with_enrolment(planes.issuers, None)
         .with_revocations(Some(revocations));
-    let handle = opamp::server::listen::Handle::new();
+    let handle = fleet_transport::server::listen::Handle::new();
     let agent_listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let operator_listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let (addr, rest_addr) = (
@@ -2917,9 +2917,12 @@ async fn an_upload_that_stops_is_answered_408_and_leaves_nothing_staged() {
     let port = listener.local_addr().expect("addr").port();
     let operators = fleet_server::operator_app(state, None);
     tokio::spawn(
-        opamp::server::listen::Listener::new(listener, opamp::server::listen::Handle::new())
-            .with_pace(window, 1024)
-            .serve(operators),
+        fleet_transport::server::listen::Listener::new(
+            listener,
+            fleet_transport::server::listen::Handle::new(),
+        )
+        .with_pace(window, 1024)
+        .serve(operators),
     );
     let set = format!(
         "http://127.0.0.1:{port}/api/v1/packages/{}/1.0.0",
@@ -2980,8 +2983,11 @@ async fn two_uploads_of_one_entry_at_once_do_not_share_a_staging_file() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
     tokio::spawn(
-        opamp::server::listen::Listener::new(listener, opamp::server::listen::Handle::new())
-            .serve(fleet_server::operator_app(state, None)),
+        fleet_transport::server::listen::Listener::new(
+            listener,
+            fleet_transport::server::listen::Handle::new(),
+        )
+        .serve(fleet_server::operator_app(state, None)),
     );
     let set = format!(
         "http://127.0.0.1:{port}/api/v1/packages/{}/1.0.0",
@@ -3070,9 +3076,9 @@ async fn an_upload_in_progress_counts_against_the_ceiling_and_a_cancelled_one_le
     );
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
-    let handle = opamp::server::listen::Handle::new();
+    let handle = fleet_transport::server::listen::Handle::new();
     let served = tokio::spawn(
-        opamp::server::listen::Listener::new(listener, handle.clone())
+        fleet_transport::server::listen::Listener::new(listener, handle.clone())
             .serve(fleet_server::operator_app(state, None)),
     );
     let set = format!(

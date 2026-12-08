@@ -1,6 +1,6 @@
 //! Structural: reads the sources of the workspace's crates.
 //!
-//! Who shares an item chooses its crate (DEV-eight-crates-tls-pki-apart §16).
+//! Who shares an item chooses its crate (DEV-nine-crates-transport-apart §16).
 //!
 //! `fleet-util` holds what the Client and the operator tool share and the Server does not use;
 //! `fleet-core` holds what the Server shares with either. This test reads the code under `src/` of
@@ -705,7 +705,7 @@ impl Workspace {
 /// Every module of `fleet-util` is named by the Client and by the tool and not by the Server;
 /// every module of `fleet-core` is named by the Server; no crate re-exports a `fleet_util::`
 /// item; the Server's manifest does not name `fleet-util`.
-/// Verifies: DEV-eight-crates-tls-pki-apart
+/// Verifies: DEV-nine-crates-transport-apart
 #[test]
 fn each_shared_module_sits_in_the_crate_its_users_choose() {
     let wrong = Workspace {

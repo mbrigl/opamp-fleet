@@ -319,11 +319,11 @@ These tests carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
   - `a_websocket_peer_that_reads_nothing_is_cut_below_the_floor` (clauses 1, 2);
   - `a_close_frame_its_peer_does_not_take_ends_the_session_below_the_floor` (clauses 1, 2);
   - `each_cut_is_told_to_the_application_with_the_peer` (clause 5).
-- [`crates/opamp/src/server/listen.rs`](../../crates/opamp/src/server/listen.rs):
+- [`crates/opamp/src/server/listen.rs`](../../crates/fleet-transport/src/server/listen.rs):
   - `a_held_connection_is_woken_for_writing_at_the_floor` (clause 6), on Linux;
   - `an_http2_stream_whose_peer_stops_reading_queues_about_two_slices` (clauses 1, 2). A stalled
     HTTP/2 stream holds less than two slices, not hyper's default of 400 KiB.
-- [`crates/opamp/src/server/pace.rs`](../../crates/opamp/src/server/pace.rs):
+- [`crates/opamp/src/server/pace.rs`](../../crates/fleet-transport/src/server/pace.rs):
   - `bytes_taken_before_a_write_waits_do_not_count_for_its_first_window` (clause 1);
   - `a_body_window_paused_after_its_end_is_judged_without_its_clock` (clause 1). A window that ran
     whole is judged on the next turn, though its body then waits on its source.

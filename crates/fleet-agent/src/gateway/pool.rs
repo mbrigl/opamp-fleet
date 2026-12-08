@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use fleet_transport::client::ws::{Live, Liveness};
 use futures_util::{SinkExt, StreamExt};
 use opamp::proto::{AgentToServer, ServerToAgent};
 use opamp::uid::InstanceUid;
@@ -153,9 +154,9 @@ impl Pool {
         let mut upstream = crate::transport::connection(&self.config)?;
         upstream.max_message_size = self.limit;
         // An upstream that sends nothing for a heartbeat interval, not even the pong to a ping
-        // sent half-way, is taken for lost; opening is bounded by `connect_websocket`
-        // (API-silent-websocket-is-ended).
-        let silence = opamp::client::ws::Silence::of(upstream.heartbeat);
+        // sent half-way, is taken for lost, by `fleet-transport`'s watch; opening is bounded by
+        // `connect_websocket` (API-silent-websocket-is-ended).
+        let silence = opamp::client::ws::silence_of(upstream.heartbeat);
         let socket = upstream.connect_websocket().await?;
 
         let (mut sink, mut stream) = socket.split();
@@ -176,37 +177,34 @@ impl Pool {
         let reader_alive = alive.clone();
         let pinger = tx.clone();
         tokio::spawn(async move {
-            let mut heard = tokio::time::Instant::now();
-            let mut pinged = None;
+            let mut liveness = Liveness::new(silence);
             loop {
-                let quiet_until = silence.next(heard, pinged);
-                let message = tokio::select! {
-                    message = stream.next() => message,
-                    () = tokio::time::sleep_until(quiet_until) => {
-                        if pinged.is_some() {
-                            warn!(
-                                bound_ms = u64::try_from(silence.end_after.as_millis())
-                                    .unwrap_or(u64::MAX),
-                                "nothing arrived on an upstream connection within the bound; \
-                                 ending it"
-                            );
-                            // Gone before the writer is: a forward that finds its send failed must
-                            // not be handed this connection again.
-                            reader_alive.store(false, Ordering::Relaxed);
-                            // A writer blocked on a peer that reads nothing would never notice.
-                            writer.abort();
-                            break;
-                        }
+                let message = match liveness.next(&mut stream).await {
+                    Live::Arrived(message) => message,
+                    Live::Ping => {
                         // A full queue means the writer is blocked already; the end comes anyway.
                         let _ = pinger.try_send(Message::Ping(Vec::new().into()));
-                        pinged = Some(tokio::time::Instant::now());
                         continue;
                     }
+                    Live::Silent => {
+                        warn!(
+                            bound_ms =
+                                u64::try_from(silence.end_after.as_millis()).unwrap_or(u64::MAX),
+                            "nothing arrived on an upstream connection within the bound; \
+                             ending it"
+                        );
+                        // Gone before the writer is: a forward that finds its send failed must
+                        // not be handed this connection again.
+                        reader_alive.store(false, Ordering::Relaxed);
+                        // A writer blocked on a peer that reads nothing would never notice.
+                        writer.abort();
+                        break;
+                    }
+                    // What a later version of the watch may ask for, which the pool does not
+                    // know, needs nothing of it.
+                    _ => continue,
                 };
                 let Some(message) = message else { break };
-                // Anything that arrives is a sign of life, a pong as much as a message.
-                heard = tokio::time::Instant::now();
-                pinged = None;
                 let payload = match message {
                     Ok(Message::Binary(payload)) => payload,
                     Ok(Message::Close(_)) | Err(_) => break,

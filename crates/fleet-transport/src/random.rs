@@ -1,8 +1,9 @@
-//! The randomness both ends draw their spread from: the reconnect jitter of the Client, and the
-//! `Retry-After` and closing instants of a Server that sheds load (SEC-tls13-bounded-input-capped-waits).
+//! The randomness the spreads of this crate draw from: the `Retry-After` and closing instants of a
+//! listener that sheds load, and the jitter of a client's backoff
+//! (SEC-tls13-bounded-input-capped-waits).
 
 /// A uniform draw over `[0, bound)`, from the system's randomness — `ring` is already linked for
-/// package signature verification, so this needs no new dependency for a handful of jitter bits.
+/// the TLS, so this needs no new dependency for a handful of jitter bits.
 ///
 /// A randomness source that will not answer is not worth failing over: the fallback is `0`, which
 /// still gives a valid delay, just without the spread.

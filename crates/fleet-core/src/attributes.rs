@@ -1,5 +1,5 @@
 //! This project's own attribute keys: the `supervisor.*` namespace in which a Client states what
-//! it carries and what it installed, and which the Server reads (DEV-eight-crates-tls-pki-apart).
+//! it carries and what it installed, and which the Server reads (DEV-nine-crates-transport-apart).
 //! They are no semantic convention and no key of the Baseline, so they live here, not in
 //! `opamp::attributes`.
 

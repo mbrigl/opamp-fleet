@@ -124,6 +124,8 @@ check "this workspace's list holds fleet-pki, which the Client reads certificate
   grep -qx fleet-pki <<< "$out"
 check "this workspace's list holds fleet-tls, which the Client builds its TLS with" \
   grep -qx fleet-tls <<< "$out"
+check "this workspace's list holds fleet-transport, which the Client's connections share" \
+  grep -qx fleet-transport <<< "$out"
 check "this workspace's list holds no fleet-server" test -z "$(grep -x fleet-server <<< "$out")"
 outside=""
 while IFS= read -r c; do [[ -d "$ROOT/crates/$c" ]] || outside+=" $c"; done <<< "$out"

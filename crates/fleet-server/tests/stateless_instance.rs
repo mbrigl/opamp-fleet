@@ -1619,13 +1619,16 @@ fn the_image_read_only_and_without_a_volume_serves_on_postgresql_and_s3() {
         .expect("client auth");
     let reply = bucket.runtime.block_on(async {
         let limit = opamp::frame::DEFAULT_MAX_MESSAGE_SIZE;
-        let mut socket = opamp::client::ws::connect(
+        let mut socket = fleet_transport::client::ws::open(
             &format!("wss://127.0.0.1:{agent}/v1/opamp"),
             &Default::default(),
-            Some(opamp::client::ws::Connector::Rustls(std::sync::Arc::new(
-                tls,
-            ))),
+            Some(fleet_transport::client::ws::Connector::Rustls(
+                std::sync::Arc::new(tls),
+            )),
             limit,
+            // timed: the bound of the opening, which only a defect reaches.
+            Duration::from_secs(10),
+            None,
         )
         .await
         .expect("the Agent plane takes the host's certificate");

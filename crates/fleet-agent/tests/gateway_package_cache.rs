@@ -1335,9 +1335,12 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let server = listener.local_addr().expect("addr");
     tokio::spawn(
-        opamp::server::listen::Listener::new(listener, opamp::server::listen::Handle::new())
-            .with_tls(planes.agent.rustls_config().expect("agent plane"))
-            .serve(fleet_server::agent_app(state.clone(), admission)),
+        fleet_transport::server::listen::Listener::new(
+            listener,
+            fleet_transport::server::listen::Handle::new(),
+        )
+        .with_tls(planes.agent.rustls_config().expect("agent plane"))
+        .serve(fleet_server::agent_app(state.clone(), admission)),
     );
 
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");

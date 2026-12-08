@@ -2,7 +2,7 @@
 name = "fleet-pki"
 description = "Keys, certificate signing requests and X.509 certificates: reading and verifying them, ML-DSA-65 behind a feature, and issuing behind another"
 # The crate's own version, below 1.0, not the product's release number in `[workspace.package]`
-# (DEV-eight-crates-tls-pki-apart §2).
+# (DEV-nine-crates-transport-apart §2).
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -16,7 +16,7 @@ include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 
 # Neither feature is on by default: a default build reads and verifies classical keys, requests
 # and certificates, carries no ML-DSA code, and issues nothing
-# (DEV-eight-crates-tls-pki-apart §24).
+# (DEV-nine-crates-transport-apart §24).
 [features]
 # What signs a certificate: the random serial, the clock skew, the leaf by its role, the authority
 # loaded from a CA's certificate and key file, and with `post-quantum` the ML-DSA-65 `Authority`

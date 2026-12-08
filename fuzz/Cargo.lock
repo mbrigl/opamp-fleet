@@ -1051,6 +1051,7 @@ dependencies = [
  "fleet-core",
  "fleet-pki",
  "fleet-tls",
+ "fleet-transport",
  "fleet-util",
  "futures-util",
  "hex",
@@ -1158,6 +1159,7 @@ dependencies = [
  "fleet-core",
  "fleet-pki",
  "fleet-tls",
+ "fleet-transport",
  "futures-util",
  "hex",
  "libc",
@@ -1201,6 +1203,25 @@ dependencies = [
  "rustls",
  "webpki-roots 1.0.12",
  "zeroize",
+]
+
+[[package]]
+name = "fleet-transport"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "axum-server",
+ "fleet-tls",
+ "futures-util",
+ "hyper",
+ "hyper-util",
+ "reqwest",
+ "ring",
+ "rustls",
+ "socket2",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
 ]
 
 [[package]]
@@ -2407,9 +2428,9 @@ name = "opamp"
 version = "0.20.0"
 dependencies = [
  "axum",
- "axum-server",
  "flate2",
  "fleet-tls",
+ "fleet-transport",
  "futures-util",
  "hyper",
  "hyper-util",
@@ -2417,9 +2438,7 @@ dependencies = [
  "prost-build",
  "protox",
  "reqwest",
- "ring",
  "rustls",
- "socket2",
  "tokio",
  "tokio-tungstenite",
  "tracing",

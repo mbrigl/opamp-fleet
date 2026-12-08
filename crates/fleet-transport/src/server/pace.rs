@@ -7,13 +7,13 @@
 //! `408`, a WebSocket message closes its connection with `1008`. A connection with nothing in flight
 //! is left alone.
 //!
-//! A message is judged by its data frames, read as they arrive (DEV-eight-crates-tls-pki-apart §5): a Ping between
+//! A message is judged by its data frames, read as they arrive (DEV-nine-crates-transport-apart §5): a Ping between
 //! two fragments of a message is not progress on it, and a peer that only pings has no message in
 //! flight.
 //!
 //! What a listener writes is held to the same floor (SEC-writes-held-to-pace-floor §1): while bytes
 //! wait for the peer, it must take [`MIN_PACE_BYTES`] within every [`PACE_WINDOW`], or the
-//! connection ends ([`Writes`]).
+//! connection ends.
 
 use std::collections::HashMap;
 use std::future::Future as _;
@@ -48,9 +48,11 @@ pub const MIN_PACE_BYTES: u64 = 64 * 1024;
 
 /// The floor one listener holds its bodies and messages to, attached to every request it serves.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Pace {
-    pub(crate) window: Duration,
-    pub(crate) min_bytes: u64,
+pub struct Pace {
+    /// The window a body or a message must make progress within.
+    pub window: Duration,
+    /// What it must deliver in each window.
+    pub min_bytes: u64,
 }
 
 /// Holds every request body to its listener's floor, and answers one that fell below it `408`.
@@ -1716,7 +1718,7 @@ mod tests {
     /// A message is in flight from the first byte of its first data frame until its final frame
     /// has arrived whole, and only its data counts as progress; control frames between its
     /// fragments change neither.
-    /// Verifies: DEV-eight-crates-tls-pki-apart
+    /// Verifies: DEV-nine-crates-transport-apart
     #[test]
     fn data_frames_carry_a_message_and_control_frames_do_not() {
         // A masked binary frame without FIN carrying 3 bytes, then a masked Ping with a payload.
@@ -1738,7 +1740,7 @@ mod tests {
     }
 
     /// A socket that only pings has no message in flight.
-    /// Verifies: DEV-eight-crates-tls-pki-apart
+    /// Verifies: DEV-nine-crates-transport-apart
     #[test]
     fn pings_alone_put_no_message_in_flight() {
         let ping = full_ping();

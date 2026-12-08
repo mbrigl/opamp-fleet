@@ -64,7 +64,7 @@ has:
 - Message size limits enforced in both directions on both transports, and at the Supervisor
   Endpoint.
 - **TLS 1.3 alone, on every connection of both ends**
-  (DEV-eight-crates-tls-pki-apart,
+  (DEV-nine-crates-transport-apart,
   SEC-tls13-bounded-input-capped-waits): the process-wide
   provider carries the three TLS 1.3 suites and no other, every configuration pins TLS 1.3, and a
   peer offering only TLS 1.2 fails the handshake. The suites with a 256-bit key come first,
@@ -296,7 +296,7 @@ The list above is per mechanism; this is the same state per **surface**, since a
 one listener and not on its neighbour is the failure mode worth seeing at a glance. ✅ in force,
 ⚠️ partial, ❌ absent.
 
-- **Every listener below that serves OpAMP or the REST API** (`opamp::server::listen`,
+- **Every listener below that serves OpAMP or the REST API** (`fleet_transport::server::listen`,
   SEC-tls13-bounded-input-capped-waits §18): ✅ a body or WebSocket message that has begun delivers
   64 KiB in every 60 s or is cut off — `408`, or a `1008` close — while nothing has a deadline and
   an idle connection is left alone.
@@ -321,14 +321,14 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
     `max_package_size_bytes` and the whole store, uploads still arriving included, to
     `max_total_package_bytes` · ✅ capped, HTTP/2-bounded and throttled as above
 - **Client → Server**, outbound (`opamp::client::connection`,
-  DEV-eight-crates-tls-pki-apart).
+  DEV-nine-crates-transport-apart).
   - ✅ request timeout 30 s on the polling transport · ✅ redirects refused outright ·
     ✅ reconnect backoff · ✅ message size in both directions · ✅ a wait the Server or a Gateway
     names capped at 300 s (SEC-tls13-bounded-input-capped-waits)
 - **Gateway endpoint** — the Client serving OpAMP downstream (CLT-modes-and-gateway).
   - ✅ TLS handshake ≤ 10 s · ✅ headers ≤ 30 s (HTTP/1), from the listener every OpAMP endpoint
     is served on
-    (DEV-eight-crates-tls-pki-apart)
+    (DEV-nine-crates-transport-apart)
     · ✅ message size, gzip after decompression, per-hop exchange timeout,
     `max_carried_agents` · ✅ no downstream `Authorization` forwarded; every upstream connection
     carries the Gateway's own certificate alone (CLT-modes-and-gateway)

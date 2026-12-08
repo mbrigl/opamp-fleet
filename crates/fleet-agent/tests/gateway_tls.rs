@@ -156,7 +156,7 @@ async fn spawn_tls_gateway(
     spawn_bounded_gateway(
         server,
         pki,
-        opamp::server::listen::HEADER_READ_TIMEOUT,
+        fleet_transport::server::listen::HEADER_READ_TIMEOUT,
         4,
         "",
     )
@@ -280,7 +280,7 @@ async fn downstream_peers_with_different_certificates_share_one_upstream_connect
     let (gateway, _stop, _dir) = spawn_bounded_gateway(
         server,
         &pki,
-        opamp::server::listen::HEADER_READ_TIMEOUT,
+        fleet_transport::server::listen::HEADER_READ_TIMEOUT,
         1,
         "",
     )
@@ -565,7 +565,7 @@ async fn a_gateway_without_tls_on_loopback_does_not_start() {
 /// the mutual-TLS handshake and then never finishes its request headers is hung up on, as the
 /// Server's Agent plane does (`connection_setup.rs`). The handshake bound is 10 seconds; closing well
 /// inside it shows the header bound did the work.
-/// Verifies: DEV-eight-crates-tls-pki-apart, CLT-modes-and-gateway
+/// Verifies: DEV-nine-crates-transport-apart, CLT-modes-and-gateway
 #[tokio::test]
 async fn a_downstream_connection_that_never_finishes_its_headers_is_hung_up_on() {
     use std::io::{Read as _, Write as _};
@@ -684,7 +684,7 @@ async fn spawn_capped_gateway(
     let (gateway, stop, dir) = spawn_bounded_gateway(
         server,
         pki,
-        opamp::server::listen::HEADER_READ_TIMEOUT,
+        fleet_transport::server::listen::HEADER_READ_TIMEOUT,
         4,
         "max_connections = 2",
     )
@@ -946,8 +946,8 @@ struct Filled {
 /// Fills the budget of connections the full Gateway answers past its cap. Returns once a new
 /// connection is closed before its handshake.
 async fn fill_the_answered_budget(full: &Full) -> Filled {
-    use opamp::server::listen::{HEADER_READ_TIMEOUT, TLS_HANDSHAKE_TIMEOUT};
-    let budget = opamp::server::listen::MAX_ANSWERED_PAST_THE_CAP;
+    use fleet_transport::server::listen::{HEADER_READ_TIMEOUT, TLS_HANDSHAKE_TIMEOUT};
+    let budget = fleet_transport::server::listen::MAX_ANSWERED_PAST_THE_CAP;
     let gateway = full.gateway;
     let silent_config = peer_tls(&full.pki, "edge-silent", &[]);
     let probe = peer_tls(&full.pki, "edge-probe", &[]);

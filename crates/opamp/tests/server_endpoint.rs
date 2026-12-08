@@ -207,7 +207,7 @@ fn decoded(message: Message) -> ServerToAgent {
     frame::decode(&data, LIMIT).expect("a framed ServerToAgent")
 }
 
-// Verifies: DEV-eight-crates-tls-pki-apart
+// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
 async fn a_plain_http_exchange_is_answered_by_the_handler() {
     let (addr, handler) = serve(Settings::new(LIMIT)).await;
@@ -239,7 +239,7 @@ async fn a_plain_http_reply_past_the_limit_is_reported_unsent() {
     assert_eq!(unsent[0].instance_uid, b"agent-a");
 }
 
-// Verifies: DEV-eight-crates-tls-pki-apart
+// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
 async fn plain_http_refusals_and_empty_replies_keep_their_shape() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -257,7 +257,7 @@ async fn plain_http_refusals_and_empty_replies_keep_their_shape() {
     assert_eq!(reply.instance_uid, b"unreadable");
 }
 
-// Verifies: DEV-eight-crates-tls-pki-apart
+// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
 async fn the_body_rules_are_the_specifications() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -288,7 +288,7 @@ async fn the_body_rules_are_the_specifications() {
     assert_eq!(reply.instance_uid, b"zipped");
 }
 
-// Verifies: DEV-eight-crates-tls-pki-apart
+// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
 async fn a_refused_connection_gets_the_handlers_status_and_headers() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -304,7 +304,7 @@ async fn a_refused_connection_gets_the_handlers_status_and_headers() {
     assert_eq!(refused.headers()["www-authenticate"], "Bearer");
 }
 
-// Verifies: DEV-eight-crates-tls-pki-apart
+// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
 async fn a_websocket_carries_replies_and_pushes() {
     let (addr, handler) = serve(Settings::new(LIMIT)).await;
@@ -491,7 +491,7 @@ const SMALL_FLOOD: usize = 512 * 1024;
 struct Served {
     addr: SocketAddr,
     handler: Arc<Echo>,
-    handle: opamp::server::listen::Handle,
+    handle: fleet_transport::server::listen::Handle,
     /// How many connections the listener cut below the write floor.
     stalled: Arc<Mutex<usize>>,
 }
@@ -508,10 +508,10 @@ fn listen(window: Option<Duration>) -> Served {
         .expect("bind");
     let listener = socket.listen(64).expect("listen").into_std().expect("std");
     let addr = listener.local_addr().expect("addr");
-    let handle = opamp::server::listen::Handle::new();
+    let handle = fleet_transport::server::listen::Handle::new();
     let stalled = Arc::new(Mutex::new(0));
     let counted = stalled.clone();
-    let mut listener = opamp::server::listen::Listener::new(listener, handle.clone())
+    let mut listener = fleet_transport::server::listen::Listener::new(listener, handle.clone())
         .telling_stalled_writes(move |_, _, _| *counted.lock().unwrap() += 1);
     if let Some(window) = window {
         listener = listener.with_pace(window, 1024);
@@ -546,7 +546,7 @@ async fn a_blocked_close_ends_when_cut(close: Close) {
             Served {
                 addr,
                 handler,
-                handle: opamp::server::listen::Handle::new(),
+                handle: fleet_transport::server::listen::Handle::new(),
                 stalled: Arc::default(),
             }
         }
@@ -633,7 +633,7 @@ async fn a_close_frame_blocked_on_a_peer_that_reads_nothing_ends_when_the_connec
     }
 }
 
-// Verifies: DEV-eight-crates-tls-pki-apart
+// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
 async fn an_oversized_websocket_message_is_closed_with_1009() {
     let (addr, _) = serve(Settings::new(LIMIT)).await;
@@ -697,7 +697,7 @@ async fn an_oversized_message_left_unread_is_answered_by_a_graceful_close() {
     .expect("the session ends");
 }
 
-// Verifies: DEV-eight-crates-tls-pki-apart
+// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
 async fn a_websocket_only_endpoint_on_any_path_serves_no_plain_http() {
     let (addr, _) = serve(Settings {

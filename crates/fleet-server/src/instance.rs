@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use opamp::server::listen::{Handle, WriteCut};
+use fleet_transport::server::listen::{Handle, WriteCut};
 use opamp::uid::InstanceUid;
 use rustls::ServerConfig;
 use tokio::sync::watch;

@@ -1,14 +1,15 @@
-//! The reconnect backoff both drivers use.
+//! The backoff a client waits along between its attempts to connect, behind the `client` feature
+//! (SEC-tls13-bounded-input-capped-waits §4, DEV-nine-crates-transport-apart §29).
 
 use std::time::Duration;
 
-/// Retry backoff: exponential from one second, capped at a minute, **with jitter** — the drivers'
+/// Retry backoff: exponential from one second, capped at a minute, **with jitter** — a client's
 /// reconnects, and any other retry an application wants spread the same way.
 ///
-/// The Baseline asks for the jitter by name — *"use exponential backoff strategy with jitter to
-/// avoid overwhelming the Server"* — and the reason is a fleet, not one Client: after a Server
-/// restart every Agent reconnects at once, and a deterministic 1 s, 2 s, 4 s ladder has all of them
-/// arrive on the same instants — the reconnect storm this breaks up.
+/// OpAMP's specification, for one, asks for the jitter by name — *"use exponential backoff
+/// strategy with jitter to avoid overwhelming the Server"* — and the reason is a fleet, not one
+/// client: after a server restart every client reconnects at once, and a deterministic 1 s, 2 s,
+/// 4 s ladder has all of them arrive on the same instants — the reconnect storm this breaks up.
 ///
 /// The shape is *equal jitter*: half the ceiling plus a random share of the other half. Full jitter
 /// — a uniform draw over the whole interval — spreads marginally better but lets a retry land at
@@ -31,8 +32,8 @@ impl Backoff {
     /// The window the first reconnect after a lost connection is drawn over: the default heartbeat
     /// interval.
     pub const AFTER_LOSS: Duration = Duration::from_secs(30);
-    /// The longest a wait a Server or a Gateway names is waited: a `Retry-After`, or the
-    /// `retry_info` of an `Unavailable` (SEC-tls13-bounded-input-capped-waits §4).
+    /// The longest a wait a server names is waited: a `Retry-After`, or a wait the protocol on
+    /// top names (SEC-tls13-bounded-input-capped-waits §4).
     pub const NAMED_WAIT_CAP: Duration = Duration::from_secs(300);
 
     #[must_use]
@@ -65,12 +66,12 @@ impl Backoff {
         half + Duration::from_nanos(crate::random::below(half.as_nanos() as u64))
     }
 
-    /// The wait after a refusal that named one — a `Retry-After`, or the wait an `Unavailable`
-    /// names: what the Server named, capped at [`NAMED_WAIT_CAP`](Self::NAMED_WAIT_CAP), or the
+    /// The wait after a refusal that named one — a `Retry-After`, or a wait the protocol on top
+    /// names: what the server named, capped at [`NAMED_WAIT_CAP`](Self::NAMED_WAIT_CAP), or the
     /// next step where that is longer, so a wait of zero, or one shorter than the step, still
     /// waits the step (SEC-tls13-bounded-input-capped-waits §4). It takes the step, so refusals
     /// in a row grow along the backoff.
-    pub(crate) fn at_least_a_step(&mut self, named: Duration) -> Duration {
+    pub fn at_least_a_step(&mut self, named: Duration) -> Duration {
         named.min(Self::NAMED_WAIT_CAP).max(self.advance())
     }
 }

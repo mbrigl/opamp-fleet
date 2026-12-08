@@ -1,7 +1,7 @@
 [package]
 name = "opamp"
-description = "The OpAMP communication layer: protobuf types generated from the specification, framing and body rules, and an agent's client and a server endpoint with their TLS and listener"
-# The Baseline's MAJOR.MINOR, and a patch number of the crate's own (DEV-eight-crates-tls-pki-apart) — not the product's
+description = "The OpAMP communication layer: protobuf types generated from the specification, framing and body rules, and an agent's client and a server endpoint, on the listener and connect of fleet-transport"
+# The Baseline's MAJOR.MINOR, and a patch number of the crate's own (DEV-nine-crates-transport-apart) — not the product's
 # release number in `[workspace.package]`. A test fails when it disagrees with `BASELINE`.
 version = "0.20.0"
 edition.workspace = true
@@ -15,46 +15,51 @@ categories = ["network-programming", "encoding"]
 include = ["build.rs", "src/**", "proto/**", "README.md", "LICENSE", "NOTICE"]
 
 # Neither side is on by default: without features this is the wire layer alone, and a program that
-# wants only the types pulls no web framework (DEV-eight-crates-tls-pki-apart).
+# wants only the types pulls no web framework (DEV-nine-crates-transport-apart).
 [features]
-client = ["dep:tokio", "dep:tracing", "dep:ring", "dep:tokio-tungstenite", "dep:futures-util", "dep:reqwest", "dep:rustls", "dep:fleet-tls", "fleet-tls/client"]
-server = ["dep:tokio", "dep:tracing", "dep:ring", "dep:axum", "dep:axum-server", "dep:hyper", "dep:hyper-util", "dep:socket2", "dep:tokio-tungstenite", "dep:futures-util", "dep:rustls", "dep:fleet-tls"]
-# Turns on `post-quantum` of `fleet-tls` (DEV-eight-crates-tls-pki-apart §3): the hybrid key
+client = ["dep:tokio", "dep:tracing", "dep:tokio-tungstenite", "dep:futures-util", "dep:reqwest", "dep:rustls", "dep:fleet-tls", "fleet-tls/client", "dep:fleet-transport", "fleet-transport/client"]
+server = ["dep:tokio", "dep:tracing", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:tokio-tungstenite", "dep:futures-util", "dep:fleet-transport", "fleet-transport/server"]
+# Turns on `post-quantum` of `fleet-tls` (DEV-nine-crates-transport-apart §3): the hybrid key
 # exchange X25519MLKEM768 in `fleet_tls::provider()`, offered first beside the classical groups,
 # off by default, so a default build carries no ML-KEM code (SEC-key-exchange-hybrid-ml-kem §7);
 # and ML-DSA-65 in that provider, so both ends present and verify ML-DSA chains
-# (SEC-agent-plane-ml-dsa-chains §3). It takes effect with `client` or `server`, which build the
-# TLS it joins.
-post-quantum = ["fleet-tls?/post-quantum"]
+# (SEC-agent-plane-ml-dsa-chains §3). It takes effect with `client`, which builds the TLS it
+# joins. It turns on `post-quantum` of `fleet-transport` as well, whose listener serves the second,
+# ML-DSA identity with `server` (DEV-nine-crates-transport-apart §3, §29).
+post-quantum = ["fleet-tls?/post-quantum", "fleet-transport?/post-quantum"]
 
 [dependencies]
 prost.workspace = true
 uuid.workspace = true
-# DEV-eight-crates-tls-pki-apart: the endpoint's gzip MUST, written once for both ends.
+# DEV-nine-crates-transport-apart: the endpoint's gzip MUST, written once for both ends.
 flate2.workspace = true
 tokio = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
-# The reconnect jitter's randomness and the spread of a throttled peer's `Retry-After` — the
-# `ring` both ends already link (SEC-tls13-bounded-input-capped-waits).
-ring = { workspace = true, optional = true }
 tokio-tungstenite = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
-# The TLS both sides build from the material an application hands them
-# (DEV-eight-crates-tls-pki-apart §4): `fleet-tls`, the one workspace crate `opamp` names
-# (DEV-eight-crates-tls-pki-apart §26), and the rustls types its configurations are.
+# The TLS the client builds from the material an application hands it
+# (DEV-nine-crates-transport-apart §4): `fleet-tls`, one of the two workspace crates `opamp` names
+# (DEV-nine-crates-transport-apart §26), and the rustls types its configurations are.
 fleet-tls = { workspace = true, optional = true }
 rustls = { workspace = true, optional = true }
-# The server listener (DEV-eight-crates-tls-pki-apart): TLS termination with a handshake bound, and the hyper timer
-# without which the header-read bound of SEC-tls13-bounded-input-capped-waits silently does nothing.
-axum-server = { workspace = true, optional = true }
+# The connections both sides share, below the protocol (DEV-nine-crates-transport-apart §26, §29):
+# the rule that plaintext goes to the loopback literals alone, by which the connection description
+# refuses it, the backoff, the reading of a `Retry-After`, the bounded opening of a WebSocket and
+# the watch on a silent one, which both drivers take, and the listener with its pace floors and
+# the paced WebSocket upgrade the endpoint builds on.
+fleet-transport = { workspace = true, optional = true }
+# Named by `server` as DEV-nine-crates-transport-apart §3 lists it. The upgrade that takes the
+# connection through hyper is `fleet-transport`'s paced upgrade now, so `opamp`'s code names
+# neither; the record's list waits for the next normalization.
 hyper-util = { workspace = true, optional = true }
 hyper = { workspace = true, optional = true }
-# The send threshold of an accepted socket (SEC-writes-held-to-pace-floor).
-socket2 = { workspace = true, optional = true }
 
 [dev-dependencies]
+# The TLS of the peers and the listeners in the endpoint's tests, which a build with `server` alone
+# does not name (DEV-nine-crates-transport-apart §6).
+fleet-tls.workspace = true
 # Virtual time, so a test of a queue or a drain decides it when every task waits, not after a wait.
 tokio = { workspace = true, features = ["test-util"] }
 # Reading back what the WebSocket driver logs, such as the delay it drew.
@@ -71,6 +76,8 @@ h2.workspace = true
 # (SEC-agent-plane-ml-dsa-chains §3), and the keys that sign them.
 x509-cert = { workspace = true, features = ["builder", "pem"] }
 ml-dsa = { workspace = true, features = ["rand_core", "pkcs8"] }
+# The randomness the ML-DSA keys of those tests are drawn from.
+ring.workspace = true
 
 [[test]]
 name = "server_endpoint"

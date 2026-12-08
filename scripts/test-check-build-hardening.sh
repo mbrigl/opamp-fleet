@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-build-hardening.sh. Verifies: DEV-eight-crates-tls-pki-apart
+# Self-test of scripts/check-build-hardening.sh. Verifies: DEV-nine-crates-transport-apart
 #
 # Each case builds a fixture under a temporary directory — a release workflow, a second workflow,
 # rust-toolchain.toml, Cargo.toml and the crate roots the check names — runs the check against
@@ -112,8 +112,8 @@ repo() {
   printf '[workspace]\nresolver = "2"\n\n[profile.release]\noverflow-checks = true\n' > "$dir/Cargo.toml"
   devcontainer "$dir" '"deny": "cargo install --locked cargo-deny@0.20.2"'
   for crate_root in crates/opamp/src/lib.rs crates/fleet-pki/src/lib.rs crates/fleet-tls/src/lib.rs \
-                    crates/fleet-core/src/lib.rs crates/fleet-server/src/lib.rs \
-                    crates/fleet-tools/src/main.rs; do
+                    crates/fleet-transport/src/lib.rs crates/fleet-core/src/lib.rs \
+                    crates/fleet-server/src/lib.rs crates/fleet-tools/src/main.rs; do
     mkdir -p "$dir/$(dirname "$crate_root")"
     printf '//! A crate.\n\n#![forbid(unsafe_code)]\n\npub mod a;\n' > "$dir/$crate_root"
   done
@@ -269,6 +269,14 @@ expect fail "overflow checks off" "$d" "no 'overflow-checks = true'"
 d="$(repo unsafe-allowed)"
 printf '//! A crate.\n\npub mod a;\n' > "$d/crates/fleet-core/src/lib.rs"
 expect fail "a crate root without the attribute" "$d" "crates/fleet-core/src/lib.rs: does not carry"
+
+d="$(repo unsafe-allowed-transport)"
+printf '//! A crate.
+
+pub mod loopback;
+' > "$d/crates/fleet-transport/src/lib.rs"
+expect fail "fleet-transport's root without the attribute" "$d" \
+  "crates/fleet-transport/src/lib.rs: does not carry"
 
 d="$(repo unsafe-commented)"
 printf '//! A crate.\n\n// #![forbid(unsafe_code)]\n' > "$d/crates/opamp/src/lib.rs"

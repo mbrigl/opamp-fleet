@@ -44,11 +44,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use fleet_transport::client::ws::Connector;
 use futures_util::TryStreamExt as _;
 use object_store::aws::{AmazonS3, AmazonS3Builder};
 use object_store::path::Path as Key;
 use object_store::{ObjectStore as _, ObjectStoreExt as _};
-use opamp::client::ws::{run_from, Connector, Settings};
+use opamp::client::ws::{run_from, Settings};
 use opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
 use opamp::proto::{
     server_error_response, AgentCapabilities, AgentDescription, AgentToServer, AnyValue, KeyValue,

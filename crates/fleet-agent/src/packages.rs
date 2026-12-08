@@ -225,7 +225,7 @@ impl ServerOrigin {
     /// Whether a download may go to `url`, and why not when it may not: the message names the
     /// origin it pointed at, and is what the Client reports `InstallFailed` with.
     fn permit(&self, url: &reqwest::Url) -> Result<(), String> {
-        opamp::endpoint::check_url(url.as_str())
+        fleet_transport::loopback::check_url(url.as_str())
             .map_err(|e| format!("refusing {}: {e}", source_of(url.as_str())))?;
         if self.is_server(url) {
             return Ok(());
@@ -415,7 +415,7 @@ impl Waits {
         if !busy {
             return Ok(None);
         }
-        let Some(after) = retry_after(response) else {
+        let Some(after) = fleet_transport::response::retry_after(response.headers()) else {
             return Ok(None);
         };
         let wait = after
@@ -441,7 +441,7 @@ impl Waits {
     pub(crate) fn resume_wait(
         &mut self,
         url: &str,
-        backoff: &mut opamp::client::Backoff,
+        backoff: &mut fleet_transport::client::Backoff,
     ) -> Result<std::time::Duration, String> {
         let wait = backoff.advance().min(self.per_wait);
         if !self.begin(wait) {
@@ -453,18 +453,6 @@ impl Waits {
         }
         Ok(wait)
     }
-}
-
-/// A `Retry-After` in seconds, read as the drivers read it; an HTTP date is not used, and neither
-/// is anything unreadable.
-fn retry_after(response: &reqwest::Response) -> Option<std::time::Duration> {
-    opamp::client::retry_after_seconds(
-        response
-            .headers()
-            .get(reqwest::header::RETRY_AFTER)?
-            .to_str()
-            .ok()?,
-    )
 }
 
 /// Attaches the offered headers to a request.
@@ -725,7 +713,7 @@ impl Resuming<'_> {
         use tokio::io::AsyncWriteExt as _;
 
         let mut waits = Waits::new(self.patience);
-        let mut backoff = opamp::client::Backoff::new();
+        let mut backoff = fleet_transport::client::Backoff::new();
         let mut resumes = 0u32;
         // The bytes in the staging file, and the artifact's size once an answer named it.
         let (mut held, mut size) = (0u64, None::<u64>);

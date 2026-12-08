@@ -25,7 +25,7 @@ fleet-server = { path = "../crates/fleet-server" }
 fleet-core = { path = "../crates/fleet-core", features = ["post-quantum"] }
 # With `post-quantum`, so the ML-DSA-65 requests and certificates of `ml_dsa_csr` and
 # `ml_dsa_certificate` are read, and with `issue`, so `ml_dsa_certificate` makes the CA it checks
-# against (SEC-agent-plane-ml-dsa-chains §3, DEV-eight-crates-tls-pki-apart §24).
+# against (SEC-agent-plane-ml-dsa-chains §3, DEV-nine-crates-transport-apart §24).
 fleet-pki = { path = "../crates/fleet-pki", features = ["issue", "post-quantum"] }
 fleet-util = { path = "../crates/fleet-util" }
 prost = "0.14"

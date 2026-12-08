@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex};
 
 use fleet_tls::Identity;
-use opamp::server::listen::{ClientAuth, ServerTls};
+use fleet_transport::server::listen::{ClientAuth, ServerTls};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::WebPkiServerVerifier;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};

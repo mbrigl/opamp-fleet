@@ -18,7 +18,7 @@
 //! download route to the hosts they were offered to (PKG-signed-packages-and-delivery), [`floors`] hands those hosts the
 //! floors it fetched (PKG-versions-high-water-mark-floor), and [`rate`] counts what each downstream host sends against a
 //! bucket of its own (CLT-gateway-rate-limits-hosts).
-//! The endpoint's communication is `opamp::server`'s, the one the Server sits on too (DEV-eight-crates-tls-pki-apart);
+//! The endpoint's communication is `opamp::server`'s, the one the Server sits on too (DEV-nine-crates-transport-apart);
 //! what is the Gateway's is the [`Forwarding`] handler behind it.
 
 pub mod cache;
@@ -37,10 +37,10 @@ use crate::telemetry::{CertificateEnds, CertificateRole, GatewayCounts, OpenConn
 use axum::http::{header, StatusCode};
 use fleet_pki::read::Ca;
 use fleet_tls::Identity;
-use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::server::listen::{
+use fleet_transport::server::listen::{
     ClientAuth, Handle, Listener, PeerCertificate, ServerTls, HEADER_READ_TIMEOUT,
 };
+use opamp::proto::{AgentToServer, ServerToAgent};
 use opamp::server::{
     Closing, Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transport, Unreadable,
 };

@@ -1,4 +1,4 @@
-//! One upstream connection built from its description (DEV-eight-crates-tls-pki-apart): the client's TLS, credential and
+//! One upstream connection built from its description (DEV-nine-crates-transport-apart): the client's TLS, credential and
 //! transport against the server's listener, through the probe and through a full run.
 
 use std::sync::Arc;
@@ -8,11 +8,11 @@ use axum::http::{header, StatusCode};
 use axum::routing::post;
 use fleet_tls::client::{ClientTls, Timeouts};
 use fleet_tls::Identity;
+use fleet_transport::server::listen::{ClientAuth, Handle, Listener, PeerCertificate, ServerTls};
 use futures_util::{SinkExt, StreamExt};
 use opamp::client::{AfterReply, Connection, Ended, ReportSink, Session, StopSignal};
 use opamp::frame;
 use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::server::listen::{ClientAuth, Handle, Listener, PeerCertificate, ServerTls};
 use opamp::server::{Handler, NoOutbound, Rejection, Reply, RequestInfo, Settings};
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair};
 use tokio_tungstenite::tungstenite::http::HeaderMap;
@@ -163,7 +163,7 @@ fn report() -> Option<AgentToServer> {
 
 /// The probe proves a connection over either transport with the trust, the identity and the
 /// credential the description names — and fails without the identity the server asks for.
-/// Verifies: DEV-eight-crates-tls-pki-apart
+/// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
 async fn the_probe_connects_with_the_described_material_on_both_transports() {
     let pki = Pki::new();
@@ -185,7 +185,7 @@ async fn the_probe_connects_with_the_described_material_on_both_transports() {
 }
 
 /// An OpAMP endpoint never legitimately redirects, so the client does not follow one.
-/// Verifies: DEV-eight-crates-tls-pki-apart
+/// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
 async fn a_redirect_is_not_followed() {
     let pki = Pki::new();
@@ -203,7 +203,7 @@ async fn a_redirect_is_not_followed() {
 
 /// The one builder of a Client's HTTPS clients follows no redirect either: the answer to the
 /// request is the redirect itself, whoever builds the client.
-/// Verifies: DEV-eight-crates-tls-pki-apart
+/// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
 async fn an_https_client_follows_no_redirect() {
     let pki = Pki::new();
@@ -265,7 +265,7 @@ impl StopSignal for Never {
 }
 
 /// `run` picks the transport by scheme and carries a session over it.
-/// Verifies: DEV-eight-crates-tls-pki-apart
+/// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
 async fn a_run_carries_the_session_over_the_transport_the_scheme_names() {
     let pki = Pki::new();
@@ -370,11 +370,14 @@ async fn a_websocket_message_larger_than_the_read_buffer_arrives_whole() {
     let addr = listener.local_addr().expect("addr");
     tokio::spawn(async move { axum::serve(listener, router).await });
 
-    let mut socket = opamp::client::ws::connect(
+    let mut socket = fleet_transport::client::ws::open(
         &format!("ws://{addr}/v1/opamp"),
         &HeaderMap::new(),
         None,
         LIMIT,
+        // timed: the bound of the opening, which only a defect reaches.
+        Duration::from_secs(10),
+        None,
     )
     .await
     .expect("connect");

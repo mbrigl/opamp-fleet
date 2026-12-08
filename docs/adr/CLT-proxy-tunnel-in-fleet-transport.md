@@ -1,6 +1,6 @@
 # CLT-proxy-tunnel-in-fleet-transport: The Client reaches off the loopback through the one HTTP proxy `supervisor.toml` names, by `CONNECT` alone, decided once in `fleet-transport`
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
 - **Applies to:** every outbound connection of the Client and the Gateway: the proxy decision, the `CONNECT` exchange and the `Proxy-Authorization` value in `crates/fleet-transport/src/client/`, the proxy in the description of a connection in `crates/opamp/src/client/connection.rs` and the WebSocket driver in `crates/opamp/src/client/ws.rs` that hands it on, the HTTPS client builder in `crates/fleet-tls/src/client.rs`, the `[proxy]` section of `supervisor.toml` in `crates/fleet-agent/src/config.rs`, the proxy options of `service install` and `service config` in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/config_init.rs`, the `.msi` in `packaging/windows/`, the install scripts in `packaging/install/`, the refusal of an offered `proxy` in `docs/CONFORMANCE.md`, and every document that tells an operator how a Client reaches its Server through a proxy

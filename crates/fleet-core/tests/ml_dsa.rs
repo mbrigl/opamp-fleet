@@ -1,7 +1,7 @@
 //! The ML-DSA-65 tests that need both `fleet-pki` and `fleet-core`: a request carrying this
 //! project's renewal proof, a client leaf naming its host, and a renewal proof signed with
 //! ML-DSA-65. They moved here from `fleet-pki` with their names and assertions unchanged, since a
-//! neutral crate must not depend on `fleet-core` (DEV-eight-crates-tls-pki-apart §26, §27).
+//! neutral crate must not depend on `fleet-core` (DEV-nine-crates-transport-apart §26, §27).
 #![cfg(feature = "post-quantum")]
 
 use std::str::FromStr as _;

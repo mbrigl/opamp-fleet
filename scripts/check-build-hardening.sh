@@ -20,7 +20,7 @@
 #      'git push' either runs it earlier itself or names the job that does in its 'needs:', so a
 #      version with a known advisory is never tagged. Only a direct 'needs:' counts.
 #   5. Compiler: rust-toolchain.toml pins 'channel' to an exact 'MAJOR.MINOR.PATCH'
-#      (DEV-eight-crates-tls-pki-apart §11), not a moving channel name.
+#      (DEV-nine-crates-transport-apart §11), not a moving channel name.
 #   6. Release profile: Cargo.toml has a '[profile.release]' with 'overflow-checks = true'.
 #   7. Unsafe code: the crate roots in FORBID_UNSAFE carry '#![forbid(unsafe_code)]'. The roots
 #      not listed (the Client's library and binaries, the Server's binary) hold documented unsafe.
@@ -52,6 +52,7 @@ FORBID_UNSAFE=(
   crates/opamp/src/lib.rs
   crates/fleet-pki/src/lib.rs
   crates/fleet-tls/src/lib.rs
+  crates/fleet-transport/src/lib.rs
   crates/fleet-core/src/lib.rs
   crates/fleet-server/src/lib.rs
   crates/fleet-tools/src/main.rs
@@ -166,9 +167,9 @@ fi
 # 5. Compiler.
 toolchain="$ROOT/rust-toolchain.toml"
 if [[ ! -f "$toolchain" ]]; then
-  add_error "rust-toolchain.toml: not found — DEV-eight-crates-tls-pki-apart §11 pins the compiler there"
+  add_error "rust-toolchain.toml: not found — DEV-nine-crates-transport-apart §11 pins the compiler there"
 elif ! grep -qE '^[[:space:]]*channel[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+"[[:space:]]*$' <<< "$(uncommented "$toolchain")"; then
-  add_error "rust-toolchain.toml: 'channel' is not an exact 'MAJOR.MINOR.PATCH' — a channel name moves under every build (DEV-eight-crates-tls-pki-apart §11)"
+  add_error "rust-toolchain.toml: 'channel' is not an exact 'MAJOR.MINOR.PATCH' — a channel name moves under every build (DEV-nine-crates-transport-apart §11)"
 fi
 
 # 6. Release profile.
