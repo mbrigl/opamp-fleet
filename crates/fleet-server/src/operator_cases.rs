@@ -609,6 +609,26 @@ impl OperatorCases {
         self.state.bootstrap().is_some()
     }
 
+    /// Issues an enrolment token (SEC-enrolment-by-token §3); `None` where this Server opens no
+    /// enrolment listener.
+    pub fn issue_enrolment_token(
+        &self,
+        subject: &crate::bootstrap::Subject,
+        validity_days: Option<u32>,
+        max_hosts: Option<u32>,
+    ) -> Option<Result<crate::enrolment_token::Issued, crate::enrolment_token::IssueError>> {
+        self.state
+            .enrolment_tokens()
+            .map(|tokens| tokens.issue(subject, validity_days, max_hosts))
+    }
+
+    /// Takes back a token just issued whose issue could not be recorded.
+    pub fn withdraw_enrolment_token(&self, id: &str) -> Option<Result<(), String>> {
+        self.state
+            .enrolment_tokens()
+            .map(|tokens| tokens.withdraw(id))
+    }
+
     /// Every bootstrap certificate on record; `None` where this Server issues none.
     #[must_use]
     pub fn bootstrap_certificates(&self) -> Option<Vec<BootstrapEntry>> {

@@ -183,6 +183,7 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
             issue_bootstrap_certificate
         ))
         .routes(routes!(download_bootstrap_p12))
+        .routes(routes!(issue_enrolment_token))
         .routes(routes!(delete_bootstrap_certificate))
         .routes(routes!(list_certificates))
         .routes(routes!(list_revocations, revoke))
@@ -2843,7 +2844,7 @@ struct PendingEnrolment {
     /// certificate. Absent on a request by bootstrap certificate, which lists
     /// `bootstrap_subject`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    subject: Option<HostSubject>,
+    token_subject: Option<HostSubject>,
 }
 
 /// What an operator asks a bootstrap certificate for (SEC-bootstrap-certificates-and-enrolment §1 and §3 and
@@ -3054,6 +3055,120 @@ async fn issue_bootstrap_certificate(
         ),
         Err(IssueError::Failed(e)) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
     }
+}
+
+/// What an operator asks an enrolment token for (SEC-enrolment-by-token §3).
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct IssueTokenRequest {
+    /// The values every host certificate an approval of a request by this token issues carries:
+    /// the attributes of a bootstrap certificate's subject, `organization` and
+    /// `organizational_unit` required.
+    #[serde(default)]
+    #[schema(required = true)]
+    subject: Option<BootstrapSubject>,
+    /// How many days the token admits requests; 10 when absent.
+    #[serde(default)]
+    validity_days: Option<u32>,
+    /// How many hosts' keys the token files at most; 1 when absent.
+    #[serde(default)]
+    max_hosts: Option<u32>,
+}
+
+/// An enrolment token just issued: the one answer that shows it (SEC-enrolment-by-token §2).
+#[derive(Serialize, ToSchema)]
+struct IssuedToken {
+    /// What the queue and the audit record name the token by.
+    id: String,
+    /// `ofe1.<id>.<secret>`: what a host's token file holds. The Server keeps only the hash of
+    /// its secret and shows it never again.
+    token: String,
+    /// The values an approval of a request by this token carries.
+    subject: HostSubject,
+    /// When the token ends, in milliseconds since the Unix epoch.
+    not_after: u64,
+    max_hosts: u32,
+}
+
+/// Issues an enrolment token for a rollout (SEC-enrolment-by-token §3). A host with it may only
+/// ask to enrol on the enrolment listener, inside an open window, and an operator approves
+/// (SEC-enrolment-by-token §4 and §5). The token is shown in this answer alone.
+#[utoipa::path(
+    post,
+    path = "/api/v1/enrolment-tokens",
+    tag = "enrolment",
+    request_body = IssueTokenRequest,
+    responses(
+        (status = 201, description = "Issued; the token, shown this once", body = IssuedToken),
+        (status = 400, description = "No organization or organizational_unit, a subject attribute this route does not know, or a value out of bounds", body = ErrorBody),
+        (status = 403, description = "Refused as a cross-site request (Sec-Fetch-Site)", body = ErrorBody),
+        (status = 404, description = "Enrolment by token is not configured", body = ErrorBody),
+        (status = 503, description = "The audit record cannot be written; nothing was handed out — retry after Retry-After", content_type = "text/plain", body = String, headers(("Retry-After" = u64, description = "Seconds to wait before asking again")))
+    )
+)]
+async fn issue_enrolment_token(
+    State(state): State<Arc<OperatorCases>>,
+    _csrf: SameOrigin,
+    Json(body): Json<serde_json::Value>,
+) -> Response {
+    use crate::enrolment_token::IssueError;
+    let request = match serde_json::from_value::<IssueTokenRequest>(body) {
+        Ok(request) => request,
+        Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
+    };
+    let subject = request.subject.unwrap_or_default();
+    let subject = crate::bootstrap::Subject {
+        country: subject.country,
+        state: subject.state,
+        locality: subject.locality,
+        organization: subject.organization,
+        organizational_unit: subject.organizational_unit,
+        organization_identifier: subject.organization_identifier,
+    };
+    let issued =
+        match state.issue_enrolment_token(&subject, request.validity_days, request.max_hosts) {
+            None => return tokens_off(),
+            Some(Ok(issued)) => issued,
+            Some(Err(IssueError::Invalid(e))) => return error(StatusCode::BAD_REQUEST, e),
+            Some(Err(IssueError::Failed(e))) => return error(StatusCode::INTERNAL_SERVER_ERROR, e),
+        };
+    // The token leaves only once its issue is on the record (SEC-append-only-audit-record §5),
+    // which names its id and never its secret (SEC-enrolment-by-token §2 and §3).
+    let recorded = state.record(
+        crate::audit::Entry::new("enrolment.token_issued", "issued")
+            .with("id", issued.id.clone())
+            .with("not_after_ms", issued.not_after_ms)
+            .with("max_hosts", issued.max_hosts),
+    );
+    if recorded.is_err() {
+        if let Some(Err(e)) = state.withdraw_enrolment_token(&issued.id) {
+            tracing::warn!(id = %issued.id, error = %e, "cannot take back an enrolment token whose issue was not recorded");
+        }
+        return error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "the audit record cannot be written now; nothing was handed out",
+        );
+    }
+    info!(id = %issued.id, "enrolment token issued");
+    (
+        StatusCode::CREATED,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(IssuedToken {
+            token: issued.token.to_string(),
+            id: issued.id,
+            subject: issued.subject.into(),
+            not_after: issued.not_after_ms,
+            max_hosts: issued.max_hosts,
+        }),
+    )
+        .into_response()
+}
+
+fn tokens_off() -> Response {
+    error(
+        StatusCode::NOT_FOUND,
+        "enrolment by token is not configured — set [enrolment] token_listen",
+    )
 }
 
 /// The PKCS#12 file of a bootstrap certificate, as often as it is asked,
@@ -3313,7 +3428,7 @@ async fn list_enrolments(State(state): State<Arc<OperatorCases>>) -> Response {
                 }
             };
             let values: Option<HostSubject> = carried.clone().ok().map(Into::into);
-            let (bootstrap_subject, subject) = if token.is_some() {
+            let (bootstrap_subject, token_subject) = if token.is_some() {
                 (None, values)
             } else {
                 (values, None)
@@ -3329,7 +3444,7 @@ async fn list_enrolments(State(state): State<Arc<OperatorCases>>) -> Response {
                 bootstrap_fingerprint,
                 bootstrap_serial,
                 token,
-                subject,
+                token_subject,
             }
         })
         .collect();

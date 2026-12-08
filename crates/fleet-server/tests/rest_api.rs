@@ -2651,3 +2651,32 @@ async fn a_nul_is_refused_in_a_list_parameter_a_cursor_and_a_label() {
         );
     }
 }
+
+/// A Server without `[enrolment] token_listen` issues no enrolment token: the route answers `404`
+/// naming the key, and a cross-site issue is refused `403` before it (SEC-enrolment-by-token §3).
+/// Verifies: SEC-enrolment-by-token
+#[tokio::test]
+async fn no_token_is_issued_without_the_enrolment_listener() {
+    let server = spawn().await;
+    let client = reqwest::Client::new();
+    let body = serde_json::json!({
+        "subject": { "organization": "Kunde GmbH", "organizational_unit": "Werk Nord" }
+    });
+    let off = client
+        .post(url(server.rest_addr, "/api/v1/enrolment-tokens"))
+        .json(&body)
+        .send()
+        .await
+        .expect("issue");
+    assert_eq!(off.status(), 404);
+    let text = off.text().await.expect("body");
+    assert!(text.contains("[enrolment] token_listen"), "{text}");
+    let cross = client
+        .post(url(server.rest_addr, "/api/v1/enrolment-tokens"))
+        .header("sec-fetch-site", "cross-site")
+        .json(&body)
+        .send()
+        .await
+        .expect("issue");
+    assert_eq!(cross.status(), 403);
+}
