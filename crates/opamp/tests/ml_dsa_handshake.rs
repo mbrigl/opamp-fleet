@@ -145,6 +145,20 @@ fn client_config(
     )
 }
 
+/// The provider of a classical stack: rustls' stock ring provider with one suite and the groups
+/// X25519, P-256 and P-384 in that order, which knows no ML-DSA. rustls 0.23.48 deprecates that provider for lacking post-quantum algorithms. That lack
+/// is what this peer stands for, and no public part of `fleet_tls` builds a provider without
+/// ML-DSA in a build with `post-quantum`.
+#[allow(deprecated)]
+fn classical() -> Arc<rustls::crypto::CryptoProvider> {
+    use rustls::crypto::ring::kx_group::{SECP256R1, SECP384R1, X25519};
+    Arc::new(rustls::crypto::CryptoProvider {
+        cipher_suites: vec![rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256],
+        kx_groups: vec![X25519, SECP256R1, SECP384R1],
+        ..rustls::crypto::ring::default_provider()
+    })
+}
+
 /// Runs the handshake between `client` and `server` in memory, to its end or its failure.
 fn handshake(client: &mut ClientConnection, server: &mut ServerConnection) -> Result<(), String> {
     for _ in 0..16 {
@@ -252,10 +266,7 @@ fn offering_0x0905_without_naming_the_ca_is_shown_the_classical_chain() {
 #[test]
 fn a_classical_client_connects_as_today() {
     let fleet = Fleet::new();
-    let classical = Arc::new(rustls::crypto::CryptoProvider {
-        cipher_suites: vec![rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256],
-        ..rustls::crypto::ring::default_provider()
-    });
+    let classical = classical();
     let verifier = Arc::new(Recording::new(
         fleet.classical.cert_pem.as_bytes(),
         classical.clone(),
@@ -289,10 +300,7 @@ fn a_classical_client_connects_as_today() {
 #[test]
 fn naming_the_ca_without_offering_0x0905_is_shown_the_classical_chain() {
     let fleet = Fleet::new();
-    let classical = Arc::new(rustls::crypto::CryptoProvider {
-        cipher_suites: vec![rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256],
-        ..rustls::crypto::ring::default_provider()
-    });
+    let classical = classical();
     let mut roots = fleet.classical.cert_pem.clone().into_bytes();
     roots.extend_from_slice(&fleet.server_ml_dsa.cert_pem);
     let verifier = Arc::new(Recording::new(&roots, classical.clone(), true));

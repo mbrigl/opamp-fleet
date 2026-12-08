@@ -192,7 +192,7 @@ async fn exchange(
     let response = request
         .send()
         .await
-        .map_err(|e| Exchange::failed(&format!("cannot reach {endpoint}: {e}")))?;
+        .map_err(|e| Exchange::failed(&super::connection::unreached(endpoint, &e)))?;
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
         return Err(Exchange::failed(
@@ -300,7 +300,7 @@ mod tests {
     /// The workspace builds reqwest without a TLS provider of its own (SEC-tls13-bounded-input-capped-waits); install the one
     /// every binary installs, even though these exchanges are plaintext.
     fn install_ring_provider() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        fleet_tls::install_ring_provider();
     }
 
     /// The Baseline: the Client MUST NOT make a request whose body exceeds the size limit — it

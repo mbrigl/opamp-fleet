@@ -37,7 +37,7 @@ pub const SCHEMA_TABLE: &str = "fleet_schema";
 
 /// Every table the migrations create, so that a database holding any of them is recognised as one
 /// the Server already wrote ([`super::Database::server_tables`]).
-pub const TABLES: [&str; 27] = [
+pub const TABLES: [&str; 28] = [
     "configurations",
     "configuration_revisions",
     "deployments",
@@ -64,6 +64,7 @@ pub const TABLES: [&str; 27] = [
     "blob_deletions",
     "agent_count",
     "enrolment_rejected",
+    "enrolment_tokens",
     // Not tables of the records, but the Server's all the same.
     SCHEMA_TABLE,
 ];
@@ -258,7 +259,30 @@ pub const MIGRATIONS: &[Migration] = &[
         oldest_server: "0.8.10",
         sql: CERTIFICATES_HOST_ISSUER,
     },
+    // A table only added, naming 0.8.10, the release before it. A Server of 0.8.10 names the
+    // table in no statement and opens no enrolment listener (SEC-enrolment-by-token §7,
+    // SRV-instance-opens-chosen-planes §16).
+    Migration {
+        version: 25,
+        oldest_server: "0.8.10",
+        sql: ENROLMENT_TOKENS,
+    },
 ];
+
+/// The enrolment tokens (SEC-enrolment-by-token §7): one row per token, the SHA-256 of its secret
+/// and never the secret, its subject values, its end, `max_hosts`, and the fingerprints of the
+/// keys it filed, which a filing counts and adds holding the row.
+const ENROLMENT_TOKENS: &str = "
+CREATE TABLE enrolment_tokens (
+    id text PRIMARY KEY,
+    secret_sha256 text NOT NULL,
+    subject json NOT NULL,
+    issued_ms bigint NOT NULL,
+    not_after_ms bigint NOT NULL,
+    max_hosts integer NOT NULL,
+    filed text[] NOT NULL DEFAULT '{}'
+);
+";
 
 /// What serves the question whether a Host holds a certificate of a set of issuers, by which a
 /// move asks whether its Host has moved (SEC-agent-plane-ml-dsa-chains §14): without it each
@@ -887,7 +911,7 @@ async fn leases_record_releases(client: &impl GenericClient) -> Result<bool, Str
 /// caller holds the exclusive lock or found it free, so that lease's process is gone, and the
 /// next lease taken takes it over
 /// (SRV-instance-opens-chosen-planes §2 and §16).
-async fn lease_older_than(
+pub(crate) async fn lease_older_than(
     client: &impl GenericClient,
     oldest: &str,
 ) -> Result<Option<(String, String)>, String> {
@@ -1062,15 +1086,17 @@ mod tests {
         assert_eq!(MIGRATIONS[22].oldest_server, "0.8.10", "migration 23");
         // So does the index on the certificates' Host and issuer.
         assert_eq!(MIGRATIONS[23].oldest_server, "0.8.10", "migration 24");
+        // So does the table of the enrolment tokens (SEC-enrolment-by-token §7).
+        assert_eq!(MIGRATIONS[24].oldest_server, "0.8.10", "migration 25");
         assert_eq!(
             MIGRATIONS.len(),
-            24,
+            25,
             "migrations 11 to 18 name 0.8.0, the audit key's label of SEC-append-only-audit-record, the \
              checkpoints of the audit record and the indexes of the pin counts among them, \
              migration 19, the contract pair's defaults, names 0.8.4, migration 20, its drop, \
              and migration 21, the lease's planes, name 0.8.5, and migrations 22 and 23, the \
              ML-DSA-65 signatures of an entry and of a floor, and migration 24, the index on the \
-             certificates' Host and issuer, name 0.8.10"
+             certificates' Host and issuer, and migration 25, the enrolment tokens, name 0.8.10"
         );
         assert!(
             LEASE_RELEASE.contains(&format!("DEFAULT '{RELEASE_BEFORE_THE_RECORD}'")),

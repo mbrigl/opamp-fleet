@@ -9,7 +9,11 @@
 
   "remoteUser": "vscode",
   "containerEnv": {
-    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
+    // Where forward-otlp.sh reaches the host. Empty on Podman and Docker Desktop, which name the
+    // host host.docker.internal; on Docker Engine on Linux, export it on the host as the bridge
+    // gateway (usually 172.17.0.1) before the container is built.
+    "OTLP_FORWARD_HOST": "${localEnv:OTLP_FORWARD_HOST}"
   },
   // The host's agent config directory. HOME is set on Linux and macOS, USERPROFILE on Windows;
   // exactly one of the two is non-empty, so concatenating both yields the home directory on every
@@ -73,10 +77,15 @@
   // `deny` installs cargo-deny at the version the workflows install, so scripts/check-deny.sh
   // checks both lockfiles before a push instead of skipping. scripts/check-build-hardening.sh
   // fails where the versions differ. Each run fetches the advisory database.
+  //
+  // `nextest` installs cargo-nextest at the version the `rust` job of checks.yml installs, the
+  // runner scripts/check-rust.sh runs the workspace's tests with (DEV-tests-run-by-nextest);
+  // scripts/test-check-rust.sh fails where the versions differ.
   "postCreateCommand": {
     "packages": "sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends shellcheck socat llvm clang lld softhsm2",
     "xwin": "cargo install --locked cargo-xwin@0.24.2 && rustup target add x86_64-pc-windows-msvc",
-    "deny": "cargo install --locked cargo-deny@0.20.2"
+    "deny": "cargo install --locked cargo-deny@0.20.2",
+    "nextest": "cargo install --locked cargo-nextest@0.9.152"
   },
 
   // Runs inside the container on every start, so the settings are set again should a session

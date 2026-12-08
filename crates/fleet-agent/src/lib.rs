@@ -39,6 +39,10 @@ pub mod supervisor;
 pub mod telemetry;
 #[cfg(test)]
 mod test_support;
+// The recording proxy the tests of every crate share (CLT-proxy-tunnel-in-fleet-transport).
+#[cfg(test)]
+#[path = "../../fleet-transport/src/client/connect_proxy.rs"]
+mod connect_proxy;
 pub mod tls;
 pub mod transport;
 pub mod update;

@@ -72,8 +72,12 @@
 # on main or without a merge base. The first line names the affected crates, or why the run is
 # whole. CI runs the script without --changed, so the whole workspace, on every pull request.
 #
-# Needs the Rust toolchain of rust-toolchain.toml, and SoftHSM2 for the tests of the keys on a
-# token; the Dev Container provides both.
+# The tests of both passes run under cargo-nextest, without a retry, and their doctests under
+# 'cargo test --doc'; .config/nextest.toml declares the serial group DEV-tests-run-by-nextest
+# names, empty while no test needs it. The other runs of 'cargo test' stay as they are.
+#
+# Needs the Rust toolchain of rust-toolchain.toml, cargo-nextest at the version the Dev Container
+# pins, and SoftHSM2 for the tests of the keys on a token; the Dev Container provides all three.
 #
 # Usage:
 #     scripts/check-rust.sh [--root <dir>] [--changed]
@@ -98,6 +102,13 @@ fi
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 ${ARGS[@]+"${ARGS[@]}"}
 
 command -v cargo >/dev/null || { echo "cargo is required (rust-toolchain.toml names the toolchain)" >&2; exit 1; }
+# The workspace's tests run under cargo-nextest, with no fallback to 'cargo test'
+# (DEV-tests-run-by-nextest §6). The version is the one the Dev Container and the 'rust' job pin.
+if ! cargo nextest --version >/dev/null 2>&1; then
+  echo "cargo-nextest is required (DEV-tests-run-by-nextest):" \
+    "cargo install --locked cargo-nextest@0.9.152" >&2
+  exit 1
+fi
 
 mapfile -t members < <(sed -n 's/^members *= *\[\(.*\)\]/\1/p' Cargo.toml \
   | tr -d '" ' | tr ',' '\n')
@@ -341,6 +352,21 @@ if grep -qE '\[([^]]*,)?issue(,[^]]*)?\]' <<< "$client_pki"; then
     "'cargo tree -p fleet-agent -e normal,features -i fleet-pki' shows the path" >&2
   exit 1
 fi
+# The Client reads no proxy setting of the platform: reqwest's 'system-proxy', and the
+# 'client-proxy-system' of hyper-util it turns on, stay off (CLT-proxy-tunnel-in-fleet-transport §8).
+if ! grep -qE '^reqwest ' <<< "$client_graph"; then
+  echo "'cargo tree -p fleet-agent' printed no reqwest, so the check that the Client reads no" \
+    "proxy setting of the platform (CLT-proxy-tunnel-in-fleet-transport §8) cannot run" >&2
+  exit 1
+fi
+client_http="$(grep -E '^(reqwest|hyper-util) ' <<< "$client_graph" || true)"
+if grep -qE '\[([^]]*,)?(system-proxy|client-proxy-system)(,[^]]*)?\]' <<< "$client_http"; then
+  echo "the Client reads the platform's proxy settings: the normal dependency graph of" \
+    "fleet-agent turns on 'system-proxy' of reqwest or 'client-proxy-system' of hyper-util" \
+    "(CLT-proxy-tunnel-in-fleet-transport §8); 'cargo tree -p fleet-agent -e normal,features" \
+    "-i reqwest' shows the path" >&2
+  exit 1
+fi
 # opamp's normal graph with both sides and without post-quantum, each line a package. Read on its
 # own, so a failing 'cargo tree' fails the run instead of reading as no fleet-pki.
 if ! opamp_graph="$(cargo tree -p opamp --locked -e normal --target all --no-default-features \
@@ -385,9 +411,35 @@ if [[ -n "$transport_deps" ]]; then
   exit 1
 fi
 if ((${#pq_sel[@]})); then cargo build "${pq_sel[@]}" --locked --features "$pq_features"; fi
-if ((${#sel[@]})); then env "${unnamed[@]}" cargo test "${sel[@]}" --locked; fi
+# The tests of each pass run under cargo-nextest, a process per test, without a retry, and the
+# doctests, which it does not run, under 'cargo test --doc' on the same selection
+# (DEV-tests-run-by-nextest §1 to §3). .config/nextest.toml declares the serial group of §4,
+# empty while no test needs it. 'cargo test --doc' refuses a selection without a library, such as fleet-tools
+# alone, which has no doctest to run.
+# with_library <cargo selection...> — whether the selection names a crate with a library target.
+with_library() {
+  local arg member
+  for arg in "$@"; do
+    [[ "$arg" == --workspace ]] && return 0
+    for member in "${members[@]}"; do
+      # The package's name is the manifest's first 'name', that of [package].
+      if [[ "$(sed -n 's/^name *= *"\(.*\)"/\1/p' "$member/Cargo.toml" | head -n 1)" == "$arg" ]] \
+        && { [[ -f "$member/src/lib.rs" ]] || grep -qx '\[lib\]' "$member/Cargo.toml"; }; then
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+if ((${#sel[@]})); then
+  env "${unnamed[@]}" cargo nextest run "${sel[@]}" --locked --retries 0
+  if with_library "${sel[@]}"; then env "${unnamed[@]}" cargo test "${sel[@]}" --locked --doc; fi
+fi
 if ((${#pq_packs[@]})); then
-  env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features"
+  env "${unnamed[@]}" cargo nextest run "${pq_packs[@]}" --locked --features "$pq_features" --retries 0
+  if with_library "${pq_packs[@]}"; then
+    env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features" --doc
+  fi
 fi
 # The test harness keeps a passing test's output to itself, so the tests of the keys on a token
 # run again with theirs shown, for the skip they would say aloud.

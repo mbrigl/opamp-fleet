@@ -89,6 +89,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "enrolment_token_header"
+path = "fuzz_targets/enrolment_token_header.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "pkcs12"
 path = "fuzz_targets/pkcs12.rs"
 test = false

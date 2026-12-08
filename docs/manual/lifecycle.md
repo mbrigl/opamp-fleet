@@ -12,7 +12,8 @@ Everything here can be done in the Server's UI, and everything the UI does is a 
 API, so a script can do the same. The API calls are on the pages this one links to.
 
 - [At a glance](#at-a-glance)
-- [1. Issue a bootstrap certificate](#1-issue-a-bootstrap-certificate)
+- [1. Issue a bootstrap certificate](#1-issue-a-bootstrap-certificate), [or an enrolment
+  token](#or-issue-an-enrolment-token)
 - [2. Install the Client](#2-install-the-client)
 - [3. Enrol the host](#3-enrol-the-host)
 - [4. Certificates renew themselves](#4-certificates-renew-themselves)
@@ -23,8 +24,8 @@ API, so a script can do the same. The API calls are on the pages this one links 
 
 | Stage | Who acts | Where | What happens |
 |---|---|---|---|
-| 1. Bootstrap certificate | you, once per customer, site or batch | **Enrolments** tab | The Server issues a short-lived certificate that lets a new host ask to join, and nothing more. |
-| 2. Installation | you, on the host | the host | The Client is installed as a service and told the Server's address, the server CA and the bootstrap certificate. |
+| 1. Bootstrap certificate or enrolment token | you, once per customer, site or batch | **Enrolments** tab | The Server issues a short-lived certificate, or a token, that lets a new host ask to join, and nothing more. |
+| 2. Installation | you, on the host | the host | The Client is installed as a service and told the Server's address, the server CA and the bootstrap certificate or the token. |
 | 3. Enrolment | the host asks, you approve | **Enrolments** tab | The host makes its own key and asks for a certificate. You approve it, and the Server signs it. |
 | 4. Renewal | nobody | — | The host replaces its certificate on its own, long before it ends. |
 | 5. Updates | you release, the host installs | **Packages** and **Deployments** tabs | A signed Package reaches the hosts of a channel. Each host verifies it, installs it, and rolls back what will not run. |
@@ -67,6 +68,30 @@ stays in the list until it ends; **Delete** in its row removes it sooner, and it
 Details: [Bootstrap certificates, issued by the
 Server](server.md#bootstrap-certificates-issued-by-the-server).
 
+### Or issue an enrolment token
+
+Where a provisioning tool sets the hosts up, a token is easier to hand over than a file and its
+password: one line, which the tool writes into a file on each host. The Server offers it where its
+`server.toml` sets `[enrolment] token_listen`, the address of the enrolment listener, a port of its
+own beside the Agent plane's.
+
+In the **Enrolments** tab, go to **Enrolment tokens**:
+
+1. Fill in the same subject values as for a bootstrap certificate; the customer and the site are
+   required.
+2. Set how many **days** it is valid, 10 by default and 90 at most, and how many **hosts** may ask
+   with it, 1 by default and 1024 at most. A host you reject still counts.
+3. Press **Issue**. The token, `ofe1.…`, is shown once, here. Press **Copy** and keep it where the
+   provisioning tool reads it; press **Done** to remove it from the page. The Server keeps only a
+   hash of it and cannot show it again: a lost token is replaced by a new one.
+
+The list beside it shows each token's id, subject values, end, and the hosts that asked of those
+it allows, never the token itself. **Delete** in its row ends a token at once; the requests it
+filed stay for you to decide. Like a bootstrap certificate, a token opens nothing on its own: a
+host with it asks only while the window is open, and joins only when you approve it.
+
+Details: [Enrolment tokens](server.md#enrolment-tokens).
+
 ## 2. Install the Client
 
 Each host needs the server CA and the bootstrap certificate, best kept in one directory such as
@@ -97,6 +122,23 @@ and leaves it stopped. Then configure it in one of two ways:
 The bootstrap certificate is used only for this first request. Once the host holds its own
 certificate, the bootstrap files, and a password file, can be removed.
 
+**With a token** instead, put the server CA and the token's file on the host, the file readable by
+root only, and run:
+
+```console
+$ sudo opamp-fleet service install --endpoint wss://fleet.example.com:4320/v1/opamp \
+    --fleet-files /etc/opamp \
+    --enrolment-token-file /etc/opamp/enrolment-token \
+    --enrolment-endpoint wss://fleet.example.com:4322/v1/opamp
+```
+
+The install copies the token into the Client's state directory, readable by the service's account
+alone, and neither starts the service nor waits for your approval. Start the service with
+`sudo opamp-fleet service start`: it enrols with the token.
+`--interactive` asks *certificate or token* and then for the token's file and the enrolment
+listener. The Client deletes its copy once it holds its own certificate; the file you gave stays,
+for you to remove. See [Enrolling with a token](client-install.md#enrolling-with-a-token).
+
 Details: [Configure and install a Client](setup.md#4-configure-and-install-a-client) and
 [Installing from a native package](client-install-packages.md).
 
@@ -107,8 +149,9 @@ window and your approval, and the host's private key never leaves the host.
 
 1. **Open the window.** In the **Enrolments** tab, choose how long (15 minutes, 1 hour or 4 hours)
    and press **Open window**. Outside the window, the Server turns every bootstrap certificate away.
-2. **The host asks.** It connects with the bootstrap certificate, makes a key of its own, and sends
-   a certificate request. It logs the key's fingerprint:
+2. **The host asks.** It connects with the bootstrap certificate, or sends its token to the
+   enrolment listener, makes a key of its own, and sends a certificate request. It logs the key's
+   fingerprint:
 
    ```console
    $ journalctl -u opamp-fleet | grep key_fingerprint
@@ -116,15 +159,15 @@ window and your approval, and the host's private key never leaves the host.
    ```
 
 3. **The request waits in the queue.** The **Enrolments** tab lists it with its arrival time, the
-   address it came from — or the Gateway it came through — the key fingerprint, and the bootstrap
-   certificate it carries: customer,
-   site, serial and end. A certificate the Server did not issue is marked *not issued here*.
+   address it came from — or the Gateway it came through — the key fingerprint, and what it enrols
+   with: the bootstrap certificate's customer, site, serial and end, or the token's customer, site
+   and id. A certificate the Server did not issue is marked *not issued here*.
 4. **Check two things, then approve.** The key fingerprint must match the one the host logged, and
-   the bootstrap certificate must be the one you gave that host. Press **Approve**. Press **Reject**
-   for a request you do not recognise.
+   the bootstrap certificate or the token must be the one you gave that host. Press **Approve**.
+   Press **Reject** for a request you do not recognise.
 5. **The host becomes a member.** The Server signs its request with the client CA. The host stores
    the certificate in its state directory, reconnects with it, and appears on the **Agents** tab
-   within seconds.
+   within seconds. A host that enrolled by token deletes its copy of the token then.
 6. **Close the window** with **Close window** when you are done. It also closes when its time runs
    out, and when the Server restarts.
 

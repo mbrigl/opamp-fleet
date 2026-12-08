@@ -223,13 +223,15 @@ fn service_command(
                 &mut deregister,
                 purge.as_ref(),
             )?;
-            // The decrypted key of a bootstrap identity outlives no install: a host whose request
-            // was never approved keeps nothing of it once the service is gone. A purge removed it
-            // with the state directory already.
+            // The decrypted key of a bootstrap identity, and the copy of an enrolment token,
+            // outlive no install: a host whose request was never approved keeps nothing of them
+            // once the service is gone (SEC-enrolment-by-token §6). A purge removed them with the
+            // state directory already.
             if let Some(state_dir) = &left_in {
                 if enrol::forget_left_in(state_dir)? {
                     println!(
-                        "deleted the bootstrap identity an install left in {}",
+                        "deleted the bootstrap identity or the enrolment token an install left in \
+                         {}",
                         state_dir.display()
                     );
                 }
@@ -572,6 +574,15 @@ fn install(
             &[&data_root, &layout_root],
         )?
     };
+    // A token and a bootstrap identity found are two ways in; the install takes one
+    // (SEC-enrolment-by-token §6).
+    if let (Some(_), Some(bootstrap)) = (&args.enrolment_token_file, &unasked) {
+        return Err(format!(
+            "--enrolment-token-file and the bootstrap identity {} name two ways in: remove the \
+             bootstrap files from the fleet's files, or install without the token",
+            bootstrap.describe()
+        ));
+    }
     // Held from the first write to the last, so the account cannot swap the data root for a link
     // while this privileged run writes into it (CLT-accounts-network-and-sysusers). The layout root
     // likewise: every step beneath it goes through the one handle held here
@@ -592,7 +603,52 @@ fn install(
         // it — standing unless this install was told to withdraw it (CLT-self-update-one-lifecycle) — and so do the CA
         // and the verification key beside the program (SEC-bootstrap-certificates-and-enrolment §17).
         let self_update = !args.no_self_update;
-        written = config_init::run_with_endpoint(&config_path, endpoint, self_update, &beside)?;
+        // The proxy rides along, into a file this install creates, and its password file is
+        // copied beside it (CLT-proxy-tunnel-in-fleet-transport §10).
+        let password_file = args
+            .proxy_password_file
+            .as_deref()
+            .map(absolute)
+            .transpose()?;
+        let proxy = args.proxy.as_ref().map(|url| config_init::ProxyAnswer {
+            url: url.clone(),
+            no_proxy: args.no_proxy.iter().map(|e| e.trim().to_string()).collect(),
+            basic: args.proxy_username.clone().zip(password_file),
+        });
+        // So does the enrolment token: `[enrolment]` names its copy in the state directory the
+        // service runs with, and the token is read once, before anything is written, as the
+        // administrator's file (SEC-enrolment-by-token §6).
+        let enrolment = args
+            .enrolment_endpoint
+            .as_deref()
+            .map(|enrolment_endpoint| {
+                let planned = ClientConfig::load_held(&config_path)?.service_state_dir(&roots)?;
+                config_init::EnrolmentAnswer::in_state_dir(enrolment_endpoint, &planned)
+                    .map_err(|e| format!("--enrolment-endpoint: {e}"))
+            })
+            .transpose()?;
+        let token = match &args.enrolment_token_file {
+            Some(file) if !config_path.exists() => Some(config_init::read_enrolment_token(
+                &absolute(file)?,
+                "--enrolment-token-file",
+                (&[&data_root, &layout_root], None),
+                fleet_util::nofollow::Named::ByAdministrator,
+            )?),
+            _ => None,
+        };
+        written = config_init::run_given(
+            &config_path,
+            endpoint,
+            self_update,
+            proxy.as_ref(),
+            enrolment.as_ref(),
+            &beside,
+            &data_root,
+            &[&data_root, &layout_root],
+        )?;
+        if written.answered.is_some() {
+            written.enrolment_token = token;
+        }
     } else if !config_path.exists() {
         // Not an error — automation must not break — but never silent: without this file the
         // service refuses to start.
@@ -691,7 +747,11 @@ fn install(
                 &state_dir,
                 &supervisors_root,
                 &config_path,
-                written.ca_copy().map(Path::to_path_buf).as_slice(),
+                &written
+                    .copies()
+                    .into_iter()
+                    .map(Path::to_path_buf)
+                    .collect::<Vec<_>>(),
             ),
         );
         halt_recorded(
@@ -761,6 +821,19 @@ fn install(
             enrol::run(&config, &written, &[&data_root, &layout_root])?;
             false
         };
+        // The token this run answered goes into the state directory, after the cut on Windows
+        // and before the hand-over. The install starts no service for it
+        // (CLT-accounts-network-and-sysusers §9, CLT-msi-enrols-in-one-step §3): the service enrols
+        // with it once the operator starts it (SEC-enrolment-by-token §6).
+        if let Some(token) = &written.enrolment_token {
+            let copy = enrol::leave_token(&config, token)?;
+            println!(
+                "copied the enrolment token to {}: the service enrols with it once it is \
+                 started, and an operator approves its request by the key fingerprint in the \
+                 service's log",
+                copy.display()
+            );
+        }
         // And held to what the Client needs at startup. A packaged install registers the service
         // even so — it has an endpoint and no client identity to write — but never starts it, and
         // the service refuses to run until the file names one (CLT-installed-service-capped-log, CLT-accounts-network-and-sysusers). Said loudly
@@ -832,8 +905,8 @@ fn install(
                     kept,
                 )?,
             );
-            // The copy beside a configuration named outside the data root is not under it.
-            skipped.extend(run_as.hand_over(written.ca_copy().as_slice(), kept)?);
+            // The copies beside a configuration named outside the data root are not under it.
+            skipped.extend(run_as.hand_over(&written.copies(), kept)?);
             for skipped in skipped {
                 println!("warning: {}", skipped.warning(run_as.account()));
             }
@@ -1019,6 +1092,12 @@ fn configure(
     let state_dir = config.service_state_dir(&roots)?;
     config.state_dir.clone_from(&state_dir);
     enrol::run(&config, &written, &[&data_root, &roots.layout])?;
+    // A token answered goes into the state directory; the service enrols with it once restarted
+    // (SEC-enrolment-by-token §6).
+    if let Some(token) = &written.enrolment_token {
+        let copy = enrol::leave_token(&config, token)?;
+        println!("copied the enrolment token to {}", copy.display());
+    }
     // What this run created belongs to whoever owns the configuration — the service's account when
     // it runs as one (CLT-accounts-network-and-sysusers §1) — not to the administrator who ran it.
     let mut created = enrol::written(&state_dir);

@@ -410,13 +410,14 @@ printf '//! A test.\n//! Structural: no.\n' > "$rust/crates/a/tests/later.rs"
 printf '//! A test.\n' > "$rust/crates/b/tests/plain.rs"
 cat > "$rust/bin/cargo" <<'STUB'
 #!/bin/sh
-# The graphs of the three link checks name their roots, as a real 'cargo tree' does.
+# The graphs of the three link checks name their roots, as a real 'cargo tree' does, and the
+# Client's names reqwest, as the check that it reads no platform proxy needs.
 case "$*" in
-  "tree -p fleet-agent "*) echo "fleet-agent v0.0.0 (/x) []" ;;
+  "tree -p fleet-agent "*) printf 'fleet-agent v0.0.0 (/x) []\nreqwest v0.13.5 [default]\n' ;;
   "tree -p opamp "*) printf 'opamp v0.0.0 (/x)\nfleet-tls v0.0.0 (/x)\n' ;;
   "tree -p fleet-transport "*) echo "fleet-transport v0.0.0 (/x)" ;;
 esac
-[ "$*" = "test --workspace --locked" ] || exit 0
+[ "$*" = "nextest run --workspace --locked --retries 0" ] || exit 0
 env | grep -E '^FLEET_(TEST_POSTGRES_|TEST_S3_|G20_STACK=)' | sed 's/^/LEAKED /'
 [ -n "${FLEET_TEST_OTHER+set}" ] && echo "OTHER KEPT"
 exit 0
@@ -437,10 +438,12 @@ check "the workspace's test run keeps every other variable" grep -qxF "OTHER KEP
 # without the workspace's build. A test not marked on its first line does not run there.
 cat > "$rust/bin/cargo" <<'STUB'
 #!/bin/sh
+# The query whether cargo-nextest is there is no run: it answers that it is, unrecorded.
+[ "$*" = "nextest --version" ] && exit 0
 echo "$*" >> "$CARGO_CALLS"
 [ "$*" = "$CARGO_FAILS" ] && exit 101
 case "$*" in
-  "tree -p fleet-agent "*) echo "fleet-agent v0.0.0 (/x) []" ;;
+  "tree -p fleet-agent "*) printf 'fleet-agent v0.0.0 (/x) []\nreqwest v0.13.5 [default]\n' ;;
   "tree -p opamp "*) printf 'opamp v0.0.0 (/x)\nfleet-tls v0.0.0 (/x)\n' ;;
   "tree -p fleet-transport "*) echo "fleet-transport v0.0.0 (/x)" ;;
 esac

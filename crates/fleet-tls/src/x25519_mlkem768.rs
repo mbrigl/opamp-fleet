@@ -396,7 +396,7 @@ mod tests {
     /// The provider of a build without the feature: `ring`'s groups alone.
     fn classical() -> rustls::crypto::CryptoProvider {
         rustls::crypto::CryptoProvider {
-            kx_groups: rustls::crypto::ring::default_provider().kx_groups,
+            kx_groups: crate::ring().kx_groups,
             ..crate::provider()
         }
     }

@@ -190,7 +190,12 @@ impl EnrolmentStore for PgEnrolmentStore {
     ) -> Result<Took, String> {
         let document = serde_json::to_value(request).expect("a request serializes");
         let id = document["id"].as_str().unwrap_or_default().to_string();
+        // The share is counted by the request's bootstrap certificate, or by its token
+        // (SEC-enrolment-by-token §5). For a token request `$1` is the JSON `null`, and no stored
+        // request matches it: a request by token stores no `bootstrap`, so its path is SQL `NULL`.
+        // For a request by bootstrap certificate `$2` is SQL `NULL`, and `=` on it matches nothing.
         let bootstrap = document["requester"]["bootstrap"].clone();
+        let token = document["requester"]["token"].as_str().map(str::to_string);
         self.database.run(move |pool| async move {
             let mut client = client(&pool).await?;
             let transaction = client.transaction().await.map_err(sql)?;
@@ -230,9 +235,9 @@ impl EnrolmentStore for PgEnrolmentStore {
             let counts = transaction
                 .query_one(
                     "SELECT count(*), count(*) FILTER (WHERE (request -> 'requester' -> \
-                     'bootstrap')::jsonb = $1::jsonb), coalesce(max(position) + 1, 0) \
-                     FROM enrolment_requests",
-                    &[&bootstrap],
+                     'bootstrap')::jsonb = $1::jsonb OR request -> 'requester' ->> 'token' = $2), \
+                     coalesce(max(position) + 1, 0) FROM enrolment_requests",
+                    &[&bootstrap, &token],
                 )
                 .await
                 .map_err(sql)?;
@@ -337,12 +342,12 @@ impl EnrolmentStore for PgEnrolmentStore {
     fn approve(
         &self,
         id: &str,
-        bootstrap: &CertId,
+        bootstrap: Option<&CertId>,
         sign: &mut dyn FnMut() -> Result<Signing, DecisionError>,
         registrar: &dyn Registrar,
     ) -> Result<Approval, String> {
         let request_id = id.to_string();
-        let bootstrap = bootstrap.clone();
+        let bootstrap = bootstrap.cloned();
         let (held, found) = self.database.run(move |pool| async move {
             let held = Held(Some(client(&pool).await?));
             let found = async {
@@ -372,7 +377,13 @@ impl EnrolmentStore for PgEnrolmentStore {
                     // A rejected key is never signed, though an instance of 0.8.0 queued it.
                     _ if rejected => Found::NotWaiting,
                     Some(request) if request.get("decision").is_none_or(Value::is_null) => {
-                        if super::ledger::names(&***held.client(), &bootstrap).await? {
+                        let named = match &bootstrap {
+                            Some(bootstrap) => {
+                                super::ledger::names(&***held.client(), bootstrap).await?
+                            }
+                            None => false,
+                        };
+                        if named {
                             held.client()
                                 .execute(
                                     "DELETE FROM enrolment_requests WHERE id = $1",
@@ -417,7 +428,7 @@ impl EnrolmentStore for PgEnrolmentStore {
                                     approved.issued(),
                                     &approved.bounds,
                                     approved.mint(),
-                                    Some(&approved.bootstrap),
+                                    approved.bootstrap.as_ref(),
                                 )
                                 .await?;
                                 if let Err(refused) = crate::revocation::refusal(registered) {
@@ -769,8 +780,11 @@ mod tests {
             .iter()
             .map(|id| {
                 // A host chooses its subject: a NUL is kept, and fails no write.
-                let mut requester = crate::enrolment::tests::requester();
-                requester.bootstrap_subject = "CN=edge\0".to_string();
+                let requester =
+                    crate::enrolment::Requester::Bootstrap(crate::enrolment::BootstrapRequester {
+                        bootstrap_subject: "CN=edge\0".to_string(),
+                        ..crate::enrolment::tests::by_bootstrap()
+                    });
                 serde_json::json!({
                     "id": id,
                     "arrived_ms": 5,
@@ -806,8 +820,11 @@ mod tests {
 
     /// One request as it persists, of the bootstrap certificate with `serial`, waiting.
     fn request(id: &str, serial: &str) -> PersistedRequest {
-        let mut requester = crate::enrolment::tests::requester();
-        requester.bootstrap = crate::revocation::CertId::new(b"bootstrap CA", serial);
+        let requester =
+            crate::enrolment::Requester::Bootstrap(crate::enrolment::BootstrapRequester {
+                bootstrap: crate::revocation::CertId::new(b"bootstrap CA", serial),
+                ..crate::enrolment::tests::by_bootstrap()
+            });
         serde_json::from_value(serde_json::json!({
             "id": id,
             "arrived_ms": 5,
@@ -852,16 +869,16 @@ mod tests {
         let mut sign = || Ok((approved.clone(), None));
         let kept = crate::enrolment::tests::kept();
         assert_eq!(
-            store.approve("a", &bootstrap("1"), &mut sign, &kept),
+            store.approve("a", Some(&bootstrap("1")), &mut sign, &kept),
             Ok(Approval::Approved(approved.clone()))
         );
         assert_eq!(
-            store.approve("a", &bootstrap("1"), &mut sign, &kept),
+            store.approve("a", Some(&bootstrap("1")), &mut sign, &kept),
             Ok(Approval::NotWaiting),
             "decided once"
         );
         assert_eq!(
-            store.approve("none", &bootstrap("1"), &mut sign, &kept),
+            store.approve("none", Some(&bootstrap("1")), &mut sign, &kept),
             Ok(Approval::NotWaiting)
         );
         let mut decided = request("a", "1");
@@ -1013,7 +1030,7 @@ mod tests {
         assert_eq!(
             store.approve(
                 "a",
-                &bootstrap("1"),
+                Some(&bootstrap("1")),
                 &mut sign,
                 &crate::enrolment::tests::kept()
             ),
@@ -1022,7 +1039,7 @@ mod tests {
         assert_eq!(
             store.approve(
                 "a",
-                &bootstrap("1"),
+                Some(&bootstrap("1")),
                 &mut sign,
                 &crate::enrolment::tests::kept()
             ),
@@ -1031,7 +1048,7 @@ mod tests {
         assert_eq!(
             store.approve(
                 "none",
-                &bootstrap("1"),
+                Some(&bootstrap("1")),
                 &mut sign,
                 &crate::enrolment::tests::kept()
             ),
@@ -1042,7 +1059,7 @@ mod tests {
         assert_eq!(
             store.approve(
                 "b",
-                &bootstrap("2"),
+                Some(&bootstrap("2")),
                 &mut refuse,
                 &crate::enrolment::tests::kept()
             ),
@@ -1191,7 +1208,7 @@ mod tests {
                             let answer = store
                                 .approve(
                                     &id,
-                                    &bootstrap("1"),
+                                    Some(&bootstrap("1")),
                                     &mut || {
                                         signed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                                         other_approver_met(test, signed, finished);
@@ -1270,7 +1287,7 @@ mod tests {
         let mut sign = || Ok((Decision::Approved("pem".to_string()), None));
         let answered = store.approve(
             "a",
-            &bootstrap("1"),
+            Some(&bootstrap("1")),
             &mut sign,
             &crate::enrolment::tests::kept(),
         );
@@ -1326,7 +1343,7 @@ mod tests {
         assert_eq!(
             store.approve(
                 "a",
-                &bootstrap("1"),
+                Some(&bootstrap("1")),
                 &mut sign,
                 &crate::enrolment::tests::kept()
             ),
@@ -1345,7 +1362,7 @@ mod tests {
         assert!(matches!(
             store.approve(
                 "b",
-                &bootstrap("2"),
+                Some(&bootstrap("2")),
                 &mut sign,
                 &crate::enrolment::tests::kept()
             ),
@@ -1383,7 +1400,7 @@ mod tests {
             assert_eq!(b.submit(submitted(&key), requester()), Submitted::Waiting);
             let recorded = std::sync::atomic::AtomicUsize::new(0);
             let finished = std::sync::atomic::AtomicUsize::new(0);
-            let record = |_: &crate::revocation::Signed, _: &[u8], _: &CertId| {
+            let record = |_: &crate::revocation::Signed, _: &[u8], _: Option<&CertId>| {
                 recorded.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 other_approver_met(&test, &recorded, &finished);
                 Ok(())
@@ -1631,7 +1648,7 @@ mod tests {
             let first = scope.spawn(move || {
                 a.approve(
                     "p",
-                    &bootstrap("1"),
+                    Some(&bootstrap("1")),
                     &mut || {
                         signing.send(()).expect("signing");
                         answers.recv().expect("B answers");
@@ -1644,7 +1661,7 @@ mod tests {
             let answer = (
                 b.approve(
                     "p",
-                    &bootstrap("1"),
+                    Some(&bootstrap("1")),
                     &mut || Ok((Decision::Approved("pem b".to_string()), None)),
                     &crate::enrolment::tests::kept(),
                 ),
@@ -1665,7 +1682,7 @@ mod tests {
         assert_eq!(
             b.approve(
                 "p",
-                &bootstrap("1"),
+                Some(&bootstrap("1")),
                 &mut || { Ok((Decision::Approved("pem b".to_string()), None)) },
                 &crate::enrolment::tests::kept()
             ),
@@ -1819,7 +1836,7 @@ mod tests {
             let first = scope.spawn(move || {
                 a.approve(
                     "p",
-                    &bootstrap("1"),
+                    Some(&bootstrap("1")),
                     &mut || {
                         signing.send(()).expect("signing");
                         released.recv().expect("let go");
@@ -1880,7 +1897,7 @@ mod tests {
         assert_eq!(
             store.approve(
                 "b",
-                &bootstrap("1"),
+                Some(&bootstrap("1")),
                 &mut || Ok((approved.clone(), None)),
                 &crate::enrolment::tests::kept()
             ),
@@ -1935,7 +1952,7 @@ mod tests {
         assert_eq!(
             store.approve(
                 "c",
-                &bootstrap("1"),
+                Some(&bootstrap("1")),
                 &mut || {
                     signed.set(true);
                     Ok((approved.clone(), None))
@@ -2290,7 +2307,7 @@ mod tests {
                 subject: &crate::revocation::SubjectValues,
                 _use_case: crate::fleet::UseCase,
             ) -> Result<crate::revocation::Signed, String> {
-                let bootstrap = requester().bootstrap;
+                let bootstrap = requester().bootstrap().cloned().expect("bootstrap");
                 crate::revocation::LedgerStore::add_revocation(
                     &crate::postgres::ledger::PgLedgerStore::new(self.1.clone()),
                     &crate::revocation::Revocation {
@@ -2361,7 +2378,7 @@ mod tests {
         test.fail_commits("enrolment_requests", 1);
         let answer = store.approve(
             "p",
-            &bootstrap("1"),
+            Some(&bootstrap("1")),
             &mut || Ok((Decision::Approved("pem".to_string()), None)),
             &crate::enrolment::tests::kept(),
         );

@@ -20,7 +20,8 @@ use tracing::{debug, info, warn};
 
 use crate::agent_rate::{Bucket, Subject};
 use crate::audit::{Audit, Entry};
-use crate::enrolment::{Enrolment, Requester, Submitted};
+use crate::enrolment::{BootstrapRequester, Enrolment, Requester, Submitted, TokenRequester};
+use crate::enrolment_token::{Admitted, Filing};
 use crate::fleet::{bad_request, unavailable, AppState, ConnId, PlaneName, Transport};
 use crate::packages::{PackageId, Platform};
 use crate::revocation::{CertId, Presented, Revocations};
@@ -270,10 +271,15 @@ pub struct AgentCases {
     admission: Admission,
 }
 
-/// A message or a push while this instance holds no lease it can prove
-/// (SRV-instance-opens-chosen-planes §3).
+/// Why a message is refused rather than answered.
 #[derive(Debug)]
-pub(crate) struct NoLease;
+pub(crate) enum Unanswered {
+    /// This instance holds no lease it can prove (SRV-instance-opens-chosen-planes §3).
+    NoLease,
+    /// A plain-HTTP request on the enrolment listener whose token no longer admits its key: deleted,
+    /// ended, or past `max_hosts` — which is not said (SEC-enrolment-by-token §4).
+    NoToken,
+}
 
 /// Why a peer is not admitted to `/v1/opamp` (SEC-admission-by-client-certificate §1, §6 and §19).
 #[derive(Debug)]
@@ -286,6 +292,21 @@ pub(crate) enum Refused {
     NotOfTheFleet,
     /// A bootstrap certificate outside an enrolment window.
     NoEnrolmentWindow,
+    /// The audit record is unavailable, and nothing is admitted without its record.
+    Busy,
+}
+
+/// Why a request on the enrolment listener is not admitted (SEC-enrolment-by-token §4).
+#[derive(Debug)]
+pub(crate) enum TokenRefused {
+    /// The peer address is in back-off for this many seconds.
+    Throttled(u64),
+    /// No token that admits: missing, malformed, unknown, wrong or ended — which is not said.
+    NoToken,
+    /// A valid token outside an enrolment window.
+    NoEnrolmentWindow,
+    /// A valid token while an instance of a release before tokens serves the records.
+    HeldBack,
     /// The audit record is unavailable, and nothing is admitted without its record.
     Busy,
 }
@@ -464,6 +485,115 @@ impl AgentCases {
             certificate: presented.map(|facts| (facts.id, facts.not_after_ms)),
         };
         Ok((classified, proofs))
+    }
+
+    /// Admits a request on the enrolment listener by the token in its `Authorization` value
+    /// (SEC-enrolment-by-token §4): a token that exists, matches and has not ended, and then only
+    /// while an enrolment window is open. The token is checked first, so a peer without one learns
+    /// nothing of the window. Every refusal, the closed window's included, counts in the admission
+    /// throttle. No certificate is read: the listener asks for none.
+    pub(crate) fn admit_token(
+        &self,
+        peer: Option<IpAddr>,
+        websocket: bool,
+        authorization: Option<&[u8]>,
+    ) -> Result<Admitted, TokenRefused> {
+        let admission = &self.admission;
+        let record_refusal = |check: &str| {
+            if let Some(audit) = &admission.audit {
+                audit.refusal(
+                    Entry::new("admission.refused", "refused")
+                        .peer(peer)
+                        .with("plane", PlaneName::Enrolment.audited())
+                        .with("check", check),
+                );
+            }
+        };
+        // The Agent plane's throttle: an address that guessed too often is answered before its
+        // token is read (SEC-enrolment-by-token §4, SEC-admission-by-client-certificate §19).
+        if let (Some(throttle), Some(peer)) = (&admission.throttle, peer) {
+            if let Some(wait) = throttle.retry_after(peer) {
+                if let Some(audit) = &admission.audit {
+                    audit.refusal(
+                        Entry::new("admission.throttled", "throttled")
+                            .peer(Some(peer))
+                            .with("plane", PlaneName::Enrolment.audited())
+                            .with("check", "throttle"),
+                    );
+                }
+                return Err(TokenRefused::Throttled(wait));
+            }
+        }
+        let admitted = match self
+            .state
+            .enrolment_tokens()
+            .map(|tokens| tokens.admit(authorization))
+        {
+            Some(Ok(Some(admitted))) => admitted,
+            Some(Err(e)) => {
+                warn!(error = %e, "cannot read the enrolment tokens");
+                return Err(TokenRefused::Busy);
+            }
+            None | Some(Ok(None)) => {
+                debug!("refused: no enrolment token that admits");
+                self.token_failed(peer);
+                record_refusal("token");
+                return Err(TokenRefused::NoToken);
+            }
+        };
+        // While an instance of a release that cannot read a request by token serves the records,
+        // none is taken (SRV-instance-opens-chosen-planes §16). The token was proved, so this is
+        // no guess, and counts nothing.
+        match self
+            .state
+            .enrolment_tokens()
+            .map(|tokens| tokens.held_back())
+        {
+            Some(Ok(Some(why))) => {
+                debug!(why = %why, "refused: requests by token wait for an older release to stop");
+                record_refusal("older_release");
+                return Err(TokenRefused::HeldBack);
+            }
+            Some(Err(e)) => {
+                warn!(error = %e, "cannot ask whether requests by token wait");
+                return Err(TokenRefused::Busy);
+            }
+            None | Some(Ok(None)) => {}
+        }
+        // Unlike a bootstrap certificate's on the Agent plane, this refusal counts too: §4 counts
+        // every refusal of the enrolment listener.
+        if !admission.enrolment.as_ref().is_some_and(|e| e.is_open()) {
+            debug!("refused: an enrolment token outside an enrolment window");
+            self.token_failed(peer);
+            record_refusal("enrolment_window");
+            return Err(TokenRefused::NoEnrolmentWindow);
+        }
+        if let Some(audit) = &admission.audit {
+            if admission.worth_recording(websocket, peer, Some(&admitted.id)) {
+                let entry = Entry::new("admission.admitted", "admitted")
+                    .peer(peer)
+                    .with("plane", PlaneName::Enrolment.audited())
+                    .with("transport", if websocket { "websocket" } else { "http" })
+                    .with("as", "token")
+                    .with("token", admitted.id.clone());
+                // Not admitted without its record (SEC-append-only-audit-record §5).
+                if audit.record(entry).is_err() {
+                    return Err(TokenRefused::Busy);
+                }
+                if !websocket {
+                    admission.recorded(peer, Some(&admitted.id));
+                }
+            }
+        }
+        Ok(admitted)
+    }
+
+    /// Counts a refused token as a failure of `peer`'s address in the admission throttle
+    /// (SEC-enrolment-by-token §4).
+    fn token_failed(&self, peer: Option<IpAddr>) {
+        if let (Some(throttle), Some(peer)) = (&self.admission.throttle, peer) {
+            throttle.failed(peer);
+        }
     }
 
     /// Admits a download (SEC-admission-by-client-certificate §18): the same handshake as
@@ -790,6 +920,10 @@ pub(crate) struct Session {
 /// Why a session is ended whose every Agent was forgotten (SRV-fleet-record-agents-hosts §10).
 pub(crate) const FORGOTTEN: &str = "forgotten";
 
+/// What every `401` of the enrolment listener says, whichever check failed, and a refused token on
+/// a WebSocket as its error (SEC-enrolment-by-token §4).
+pub(crate) const NO_TOKEN: &str = "the enrolment listener requires a valid enrolment token";
+
 struct Guard {
     revocations: Arc<Revocations>,
     audit: Option<Arc<dyn Audit>>,
@@ -947,14 +1081,20 @@ impl Pushes {
 impl AgentCases {
     /// A connection opens: an enrolling host's, or a member's. `proofs` is what admission found,
     /// `classified` how it told the certificate (SEC-admission-by-client-certificate §32 and
-    /// SEC-bootstrap-certificates-and-enrolment §9).
+    /// SEC-bootstrap-certificates-and-enrolment §9). `None` for a request by token where this
+    /// Server takes no enrolment request: a token opens nothing else, and never a member's
+    /// session (SEC-enrolment-by-token §1 and §4).
     pub(crate) fn connect(
         &self,
         proofs: Proofs,
         classified: Option<&Peer>,
+        token: Option<&Admitted>,
         websocket: bool,
         peer_address: Option<SocketAddr>,
-    ) -> (Connection, Option<Session>) {
+    ) -> Option<(Connection, Option<Session>)> {
+        if token.is_some() && self.state.enrolment().is_none() {
+            return None;
+        }
         let ended = Arc::new(Mutex::new(None));
         let session = |pushes: Pushes| Session {
             pushes,
@@ -969,25 +1109,35 @@ impl AgentCases {
             }),
         };
         let peer = peer_address.map(|peer| peer.ip());
-        if let (
-            Some(Peer::Enrolling {
-                subject,
-                carried,
-                fingerprint,
-                id,
-            }),
-            Some(enrolment),
-        ) = (classified, self.state.enrolment())
-        {
+        // An enrolling host's: a bootstrap certificate's, or an enrolment token's
+        // (SEC-enrolment-by-token §5).
+        let requester = match (token, classified) {
+            (Some(token), _) => Some(Requester::Token(TokenRequester {
+                token: token.id.clone(),
+                carried: Ok(token.subject.clone()),
+                peer,
+            })),
+            (
+                None,
+                Some(Peer::Enrolling {
+                    subject,
+                    carried,
+                    fingerprint,
+                    id,
+                }),
+            ) => Some(Requester::Bootstrap(BootstrapRequester {
+                bootstrap_subject: subject.clone(),
+                carried: (**carried).clone(),
+                bootstrap_fingerprint: fingerprint.clone(),
+                bootstrap: id.clone(),
+                peer,
+                gateway: None,
+            })),
+            _ => None,
+        };
+        if let (Some(requester), Some(enrolment)) = (requester, self.state.enrolment()) {
             let enrolling = Enrolling {
-                requester: Requester {
-                    bootstrap_subject: subject.clone(),
-                    carried: (**carried).clone(),
-                    bootstrap_fingerprint: fingerprint.clone(),
-                    bootstrap: id.clone(),
-                    peer,
-                    gateway: None,
-                },
+                requester,
                 request: Arc::new(Mutex::new(None)),
                 instance_uid: Arc::new(Mutex::new(Vec::new())),
             };
@@ -998,7 +1148,7 @@ impl AgentCases {
                     request: enrolling.request.clone(),
                 })
             });
-            return (
+            return Some((
                 Connection {
                     transport: if websocket {
                         Transport::WebSocket
@@ -1016,7 +1166,7 @@ impl AgentCases {
                     ended,
                 },
                 outbound,
-            );
+            ));
         }
         let (transport, conn, outbound) = if websocket {
             (
@@ -1027,7 +1177,7 @@ impl AgentCases {
         } else {
             (Transport::Http, None, None)
         };
-        (
+        Some((
             Connection {
                 transport,
                 enrolling: None,
@@ -1039,25 +1189,25 @@ impl AgentCases {
                 ended,
             },
             outbound,
-        )
+        ))
     }
 
     /// One report (SRV-fleet-record-agents-hosts): an enrolment request, one through a Gateway,
-    /// or a member's report with what it asks for. `Err(NoLease)` while this instance holds no
-    /// lease it can prove.
+    /// or a member's report with what it asks for.
     ///
     /// # Errors
-    /// Returns [`NoLease`] while the instance's lease cannot be proved.
+    /// Returns [`Unanswered::NoLease`] while the instance's lease cannot be proved, and
+    /// [`Unanswered::NoToken`] for a plain-HTTP request whose enrolment token no longer admits it.
     pub(crate) async fn message(
         &self,
         carrier: &mut Connection,
         report: AgentToServer,
-    ) -> Result<ServerToAgent, NoLease> {
+    ) -> Result<ServerToAgent, Unanswered> {
         // Nothing is answered on a lease this instance cannot prove, after a suspend before its
         // listeners are closed included
         // (SRV-instance-opens-chosen-planes §3).
         if !self.state.holds_its_lease() {
-            return Err(NoLease);
+            return Err(Unanswered::NoLease);
         }
         // An enrolment request through a Gateway (CLT-modes-and-gateway §25); counted in the Gateway's
         // enrolment aggregate and, once checked, by the bootstrap certificate it names (CLT-modes-and-gateway §26).
@@ -1071,7 +1221,7 @@ impl AgentCases {
             return Ok(unavailable(&report.instance_uid, THROTTLED));
         }
         if let Some(enrolling) = &carrier.enrolling {
-            return Ok(self.enrol(enrolling, &report));
+            return self.enrol(carrier.transport, carrier.peer, enrolling, &report);
         }
         if through_gateway.is_some() {
             return Ok(self.enrol_through_gateway(carrier, &report));
@@ -1270,17 +1420,43 @@ impl AgentCases {
     /// One message on an enrolment connection (SEC-bootstrap-certificates-and-enrolment §9). Nothing in it is read but the
     /// certificate signing request: no Agent record is created and nothing is offered but the
     /// issued certificate.
-    fn enrol(&self, enrolling: &Enrolling, report: &AgentToServer) -> ServerToAgent {
+    fn enrol(
+        &self,
+        transport: Transport,
+        peer: Option<IpAddr>,
+        enrolling: &Enrolling,
+        report: &AgentToServer,
+    ) -> Result<ServerToAgent, Unanswered> {
         let Some(enrolment) = self.state.enrolment() else {
-            return bad_request("this Server does not enrol");
+            return Ok(bad_request("this Server does not enrol"));
         };
+        let no_token = || self.token_refused(transport, peer);
         // A session whose bootstrap certificate was revoked a moment ago neither queues a request
         // nor collects a certificate before its guard closes it (SEC-admission-by-client-certificate §28).
-        if self.state.revocations().is_some_and(|revocations| {
-            revocations.is_certificate_revoked(&enrolling.requester.bootstrap)
-        }) {
-            return bad_request("this connection is no longer admitted");
+        if let (Some(revocations), Some(bootstrap)) =
+            (self.state.revocations(), enrolling.requester.bootstrap())
+        {
+            if revocations.is_certificate_revoked(bootstrap) {
+                return Ok(bad_request("this connection is no longer admitted"));
+            }
         }
+        // A token that ended or was deleted since it admitted the connection files nothing more
+        // (SEC-enrolment-by-token §4).
+        let tokens = match enrolling.requester.token() {
+            None => None,
+            Some(id) => match self
+                .state
+                .enrolment_tokens()
+                .map(|tokens| (tokens.valid(id), tokens))
+            {
+                Some((Ok(Some(_)), tokens)) => Some((tokens, id)),
+                Some((Err(e), _)) => {
+                    warn!(error = %e, "cannot read the enrolment tokens");
+                    return Ok(unavailable(&report.instance_uid, TOKENS_UNREADABLE));
+                }
+                None | Some((Ok(None), _)) => return no_token(),
+            },
+        };
         *enrolling.instance_uid.lock().expect("uid lock") = report.instance_uid.clone();
         let Some(csr) = report
             .connection_settings_request
@@ -1289,7 +1465,7 @@ impl AgentCases {
             .and_then(|opamp| opamp.certificate_request.as_ref())
         else {
             // The capabilities say a request may be sent; nothing else is answered.
-            return self.state.enrolment_answer(&report.instance_uid, None);
+            return Ok(self.state.enrolment_answer(&report.instance_uid, None));
         };
         // A request claiming another identity never reaches the queue (SEC-admission-by-client-certificate), nor does one
         // proving another bootstrap certificate than the handshake's (CLT-modes-and-gateway §22).
@@ -1302,15 +1478,76 @@ impl AgentCases {
                 crate::ca::enrolment_request(&pem, &report.instance_uid)
             }) {
             Ok(request) => request,
-            Err(e) => return bad_request(&e),
+            Err(e) => return Ok(bad_request(&e)),
         };
+        // The key counts toward the token's `max_hosts` as it enters the queue, checked and counted
+        // in one step; a key it filed before is admitted again (SEC-enrolment-by-token §4 and §5).
+        let mut filed_now = None;
+        if let Some((tokens, id)) = tokens {
+            // An instance of an older release may have started since the admission
+            // (SRV-instance-opens-chosen-planes §16).
+            match tokens.held_back() {
+                Ok(None) => {}
+                Ok(Some(_)) => return Ok(unavailable(&report.instance_uid, TOKENS_HELD_BACK)),
+                Err(e) => {
+                    warn!(error = %e, "cannot ask whether requests by token wait");
+                    return Ok(unavailable(&report.instance_uid, TOKENS_UNREADABLE));
+                }
+            }
+            match tokens.file(id, &request.key_fingerprint) {
+                Ok(Filing::Filed) => filed_now = Some((tokens, id)),
+                Ok(Filing::Held) => {}
+                Ok(Filing::Full | Filing::Gone) => return no_token(),
+                Err(e) => {
+                    warn!(error = %e, "cannot file a key under its enrolment token");
+                    return Ok(unavailable(&report.instance_uid, TOKENS_UNREADABLE));
+                }
+            }
+        }
         *enrolling.request.lock().expect("request lock") = Some(request.clone());
-        self.file(
+        let key = request.key_fingerprint.clone();
+        Ok(self.file(
             enrolment,
             request,
             &enrolling.requester,
             &report.instance_uid,
-        )
+            || {
+                // A key the queue did not take in counts nothing, unless the queue holds it all
+                // the same: a request of the same key that came at once and was taken in.
+                if enrolment.pending().iter().any(|pending| pending.id == key) {
+                    return;
+                }
+                if let Some((tokens, id)) = filed_now {
+                    if let Err(e) = tokens.unfile(id, &key) {
+                        warn!(error = %e, "cannot take back a key its enrolment token filed");
+                    }
+                }
+            },
+        ))
+    }
+
+    /// A request whose token no longer admits it: counted in the admission throttle and audited
+    /// as a refusal on admission is, then answered `401` on plain HTTP, and on a WebSocket, which
+    /// has no status once open, with the same text as an error (SEC-enrolment-by-token §4).
+    fn token_refused(
+        &self,
+        transport: Transport,
+        peer: Option<IpAddr>,
+    ) -> Result<ServerToAgent, Unanswered> {
+        debug!("refused: an enrolment token that no longer admits this request");
+        self.token_failed(peer);
+        if let Some(audit) = &self.admission.audit {
+            audit.refusal(
+                Entry::new("admission.refused", "refused")
+                    .peer(peer)
+                    .with("plane", PlaneName::Enrolment.audited())
+                    .with("check", "token"),
+            );
+        }
+        match transport {
+            Transport::Http => Err(Unanswered::NoToken),
+            Transport::WebSocket => Ok(bad_request(NO_TOKEN)),
+        }
     }
 
     /// Whether a message is an enrolment request through a Gateway (CLT-modes-and-gateway §25): a CSR
@@ -1433,18 +1670,18 @@ impl AgentCases {
                         "the bootstrap proof does not hold: its certificate is revoked".to_string(),
                     );
                 }
-                let requester = Requester {
+                let requester = Requester::Bootstrap(BootstrapRequester {
                     bootstrap_subject: subject,
                     carried: *carried,
                     bootstrap_fingerprint: fingerprint,
                     bootstrap: id,
                     peer: None,
                     gateway: gateway.clone(),
-                };
+                });
                 Ok((crate::ca::enrolment_request(&pem, uid)?, requester))
             });
         match filed {
-            Ok((request, requester)) => self.file(enrolment, request, &requester, uid),
+            Ok((request, requester)) => self.file(enrolment, request, &requester, uid, || {}),
             Err(e) => refuse(&e),
         }
     }
@@ -1456,21 +1693,27 @@ impl AgentCases {
         request: crate::enrolment::Request,
         requester: &Requester,
         instance_uid: &[u8],
+        not_taken: impl FnOnce(),
     ) -> ServerToAgent {
         let key = request.key_fingerprint.clone();
         let new = !enrolment.pending().iter().any(|pending| pending.id == key);
         let subject = request.subject.clone();
-        let answer = match enrolment.submit(request, requester.clone()) {
+        let submitted = enrolment.submit(request, requester.clone());
+        if !matches!(submitted, Submitted::Waiting | Submitted::Issued(_)) {
+            not_taken();
+        }
+        let answer = match submitted {
             Submitted::Waiting => {
                 info!(key = %key, "an enrolment request waits for an operator");
                 if let (true, Some(audit)) = (new, self.state.audit()) {
                     audit.refusal(
                         Entry::new("enrolment.queued", "queued")
-                            .peer(requester.peer)
-                            .with("gateway", requester.gateway.clone())
+                            .peer(requester.peer())
+                            .with("gateway", requester.gateway().map(str::to_string))
                             .with("id", key.clone())
                             .with("subject", subject)
-                            .with("bootstrap_subject", requester.bootstrap_subject.clone())
+                            .with("bootstrap_subject", bootstrap_subject(requester))
+                            .with("token", requester.token().map(str::to_string))
                             .with("instance_uid", hex::encode(instance_uid)),
                     );
                 }
@@ -1488,19 +1731,31 @@ impl AgentCases {
                 // Audited once per certificate and window (SEC-bootstrap-certificates-and-enrolment): a host re-sending its
                 // refused request does not flood the record.
                 if let (true, Some(audit)) = (first, self.state.audit()) {
-                    audit.refusal(
-                        Entry::new("enrolment.refused", "refused")
-                            .peer(requester.peer)
-                            .with("gateway", requester.gateway.clone())
+                    let entry = Entry::new("enrolment.refused", "refused")
+                        .peer(requester.peer())
+                        .with("gateway", requester.gateway().map(str::to_string));
+                    audit.refusal(match requester {
+                        Requester::Bootstrap(bootstrap) => entry
                             .with("reason", "bootstrap_share")
-                            .with("bootstrap_serial", requester.bootstrap.serial.clone())
-                            .with("bootstrap_subject", requester.bootstrap_subject.clone()),
-                    );
+                            .with("bootstrap_serial", bootstrap.bootstrap.serial.clone())
+                            .with("bootstrap_subject", bootstrap.bootstrap_subject.clone()),
+                        Requester::Token(token) => entry
+                            .with("reason", "token_share")
+                            .with("token", token.token.clone()),
+                    });
                 }
                 unavailable(
                     instance_uid,
-                    "this bootstrap certificate holds its share of the enrolment queue — retry \
-                     later",
+                    match requester {
+                        Requester::Bootstrap(_) => {
+                            "this bootstrap certificate holds its share of the enrolment queue — \
+                             retry later"
+                        }
+                        Requester::Token(_) => {
+                            "this enrolment token holds its share of the enrolment queue — retry \
+                             later"
+                        }
+                    },
                 )
             }
             Submitted::Closed => unavailable(instance_uid, "no enrolment window is open"),
@@ -1513,14 +1768,50 @@ impl AgentCases {
     }
 }
 
+/// What a request by token is answered while an instance of an older release serves the records.
+pub(crate) const TOKENS_HELD_BACK: &str =
+    "an instance of an older release serves this fleet, and enrolment by token waits until it \
+     stops — retry later";
+
+/// What a request by token is answered while the tokens cannot be read.
+const TOKENS_UNREADABLE: &str = "the enrolment tokens cannot be read now — retry later";
+
+/// What a request by token with a proof in its CSR is answered (SEC-enrolment-by-token §5).
+pub(crate) const TOKEN_CARRIES_NO_PROOF: &str =
+    "a certificate signing request by enrolment token carries no bootstrap or renewal proof";
+
+/// The bootstrap certificate's subject of a request, for its audit entry; `None` for a token's.
+fn bootstrap_subject(requester: &Requester) -> Option<String> {
+    match requester {
+        Requester::Bootstrap(bootstrap) => Some(bootstrap.bootstrap_subject.clone()),
+        Requester::Token(_) => None,
+    }
+}
+
 /// Whether a request on an enrolment connection proves the certificate of its handshake (CLT-modes-and-gateway §19):
 /// a bootstrap proof there must name that certificate, and hold; a request without one
 /// proves the handshake's certificate alone.
 ///
 /// # Errors
 /// Returns the `BadRequest` text for a proof that does not hold or names another certificate.
+/// A request by token carries no proof at all: it proves no certificate (SEC-enrolment-by-token §5).
 fn proves_the_handshake(csr_pem: &str, handshake: &Requester) -> Result<(), String> {
     use sha2::{Digest as _, Sha256};
+    let handshake = match handshake {
+        Requester::Bootstrap(handshake) => handshake,
+        Requester::Token(_) => {
+            let der = fleet_pki::csr::der(csr_pem.as_bytes())?;
+            for proof in [
+                fleet_core::csr::Proof::Bootstrap,
+                fleet_core::csr::Proof::Renewal,
+            ] {
+                if fleet_core::csr::proof(&der, proof)?.is_some() {
+                    return Err(TOKEN_CARRIES_NO_PROOF.to_string());
+                }
+            }
+            return Ok(());
+        }
+    };
     match crate::ca::bootstrap_proof(csr_pem)? {
         Some(der) if hex::encode(Sha256::digest(&der)) != handshake.bootstrap_fingerprint => Err(
             "the bootstrap proof names another certificate than the one this connection presented"
@@ -1548,6 +1839,28 @@ mod tests {
                 "past the bound after {n}"
             );
         }
+    }
+
+    /// A request by token where the Server takes no enrolment request opens no connection, and
+    /// never falls through to a member's (SEC-enrolment-by-token §1 and §4).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn a_token_without_enrolment_opens_no_connection() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = Arc::new(AppState::new(dir.path().to_path_buf()).expect("state"));
+        let cases = AgentCases::new(state, Admission::open());
+        let token = Admitted {
+            id: "AAAAAAAAAAAAAAAA".to_string(),
+            subject: crate::revocation::SubjectValues::default(),
+        };
+        for websocket in [false, true] {
+            assert!(cases
+                .connect(Proofs::default(), None, Some(&token), websocket, None)
+                .is_none());
+        }
+        assert!(cases
+            .connect(Proofs::default(), None, None, false, None)
+            .is_some());
     }
 
     /// The list's body keeps the bytes it had before its shape moved to `fleet-core`, so an

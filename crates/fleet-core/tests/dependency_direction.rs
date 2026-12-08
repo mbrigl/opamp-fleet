@@ -108,10 +108,22 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("client", Adapter),
             // The backoff draws its jitter from `random`.
             ("client::backoff", Adapter),
+            // The recording `CONNECT` proxy the tests of every crate share, on `tokio`; built for
+            // the crate's tests alone, and included by `#[path]` from other crates' tests.
+            ("client::connect_proxy", Adapter),
+            // Every HTTPS client of a client, `fleet-tls`'s `reqwest` builder with the one proxy
+            // decision set on it (CLT-proxy-tunnel-in-fleet-transport §8, §9).
+            ("client::https", Adapter),
+            // The `CONNECT` exchange a WebSocket opens its tunnel through the proxy with, on
+            // `tokio` (CLT-proxy-tunnel-in-fleet-transport §5, §6).
+            ("client::tunnel", Adapter),
             ("client::ws", Adapter),
             // The rule that plaintext goes to the loopback literals alone, on the standard library's
             // address types (DEV-nine-crates-transport-apart §29).
             ("loopback", Core),
+            // The one proxy, its no-proxy list and the decision which connection goes through it,
+            // on the standard library and `zeroize` (CLT-proxy-tunnel-in-fleet-transport §1, §3).
+            ("proxy", Core),
             // The system's randomness, with `ring`, for the listener's spread and the backoff's
             // jitter.
             ("random", Adapter),
@@ -211,6 +223,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("configs", Core),
             ("deployments", Core),
             ("enrolment", Core),
+            ("enrolment_token", Core),
             ("fleet", Core),
             ("fleet::approval", Core),
             ("fleet::delivery", Core),
@@ -246,6 +259,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("fs::configs", Adapter),
             ("fs::deployments", Adapter),
             ("fs::enrolment", Adapter),
+            ("fs::enrolment_token", Adapter),
             ("fs::floors", Adapter),
             ("fs::packages", Adapter),
             ("fs::revocation", Adapter),
@@ -261,6 +275,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("postgres::configs", Adapter),
             ("postgres::deployments", Adapter),
             ("postgres::enrolment", Adapter),
+            ("postgres::enrolment_token", Adapter),
             ("postgres::floors", Adapter),
             ("postgres::audit", Adapter),
             ("postgres::audit_prune", Adapter),
@@ -274,6 +289,9 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // Test-only: the log capture the unit tests share, bound to `tracing_subscriber`.
             ("test_support", Adapter),
             ("tls", Adapter),
+            // The system's randomness and a constant-time comparison, with `ring` and
+            // `constant_time_eq`, behind the enrolment tokens' `TokenSecrets`.
+            ("token_secrets", Adapter),
             ("transport", Adapter),
         ],
     ),
@@ -1166,6 +1184,11 @@ fn a_role_without_a_source_file_is_reported() {
 /// and module path, each with the reason. Every other module with a role is named there, so a new
 /// module reaches the overview in the change that adds it (NUC-documents-are-fixed §4).
 const OVERVIEW_EXEMPT: &[(&str, &str, &str)] = &[
+    (
+        "fleet-transport",
+        "client::connect_proxy",
+        "the recording CONNECT proxy the tests of every crate share; built for tests alone",
+    ),
     (
         "fleet-agent",
         "bin::stub_agent",

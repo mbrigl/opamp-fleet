@@ -100,6 +100,9 @@ pub struct Served {
     pub enrolment: Arc<fleet_server::enrolment::Enrolment>,
     pub revocations: Arc<Revocations>,
     pub state_dir: PathBuf,
+    /// The enrolment tokens and the port of the enrolment listener, where the Server serves one
+    /// ([`start_with_tokens`](Self::start_with_tokens)).
+    pub tokens: Option<(Arc<fleet_server::enrolment_token::EnrolmentTokens>, u16)>,
     /// The runtime it is served on, when it owns one ([`start_on_its_own`](Self::start_on_its_own)).
     _runtime: Option<tokio::runtime::Runtime>,
 }
@@ -107,6 +110,17 @@ pub struct Served {
 impl Served {
     /// Started on the runtime the caller runs on.
     pub async fn start(life: i64) -> Self {
+        Self::start_with(life, false).await
+    }
+
+    /// [`start`](Self::start), with the enrolment listener and its tokens
+    /// (SEC-enrolment-by-token §1), as `[enrolment] token_listen` serves them.
+    #[allow(dead_code)] // each integration-test binary uses a different subset of this support
+    pub async fn start_with_tokens(life: i64) -> Self {
+        Self::start_with(life, true).await
+    }
+
+    async fn start_with(life: i64, with_tokens: bool) -> Self {
         let dir = tempfile::tempdir().expect("tempdir");
         let pki = dir.path();
         let client_ca = Ca::new(pki, "client-ca");
@@ -140,9 +154,23 @@ impl Served {
         )
         .expect("client ca")
         .with_validity(time::Duration::seconds(life));
+        let tokens = with_tokens.then(|| {
+            std::fs::create_dir_all(pki.join("fleet-configs")).expect("data directory");
+            Arc::new(
+                fleet_server::enrolment_token::EnrolmentTokens::open_on(
+                    Arc::new(fleet_server::clock::SystemClock),
+                    Arc::new(fleet_server::token_secrets::SystemSecrets),
+                    Box::new(fleet_server::fs::FsEnrolmentTokenStore::open(
+                        &pki.join("fleet-configs"),
+                    )),
+                )
+                .expect("tokens"),
+            )
+        });
         let state = Arc::new(
             AppState::new(pki.join("fleet-configs"))
                 .expect("state")
+                .with_enrolment_tokens(tokens.clone())
                 .with_client_ca(Some(signer))
                 .with_enrolment(Some(enrolment.clone()))
                 .with_revocations(Some(revocations.clone())),
@@ -164,6 +192,7 @@ impl Served {
                 bootstrap_ca_key_label: None,
                 max_pending_per_bootstrap:
                     fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+                token_listen: None,
             }),
         )
         .expect("server material");
@@ -181,6 +210,36 @@ impl Served {
             )
             .serve(fleet_server::agent_app(state.clone(), admission)),
         );
+        // The enrolment listener, as an instance with the Agent plane opens it: the Agent plane's
+        // certificate, no client certificate asked, `/v1/opamp` alone.
+        let tokens = match tokens {
+            Some(tokens) => {
+                let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+                let port = listener.local_addr().expect("addr").port();
+                tokio::spawn(
+                    fleet_server::listen::plane(
+                        listener,
+                        Some(
+                            planes
+                                .enrolment
+                                .rustls_config()
+                                .expect("enrolment listener config"),
+                        ),
+                        64,
+                        fleet_transport::server::listen::Handle::new(),
+                    )
+                    .serve(fleet_server::enrolment_app(
+                        state.clone(),
+                        fleet_server::agent_cases::Admission::new(false).with_enrolment(
+                            fleet_server::tls::Issuers::default(),
+                            Some(enrolment.clone()),
+                        ),
+                    )),
+                );
+                Some((tokens, port))
+            }
+            None => None,
+        };
         enrolment.open(600).expect("open the window");
         let state_dir = pki.join("client-state");
         Served {
@@ -190,8 +249,72 @@ impl Served {
             enrolment,
             revocations,
             state_dir,
+            tokens,
             _runtime: None,
         }
+    }
+
+    /// Issues an enrolment token for `max_hosts` hosts, with the customer and the site an approval
+    /// requires, and answers it: `ofe1.<id>.<secret>`.
+    #[allow(dead_code)] // each integration-test binary uses a different subset of this support
+    pub fn issue_token(&self, max_hosts: u32) -> String {
+        let (tokens, _) = self.tokens.as_ref().expect("a Server with tokens");
+        let subject = fleet_server::bootstrap::Subject {
+            organization: Some("Kunde GmbH".to_string()),
+            organizational_unit: Some("Werk Nord".to_string()),
+            ..fleet_server::bootstrap::Subject::default()
+        };
+        tokens
+            .issue(&subject, None, Some(max_hosts))
+            .expect("issue")
+            .token
+            .to_string()
+    }
+
+    /// The enrolment listener's endpoint, over `scheme`.
+    #[allow(dead_code)] // each integration-test binary uses a different subset of this support
+    pub fn enrolment_endpoint(&self, scheme: &str) -> String {
+        let (_, port) = self.tokens.as_ref().expect("a Server with tokens");
+        format!("{scheme}://localhost:{port}/v1/opamp")
+    }
+
+    /// The real Client with an enrolment token in `token_file` and no client certificate, over
+    /// `scheme` to both the Agent plane and the enrolment listener, with `settings` after its
+    /// top-level keys. Its output goes to `client.log` beside the PKI.
+    #[allow(dead_code)] // each integration-test binary uses a different subset of this support
+    pub fn client_by_token(
+        &self,
+        scheme: &str,
+        token_file: &Path,
+        settings: &str,
+    ) -> ClientUnderTest {
+        let pki = self.dir.path();
+        let config_path = pki.join("supervisor.toml");
+        std::fs::write(
+            &config_path,
+            format!(
+                "endpoint = \"{scheme}://localhost:{}/v1/opamp\"\nstate_dir = {:?}\n{settings}\n\
+                 [tls]\nca_file = {:?}\n[enrolment]\ntoken_file = {:?}\nendpoint = {:?}\n",
+                self.port,
+                self.state_dir.display().to_string(),
+                pki.join("client-ca.pem").display().to_string(),
+                token_file.display().to_string(),
+                self.enrolment_endpoint(scheme),
+            ),
+        )
+        .expect("write");
+        let output = pki.join("client.log");
+        let log = std::fs::File::create(&output).expect("output");
+        ClientUnderTest(
+            Command::new(env!("CARGO_BIN_EXE_supervisor"))
+                .arg("--config")
+                .arg(&config_path)
+                .stdout(log.try_clone().expect("output"))
+                .stderr(log)
+                .spawn()
+                .expect("spawn the client"),
+            Some(output),
+        )
     }
 
     /// Started on a runtime of its own, for a test that runs on none; served as long as it lives.

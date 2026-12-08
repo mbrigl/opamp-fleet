@@ -13,6 +13,7 @@ mod bootstrap;
 mod configs;
 mod deployments;
 mod enrolment;
+mod enrolment_token;
 mod floors;
 mod packages;
 mod revocation;
@@ -28,6 +29,7 @@ pub use bootstrap::FsBootstrapStore;
 pub use configs::FsConfigBackend;
 pub use deployments::FsDeploymentBackend;
 pub use enrolment::FsEnrolmentStore;
+pub use enrolment_token::FsEnrolmentTokenStore;
 pub use floors::FsFloorStore;
 pub use packages::FsPackageBackend;
 pub use revocation::FsLedgerStore;
@@ -60,8 +62,11 @@ pub const ENROLMENT: &str = "enrolment.json";
 /// The floor of each Agent type (PKG-versions-high-water-mark-floor §15).
 pub const PACKAGE_FLOORS: &str = "package-floors.json";
 
+/// The enrolment tokens (SEC-enrolment-by-token §7).
+pub const ENROLMENT_TOKENS: &str = "enrolment-tokens.json";
+
 /// Every file the layout names.
-const FILES: [&str; 3] = [REVOCATIONS, ENROLMENT, PACKAGE_FLOORS];
+const FILES: [&str; 4] = [REVOCATIONS, ENROLMENT, PACKAGE_FLOORS, ENROLMENT_TOKENS];
 
 /// Every directory the layout names, in the order the table of PKG-versions-high-water-mark-floor §23 lists them.
 pub const DIRECTORIES: [&str; 9] = [

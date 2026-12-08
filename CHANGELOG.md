@@ -19,6 +19,60 @@ carries a date once its tag exists.
 
 ### Added
 
+- **A host enrols with an enrolment token, still approved by an operator**
+  ([SEC-enrolment-by-token](docs/adr/SEC-enrolment-by-token.md)). `[enrolment] token_listen` in
+  `server.toml` opens the enrolment listener, a third port beside the Agent plane and the Operator
+  plane. It serves `/v1/opamp` alone, with the Agent plane's certificate, asks for no client
+  certificate, and admits nothing but a certificate request carrying `Authorization: Bearer
+  ofe1.<id>.<secret>`, inside an open window. A missing, wrong, ended, deleted or full token is
+  answered `401` and counts in the admission throttle. The Enrolments tab issues a token with the
+  six subject values, 1 to 90 days and 1 to 1024 hosts, shows it once with a copy button, lists and
+  deletes tokens, and names a pending request's token and its subject values; the API is
+  `POST`, `GET` and `DELETE /api/v1/enrolment-tokens`. `GET /api/v1/enrolments` lists `token` and
+  `token_subject` on a request by token, whose `bootstrap_*` fields are absent. The Server keeps
+  only the SHA-256 of a token's secret: in `data_dir/enrolment-tokens.json`, or in the table
+  `enrolment_tokens` of PostgreSQL (migration 25, which names 0.8.10 as the oldest Server;
+  `migrate-to-postgres` carries the tokens). On the Client, `[enrolment] token_file` and
+  `endpoint` in `supervisor.toml` enrol by the token in that file, sent to the enrolment listener
+  alone; `[tls] cert_file` and `key_file` are then not needed, and naming both fails the start.
+  The Client deletes the file once it connected with its issued certificate. `service install
+  --enrolment-token-file <path> --enrolment-endpoint <URL>` writes the section and copies the token
+  into the state directory; it starts no service, and the service enrols once you start it. The
+  questionnaire asks *certificate or token*. **What to do:**
+  nothing, unless you want hosts to enrol by token; then see
+  [Enrolment tokens](docs/manual/server.md#enrolment-tokens) and open the listener's port to the
+  hosts.
+
+- **The Client and the Gateway reach their Server through an HTTP proxy**
+  ([CLT-proxy-tunnel-in-fleet-transport](docs/adr/CLT-proxy-tunnel-in-fleet-transport.md)).
+  `[proxy] url = "http://<host>:<port>"` sends every connection off the loopback through that
+  proxy as a `CONNECT` tunnel: OpAMP over `wss://` and `https://`, enrolment, the probe of an
+  offered endpoint, package downloads, the floors, own telemetry, and a Gateway's upstream, cache,
+  revocation-list and floor fetches. TLS 1.3 and the client certificate run end to end inside it.
+  A host that is an IP literal in `127.0.0.0/8` or `::1` is reached directly, and nothing
+  plaintext reaches the proxy. `[proxy] no_proxy` lists the hosts reached directly: exact names,
+  suffixes with their dot, addresses and CIDR networks, matched as the URL writes the host, with
+  no name resolved. `[proxy] username` and `password_file` send Basic, to a proxy on the loopback
+  alone; a remote proxy that demands authentication is reached through a relay there, such as Cntlm
+  or Px. Every other form fails the start, naming the key or the entry. **What to do:** nothing,
+  unless the host reaches out only through a proxy; then see
+  [`[proxy]`](docs/manual/client-connection.md#proxy-through-an-http-proxy).
+
+- **`service install`, the `.msi` and `install.sh` take the proxy**
+  ([CLT-proxy-tunnel-in-fleet-transport §10](docs/adr/CLT-proxy-tunnel-in-fleet-transport.md)).
+  `service install --endpoint` takes `--proxy`, `--no-proxy`, `--proxy-username` and
+  `--proxy-password-file`, writes them as `[proxy]` into a file it creates, and enrols through the
+  proxy. It copies the password file's first line into `proxy-password` in the data
+  root, owner-only, and `password_file` names the copy; an existing file is kept, as
+  for `--endpoint`. `--interactive` and `service config` ask for the proxy and the hosts reached
+  directly. The `.msi` takes `PROXY`, `NOPROXY`, `PROXYUSERNAME` and `PROXYPASSWORDFILE`, and
+  `install.sh` and `install.ps1` take the four options; both scripts pass them on. `install.sh
+  --proxy` also fetches the package through the proxy, with Basic only to a proxy on a loopback IP
+  literal and only with `curl`, which reads the credential from its standard input;
+  `install.ps1 -Proxy` downloads the `.msi` with `Invoke-WebRequest -Proxy`, under the same
+  loopback rule. **What to do:** nothing; see
+  [Behind a proxy](docs/manual/client-install.md#behind-a-proxy).
+
 - **The Agent plane serves and signs ML-DSA-65 chains beside the classical ones**
   ([SEC-agent-plane-ml-dsa-chains](docs/adr/SEC-agent-plane-ml-dsa-chains.md)), in a build with
   the `post-quantum` feature, as the release artifacts are. `[tls] cert_file_ml_dsa` and
@@ -165,6 +219,15 @@ carries a date once its tag exists.
   without the feature, since no setting turns the hybrid off.
 
 ### Changed
+
+- **The Client no longer takes a proxy from its environment**
+  ([CLT-proxy-tunnel-in-fleet-transport §8](docs/adr/CLT-proxy-tunnel-in-fleet-transport.md)).
+  `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, in either case, are ignored on every
+  connection. Before, they steered the Client's `https://` OpAMP, its downloads and its own
+  telemetry, and could send a plaintext loopback endpoint to a proxy. **What to do:** a host that
+  reaches its Server, or its telemetry receiver, over `https://` only through such a variable loses
+  that path on upgrade. Write the proxy into `[proxy] url`, and the exemptions into `no_proxy`, in
+  the same step as the upgrade: an older Client refuses `[proxy]` as an unknown section.
 
 - **`opamp-fleetctl pki init --ml-dsa` now also makes the ML-DSA-65 CAs and server certificate**
   ([SEC-agent-plane-ml-dsa-chains §16](docs/adr/SEC-agent-plane-ml-dsa-chains.md)). Beside the

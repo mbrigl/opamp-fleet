@@ -297,7 +297,7 @@ impl AppState {
             .pending()
             .into_iter()
             .find(|pending| pending.id == id)
-            .and_then(|pending| pending.requester.gateway);
+            .and_then(|pending| pending.requester.gateway().map(str::to_string));
         let serial = enrolment.approve(id, signer, &host, &Approving(self), &revoked)?;
         // Recorded before the approval is answered (SRV-state-stores-contract-pair §9). The decision is written
         // already, so a record that cannot take it refuses nothing: the register answers for it.
@@ -537,7 +537,7 @@ impl Recorder for Approving<'_> {
         signed: &Signed,
         request: &str,
         instance_uid: &[u8],
-        bootstrap: &CertId,
+        bootstrap: Option<&CertId>,
     ) -> Result<Option<crate::revocation::Approved>, DecisionError> {
         let approved = match &self.0.revocations {
             Some(revocations) => Some(

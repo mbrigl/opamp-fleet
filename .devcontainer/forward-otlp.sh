@@ -21,8 +21,8 @@
 # scripts/check-store.sh probes a store at its own protocol for that reason.
 #
 # The host is reached by the name both Podman and Docker Desktop give it inside a container. On
-# Docker Engine on Linux, which gives it no such name, set OTLP_FORWARD_HOST in the container's
-# environment to the host's address (the bridge gateway, usually 172.17.0.1).
+# Docker Engine on Linux, which gives it no such name, export OTLP_FORWARD_HOST on the host, which
+# devcontainer.json passes in: the host's address (the bridge gateway, usually 172.17.0.1).
 #
 # Usage:
 #     .devcontainer/forward-otlp.sh

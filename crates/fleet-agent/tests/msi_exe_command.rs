@@ -46,6 +46,14 @@ const REGISTER_ACTIONS: [&str; 4] = [
     "RegisterService",
 ];
 const PROGRAM: &str = r"C:\Program Files\opamp-fleet\supervisor.exe";
+/// The flags of the proxy's properties, each set in the execute sequence where its property is
+/// (CLT-proxy-tunnel-in-fleet-transport §10).
+const PROXY_FLAGS: [&str; 4] = [
+    "PROXYFLAG",
+    "NOPROXYFLAG",
+    "PROXYUSERNAMEFLAG",
+    "PROXYPASSWORDFILEFLAG",
+];
 
 /// Split a command line into arguments by the C runtime's rules ("Parsing C++ command-line
 /// arguments"): whitespace separates arguments outside quotes; 2n backslashes before a quote
@@ -161,6 +169,10 @@ fn parse_formatted(exe_command: &str, self_update_flag: &str, fleet_files: &str)
         .replace("[FLEETFILES]", fleet_files)
         .replace("[BOOTSTRAPPASSWORDFILE]", BOOTSTRAPPASSWORDFILE)
         .replace("[SELFUPDATEFLAG]", self_update_flag);
+    // The proxy's flags, unset: an unset property formats to nothing.
+    let line = PROXY_FLAGS
+        .iter()
+        .fold(line, |line, flag| line.replace(&format!("[{flag}]"), ""));
     cli::parse_from(split_as_crt(&line)).unwrap_or_else(|e| panic!("the CLI refuses `{line}`: {e}"))
 }
 
@@ -618,6 +630,160 @@ fn the_appended_dot_resolves_to_the_directory_itself() {
             std::path::absolute(formatted).expect("absolute"),
             Path::new(resolved),
             "{formatted}"
+        );
+    }
+}
+
+/// The proxy's properties as a rollout types them, with a space in the password file's path.
+const PROXY: &str = "http://127.0.0.1:3128";
+const NOPROXY: &str = "fleet.lan,10.0.0.0/8";
+const PROXYUSERNAME: &str = "fleet";
+const PROXYPASSWORDFILE: &str = r"C:\ProgramData\fleet files\proxy.pass";
+/// What the password file holds, which no command line may.
+const PROXY_PASSWORD: &str = "pr0xy-msi-password";
+
+/// `command` as msiexec formats it with `set` the properties given and every other unset: each
+/// proxy flag is what its `SetProperty` formats to where its condition holds, and nothing where
+/// it does not, as an unset property formats to nothing.
+fn formatted_with_proxy(command: &str, set: &[(&str, &str)]) -> String {
+    let value = |property: &str| {
+        set.iter()
+            .find(|(name, _)| *name == property)
+            .map(|(_, value)| *value)
+    };
+    let format = |text: &str| {
+        let mut text = text.to_string();
+        for property in [
+            "ENDPOINT",
+            "FLEETFILES",
+            "BOOTSTRAPPASSWORDFILE",
+            "PROXY",
+            "NOPROXY",
+            "PROXYUSERNAME",
+            "PROXYPASSWORDFILE",
+        ] {
+            text = text.replace(&format!("[{property}]"), value(property).unwrap_or(""));
+        }
+        text
+    };
+    let mut line = format(&format!("\"{PROGRAM}\" {command}")).replace("[SELFUPDATEFLAG]", "");
+    for flag in PROXY_FLAGS {
+        let element = set_property(flag);
+        let condition = attribute(&element, "Condition").expect("a condition");
+        let resolved = if holds(&condition, &|property| value(property).is_some()) {
+            format(&attribute(&element, "Value").expect("a value"))
+        } else {
+            String::new()
+        };
+        line = line.replace(&format!("[{flag}]"), &resolved);
+    }
+    line
+}
+
+/// `msiexec ... PROXY=… NOPROXY=… PROXYUSERNAME=… PROXYPASSWORDFILE=…` hands every registration
+/// the four options, each from its own property and each only where its property is set, past
+/// the C runtime's split; the password file's path is passed and never what it holds. A property
+/// without what it needs is refused by `service install` itself
+/// (CLT-proxy-tunnel-in-fleet-transport §10).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[test]
+fn the_proxy_properties_ride_every_registration_as_the_install_s_options() {
+    let commands = exe_commands();
+    let all = [
+        ("ENDPOINT", ENDPOINT),
+        ("FLEETFILES", r"C:\fleet"),
+        ("BOOTSTRAPPASSWORDFILE", BOOTSTRAPPASSWORDFILE),
+        ("PROXY", PROXY),
+        ("NOPROXY", NOPROXY),
+        ("PROXYUSERNAME", PROXYUSERNAME),
+        ("PROXYPASSWORDFILE", PROXYPASSWORDFILE),
+    ];
+    for id in REGISTER_ACTIONS {
+        let command = &commands[id];
+        for flag in PROXY_FLAGS {
+            assert!(command.contains(&format!("[{flag}]")), "{id} lacks {flag}");
+        }
+        let line = formatted_with_proxy(command, &all);
+        assert!(!line.contains(PROXY_PASSWORD), "{line}");
+        let parsed = cli::parse_from(split_as_crt(&line));
+        if id == "RegisterService" {
+            assert!(parsed.is_err(), "the proxy without the endpoint: {line}");
+            continue;
+        }
+        let args = install_args(parsed.unwrap_or_else(|e| panic!("{line}: {e}")));
+        assert_eq!(args.proxy.as_deref(), Some(PROXY), "{id}");
+        assert_eq!(args.no_proxy, ["fleet.lan", "10.0.0.0/8"], "{id}");
+        assert_eq!(args.proxy_username.as_deref(), Some(PROXYUSERNAME), "{id}");
+        assert_eq!(
+            args.proxy_password_file.as_deref(),
+            Some(Path::new(PROXYPASSWORDFILE)),
+            "{id}"
+        );
+        assert_eq!(args.endpoint.as_deref(), Some(ENDPOINT), "{id}");
+    }
+
+    let endpoint_only = &commands["RegisterServiceWithEndpoint"];
+    let proxy_alone =
+        formatted_with_proxy(endpoint_only, &[("ENDPOINT", ENDPOINT), ("PROXY", PROXY)]);
+    let args = install_args(cli::parse_from(split_as_crt(&proxy_alone)).expect(&proxy_alone));
+    assert_eq!(args.proxy.as_deref(), Some(PROXY));
+    assert!(args.no_proxy.is_empty() && args.proxy_username.is_none());
+    assert!(
+        !proxy_alone.contains("--no-proxy"),
+        "no flag with an empty value"
+    );
+    for half in [
+        [("PROXYUSERNAME", PROXYUSERNAME)],
+        [("PROXYPASSWORDFILE", PROXYPASSWORDFILE)],
+    ] {
+        let line = formatted_with_proxy(
+            endpoint_only,
+            &[[("ENDPOINT", ENDPOINT), ("PROXY", PROXY)].as_slice(), &half].concat(),
+        );
+        assert!(cli::parse_from(split_as_crt(&line)).is_err(), "{line}");
+    }
+    let without_proxy = formatted_with_proxy(
+        endpoint_only,
+        &[("ENDPOINT", ENDPOINT), ("NOPROXY", NOPROXY)],
+    );
+    assert!(
+        cli::parse_from(split_as_crt(&without_proxy)).is_err(),
+        "{without_proxy}"
+    );
+}
+
+/// The proxy's properties are public and `Secure`, so that a command line sets them for the
+/// execute sequence, and empty by default; their flags are set in the execute sequence alone,
+/// before `InstallInitialize`, as `SELFUPDATEFLAG` is (CLT-proxy-tunnel-in-fleet-transport §10).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[test]
+fn the_proxy_properties_are_secure_and_empty_by_default() {
+    let source = package_source();
+    for id in ["PROXY", "NOPROXY", "PROXYUSERNAME", "PROXYPASSWORDFILE"] {
+        let property = source
+            .split("<Property")
+            .skip(1)
+            .map(|block| block[..block.find('>').expect("unterminated Property")].to_string())
+            .find(|element| attribute(element, "Id").as_deref() == Some(id))
+            .unwrap_or_else(|| panic!("no {id} property"));
+        assert_eq!(
+            attribute(&property, "Secure").as_deref(),
+            Some("yes"),
+            "{id}"
+        );
+        assert_eq!(attribute(&property, "Value"), None, "{id}");
+    }
+    for flag in PROXY_FLAGS {
+        let element = set_property(flag);
+        assert_eq!(
+            attribute(&element, "Sequence").as_deref(),
+            Some("execute"),
+            "{flag}"
+        );
+        assert_eq!(
+            attribute(&element, "Before").as_deref(),
+            Some("InstallInitialize"),
+            "{flag}"
         );
     }
 }

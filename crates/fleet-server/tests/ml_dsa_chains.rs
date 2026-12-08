@@ -147,6 +147,7 @@ async fn serve() -> Served {
                 max_new_connections_per_sec: None,
             }),
             operator: None,
+            enrolment: None,
             drain: std::time::Duration::from_secs(1),
             state: state.clone(),
             pace: None,

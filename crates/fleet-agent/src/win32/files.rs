@@ -398,12 +398,18 @@ pub fn withdraw_tree(top: &Entry, sid: &Sid, owner: &str) -> io::Result<Vec<Pass
     Ok(passed)
 }
 
+/// Reads an alias as the SID the system gives for it, so that an account the system writes by an
+/// alias (`LA`, `LG`, …) is the account its SID names.
+fn by_system(alias: &str) -> Option<Sid> {
+    super::sid_named(alias).ok()
+}
+
 fn withdraw_one(entry: &Entry, sid: &Sid, owner: &str) -> io::Result<()> {
     if entry.owner().ok().as_ref() == Some(sid) {
         entry.set_owner(owner)?;
     }
     let dacl = entry.dacl()?;
-    let without = dacl.without(sid.as_str());
+    let without = dacl.without_by(sid.as_str(), &by_system);
     if without != dacl {
         entry.set_dacl(&without)?;
     }
@@ -433,10 +439,10 @@ pub fn grant_tree(
     }
     let own = |entry: &Entry| if entry.dir { on_dir } else { on_file };
     let dacl = top.dacl()?;
-    if !again && on_top.iter().all(|ace| dacl.holds(ace)) {
+    if !again && on_top.iter().all(|ace| dacl.holds_by(ace, &by_system)) {
         return Ok(passed);
     }
-    top.set_dacl(&dacl.granting(sid, on_top))?;
+    top.set_dacl(&dacl.granting_by(sid, on_top, &by_system))?;
     if top.dir {
         let how = Walk {
             access: Access::Dacl,
@@ -448,7 +454,7 @@ pub fn grant_tree(
             top,
             how,
             &mut |entry, _| {
-                entry.set_dacl(&entry.dacl()?.granting(sid, own(entry)))?;
+                entry.set_dacl(&entry.dacl()?.granting_by(sid, own(entry), &by_system))?;
                 Ok(true)
             },
             &mut passed,

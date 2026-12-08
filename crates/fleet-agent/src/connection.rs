@@ -168,8 +168,10 @@ pub fn merge(
 ///
 /// None of the three is honoured, on purpose. `TLSConnectionSettings` is mostly a way to weaken
 /// verification — `insecure_skip_verify` would let a Server switch off the check that proves it is
-/// the Server — and trust here is an operator's file (SEC-tls13-bounded-input-capped-waits). `ProxyConnectionSettings` has
-/// nothing on this Client to configure. Offered `headers` have no reader on the Agent plane, which
+/// the Server — and trust here is an operator's file (SEC-tls13-bounded-input-capped-waits).
+/// `ProxyConnectionSettings` is the operator's local decision, `[proxy]` in `supervisor.toml`: a
+/// Server that set it would route the fleet's connections through a host of its choosing
+/// (CLT-proxy-tunnel-in-fleet-transport §8). Offered `headers` have no reader on the Agent plane, which
 /// admits by client certificate alone (SEC-admission-by-client-certificate): an applied one would be a value the Server plants
 /// on every connection of the fleet. They are named by their keys, never their values — the
 /// message travels to the Server and into the log file.
@@ -837,6 +839,93 @@ mod tests {
         let dialled =
             tokio::time::timeout(std::time::Duration::from_millis(200), listener.accept()).await;
         assert!(dialled.is_err(), "the refused endpoint was dialled");
+    }
+
+    /// The probe of an offer that moves to another `wss://` endpoint goes through the proxy of
+    /// `[proxy]`, as every connection of the Client does (CLT-proxy-tunnel-in-fleet-transport §2):
+    /// the proxy is asked for the offered endpoint, and its refusal is the probe's.
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[tokio::test]
+    async fn the_probe_of_an_offered_endpoint_goes_through_the_proxy() {
+        use crate::connect_proxy::{Answer, RecordingProxy};
+
+        fleet_tls::install_ring_provider();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let key = rcgen::KeyPair::generate().expect("key");
+        let ca = rcgen::CertificateParams::new(vec!["fleet.example".to_string()])
+            .expect("params")
+            .self_signed(&key)
+            .expect("certificate");
+        let ca_file = dir.path().join("ca.pem");
+        std::fs::write(&ca_file, ca.pem()).expect("ca");
+        let proxy = RecordingProxy::start(Answer::Raw(
+            b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n".to_vec(),
+        ))
+        .await;
+        let config: ClientConfig = toml::from_str(&format!(
+            "endpoint = \"wss://fleet.example/v1/opamp\"\nstate_dir = {:?}\n\
+             [tls]\nca_file = {:?}\n[proxy]\nurl = {:?}\n",
+            dir.path().join("state").display().to_string(),
+            ca_file.display().to_string(),
+            proxy.url(),
+        ))
+        .expect("config");
+        let error = verify(
+            &endpoint_only("wss://moved.example:4320/v1/opamp"),
+            &config,
+            never_reported,
+        )
+        .await
+        .expect_err("the proxy refused the tunnel");
+        assert!(error.contains("demands credentials"), "{error}");
+        assert_eq!(proxy.targets(), ["moved.example:4320"]);
+    }
+
+    /// The probe of an offered endpoint that `[proxy] no_proxy` names connects directly, on
+    /// either transport: the proxy is asked for nothing (CLT-proxy-tunnel-in-fleet-transport §4).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[tokio::test]
+    async fn the_probe_of_an_offered_endpoint_the_list_names_connects_directly() {
+        use crate::connect_proxy::{Answer, RecordingProxy};
+
+        fleet_tls::install_ring_provider();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let key = rcgen::KeyPair::generate().expect("key");
+        let ca = rcgen::CertificateParams::new(vec!["fleet.example".to_string()])
+            .expect("params")
+            .self_signed(&key)
+            .expect("certificate");
+        let ca_file = dir.path().join("ca.pem");
+        std::fs::write(&ca_file, ca.pem()).expect("ca");
+        let proxy = RecordingProxy::start(Answer::Tunnel).await;
+        let mut config: ClientConfig = toml::from_str(&format!(
+            "endpoint = \"wss://fleet.example/v1/opamp\"\nstate_dir = {:?}\n\
+             [tls]\nca_file = {:?}\n[proxy]\nurl = {:?}\nno_proxy = [\"moved.invalid\"]\n",
+            dir.path().join("state").display().to_string(),
+            ca_file.display().to_string(),
+            proxy.url(),
+        ))
+        .expect("config");
+        config
+            .proxy
+            .as_mut()
+            .expect("the section")
+            .resolve()
+            .expect("the list");
+        for offered in [
+            "wss://moved.invalid:4320/v1/opamp",
+            "https://moved.invalid:4320/v1/opamp",
+        ] {
+            // `.invalid` never resolves: the direct attempt fails, where the proxy would have
+            // been asked for it.
+            let error = verify(&endpoint_only(offered), &config, || {
+                Some(AgentToServer::default())
+            })
+            .await
+            .expect_err(offered);
+            assert!(error.contains("moved.invalid"), "{offered}: {error}");
+        }
+        assert!(proxy.targets().is_empty(), "{:?}", proxy.targets());
     }
 
     /// The verification connect presents the client certificate in force: a listener that

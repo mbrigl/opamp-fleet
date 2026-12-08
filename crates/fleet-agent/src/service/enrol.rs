@@ -36,6 +36,7 @@ pub fn written(state_dir: &Path) -> Vec<PathBuf> {
             crate::tls::PENDING_KEY_FILE,
             crate::tls::PENDING_CSR_FILE,
             crate::connection::SETTINGS_FILE,
+            crate::config::ENROLMENT_TOKEN_FILE,
         ]
         .map(|name| state_dir.join(name)),
     );
@@ -73,6 +74,24 @@ pub fn run(config: &ClientConfig, written: &Written, roots: &[&Path]) -> Result<
         });
         runtime::on_a_worker(connect(config, shutdown)).await
     })
+}
+
+/// [`run`] on the caller's runtime, until the issued certificate is stored or `shutdown` ends
+/// the wait: the enrolment `service install` runs, with what `written` answered, the proxy
+/// among it (CLT-proxy-tunnel-in-fleet-transport §10).
+///
+/// # Errors
+/// Returns what [`run`] returns.
+pub async fn run_until(
+    config: &ClientConfig,
+    written: &Written,
+    roots: &[&Path],
+    shutdown: Shutdown,
+) -> Result<(), String> {
+    let Some(config) = prepare(config, written, roots)? else {
+        return Ok(());
+    };
+    connect(config, shutdown).await
 }
 
 /// Connect with `bootstrap` as the client identity and keep the connection until the Server's
@@ -229,6 +248,37 @@ pub fn leave(config: &ClientConfig, written: &Written, roots: &[&Path]) -> Resul
     Ok(true)
 }
 
+/// Writes the enrolment token an install answered into `config`'s state directory, as
+/// [`ENROLMENT_TOKEN_FILE`](crate::config::ENROLMENT_TOKEN_FILE), for the service to enrol with
+/// when it starts (SEC-enrolment-by-token §6): owner-only, through a temporary name and a rename
+/// in the held directory, never through a link at the name, as [`leave`] leaves an identity. The
+/// install hands the state directory to the service's account, and on Windows has cut it off
+/// from other users first. Returns the copy's path.
+///
+/// # Errors
+/// Returns an error when the state directory cannot be prepared or the copy written.
+pub fn leave_token(
+    config: &ClientConfig,
+    token: &crate::locked::Locked<String>,
+) -> Result<PathBuf, String> {
+    Storage::enrolling(config.state_dir.clone())
+        .map_err(|e| format!("cannot prepare {}: {e}", config.state_dir.display()))?;
+    let dir = crate::csr::held(&config.state_dir)?;
+    let copy = config.state_dir.join(crate::config::ENROLMENT_TOKEN_FILE);
+    // Sized before it is filled, so no growth leaves an unwiped copy behind
+    // (SEC-secrets-wiped-client-copies-locked §2).
+    let mut contents = zeroize::Zeroizing::new(String::with_capacity(token.len() + 1));
+    contents.push_str(token);
+    contents.push('\n');
+    dir.write(
+        crate::config::ENROLMENT_TOKEN_FILE,
+        contents.as_bytes(),
+        0o600,
+    )
+    .map_err(|e| format!("cannot write {}: {e}", copy.display()))?;
+    Ok(copy)
+}
+
 /// The bootstrap identity `service install --no-wait` left the service (CLT-msi-enrols-in-one-step
 /// §4), read once into memory and bounded as a `bootstrap.p12` is
 /// (SEC-bootstrap-certificates-and-enrolment §15), where this Client is not enrolled. An enrolled
@@ -313,10 +363,45 @@ pub async fn with_left(
     Ok(issued)
 }
 
-/// `service uninstall` (CLT-msi-enrols-in-one-step §4): deletes the bootstrap identity an install
-/// left in `state_dir` and keeps everything else there. A link at either name is removed as a
-/// link, its target kept. A state directory that is gone holds nothing to delete; one that is a
-/// link is refused. Returns whether anything was deleted.
+/// The service's enrolment with the enrolment token `config` holds, read at start
+/// (SEC-enrolment-by-token §6): the request goes to `[enrolment] endpoint` with the token as
+/// `Authorization: Bearer`, its key fingerprint is logged, and the wait lasts until the issued
+/// certificate, proved by a connection to `endpoint`, is stored. `false` where `shutdown` ended the
+/// wait first. The token file is deleted by the start that goes on, once enrolled.
+///
+/// # Errors
+/// Returns an error when the enrolment cannot run.
+pub async fn with_token(config: ClientConfig, shutdown: Shutdown) -> Result<bool, String> {
+    let state_dir = config.state_dir.clone();
+    let enrolment = config
+        .enrolling_by_token()
+        .map(|(endpoint, _)| endpoint.to_string())
+        .unwrap_or_default();
+    let issued = until_issued(config, shutdown, |pending| match pending {
+        Some(fingerprint) => tracing::info!(
+            enrolment_endpoint = %enrolment,
+            key_fingerprint = %fingerprint,
+            "enrolling with the enrolment token: the request is in flight, and an operator \
+             approves it by its key fingerprint"
+        ),
+        None => tracing::info!(
+            enrolment_endpoint = %enrolment,
+            "enrolling with the enrolment token: an operator approves the request by the key \
+             fingerprint logged as it is generated"
+        ),
+    })
+    .await?;
+    if issued {
+        tracing::info!(state_dir = %state_dir.display(), "enrolled: the issued certificate is stored");
+    }
+    Ok(issued)
+}
+
+/// `service uninstall` (CLT-msi-enrols-in-one-step §4, SEC-enrolment-by-token §6): deletes the
+/// bootstrap identity and the copy of the enrolment token an install left in `state_dir`, and
+/// keeps everything else there. A link at any of these names is removed as a link, its target
+/// kept. A state directory that is gone holds nothing to delete; one that is a link is refused.
+/// Returns whether anything was deleted.
 ///
 /// # Errors
 /// Returns an error naming the file that cannot be deleted, or the state directory that cannot
@@ -327,13 +412,23 @@ pub fn forget_left_in(state_dir: &Path) -> Result<bool, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(e) => return Err(format!("cannot open {}: {e}", state_dir.display())),
     };
-    forget_left(&dir)
+    let identity = forget_left(&dir)?;
+    Ok(forget_in(&dir, &[crate::config::ENROLMENT_TOKEN_FILE])? || identity)
 }
 
 /// Deletes the identity an install left in `dir`, what of it is there; whether anything was.
 fn forget_left(dir: &HeldDir) -> Result<bool, String> {
+    forget_in(
+        dir,
+        &[crate::tls::LEFT_CERT_FILE, crate::tls::LEFT_KEY_FILE],
+    )
+}
+
+/// Deletes the entries `names` in `dir`, a link as a link, what of them is there; whether
+/// anything was.
+fn forget_in(dir: &HeldDir, names: &[&str]) -> Result<bool, String> {
     let mut deleted = false;
-    for name in [crate::tls::LEFT_CERT_FILE, crate::tls::LEFT_KEY_FILE] {
+    for name in names {
         match dir.remove(name) {
             Ok(()) => deleted = true,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -364,6 +459,9 @@ fn prepare(
     let mut config = config.clone();
     if let Some(answered) = &written.answered {
         take_answered(&mut config, answered);
+        // The proxy the run answered, or none, whatever the file says by then
+        // (CLT-proxy-tunnel-in-fleet-transport §10).
+        config.proxy.clone_from(&written.proxy);
     }
     holds_to_named(&config, written)?;
     // A run that answered nothing kept the file, and each `[tls]` path in it is the file's word,
@@ -414,8 +512,10 @@ fn take_answered(config: &mut ClientConfig, answered: &Answered) {
 }
 
 /// Reads what a privileged enrolment connects with, once, into `config`: the certificates of
-/// `[tls] ca_file`, and the bootstrap identity, which a `bootstrap.p12` already opened to in
-/// memory (SEC-bootstrap-certificates-and-enrolment §15). The connection then reads none of these files again.
+/// `[tls] ca_file`, the password of `[proxy] password_file` where none is held yet, and the
+/// bootstrap identity, which a `bootstrap.p12` already opened to in memory
+/// (SEC-bootstrap-certificates-and-enrolment §15). The connection then reads none of these files
+/// again.
 ///
 /// `service install` and `service config` run as root or an Administrator, and these paths come
 /// from answers whose defaults `supervisor.toml` gives, a file the service's account can rewrite
@@ -441,6 +541,20 @@ fn read_once(
     };
     if let (None, Some(ca)) = (&config.ca_pem, config.ca_file()) {
         config.ca_pem = Some(crate::tls::certificates_in(ca, read(ca)?.to_vec())?);
+    }
+    // The proxy's password, where the run holds none yet: `password_file` is the file's word,
+    // which the service's account may have written, and a link at its name is refused wherever
+    // it lies (CLT-proxy-tunnel-in-fleet-transport §10, CLT-accounts-network-and-sysusers §11).
+    if let Some(proxy) = &mut config.proxy {
+        proxy.read_password_by(|path, limit| {
+            fleet_util::nofollow::read_privileged(
+                path,
+                roots,
+                Some(&state_dir),
+                fleet_util::nofollow::Named::ByAccountFile,
+                limit,
+            )
+        })?;
     }
     config.bootstrap_identity = Some(match bootstrap {
         Bootstrap::Pair { cert, key } => fleet_util::identity::BootstrapIdentity {
@@ -1272,6 +1386,187 @@ mod tests {
             assert!(forget_left_in(state_dir).expect("the link deleted"));
             assert!(std::fs::symlink_metadata(state_dir.join(crate::tls::LEFT_KEY_FILE)).is_err());
             assert!(target.exists(), "what the link led to stays");
+        }
+    }
+
+    /// `service uninstall` deletes the copy of the enrolment token an install left, through the
+    /// held state directory, a link at its name as a link, and keeps everything else there.
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn an_uninstall_deletes_the_token_copy_an_install_left() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state_dir = dir.path().join("state");
+        let config = ClientConfig {
+            state_dir: state_dir.clone(),
+            ..ClientConfig::default()
+        };
+        let token = crate::locked::Locked::new(
+            crate::locked::SecretKind::EnrolmentToken,
+            "ofe1.aWQ.c2VjcmV0".to_string(),
+        );
+        let copy = leave_token(&config, &token).expect("left");
+        std::fs::write(state_dir.join(crate::storage::UID_FILE), "kept").expect("uid");
+
+        assert!(forget_left_in(&state_dir).expect("deleted"));
+        assert!(
+            std::fs::symlink_metadata(&copy).is_err(),
+            "the copy is gone"
+        );
+        assert!(state_dir.join(crate::storage::UID_FILE).exists());
+        assert!(!forget_left_in(&state_dir).expect("nothing left"));
+
+        #[cfg(unix)]
+        {
+            let target = dir.path().join("elsewhere");
+            std::fs::write(&target, "kept").expect("write");
+            std::os::unix::fs::symlink(&target, &copy).expect("link");
+            assert!(forget_left_in(&state_dir).expect("the link deleted"));
+            assert!(std::fs::symlink_metadata(&copy).is_err());
+            assert_eq!(std::fs::read_to_string(&target).expect("kept"), "kept");
+        }
+    }
+
+    /// `config` with the `[proxy]` of `toml`, checked as a load checks it.
+    fn with_proxy(mut config: ClientConfig, toml: &str) -> ClientConfig {
+        let section: crate::config::ClientConfig = toml::from_str(toml).expect("a [proxy] section");
+        config.proxy = section
+            .checked(Path::new("supervisor.toml"))
+            .expect("checks")
+            .proxy;
+        config
+    }
+
+    /// A run that answered a proxy enrols through it, Basic and its no-proxy list included,
+    /// whatever the file says by then; one that answered no proxy enrols directly
+    /// (CLT-proxy-tunnel-in-fleet-transport §10, CLT-accounts-network-and-sysusers §28).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn a_run_that_answered_a_proxy_enrols_through_it_whatever_the_file_says() {
+        let account = tempfile::tempdir().expect("account");
+        let admin = tempfile::tempdir().expect("admin");
+        let (ca, _) = pair();
+        let ca_path = admin.path().join("ca.pem");
+        std::fs::write(&ca_path, &ca).expect("ca");
+        let mut answered = crate::config::ProxyConfig::given(
+            "http://127.0.0.1:3128",
+            &["fleet.lan".to_string()],
+            Some(("fleet", &account.path().join("proxy-password"))),
+        )
+        .expect("a proxy");
+        answered
+            .take_password(zeroize::Zeroizing::new("pr0xy-pw".to_string()))
+            .expect("Basic");
+        // What the account rewrote: another proxy, whose password file is no file to read.
+        let rewritten = with_proxy(
+            config(account.path(), &ca_path),
+            "[proxy]\nurl = \"http://127.0.0.9:1\"\nusername = \"theirs\"\n\
+             password_file = \"/dev/zero\"\n",
+        );
+        let written = |proxy| {
+            enrolling(
+                bootstrap(admin.path()),
+                Written {
+                    answered: Some(Answered {
+                        endpoint: "wss://fleet.example.com/v1/opamp".to_string(),
+                        ca: None,
+                    }),
+                    proxy,
+                    ..Written::default()
+                },
+            )
+        };
+
+        let prepared = prepare_enrolling(&rewritten, &written(Some(answered)), &[account.path()])
+            .expect("prepared from the answers");
+        let proxy = prepared.http_proxy().expect("the answered proxy");
+        assert_eq!(proxy.to_string(), "http://127.0.0.1:3128");
+        assert!(proxy.authenticates());
+        assert!(!proxy.tunnels("wss://fleet.lan/v1/opamp"));
+        assert!(proxy.tunnels("wss://fleet.example.com/v1/opamp"));
+
+        let prepared = prepare_enrolling(&rewritten, &written(None), &[account.path()])
+            .expect("prepared from the answers");
+        assert!(prepared.http_proxy().is_none(), "no proxy was answered");
+    }
+
+    /// A run that answered nothing enrols through the file's proxy, and reads the password file
+    /// it names once, as the file's word: a link at its name is refused wherever it lies, and its
+    /// target is not read (CLT-proxy-tunnel-in-fleet-transport §10,
+    /// CLT-accounts-network-and-sysusers §11).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport, CLT-accounts-network-and-sysusers
+    #[cfg(unix)]
+    #[test]
+    fn a_kept_file_s_proxy_password_is_read_once_through_no_link() {
+        let account = tempfile::tempdir().expect("account");
+        let admin = tempfile::tempdir().expect("admin");
+        let (ca, _) = pair();
+        let ca_path = admin.path().join("ca.pem");
+        std::fs::write(&ca_path, &ca).expect("ca");
+        let secret = admin.path().join("secret");
+        std::fs::write(&secret, "not-for-the-proxy\n").expect("secret");
+        let password = admin.path().join("proxy-password");
+        std::fs::write(&password, "pr0xy-pw\n").expect("password");
+        let link = admin.path().join("linked-password");
+        std::os::unix::fs::symlink(&secret, &link).expect("link");
+        let kept = |file: &Path| {
+            with_proxy(
+                config(account.path(), &ca_path),
+                &format!(
+                    "[proxy]\nurl = \"http://127.0.0.1:3128\"\nusername = \"fleet\"\n\
+                     password_file = {:?}\n",
+                    file.display().to_string()
+                ),
+            )
+        };
+        let written = enrolling(bootstrap(admin.path()), Written::default());
+
+        let prepared =
+            prepare_enrolling(&kept(&password), &written, &[account.path()]).expect("prepared");
+        assert!(prepared.http_proxy().expect("the proxy").authenticates());
+
+        let err = prepare_enrolling(&kept(&link), &written, &[account.path()])
+            .expect_err("a link at the password file");
+        assert!(err.contains("[proxy] password_file"), "{err}");
+        assert!(!err.contains("not-for-the-proxy"), "{err}");
+    }
+
+    /// The token an install answered lands in the state directory as `enrolment-token`, its line
+    /// alone, readable by its owner alone, and over a link at the name the link goes and its
+    /// target stays as it was (SEC-enrolment-by-token §6, CLT-accounts-network-and-sysusers §15).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn an_answered_token_is_left_in_the_state_directory_owner_only() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state_dir = dir.path().join("state");
+        let config = ClientConfig {
+            state_dir: state_dir.clone(),
+            ..ClientConfig::default()
+        };
+        let token = crate::locked::Locked::new(
+            crate::locked::SecretKind::EnrolmentToken,
+            "ofe1.aWQ.c2VjcmV0".to_string(),
+        );
+        #[cfg(unix)]
+        let target = {
+            std::fs::create_dir_all(&state_dir).expect("state");
+            let target = dir.path().join("elsewhere");
+            std::fs::write(&target, "kept").expect("write");
+            std::os::unix::fs::symlink(&target, state_dir.join("enrolment-token")).expect("link");
+            target
+        };
+        let copy = leave_token(&config, &token).expect("left");
+        assert_eq!(copy, state_dir.join("enrolment-token"));
+        assert_eq!(
+            std::fs::read_to_string(&copy).expect("read"),
+            "ofe1.aWQ.c2VjcmV0\n"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let meta = std::fs::symlink_metadata(&copy).expect("meta");
+            assert!(meta.is_file(), "the link was replaced");
+            assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+            assert_eq!(std::fs::read_to_string(target).expect("read"), "kept");
         }
     }
 }

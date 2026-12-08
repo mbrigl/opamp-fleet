@@ -376,6 +376,9 @@ struct Instance {
     state: Arc<fleet_server::fleet::AppState>,
     agent: SocketAddr,
     operator: SocketAddr,
+    /// The enrolment listener, open where the Agent plane is, as with `[enrolment] token_listen`
+    /// (SEC-enrolment-by-token §1), on a schema that holds the tokens' table.
+    enrolling: SocketAddr,
     revocations: Arc<Revocations>,
     floors: Arc<PackageFloors>,
     enrolment: Arc<Enrolment>,
@@ -629,6 +632,9 @@ impl Instance {
         fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let name = schema.name.clone();
+        // The tokens' table is migration 25: a release before it, on the schema it leaves, has no
+        // tokens and opens no enrolment listener (SEC-enrolment-by-token §7).
+        let tokens_table = version.is_none_or(|(_, migrations)| migrations.len() >= 25);
         let database = tokio::task::spawn_blocking(move || match version {
             Some((release, migrations)) => Database::open(
                 &config,
@@ -680,6 +686,7 @@ impl Instance {
                 bootstrap_ca_key_label: None,
                 max_pending_per_bootstrap:
                     fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+                token_listen: None,
             }
         });
         let audit = signing.map(|_| Arc::new(token::Recorded::default()));
@@ -725,6 +732,16 @@ impl Instance {
             .with_revocations(Some(revocations.clone()))
             .with_floors(Some(floors.clone()))
             .with_enrolment(Some(enrolment.clone()))
+            .with_enrolment_tokens(tokens_table.then(|| {
+                Arc::new(
+                    fleet_server::enrolment_token::EnrolmentTokens::open_on(
+                        clock.clone(),
+                        Arc::new(fleet_server::token_secrets::SystemSecrets),
+                        records.enrolment_tokens(),
+                    )
+                    .expect("tokens"),
+                )
+            }))
             .with_audit(
                 audit
                     .clone()
@@ -760,6 +777,16 @@ impl Instance {
         if let Some(throttle) = &throttle {
             admission = admission.with_throttle(throttle.clone());
         }
+        // The enrolment listener shares the Agent plane's throttle, as the binary wires it.
+        let mut token_admission = fleet_server::agent_cases::Admission::new(false).with_enrolment(
+            fleet_server::tls::Issuers::default(),
+            Some(enrolment.clone()),
+        );
+        if let Some(throttle) = &throttle {
+            token_admission = token_admission.with_throttle(throttle.clone());
+        }
+        let enrolling_app = (planes.agent && tokens_table)
+            .then(|| fleet_server::enrolment_app(state.clone(), token_admission));
         let agents = planes
             .agent
             .then(|| fleet_server::agent_app(state.clone(), admission));
@@ -812,12 +839,15 @@ impl Instance {
         let state_kept = state.clone();
         let agent_listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let operator_listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let enrolling_listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let agent = agent_listener.local_addr().expect("addr");
         let operator = operator_listener.local_addr().expect("addr");
+        let enrolling = enrolling_listener.local_addr().expect("addr");
         // The listener of a plane the instance leaves closed is let go: its address is one
         // nothing listens on.
         let agent_listener = planes.agent.then_some(agent_listener);
         let operator_listener = planes.operator.then_some(operator_listener);
+        let enrolling_listener = (planes.agent && tokens_table).then_some(enrolling_listener);
         let (stop, stopped) = tokio::sync::oneshot::channel();
         let held = lease.held();
         tokio::spawn(async move {
@@ -841,6 +871,18 @@ impl Instance {
                             max_new_connections_per_sec: None,
                         }
                     }),
+                    enrolment: enrolling_app
+                        .zip(enrolling_listener)
+                        .map(|(router, listener)| fleet_server::instance::Plane {
+                            router,
+                            listener,
+                            tls: material
+                                .enrolment
+                                .rustls_config()
+                                .expect("enrolment listener"),
+                            max_connections: 64,
+                            max_new_connections_per_sec: Some(200),
+                        }),
                     drain: Duration::from_secs(1),
                     state,
                     pace: None,
@@ -859,6 +901,7 @@ impl Instance {
             state: state_kept,
             agent,
             operator,
+            enrolling,
             revocations,
             floors,
             enrolment,
@@ -2583,7 +2626,7 @@ fn enrolment_request(
     key: &str,
 ) -> (
     fleet_server::enrolment::Request,
-    fleet_server::enrolment::Requester,
+    fleet_server::enrolment::BootstrapRequester,
 ) {
     (
         fleet_server::enrolment::Request {
@@ -2592,7 +2635,7 @@ fn enrolment_request(
             key_fingerprint: key.to_string(),
             instance_uid: key.as_bytes().to_vec(),
         },
-        fleet_server::enrolment::Requester {
+        fleet_server::enrolment::BootstrapRequester {
             bootstrap_subject: "CN=bootstrap".to_string(),
             carried: Ok(fleet_server::revocation::SubjectValues::default()),
             bootstrap_fingerprint: "bootstrap".to_string(),
@@ -2646,7 +2689,7 @@ impl fleet_server::enrolment::Recorder for Registering<'_> {
         signed: &fleet_server::revocation::Signed,
         _: &str,
         instance_uid: &[u8],
-        bootstrap: &CertId,
+        bootstrap: Option<&CertId>,
     ) -> Result<Option<fleet_server::revocation::Approved>, fleet_server::enrolment::DecisionError>
     {
         self.0
@@ -2951,6 +2994,7 @@ async fn a_decision_asked_through_one_instance_while_another_decides_is_answered
     a.enrolment.open(600).expect("A opens the window");
     let id = "ab".repeat(32);
     let (request, requester) = enrolment_request(&id);
+    let requester = fleet_server::enrolment::Requester::Bootstrap(requester);
     let on_a = a.enrolment.clone();
     assert_eq!(
         tokio::task::spawn_blocking(move || on_a.submit(request, requester))
@@ -3075,7 +3119,10 @@ async fn the_bound_of_the_enrolment_queue_counts_the_requests_of_every_instance(
                 let (request, mut requester) = enrolment_request(&key);
                 requester.bootstrap = CertId::new(b"bootstrap CA", &format!("{name}{n:04x}"));
                 assert_eq!(
-                    enrolment.submit(request, requester),
+                    enrolment.submit(
+                        request,
+                        fleet_server::enrolment::Requester::Bootstrap(requester)
+                    ),
                     Submitted::Waiting,
                     "{key}"
                 );
@@ -3130,6 +3177,7 @@ async fn an_instance_reads_nothing_again_for_its_own_notifications() {
     let keys: Vec<String> = (0..10).map(|n| format!("wave-{n}")).collect();
     for key in &keys {
         let (request, requester) = enrolment_request(key);
+        let requester = fleet_server::enrolment::Requester::Bootstrap(requester);
         let on_a = a.enrolment.clone();
         assert_eq!(
             tokio::task::spawn_blocking(move || on_a.submit(request, requester))
@@ -7996,4 +8044,156 @@ async fn an_honest_record_holds_after_a_prune_while_a_closed_self_pruned_chain_r
     let honest = verified_against(&schema, &key).await;
     assert!(!honest.failed, "{:?}", honest.lines);
     assert!(a.close(Duration::from_secs(5)));
+}
+
+/// Asks for enrolment with `token` and a CSR of a fresh key on `instance`'s enrolment listener,
+/// over plain HTTP, and answers the status.
+async fn ask_with_token(instance: &Instance, pki: &Pki, token: &str) -> reqwest::StatusCode {
+    use prost::Message as _;
+    let (csr, _key) = fresh_csr();
+    operator_client(pki)
+        .post(format!(
+            "https://localhost:{}/v1/opamp",
+            instance.enrolling.port()
+        ))
+        .header(reqwest::header::CONTENT_TYPE, "application/x-protobuf")
+        .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(csr_report(&InstanceUid::default(), csr).encode_to_vec())
+        .send()
+        .await
+        .expect("send")
+        .status()
+}
+
+/// Issues an enrolment token filing at most `max_hosts` keys through `instance`'s Operator plane,
+/// and answers its id and the token.
+async fn issue_token_through(instance: &Instance, pki: &Pki, max_hosts: u32) -> (String, String) {
+    let response = operator_client(pki)
+        .post(operator_url(instance, "/api/v1/enrolment-tokens"))
+        .json(&serde_json::json!({
+            "subject": { "organization": "Kunde GmbH", "organizational_unit": "Werk Nord" },
+            "max_hosts": max_hosts,
+        }))
+        .send()
+        .await
+        .expect("issue");
+    assert_eq!(response.status(), reqwest::StatusCode::CREATED);
+    let issued: serde_json::Value = response.json().await.expect("json");
+    (
+        issued["id"].as_str().expect("id").to_string(),
+        issued["token"].as_str().expect("token").to_string(),
+    )
+}
+
+/// Two instances whose enrolment window is open, A's opened and B's taken up.
+async fn two_enrolling(pki: &Pki, schema: &Schema) -> (Instance, Instance) {
+    let a = Instance::start(pki, schema, schema.config_on(schema.config.port)).await;
+    let b = Instance::start(pki, schema, schema.config_on(schema.config.port)).await;
+    a.enrolment.open(600).expect("A opens the window");
+    assert!(
+        eventually(Duration::from_secs(10), || b.enrolment.is_open()).await,
+        "B never took up the window A opened"
+    );
+    (a, b)
+}
+
+/// A token with `max_hosts = 1`, asked with two keys at once through two instances, files exactly
+/// one of them: the other is answered `401`, round after round (SEC-enrolment-by-token §7).
+/// Verifies: SEC-enrolment-by-token, SRV-instance-opens-chosen-planes
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_hosts_asking_at_once_through_two_instances_file_one_key_of_a_one_host_token() {
+    let Some(schema) = Schema::named() else {
+        return;
+    };
+    let pki = Pki::new();
+    let (a, b) = two_enrolling(&pki, &schema).await;
+    for round in 0..5 {
+        let (_, token) = issue_token_through(&a, &pki, 1).await;
+        let (on_a, on_b) = tokio::join!(
+            ask_with_token(&a, &pki, &token),
+            ask_with_token(&b, &pki, &token)
+        );
+        let mut answered = [on_a, on_b];
+        answered.sort();
+        assert_eq!(
+            answered,
+            [reqwest::StatusCode::OK, reqwest::StatusCode::UNAUTHORIZED],
+            "round {round}"
+        );
+    }
+    assert!(
+        eventually(Duration::from_secs(10), || a.enrolment.pending().len() == 5).await,
+        "one request a token: {:?}",
+        a.enrolment.pending()
+    );
+}
+
+/// A token deleted through one instance's Operator plane is answered `401` by the other's
+/// enrolment listener at once (SEC-enrolment-by-token §3 and §7).
+/// Verifies: SEC-enrolment-by-token, SRV-instance-opens-chosen-planes
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_token_deleted_through_one_instance_is_answered_401_by_the_other() {
+    let Some(schema) = Schema::named() else {
+        return;
+    };
+    let pki = Pki::new();
+    let (a, b) = two_enrolling(&pki, &schema).await;
+    let (id, token) = issue_token_through(&a, &pki, 2).await;
+    assert_eq!(
+        ask_with_token(&b, &pki, &token).await,
+        reqwest::StatusCode::OK,
+        "B admits the token A issued"
+    );
+    let deleted = operator_client(&pki)
+        .delete(operator_url(&a, &format!("/api/v1/enrolment-tokens/{id}")))
+        .send()
+        .await
+        .expect("delete");
+    assert_eq!(deleted.status(), reqwest::StatusCode::NO_CONTENT);
+    assert_eq!(
+        ask_with_token(&b, &pki, &token).await,
+        reqwest::StatusCode::UNAUTHORIZED
+    );
+}
+
+/// While a live lease names a release before the first that files requests by token, an
+/// instance of this release answers a valid token `503` and files nothing: the older instance
+/// reads the queue and could not read such a request. Once that lease is gone, the same token
+/// files its request (SEC-enrolment-by-token §7, SRV-instance-opens-chosen-planes §16).
+/// Verifies: SEC-enrolment-by-token, SRV-instance-opens-chosen-planes
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn requests_by_token_wait_while_an_instance_of_an_older_release_serves() {
+    let Some(schema) = Schema::named() else {
+        return;
+    };
+    let pki = Pki::new();
+    let config = || schema.config_on(schema.config.port);
+    let older = Instance::start_as(&pki, &schema, config(), "0.8.10", as_0_8_10()).await;
+    let newer = Instance::start(&pki, &schema, config()).await;
+    newer.enrolment.open(600).expect("the window");
+    let (_, token) = issue_token_through(&newer, &pki, 2).await;
+    assert_eq!(
+        ask_with_token(&newer, &pki, &token).await,
+        reqwest::StatusCode::SERVICE_UNAVAILABLE,
+        "an instance of 0.8.10 serves the queue"
+    );
+    assert!(newer.enrolment.pending().is_empty(), "nothing filed");
+    assert_eq!(
+        schema.query("SELECT count(*)::text FROM enrolment_requests"),
+        ["0"]
+    );
+    // The older instance stops, and its orderly shutdown releases its lease.
+    drop(older);
+    assert!(
+        eventually(Duration::from_secs(15), || schema.query(
+            "SELECT count(*)::text FROM leases WHERE release = '0.8.10' AND expires_at > now()"
+        ) == ["0"])
+        .await,
+        "the lease of 0.8.10 was never released"
+    );
+    assert_eq!(
+        ask_with_token(&newer, &pki, &token).await,
+        reqwest::StatusCode::OK,
+        "filed once no older instance serves"
+    );
 }

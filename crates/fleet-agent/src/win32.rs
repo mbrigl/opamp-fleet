@@ -1415,6 +1415,18 @@ mod system {
         Ok(Local(sid))
     }
 
+    /// The SID an SDDL SID string names, a SID or an alias such as `LA` for an account of this
+    /// machine or its domain, in its canonical text (ConvertStringSidToSidW,
+    /// ConvertSidToStringSidW).
+    ///
+    /// # Errors
+    /// Returns why the text names no SID.
+    pub fn sid_named(text: &str) -> io::Result<Sid> {
+        let sid = sid_of(text)?;
+        // SAFETY: a valid SID the system allocated, held until after the call.
+        unsafe { sid_text(sid.0) }
+    }
+
     /// A boundary descriptor named `name` that holds the Administrators' SID and the high
     /// integrity level, deleted when dropped (CreateBoundaryDescriptorW, AddSIDToBoundaryDescriptor,
     /// AddIntegrityLabelToBoundaryDescriptor, DeleteBoundaryDescriptor). The label keeps a process
@@ -2244,6 +2256,31 @@ mod tests {
 
         let own = own_sid().expect("own");
         SecurityDescriptor::from_sddl(&pipe_sddl(&own, &own)).expect("the system reads it");
+    }
+}
+
+/// What the system reads an SDDL alias as.
+#[cfg(all(test, windows))]
+mod sid_tests {
+    /// The system reads a well-known alias as its well-known SID, `LA` as this machine's built-in
+    /// Administrator (relative identifier 500), and an alias it does not know as no SID.
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn the_system_reads_an_alias_as_its_sid() {
+        for (alias, sid) in [
+            ("SY", "S-1-5-18"),
+            ("BA", "S-1-5-32-544"),
+            ("BU", "S-1-5-32-545"),
+        ] {
+            assert_eq!(super::sid_named(alias).expect(alias).as_str(), sid);
+        }
+        let administrator = super::sid_named("LA").expect("LA");
+        assert!(
+            administrator.as_str().starts_with("S-1-5-21-")
+                && administrator.as_str().ends_with("-500"),
+            "{administrator}"
+        );
+        assert!(super::sid_named("XX").is_err());
     }
 }
 

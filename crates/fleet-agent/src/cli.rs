@@ -105,6 +105,9 @@ fn config_named(matches: &ArgMatches) -> bool {
 }
 
 /// Top-level subcommands.
+// Parsed once per run and matched at once, as `ServiceAction` is: a box would only move the
+// arguments of `install`.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Run the Client in the foreground (the default when no subcommand is given).
@@ -279,6 +282,9 @@ fn parse_sid(text: &str) -> Result<crate::win32::Sid, String> {
 }
 
 /// Service-lifecycle actions (`service install|config|uninstall|start|stop|status`).
+// Parsed once per run and matched at once: the size of `install`'s arguments costs nothing, and a
+// box would only move them.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Subcommand)]
 pub enum ServiceAction {
     // CLT-installed-service-capped-log and CLT-accounts-network-and-sysusers decide the layout this lays out.
@@ -381,6 +387,68 @@ pub struct InstallArgs {
     /// is no way to give it on the command line or in the environment.
     #[arg(long, value_name = "PATH")]
     pub bootstrap_password_file: Option<PathBuf>,
+    // CLT-proxy-tunnel-in-fleet-transport §10.
+    /// Write `[proxy] url` with this HTTP proxy, `http://<host>:<port>`, into the configuration
+    /// this install writes, and enrol through it.
+    ///
+    /// Every connection the Client opens off the loopback then goes through the proxy by
+    /// `CONNECT`. Like `--endpoint`, it only ever affects a file this install creates; an existing
+    /// configuration is kept untouched.
+    #[arg(
+        long,
+        value_name = "URL",
+        requires = "endpoint",
+        conflicts_with = "interactive"
+    )]
+    pub proxy: Option<String>,
+    // CLT-proxy-tunnel-in-fleet-transport §10.
+    /// Write `[proxy] no_proxy` with these hosts, suffixes, addresses and networks, separated by
+    /// commas: what the Client reaches directly rather than through `--proxy`.
+    #[arg(long, value_name = "LIST", requires = "proxy", value_delimiter = ',')]
+    pub no_proxy: Vec<String>,
+    // CLT-proxy-tunnel-in-fleet-transport §10.
+    /// Write `[proxy] username`, to authenticate to `--proxy` by Basic, with the password
+    /// `--proxy-password-file` holds. Only a proxy on a loopback IP literal is sent a credential.
+    #[arg(
+        long,
+        value_name = "NAME",
+        requires_all = ["proxy", "proxy_password_file"]
+    )]
+    pub proxy_username: Option<String>,
+    // CLT-proxy-tunnel-in-fleet-transport §10.
+    /// Read the password for `--proxy-username` from the first line of this file, and copy that
+    /// line into the data root, readable by the Client's account alone, as `[proxy] password_file`.
+    ///
+    /// The file given is read once and left as it is. There is no way to give the password on the
+    /// command line or in the environment.
+    #[arg(
+        long,
+        value_name = "PATH",
+        requires_all = ["proxy", "proxy_username"]
+    )]
+    pub proxy_password_file: Option<PathBuf>,
+    // SEC-enrolment-by-token §6.
+    /// Enrol with the enrolment token in the first line of this file, instead of a bootstrap
+    /// identity, sending it to `--enrolment-endpoint` alone.
+    ///
+    /// The install copies the token into the state directory, readable by the Client's account
+    /// alone, writes `[enrolment]` naming the copy into the configuration it creates, and starts
+    /// the service, which enrols when it starts and deletes the copy once it connected with its
+    /// issued certificate. The file given is read once and left as it is. There is no way to give
+    /// the token on the command line or in the environment. Like `--endpoint`, it only ever
+    /// affects a file this install creates.
+    #[arg(
+        long,
+        value_name = "PATH",
+        requires_all = ["endpoint", "enrolment_endpoint"],
+        conflicts_with = "interactive"
+    )]
+    pub enrolment_token_file: Option<PathBuf>,
+    // SEC-enrolment-by-token §6.
+    /// The Server's enrolment listener, `wss://` or `https://`, that `--enrolment-token-file`'s
+    /// token goes to: its `[enrolment] token_listen`.
+    #[arg(long, value_name = "URL", requires = "enrolment_token_file")]
+    pub enrolment_endpoint: Option<String>,
     // CLT-msi-enrols-in-one-step.
     /// Leave the enrolment to the service instead of waiting for an operator's approval.
     ///
@@ -1218,5 +1286,128 @@ mod tests {
     fn the_version_flag_reports_the_baked_in_version() {
         let err = Cli::try_parse_from(["client", "--version"]).unwrap_err();
         assert!(err.to_string().contains(fleet_core::version::current()));
+    }
+
+    /// The proxy options ride `--endpoint`, as the self-update answer does: the list splits at
+    /// commas, Basic takes its username and its password file together, and each needs the proxy
+    /// (CLT-proxy-tunnel-in-fleet-transport §10).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn install_takes_the_proxy_options_beside_the_endpoint() {
+        let base = [
+            "client",
+            "service",
+            "install",
+            "--endpoint",
+            "wss://h/v1/opamp",
+        ];
+        let given = install(
+            &[
+                &base[..],
+                &[
+                    "--proxy",
+                    "http://127.0.0.1:3128",
+                    "--no-proxy",
+                    "a.lan,10.0.0.0/8",
+                    "--proxy-username",
+                    "fleet",
+                    "--proxy-password-file",
+                    "/root/proxy.pass",
+                ],
+            ]
+            .concat(),
+        );
+        assert_eq!(given.proxy.as_deref(), Some("http://127.0.0.1:3128"));
+        assert_eq!(given.no_proxy, ["a.lan", "10.0.0.0/8"]);
+        assert_eq!(given.proxy_username.as_deref(), Some("fleet"));
+        assert_eq!(
+            given.proxy_password_file.as_deref(),
+            Some(std::path::Path::new("/root/proxy.pass"))
+        );
+        let without = install(&base);
+        assert!(without.proxy.is_none() && without.no_proxy.is_empty());
+
+        for refused in [
+            &[
+                "client",
+                "service",
+                "install",
+                "--proxy",
+                "http://127.0.0.1:3128",
+            ][..],
+            &[
+                "client",
+                "service",
+                "install",
+                "--interactive",
+                "--proxy",
+                "http://p:1",
+            ][..],
+            &[&base[..], &["--no-proxy", "a.lan"]].concat()[..],
+            &[
+                &base[..],
+                &["--proxy", "http://p:1", "--proxy-username", "u"],
+            ]
+            .concat()[..],
+            &[
+                &base[..],
+                &["--proxy", "http://p:1", "--proxy-password-file", "/f"],
+            ]
+            .concat()[..],
+            &[
+                &base[..],
+                &["--proxy-username", "u", "--proxy-password-file", "/f"],
+            ]
+            .concat()[..],
+        ] {
+            assert!(Cli::try_parse_from(refused).is_err(), "{refused:?}");
+        }
+    }
+
+    /// The token rides `--endpoint` as the proxy does: `--enrolment-token-file` and
+    /// `--enrolment-endpoint` stand together, need the endpoint, and are no questionnaire's
+    /// (SEC-enrolment-by-token §6).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn install_takes_the_enrolment_token_beside_the_endpoint() {
+        let base = [
+            "client",
+            "service",
+            "install",
+            "--endpoint",
+            "wss://h/v1/opamp",
+        ];
+        let token = [
+            "--enrolment-token-file",
+            "/root/enrolment-token",
+            "--enrolment-endpoint",
+            "wss://h:4322/v1/opamp",
+        ];
+        let given = install(&[&base[..], &token[..]].concat());
+        assert_eq!(
+            given.enrolment_token_file.as_deref(),
+            Some(std::path::Path::new("/root/enrolment-token"))
+        );
+        assert_eq!(
+            given.enrolment_endpoint.as_deref(),
+            Some("wss://h:4322/v1/opamp")
+        );
+        let without = install(&base);
+        assert!(without.enrolment_token_file.is_none() && without.enrolment_endpoint.is_none());
+
+        for refused in [
+            &[
+                "client", "service", "install", token[0], token[1], token[2], token[3],
+            ][..],
+            &[&base[..], &token[..2]].concat()[..],
+            &[&base[..], &token[2..]].concat()[..],
+            &[
+                &["client", "service", "install", "--interactive"][..],
+                &token[..],
+            ]
+            .concat()[..],
+        ] {
+            assert!(Cli::try_parse_from(refused).is_err(), "{refused:?}");
+        }
     }
 }

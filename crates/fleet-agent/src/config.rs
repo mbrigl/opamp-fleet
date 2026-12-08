@@ -58,6 +58,13 @@ pub struct ClientConfig {
     pub gateway: Option<GatewayConfig>,
     /// Optional TLS trust override for `wss://` / `https://` endpoints.
     pub tls: Option<TlsConfig>,
+    /// The one HTTP proxy this Client reaches off the loopback through, by `CONNECT`
+    /// (CLT-proxy-tunnel-in-fleet-transport §1); absent means it connects directly.
+    pub proxy: Option<ProxyConfig>,
+    /// `[enrolment]`: the enrolment token this Client enrols with while it holds no certificate
+    /// the Server issued, and the enrolment listener it sends the token to
+    /// (SEC-enrolment-by-token §6); absent means it enrols with a bootstrap identity, if at all.
+    pub enrolment: Option<EnrolmentConfig>,
     /// An `[auth]` section a file written for an earlier version still holds. The Client sends
     /// no credential (SEC-admission-by-client-certificate §3): the section is read only so that it does not fail the
     /// load — whatever keys it has — and nothing in it is kept. Its presence is what
@@ -1048,6 +1055,293 @@ impl GatewayConfig {
     }
 }
 
+/// `[proxy]` (CLT-proxy-tunnel-in-fleet-transport §1, §4, §7).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProxyConfig {
+    /// `http://<host>:<port>`, read when the file is: any other form fails the start, naming
+    /// `[proxy] url`. Optional here only so that a section without it fails the start naming the
+    /// key, rather than with the parser's words. Once the configuration is checked, it carries the
+    /// no-proxy list; once the running Client has read the password, the credential too.
+    #[serde(default, deserialize_with = "proxy_url")]
+    pub url: Option<fleet_transport::proxy::Proxy>,
+    /// `[proxy] no_proxy`: the hosts and networks this Client connects to directly (§4).
+    #[serde(default)]
+    pub no_proxy: Option<Vec<String>>,
+    /// `[proxy] username`: Basic, to a proxy on a loopback IP literal alone (§7).
+    #[serde(default)]
+    pub username: Option<String>,
+    /// `[proxy] password_file`: the file whose first line is the Basic password (§7).
+    #[serde(default)]
+    pub password_file: Option<PathBuf>,
+    /// An inline `password`, which is refused naming `password_file`: what it held is not kept.
+    #[serde(default, rename = "password")]
+    inline_password: Option<serde::de::IgnoredAny>,
+    /// The password `password_file` holds, read by the running Client alone
+    /// ([`ClientConfig::read_proxy_password`]), locked against swap and wiped when it is dropped
+    /// (SEC-secrets-wiped-client-copies-locked §5).
+    #[serde(skip)]
+    pub password: Option<crate::locked::Locked<String>>,
+}
+
+impl ProxyConfig {
+    /// Checks the section and sets the no-proxy list on the proxy: a section that names no
+    /// proxy, a list without one, an inline password, half of Basic, or Basic to a proxy off the
+    /// loopback fails the start, naming the key. It reads no file: a privileged step loads the
+    /// configuration too, and never reads a file the service's account could have put a link at
+    /// (CLT-accounts-network-and-sysusers §11).
+    pub(crate) fn resolve(&mut self) -> Result<(), String> {
+        let Some(proxy) = self.url.take() else {
+            if self.no_proxy.is_some() {
+                return Err(
+                    "[proxy] no_proxy needs [proxy] url — the list names the hosts reached \
+                     directly rather than through the proxy"
+                        .to_string(),
+                );
+            }
+            return Err(
+                "[proxy] url is required — write url = \"http://<host>:<port>\", or drop the \
+                 section to connect directly"
+                    .to_string(),
+            );
+        };
+        if self.inline_password.is_some() {
+            return Err(
+                "[proxy] password is not read — write the password into a file readable by this \
+                 Client alone and name it in [proxy] password_file"
+                    .to_string(),
+            );
+        }
+        let proxy = match &self.no_proxy {
+            Some(entries) => proxy
+                .bypassing(entries)
+                .map_err(|e| format!("[proxy] no_proxy: {e}"))?,
+            None => proxy,
+        };
+        match (&self.username, &self.password_file) {
+            (None, None) => {}
+            (Some(_), None) => {
+                return Err(
+                    "[proxy] username needs [proxy] password_file, the file whose first line is \
+                     the password"
+                        .to_string(),
+                )
+            }
+            (None, Some(_)) => {
+                return Err("[proxy] password_file needs [proxy] username".to_string());
+            }
+            // The loopback rule and the username's form, with no password read.
+            (Some(username), Some(_)) => {
+                proxy
+                    .clone()
+                    .with_basic(username, "")
+                    .map_err(|e| format!("[proxy] username: {e}"))?;
+            }
+        }
+        self.url = Some(proxy);
+        Ok(())
+    }
+
+    /// `[proxy]` from the proxy options of an install, checked as a loaded section is
+    /// ([`ProxyConfig::resolve`]): `url`, the `no_proxy` entries, and Basic's `username` with its
+    /// `password_file`. No file is read (CLT-proxy-tunnel-in-fleet-transport §10).
+    ///
+    /// # Errors
+    /// Returns the refusal of the section, naming its key or entry.
+    pub fn given(
+        url: &str,
+        no_proxy: &[String],
+        basic: Option<(&str, &Path)>,
+    ) -> Result<Self, String> {
+        let mut section = ProxyConfig {
+            url: Some(
+                fleet_transport::proxy::Proxy::parse(url.trim())
+                    .map_err(|e| format!("[proxy] url: {e}"))?,
+            ),
+            no_proxy: (!no_proxy.is_empty()).then(|| no_proxy.to_vec()),
+            username: basic.map(|(username, _)| username.to_string()),
+            password_file: basic.map(|(_, file)| file.to_path_buf()),
+            inline_password: None,
+            password: None,
+        };
+        section.resolve()?;
+        Ok(section)
+    }
+
+    /// Reads the password `password_file` names with `read`, which is handed the path and the
+    /// most the file may hold, and sets it as [`ProxyConfig::take_password`] does; without
+    /// `username`, or with the password already held, nothing. A privileged step passes a read
+    /// that follows no link the service's account can place (CLT-accounts-network-and-sysusers
+    /// §11).
+    ///
+    /// # Errors
+    /// Returns an error naming `[proxy] password_file` when the file cannot be read, holds more
+    /// than 4 KiB, is not UTF-8, or its first line is empty.
+    pub fn read_password_by(
+        &mut self,
+        read: impl FnOnce(&Path, u64) -> std::io::Result<zeroize::Zeroizing<Vec<u8>>>,
+    ) -> Result<(), String> {
+        let (None, Some(_), Some(path)) = (&self.password, &self.username, &self.password_file)
+        else {
+            return Ok(());
+        };
+        let password = proxy_password(path, read(path, PROXY_PASSWORD_LIMIT))?;
+        self.take_password(password)
+    }
+
+    /// Holds `password` in the locked buffer and sets Basic of `username` and it on the proxy:
+    /// the password `password_file` holds, already read; without `username` or `url`, nothing.
+    ///
+    /// # Errors
+    /// Returns an error naming the keys when the proxy refuses the credential.
+    pub fn take_password(&mut self, password: zeroize::Zeroizing<String>) -> Result<(), String> {
+        let Some(username) = &self.username else {
+            return Ok(());
+        };
+        let Some(proxy) = self.url.take() else {
+            return Ok(());
+        };
+        let password = crate::locked::Locked::from_zeroizing(
+            crate::locked::SecretKind::ProxyPassword,
+            password,
+        );
+        let proxy = proxy
+            .with_basic(username, &password)
+            .map_err(|e| format!("[proxy] username or password_file: {e}"))?;
+        self.password = Some(password);
+        self.url = Some(proxy);
+        Ok(())
+    }
+}
+
+/// The most a `[proxy] password_file` may hold.
+const PROXY_PASSWORD_LIMIT: u64 = 4096;
+
+/// The password `[proxy] password_file` holds, from what `read` read of it: its first line,
+/// without its `\n` or `\r\n` and without a leading UTF-8 byte order mark, in a buffer wiped when
+/// it is dropped. A failed read, one that is
+/// not UTF-8, or one with an empty first line is refused, naming the key.
+fn proxy_password(
+    path: &Path,
+    read: std::io::Result<zeroize::Zeroizing<Vec<u8>>>,
+) -> Result<zeroize::Zeroizing<String>, String> {
+    let named = |why: &str| format!("[proxy] password_file {}: {why}", path.display());
+    let bytes = read.map_err(|e| named(&e.to_string()))?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| named("not UTF-8 text"))?;
+    // A byte order mark an editor wrote is no part of the password, as `install.ps1` reads it.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let line = text.split('\n').next().unwrap_or_default();
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    if line.is_empty() {
+        return Err(named("its first line is empty"));
+    }
+    Ok(zeroize::Zeroizing::new(line.to_string()))
+}
+
+/// Reads `[proxy] url` through `fleet-transport`'s grammar, naming the key in a refusal.
+fn proxy_url<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<fleet_transport::proxy::Proxy>, D::Error> {
+    let url = String::deserialize(deserializer)?;
+    fleet_transport::proxy::Proxy::parse(&url)
+        .map(Some)
+        .map_err(|e| serde::de::Error::custom(format!("[proxy] url: {e}")))
+}
+
+/// `[enrolment]` (SEC-enrolment-by-token §6): a host enrols by an enrolment token rather than a
+/// bootstrap identity.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnrolmentConfig {
+    /// `[enrolment] token_file`: the file whose first line is the token, `ofe1.<id>.<secret>`.
+    /// Read only by the running Client while it is not enrolled, and deleted once it connected
+    /// with its issued certificate.
+    pub token_file: Option<PathBuf>,
+    /// `[enrolment] endpoint`: the Server's enrolment listener, `wss://` or `https://`, the one
+    /// place the token is sent.
+    pub endpoint: Option<String>,
+    /// The token `token_file` holds, read by the running Client alone
+    /// ([`ClientConfig::read_enrolment_token`]), locked against swap and wiped when it is dropped
+    /// (SEC-secrets-wiped-client-copies-locked §5).
+    #[serde(skip)]
+    pub token: Option<crate::locked::Locked<String>>,
+}
+
+/// The most an enrolment token file may hold (SEC-enrolment-by-token §6).
+pub const ENROLMENT_TOKEN_LIMIT: u64 = 256;
+
+/// The name of the copy of the enrolment token an install writes into the state directory
+/// (SEC-enrolment-by-token §6).
+pub const ENROLMENT_TOKEN_FILE: &str = "enrolment-token";
+
+impl EnrolmentConfig {
+    /// Checks the section: `token_file` and `endpoint` stand together, the endpoint is held to the
+    /// transport rule (SEC-tls13-bounded-input-capped-waits), and a token never stands beside a
+    /// bootstrap pair. It reads no file: a privileged step loads the configuration too
+    /// (CLT-accounts-network-and-sysusers §11).
+    fn check(&self, tls: Option<&TlsConfig>) -> Result<(), String> {
+        let endpoint = match (&self.token_file, &self.endpoint) {
+            (Some(_), Some(endpoint)) => endpoint,
+            (None, _) => {
+                return Err(
+                    "[enrolment] token_file is required — the file whose first line is the \
+                     enrolment token; drop the section to enrol with a bootstrap certificate"
+                        .to_string(),
+                )
+            }
+            (Some(_), None) => {
+                return Err(
+                    "[enrolment] endpoint is required beside token_file — the Server's \
+                     enrolment listener, wss://<host>:<port>/v1/opamp or https://…"
+                        .to_string(),
+                )
+            }
+        };
+        check_enrolment_endpoint(endpoint)?;
+        if tls.is_some_and(|tls| tls.cert_file.is_some() || tls.key_file.is_some()) {
+            return Err(
+                "[enrolment] token_file and [tls] cert_file and key_file name two ways in — \
+                 enrol with the token or with the bootstrap certificate, and remove the other"
+                    .to_string(),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Holds an enrolment endpoint to the rule of the Client's own endpoint
+/// (SEC-tls13-bounded-input-capped-waits): `wss://` or `https://`, plaintext on a loopback IP
+/// literal alone, naming `[enrolment] endpoint`.
+///
+/// # Errors
+/// Returns the refusal, naming the key.
+pub fn check_enrolment_endpoint(endpoint: &str) -> Result<(), String> {
+    fleet_transport::loopback::check_url(endpoint).map_err(|e| format!("[enrolment] endpoint {e}"))
+}
+
+/// The enrolment token `bytes` holds, read from `path`: its first line, without its line ending
+/// and without a leading UTF-8 byte order mark, of the form `ofe1.<id>.<secret>` in visible
+/// ASCII. The token itself never appears in an error, which names the file.
+///
+/// # Errors
+/// Returns an error naming `[enrolment] token_file` and the file when it holds no token.
+pub fn enrolment_token_in(path: &Path, bytes: &[u8]) -> Result<zeroize::Zeroizing<String>, String> {
+    let named = |why: &str| format!("[enrolment] token_file {}: {why}", path.display());
+    let text = std::str::from_utf8(bytes).map_err(|_| named("not UTF-8 text"))?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let line = text.split('\n').next().unwrap_or_default();
+    let line = line.strip_suffix('\r').unwrap_or(line).trim();
+    if !line.starts_with("ofe1.") || line.split('.').count() != 3 {
+        return Err(named(
+            "its first line is no enrolment token (ofe1.<id>.<secret>)",
+        ));
+    }
+    if !line.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err(named("the token holds a character no token has"));
+    }
+    Ok(zeroize::Zeroizing::new(line.to_string()))
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TlsConfig {
@@ -1173,6 +1467,8 @@ impl Default for ClientConfig {
             attributes: BTreeMap::new(),
             gateway: None,
             tls: None,
+            proxy: None,
+            enrolment: None,
             leftover_auth: None,
             packages: None,
             leftover_self_update: None,
@@ -1230,6 +1526,31 @@ impl ClientConfig {
         (secs > 0).then(|| std::time::Duration::from_secs(secs))
     }
 
+    /// The one HTTP proxy of `[proxy]`, with its no-proxy list and its credential once the
+    /// configuration is checked; `None` connects directly (CLT-proxy-tunnel-in-fleet-transport
+    /// §1). Every connection this Client opens off the loopback takes it (§2).
+    #[must_use]
+    pub fn http_proxy(&self) -> Option<&fleet_transport::proxy::Proxy> {
+        self.proxy.as_ref().and_then(|proxy| proxy.url.as_ref())
+    }
+
+    /// `[enrolment] token_file`, where the section names one (SEC-enrolment-by-token §6).
+    #[must_use]
+    pub fn enrolment_token_file(&self) -> Option<&Path> {
+        self.enrolment.as_ref()?.token_file.as_deref()
+    }
+
+    /// The enrolment listener and the token this Client sends it, while it holds no certificate
+    /// the Server issued and has read a token (SEC-enrolment-by-token §6); `None` else.
+    #[must_use]
+    pub fn enrolling_by_token(&self) -> Option<(&str, &crate::locked::Locked<String>)> {
+        if self.is_enrolled() {
+            return None;
+        }
+        let enrolment = self.enrolment.as_ref()?;
+        Some((enrolment.endpoint.as_deref()?, enrolment.token.as_ref()?))
+    }
+
     /// Checks a configuration as it was read from `path`: every rule a file must meet before
     /// anything starts, so a bad value fails startup rather than the first use of it. `path` only
     /// names the file in the error.
@@ -1255,6 +1576,18 @@ impl ClientConfig {
             .map_err(|e| format!("{}: {e}", path.display()))?;
         if let Some(tls) = &config.tls {
             tls.check()
+                .map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        if let Some(proxy) = &mut config.proxy {
+            proxy
+                .resolve()
+                .map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        // A token and a bootstrap pair are two ways in, and the token goes to the enrolment
+        // listener alone, held to the transport rule (SEC-enrolment-by-token §6).
+        if let Some(enrolment) = &config.enrolment {
+            enrolment
+                .check(config.tls.as_ref())
                 .map_err(|e| format!("{}: {e}", path.display()))?;
         }
         // Ignoring the old section would turn a written `enabled = false` into consent the moment
@@ -1749,6 +2082,204 @@ mod tests {
         std::fs::write(&path, "[logging]\nremote_level_secs = 60\n").expect("write");
         let loaded = ClientConfig::load(&path).expect("a minute loads");
         assert_eq!(loaded.logging.remote_level_secs, 60);
+    }
+
+    /// `[proxy] url` names an HTTP proxy by `http://<host>:<port>`, and every other form fails the
+    /// start naming the key, as does a section without it (CLT-proxy-tunnel-in-fleet-transport
+    /// §1).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn a_proxy_url_of_another_form_or_none_fails_the_start_naming_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        for body in [
+            "url = \"https://proxy.corp:3128\"",
+            "url = \"socks5://proxy.corp:1080\"",
+            "url = \"http://user:secret@proxy.corp:3128\"",
+            "url = \"http://proxy.corp:3128/path\"",
+            "url = \"http://proxy.corp:3128?q=1\"",
+            "url = \"http://proxy.corp:3128#f\"",
+            "url = \"http://proxy.corp\"",
+            "",
+        ] {
+            std::fs::write(&path, format!("[proxy]\n{body}\n")).expect("write");
+            let err = ClientConfig::load(&path).expect_err(body);
+            assert!(err.contains("[proxy] url"), "{body}: {err}");
+        }
+        std::fs::write(&path, "[proxy]\nurl = \"http://[fd00::1]:3128/\"\n").expect("write");
+        let loaded = ClientConfig::load(&path).expect("a proxy URL loads");
+        let proxy = loaded.proxy.and_then(|proxy| proxy.url).expect("the proxy");
+        assert_eq!(proxy.to_string(), "http://[fd00::1]:3128");
+        std::fs::write(&path, "endpoint = \"wss://fleet.example/v1/opamp\"\n").expect("write");
+        assert!(
+            ClientConfig::load(&path).expect("loads").proxy.is_none(),
+            "without the section, no proxy"
+        );
+    }
+
+    /// `[proxy] no_proxy` sets the list on the proxy, so every transport decides by it; an entry
+    /// of another form fails the start naming the key and the entry, and a list without `url`
+    /// names `[proxy] no_proxy` (CLT-proxy-tunnel-in-fleet-transport §4).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[test]
+    fn the_no_proxy_list_is_set_on_the_proxy_and_a_bad_entry_fails_the_start_naming_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        std::fs::write(
+            &path,
+            "[proxy]\nurl = \"http://proxy.corp:3128\"\n\
+             no_proxy = [\"gw.corp.example\", \".lan.example\", \"10.0.0.0/8\", \"fd00::/8\", \
+             \"192.0.2.7\"]\n",
+        )
+        .expect("write");
+        let loaded = ClientConfig::load(&path).expect("the list loads");
+        let proxy = loaded.http_proxy().expect("the proxy");
+        for direct in [
+            "wss://gw.corp.example/v1/opamp",
+            "https://a.lan.example/x",
+            "https://10.1.2.3/x",
+            "wss://[fd00::7]/v1/opamp",
+            "https://192.0.2.7/x",
+        ] {
+            assert!(!proxy.tunnels(direct), "{direct}");
+        }
+        for through in ["wss://a.gw.corp.example/v1/opamp", "https://lan.example/x"] {
+            assert!(proxy.tunnels(through), "{through}");
+        }
+        for entry in [
+            "",
+            "gw.corp.example:443",
+            "[fd00::1]",
+            "*.corp.example",
+            "gw.corp.example.",
+            "gw.cörp.example",
+            "10.0.0.0/33",
+            "10.0.0.1/8",
+        ] {
+            std::fs::write(
+                &path,
+                format!("[proxy]\nurl = \"http://proxy.corp:3128\"\nno_proxy = [{entry:?}]\n"),
+            )
+            .expect("write");
+            let err = ClientConfig::load(&path).expect_err(entry);
+            assert!(err.contains("[proxy] no_proxy"), "{entry}: {err}");
+            assert!(err.contains(&format!("{entry:?}")), "{entry}: {err}");
+        }
+        std::fs::write(&path, "[proxy]\nno_proxy = [\"gw.corp.example\"]\n").expect("write");
+        let err = ClientConfig::load(&path).expect_err("a list without url");
+        assert!(err.contains("[proxy] no_proxy"), "{err}");
+    }
+
+    /// `username` and `password_file` together select Basic to a loopback proxy: the running
+    /// Client reads the password at start into the locked buffer, and neither it nor the header
+    /// value shows in the configuration's `Debug`. Half of Basic, an inline `password`, and Basic
+    /// to a proxy off the loopback fail the load, naming the key, before any file is touched
+    /// (CLT-proxy-tunnel-in-fleet-transport §7).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport, SEC-secrets-wiped-client-copies-locked
+    #[test]
+    fn basic_takes_a_username_and_a_password_file_for_a_loopback_proxy_alone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let password = dir.path().join("proxy-password");
+        std::fs::write(&password, "s3cret-proxy-pw\r\nsecond line\n").expect("write");
+        let file = password.display().to_string();
+        let basic = |url: &str, file: &str| {
+            format!("[proxy]\nurl = \"{url}\"\nusername = \"fleet\"\npassword_file = {file:?}\n")
+        };
+        std::fs::write(&path, basic("http://127.0.0.1:3128", &file)).expect("write");
+        let mut loaded = ClientConfig::load(&path).expect("Basic loads");
+        assert!(
+            !loaded.http_proxy().expect("the proxy").authenticates(),
+            "a load reads no password"
+        );
+        loaded
+            .read_proxy_password()
+            .expect("the running Client reads it");
+        assert!(loaded.http_proxy().expect("the proxy").authenticates());
+        let held = loaded
+            .proxy
+            .as_ref()
+            .and_then(|proxy| proxy.password.as_ref())
+            .expect("the password is held");
+        assert_eq!(held.as_str(), "s3cret-proxy-pw", "the first line");
+        let shown = format!("{loaded:?}");
+        assert!(!shown.contains("s3cret"), "{shown}");
+        // `Basic fleet:s3cret-proxy-pw` in base64 begins so.
+        assert!(!shown.contains("ZmxlZXQ6"), "{shown}");
+        for (body, names) in [
+            ("username = \"fleet\"", "[proxy] password_file"),
+            (&*format!("password_file = {file:?}"), "[proxy] username"),
+            (
+                &*format!("username = \"fleet\"\npassword = \"inline\"\npassword_file = {file:?}"),
+                "[proxy] password_file",
+            ),
+        ] {
+            std::fs::write(
+                &path,
+                format!("[proxy]\nurl = \"http://127.0.0.1:3128\"\n{body}\n"),
+            )
+            .expect("write");
+            let err = ClientConfig::load(&path).expect_err(body);
+            assert!(err.contains(names), "{body}: {err}");
+            assert!(!err.contains("inline"), "{body}: {err}");
+        }
+        // The loopback rule decides before any file is touched: a missing one is not the error.
+        let missing = dir.path().join("no-such-file").display().to_string();
+        for (url, file) in [
+            ("http://proxy.corp:3128", file.as_str()),
+            ("http://localhost:3128", file.as_str()),
+            ("http://10.0.0.1:3128", file.as_str()),
+            ("http://proxy.corp:3128", missing.as_str()),
+        ] {
+            std::fs::write(&path, basic(url, file)).expect("write");
+            let err = ClientConfig::load(&path).expect_err(url);
+            assert!(err.contains("[proxy] username"), "{url}: {err}");
+            assert!(err.contains("loopback"), "{url}: {err}");
+        }
+        std::fs::write(&password, "\nsecond line\n").expect("write");
+        std::fs::write(&path, basic("http://127.0.0.1:3128", &file)).expect("write");
+        let mut loaded = ClientConfig::load(&path).expect("loads");
+        let err = loaded
+            .read_proxy_password()
+            .expect_err("an empty first line");
+        assert!(err.contains("[proxy] password_file"), "{err}");
+    }
+
+    /// A privileged load reads no `[proxy] password_file`: one that is a link, or missing, neither
+    /// is read nor fails the load. The running Client's own read refuses a link at the file's
+    /// name, and fails on a missing file, naming the key (CLT-accounts-network-and-sysusers §11,
+    /// CLT-proxy-tunnel-in-fleet-transport §7).
+    /// Verifies: CLT-accounts-network-and-sysusers, CLT-proxy-tunnel-in-fleet-transport
+    #[cfg(unix)]
+    #[test]
+    fn no_load_reads_the_proxy_password_and_the_running_clients_read_follows_no_link() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let target = dir.path().join("elsewhere");
+        std::fs::write(&target, "linked-pw\n").expect("write");
+        let link = dir.path().join("proxy-password");
+        std::os::unix::fs::symlink(&target, &link).expect("link");
+        let missing = dir.path().join("missing");
+        for (file, why) in [(&link, "a link"), (&missing, "missing")] {
+            std::fs::write(
+                &path,
+                format!(
+                    "[proxy]\nurl = \"http://127.0.0.1:3128\"\nusername = \"fleet\"\n\
+                     password_file = {:?}\n",
+                    file.display().to_string()
+                ),
+            )
+            .expect("write");
+            for loaded in [ClientConfig::load_held(&path), ClientConfig::load(&path)] {
+                let mut loaded = loaded.unwrap_or_else(|e| panic!("{why}: {e}"));
+                let proxy = loaded.proxy.as_ref().expect("the section");
+                assert!(proxy.password.is_none(), "{why}: a load read the password");
+                assert!(!loaded.http_proxy().expect("the proxy").authenticates());
+                let err = loaded.read_proxy_password().expect_err(why);
+                assert!(err.contains("[proxy] password_file"), "{why}: {err}");
+                assert!(!err.contains("linked-pw"), "{why}: {err}");
+            }
+        }
     }
 
     /// CLT-installed-service-capped-log: the rename must not turn a managed host into a silent one. A missing
@@ -3057,6 +3588,74 @@ mod tests {
                 "{text}: {err}"
             );
             assert!(err.contains("verification_key_ml_dsa"), "{text}: {err}");
+        }
+    }
+
+    /// `[enrolment]` loads with its two keys and reads no file; half of it fails the start naming
+    /// the key missing, and no `[tls]` pair is needed beside it (SEC-enrolment-by-token §6).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn the_enrolment_section_takes_both_keys_and_no_pair() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let missing = dir.path().join("no-such-token");
+        std::fs::write(
+            &path,
+            format!(
+                "[enrolment]\ntoken_file = {:?}\nendpoint = \"wss://fleet.example:4321/v1/opamp\"\n",
+                missing.display().to_string()
+            ),
+        )
+        .expect("write");
+        let loaded = ClientConfig::load_held(&path).expect("a load reads no token file");
+        assert_eq!(loaded.enrolment_token_file(), Some(missing.as_path()));
+        loaded
+            .check_admission()
+            .expect("a token stands in for the pair");
+        assert!(loaded.enrolling_by_token().is_none(), "no token read yet");
+        for (body, key) in [
+            ("token_file = \"t\"", "[enrolment] endpoint"),
+            (
+                "endpoint = \"wss://fleet.example/v1/opamp\"",
+                "[enrolment] token_file",
+            ),
+            (
+                "token_file = \"t\"\nendpoint = \"ftp://fleet.example/v1/opamp\"",
+                "[enrolment] endpoint",
+            ),
+        ] {
+            std::fs::write(&path, format!("[enrolment]\n{body}\n")).expect("write");
+            let err = ClientConfig::load(&path).expect_err(body);
+            assert!(err.contains(key), "{body}: {err}");
+        }
+    }
+
+    /// The token file is deleted through no link: a link at its name goes, its target stays, and
+    /// a file already gone is no error (SEC-enrolment-by-token §6).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn a_spent_token_file_is_deleted_and_a_link_at_it_as_a_link() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let token = dir.path().join("token");
+        let config = ClientConfig {
+            enrolment: Some(EnrolmentConfig {
+                token_file: Some(token.clone()),
+                endpoint: Some("wss://fleet.example/v1/opamp".to_string()),
+                token: None,
+            }),
+            ..ClientConfig::default()
+        };
+        std::fs::write(&token, "ofe1.aWQ.c2VjcmV0\n").expect("write");
+        assert_eq!(config.forget_enrolment_token(), Ok(Some(token.clone())));
+        assert!(!token.exists());
+        assert_eq!(config.forget_enrolment_token(), Ok(None));
+        #[cfg(unix)]
+        {
+            let target = dir.path().join("target");
+            std::fs::write(&target, "kept").expect("write");
+            std::os::unix::fs::symlink(&target, &token).expect("link");
+            assert_eq!(config.forget_enrolment_token(), Ok(Some(token.clone())));
+            assert!(target.exists(), "the link's target stays");
         }
     }
 }

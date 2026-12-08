@@ -157,6 +157,7 @@ fn the_token_signs_and_every_signature_is_audited() {
         bootstrap_ca_key_file: None,
         bootstrap_ca_key_label: Some("bootstrap-ca".to_string()),
         max_pending_per_bootstrap: 1,
+        token_listen: None,
     };
     let bootstrap = BootstrapCa::from_config_on(&enrolment, Some(&client_config), Some(&token))
         .expect("bootstrap CA")
@@ -453,6 +454,7 @@ fn a_bootstrap_key_on_the_token_is_its_own() {
         bootstrap_ca_key_file: None,
         bootstrap_ca_key_label: Some(label.to_string()),
         max_pending_per_bootstrap: 1,
+        token_listen: None,
     };
     let err = BootstrapCa::from_config_on(&named("client-ca"), Some(&client), Some(&token))
         .err()

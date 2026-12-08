@@ -37,6 +37,10 @@ $ opamp-fleet service uninstall --purge   # deregisters, then removes both roots
 | `--fleet-files <dir>` | `install` | Read the [fleet's files](#files-beside-the-program) from this directory instead of the program's. |
 | `--bootstrap-password-file <path>` | `install` | The password of a `bootstrap.p12`, on the file's first line. |
 | `--no-self-update` | `install` | Write `self_update = false` into a new file. |
+| `--proxy <url>` | `install` | Write `[proxy] url` into a new file, and enrol through the proxy. Needs `--endpoint`. See [Behind a proxy](#behind-a-proxy). |
+| `--no-proxy <list>` | `install` | Write `[proxy] no_proxy`, comma-separated. Needs `--proxy`. |
+| `--proxy-username <name>` | `install` | Write `[proxy] username`, for Basic to a proxy on a loopback IP literal. Needs `--proxy-password-file`. |
+| `--proxy-password-file <path>` | `install` | Copy the password on the file's first line into the data root, and write `[proxy] password_file` naming the copy. Needs `--proxy-username`. |
 | `--run-as <account>` | `install` | Run the service as this account and hand its files over. System scope only. See [its own account](#running-it-under-its-own-account). |
 | `--process-account <account>` | `install` | Run every Managed Process under this account. System scope only. See [Process account](client-process-account.md). |
 | `--no-process-account` | `install` | Drop the process account; excludes `--process-account`. |
@@ -134,6 +138,8 @@ CA certificate of the Server — the CA that signed its certificate (PEM path): 
 Bootstrap certificate this Client enrols with (PEM, or a PKCS#12 .p12 path): /etc/opamp/bootstrap.pem
 Private key of the bootstrap certificate (PEM path): /etc/opamp/bootstrap-key.pem
 Package verification key (hex Ed25519 public key; empty takes no packages): 3b6a27bc…
+HTTP proxy to the Server (http://<host>:<port>; empty for none):
+no proxy: this Client connects to its Server directly
 copied /var/lib/opamp-fleet/server-ca.pem
 wrote /var/lib/opamp-fleet/supervisor.toml
 enrolling with wss://fleet.example.com/v1/opamp: an operator approves this host's request by the key fingerprint logged below (Ctrl-C stops waiting)
@@ -153,6 +159,8 @@ This Agent's name (service.instance.name) [host-01]: web-01
 CA certificate of the Server — the CA that signed its certificate (PEM path) [/var/lib/opamp-fleet/server-ca.pem]:
 enrolled: this Client holds a certificate the Server issued
 Package verification key (hex Ed25519 public key; - removes it) [3b6a27bc…]:
+HTTP proxy to the Server (http://<host>:<port>; - removes it) [http://127.0.0.1:3128]:
+Hosts and networks reached directly (comma-separated; - clears them) [fleet.lan]: fleet.lan, 10.0.0.0/8
 copied /var/lib/opamp-fleet/server-ca.pem
 wrote /var/lib/opamp-fleet/supervisor.toml
 restart the service to apply: supervisor service stop && supervisor service start
@@ -163,8 +171,12 @@ restart the service to apply: supervisor service stop && supervisor service star
 | endpoint | always | Suggests `wss://127.0.0.1:4320/v1/opamp`. Plaintext off `127.0.0.1` and `::1` is asked again. |
 | the Agent's name | always | `name` in the file. |
 | CA of the Server | for `wss://` and `https://` | Copied beside `supervisor.toml` as `server-ca.pem`, owner-only. The original may go afterwards. |
-| bootstrap certificate and key | only while the state directory holds no `client-cert.pem` and `client-key.pem` | Used where they lie, never copied or written into the file. The questionnaire enrols and waits for approval. |
+| certificate or token | only while the state directory holds no `client-cert.pem` and `client-key.pem` | `certificate` asks for the bootstrap identity, `token` for an enrolment token. The default is `token` where the file has `[enrolment]`. |
+| bootstrap certificate and key | where `certificate` is answered | Used where they lie, never copied or written into the file. The questionnaire enrols and waits for approval. |
+| enrolment token file and enrolment listener | where `token` is answered | The token is copied into the state directory and named in [`[enrolment]`](client-connection.md#with-an-enrolment-token), and a pair `[tls]` names is removed. The service enrols with it once it is started; nothing waits here. |
 | package verification key | always | Empty: no package, the self-update included, until a key is set. `-` removes a key. A new file gets `self_update = true`. |
+| HTTP proxy | always | `[proxy] url`, `http://<host>:<port>`. Empty writes none; `-` removes the section, and the copy of the password file the install wrote. |
+| hosts reached directly | where a proxy is answered | `[proxy] no_proxy`, comma-separated. `-` clears the list. A `username` and `password_file` the file holds are kept, and the proxy must then be on a loopback IP literal. |
 
 - **The enrolment wait.** Ctrl-C stops it. The file stays written and nothing is registered.
   Running the questionnaire again resumes the same request and prints its fingerprint.
@@ -174,7 +186,8 @@ restart the service to apply: supervisor service stop && supervisor service star
 - **A new file** gets every other key as a commented default.
 - **An existing file** is edited in place. Only the keys asked change; comments, other keys, the
   `[[supervisor]]` blocks and the self-update consent stay.
-- No question asks for a credential. On Unix the file is mode `0600` and keeps its owner.
+- No question asks for a credential, the proxy's included. On Unix the file is mode `0600` and
+  keeps its owner.
 - `service config` finds the file like `install`: `--config`, else `supervisor.toml` in the data
   root. Pass the `--user`, `--root` and `--data-root` of the install. A file that does not parse
   stops it; correct it by hand.
@@ -198,6 +211,72 @@ wrote /var/lib/opamp-fleet/supervisor.toml for wss://fleet.example.com/v1/opamp
 warning: /var/lib/opamp-fleet/supervisor.toml: [tls] cert_file and key_file are required — … The service is registered, and refuses to start until this is set (or re-run with --interactive).
 installed opamp-fleet
 ```
+
+### Behind a proxy
+
+A host whose only way out is an HTTP proxy names it beside `--endpoint`. The install writes it as
+[`[proxy]`](client-connection.md#proxy-through-an-http-proxy), and the enrolment it runs goes
+through it:
+
+```console
+# opamp-fleet service install --endpoint wss://fleet.example.com/v1/opamp \
+    --fleet-files /root/fleet \
+    --proxy http://127.0.0.1:3128 --no-proxy fleet.lan,10.0.0.0/8 \
+    --proxy-username fleet --proxy-password-file /root/fleet/proxy.pass
+copied the proxy's password file to /var/lib/opamp-fleet/proxy-password
+wrote /var/lib/opamp-fleet/supervisor.toml for wss://fleet.example.com/v1/opamp
+```
+
+- The options write a new file only. An existing file is kept as it is; edit its `[proxy]` with
+  `service config`.
+- `--no-proxy` takes the entries of `no_proxy`, separated by commas.
+- `--proxy-username` and `--proxy-password-file` select Basic. They go together, and only to a
+  proxy on a loopback IP literal, such as a relay like Cntlm or Px
+  ([A proxy that demands authentication](client-connection.md#a-proxy-that-demands-authentication)).
+- The install reads the password file's first line once and leaves the file as it is. It writes
+  that line into `proxy-password` in the data root, owner-only, also where `--config` names a
+  file elsewhere, and hands it to the service's account with the data root. `password_file`
+  names that copy. A leading UTF-8 byte order mark is no part of the password.
+- `service config` deletes that copy when it removes `[proxy]`.
+- The password never stands on a command line, in the file, or in what the install prints.
+- Proxy options the Client would refuse fail the install before anything is written.
+
+### Enrolling with a token
+
+A host can enrol with an [enrolment token](client-connection.md#with-an-enrolment-token) instead of
+a bootstrap identity. Put the token an operator issued into a file, and name it beside `--endpoint`
+with the Server's enrolment listener:
+
+```console
+# opamp-fleet service install --endpoint wss://fleet.example.com:4320/v1/opamp \
+    --fleet-files /root/fleet \
+    --enrolment-token-file /root/fleet/enrolment-token \
+    --enrolment-endpoint wss://fleet.example.com:4322/v1/opamp
+copied /var/lib/opamp-fleet/server-ca.pem
+wrote /var/lib/opamp-fleet/supervisor.toml for wss://fleet.example.com:4320/v1/opamp
+copied the enrolment token to /var/lib/opamp-fleet/state/enrolment-token: the service enrols with it once it is started, and an operator approves its request by the key fingerprint in the service's log
+installed opamp-fleet
+  …
+start it with: supervisor service start
+# opamp-fleet service start
+```
+
+- The two options go together, and only beside `--endpoint`. They write a new file only. An
+  existing file is kept as it is, nothing is copied, and the install says so; enrol it with
+  `service config`.
+- The install reads the token file's first line once, at most 256 bytes, and leaves the file as it
+  is. It writes the token into `enrolment-token` in the state directory, owner-only, after the
+  state directory is cut off from other users on Windows, and hands it to the service's account
+  with the state directory. `[enrolment] token_file` names that copy.
+- The install neither starts the service nor waits for the approval. Start the service: it sends
+  the request with the token, logs its key fingerprint, and deletes the copy once it connected
+  with its issued certificate. `service uninstall` deletes the copy as well.
+- A bootstrap identity among the fleet's files and a token are two ways in: the install refuses
+  both, before anything is written. Remove the bootstrap files, or install without the token.
+- A plaintext enrolment endpoint off the loopback fails the install before anything is written,
+  naming `[enrolment] endpoint`.
+- The token never stands on a command line, in the file, or in what the install prints. The
+  `.msi`, `install.sh` and `install.ps1` do not pass a token yet: run `service install` itself.
 
 ## Running it under its own account
 

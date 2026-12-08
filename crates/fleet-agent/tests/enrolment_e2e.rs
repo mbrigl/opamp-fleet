@@ -4,11 +4,14 @@
 //! certificate.
 
 mod common;
+#[path = "../../fleet-transport/src/client/connect_proxy.rs"]
+mod connect_proxy;
 mod enrolling;
 
 use std::path::Path;
 use std::time::Duration;
 
+use connect_proxy::{Answer, RecordingProxy};
 use enrolling::Served;
 use fleet_server::fleet::AppState;
 use rcgen::KeyPair;
@@ -51,6 +54,146 @@ async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_websocket() 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_enrolment_and_a_renewal_each_issue_one_certificate_over_http() {
     enrol_and_renew("https").await;
+}
+
+/// A Client with `[proxy] url` and a `wss://` endpoint off the loopback reaches its Server through
+/// the proxy, which is asked for the endpoint's host as written and its port: its enrolment
+/// request arrives, and once approved, the Server admits it by the certificate it was issued and
+/// keeps its messages (CLT-proxy-tunnel-in-fleet-transport §1, §2, §5).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn a_client_with_a_proxy_reaches_its_server_through_it() {
+    let served = Served::start(600).await;
+    let proxy = RecordingProxy::start(Answer::Tunnel).await;
+    let _client = served.client(
+        "wss",
+        &format!(
+            "heartbeat_interval_secs = 1\n[proxy]\nurl = {:?}\n",
+            proxy.url()
+        ),
+    );
+    let id = common::wait_until_within(Duration::from_secs(20), "an enrolment request", || {
+        served
+            .enrolment
+            .pending()
+            .first()
+            .map(|pending| pending.id.clone())
+    })
+    .await;
+    let before = proxy.targets().len();
+    assert!(before > 0, "the enrolment went around the proxy");
+    served.state.approve_enrolment(&id).expect("approve");
+    // timed: a deadline, not a wait, as long as the enrolment's own above.
+    common::wait_until_within(Duration::from_secs(20), "the issued certificate", || {
+        held(&served.state_dir)
+    })
+    .await;
+    // An enrolling host is no Agent of the fleet: a message the Server keeps came on a connection
+    // it admitted by the issued certificate, and that connection went through the proxy too.
+    past(&served.state, 0).await;
+    let targets = proxy.targets();
+    assert!(
+        targets.len() > before,
+        "the admitted connection went around the proxy: {targets:?}"
+    );
+    assert!(!targets.is_empty(), "the Client went around the proxy");
+    for target in targets {
+        assert_eq!(target, format!("localhost:{}", served.port));
+    }
+}
+
+/// Every file under `dir`, but `skip`, read whole: what a run left behind.
+fn files_under(dir: &Path, skip: &Path, into: &mut Vec<(std::path::PathBuf, Vec<u8>)>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path == skip {
+            continue;
+        }
+        if path.is_dir() {
+            files_under(&path, skip, into);
+        } else if let Ok(bytes) = std::fs::read(&path) {
+            into.push((path, bytes));
+        }
+    }
+}
+
+/// A Client with Basic to a proxy on the loopback enrols and is admitted through it over
+/// `https://` and over `wss://`: every `CONNECT` asks for the endpoint and carries
+/// `Proxy-Authorization: Basic` of the username and the password file's first line, and neither
+/// the password nor the header value stands in the Client's log, its state, or the effective
+/// configuration it reports (CLT-proxy-tunnel-in-fleet-transport §2, §5, §7).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_with_basic_reaches_its_server_through_the_proxy_on_both_transports() {
+    // `Basic` of `fleet:pr0xy-pw-e2e`.
+    let value = "Basic ZmxlZXQ6cHIweHktcHctZTJl";
+    for scheme in ["https", "wss"] {
+        let served = Served::start(600).await;
+        let proxy = RecordingProxy::start(Answer::Tunnel).await;
+        let password = served.dir.path().join("proxy-password");
+        std::fs::write(&password, "pr0xy-pw-e2e\n").expect("write");
+        let client = served.client(
+            scheme,
+            &format!(
+                "heartbeat_interval_secs = 1\npoll_interval_secs = 1\n[proxy]\nurl = {:?}\n\
+                 username = \"fleet\"\npassword_file = {:?}\n",
+                proxy.url(),
+                password.display().to_string()
+            ),
+        );
+        // timed: a deadline, not a wait, as long as the enrolment's of the test above.
+        let id = common::wait_until_within(Duration::from_secs(20), "an enrolment request", || {
+            served
+                .enrolment
+                .pending()
+                .first()
+                .map(|pending| pending.id.clone())
+        })
+        .await;
+        served.state.approve_enrolment(&id).expect("approve");
+        // timed: a deadline, not a wait, as long as the enrolment's own above.
+        common::wait_until_within(Duration::from_secs(20), "the issued certificate", || {
+            held(&served.state_dir)
+        })
+        .await;
+        past(&served.state, 0).await;
+        drop(client);
+        let targets = proxy.targets();
+        assert!(
+            !targets.is_empty(),
+            "{scheme}: the Client went around the proxy"
+        );
+        for target in targets {
+            assert_eq!(target, format!("localhost:{}", served.port), "{scheme}");
+        }
+        for carried in proxy.authorizations() {
+            assert_eq!(carried.as_deref(), Some(value), "{scheme}");
+        }
+        let mut files = Vec::new();
+        files_under(served.dir.path(), &password, &mut files);
+        assert!(
+            files.iter().any(|(path, _)| path.ends_with("client.log")),
+            "{scheme}: the Client's log was read"
+        );
+        for (path, bytes) in files {
+            let text = String::from_utf8_lossy(&bytes);
+            assert!(
+                !text.contains("pr0xy-pw-e2e") && !text.contains("ZmxlZXQ6"),
+                "{scheme}: {} holds the credential",
+                path.display()
+            );
+        }
+        for agent in served.state.snapshot() {
+            assert!(
+                !agent.effective_config.contains("pr0xy-pw-e2e")
+                    && !agent.effective_config.contains("ZmxlZXQ6"),
+                "{scheme}: the reported configuration holds the credential"
+            );
+        }
+    }
 }
 
 /// With heartbeats off, the request still reaches the queue at once: it never waits for a message
@@ -140,6 +283,107 @@ async fn the_questionnaires_enrolment_stores_the_issued_certificate_and_copies_n
         .map(|entry| entry.expect("entry").file_name())
         .collect();
     assert_eq!(beside, ["supervisor.toml"], "nothing copied beside it");
+}
+
+/// The enrolment `service install` runs with `--proxy`, `--no-proxy`, `--proxy-username` and
+/// `--proxy-password-file` goes through the proxy with Basic: the install writes `[proxy]` and the
+/// copy of the password file into the data root, and every `CONNECT` of the enrolment asks for the
+/// endpoint and carries the credential from the password held in memory
+/// (CLT-proxy-tunnel-in-fleet-transport §10).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test(flavor = "multi_thread")]
+async fn an_install_with_the_proxy_options_enrols_through_the_proxy() {
+    let served = Served::start(600).await;
+    let proxy = RecordingProxy::start(Answer::Tunnel).await;
+    let pki = served.dir.path();
+    let fleet = pki.join("fleet");
+    let data = pki.join("data");
+    std::fs::create_dir_all(&fleet).expect("fleet files");
+    std::fs::create_dir_all(&data).expect("data root");
+    std::fs::copy(
+        pki.join("client-ca.pem"),
+        fleet.join(fleet_agent::config_init::SERVER_CA_FILE),
+    )
+    .expect("the Server's CA");
+    let password_file = pki.join("proxy.pass");
+    std::fs::write(&password_file, "pr0xy-install\n").expect("password");
+    let config_path = data.join(fleet_agent::config_init::FILE_NAME);
+
+    let mut written = fleet_agent::config_init::run_given(
+        &config_path,
+        &format!("wss://localhost:{}/v1/opamp", served.port),
+        true,
+        Some(&fleet_agent::config_init::ProxyAnswer {
+            url: proxy.url(),
+            no_proxy: vec!["fleet.invalid".to_string()],
+            basic: Some(("fleet".to_string(), password_file.clone())),
+        }),
+        None,
+        &fleet_agent::config_init::Beside::in_dir(&fleet),
+        &data,
+        &[&data],
+    )
+    .expect("the install writes the file");
+    written.bootstrap = Some(fleet_agent::config_init::Bootstrap::Pair {
+        cert: pki.join("bootstrap.pem"),
+        key: pki.join("bootstrap-key.pem"),
+    });
+    let mut config =
+        fleet_agent::config::ClientConfig::load_held(&config_path).expect("the file loads");
+    config.state_dir.clone_from(&served.state_dir);
+
+    let (_stop, shutdown) = fleet_agent::shutdown::shutdown_channel();
+    let enrolling = tokio::spawn(async move {
+        fleet_agent::service::enrol::run_until(&config, &written, &[&data], shutdown).await
+    });
+    let id = common::wait_until_within(Duration::from_secs(20), "an enrolment request", || {
+        served
+            .enrolment
+            .pending()
+            .first()
+            .map(|pending| pending.id.clone())
+    })
+    .await;
+    served.state.approve_enrolment(&id).expect("approve");
+    // timed: a deadline, not a wait, as long as the enrolment's own above.
+    tokio::time::timeout(Duration::from_secs(20), enrolling)
+        .await
+        .expect("the enrolment ends once the certificate is stored")
+        .expect("task")
+        .expect("enrolled");
+
+    assert!(held(&served.state_dir).is_some(), "the issued certificate");
+    let targets = proxy.targets();
+    assert!(!targets.is_empty(), "the enrolment went around the proxy");
+    for target in targets {
+        assert_eq!(target, format!("localhost:{}", served.port));
+    }
+    // `Basic` of `fleet:pr0xy-install`.
+    for authorization in proxy.authorizations() {
+        assert_eq!(
+            authorization.as_deref(),
+            Some("Basic ZmxlZXQ6cHIweHktaW5zdGFsbA==")
+        );
+    }
+    let copy = pki
+        .join("data")
+        .join(fleet_agent::config_init::PROXY_PASSWORD_FILE);
+    assert_eq!(
+        std::fs::read_to_string(&copy).expect("the copy"),
+        "pr0xy-install\n"
+    );
+    let text = std::fs::read_to_string(&config_path).expect("the file");
+    // Read as TOML: the writer quotes a path as a literal string where it holds a backslash.
+    let written: toml::Table = text.parse().expect("TOML");
+    assert_eq!(
+        written
+            .get("proxy")
+            .and_then(|proxy| proxy.get("password_file"))
+            .and_then(toml::Value::as_str),
+        Some(copy.display().to_string().as_str()),
+        "{text}"
+    );
+    assert!(!text.contains("pr0xy-install"), "{text}");
 }
 
 /// A `bootstrap.p12` enrols as the pair does, from memory: the questionnaire's enrolment opens it
@@ -350,9 +594,12 @@ async fn enrol_and_renew(scheme: &str) {
         "the enrolment request carries no bootstrap proof"
     );
     assert_eq!(
-        served.enrolment.pending()[0]
-            .requester
-            .bootstrap_fingerprint,
+        match &served.enrolment.pending()[0].requester {
+            fleet_server::enrolment::Requester::Bootstrap(bootstrap) => {
+                bootstrap.bootstrap_fingerprint.clone()
+            }
+            other => panic!("not a bootstrap certificate's request: {other:?}"),
+        },
         {
             use sha2::Digest as _;
             let pem = std::fs::read(served.dir.path().join("bootstrap.pem")).expect("bootstrap");
@@ -405,5 +652,407 @@ async fn enrol_and_renew(scheme: &str) {
         held(state_dir),
         Some(second),
         "the Client stays on its renewal"
+    );
+}
+
+/// An enrolment token file, owner-only, holding `token` and a line break.
+fn token_file(dir: &Path, token: &str) -> std::path::PathBuf {
+    let file = dir.join("enrolment-token");
+    std::fs::write(&file, format!("{token}\n")).expect("write the token");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+    }
+    file
+}
+
+/// A Client whose `supervisor.toml` names an enrolment token file and the enrolment listener
+/// enrols with the token, over `wss://` and over `https://`: its request is filed under the token,
+/// and once an operator approves it, the Client connects to the Agent plane with its issued
+/// certificate, its Agent appears in the fleet, and the token file is gone. The token never
+/// stands in the Client's log or state (SEC-enrolment-by-token §6).
+/// Verifies: SEC-enrolment-by-token
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_enrols_by_its_token_and_then_connects_with_its_certificate() {
+    for scheme in ["wss", "https"] {
+        let served = Served::start_with_tokens(600).await;
+        let token = served.issue_token(1);
+        let file = token_file(served.dir.path(), &token);
+        let client = served.client_by_token(
+            scheme,
+            &file,
+            "heartbeat_interval_secs = 1\npoll_interval_secs = 1\n",
+        );
+        // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
+        let pending = common::wait_until_within(Duration::from_secs(20), "a request", || {
+            served.enrolment.pending().first().cloned()
+        })
+        .await;
+        let id = token.split('.').nth(1).expect("the token's id");
+        assert_eq!(pending.requester.token(), Some(id), "{scheme}");
+        assert!(pending.requester.bootstrap().is_none(), "{scheme}");
+        served
+            .state
+            .approve_enrolment(&pending.id)
+            .expect("approve");
+        // timed: a deadline, not a wait, as long as the enrolment's own above.
+        common::wait_until_within(Duration::from_secs(20), "the issued certificate", || {
+            held(&served.state_dir)
+        })
+        .await;
+        // An enrolling host is no Agent of the fleet: a message the Server keeps came on the
+        // Agent plane, admitted by the issued certificate.
+        past(&served.state, 0).await;
+        // timed: a deadline, not a wait, as long as the enrolment's own above.
+        common::wait_until_within(Duration::from_secs(20), "the token file deleted", || {
+            (!file.exists()).then_some(())
+        })
+        .await;
+        drop(client);
+        let mut files = Vec::new();
+        files_under(
+            served.dir.path(),
+            &served.dir.path().join("none"),
+            &mut files,
+        );
+        let secret = token.rsplit('.').next().expect("the secret");
+        for (path, bytes) in files {
+            if path.ends_with("enrolment-tokens.json") {
+                continue;
+            }
+            assert!(
+                !String::from_utf8_lossy(&bytes).contains(secret),
+                "{scheme}: {} holds the token's secret",
+                path.display()
+            );
+        }
+    }
+}
+
+/// A token file the Client cannot delete stays, and the Client says so in a warning naming it,
+/// and runs on with its issued certificate (SEC-enrolment-by-token §6).
+/// Verifies: SEC-enrolment-by-token
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_token_file_the_client_cannot_delete_is_named_in_a_warning() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let served = Served::start_with_tokens(600).await;
+    let token = served.issue_token(1);
+    let kept = served.dir.path().join("kept");
+    std::fs::create_dir(&kept).expect("dir");
+    let file = token_file(&kept, &token);
+    // A directory the Client reads and cannot change.
+    std::fs::set_permissions(&kept, std::fs::Permissions::from_mode(0o500)).expect("chmod");
+    let client = served.client_by_token("wss", &file, "heartbeat_interval_secs = 1\n");
+    // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
+    let id = common::wait_until_within(Duration::from_secs(20), "a request", || {
+        served
+            .enrolment
+            .pending()
+            .first()
+            .map(|pending| pending.id.clone())
+    })
+    .await;
+    served.state.approve_enrolment(&id).expect("approve");
+    past(&served.state, 0).await;
+    let log = served.dir.path().join("client.log");
+    // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
+    let warning = common::wait_until_within(Duration::from_secs(20), "the warning", || {
+        std::fs::read_to_string(&log)
+            .ok()?
+            .lines()
+            .find(|line| line.contains("WARN") && line.contains("enrolment token file"))
+            .map(str::to_string)
+    })
+    .await;
+    drop(client);
+    std::fs::set_permissions(&kept, std::fs::Permissions::from_mode(0o700)).expect("chmod");
+    assert!(warning.contains(&file.display().to_string()), "{warning}");
+    assert!(file.exists(), "the file stays");
+}
+
+/// What the real Client says when it refuses to start on `config`: it must exit, unsuccessfully,
+/// within the bound.
+fn refused_start(config: &str, dir: &Path) -> String {
+    let path = dir.join("refused.toml");
+    std::fs::write(&path, config).expect("write");
+    let output = dir.join("refused.log");
+    let log = std::fs::File::create(&output).expect("output");
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_supervisor"))
+        .arg("--config")
+        .arg(&path)
+        .stdout(log.try_clone().expect("output"))
+        .stderr(log)
+        .spawn()
+        .expect("spawn the client");
+    // timed: a deadline, not a wait; a refusal at the start takes milliseconds.
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("wait") {
+            break status;
+        }
+        if std::time::Instant::now() > deadline {
+            common::stop_client(&mut child);
+            panic!("the Client started on {config}");
+        }
+        std::thread::sleep(Duration::from_millis(50)); // timed: the waiter's poll
+    };
+    assert!(!status.success(), "the Client started on {config}");
+    std::fs::read_to_string(output).expect("the output")
+}
+
+/// The Client refuses to start on a token beside a bootstrap pair, naming the keys; on a token
+/// file over 256 bytes, or one others can read, naming the file; and on a plaintext enrolment
+/// endpoint off the loopback, naming `[enrolment] endpoint` (SEC-enrolment-by-token §6).
+/// Verifies: SEC-enrolment-by-token
+#[test]
+fn the_client_refuses_a_token_it_must_not_use_naming_why() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = dir.path().join("state");
+    let file = token_file(dir.path(), "ofe1.aWQ.c2VjcmV0");
+    let config = |token_file: &Path, endpoint: &str, extra: &str| {
+        format!(
+            "endpoint = \"wss://localhost:9/v1/opamp\"\nstate_dir = {:?}\n{extra}\
+             [enrolment]\ntoken_file = {:?}\nendpoint = {endpoint:?}\n",
+            state.display().to_string(),
+            token_file.display().to_string(),
+        )
+    };
+
+    let both = refused_start(
+        &config(
+            &file,
+            "wss://localhost:9/v1/opamp",
+            "[tls]\ncert_file = \"bootstrap.pem\"\nkey_file = \"bootstrap-key.pem\"\n",
+        ),
+        dir.path(),
+    );
+    assert!(both.contains("[enrolment] token_file"), "{both}");
+    assert!(both.contains("[tls] cert_file and key_file"), "{both}");
+
+    for endpoint in [
+        "ws://192.0.2.7:4321/v1/opamp",
+        "http://fleet.example/v1/opamp",
+    ] {
+        let plaintext = refused_start(&config(&file, endpoint, ""), dir.path());
+        assert!(plaintext.contains("[enrolment] endpoint"), "{plaintext}");
+        assert!(plaintext.contains(endpoint), "{plaintext}");
+    }
+
+    let large = dir.path().join("large-token");
+    std::fs::write(&large, format!("ofe1.aWQ.{}\n", "a".repeat(260))).expect("write");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&large, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+    }
+    let refused = refused_start(
+        &config(&large, "wss://localhost:9/v1/opamp", ""),
+        dir.path(),
+    );
+    assert!(refused.contains(&large.display().to_string()), "{refused}");
+    assert!(refused.contains("256 bytes"), "{refused}");
+    assert!(
+        !refused.contains("aaaaaaaa"),
+        "the token is shown: {refused}"
+    );
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let opened = dir.path().join("opened");
+        std::fs::create_dir(&opened).expect("dir");
+        let open = token_file(&opened, "ofe1.aWQ.b3Blbg");
+        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+        let refused = refused_start(&config(&open, "wss://localhost:9/v1/opamp", ""), dir.path());
+        assert!(refused.contains(&open.display().to_string()), "{refused}");
+        assert!(refused.contains("chmod 600"), "{refused}");
+        assert!(!refused.contains("b3Blbg"), "the token is shown: {refused}");
+    }
+}
+
+/// `service install --endpoint … --enrolment-token-file … --enrolment-endpoint …` on a fresh host
+/// writes `[enrolment]` naming the enrolment listener and the copy of the token in the state
+/// directory, writes the copy there readable by its owner alone, leaves the file given as it is,
+/// prints no token, and starts no service (CLT-accounts-network-and-sysusers §9). The Client then
+/// started as the operator's start of the service starts it enrols with the token, and deletes the
+/// copy once connected with its issued certificate (SEC-enrolment-by-token §6).
+/// Verifies: SEC-enrolment-by-token
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_install_with_a_token_copies_it_and_the_service_enrols_with_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let served = Served::start_with_tokens(600).await;
+    let token = served.issue_token(1);
+    let secret = token.rsplit('.').next().expect("the secret").to_string();
+    let dir = served.dir.path();
+    let home = dir.join("home");
+    let root = dir.join("root");
+    let fleet = dir.join("fleet");
+    std::fs::create_dir_all(&home).expect("home");
+    std::fs::create_dir_all(&fleet).expect("fleet files");
+    std::fs::copy(dir.join("client-ca.pem"), fleet.join("server-ca.pem")).expect("the CA");
+    let given = token_file(&dir.join("fleet"), &token);
+    let args = [
+        "service".into(),
+        "install".into(),
+        "--user".into(),
+        "--root".into(),
+        root.clone().into_os_string(),
+        "--endpoint".into(),
+        format!("wss://localhost:{}/v1/opamp", served.port).into(),
+        "--fleet-files".into(),
+        fleet.clone().into_os_string(),
+        "--enrolment-token-file".into(),
+        given.clone().into_os_string(),
+        "--enrolment-endpoint".into(),
+        served.enrolment_endpoint("wss").into(),
+    ];
+    assert!(
+        !args
+            .iter()
+            .any(|arg: &std::ffi::OsString| arg.to_string_lossy().contains(&secret)),
+        "the command line holds the token"
+    );
+    // The registration itself has no user session to reach here, and may fail: what the
+    // install wrote before it is what this test reads.
+    let output = tokio::task::block_in_place(|| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_supervisor"))
+            .args(&args)
+            .env("HOME", &home)
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("XDG_DATA_HOME", home.join(".local/share"))
+            .env_remove("XDG_RUNTIME_DIR")
+            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .output()
+            .expect("run the install")
+    });
+    let printed = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!printed.contains(&secret), "{printed}");
+    let state_dir = root.join("state");
+    let copy = state_dir.join("enrolment-token");
+    assert!(printed.contains("copied the enrolment token"), "{printed}");
+    // The install starts no service for a token (CLT-accounts-network-and-sysusers §9): the
+    // operator starts it, as below.
+    assert!(
+        printed.contains("the service enrols with it once it is started"),
+        "{printed}"
+    );
+    assert!(!printed.contains("which enrols this host"), "{printed}");
+    assert_eq!(
+        std::fs::read_to_string(&copy).expect("the copy"),
+        format!("{token}\n")
+    );
+    let mode = std::fs::metadata(&copy).expect("meta").permissions().mode();
+    assert_eq!(mode & 0o777, 0o600, "readable by its owner alone");
+    assert_eq!(
+        std::fs::read_to_string(&given).expect("the file given"),
+        format!("{token}\n"),
+        "the file given is left as it is"
+    );
+    let text = std::fs::read_to_string(root.join("supervisor.toml")).expect("the file");
+    assert!(!text.contains(&secret), "{text}");
+    let written: toml::Table = text.parse().expect("TOML");
+    let enrolment = written["enrolment"].as_table().expect("[enrolment]");
+    assert_eq!(
+        enrolment["token_file"].as_str(),
+        Some(copy.to_str().expect("UTF-8"))
+    );
+    assert_eq!(
+        enrolment["endpoint"].as_str(),
+        Some(served.enrolment_endpoint("wss").as_str())
+    );
+
+    // The service: the program with the configuration and the state directory its unit names.
+    let log = std::fs::File::create(dir.join("service.log")).expect("output");
+    let mut service = std::process::Command::new(env!("CARGO_BIN_EXE_supervisor"))
+        .arg("--config")
+        .arg(root.join("supervisor.toml"))
+        .arg("--state-dir")
+        .arg(&state_dir)
+        .stdout(log.try_clone().expect("output"))
+        .stderr(log)
+        .spawn()
+        .expect("spawn the client");
+    // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
+    let pending = common::wait_until_within(Duration::from_secs(20), "a request", || {
+        served.enrolment.pending().first().cloned()
+    })
+    .await;
+    assert_eq!(
+        pending.requester.token(),
+        token.split('.').nth(1),
+        "filed under the token"
+    );
+    served
+        .state
+        .approve_enrolment(&pending.id)
+        .expect("approve");
+    // timed: a deadline, not a wait, as long as the enrolment's own above.
+    common::wait_until_within(Duration::from_secs(20), "the issued certificate", || {
+        held(&state_dir)
+    })
+    .await;
+    past(&served.state, 0).await;
+    // timed: a deadline, not a wait, as long as the enrolment's own above.
+    common::wait_until_within(Duration::from_secs(20), "the copy deleted", || {
+        (!copy.exists()).then_some(())
+    })
+    .await;
+    common::stop_client(&mut service);
+}
+
+/// `service install` with an enrolment token and a bootstrap identity among the fleet's files
+/// fails before anything is written, naming the option and the bootstrap identity: the two are two
+/// ways in, and the install takes one (SEC-enrolment-by-token §6).
+/// Verifies: SEC-enrolment-by-token
+#[cfg(unix)]
+#[test]
+fn an_install_with_a_token_and_a_bootstrap_identity_writes_nothing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let home = dir.path().join("home");
+    let root = dir.path().join("root");
+    let fleet = dir.path().join("fleet");
+    std::fs::create_dir_all(&home).expect("home");
+    std::fs::create_dir_all(&fleet).expect("fleet files");
+    for name in ["server-ca.pem", "bootstrap.pem", "bootstrap-key.pem"] {
+        std::fs::write(fleet.join(name), "not read").expect("a fleet file");
+    }
+    let given = token_file(&dir.path().join("fleet"), "ofe1.aWQ.c2VjcmV0");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_supervisor"))
+        .args(["service", "install", "--user", "--root"])
+        .arg(&root)
+        .args(["--endpoint", "wss://localhost:9/v1/opamp", "--fleet-files"])
+        .arg(&fleet)
+        .arg("--enrolment-token-file")
+        .arg(&given)
+        .args(["--enrolment-endpoint", "wss://localhost:9/v1/opamp"])
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_DATA_HOME", home.join(".local/share"))
+        .env_remove("XDG_RUNTIME_DIR")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .output()
+        .expect("run the install");
+    let printed = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!output.status.success(), "{printed}");
+    assert!(printed.contains("--enrolment-token-file"), "{printed}");
+    assert!(printed.contains("bootstrap"), "{printed}");
+    assert!(printed.contains("two ways in"), "{printed}");
+    let mut written = Vec::new();
+    files_under(&root, &dir.path().join("none"), &mut written);
+    assert!(written.is_empty(), "the install wrote {written:?}");
+    assert_eq!(
+        std::fs::read_to_string(&given).expect("the file given"),
+        "ofe1.aWQ.c2VjcmV0\n"
     );
 }

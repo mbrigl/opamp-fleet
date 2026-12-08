@@ -6,7 +6,9 @@
 #       https://github.com/<repository>/releases/latest/download/install.ps1
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1 `
 #       [-Endpoint wss://<server>:4320/v1/opamp] [-NoSelfUpdate] `
-#       [-FleetFiles C:\fleet] [-BootstrapPasswordFile C:\fleet\bootstrap.pass]
+#       [-FleetFiles C:\fleet] [-BootstrapPasswordFile C:\fleet\bootstrap.pass] `
+#       [-Proxy http://<host>:<port> [-NoProxy <list>] `
+#        [-ProxyUsername <name> -ProxyPasswordFile C:\fleet\proxy.pass]]
 #
 # Run it from an elevated PowerShell. It runs `msiexec /i <file> /qn /norestart`, waits, and exits
 # with msiexec's exit code. -Endpoint passes ENDPOINT=<URL> and -NoSelfUpdate passes SELFUPDATE=0;
@@ -20,6 +22,13 @@
 # directory, the .msi starts the service, which enrols the host in the background. The password
 # never stands on a command line: only the file's path is passed.
 #
+# -Proxy <URL> downloads the .msi through that HTTP proxy, and with -Endpoint passes PROXY=<URL>;
+# -NoProxy <list>, -ProxyUsername <name> and -ProxyPasswordFile <file> pass NOPROXY, PROXYUSERNAME
+# and PROXYPASSWORDFILE (CLT-proxy-tunnel-in-fleet-transport §10). Each needs -Proxy. Without
+# -Endpoint they serve the download alone. A username and a password file send Basic for the
+# download, only to a proxy on a loopback IP literal; the password is read from the file into
+# this process and never stands on a command line.
+#
 # OPAMP_FLEET_DOWNLOAD_BASE replaces the release's URL, for a mirror; the checksum still decides.
 #
 # The whole script is one function, called on its last line: a download cut short runs nothing.
@@ -27,7 +36,11 @@ param(
     [string]$Endpoint = '',
     [switch]$NoSelfUpdate,
     [string]$FleetFiles = '',
-    [string]$BootstrapPasswordFile = ''
+    [string]$BootstrapPasswordFile = '',
+    [string]$Proxy = '',
+    [string]$NoProxy = '',
+    [string]$ProxyUsername = '',
+    [string]$ProxyPasswordFile = ''
 )
 
 $Version = '@VERSION@'
@@ -39,7 +52,11 @@ function Install-OpampFleet {
         [string]$Endpoint,
         [switch]$NoSelfUpdate,
         [string]$FleetFiles,
-        [string]$BootstrapPasswordFile
+        [string]$BootstrapPasswordFile,
+        [string]$Proxy,
+        [string]$NoProxy,
+        [string]$ProxyUsername,
+        [string]$ProxyPasswordFile
     )
     Set-StrictMode -Version 2.0
     $ErrorActionPreference = 'Stop'
@@ -91,6 +108,87 @@ function Install-OpampFleet {
         [Console]::Error.WriteLine('install.ps1: -BootstrapPasswordFile needs -FleetFiles')
         exit 1
     }
+    # The proxy serves the download with or without -Endpoint, and is refused before it where it
+    # cannot (CLT-proxy-tunnel-in-fleet-transport §10). A quote would end PROXY="..." and let the
+    # rest pass as further properties.
+    if (-not $Proxy -and ($NoProxy -or $ProxyUsername -or $ProxyPasswordFile)) {
+        [Console]::Error.WriteLine('install.ps1: -NoProxy, -ProxyUsername and -ProxyPasswordFile need -Proxy')
+        exit 1
+    }
+    # Exactly http://<host>:<port> and an optional /, as the Client takes it: the host a name, an
+    # IPv4 address of four octets or a bracketed IPv6 address, and the port 1 to 65535. User
+    # information, a path, a query, a fragment, and 127.1 or 2130706433, which Windows would read
+    # as addresses, are refused.
+    $proxyHost = ''
+    if ($Proxy) {
+        $octet = '(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+        $form = $Proxy -cmatch '^http://(?<host>\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+):(?<port>[1-9][0-9]{0,4})/?\z'
+        if ($form) {
+            $proxyHost = $Matches['host']
+            $port = [int]$Matches['port']
+            $address = $null
+            if ($port -gt 65535) {
+                $form = $false
+            } elseif ($proxyHost.StartsWith('[')) {
+                $inner = $proxyHost.Trim('[', ']')
+                $form = [Net.IPAddress]::TryParse($inner, [ref]$address) -and
+                    $address.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetworkV6
+            } elseif ($proxyHost -cmatch '^[0-9.]+\z') {
+                $form = $proxyHost -cmatch "^$octet(\.$octet){3}\z"
+            } else {
+                $form = $proxyHost -cnotmatch '(^[.-]|[.-]\z|\.\.)'
+            }
+        }
+        if (-not $form) {
+            [Console]::Error.WriteLine('install.ps1: -Proxy takes http://<host>:<port>, the host a name, an IPv4 address or a bracketed IPv6 address')
+            exit 1
+        }
+    }
+    if ($NoProxy -and $NoProxy -cnotmatch '^[A-Za-z0-9.:/, -]+\z') {
+        [Console]::Error.WriteLine('install.ps1: -NoProxy holds a character no host or network holds')
+        exit 1
+    }
+    $credential = $null
+    if ($ProxyUsername -or $ProxyPasswordFile) {
+        if (-not ($ProxyUsername -and $ProxyPasswordFile)) {
+            [Console]::Error.WriteLine('install.ps1: -ProxyUsername and -ProxyPasswordFile go together')
+            exit 1
+        }
+        if ($ProxyUsername -match '["\p{Cc}:]') {
+            [Console]::Error.WriteLine('install.ps1: -ProxyUsername holds a quote, a colon or a control character')
+            exit 1
+        }
+        if ($ProxyPasswordFile -match '["\p{Cc}]' -or $ProxyPasswordFile -notmatch '^([A-Za-z]:\\|\\\\)') {
+            [Console]::Error.WriteLine('install.ps1: -ProxyPasswordFile must name an absolute path without a quote')
+            exit 1
+        }
+        if (-not (Test-Path -LiteralPath $ProxyPasswordFile -PathType Leaf)) {
+            [Console]::Error.WriteLine("install.ps1: -ProxyPasswordFile names no file: $ProxyPasswordFile")
+            exit 1
+        }
+        # A credential goes to a proxy on a loopback IP literal alone, as the Client sends one
+        # (CLT-proxy-tunnel-in-fleet-transport §7).
+        $address = $null
+        $loopback = $proxyHost -ceq '[::1]' -or ($proxyHost -cmatch '^127\.' -and
+            [Net.IPAddress]::TryParse($proxyHost, [ref]$address) -and [Net.IPAddress]::IsLoopback($address))
+        if (-not $loopback) {
+            $why = 'a proxy credential is sent only to a proxy on a loopback IP literal (127.0.0.0/8 or [::1]), as the Client sends one'
+            [Console]::Error.WriteLine("install.ps1: ${why}; reach $Proxy through a relay on this host, such as Cntlm or Px")
+            exit 1
+        }
+        # UTF-8, a byte order mark no part of the password, as the Client reads the file.
+        $line = Get-Content -LiteralPath $ProxyPasswordFile -TotalCount 1 -Encoding UTF8
+        if ($line) {
+            $line = $line.TrimEnd("`r").TrimStart([char]0xFEFF)
+        }
+        if (-not $line) {
+            [Console]::Error.WriteLine("install.ps1: -ProxyPasswordFile ${ProxyPasswordFile}: its first line is empty")
+            exit 1
+        }
+        $secure = ConvertTo-SecureString -String $line -AsPlainText -Force
+        $line = $null
+        $credential = New-Object Management.Automation.PSCredential($ProxyUsername, $secure)
+    }
 
     $arch = $env:PROCESSOR_ARCHITEW6432
     if (-not $arch) {
@@ -126,8 +224,15 @@ function Install-OpampFleet {
     $protocols = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     [Net.ServicePointManager]::SecurityProtocol = $protocols
     [Console]::Error.WriteLine("install.ps1: downloading $name")
+    $through = @{}
+    if ($Proxy) {
+        $through['Proxy'] = $Proxy
+    }
+    if ($credential) {
+        $through['ProxyCredential'] = $credential
+    }
     try {
-        Invoke-WebRequest -Uri $url -OutFile $file -UseBasicParsing
+        Invoke-WebRequest -Uri $url -OutFile $file -UseBasicParsing @through
     } catch {
         Remove-Item -LiteralPath $dir -Recurse -Force
         [Console]::Error.WriteLine("install.ps1: downloading $url failed: $_")
@@ -162,6 +267,16 @@ function Install-OpampFleet {
     if ($BootstrapPasswordFile) {
         $arguments += "BOOTSTRAPPASSWORDFILE=`"$BootstrapPasswordFile`""
     }
+    if ($Endpoint -and $Proxy) {
+        $arguments += "PROXY=`"$Proxy`""
+        if ($NoProxy) {
+            $arguments += "NOPROXY=`"$NoProxy`""
+        }
+        if ($ProxyUsername) {
+            $arguments += "PROXYUSERNAME=`"$ProxyUsername`""
+            $arguments += "PROXYPASSWORDFILE=`"$ProxyPasswordFile`""
+        }
+    }
     try {
         $msiexec = Start-Process -FilePath 'msiexec.exe' -ArgumentList $arguments -Wait -PassThru
     } finally {
@@ -171,4 +286,4 @@ function Install-OpampFleet {
     exit $msiexec.ExitCode
 }
 
-Install-OpampFleet -Endpoint $Endpoint -NoSelfUpdate:$NoSelfUpdate -FleetFiles $FleetFiles -BootstrapPasswordFile $BootstrapPasswordFile
+Install-OpampFleet -Endpoint $Endpoint -NoSelfUpdate:$NoSelfUpdate -FleetFiles $FleetFiles -BootstrapPasswordFile $BootstrapPasswordFile -Proxy $Proxy -NoProxy $NoProxy -ProxyUsername $ProxyUsername -ProxyPasswordFile $ProxyPasswordFile

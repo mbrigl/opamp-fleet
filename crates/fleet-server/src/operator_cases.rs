@@ -583,7 +583,8 @@ impl OperatorCases {
             .into_iter()
             .find(|pending| pending.id == id)?
             .requester
-            .gateway
+            .gateway()
+            .map(str::to_string)
     }
 
     /// Withdraws the waiting requests a revoked bootstrap certificate carried, and answers how
@@ -606,6 +607,50 @@ impl OperatorCases {
     #[must_use]
     pub fn has_bootstrap(&self) -> bool {
         self.state.bootstrap().is_some()
+    }
+
+    /// Whether this Server issues enrolment tokens: whether it opens the enrolment listener.
+    #[must_use]
+    pub fn issues_enrolment_tokens(&self) -> bool {
+        self.state.enrolment_tokens().is_some()
+    }
+
+    /// Issues an enrolment token (SEC-enrolment-by-token §3); `None` where this Server opens no
+    /// enrolment listener.
+    pub fn issue_enrolment_token(
+        &self,
+        subject: &crate::bootstrap::Subject,
+        validity_days: Option<u32>,
+        max_hosts: Option<u32>,
+    ) -> Option<Result<crate::enrolment_token::Issued, crate::enrolment_token::IssueError>> {
+        self.state
+            .enrolment_tokens()
+            .map(|tokens| tokens.issue(subject, validity_days, max_hosts))
+    }
+
+    /// Takes back a token just issued whose issue could not be recorded.
+    pub fn withdraw_enrolment_token(&self, id: &str) -> Option<Result<(), String>> {
+        self.state
+            .enrolment_tokens()
+            .map(|tokens| tokens.withdraw(id))
+    }
+
+    /// Every enrolment token, never with a secret (SEC-enrolment-by-token §3); `None` where this
+    /// Server opens no enrolment listener.
+    pub fn enrolment_tokens(&self) -> Option<Result<Vec<crate::enrolment_token::Token>, String>> {
+        self.state.enrolment_tokens().map(|tokens| tokens.list())
+    }
+
+    /// Deletes the enrolment token `id` once `recorded` has put it on the audit record
+    /// (SEC-enrolment-by-token §3); `None` where this Server opens no enrolment listener.
+    pub fn delete_enrolment_token(
+        &self,
+        id: &str,
+        recorded: impl FnOnce(&crate::enrolment_token::Token) -> bool,
+    ) -> Option<Result<crate::enrolment_token::Token, crate::enrolment_token::DeleteError>> {
+        self.state
+            .enrolment_tokens()
+            .map(|tokens| tokens.delete(id, recorded))
     }
 
     /// Every bootstrap certificate on record; `None` where this Server issues none.

@@ -292,6 +292,20 @@ const CALLED_FROM: &[(&str, &str, &str, usize, &str)] = &[
         "the directory of the configuration this run writes, the data root or one `--config` named",
     ),
     (
+        "src/config_init.rs",
+        "copy_proxy_password",
+        "held_dir",
+        1,
+        "the data root this run writes the copy of the proxy's password file into",
+    ),
+    (
+        "src/config_init.rs",
+        "forget_proxy_password",
+        "held_dir",
+        1,
+        "a root of the install, the one whose copy of the proxy's password file the file names",
+    ),
+    (
         "src/config_file.rs",
         "held_file",
         "held_dir",

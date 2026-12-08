@@ -200,6 +200,25 @@ pub fn failing_client() -> &'static (PathBuf, String) {
     })
 }
 
+/// An exclusive lock on the file `name` under `CARGO_TARGET_TMPDIR`, held until the returned file
+/// drops: what serialises a step across the processes that run tests, as a mutex does within one.
+/// The operating system releases it when the process ends, so a test that panics or is killed
+/// leaves no lock behind.
+#[allow(dead_code)] // each integration-test binary uses a different subset of this support
+pub fn held_lock(name: &str) -> std::fs::File {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    std::fs::create_dir_all(dir).expect("create the directory of the lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join(name))
+        .unwrap_or_else(|e| panic!("open the lock {name}: {e}"));
+    file.lock()
+        .unwrap_or_else(|e| panic!("take the lock {name}: {e}"));
+    file
+}
+
 /// Builds the Client as `version` from a **tagless clone** of this repository, changed by `alter`
 /// where one is given, and returns a copy of the binary that later builds do not overwrite, and
 /// its version as an operator would type it.
@@ -215,13 +234,11 @@ pub fn failing_client() -> &'static (PathBuf, String) {
 /// assert — a program that self-checks at the offered version, comes up, and reports `Installed` —
 /// is a difference that does not show. Cheap after the first run: the clone is refreshed to HEAD
 /// before every build, which also undoes what an earlier `alter` changed, and both it and its
-/// target directory are kept under `CARGO_TARGET_TMPDIR`, without debug info. One build at a time:
-/// the builds share the clone.
+/// target directory are kept under `CARGO_TARGET_TMPDIR`, without debug info. One build at a time,
+/// across processes too: the builds share the clone, and a runner that starts a process per test,
+/// or a second checkout on the same target directory, would otherwise race on it.
 fn build_client(version: &str, alter: Option<&dyn Fn(&Path)>) -> (PathBuf, String) {
-    static ONE_BUILD: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _one = ONE_BUILD
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _one = held_lock("newer-client.lock");
 
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("newer-client");
     let checkout = root.join("checkout");
@@ -334,7 +351,11 @@ fn build_client(version: &str, alter: Option<&dyn Fn(&Path)>) -> (PathBuf, Strin
     let kept = root.join("built").join(version);
     std::fs::create_dir_all(&kept).expect("create the directory of the built Client");
     let binary = kept.join(CLIENT_BINARY);
-    std::fs::copy(&built, &binary).expect("keep the built Client");
+    // Copied beside it and renamed into place, so a process that reads the kept binary outside
+    // the lock never reads one half written.
+    let copying = kept.join(format!("{CLIENT_BINARY}.{}", std::process::id()));
+    std::fs::copy(&built, &copying).expect("keep the built Client");
+    std::fs::rename(&copying, &binary).expect("put the built Client in place");
     let full = version_of(&binary);
     let identity = fleet_core::version::identity(&full)
         .unwrap_or_else(|| panic!("{full:?} is not a version"))

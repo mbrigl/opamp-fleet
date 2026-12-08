@@ -25,6 +25,7 @@ pub mod configs;
 pub mod credentials;
 pub mod deployments;
 pub mod enrolment;
+pub mod enrolment_token;
 pub mod fleet;
 pub mod floors;
 pub mod fs;
@@ -44,6 +45,7 @@ pub mod s3;
 mod test_support;
 pub mod throttle;
 pub mod tls;
+pub mod token_secrets;
 pub mod transport;
 
 use std::sync::Arc;
@@ -202,6 +204,17 @@ impl Records {
             Records::Postgres(db) => {
                 Box::new(postgres::enrolment::PgEnrolmentStore::new(db.clone()))
             }
+        }
+    }
+
+    /// The enrolment tokens (SEC-enrolment-by-token §7).
+    #[must_use]
+    pub fn enrolment_tokens(&self) -> Box<dyn enrolment_token::EnrolmentTokenStore> {
+        match self {
+            Records::Files(dir) => Box::new(fs::FsEnrolmentTokenStore::open(dir)),
+            Records::Postgres(db) => Box::new(
+                postgres::enrolment_token::PgEnrolmentTokenStore::new(db.clone()),
+            ),
         }
     }
 
@@ -439,6 +452,12 @@ pub fn agent_app(state: Arc<AppState>, admission: agent_cases::Admission) -> Rou
         transport::download_router(cases.clone()),
         cases,
     ))
+}
+
+/// The **enrolment listener** (SEC-enrolment-by-token §1): `/v1/opamp` alone, admitted by an
+/// enrolment token instead of a client certificate, for an enrolment request and nothing else.
+pub fn enrolment_app(state: Arc<AppState>, admission: agent_cases::Admission) -> Router {
+    transport::enrolment_router(Arc::new(agent_cases::AgentCases::new(state, admission)))
 }
 
 /// The **Operator plane** (SEC-tls13-bounded-input-capped-waits): the REST API, its OpenAPI document and docs page, and the

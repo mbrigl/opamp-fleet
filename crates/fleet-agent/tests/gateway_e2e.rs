@@ -21,6 +21,10 @@ use rcgen::{CertificateParams, DnType, IsCa, Issuer, KeyPair};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
+#[path = "../../fleet-transport/src/client/connect_proxy.rs"]
+mod connect_proxy;
+use connect_proxy::{Answer, RecordingProxy};
+
 /// The downstream hop's PKI (CLT-modes-and-gateway): one CA that signs the Gateway's server certificate and the
 /// client certificate every downstream peer presents. The files live in a directory that outlives
 /// the Gateway reading them.
@@ -195,6 +199,106 @@ fn report(uid: &InstanceUid, sequence: u64) -> AgentToServer {
         sequence_num: sequence,
         capabilities: AgentCapabilities::ReportsStatus as u64,
         ..Default::default()
+    }
+}
+
+/// The real Server over TLS on `127.0.0.1`, its certificate naming `localhost`, and the file of
+/// that certificate a Client trusts it by, in the directory returned.
+async fn spawn_tls_server() -> (u16, Arc<AppState>, tempfile::TempDir) {
+    use fleet_transport::server::listen::{ClientAuth, Handle, Listener, ServerTls};
+
+    fleet_tls::install_ring_provider();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let key = KeyPair::generate().expect("key");
+    let cert = CertificateParams::new(vec!["localhost".to_string()])
+        .expect("params")
+        .self_signed(&key)
+        .expect("certificate");
+    std::fs::write(dir.path().join("server-ca.pem"), cert.pem()).expect("write the trust");
+    let tls = ServerTls {
+        ml_dsa_identity: None,
+        identity: fleet_tls::Identity {
+            cert_pem: cert.pem().into_bytes(),
+            key_pem: key.serialize_pem().into_bytes().into(),
+        },
+        client_auth: ClientAuth::None,
+    }
+    .rustls_config()
+    .expect("server config");
+    let state = Arc::new(AppState::new(dir.path().join("fleet-configs")).expect("state"));
+    let app = fleet_server::agent_app(state.clone(), fleet_server::agent_cases::Admission::open());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    tokio::spawn(
+        Listener::new(listener, Handle::new())
+            .with_tls(tls)
+            .serve(app),
+    );
+    (port, state, dir)
+}
+
+/// A Gateway with `[proxy]` opens its upstream pool's connections through the proxy, asking it
+/// for the endpoint's host as written; the Agent behind it reaches the Server all the same
+/// (CLT-proxy-tunnel-in-fleet-transport §2).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn a_gateway_with_a_proxy_opens_its_upstream_through_it() {
+    let (port, state, server_dir) = spawn_tls_server().await;
+    let proxy = RecordingProxy::start(Answer::Tunnel).await;
+    let pki = Pki::new();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let listen = listener.local_addr().expect("addr");
+    let toml = format!(
+        r#"
+        endpoint = "wss://localhost:{port}/v1/opamp"
+        state_dir = {state:?}
+        [tls]
+        ca_file = {ca:?}
+        [proxy]
+        url = "{proxy}"
+        [gateway]
+        listen = "{listen}"
+        {tls}
+        "#,
+        state = pki.state_dir(),
+        ca = server_dir
+            .path()
+            .join("server-ca.pem")
+            .display()
+            .to_string(),
+        proxy = proxy.url(),
+        tls = pki.section(),
+    );
+    let config: ClientConfig = toml::from_str(&toml).expect("gateway config");
+    let (_stop, shutdown) = shutdown_channel();
+    tokio::spawn(async move {
+        fleet_agent::gateway::run_on(Arc::new(config), listener, shutdown)
+            .await
+            .expect("gateway");
+    });
+
+    let uid = InstanceUid::default();
+    let mut socket = pki.ws(listen).await;
+    let frame = opamp::frame::encode_within(&report(&uid, 1), 64 << 20).expect("encode");
+    socket
+        .send(Message::Binary(frame.into()))
+        .await
+        .expect("send");
+    let reply = tokio::time::timeout(Duration::from_secs(10), socket.next())
+        .await
+        .expect("a reply in time")
+        .expect("a message")
+        .expect("no error");
+    let Message::Binary(payload) = reply else {
+        panic!("expected a binary reply")
+    };
+    let reply = opamp::frame::decode::<ServerToAgent>(&payload, 64 << 20).expect("decode");
+    assert_eq!(InstanceUid::from_wire(&reply.instance_uid), Some(uid));
+    assert_eq!(state.snapshot().len(), 1, "the Agent reached the Server");
+    let targets = proxy.targets();
+    assert!(!targets.is_empty(), "the upstream went around the proxy");
+    for target in targets {
+        assert_eq!(target, format!("localhost:{port}"));
     }
 }
 

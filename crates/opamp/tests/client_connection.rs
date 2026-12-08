@@ -19,8 +19,11 @@ use tokio_tungstenite::tungstenite::http::HeaderMap;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::Message;
 
+#[path = "../../fleet-transport/src/client/connect_proxy.rs"]
+mod connect_proxy;
 #[path = "support/ml_dsa_pki.rs"]
 mod ml_dsa_pki;
+use connect_proxy::{Answer, RecordingProxy};
 use ml_dsa_pki::{ClassicalCa, MlDsaCa, Role};
 
 struct Pki {
@@ -150,6 +153,7 @@ fn described(endpoint: String, tls: ClientTls) -> Connection {
         max_message_size: 4096,
         heartbeat: None,
         poll: Duration::from_millis(50),
+        proxy: None,
     }
 }
 
@@ -181,6 +185,188 @@ async fn the_probe_connects_with_the_described_material_on_both_transports() {
                 .is_err(),
             "{scheme}: a connection without the client certificate was admitted"
         );
+    }
+}
+
+/// `connection` through `proxy`.
+fn through(mut connection: Connection, proxy: &RecordingProxy) -> Connection {
+    connection.proxy = Some(fleet_transport::proxy::Proxy::parse(&proxy.url()).expect("proxy"));
+    connection
+}
+
+/// Through a proxy, a WebSocket asks it for the endpoint's host as written and its port, and the
+/// Server admits the client by its certificate as on a direct connection; the trust the
+/// description names decides the TLS, so a server of another CA is refused
+/// (CLT-proxy-tunnel-in-fleet-transport §5).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn through_the_proxy_the_server_admits_the_client_by_its_certificate() {
+    let pki = Pki::new();
+    let port = serve(&pki);
+    let proxy = RecordingProxy::start(Answer::Tunnel).await;
+    let endpoint = format!("wss://localhost:{port}/v1/opamp");
+    let with = through(
+        connection(endpoint.clone(), &pki, Some(pki.issue("agent"))),
+        &proxy,
+    );
+    opamp::client::connection::probe(&with, report)
+        .await
+        .expect("admitted through the proxy");
+    assert_eq!(proxy.targets(), [format!("localhost:{port}")]);
+    let without = through(connection(endpoint.clone(), &pki, None), &proxy);
+    assert!(
+        opamp::client::connection::probe(&without, report)
+            .await
+            .is_err(),
+        "a connection without the client certificate was admitted"
+    );
+    let other = Pki::new();
+    let untrusted = through(
+        connection(endpoint, &other, Some(other.issue("agent"))),
+        &proxy,
+    );
+    let error = opamp::client::connection::probe(&untrusted, report)
+        .await
+        .expect_err("a server of another CA was trusted");
+    assert!(error.contains("certificate"), "{error}");
+    assert_eq!(proxy.targets().len(), 3, "every attempt went through it");
+}
+
+/// A proxy that refuses the tunnel fails the probe with its reason: a 407 says it demands
+/// credentials (CLT-proxy-tunnel-in-fleet-transport §5).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn a_proxy_that_demands_credentials_fails_the_probe_saying_so() {
+    let pki = Pki::new();
+    let port = serve(&pki);
+    let proxy = RecordingProxy::start(Answer::Raw(
+        b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n".to_vec(),
+    ))
+    .await;
+    let refused = through(
+        connection(
+            format!("wss://localhost:{port}/v1/opamp"),
+            &pki,
+            Some(pki.issue("agent")),
+        ),
+        &proxy,
+    );
+    let error = opamp::client::connection::probe(&refused, report)
+        .await
+        .expect_err("refused by the proxy");
+    assert!(error.contains("demands credentials"), "{error}");
+}
+
+/// Over `https://`, the exchange and the probe go through the proxy as a `CONNECT` tunnel, and the
+/// Server admits the client by its certificate inside it; a run over the transport the scheme
+/// names does too (CLT-proxy-tunnel-in-fleet-transport §2, §5, §9).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn over_https_the_exchange_and_the_probe_go_through_the_proxy() {
+    let pki = Pki::new();
+    let port = serve(&pki);
+    let proxy = RecordingProxy::start(Answer::Tunnel).await;
+    let endpoint = format!("https://localhost:{port}/v1/opamp");
+    let with = through(
+        connection(endpoint.clone(), &pki, Some(pki.issue("agent"))),
+        &proxy,
+    );
+    opamp::client::connection::probe(&with, report)
+        .await
+        .expect("admitted through the proxy");
+    let without = through(connection(endpoint, &pki, None), &proxy);
+    assert!(
+        opamp::client::connection::probe(&without, report)
+            .await
+            .is_err(),
+        "a connection without the client certificate was admitted"
+    );
+    assert_eq!(
+        proxy.targets(),
+        [format!("localhost:{port}"), format!("localhost:{port}")],
+        "both went through the proxy, for the endpoint's host as written"
+    );
+}
+
+/// `connection` through `proxy` with Basic of `username` and `password`.
+fn through_with_basic(
+    mut connection: Connection,
+    proxy: &RecordingProxy,
+    username: &str,
+    password: &str,
+) -> Connection {
+    connection.proxy = Some(
+        fleet_transport::proxy::Proxy::parse(&proxy.url())
+            .expect("proxy")
+            .with_basic(username, password)
+            .expect("a loopback proxy takes Basic"),
+    );
+    connection
+}
+
+/// With Basic, the `CONNECT` of a WebSocket and of an `https://` exchange each carry
+/// `Proxy-Authorization: Basic` of the username and the password, and the description's `Debug`
+/// shows neither (CLT-proxy-tunnel-in-fleet-transport §5, §7).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn with_basic_each_connect_carries_the_credential() {
+    let pki = Pki::new();
+    let port = serve(&pki);
+    let proxy = RecordingProxy::start(Answer::Tunnel).await;
+    for scheme in ["wss", "https"] {
+        let described = through_with_basic(
+            connection(
+                format!("{scheme}://localhost:{port}/v1/opamp"),
+                &pki,
+                Some(pki.issue("agent")),
+            ),
+            &proxy,
+            "fleet",
+            "s3cret",
+        );
+        let shown = format!("{described:?}");
+        assert!(
+            !shown.contains("s3cret") && !shown.contains("ZmxlZXQ6"),
+            "{shown}"
+        );
+        opamp::client::connection::probe(&described, report)
+            .await
+            .unwrap_or_else(|e| panic!("{scheme}: {e}"));
+    }
+    let basic = Some("Basic ZmxlZXQ6czNjcmV0".to_string());
+    assert_eq!(proxy.authorizations(), [basic.clone(), basic]);
+}
+
+/// A proxy that answers 407 to the credential fails the attempt on either transport, saying it
+/// refused the credentials (CLT-proxy-tunnel-in-fleet-transport §5, §7).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn a_proxy_that_refuses_the_credential_fails_the_attempt_saying_so() {
+    let pki = Pki::new();
+    let port = serve(&pki);
+    let proxy = RecordingProxy::start(Answer::Raw(
+        b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n".to_vec(),
+    ))
+    .await;
+    for scheme in ["wss", "https"] {
+        let refused = through_with_basic(
+            connection(
+                format!("{scheme}://localhost:{port}/v1/opamp"),
+                &pki,
+                Some(pki.issue("agent")),
+            ),
+            &proxy,
+            "fleet",
+            "wrong",
+        );
+        let error = opamp::client::connection::probe(&refused, report)
+            .await
+            .expect_err("refused by the proxy");
+        assert!(
+            error.contains("refused the credentials"),
+            "{scheme}: {error}"
+        );
+        assert!(!error.contains("wrong"), "{scheme}: {error}");
     }
 }
 
@@ -264,6 +450,73 @@ impl StopSignal for Never {
     }
 }
 
+/// What the tracing of one test writes, kept to be read back.
+#[derive(Clone, Default)]
+struct Written(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Written {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("log").extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A proxy that answers the `CONNECT` with a 407 fails the attempt: the driver logs that the
+/// proxy demands credentials, and the next attempt waits the next backoff step, the first one
+/// here, at least half a second (CLT-proxy-tunnel-in-fleet-transport §6).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test]
+async fn a_proxy_that_demands_credentials_fails_the_attempt_and_the_next_waits_a_step() {
+    let written = Written::default();
+    let log = written.clone();
+    let _guard = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_writer(move || log.clone())
+            .with_ansi(false)
+            .finish(),
+    );
+    let pki = Pki::new();
+    let proxy = RecordingProxy::start(Answer::Raw(
+        b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n".to_vec(),
+    ))
+    .await;
+    let refused = through(
+        connection("wss://fleet.example/v1/opamp".to_string(), &pki, None),
+        &proxy,
+    );
+    let (mut once, mut never) = (Once::default(), Never);
+    // timed: a deadline only a defect reaches
+    tokio::time::timeout(Duration::from_secs(60), async {
+        tokio::select! {
+            () = proxy.until(2) => {}
+            _ = opamp::client::connection::run(&refused, &mut once, &mut never) => {
+                panic!("the run ended")
+            }
+        }
+    })
+    .await
+    .expect("two attempts within the deadline");
+    assert_eq!(
+        proxy.targets()[..2],
+        ["fleet.example:443", "fleet.example:443"]
+    );
+    let arrivals = proxy.arrivals();
+    let between = arrivals[1] - arrivals[0];
+    assert!(
+        between >= Duration::from_millis(500),
+        "the next attempt waited the first step: {between:?}"
+    );
+    let text = String::from_utf8(written.0.lock().expect("log").clone()).expect("utf-8");
+    let line = text
+        .lines()
+        .find(|line| line.contains("cannot connect"))
+        .unwrap_or_else(|| panic!("no failed attempt in {text}"));
+    assert!(line.contains("demands credentials"), "{line}");
+}
+
 /// `run` picks the transport by scheme and carries a session over it.
 /// Verifies: DEV-nine-crates-transport-apart
 #[tokio::test]
@@ -293,25 +546,27 @@ async fn a_run_carries_the_session_over_the_transport_the_scheme_names() {
 }
 
 /// A server that speaks TLS 1.2 alone never completes the handshake with this client, on either
-/// transport: the client offers TLS 1.3 and nothing older. The server is built from the full ring
-/// provider, so the refusal is the client's.
+/// transport: the client offers TLS 1.3 and nothing older. The server holds every suite of ring,
+/// those of TLS 1.2 among them, so the refusal is the client's.
 /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-3
 #[tokio::test]
 async fn a_tls12_only_server_fails_the_handshake() {
     fleet_tls::install_ring_provider();
     let pki = Pki::new();
     let identity = pki.issue("localhost");
-    let tls = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_protocol_versions(&[&rustls::version::TLS12])
-    .expect("tls 1.2")
-    .with_no_client_auth()
-    .with_single_cert(
-        fleet_tls::certificates(&identity.cert_pem).expect("cert"),
-        fleet_tls::private_key(&identity.key_pem).expect("key"),
-    )
-    .expect("server config");
+    let tls12_capable = rustls::crypto::CryptoProvider {
+        cipher_suites: rustls::crypto::ring::ALL_CIPHER_SUITES.to_vec(),
+        ..fleet_tls::provider()
+    };
+    let tls = rustls::ServerConfig::builder_with_provider(Arc::new(tls12_capable))
+        .with_protocol_versions(&[&rustls::version::TLS12])
+        .expect("tls 1.2")
+        .with_no_client_auth()
+        .with_single_cert(
+            fleet_tls::certificates(&identity.cert_pem).expect("cert"),
+            fleet_tls::private_key(&identity.key_pem).expect("key"),
+        )
+        .expect("server config");
     let router = opamp::server::router(Arc::new(Gate), Settings::new(4096));
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
@@ -539,6 +794,41 @@ async fn a_client_with_an_ml_dsa_anchor_takes_the_ml_dsa_chain_on_both_transport
         .expect("the server's leaf")
         .to_vec();
     assert!(ml_dsa_issuer(&leaf), "https: the classical chain was shown");
+}
+
+/// Through a proxy, the ML-DSA anchor rule decides the TLS as on a direct connection: a Client
+/// with the anchor takes the ML-DSA chain of a listener that serves both, and refuses one that
+/// serves the classical chain alone (CLT-proxy-tunnel-in-fleet-transport §5).
+/// Verifies: CLT-proxy-tunnel-in-fleet-transport, SEC-agent-plane-ml-dsa-chains
+#[cfg(feature = "post-quantum")]
+#[tokio::test]
+async fn through_the_proxy_the_ml_dsa_anchor_rule_decides_as_on_a_direct_connection() {
+    let fleet = Fleet::new();
+    let proxy = RecordingProxy::start(Answer::Tunnel).await;
+    let tls = fleet.trust(true, fleet.host());
+    let both = fleet.listener(true);
+    let classical = fleet.listener(false);
+    let probe = |port: u16| {
+        let described = through(
+            described(format!("wss://localhost:{port}/v1/opamp"), tls.clone()),
+            &proxy,
+        );
+        async move { opamp::client::connection::probe(&described, report).await }
+    };
+    probe(both)
+        .await
+        .expect("the ML-DSA chain is taken through the proxy");
+    let error = probe(classical)
+        .await
+        .expect_err("the classical chain was accepted through the proxy");
+    assert!(error.starts_with("cannot reach"), "{error}");
+    assert_eq!(
+        proxy.targets(),
+        [
+            format!("localhost:{both}"),
+            format!("localhost:{classical}")
+        ]
+    );
 }
 
 /// A Client with an ML-DSA anchor refuses a listener that serves the classical chain alone, on

@@ -218,8 +218,11 @@ async fn fetch_within(
     limit: usize,
 ) -> Result<Option<usize>, String> {
     let url = crate::packages::resolve_url(PATH, &config.endpoint)?;
-    let client = crate::tls::client_tls(config)?
-        .https_client(fleet_tls::client::Timeouts::Total(Duration::from_secs(30)))?;
+    let client = fleet_transport::client::https::client(
+        &crate::tls::client_tls(config)?,
+        fleet_tls::client::Timeouts::Total(Duration::from_secs(30)),
+        config.http_proxy(),
+    )?;
     // Admitted by this Gateway's certificate alone: no `Authorization` (SEC-admission-by-client-certificate §3).
     let mut request = client.get(&url);
     if let Some(etag) = list.etag() {
@@ -321,6 +324,26 @@ mod tests {
             vec![None],
             "the list was fetched once, without an Authorization"
         );
+    }
+
+    /// A Gateway with `[proxy]` fetches its revocation list through the proxy, asking it for its
+    /// Server's host as written (CLT-proxy-tunnel-in-fleet-transport §2).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[tokio::test]
+    async fn the_revocation_list_is_fetched_through_the_proxy() {
+        use crate::connect_proxy::{Answer, RecordingProxy};
+
+        fleet_tls::install_ring_provider();
+        let proxy =
+            RecordingProxy::start(Answer::Raw(b"HTTP/1.1 403 Forbidden\r\n\r\n".to_vec())).await;
+        let config: ClientConfig = toml::from_str(&format!(
+            "endpoint = \"wss://fleet.invalid:4443/v1/opamp\"\n[proxy]\nurl = {:?}\n",
+            proxy.url()
+        ))
+        .expect("config");
+        let list = RevocationList::new(REVOCATION_MAX_AGE);
+        assert!(fetch(&list, &config).await.is_err(), "the proxy refused");
+        assert_eq!(proxy.targets(), ["fleet.invalid:4443"]);
     }
 
     /// A list body larger than the bound is refused as an unreadable one is, whether it says its

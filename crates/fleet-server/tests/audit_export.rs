@@ -133,17 +133,19 @@ fn receiver_tls(
         .expect("leaf")
         .signed_by(&key, &issuer)
         .expect("signed");
-    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_protocol_versions(versions)
-    .expect("versions")
-    .with_no_client_auth()
-    .with_single_cert(
-        vec![leaf.der().clone()],
-        rustls::pki_types::PrivateKeyDer::try_from(key.serialize_der()).expect("key der"),
-    )
-    .expect("server config");
+    let tls12_capable = rustls::crypto::CryptoProvider {
+        cipher_suites: rustls::crypto::ring::ALL_CIPHER_SUITES.to_vec(),
+        ..fleet_tls::provider()
+    };
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(tls12_capable))
+        .with_protocol_versions(versions)
+        .expect("versions")
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![leaf.der().clone()],
+            rustls::pki_types::PrivateKeyDer::try_from(key.serialize_der()).expect("key der"),
+        )
+        .expect("server config");
     (Arc::new(config), ca.pem())
 }
 

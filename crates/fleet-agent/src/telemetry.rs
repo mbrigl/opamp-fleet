@@ -1453,6 +1453,8 @@ fn exporter_tls(
 /// certificate the offer named, if it named one. Without an offered certificate it presents none —
 /// the fleet identity is for the Server, not for a telemetry destination (CLT-agent-and-gateway-measures) — and it
 /// follows no redirect, so a destination cannot steer the export to another host or to plaintext.
+/// It goes through `[proxy]` where the proxy's decision carries the destination, as every
+/// connection of the Client does (CLT-proxy-tunnel-in-fleet-transport §2).
 ///
 /// The certificate machinery is SEC-admission-by-client-certificate's, reused as-is (CLT-agent-and-gateway-measures §39): the offered `cert`
 /// is paired with the key already on disk — the one the CSR was made for — because that key is what
@@ -1471,7 +1473,13 @@ fn exporter_client(
     // The timeout belongs here rather than on the exporter: `opentelemetry-otlp` keeps its own for
     // the client it would have built, and never applies it to this one.
     let client = tls
-        .and_then(|tls| tls.https_client(fleet_tls::client::Timeouts::Total(EXPORT_TIMEOUT)))
+        .and_then(|tls| {
+            fleet_transport::client::https::client(
+                &tls,
+                fleet_tls::client::Timeouts::Total(EXPORT_TIMEOUT),
+                config.http_proxy(),
+            )
+        })
         .map_err(|e| format!("{field}: {e}"))?;
     // Captured here, on the runtime thread that applies the offer — the exporter thread this is
     // handed to has no runtime of its own to ask.
@@ -2140,6 +2148,52 @@ mod tests {
             .await
             .expect("shutdown ends with the destination refusing")
             .expect("shutdown");
+    }
+
+    /// An offered destination over `https://` exports through the proxy of `[proxy]`; one the
+    /// no-proxy list names, and a plaintext one on the loopback, go directly, so the proxy is asked
+    /// for the first alone (CLT-proxy-tunnel-in-fleet-transport §2, §3, §4).
+    /// Verifies: CLT-proxy-tunnel-in-fleet-transport
+    #[tokio::test]
+    async fn an_offered_destination_exports_through_the_proxy_unless_the_list_names_it() {
+        use crate::connect_proxy::{Answer, RecordingProxy};
+
+        fleet_tls::install_ring_provider();
+        let proxy =
+            RecordingProxy::start(Answer::Raw(b"HTTP/1.1 403 Forbidden\r\n\r\n".to_vec())).await;
+        let plain = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut config: ClientConfig = toml::from_str(&format!(
+            "[proxy]\nurl = {:?}\nno_proxy = [\".listed.invalid\"]\n",
+            proxy.url()
+        ))
+        .expect("config");
+        config
+            .proxy
+            .as_mut()
+            .expect("the section")
+            .resolve()
+            .expect("the list");
+        for endpoint in [
+            "https://collector.invalid:4318/v1/metrics".to_string(),
+            "https://otel.listed.invalid:4318/v1/metrics".to_string(),
+            format!("http://{}/v1/metrics", plain.local_addr().unwrap()),
+        ] {
+            let client = exporter_client(&destination(&endpoint), "own_metrics", &config)
+                .expect("the client builds");
+            // Every send fails: the proxy refuses, the listed name never resolves, and the
+            // plaintext listener never answers; where each went is what is asserted.
+            // timed: a bound on a send that fails, which only a defect reaches
+            let _ =
+                tokio::time::timeout(Duration::from_secs(5), client.client.post(&endpoint).send())
+                    .await;
+        }
+        assert_eq!(proxy.targets(), ["collector.invalid:4318"]);
+        // timed: a bound on an accept the plaintext send already made
+        let dialled = tokio::time::timeout(Duration::from_secs(5), plain.accept()).await;
+        assert!(
+            dialled.is_ok(),
+            "the plaintext destination was reached directly"
+        );
     }
 
     /// The exporter's client offers TLS 1.3 and nothing older, so a destination that speaks only

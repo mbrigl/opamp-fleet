@@ -8,6 +8,7 @@ use crate::frame;
 use crate::proto::{AgentToServer, ServerToAgent};
 use fleet_transport::client::ws::{Connect, Connector, Live, Liveness, Silence, Socket};
 use fleet_transport::client::Backoff;
+use fleet_transport::proxy::Proxy;
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::http::{HeaderMap, StatusCode};
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -30,6 +31,9 @@ pub struct Settings {
     pub max_message_size: usize,
     /// A routine report per Agent this often; `None` sends none.
     pub heartbeat: Option<Duration>,
+    /// The HTTP proxy every connection whose endpoint it decides to carry goes through, by
+    /// `CONNECT` (CLT-proxy-tunnel-in-fleet-transport §9); `None` connects directly.
+    pub proxy: Option<Proxy>,
 }
 
 /// How long a reconnect on verified settings waits for the Server to answer the close of the
@@ -163,6 +167,11 @@ pub async fn run_from<S: Session, X: StopSignal>(
                 warn!(endpoint = %settings.endpoint, error = %e, "cannot connect");
             }
             Err(Connect::InvalidEndpoint(e)) => return Err(e),
+            // A proxy that refused the tunnel, or a failure `fleet-transport` adds later: a
+            // failed attempt, which waits the next step (CLT-proxy-tunnel-in-fleet-transport §6).
+            Err(e) => {
+                warn!(endpoint = %settings.endpoint, error = %e, "cannot connect");
+            }
         }
 
         // No connection stands until the next one is open, whether this one was lost, was
@@ -192,15 +201,18 @@ pub async fn run_from<S: Session, X: StopSignal>(
 /// `fleet-transport` opens it within one silence bound, which the heartbeat sets, for the name's
 /// resolution and for each address in turn, so an endpoint that accepts and never answers is a
 /// failed attempt rather than a wait without end, and one dead address does not hide the next
-/// (API-silent-websocket-is-ended §3).
+/// (API-silent-websocket-is-ended §3). Through the settings' proxy, where it carries the
+/// endpoint, the same bound holds the proxy's name and each of its addresses
+/// (CLT-proxy-tunnel-in-fleet-transport §6).
 pub(crate) async fn open(settings: &Settings, local: Option<IpAddr>) -> Result<Socket, Connect> {
-    fleet_transport::client::ws::open(
+    fleet_transport::client::ws::open_through(
         &settings.endpoint,
         &settings.headers,
         settings.connector.clone(),
         settings.max_message_size,
         silence_of(settings.heartbeat).end_after,
         local,
+        settings.proxy.as_ref(),
     )
     .await
 }
@@ -551,6 +563,46 @@ mod tests {
         }
     }
 
+    /// The header by which a test's own client names the listener it was set on.
+    const LISTENER_HEADER: &str = "x-test-listener";
+
+    /// Accepts on `listener` until this test's client connects, naming `mark` in
+    /// [`LISTENER_HEADER`]; a connection without it is another test's client, which reconnects to
+    /// a port this listener took over once its own was closed, and is refused. Returns the socket
+    /// and when its connection was accepted.
+    async fn accept_ours(
+        listener: &tokio::net::TcpListener,
+        mark: &str,
+    ) -> (
+        tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
+        std::time::Instant,
+    ) {
+        use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+        loop {
+            let (stream, _) = listener.accept().await.expect("accept");
+            let at = std::time::Instant::now();
+            // The callback's error type is tungstenite's, large as it is.
+            #[allow(clippy::result_large_err)]
+            let ours = |request: &Request, response: Response| {
+                if request
+                    .headers()
+                    .get(LISTENER_HEADER)
+                    .and_then(|v| v.to_str().ok())
+                    == Some(mark)
+                {
+                    Ok(response)
+                } else {
+                    let mut refused = ErrorResponse::new(Some("another test's client".to_string()));
+                    *refused.status_mut() = StatusCode::FORBIDDEN;
+                    Err(refused)
+                }
+            };
+            if let Ok(socket) = tokio_tungstenite::accept_hdr_async(stream, ours).await {
+                return (socket, at);
+            }
+        }
+    }
+
     /// A lost connection logs the delay it drew, and the next connection comes no earlier
     /// (SRV-instance-opens-chosen-planes §20).
     /// Verifies: SRV-instance-opens-chosen-planes
@@ -568,26 +620,28 @@ mod tests {
             .await
             .expect("bind");
         let addr = listener.local_addr().expect("addr");
-        // The first connection is closed once its snapshot arrived; the second is when the
-        // Agent came back.
-        let server = async move {
-            let (stream, _) = listener.accept().await.expect("accept");
-            let mut socket = accept_async(stream).await.expect("handshake");
+        let mark = addr.to_string();
+        // The first connection of this client is closed once its snapshot arrived; the second is
+        // when the Agent came back.
+        let server = async {
+            let (mut socket, _) = accept_ours(&listener, &mark).await;
             let _ = socket.next().await;
             let _ = socket.close(None).await;
             drop(socket);
             let lost = std::time::Instant::now();
-            let (stream, _) = listener.accept().await.expect("accept again");
-            let back = lost.elapsed();
-            drop(stream);
-            back
+            let (socket, at) = accept_ours(&listener, &mark).await;
+            drop(socket);
+            at.duration_since(lost)
         };
+        let mut headers = HeaderMap::new();
+        headers.insert(LISTENER_HEADER, mark.parse().expect("header"));
         let settings = Settings {
             endpoint: format!("ws://{addr}/v1/opamp"),
-            headers: HeaderMap::new(),
+            headers,
             connector: None,
             max_message_size: 4096,
             heartbeat: None,
+            proxy: None,
         };
         let (mut quiet, mut never) = (Quiet, Never);
         let back = tokio::time::timeout(Backoff::AFTER_LOSS + Duration::from_secs(10), async {
@@ -781,6 +835,7 @@ mod tests {
             connector: None,
             max_message_size: 4096,
             heartbeat: None,
+            proxy: None,
         }
     }
 
@@ -912,6 +967,7 @@ mod tests {
             connector: None,
             max_message_size: 4096,
             heartbeat: None,
+            proxy: None,
         };
         let (mut throttled, mut never) = (
             Throttled {
@@ -996,6 +1052,7 @@ mod tests {
             connector: None,
             max_message_size: 4096,
             heartbeat: None,
+            proxy: None,
         };
         let (mut throttled, mut never) = (
             Throttled {
@@ -1165,6 +1222,7 @@ mod tests {
             connector: None,
             max_message_size: 4096,
             heartbeat: Some(heartbeat),
+            proxy: None,
         }
     }
 
@@ -1323,6 +1381,7 @@ mod tests {
             connector: None,
             max_message_size: LIMIT,
             heartbeat: None,
+            proxy: None,
         };
         let (socket, _) = bounded(
             "the connection",

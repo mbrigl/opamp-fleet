@@ -45,10 +45,12 @@ const PREVIOUS_VERSION_DIR: &str = "supervisor-0.0.0-previous";
 
 /// The tests of this file, one at a time. Two of them build a newer Client — a whole workspace,
 /// minutes of every core — and the others wait on a running Client with a deadline; side by side
-/// on a small runner the build starved them past it.
-async fn one_at_a_time() -> tokio::sync::MutexGuard<'static, ()> {
-    static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    SERIAL.lock().await
+/// on a small runner the build starved them past it. A lock file rather than a mutex, so the tests
+/// stay one at a time where a runner starts a process per test, as cargo-nextest does.
+async fn one_at_a_time() -> std::fs::File {
+    tokio::task::spawn_blocking(|| self_updating::held_lock("self-update-e2e.lock"))
+        .await
+        .expect("wait for the other tests of this file")
 }
 
 /// The deadline of this file's waits, twice the shared one: a Client that restarts into a newer

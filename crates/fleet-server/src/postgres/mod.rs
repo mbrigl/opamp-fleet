@@ -23,6 +23,7 @@ pub mod checkpoint;
 pub mod configs;
 pub mod deployments;
 pub mod enrolment;
+pub mod enrolment_token;
 pub mod floors;
 pub mod import;
 pub mod lease;

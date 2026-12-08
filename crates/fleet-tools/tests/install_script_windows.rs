@@ -14,7 +14,7 @@ use std::process::{Command, Output};
 const VERSION: &str = "1.2.3";
 const BASE: &str = "https://github.com/owner/repo/releases/download/version/1.2.3";
 /// The script's last line, which calls its one function with every parameter.
-const CALL: &str = "Install-OpampFleet -Endpoint $Endpoint -NoSelfUpdate:$NoSelfUpdate -FleetFiles $FleetFiles -BootstrapPasswordFile $BootstrapPasswordFile";
+const CALL: &str = "Install-OpampFleet -Endpoint $Endpoint -NoSelfUpdate:$NoSelfUpdate -FleetFiles $FleetFiles -BootstrapPasswordFile $BootstrapPasswordFile -Proxy $Proxy -NoProxy $NoProxy -ProxyUsername $ProxyUsername -ProxyPasswordFile $ProxyPasswordFile";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -159,6 +159,10 @@ fn the_rendered_script_declares_the_fleet_files_and_the_password_file() {
             "[switch]$NoSelfUpdate",
             "[string]$FleetFiles = ''",
             "[string]$BootstrapPasswordFile = ''",
+            "[string]$Proxy = ''",
+            "[string]$NoProxy = ''",
+            "[string]$ProxyUsername = ''",
+            "[string]$ProxyPasswordFile = ''",
         ],
         "{script}"
     );
@@ -171,4 +175,41 @@ fn the_rendered_script_declares_the_fleet_files_and_the_password_file() {
     for property in ["FLEETFILES=", "BOOTSTRAPPASSWORDFILE="] {
         assert!(script.contains(property), "{property} in {script}");
     }
+}
+
+/// The script takes `-Proxy`, `-NoProxy`, `-ProxyUsername` and `-ProxyPasswordFile`, downloads
+/// through the proxy with `Invoke-WebRequest -Proxy`, with `-ProxyCredential` only for a loopback
+/// IP literal, passes the four properties on with `-Endpoint`, and takes no password
+/// (CLT-proxy-tunnel-in-fleet-transport §10).
+// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[test]
+fn the_rendered_script_takes_the_proxy_and_downloads_through_it() {
+    let (script, _) = rendered();
+    for passed in [
+        "-Proxy $Proxy",
+        "-NoProxy $NoProxy",
+        "-ProxyUsername $ProxyUsername",
+        "-ProxyPasswordFile $ProxyPasswordFile",
+    ] {
+        assert!(CALL.contains(passed), "{passed} in {CALL}");
+    }
+    for property in ["PROXY=", "NOPROXY=", "PROXYUSERNAME=", "PROXYPASSWORDFILE="] {
+        assert!(script.contains(property), "{property} in {script}");
+    }
+    for text in [
+        "Invoke-WebRequest -Uri $url -OutFile $file -UseBasicParsing @through",
+        "$through['Proxy'] = $Proxy",
+        "$through['ProxyCredential'] = $credential",
+        "[Net.IPAddress]::IsLoopback($address)",
+        "Get-Content -LiteralPath $ProxyPasswordFile -TotalCount 1 -Encoding UTF8",
+        "$form = $proxyHost -cmatch \"^$octet(\\.$octet){3}\\z\"",
+    ] {
+        assert!(script.contains(text), "{text} in {script}");
+    }
+    assert!(
+        !parameters(&script)
+            .iter()
+            .any(|p| p.contains("$Password") || p.contains("$ProxyPassword ")),
+        "no parameter takes a password"
+    );
 }

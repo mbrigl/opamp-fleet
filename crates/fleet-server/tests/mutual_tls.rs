@@ -174,7 +174,8 @@ struct Setup<'a> {
     agent_rate: Option<fleet_server::agent_rate::Limits>,
     /// `max_agents`.
     max_agents: Option<usize>,
-    /// The clock the enrolment window and the rate limit run on; the system's by default.
+    /// The clock the enrolment window, the enrolment tokens and the rate limit run on; the
+    /// system's by default.
     clock: Option<Arc<dyn fleet_server::fleet::Clock>>,
     /// Package delivery over an empty store (PKG-signed-packages-and-delivery).
     packages: bool,
@@ -194,6 +195,9 @@ struct Setup<'a> {
     /// The pace window and floor of both planes, short for a test of the write floor; the
     /// listener's own when `None`.
     pace: Option<(std::time::Duration, u64)>,
+    /// `[enrolment] token_listen`: the enrolment listener, and the tokens in the data directory
+    /// (SEC-enrolment-by-token). Needs `bootstrap`.
+    tokens: bool,
 }
 
 /// Opens an Agent records' store on a data directory.
@@ -224,6 +228,8 @@ struct Served {
     state: Arc<AppState>,
     revocations: Option<Arc<Revocations>>,
     enrolment: Option<Arc<fleet_server::enrolment::Enrolment>>,
+    /// The enrolment listener's `/v1/opamp`, where `tokens` is set.
+    enrolment_endpoint: Option<String>,
     /// The directory the Server keeps what it persists in: its data directory is `fleet-configs`
     /// beneath it.
     config_dir: std::path::PathBuf,
@@ -275,6 +281,7 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
             bootstrap_ca_key_file: key_file,
             bootstrap_ca_key_label: None,
             max_pending_per_bootstrap: fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+            token_listen: None,
         }
     });
     let bootstrap = enrolment_config.as_ref().map(|config| {
@@ -292,7 +299,7 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
     });
     let data_dir = dir.path().join("fleet-configs");
     let state = match setup.agents {
-        None => AppState::new(data_dir),
+        None => AppState::new(data_dir.clone()),
         Some(open) => {
             std::fs::create_dir_all(&data_dir).expect("data directory");
             AppState::with_stores(
@@ -302,9 +309,21 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
             )
         }
     };
+    let tokens = setup.tokens.then(|| {
+        std::fs::create_dir_all(&data_dir).expect("data directory");
+        Arc::new(
+            fleet_server::enrolment_token::EnrolmentTokens::open_on(
+                test_clock.clone(),
+                Arc::new(fleet_server::token_secrets::SystemSecrets),
+                Box::new(fleet_server::fs::FsEnrolmentTokenStore::open(&data_dir)),
+            )
+            .expect("tokens"),
+        )
+    });
     let state = Arc::new(
         state
             .expect("state")
+            .with_enrolment_tokens(tokens)
             .with_bootstrap(bootstrap)
             .with_client_ca(setup.client_ca)
             .with_connection_offer(setup.offer)
@@ -381,16 +400,21 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
         .operator
         .rustls_config()
         .expect("operator plane config");
+    let enrolment_tls = planes
+        .enrolment
+        .rustls_config()
+        .expect("enrolment listener config");
 
     let mut admission = Admission::new(true)
         .with_enrolment(planes.issuers, enrolment.clone())
         .with_revocations(revocations.clone())
         .with_audit(setup.audit.clone());
-    if let Some(limits) = setup.throttle {
-        admission = admission.with_throttle(Arc::new(fleet_server::throttle::Throttle::new(
-            limits,
-            clock.clone(),
-        )));
+    // One throttle for the Agent plane and the enrolment listener, as the binary shares it.
+    let throttle = setup
+        .throttle
+        .map(|limits| Arc::new(fleet_server::throttle::Throttle::new(limits, clock.clone())));
+    if let Some(throttle) = &throttle {
+        admission = admission.with_throttle(throttle.clone());
     }
 
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Agent plane");
@@ -398,6 +422,30 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
     let operator_listener =
         std::net::TcpListener::bind("127.0.0.1:0").expect("bind the Operator plane");
     let operator_addr = operator_listener.local_addr().expect("addr");
+    let enrolment_listener = setup
+        .tokens
+        .then(|| std::net::TcpListener::bind("127.0.0.1:0").expect("bind the enrolment listener"));
+    let enrolment_endpoint = enrolment_listener.as_ref().map(|listener| {
+        format!(
+            "https://localhost:{}/v1/opamp",
+            listener.local_addr().expect("addr").port()
+        )
+    });
+    let enrolment_plane = enrolment_listener.map(|listener| fleet_server::instance::Plane {
+        router: fleet_server::enrolment_app(state.clone(), {
+            let admission = Admission::new(false)
+                .with_enrolment(fleet_server::tls::Issuers::default(), enrolment.clone())
+                .with_audit(setup.audit.clone());
+            match &throttle {
+                Some(throttle) => admission.with_throttle(throttle.clone()),
+                None => admission,
+            }
+        }),
+        listener,
+        tls: enrolment_tls,
+        max_connections: 64,
+        max_new_connections_per_sec: None,
+    });
     // As the binary serves them, but with no rate on new connections: each plane tells the
     // Server of a connection it cut below the write floor under its own name.
     let planes = fleet_server::instance::Planes {
@@ -415,6 +463,7 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
             max_connections: 64,
             max_new_connections_per_sec: None,
         }),
+        enrolment: enrolment_plane,
         drain: std::time::Duration::from_secs(1),
         state: state.clone(),
         pace: setup.pace,
@@ -435,6 +484,7 @@ async fn serve(pki: &Pki, setup: Setup<'_>) -> Served {
         state,
         revocations,
         enrolment,
+        enrolment_endpoint,
         config_dir,
     }
 }
@@ -1130,6 +1180,7 @@ fn a_bootstrap_ca_sharing_its_subject_with_the_client_ca_is_refused() {
         bootstrap_ca_key_file: None,
         bootstrap_ca_key_label: None,
         max_pending_per_bootstrap: fleet_server::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
+        token_listen: None,
     };
     let Err(err) = fleet_server::tls::server_tls(&tls, None, Some(&enrolment)) else {
         panic!("a bootstrap CA indistinguishable from the client CA was accepted");
@@ -4193,19 +4244,21 @@ async fn every_unavailable_reply_names_the_agent_it_answers() {
             key_fingerprint: format!("{n:064x}"),
             instance_uid: vec![0; 16],
         };
-        let requester = fleet_server::enrolment::Requester {
-            bootstrap_subject: String::new(),
-            carried: Ok(fleet_server::revocation::SubjectValues::default()),
-            bootstrap_fingerprint: String::new(),
-            // One bootstrap certificate holds a quarter of the queue at most (SEC-bootstrap-certificates-and-enrolment): the
-            // fillers come with one each, so they fill it all.
-            bootstrap: fleet_server::revocation::CertId {
-                issuer: String::new(),
-                serial: format!("{n:x}"),
+        let requester = fleet_server::enrolment::Requester::Bootstrap(
+            fleet_server::enrolment::BootstrapRequester {
+                bootstrap_subject: String::new(),
+                carried: Ok(fleet_server::revocation::SubjectValues::default()),
+                bootstrap_fingerprint: String::new(),
+                // One bootstrap certificate holds a quarter of the queue at most (SEC-bootstrap-certificates-and-enrolment): the
+                // fillers come with one each, so they fill it all.
+                bootstrap: fleet_server::revocation::CertId {
+                    issuer: String::new(),
+                    serial: format!("{n:x}"),
+                },
+                peer: None,
+                gateway: None,
             },
-            peer: None,
-            gateway: None,
-        };
+        );
         assert_eq!(
             enrolment.submit(request, requester),
             fleet_server::enrolment::Submitted::Waiting
@@ -6213,11 +6266,14 @@ async fn an_enrolment_request_proves_the_handshakes_bootstrap_certificate() {
     let pending = enrolment.pending();
     assert_eq!(pending.len(), 2, "both requests wait");
     for request in &pending {
-        assert_eq!(request.requester.bootstrap.serial, serial);
+        assert_eq!(
+            request.requester.bootstrap().expect("bootstrap").serial,
+            serial
+        );
         assert_eq!(
             request
                 .requester
-                .carried
+                .carried()
                 .as_ref()
                 .map(|v| v.organizational_unit.clone()),
             Ok("Werk Nord".to_string())
@@ -6364,9 +6420,12 @@ async fn an_enrolment_through_a_gateway_is_decided_as_any_enrolment() {
 
     let pending = served.enrolment.as_ref().expect("enrolment").pending();
     assert_eq!(pending.len(), 1);
-    assert_eq!(pending[0].requester.gateway.as_deref(), Some("gw"));
-    assert_eq!(pending[0].requester.peer, None);
-    assert_eq!(pending[0].requester.bootstrap.serial, cert_id(&cert).serial);
+    assert_eq!(pending[0].requester.gateway(), Some("gw"));
+    assert_eq!(pending[0].requester.peer(), None);
+    assert_eq!(
+        pending[0].requester.bootstrap().expect("bootstrap").serial,
+        cert_id(&cert).serial
+    );
     let listed: serde_json::Value = client(&served.ca_pem, None)
         .get(operator(&served, "/api/v1/enrolments"))
         .send()
@@ -6702,9 +6761,10 @@ async fn enrolments_through_a_gateway_cannot_starve_its_members() {
     );
     let pending = enrolment.pending();
     assert_eq!(pending.len(), 2, "the second certificate's request waits");
-    assert!(pending
-        .iter()
-        .any(|request| request.requester.bootstrap.serial == cert_id(&other).serial));
+    assert!(pending.iter().any(
+        |request| request.requester.bootstrap().expect("bootstrap").serial
+            == cert_id(&other).serial
+    ));
 
     let member =
         decode(post(&gateway, &served.endpoint, report(&InstanceUid::default())).await).await;
@@ -7330,4 +7390,1073 @@ fn a_ping_is_answered_on_a_connection_whose_report_waits_for_its_store_call() {
         }
         drop(served);
     });
+}
+
+/// The subject an enrolment token is issued with in these tests.
+fn token_subject() -> serde_json::Value {
+    serde_json::json!({
+        "country": "AT",
+        "organization": "Kunde GmbH",
+        "organizational_unit": "Werk Nord",
+    })
+}
+
+/// A Server with the enrolment listener and its tokens (SEC-enrolment-by-token).
+async fn serve_tokens(pki: &Pki, bootstrap: &Pki) -> Served {
+    serve_tokens_with(pki, bootstrap, Setup::default()).await
+}
+
+/// [`serve_tokens`], with the rest of `setup`.
+async fn serve_tokens_with<'a>(pki: &Pki, bootstrap: &'a Pki, setup: Setup<'a>) -> Served {
+    serve(
+        pki,
+        Setup {
+            client_ca: Some(client_ca_of(pki)),
+            bootstrap: Some(bootstrap),
+            tokens: true,
+            ..setup
+        },
+    )
+    .await
+}
+
+/// Issues a token through the REST API and answers its body.
+async fn issue_token(served: &Served, operator_client: &reqwest::Client) -> serde_json::Value {
+    let response = operator_client
+        .post(operator(served, "/api/v1/enrolment-tokens"))
+        .json(&serde_json::json!({ "subject": token_subject() }))
+        .send()
+        .await
+        .expect("issue");
+    assert_eq!(response.status(), 201);
+    assert_eq!(
+        response
+            .headers()
+            .get(reqwest::header::CACHE_CONTROL)
+            .and_then(|value| value.to_str().ok()),
+        Some("no-store")
+    );
+    response.json().await.expect("json")
+}
+
+/// Opens the enrolment window for ten minutes.
+async fn open_window(served: &Served, operator_client: &reqwest::Client) {
+    let opened = operator_client
+        .post(operator(served, "/api/v1/enrolment/window"))
+        .json(&serde_json::json!({ "open_for_secs": 600 }))
+        .send()
+        .await
+        .expect("open window");
+    assert_eq!(opened.status(), 200);
+}
+
+/// A plain-HTTP POST of `message` with `authorization` as its `Authorization` value.
+async fn post_with(
+    client: &reqwest::Client,
+    endpoint: &str,
+    authorization: Option<&str>,
+    message: AgentToServer,
+) -> reqwest::Response {
+    let mut request = client
+        .post(endpoint)
+        .header(reqwest::header::CONTENT_TYPE, "application/x-protobuf")
+        .body(message.encode_to_vec());
+    if let Some(authorization) = authorization {
+        request = request.header(reqwest::header::AUTHORIZATION, authorization);
+    }
+    request.send().await.expect("send")
+}
+
+/// A client resolver that records whether the server asked for a certificate, and offers none.
+#[derive(Debug, Default)]
+struct AskedForCertificate(std::sync::atomic::AtomicBool);
+
+impl rustls::client::ResolvesClientCert for AskedForCertificate {
+    fn resolve(
+        &self,
+        _: &[&[u8]],
+        _: &[rustls::SignatureScheme],
+    ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        None
+    }
+
+    fn has_certs(&self) -> bool {
+        true
+    }
+}
+
+/// A WebSocket to the enrolment listener carrying `authorization`, through a client that would
+/// present a certificate were one asked for and records whether it was.
+async fn token_websocket(
+    served: &Served,
+    endpoint: &str,
+    authorization: &str,
+    asked: Arc<AskedForCertificate>,
+) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    fleet_tls::install_ring_provider();
+    let port = endpoint
+        .rsplit(':')
+        .next()
+        .and_then(|rest| rest.split('/').next())
+        .expect("port");
+    let tcp = tokio::net::TcpStream::connect(format!("127.0.0.1:{port}"))
+        .await
+        .expect("tcp");
+    let config = fleet_tls::client_builder()
+        .with_root_certificates(fleet_tls::root_store(served.ca_pem.as_bytes()).expect("roots"))
+        .with_client_cert_resolver(asked);
+    let mut request = endpoint
+        .replace("https://", "wss://")
+        .into_client_request()
+        .expect("request");
+    request
+        .headers_mut()
+        .insert("authorization", authorization.parse().expect("header"));
+    tokio_tungstenite::client_async_tls_with_config(
+        request,
+        tcp,
+        None,
+        Some(tokio_tungstenite::Connector::Rustls(Arc::new(config))),
+    )
+    .await
+    .map(|(socket, _)| socket)
+}
+
+/// The next message on `socket` within five seconds.
+async fn next_message(socket: &mut Socket) -> ServerToAgent {
+    use futures_util::StreamExt;
+    use tokio_tungstenite::tungstenite::Message as Ws;
+    loop {
+        match tokio::time::timeout(std::time::Duration::from_secs(5), socket.next())
+            .await
+            .expect("a message in time")
+        {
+            Some(Ok(Ws::Binary(bytes))) => {
+                break opamp::frame::decode::<ServerToAgent>(&bytes, usize::MAX).expect("decode")
+            }
+            Some(Ok(_)) => continue,
+            other => panic!("the session ended early: {other:?}"),
+        }
+    }
+}
+
+/// Sends `message` on `socket`.
+async fn send(socket: &mut Socket, message: &AgentToServer) {
+    use futures_util::SinkExt;
+    use tokio_tungstenite::tungstenite::Message as Ws;
+    let framed = opamp::frame::encode_within(message, usize::MAX).expect("frame");
+    socket.send(Ws::Binary(framed.into())).await.expect("send");
+}
+
+/// Every line the process logs from the moment a test asks, at every level of the Server's own
+/// crates.
+fn captured_log() -> Arc<std::sync::Mutex<Vec<u8>>> {
+    static LOG: std::sync::OnceLock<Arc<std::sync::Mutex<Vec<u8>>>> = std::sync::OnceLock::new();
+    LOG.get_or_init(|| {
+        let log = Arc::new(std::sync::Mutex::new(Vec::new()));
+        struct Line(Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Line {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().expect("log").extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let writer = log.clone();
+        tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::new(
+                "fleet_server=trace,opamp=trace,fleet_transport=trace",
+            ))
+            .with_writer(move || Line(writer.clone()))
+            .try_init()
+            .expect("the only subscriber of this test binary");
+        log
+    })
+    .clone()
+}
+
+/// The tracer bullet of enrolment by token: a token issued through the REST API admits a CSR on
+/// the enrolment listener during a window; the request waits in the queue under the token, by the
+/// key's fingerprint, with the token's subject values; the operator's approval signs a
+/// certificate with those values, offered on that connection. The listener never asked for a
+/// client certificate, and no log line holds the token's secret.
+/// Verifies: SEC-enrolment-by-token, SEC-bootstrap-certificates-and-enrolment, G-17, Q-1
+#[tokio::test]
+async fn a_token_files_its_request_and_the_approval_is_offered_on_that_connection() {
+    let log = captured_log();
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let served = serve_tokens(&pki, &bootstrap).await;
+    let operator_client = client(&served.ca_pem, None);
+    let issued = issue_token(&served, &operator_client).await;
+    let id = issued["id"].as_str().expect("id").to_string();
+    let token = issued["token"].as_str().expect("token").to_string();
+    assert_eq!(token.split('.').nth(1), Some(id.as_str()));
+    assert_eq!(issued["max_hosts"], 1);
+    assert!(issued["not_after"].as_u64().expect("not_after") > 0);
+    assert_eq!(issued["subject"]["organizational_unit"], "Werk Nord");
+    let secret = token.rsplit('.').next().expect("secret").to_string();
+    open_window(&served, &operator_client).await;
+
+    // The Agent plane asks the same client for a certificate, and fails its handshake.
+    let asked = Arc::new(AskedForCertificate::default());
+    let agent_plane = token_websocket(
+        &served,
+        &served.endpoint,
+        &format!("Bearer {token}"),
+        asked.clone(),
+    )
+    .await;
+    assert!(agent_plane.is_err(), "the Agent plane admits no token");
+    assert!(asked.0.load(std::sync::atomic::Ordering::SeqCst));
+    let asked = Arc::new(AskedForCertificate::default());
+    let mut socket = token_websocket(
+        &served,
+        served.enrolment_endpoint.as_deref().expect("listener"),
+        &format!("Bearer {token}"),
+        asked.clone(),
+    )
+    .await
+    .expect("admitted by its token");
+    // The CSR names subject values of its own, which the approval does not take.
+    let key = KeyPair::generate().expect("client key");
+    let mut params = CertificateParams::new(vec!["edge-01".to_string()]).expect("params");
+    for (attribute, value) in [
+        (rcgen::DnType::CommonName, "edge-01"),
+        (rcgen::DnType::CountryName, "US"),
+        (rcgen::DnType::OrganizationName, "Evil"),
+        (rcgen::DnType::OrganizationalUnitName, "Evil Unit"),
+    ] {
+        params.distinguished_name.push(attribute, value);
+    }
+    let csr = params
+        .serialize_request(&key)
+        .expect("csr")
+        .pem()
+        .expect("csr pem")
+        .into_bytes();
+    let fingerprint =
+        fleet_server::ca::enrolment_request(std::str::from_utf8(&csr).expect("utf-8"), &[])
+            .expect("request")
+            .key_fingerprint;
+    send(&mut socket, &csr_report(csr)).await;
+    let waiting = next_message(&mut socket).await;
+    assert!(
+        waiting.connection_settings.is_none(),
+        "nothing before an approval"
+    );
+    assert!(
+        !asked.0.load(std::sync::atomic::Ordering::SeqCst),
+        "the enrolment listener asks for no client certificate"
+    );
+
+    let pending: serde_json::Value = operator_client
+        .get(operator(&served, "/api/v1/enrolments"))
+        .send()
+        .await
+        .expect("list")
+        .json()
+        .await
+        .expect("json");
+    let pending = pending.as_array().expect("array");
+    assert_eq!(pending.len(), 1, "{pending:?}");
+    assert_eq!(pending[0]["token"], id.as_str());
+    assert_eq!(pending[0]["key_fingerprint"], fingerprint.as_str());
+    assert_eq!(pending[0]["id"], fingerprint.as_str());
+    assert_eq!(pending[0]["token_subject"]["organization"], "Kunde GmbH");
+    assert!(pending[0].get("bootstrap_serial").is_none(), "{pending:?}");
+
+    let approved = operator_client
+        .post(operator(
+            &served,
+            &format!("/api/v1/enrolments/{fingerprint}/approve"),
+        ))
+        .send()
+        .await
+        .expect("approve");
+    assert_eq!(approved.status(), 204);
+    let offered = next_message(&mut socket).await;
+    let certificate = offered
+        .connection_settings
+        .and_then(|offer| offer.opamp)
+        .and_then(|opamp| opamp.certificate)
+        .expect("the issued certificate, offered on that connection");
+    let der = fleet_tls::certificates(&certificate.cert).expect("pem");
+    let facts = fleet_server::ca::facts(der[0].as_ref()).expect("facts");
+    assert_eq!(facts.subject_values.country, "AT");
+    assert_eq!(facts.subject_values.organization, "Kunde GmbH");
+    assert_eq!(facts.subject_values.organizational_unit, "Werk Nord");
+    assert_eq!(facts.key_fingerprint, fingerprint);
+
+    let stored = std::fs::read_to_string(
+        served
+            .config_dir
+            .join("fleet-configs/enrolment-tokens.json"),
+    )
+    .expect("the token record");
+    assert!(stored.contains(&id), "{stored}");
+    assert!(!stored.contains(&secret), "the record holds no secret");
+    let log = String::from_utf8_lossy(&log.lock().expect("log")).to_string();
+    assert!(log.contains(&id), "the log is captured: {log}");
+    assert!(!log.contains(&secret), "a log line holds the secret");
+}
+
+/// A request without a token, with a wrong secret, an unknown id or a token of another form is
+/// answered `401`, saying nothing of why, and files nothing (SEC-enrolment-by-token §4).
+/// Verifies: SEC-enrolment-by-token, Q-1
+#[tokio::test]
+async fn a_request_without_a_valid_token_is_answered_401_and_files_nothing() {
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let served = serve_tokens(&pki, &bootstrap).await;
+    let operator_client = client(&served.ca_pem, None);
+    let token = issue_token(&served, &operator_client).await["token"]
+        .as_str()
+        .expect("token")
+        .to_string();
+    open_window(&served, &operator_client).await;
+    let parts: Vec<&str> = token.split('.').collect();
+    let other_secret = "A".repeat(43);
+    let unknown_id = "B".repeat(16);
+    let endpoint = served.enrolment_endpoint.clone().expect("listener");
+    let without = client(&served.ca_pem, None);
+    let mut bodies = Vec::new();
+    for authorization in [
+        None,
+        Some(format!("Bearer {}.{}.{other_secret}", parts[0], parts[1])),
+        Some(format!("Bearer {}.{unknown_id}.{}", parts[0], parts[2])),
+        Some(format!("Basic {token}")),
+        Some("Bearer".to_string()),
+    ] {
+        let (csr, _key) = csr_for("edge-01");
+        let response = post_with(
+            &without,
+            &endpoint,
+            authorization.as_deref(),
+            csr_report(csr),
+        )
+        .await;
+        assert_eq!(
+            response.status(),
+            reqwest::StatusCode::UNAUTHORIZED,
+            "{authorization:?}"
+        );
+        assert!(response
+            .headers()
+            .get(reqwest::header::WWW_AUTHENTICATE)
+            .is_none());
+        bodies.push(response.text().await.expect("body"));
+    }
+    assert!(
+        bodies.windows(2).all(|pair| pair[0] == pair[1]),
+        "{bodies:?}"
+    );
+    assert!(
+        served
+            .enrolment
+            .as_ref()
+            .expect("enrolment")
+            .pending()
+            .is_empty(),
+        "nothing was filed"
+    );
+}
+
+/// Outside an enrolment window a valid token is answered `503`, and files nothing
+/// (SEC-enrolment-by-token §4).
+/// Verifies: SEC-enrolment-by-token
+#[tokio::test]
+async fn a_valid_token_outside_a_window_is_answered_503() {
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let served = serve_tokens(&pki, &bootstrap).await;
+    let operator_client = client(&served.ca_pem, None);
+    let token = issue_token(&served, &operator_client).await["token"]
+        .as_str()
+        .expect("token")
+        .to_string();
+    let (csr, _key) = csr_for("edge-01");
+    let response = post_with(
+        &client(&served.ca_pem, None),
+        served.enrolment_endpoint.as_deref().expect("listener"),
+        Some(&format!("Bearer {token}")),
+        csr_report(csr),
+    )
+    .await;
+    assert_eq!(response.status(), reqwest::StatusCode::SERVICE_UNAVAILABLE);
+    assert!(served
+        .enrolment
+        .as_ref()
+        .expect("enrolment")
+        .pending()
+        .is_empty());
+}
+
+/// The enrolment listener admits by token alone: a member's client certificate admits nothing
+/// there without one, and with a token the request is filed under the token, the certificate
+/// unused. Every path but `/v1/opamp` answers `404`, the Agent plane's member routes included; a
+/// CSR with a bootstrap proof is refused (SEC-enrolment-by-token §1, §4 and §5).
+/// Verifies: SEC-enrolment-by-token, Q-1
+#[tokio::test]
+async fn the_enrolment_listener_uses_no_certificate_and_serves_v1_opamp_alone() {
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let served = serve(
+        &pki,
+        Setup {
+            client_ca: Some(client_ca_of(&pki)),
+            bootstrap: Some(&bootstrap),
+            tokens: true,
+            audit: Some(audit_in(dir.path())),
+            ..Setup::default()
+        },
+    )
+    .await;
+    let operator_client = client(&served.ca_pem, None);
+    let token = issue_token(&served, &operator_client).await["token"]
+        .as_str()
+        .expect("token")
+        .to_string();
+    open_window(&served, &operator_client).await;
+    let endpoint = served.enrolment_endpoint.clone().expect("listener");
+    let (cert, key) = pki.issue("agent-1");
+    let member = client(&served.ca_pem, Some((&cert, &key)));
+
+    let response = post_with(&member, &endpoint, None, report(&InstanceUid::default())).await;
+    assert_eq!(
+        response.status(),
+        reqwest::StatusCode::UNAUTHORIZED,
+        "a member's certificate admits nothing on the enrolment listener"
+    );
+    let (csr, _key) = csr_for("edge-02");
+    let filed = decode(
+        post_with(
+            &member,
+            &endpoint,
+            Some(&format!("Bearer {token}")),
+            csr_report(csr),
+        )
+        .await,
+    )
+    .await;
+    assert!(filed.error_response.is_none(), "{filed:?}");
+    let pending = served.enrolment.as_ref().expect("enrolment").pending();
+    assert_eq!(pending.len(), 1);
+    assert!(
+        pending[0].requester.token().is_some() && pending[0].requester.bootstrap().is_none(),
+        "filed under the token, the certificate unused"
+    );
+
+    let paths = [
+        "/",
+        "/v1/package-floors",
+        "/v1/revocations",
+        "/api/v1/packages/otelcol/1.0.0/file?os=linux&arch=amd64",
+        "/api/v1/enrolments",
+        "/v1/opamp/x",
+    ];
+    // Every other path is `404`, with a token or without one, and reads no token: it leaves no
+    // admission entry.
+    let not_found = |window: &'static str| {
+        let (endpoint, token, member, operator_client) =
+            (&endpoint, &token, &member, &operator_client);
+        async move {
+            for path in paths {
+                let url = endpoint.replace("/v1/opamp", path);
+                for client in [member, operator_client] {
+                    for bearer in [Some(format!("Bearer {token}")), None] {
+                        let mut request = client.get(&url);
+                        if let Some(bearer) = &bearer {
+                            request = request.header(reqwest::header::AUTHORIZATION, bearer);
+                        }
+                        let response = request.send().await.expect("send");
+                        assert_eq!(
+                            response.status(),
+                            reqwest::StatusCode::NOT_FOUND,
+                            "{path}, {window}, token: {}",
+                            bearer.is_some()
+                        );
+                    }
+                }
+            }
+        }
+    };
+    not_found("window open").await;
+
+    // A CSR proving a bootstrap certificate is no request by token.
+    let (bootstrap_cert, bootstrap_key) = bootstrap.issue_bootstrap("bootstrap");
+    let proving = bootstrap_csr(&bootstrap_cert, &bootstrap_key, None);
+    let refused = decode(
+        post_with(
+            &member,
+            &endpoint,
+            Some(&format!("Bearer {token}")),
+            csr_report(proving),
+        )
+        .await,
+    )
+    .await;
+    assert!(
+        refused.error_response.as_ref().is_some_and(|e| e
+            .error_message
+            .contains("carries no bootstrap or renewal proof")),
+        "{refused:?}"
+    );
+    assert_eq!(
+        served
+            .enrolment
+            .as_ref()
+            .expect("enrolment")
+            .pending()
+            .len(),
+        1
+    );
+
+    let closed = operator_client
+        .delete(operator(&served, "/api/v1/enrolment/window"))
+        .send()
+        .await
+        .expect("close the window");
+    assert!(closed.status().is_success(), "{:?}", closed.status());
+    not_found("window closed").await;
+    // The one refusal on record besides the member's without a token above: a last request with
+    // a wrong token, so the record is read once it holds both.
+    let wrong = post_with(
+        &member,
+        &endpoint,
+        Some("Bearer ofe1.x.y"),
+        report(&InstanceUid::default()),
+    )
+    .await;
+    assert_eq!(wrong.status(), reqwest::StatusCode::UNAUTHORIZED);
+    // timed: a refusal for a path it does not serve, written late, would show.
+    let all = entries_after(
+        dir.path(),
+        "admission.refused",
+        2,
+        std::time::Duration::from_millis(500),
+    )
+    .await;
+    let refused = named(&all, "admission.refused");
+    assert_eq!(refused.len(), 2, "{refused:#?}");
+}
+
+/// An issue whose `enrolment.token_issued` cannot be written hands nothing out: it is answered
+/// `503` without the token, and the token is taken back, so nothing is kept that could admit
+/// (SEC-enrolment-by-token §3, SEC-append-only-audit-record §5).
+/// Verifies: SEC-enrolment-by-token, SEC-append-only-audit-record
+#[tokio::test]
+async fn a_token_whose_issue_is_not_recorded_is_taken_back() {
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let audit = Arc::new(FullAfterTheAct {
+        inner: audit_in(dir.path()),
+        full: std::sync::atomic::AtomicBool::new(true),
+    });
+    let served = serve(
+        &pki,
+        Setup {
+            client_ca: Some(client_ca_of(&pki)),
+            bootstrap: Some(&bootstrap),
+            tokens: true,
+            audit: Some(audit),
+            ..Setup::default()
+        },
+    )
+    .await;
+    let response = client(&served.ca_pem, None)
+        .post(operator(&served, "/api/v1/enrolment-tokens"))
+        .json(&serde_json::json!({ "subject": token_subject() }))
+        .send()
+        .await
+        .expect("issue");
+    assert_eq!(response.status(), reqwest::StatusCode::SERVICE_UNAVAILABLE);
+    let text = response.text().await.expect("body");
+    assert!(!text.contains("ofe1."), "a token handed out: {text}");
+    let record = served
+        .config_dir
+        .join("fleet-configs/enrolment-tokens.json");
+    let kept: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&record).expect("the record")).expect("json");
+    assert_eq!(
+        kept["tokens"].as_array().map_or(0, Vec::len),
+        0,
+        "the token was taken back: {kept}"
+    );
+}
+
+/// A token's subject follows the rules of a bootstrap certificate's: one without `organization`,
+/// or with a key the route does not know, is answered `400` naming it, and nothing is kept
+/// (SEC-enrolment-by-token §3).
+/// Verifies: SEC-enrolment-by-token, SEC-bootstrap-certificates-and-enrolment
+#[tokio::test]
+async fn a_token_subject_breaking_the_rules_is_answered_400() {
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let served = serve_tokens(&pki, &bootstrap).await;
+    let operator_client = client(&served.ca_pem, None);
+    for (subject, named) in [
+        (
+            serde_json::json!({ "organizational_unit": "Werk Nord" }),
+            "subject.organization",
+        ),
+        (
+            serde_json::json!({ "organization": "K", "organizational_unit": "W", "common_name": "x" }),
+            "common_name",
+        ),
+    ] {
+        let response = operator_client
+            .post(operator(&served, "/api/v1/enrolment-tokens"))
+            .json(&serde_json::json!({ "subject": subject }))
+            .send()
+            .await
+            .expect("issue");
+        assert_eq!(response.status(), 400);
+        let text = response.text().await.expect("body");
+        assert!(text.contains(named), "{text}");
+    }
+    assert!(!served
+        .config_dir
+        .join("fleet-configs/enrolment-tokens.json")
+        .exists());
+}
+
+/// Asks for a token with `body` through the REST API.
+async fn ask_for_token(
+    served: &Served,
+    operator_client: &reqwest::Client,
+    body: serde_json::Value,
+) -> reqwest::Response {
+    operator_client
+        .post(operator(served, "/api/v1/enrolment-tokens"))
+        .json(&body)
+        .send()
+        .await
+        .expect("issue")
+}
+
+/// Issues a token filing at most `max_hosts` keys, and answers its id and the token.
+async fn issue_token_for(
+    served: &Served,
+    operator_client: &reqwest::Client,
+    max_hosts: u32,
+) -> (String, String) {
+    let response = ask_for_token(
+        served,
+        operator_client,
+        serde_json::json!({ "subject": token_subject(), "max_hosts": max_hosts }),
+    )
+    .await;
+    assert_eq!(response.status(), 201);
+    let issued: serde_json::Value = response.json().await.expect("json");
+    (
+        issued["id"].as_str().expect("id").to_string(),
+        issued["token"].as_str().expect("token").to_string(),
+    )
+}
+
+/// The key fingerprint of a CSR, as the queue names its request.
+fn fingerprint_of(csr: &[u8]) -> String {
+    fleet_server::ca::enrolment_request(std::str::from_utf8(csr).expect("utf-8"), &[])
+        .expect("request")
+        .key_fingerprint
+}
+
+/// The tokens as the operator lists them.
+async fn listed_tokens(served: &Served, operator_client: &reqwest::Client) -> String {
+    let response = operator_client
+        .get(operator(served, "/api/v1/enrolment-tokens"))
+        .send()
+        .await
+        .expect("list");
+    assert_eq!(response.status(), 200);
+    response.text().await.expect("body")
+}
+
+/// The operator lists every token with its id, subject, end, `max_hosts` and the keys it filed,
+/// and never a secret; a deletion answers `204`, after which the token admits nothing, a key it
+/// filed included, while its request stays in the queue; the audit record holds
+/// `enrolment.token_issued` and `enrolment.token_deleted` with the id, and no secret
+/// (SEC-enrolment-by-token §2, §3 and §4).
+/// Verifies: SEC-enrolment-by-token, SEC-append-only-audit-record
+#[tokio::test]
+async fn operators_list_and_delete_tokens_and_a_deleted_token_admits_nothing() {
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let served = serve_tokens_with(
+        &pki,
+        &bootstrap,
+        Setup {
+            audit: Some(audit_in(dir.path())),
+            ..Setup::default()
+        },
+    )
+    .await;
+    let operator_client = client(&served.ca_pem, None);
+    let (first, first_token) = issue_token_for(&served, &operator_client, 2).await;
+    let (second, second_token) = issue_token_for(&served, &operator_client, 1).await;
+    open_window(&served, &operator_client).await;
+    let endpoint = served.enrolment_endpoint.clone().expect("listener");
+    let host = client(&served.ca_pem, None);
+    let (csr, _key) = csr_for("edge-01");
+    let filed = post_with(
+        &host,
+        &endpoint,
+        Some(&format!("Bearer {first_token}")),
+        csr_report(csr.clone()),
+    )
+    .await;
+    assert_eq!(filed.status(), 200);
+
+    let text = listed_tokens(&served, &operator_client).await;
+    let secrets = [&first_token, &second_token]
+        .map(|token| token.rsplit('.').next().expect("secret").to_string());
+    for secret in &secrets {
+        assert!(!text.contains(secret.as_str()), "a secret listed: {text}");
+    }
+    let listed: serde_json::Value = serde_json::from_str(&text).expect("json");
+    let listed = listed.as_array().expect("array");
+    assert_eq!(listed.len(), 2, "{listed:?}");
+    assert_eq!(listed[0]["id"], first.as_str());
+    assert_eq!(listed[0]["max_hosts"], 2);
+    assert_eq!(listed[0]["keys_filed"], 1);
+    assert_eq!(listed[0]["subject"]["organization"], "Kunde GmbH");
+    assert!(listed[0]["not_after"].as_u64().expect("not_after") > 0);
+    assert_eq!(listed[1]["id"], second.as_str());
+    assert_eq!(listed[1]["keys_filed"], 0);
+    for entry in listed {
+        assert!(entry.get("token").is_none(), "{entry}");
+        assert!(entry.get("secret_sha256").is_none(), "{entry}");
+    }
+
+    let deleted = operator_client
+        .delete(operator(
+            &served,
+            &format!("/api/v1/enrolment-tokens/{first}"),
+        ))
+        .send()
+        .await
+        .expect("delete");
+    assert_eq!(deleted.status(), 204);
+    let (other, _key) = csr_for("edge-02");
+    for csr in [other, csr] {
+        let refused = post_with(
+            &host,
+            &endpoint,
+            Some(&format!("Bearer {first_token}")),
+            csr_report(csr),
+        )
+        .await;
+        assert_eq!(refused.status(), reqwest::StatusCode::UNAUTHORIZED);
+    }
+    let pending = served.enrolment.as_ref().expect("enrolment").pending();
+    assert_eq!(pending.len(), 1, "the request it filed stays");
+    assert_eq!(pending[0].requester.token(), Some(first.as_str()));
+    let again = operator_client
+        .delete(operator(
+            &served,
+            &format!("/api/v1/enrolment-tokens/{first}"),
+        ))
+        .send()
+        .await
+        .expect("delete");
+    assert_eq!(again.status(), 404);
+    let listed: serde_json::Value =
+        serde_json::from_str(&listed_tokens(&served, &operator_client).await).expect("json");
+    assert_eq!(listed.as_array().expect("array").len(), 1);
+    assert_eq!(listed[0]["id"], second.as_str());
+
+    let all = entries(dir.path(), "enrolment.token_deleted", 1).await;
+    let issued = named(&all, "enrolment.token_issued");
+    assert_eq!(issued.len(), 2, "{all:#?}");
+    assert_eq!(issued[0]["id"], first.as_str());
+    let deleted = named(&all, "enrolment.token_deleted");
+    assert_eq!(deleted.len(), 1, "{all:#?}");
+    assert_eq!(deleted[0]["id"], first.as_str());
+    let record = serde_json::to_string(&all).expect("json");
+    for secret in &secrets {
+        assert!(
+            !record.contains(secret.as_str()),
+            "an audit entry holds a secret"
+        );
+    }
+}
+
+/// `validity_days` outside 1 to 90 and `max_hosts` outside 1 to 1024, or not a whole number, are
+/// answered `400` naming the field, and nothing is kept; the bounds themselves are issued
+/// (SEC-enrolment-by-token §3).
+/// Verifies: SEC-enrolment-by-token
+#[tokio::test]
+async fn token_bounds_outside_their_range_are_answered_400_naming_the_field() {
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let served = serve_tokens(&pki, &bootstrap).await;
+    let operator_client = client(&served.ca_pem, None);
+    for (field, value) in [
+        ("validity_days", serde_json::json!(0)),
+        ("validity_days", serde_json::json!(91)),
+        ("validity_days", serde_json::json!(-1)),
+        ("validity_days", serde_json::json!(1.5)),
+        ("validity_days", serde_json::json!("10")),
+        ("validity_days", serde_json::json!(u64::MAX)),
+        ("max_hosts", serde_json::json!(0)),
+        ("max_hosts", serde_json::json!(1025)),
+        ("max_hosts", serde_json::json!(-3)),
+    ] {
+        let mut body = serde_json::json!({ "subject": token_subject() });
+        body[field] = value.clone();
+        let response = ask_for_token(&served, &operator_client, body).await;
+        assert_eq!(response.status(), 400, "{field} = {value}");
+        let text = response.text().await.expect("body");
+        assert!(text.contains(field), "{field} = {value}: {text}");
+    }
+    assert!(!served
+        .config_dir
+        .join("fleet-configs/enrolment-tokens.json")
+        .exists());
+    let response = ask_for_token(
+        &served,
+        &operator_client,
+        serde_json::json!({ "subject": token_subject(), "validity_days": 90, "max_hosts": 1024 }),
+    )
+    .await;
+    assert_eq!(response.status(), 201);
+    let issued: serde_json::Value = response.json().await.expect("json");
+    assert_eq!(issued["max_hosts"], 1024);
+}
+
+/// A token with `max_hosts = 2` that has filed two keys, one of them rejected, answers a third
+/// key `401` on plain HTTP and an error on a WebSocket, and still admits a re-sent request of a
+/// key it filed (SEC-enrolment-by-token §4 and §5).
+/// Verifies: SEC-enrolment-by-token
+#[tokio::test]
+async fn a_token_files_at_most_max_hosts_keys_a_rejected_one_included() {
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let served = serve_tokens(&pki, &bootstrap).await;
+    let operator_client = client(&served.ca_pem, None);
+    let (_, token) = issue_token_for(&served, &operator_client, 2).await;
+    open_window(&served, &operator_client).await;
+    let endpoint = served.enrolment_endpoint.clone().expect("listener");
+    let host = client(&served.ca_pem, None);
+    let bearer = format!("Bearer {token}");
+    let (kept, _key) = csr_for("edge-01");
+    let (rejected, _key) = csr_for("edge-02");
+    for csr in [&kept, &rejected] {
+        let response = post_with(&host, &endpoint, Some(&bearer), csr_report(csr.clone())).await;
+        assert_eq!(response.status(), 200);
+    }
+    let refused = operator_client
+        .post(operator(
+            &served,
+            &format!("/api/v1/enrolments/{}/reject", fingerprint_of(&rejected)),
+        ))
+        .send()
+        .await
+        .expect("reject");
+    assert_eq!(refused.status(), 204);
+
+    let (third, _key) = csr_for("edge-03");
+    let response = post_with(&host, &endpoint, Some(&bearer), csr_report(third.clone())).await;
+    assert_eq!(response.status(), reqwest::StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        response.text().await.expect("body"),
+        "the enrolment listener requires a valid enrolment token",
+        "the same 401 as any other refusal"
+    );
+    let mut socket = token_websocket(
+        &served,
+        &endpoint,
+        &bearer,
+        Arc::new(AskedForCertificate::default()),
+    )
+    .await
+    .expect("admitted: it may re-send a key it filed");
+    send(&mut socket, &csr_report(third)).await;
+    let answer = next_message(&mut socket).await;
+    assert_eq!(
+        answer.error_response.expect("an error").error_message,
+        "the enrolment listener requires a valid enrolment token"
+    );
+
+    let resent = post_with(&host, &endpoint, Some(&bearer), csr_report(kept.clone())).await;
+    assert_eq!(resent.status(), 200, "a re-sent request of a filed key");
+    let pending = served.enrolment.as_ref().expect("enrolment").pending();
+    assert_eq!(
+        pending.len(),
+        1,
+        "the kept key waits, the rejected one is decided: {pending:?}"
+    );
+    assert_eq!(pending[0].id, fingerprint_of(&kept));
+    let listed: serde_json::Value =
+        serde_json::from_str(&listed_tokens(&served, &operator_client).await).expect("json");
+    assert_eq!(listed[0]["keys_filed"], 2);
+}
+
+/// A token that has ended admits nothing: the request is answered `401`, before the window is
+/// looked at (SEC-enrolment-by-token §4). The test's clock passes its end.
+/// Verifies: SEC-enrolment-by-token
+#[tokio::test]
+async fn an_ended_token_is_answered_401() {
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let clock = Manual::now();
+    let served = serve_tokens_with(
+        &pki,
+        &bootstrap,
+        Setup {
+            clock: Some(clock.clone()),
+            ..Setup::default()
+        },
+    )
+    .await;
+    let operator_client = client(&served.ca_pem, None);
+    let response = ask_for_token(
+        &served,
+        &operator_client,
+        serde_json::json!({ "subject": token_subject(), "validity_days": 1 }),
+    )
+    .await;
+    assert_eq!(response.status(), 201);
+    let issued: serde_json::Value = response.json().await.expect("json");
+    let token = issued["token"].as_str().expect("token").to_string();
+    open_window(&served, &operator_client).await;
+    clock.advance(24 * 60 * 60);
+    let (csr, _key) = csr_for("edge-01");
+    let response = post_with(
+        &client(&served.ca_pem, None),
+        served.enrolment_endpoint.as_deref().expect("listener"),
+        Some(&format!("Bearer {token}")),
+        csr_report(csr),
+    )
+    .await;
+    assert_eq!(response.status(), reqwest::StatusCode::UNAUTHORIZED);
+    assert!(served
+        .enrolment
+        .as_ref()
+        .expect("enrolment")
+        .pending()
+        .is_empty());
+}
+
+/// Refused tokens from one address count in the Agent plane's admission throttle, a valid token
+/// outside a window included: past its limit the address is answered `429` with `Retry-After` on
+/// the enrolment listener, a valid token included, and on the Agent plane, as after failed
+/// handshakes (SEC-enrolment-by-token §4,
+/// SEC-admission-by-client-certificate §19).
+/// Verifies: SEC-enrolment-by-token, SEC-admission-by-client-certificate
+#[tokio::test]
+async fn refused_tokens_throttle_the_address_as_failed_handshakes_do() {
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let served = serve_tokens_with(
+        &pki,
+        &bootstrap,
+        Setup {
+            throttle: Some(fleet_server::throttle::Limits {
+                max_failures: 3,
+                window_secs: 60,
+                backoff_secs: 300,
+            }),
+            ..Setup::default()
+        },
+    )
+    .await;
+    let operator_client = client(&served.ca_pem, None);
+    let (id, token) = issue_token_for(&served, &operator_client, 1).await;
+    let endpoint = served.enrolment_endpoint.clone().expect("listener");
+    let host = client(&served.ca_pem, None);
+    // Outside a window a valid token is answered `503`, and counts as a failure as every refusal
+    // of the enrolment listener does (SEC-enrolment-by-token §4).
+    let (csr, _key) = csr_for("edge-01");
+    let response = post_with(
+        &host,
+        &endpoint,
+        Some(&format!("Bearer {token}")),
+        csr_report(csr),
+    )
+    .await;
+    assert_eq!(response.status(), reqwest::StatusCode::SERVICE_UNAVAILABLE);
+    open_window(&served, &operator_client).await;
+    let wrong = format!("Bearer ofe1.{id}.{}", "A".repeat(43));
+    for _ in 0..2 {
+        let (csr, _key) = csr_for("edge-01");
+        let response = post_with(&host, &endpoint, Some(&wrong), csr_report(csr)).await;
+        assert_eq!(response.status(), reqwest::StatusCode::UNAUTHORIZED);
+    }
+    let (csr, _key) = csr_for("edge-01");
+    let response = post_with(
+        &host,
+        &endpoint,
+        Some(&format!("Bearer {token}")),
+        csr_report(csr),
+    )
+    .await;
+    assert_eq!(response.status(), reqwest::StatusCode::TOO_MANY_REQUESTS);
+    assert!(response
+        .headers()
+        .contains_key(reqwest::header::RETRY_AFTER));
+    let (cert, key) = pki.issue("edge-02");
+    let member = client(&served.ca_pem, Some((&cert, &key)));
+    let response = post(&member, &served.endpoint, report(&InstanceUid::default())).await;
+    assert_eq!(response.status(), reqwest::StatusCode::TOO_MANY_REQUESTS);
+    assert!(served
+        .enrolment
+        .as_ref()
+        .expect("enrolment")
+        .pending()
+        .is_empty());
+}
+
+/// `max_pending_per_bootstrap` bounds a token's waiting requests as a bootstrap certificate's: past
+/// its share a request is told to retry and files nothing, so its key does not count toward
+/// `max_hosts` (SEC-enrolment-by-token §5).
+/// Verifies: SEC-enrolment-by-token, SEC-bootstrap-certificates-and-enrolment
+#[tokio::test]
+async fn a_token_holds_its_share_of_the_queue_and_a_key_past_it_counts_nothing() {
+    let pki = Pki::new();
+    let bootstrap = Pki::named("opamp-fleet-test-bootstrap-ca");
+    let served = serve_tokens_with(
+        &pki,
+        &bootstrap,
+        Setup {
+            max_pending_per_bootstrap: Some(1),
+            ..Setup::default()
+        },
+    )
+    .await;
+    let operator_client = client(&served.ca_pem, None);
+    let (_, token) = issue_token_for(&served, &operator_client, 3).await;
+    open_window(&served, &operator_client).await;
+    let endpoint = served.enrolment_endpoint.clone().expect("listener");
+    let host = client(&served.ca_pem, None);
+    let bearer = format!("Bearer {token}");
+    let (first, _key) = csr_for("edge-01");
+    let filed = decode(post_with(&host, &endpoint, Some(&bearer), csr_report(first)).await).await;
+    assert!(filed.error_response.is_none(), "{filed:?}");
+    let (second, _key) = csr_for("edge-02");
+    let over = decode(post_with(&host, &endpoint, Some(&bearer), csr_report(second)).await).await;
+    assert_eq!(
+        over.error_response.expect("an error").r#type,
+        ServerErrorResponseType::Unavailable as i32
+    );
+    assert_eq!(
+        served
+            .enrolment
+            .as_ref()
+            .expect("enrolment")
+            .pending()
+            .len(),
+        1
+    );
+    let listed: serde_json::Value =
+        serde_json::from_str(&listed_tokens(&served, &operator_client).await).expect("json");
+    assert_eq!(listed[0]["keys_filed"], 1);
 }

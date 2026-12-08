@@ -706,6 +706,7 @@ the approved request.
 bootstrap_ca_file = "bootstrap-ca.pem"
 bootstrap_ca_key_file = "bootstrap-ca-key.pem"   # optional: the Server issues bootstrap certificates
 max_pending_per_bootstrap = 256                  # optional: requests of one bootstrap certificate
+token_listen = "0.0.0.0:4322"                    # optional: the enrolment listener, for tokens
 ```
 
 `bootstrap_ca_key_file` is the CA's key, PKCS#8 PEM; `bootstrap_ca_key_label` names it on the
@@ -719,6 +720,11 @@ the client CA's, is refused at startup.
 serial, the pending queue holds at once: 256 by default, a quarter of the queue, from 1 to 1024.
 Anything else fails startup naming the key. Raise it when one bootstrap certificate enrols more
 than 256 hosts in one window and you would rather not approve them in batches.
+
+`token_listen` opens the **enrolment listener** on that address, where a host asks with an
+[enrolment token](#enrolment-tokens) instead of a bootstrap certificate. Without it the Server
+issues no token and opens no third port. An address equal to `listen` or `[rest] listen` fails
+startup, naming the key. `max_pending_per_bootstrap` bounds the requests of one token too.
 
 ### `[pkcs11]`
 
@@ -799,6 +805,7 @@ an archived `audit/`, left under `data_dir`. With the filesystem store the layou
 | `revocations.json` | — | The revocation list |
 | `bootstrap/<issuer>-<serial>.json`, `.p12` | bootstrap certificate | Its record, and its PKCS#12 file when one was made |
 | `enrolment.json` | — | The enrolment window, its pending requests and the rejected keys |
+| `enrolment-tokens.json` | — | The enrolment tokens: each one's id, the SHA-256 of its secret and never the secret, its subject values, its end, `max_hosts` and the keys it filed |
 | `package-floors.json` | — | The floor the operator signed for each Agent type, with its signature |
 | `audit/audit-<first seq>.jsonl` | audit file | The audit record |
 
@@ -812,7 +819,8 @@ letters, digits, `.`, `_` and `-` has it written as `%XX` in its file name.
   `data_dir` one that admits only the Server's account and the administrators.
 - **One step per write.** Every record is written to a temporary file beside it and renamed into
   place, so a crash leaves the old document or the new one. The register, the revocation list,
-  the Hosts, the bootstrap records, the enrolment window, the floors and the audit reach the disk
+  the Hosts, the bootstrap records, the enrolment window, the enrolment tokens, the floors and the
+  audit reach the disk
   before the decision they answer is. A temporary file a crash left behind is removed at the next
   start.
 - **Nothing else is read.** A file or directory the layout does not name, a file that does not
@@ -909,6 +917,20 @@ address to one instance for as long as that instance is up:
   ten times in a minute is logged as `likely a duplicate instance_uid on two connections`, which
   is how a Client polling more often than every six seconds reads without affinity.
 - **A Gateway's connections share its address,** so under affinity they all reach one instance.
+
+With `[enrolment] token_listen`, every instance that opens the Agent plane opens the enrolment
+listener beside it. Put a TCP balancer that passes TLS through and keeps the peer's address in
+front of it too, with source-address affinity: a refused token counts in the admission throttle
+of the instance that refused it. The enrolment tokens live in the database. So every instance
+admits the same tokens, and a token deleted through any instance admits nothing more on every
+other at once. An instance counts a key a token files in the same step as it checks `max_hosts`,
+holding the token's row, so hosts asking at once through several instances never file more keys
+than the token allows. Each request that carries a token, wrong ones included, costs one query on
+the database pool the instance shares with its lease and all its other work. A flood of guesses
+that the throttle has not yet held back can so delay the lease's renewal and the fleet's writes;
+keep the listener's port open only to the hosts that enrol. While a live lease names a Server
+older than 0.8.11, which cannot read a request by token, every instance answers a token `503`
+and files nothing; enrolment by token resumes once the last older instance has stopped.
 
 When an instance is lost, the balancer sends its addresses to the others.
 
@@ -1946,6 +1968,62 @@ third-party OpAMP client sends it, is filed under the certificate the connection
 
 The bootstrap certificate stays in the host's `supervisor.toml`, unused once the issued pair is
 stored. Approve only what you can match to a host you are setting up.
+
+### Enrolment tokens
+
+A provisioning tool such as cloud-init, an MDM or Ansible passes one string to a file more easily
+than a PKCS#12 file and its password. An **enrolment token** is that string, `ofe1.<id>.<secret>`.
+It is permission to ask, never admission: a host with it may file a certificate request, inside an
+open window, and you still approve the host by its key fingerprint. One token serves a rollout: it
+ends within 90 days and files at most `max_hosts` keys.
+
+**The enrolment listener.** `[enrolment] token_listen` names its address. It serves TLS 1.3 with
+the Agent plane's certificate and asks for no client certificate. It serves `/v1/opamp` over
+WebSocket and plain HTTP, and every other path answers `404`. A request carries the token as
+`Authorization: Bearer <token>`. Outside a window it is answered `503`. A missing, wrong, ended,
+deleted or full token is answered `401`, which does not say which. Each `401`, and each `503`
+outside a window, counts in the admission throttle of the peer's address, which the Agent plane
+shares, and enough of them earn `429`. Hosts that keep re-sending with an ended, deleted or full
+token, or outside a window, therefore throttle their address on the Agent plane too: behind one
+NAT address that holds back the members there. Remove the token from such hosts' provisioning, or
+open a window, before their retries add up. A header past 256 bytes is refused unread. Open the
+port in the firewall to the hosts that enrol, as the Agent plane's.
+
+**Issue a token** in the **Enrolments** tab, under *Enrolment tokens*: the six subject values of
+[Bootstrap certificates](#bootstrap-certificates-issued-by-the-server), customer and site required,
+the days it is valid, 1 to 90 and 10 by default, and the hosts, 1 to 1024 and 1 by default. The
+tab shows the token once, with a **Copy** press. Copy it then: the Server keeps only the SHA-256
+of its secret and shows it never again. **Done** removes it from the page. Through the API:
+
+```console
+$ curl --cacert ca.pem -X POST -H 'Content-Type: application/json' \
+       -d '{"subject": {"organization": "Example Customer", "organizational_unit": "Vienna"},
+            "validity_days": 14, "max_hosts": 20}' \
+       https://127.0.0.1:4321/api/v1/enrolment-tokens
+{"id":"q3Vt…","token":"ofe1.q3Vt….Xc9a…","subject":{…},"not_after":…,"max_hosts":20}
+```
+
+Write the token into a file on the host, readable by the Client's account alone, and install with
+it ([Enrolling with a token](client-install.md#enrolling-with-a-token)). The Client sends it to the
+enrolment listener and nowhere else, and deletes the file once it connected with its issued
+certificate.
+
+**The queue names the token.** A request by token is listed with the token's id and its subject
+values, which the approval carries into the host certificate, as a bootstrap certificate's would
+be: `token` and `token_subject` in `GET /api/v1/enrolments`, *Enrols with* in the tab. Its
+`enrolment.queued` audit entry names the token's id. A key counts toward `max_hosts` when it enters
+the queue; a rejected key still counts, and a re-sent request of a counted key is admitted.
+
+**The list and the deletion.** The tab lists every token with its id, subject values, end, and the
+keys filed of `max_hosts`, and never a secret (`GET /api/v1/enrolment-tokens`). **Delete** asks
+first and deletes the token at once: the next request with it is answered `401`. Requests it filed
+stay in the queue for you to decide. An ended token is listed until you delete it. Issuing and
+deleting are on the audit record as `enrolment.token_issued` and `enrolment.token_deleted`, by the
+token's id alone. No log line or audit entry holds a secret.
+
+A token that leaks lets whoever holds it file requests until it ends or its hosts are used up, and
+you reject those. Delete it, and issue another. A host behind a Gateway cannot enrol by token: a
+Gateway admits no peer without a certificate.
 
 ### Enrolment through a Gateway
 
@@ -3055,7 +3133,9 @@ window_secs = 60
 backoff_secs = 300     # how long the address is answered 429
 ```
 
-Every `401` on `/v1/opamp` and on the download route counts as a failure of the peer's IP address.
+Every `401` on `/v1/opamp` and on the download route counts as a failure of the peer's IP address,
+as does every `401` and every `503` outside a window on the
+[enrolment listener](#enrolment-tokens).
 An address that reaches `max_failures` within `window_secs` is in back-off for `backoff_secs`.
 During the back-off each request is answered `429` with `Retry-After` set to the seconds remaining,
 before anything else is checked. A WebSocket upgrade is refused the same way before it completes.

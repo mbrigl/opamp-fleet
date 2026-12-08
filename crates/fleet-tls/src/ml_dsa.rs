@@ -134,10 +134,7 @@ static ML_DSA_65_ALONE: &[&dyn SignatureVerificationAlgorithm] = &[&MlDsa65Verif
 
 /// `ring`'s algorithms, then ML-DSA-65.
 static ALL: LazyLock<Vec<&'static dyn SignatureVerificationAlgorithm>> = LazyLock::new(|| {
-    let mut all = rustls::crypto::ring::default_provider()
-        .signature_verification_algorithms
-        .all
-        .to_vec();
+    let mut all = crate::ring().signature_verification_algorithms.all.to_vec();
     all.push(ML_DSA_65);
     all
 });
@@ -149,7 +146,7 @@ static MAPPING: LazyLock<
         &'static [&'static dyn SignatureVerificationAlgorithm],
     )>,
 > = LazyLock::new(|| {
-    let mut mapping = rustls::crypto::ring::default_provider()
+    let mut mapping = crate::ring()
         .signature_verification_algorithms
         .mapping
         .to_vec();
@@ -184,9 +181,7 @@ impl KeyProvider for Keys {
                 return Ok(Arc::new(key));
             }
         }
-        rustls::crypto::ring::default_provider()
-            .key_provider
-            .load_private_key(key_der)
+        crate::ring().key_provider.load_private_key(key_der)
     }
 }
 
@@ -434,7 +429,7 @@ mod tests {
     /// Verifies: SEC-agent-plane-ml-dsa-chains
     #[test]
     fn the_provider_maps_0x0905_to_ml_dsa_65_beside_ring() {
-        let ring = rustls::crypto::ring::default_provider().signature_verification_algorithms;
+        let ring = crate::ring().signature_verification_algorithms;
         let ours = algorithms();
         assert_eq!(ours.all.len(), ring.all.len() + 1);
         let schemes: Vec<SignatureScheme> = ours.mapping.iter().map(|(s, _)| *s).collect();

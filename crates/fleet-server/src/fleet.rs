@@ -730,6 +730,8 @@ pub(crate) enum PlaneName {
     Agent,
     /// The Operator plane.
     Operator,
+    /// The enrolment listener beside the Agent plane (SEC-enrolment-by-token §1).
+    Enrolment,
 }
 
 impl PlaneName {
@@ -738,6 +740,7 @@ impl PlaneName {
         match self {
             PlaneName::Agent => "agent",
             PlaneName::Operator => "operator",
+            PlaneName::Enrolment => "enrolment",
         }
     }
 }
@@ -773,6 +776,9 @@ pub struct AppState {
     /// The bootstrap certificates the Server issued (SEC-bootstrap-certificates-and-enrolment); `None` while `[enrolment]` is not
     /// set.
     bootstrap: Option<Arc<crate::bootstrap::BootstrapCertificates>>,
+    /// The enrolment tokens (SEC-enrolment-by-token); `None` while `[enrolment] token_listen` is
+    /// not set.
+    enrolment_tokens: Option<Arc<crate::enrolment_token::EnrolmentTokens>>,
     /// What the client CA signed and what is revoked (SEC-admission-by-client-certificate); `None` only where a test serves
     /// without it.
     revocations: Option<Arc<Revocations>>,
@@ -901,6 +907,7 @@ impl AppState {
             client_ca: None,
             enrolment: None,
             bootstrap: None,
+            enrolment_tokens: None,
             revocations: None,
             floors: None,
             audit: None,
@@ -1081,6 +1088,22 @@ impl AppState {
     ) -> Self {
         self.bootstrap = bootstrap;
         self
+    }
+
+    /// Arms enrolment by token (SEC-enrolment-by-token): the Operator plane issues tokens, and the
+    /// enrolment listener admits them.
+    #[must_use]
+    pub fn with_enrolment_tokens(
+        mut self,
+        tokens: Option<Arc<crate::enrolment_token::EnrolmentTokens>>,
+    ) -> Self {
+        self.enrolment_tokens = tokens;
+        self
+    }
+
+    /// The enrolment tokens, while `[enrolment] token_listen` is set.
+    pub fn enrolment_tokens(&self) -> Option<&Arc<crate::enrolment_token::EnrolmentTokens>> {
+        self.enrolment_tokens.as_ref()
     }
 
     /// The bootstrap certificates the Server issued, while `[enrolment]` is set.

@@ -360,7 +360,8 @@ mod tests {
 
     /// The Client's long-lived secrets are held in the locked buffer: the key of the bootstrap
     /// identity it holds until it is enrolled, `[packages] archive_key` wherever it is passed on,
-    /// and the Supervisor Endpoint token from the Endpoint to the Runner.
+    /// the Supervisor Endpoint token from the Endpoint to the Runner, the `[proxy]` password, and
+    /// the enrolment token the running Client reads.
     /// Were any of them a plain `Zeroizing` buffer again, this would not compile.
     /// Verifies: SEC-secrets-wiped-client-copies-locked
     #[test]
@@ -377,6 +378,12 @@ mod tests {
         fn archive_key(packages: crate::config::PackagesConfig) -> Option<Locked<String>> {
             packages.archive_key
         }
+        fn proxy_password(proxy: crate::config::ProxyConfig) -> Option<Locked<String>> {
+            proxy.password
+        }
+        fn enrolment_token(enrolment: crate::config::EnrolmentConfig) -> Option<Locked<String>> {
+            enrolment.token
+        }
         fn handed_on(ctx: SupervisorContext) -> (Locked<String>, Option<Locked<String>>) {
             (ctx.endpoint_token, ctx.archive_key)
         }
@@ -390,7 +397,13 @@ mod tests {
             Option<crate::update::installer::UpdateMarker>,
             std::time::Duration,
         ) -> crate::update::installer::Installer = crate::update::installer::Installer::new;
-        let _ = (handed_on, kept, bootstrap_key);
+        let _ = (
+            handed_on,
+            kept,
+            bootstrap_key,
+            proxy_password,
+            enrolment_token,
+        );
         let makes_token: fn() -> Result<Locked<String>, String> =
             crate::supervisor::endpoint::new_token;
 

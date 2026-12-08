@@ -27,6 +27,7 @@ use crate::config::{PostgresConfig, S3BlobsConfig};
 use crate::configs::{ConfigBackend as _, Configuration};
 use crate::deployments::{Deployment, DeploymentBackend as _};
 use crate::enrolment::{EnrolmentStore as _, Persisted};
+use crate::enrolment_token::{EnrolmentTokenStore as _, Token};
 use crate::floors::{Floor, FloorStore as _};
 use crate::fs;
 use crate::packages::{Package, PackageBackend as _};
@@ -47,6 +48,7 @@ struct Records {
     ledger: Ledger,
     bootstrap: Vec<(BootstrapEntry, Option<Vec<u8>>)>,
     enrolment: Option<Persisted>,
+    tokens: Vec<Token>,
     floors: std::collections::BTreeMap<String, Floor>,
 }
 
@@ -67,6 +69,7 @@ impl Records {
             ledger: fs::FsLedgerStore::open(root)?.load()?,
             bootstrap,
             enrolment: fs::FsEnrolmentStore::open(root).load()?,
+            tokens: fs::FsEnrolmentTokenStore::open(root).list()?,
             floors: fs::FsFloorStore::open(root).load()?,
         })
     }
@@ -106,6 +109,7 @@ impl Records {
                     .as_ref()
                     .map_or(0, |persisted| persisted.rejected.len())
             ),
+            format!("{} enrolment tokens", self.tokens.len()),
             format!("{} package floors", self.floors.len()),
         ]
     }
@@ -144,6 +148,9 @@ impl Records {
         }
         if let Some(enrolment) = &self.enrolment {
             super::enrolment::write(client, enrolment).await?;
+        }
+        for token in &self.tokens {
+            super::enrolment_token::write(client, token).await?;
         }
         for (agent_type, floor) in &self.floors {
             super::floors::write(client, agent_type, floor).await?;
@@ -767,6 +774,12 @@ mod tests {
                 .expect("window"),
             )
             .expect("enrolment");
+        fs::FsEnrolmentTokenStore::open(root)
+            .insert(&Token {
+                filed: vec!["ab".to_string(), "cd".to_string()],
+                ..crate::enrolment_token::tests::token("tok", 4, 3)
+            })
+            .expect("token");
         fs::FsFloorStore::open(root)
             .put(
                 "otelcol",
@@ -807,7 +820,7 @@ mod tests {
     /// into the new `data_dir`, leaves the audit record where it is as the archive and records its
     /// last entry, leaves the old `data_dir` unchanged, and refuses a database that holds the Server's tables and a
     /// `--data-dir` that is not empty (SRV-state-stores-contract-pair §27).
-    /// Verifies: SRV-state-stores-contract-pair
+    /// Verifies: SRV-state-stores-contract-pair, SEC-enrolment-by-token
     #[test]
     fn migrate_to_postgres_carries_every_record_and_leaves_the_old_data_dir() {
         let Some(test) = TestDatabase::named() else {
@@ -876,6 +889,16 @@ mod tests {
         );
         assert_eq!(records.floors().load().expect("load"), expected.floors);
         assert_eq!(expected.floors.len(), 1, "the fixture holds a floor");
+        // The enrolment tokens come along, the keys each filed with them (SEC-enrolment-by-token §7).
+        assert_eq!(
+            records.enrolment_tokens().list().expect("tokens"),
+            expected.tokens
+        );
+        assert_eq!(
+            expected.tokens[0].filed.len(),
+            2,
+            "the fixture holds a token"
+        );
         let packages = records.packages().expect("p").load().expect("load");
         // Every Package whole: its identity and each entry's platform, hash, size and signature.
         let shown = |packages: &[Package]| -> Vec<_> {

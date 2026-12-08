@@ -11,6 +11,9 @@
 //! behaviour of the release, not the code's structure.
 #![cfg(unix)]
 
+#[path = "../../fleet-transport/src/client/connect_proxy.rs"]
+mod connect_proxy;
+
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -48,6 +51,17 @@ impl Host {
     /// A release of the four packages, its script rendered from their checksums, and a host
     /// with `tools` beside the stubs every host has.
     fn new(tools: &[&str]) -> Host {
+        Host::build(tools, &[])
+    }
+
+    /// [`Host::new`], with `fetchers`, `curl` or `wget`, the host's real ones in place of the
+    /// `curl` stub. Every real tool then records what it is asked before it runs, as the stubs
+    /// do, so the log holds the command line of every process the script starts.
+    fn with_real(tools: &[&str], fetchers: &[&str]) -> Host {
+        Host::build(tools, fetchers)
+    }
+
+    fn build(tools: &[&str], fetchers: &[&str]) -> Host {
         let dir = tempfile::tempdir().expect("tempdir");
         let files = dir.path().join("release");
         std::fs::create_dir_all(&files).expect("release dir");
@@ -67,34 +81,44 @@ impl Host {
 
         let bin = dir.path().join("bin");
         std::fs::create_dir_all(&bin).expect("bin");
-        for real in ["mktemp", "rm", "sha256sum", "cut", "cat", "cp"] {
-            let found = ["/usr/bin", "/bin"]
-                .iter()
-                .map(|d| Path::new(d).join(real))
-                .find(|p| p.exists())
-                .unwrap_or_else(|| panic!("{real} on this host"));
-            std::os::unix::fs::symlink(found, bin.join(real)).expect("link");
-        }
         let log = dir.path().join("log");
         let stub = |name: &str, body: &str| {
             let path = bin.join(name);
             std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("stub");
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
         };
+        let reals = ["mktemp", "rm", "sha256sum", "cut", "cat", "cp"];
+        for real in reals.iter().chain(fetchers) {
+            let found = ["/usr/bin", "/bin"]
+                .iter()
+                .map(|d| Path::new(d).join(real))
+                .find(|p| p.exists())
+                .unwrap_or_else(|| panic!("{real} on this host"));
+            if fetchers.is_empty() {
+                std::os::unix::fs::symlink(found, bin.join(real)).expect("link");
+            } else {
+                stub(
+                    real,
+                    &format!(r#"echo "{real} $*" >> {log:?}; exec {found:?} "$@""#),
+                );
+            }
+        }
         stub(
             "uname",
             r#"case "$1" in -s) echo "${STUB_OS:-Linux}" ;; -m) echo "${STUB_MACHINE:-x86_64}" ;; esac"#,
         );
         stub("id", r#"echo "${STUB_UID:-0}""#);
         // `curl ... -o <file> <url>`: the file of that name from the release directory.
-        stub(
-            "curl",
-            &format!(
-                r#"echo "curl $*" >> {log:?}
+        if fetchers.is_empty() {
+            stub(
+                "curl",
+                &format!(
+                    r#"echo "curl $*" >> {log:?}
 while [ $# -gt 1 ]; do case "$1" in -o) out=$2; shift 2 ;; *) shift ;; esac; done
 cp {files:?}/"${{1##*/}}" "$out""#
-            ),
-        );
+                ),
+            );
+        }
         for tool in tools {
             stub(tool, &format!(r#"echo "{tool} $*" >> {log:?}"#));
         }
@@ -488,4 +512,323 @@ fn the_winget_manifest_carries_every_required_field_and_the_msi_identity() {
     );
     assert!(wxs.contains(&format!("<Package Name=\"{name}\"")), "{name}");
     assert_eq!(field(&locale, "License").as_deref(), Some("Apache-2.0"));
+}
+
+/// The proxy's password in the tests below, which no command line may hold.
+const PROXY_PASSWORD: &str = "pr0xy \"script\" \\ pw";
+/// `Basic` of `fleet:` and [`PROXY_PASSWORD`].
+const PROXY_BASIC: &str = "Basic ZmxlZXQ6cHIweHkgInNjcmlwdCIgXCBwdw==";
+
+/// A password file holding [`PROXY_PASSWORD`] on its first line, after a UTF-8 byte order mark,
+/// with a CRLF and a second line.
+fn proxy_password_file(host: &Host) -> String {
+    let file = host.dir.path().join("proxy.pass");
+    std::fs::write(&file, format!("\u{feff}{PROXY_PASSWORD}\r\nsecond line\n")).expect("password");
+    file.display().to_string()
+}
+
+/// `--proxy`, `--no-proxy`, `--proxy-username` and `--proxy-password-file` pass on to `service
+/// install` beside `--endpoint`, and the fetch goes through the proxy with the credential on
+/// curl's stdin: no command line holds the password (CLT-proxy-tunnel-in-fleet-transport §10).
+// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[test]
+fn the_proxy_options_pass_on_to_service_install() {
+    let host = Host::new(&["dpkg", "apt-get", "opamp-fleet"]);
+    let password_file = proxy_password_file(&host);
+    let output = host.run(
+        &[
+            "--endpoint",
+            "wss://fleet.example:4320/v1/opamp",
+            "--proxy",
+            "http://127.0.0.1:3128",
+            "--no-proxy",
+            "fleet.lan,10.0.0.0/8",
+            "--proxy-username",
+            "fleet",
+            "--proxy-password-file",
+            &password_file,
+        ],
+        &[],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let log = host.log();
+    assert!(
+        log.iter().any(|l| l.starts_with("curl ")
+            && l.contains("--proto =https --proxy http://127.0.0.1:3128 --noproxy  -K - -o")),
+        "{log:?}"
+    );
+    assert!(
+        log.contains(&format!(
+            "opamp-fleet service install --endpoint wss://fleet.example:4320/v1/opamp \
+             --proxy http://127.0.0.1:3128 --no-proxy fleet.lan,10.0.0.0/8 \
+             --proxy-username fleet --proxy-password-file {password_file}"
+        )),
+        "{log:?}"
+    );
+    assert!(
+        !log.iter().any(|l| l.contains("pr0xy")),
+        "a command line holds the password: {log:?}"
+    );
+    assert!(!stderr(&output).contains("pr0xy"), "{}", stderr(&output));
+}
+
+/// Runs the script on `host` with `args` against a release under `.invalid`, which only the
+/// proxy can reach, on a blocking thread beside the runtime the proxy runs on.
+async fn run_fetching(host: Host, args: Vec<String>) -> (Host, Output) {
+    tokio::task::spawn_blocking(move || {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let output = host.run(
+            &args,
+            &[("OPAMP_FLEET_DOWNLOAD_BASE", "https://release.invalid/v")],
+        );
+        (host, output)
+    })
+    .await
+    .expect("the script ran")
+}
+
+/// With `--proxy`, the script's own fetch goes through the proxy by `CONNECT` with the host's
+/// real `curl`, and with its real `wget` where `curl` is missing: the proxy is asked for the
+/// release's host, and its refusal fails the script before anything is installed
+/// (CLT-proxy-tunnel-in-fleet-transport §10).
+// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_fetch_goes_through_the_proxy_with_curl_and_with_wget() {
+    for fetcher in ["curl", "wget"] {
+        let proxy = connect_proxy::RecordingProxy::start(connect_proxy::Answer::Raw(
+            b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".to_vec(),
+        ))
+        .await;
+        let host = Host::with_real(&["dpkg", "apt-get"], &[fetcher]);
+        let (host, output) = run_fetching(host, vec!["--proxy".into(), proxy.url()]).await;
+        assert!(!output.status.success(), "{fetcher}: {}", stderr(&output));
+        assert_eq!(
+            proxy.targets(),
+            ["release.invalid:443"],
+            "{fetcher}: {}",
+            stderr(&output)
+        );
+        assert_eq!(proxy.authorizations(), [None], "{fetcher}");
+        let log = host.log();
+        assert!(log.iter().any(|l| l.starts_with(fetcher)), "{log:?}");
+        assert!(!log.iter().any(|l| l.starts_with("apt-get")), "{log:?}");
+    }
+}
+
+/// A username and a password file send Basic for the script's fetch to a proxy on a loopback IP
+/// literal, and no command line of a process the script starts holds the password. To a proxy
+/// elsewhere, a name included, the script fails before it fetches, naming the loopback rule
+/// (CLT-proxy-tunnel-in-fleet-transport §7, §10).
+// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn basic_goes_to_a_loopback_proxy_alone_and_on_no_command_line() {
+    let proxy = connect_proxy::RecordingProxy::start(connect_proxy::Answer::Raw(
+        b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".to_vec(),
+    ))
+    .await;
+    let host = Host::with_real(&["dpkg", "apt-get"], &["curl"]);
+    let password_file = proxy_password_file(&host);
+    let (host, output) = run_fetching(
+        host,
+        vec![
+            "--proxy".into(),
+            proxy.url(),
+            "--proxy-username".into(),
+            "fleet".into(),
+            "--proxy-password-file".into(),
+            password_file.clone(),
+        ],
+    )
+    .await;
+    assert!(!output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        proxy.targets(),
+        ["release.invalid:443"],
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(
+        proxy.authorizations(),
+        [Some(PROXY_BASIC.to_string())],
+        "the first line of the file, its byte order mark and its CR dropped"
+    );
+    let log = host.log();
+    assert!(log.iter().any(|l| l.starts_with("mktemp")), "{log:?}");
+    assert!(
+        !log.iter().any(|l| l.contains("pr0xy")),
+        "a command line holds the password: {log:?}"
+    );
+    assert!(!stderr(&output).contains("pr0xy"), "{}", stderr(&output));
+
+    for elsewhere in [
+        "http://proxy.corp:3128",
+        "http://localhost:3128",
+        "http://10.0.0.1:3128",
+        "http://[::1]:1@evil.example:80",
+        "http://127.999.0.1:3128",
+    ] {
+        let host = Host::with_real(&["dpkg", "apt-get"], &["curl"]);
+        let password_file = proxy_password_file(&host);
+        let output = host.run(
+            &[
+                "--proxy",
+                elsewhere,
+                "--proxy-username",
+                "fleet",
+                "--proxy-password-file",
+                &password_file,
+            ],
+            &[],
+        );
+        assert!(!output.status.success(), "{elsewhere}");
+        assert!(
+            stderr(&output).contains("loopback IP literal"),
+            "{elsewhere}: {}",
+            stderr(&output)
+        );
+        assert!(host.log().is_empty(), "{elsewhere}: {:?}", host.log());
+    }
+}
+
+/// With a username and a password file and only `wget` on the host, the script fails before it
+/// fetches, naming `curl`: `wget` takes the password on its command line
+/// (CLT-proxy-tunnel-in-fleet-transport §10).
+// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[test]
+fn basic_with_wget_alone_fails_naming_curl() {
+    let host = Host::with_real(&["dpkg", "apt-get"], &["wget"]);
+    let password_file = proxy_password_file(&host);
+    let output = host.run(
+        &[
+            "--proxy",
+            "http://127.0.0.1:3128",
+            "--proxy-username",
+            "fleet",
+            "--proxy-password-file",
+            &password_file,
+        ],
+        &[],
+    );
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("needs curl"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(host.log().is_empty(), "{:?}", host.log());
+}
+
+/// Without `--endpoint`, `--proxy` serves the fetch alone, its credential too, and nothing is
+/// passed on; a companion of `--proxy` without it, half of Basic, a proxy URL of another form,
+/// and a password file without a password are refused before any download
+/// (CLT-proxy-tunnel-in-fleet-transport §10).
+// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[test]
+fn the_proxy_without_an_endpoint_serves_the_fetch_alone() {
+    let host = Host::new(&["dpkg", "apt-get", "opamp-fleet"]);
+    let password_file = proxy_password_file(&host);
+    let output = host.run(
+        &[
+            "--proxy",
+            "http://[::1]:3128",
+            "--proxy-username",
+            "fleet",
+            "--proxy-password-file",
+            &password_file,
+        ],
+        &[],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let log = host.log();
+    assert!(
+        log.iter()
+            .any(|l| l.starts_with("curl ") && l.contains("--proxy http://[::1]:3128")),
+        "{log:?}"
+    );
+    assert!(log.iter().any(|l| l.starts_with("apt-get")), "{log:?}");
+    assert!(!log.iter().any(|l| l.starts_with("opamp-fleet")), "{log:?}");
+
+    let empty = host.dir.path().join("empty.pass");
+    std::fs::write(&empty, "\nsecond line\n").expect("empty");
+    let empty = empty.display().to_string();
+    for args in [
+        &["--no-proxy", "fleet.lan"][..],
+        &[
+            "--proxy-username",
+            "fleet",
+            "--proxy-password-file",
+            &password_file,
+        ][..],
+        &[
+            "--proxy",
+            "http://127.0.0.1:3128",
+            "--proxy-username",
+            "fleet",
+        ][..],
+        &[
+            "--proxy",
+            "http://127.0.0.1:3128",
+            "--proxy-password-file",
+            &password_file,
+        ][..],
+        &["--proxy", "https://127.0.0.1:3128"][..],
+        &["--proxy", "127.0.0.1:3128"][..],
+        &[
+            "--proxy",
+            "http://127.0.0.1:3128",
+            "--proxy-username",
+            "fleet",
+            "--proxy-password-file",
+            &empty,
+        ][..],
+    ] {
+        let host = Host::new(&["dpkg", "apt-get", "opamp-fleet"]);
+        let output = host.run(args, &[]);
+        assert!(!output.status.success(), "{args:?}");
+        assert!(host.log().is_empty(), "{args:?}: {:?}", host.log());
+    }
+}
+
+/// A `--proxy` that is not exactly `http://<host>:<port>` with an optional `/`, the host a name,
+/// an IPv4 literal of four octets or a bracketed IPv6 literal and the port 1 to 65535, fails
+/// before anything is fetched: user information, a path, a query, a fragment, an address of
+/// another form and a port out of range (CLT-proxy-tunnel-in-fleet-transport §1, §10).
+// Verifies: CLT-proxy-tunnel-in-fleet-transport
+#[test]
+fn a_malformed_proxy_fails_before_any_fetch() {
+    for proxy in [
+        "http://user:secret@127.0.0.1:3128",
+        "http://[::1]:1@evil.example:80",
+        "http://127.0.0.1:3128/path",
+        "http://127.0.0.1:3128?q=1",
+        "http://127.0.0.1:3128#f",
+        "http://127.999.0.1:3128",
+        "http://127.1:3128",
+        "http://2130706433:3128",
+        "http://proxy.corp",
+        "http://proxy.corp:0",
+        "http://proxy.corp:65536",
+        "http://proxy.corp:03128",
+        "http://[zz]:3128",
+        "http://-proxy.corp:3128",
+    ] {
+        let host = Host::new(&["dpkg", "apt-get", "opamp-fleet"]);
+        let output = host.run(&["--proxy", proxy], &[]);
+        assert!(!output.status.success(), "{proxy}");
+        assert!(
+            stderr(&output).contains("--proxy takes http://<host>:<port>"),
+            "{proxy}: {}",
+            stderr(&output)
+        );
+        assert!(host.log().is_empty(), "{proxy}: {:?}", host.log());
+    }
+    for proxy in [
+        "http://127.0.0.1:3128/",
+        "http://[fd00::1]:3128",
+        "http://proxy.corp:65535",
+    ] {
+        let host = Host::new(&["dpkg", "apt-get"]);
+        let output = host.run(&["--proxy", proxy], &[]);
+        assert!(output.status.success(), "{proxy}: {}", stderr(&output));
+    }
 }

@@ -46,10 +46,18 @@ pub(crate) struct Upstream<'a> {
 /// report, its certificate signing request and nothing else, which is what a Gateway relays for an
 /// enrolling peer and all a Server reads on an enrolment connection. Over WebSocket it enrols as
 /// before.
+///
+/// A Client that enrols by a token does the same toward its enrolment listener, when that is
+/// `https://` or `http://` (SEC-enrolment-by-token §6).
 fn enrols_over_http(config: &ClientConfig) -> bool {
+    let over_http =
+        |endpoint: &str| endpoint.starts_with("https://") || endpoint.starts_with("http://");
+    if let Some((endpoint, _)) = config.enrolling_by_token() {
+        return over_http(endpoint);
+    }
     !config.is_enrolled()
         && (config.bootstrap_identity.is_some() || config.client_identity().is_some())
-        && (config.endpoint.starts_with("https://") || config.endpoint.starts_with("http://"))
+        && over_http(&config.endpoint)
 }
 
 impl Upstream<'_> {
@@ -520,6 +528,29 @@ pub fn connection(config: &ClientConfig) -> Result<Connection, String> {
     Ok(connection_with(config, crate::tls::client_tls(config)?))
 }
 
+/// The connection a run opens: [`connection`], or, while this Client enrols by a token, the same
+/// to the enrolment listener with the token as `Authorization: Bearer` (SEC-enrolment-by-token §4
+/// and §6). The token goes nowhere else: the probe of an offered certificate and every other
+/// connection are built by [`connection_with`], which carries no `Authorization`.
+///
+/// # Errors
+/// Returns an error when a TLS file cannot be read.
+fn upstream(config: &ClientConfig) -> Result<Connection, String> {
+    let mut connection = connection(config)?;
+    if let Some((endpoint, token)) = config.enrolling_by_token() {
+        endpoint.clone_into(&mut connection.endpoint);
+        // `opamp` takes the value as its own `String`: the copy is made here, at the call, and
+        // is not locked (SEC-secrets-wiped-client-copies-locked §3 and §4). Sized before it is
+        // filled, so no growth leaves a copy behind (SEC-secrets-wiped-client-copies-locked §2).
+        const SCHEME: &str = "Bearer ";
+        let mut value = String::with_capacity(SCHEME.len() + token.len());
+        value.push_str(SCHEME);
+        value.push_str(token.as_str());
+        connection.authorization = Some(value);
+    }
+    Ok(connection)
+}
+
 /// The same connection with other TLS material — a candidate certificate under test.
 ///
 /// It carries no `Authorization`: the Server admits by the client certificate alone, and this
@@ -535,6 +566,9 @@ pub fn connection_with(config: &ClientConfig, tls: ClientTls) -> Connection {
         heartbeat: (config.heartbeat_interval_secs > 0)
             .then(|| Duration::from_secs(config.heartbeat_interval_secs)),
         poll: Duration::from_secs(config.poll_interval_secs.max(1)),
+        // The runtime, the probe of an offered endpoint and the Gateway's upstream pool all build
+        // here, so all go through the proxy (CLT-proxy-tunnel-in-fleet-transport §2).
+        proxy: config.http_proxy().cloned(),
     }
 }
 
@@ -550,7 +584,7 @@ pub async fn run(
     telemetry: &crate::telemetry::Telemetry,
     floors: Option<&crate::floors::FloorFile>,
 ) -> Result<RunOutcome, String> {
-    let connection = connection(config)?;
+    let connection = upstream(config)?;
     let mut session = Upstream {
         engine,
         config,

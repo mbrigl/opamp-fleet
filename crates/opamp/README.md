@@ -28,7 +28,9 @@ Two features add each side on top, end to end, and neither is on by default:
   `fleet_transport::client::ws`. A
   `Connection` describes the endpoint, the credential, and in a
   [fleet-tls](https://crates.io/crates/fleet-tls) `ClientTls` the trust anchors and the client
-  certificate; the crate builds the TLS configuration and the HTTP client from it.
+  certificate; the crate builds the TLS configuration and the HTTP client from it. Its `proxy`,
+  a `fleet_transport::proxy::Proxy`, sends a WebSocket through an HTTP proxy by `CONNECT`, where
+  the proxy's decision carries the endpoint.
 - `server` — `opamp::server`: one endpoint for both transports around a `Handler` the program
   implements, as an axum router. The program serves it on the listener of
   [fleet-transport](https://crates.io/crates/fleet-transport), `fleet_transport::server::listen`,

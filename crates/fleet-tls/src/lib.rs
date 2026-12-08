@@ -61,7 +61,7 @@ pub fn provider() -> CryptoProvider {
             TLS13_CHACHA20_POLY1305_SHA256,
             TLS13_AES_128_GCM_SHA256,
         ],
-        ..rustls::crypto::ring::default_provider()
+        ..ring()
     };
     #[cfg(feature = "post-quantum")]
     {
@@ -72,6 +72,24 @@ pub fn provider() -> CryptoProvider {
         provider.key_provider = ml_dsa::KEYS;
     }
     provider
+}
+
+/// ring's provider with its key exchange groups in the order X25519, P-256, P-384
+/// (SEC-key-exchange-hybrid-ml-kem §5), whatever order the rustls release prefers.
+///
+/// rustls 0.23.48 deprecates `rustls::crypto::ring::default_provider`, because ring has no
+/// post-quantum algorithm, and offers P-384 first. The groups, the suites and the key loader
+/// (`rustls::crypto::ring::sign::any_supported_type`) are public. ring's signature verification
+/// algorithms and its random source are not. So this takes the rest from the deprecated function,
+/// rather than copying rustls' private table and naming `ring` in every build.
+/// The `post-quantum` feature adds what ring lacks on top of this provider.
+#[allow(deprecated)]
+pub(crate) fn ring() -> CryptoProvider {
+    use rustls::crypto::ring::kx_group::{SECP256R1, SECP384R1, X25519};
+    CryptoProvider {
+        kx_groups: vec![X25519, SECP256R1, SECP384R1],
+        ..rustls::crypto::ring::default_provider()
+    }
 }
 
 /// Installs [`provider`] as the process-wide rustls provider — ring, never a system library

@@ -991,6 +991,11 @@ pub struct EnrolmentConfig {
     /// [`MAX_PENDING`](crate::enrolment::MAX_PENDING) (SEC-bootstrap-certificates-and-enrolment).
     #[serde(default = "default_max_pending_per_bootstrap")]
     pub max_pending_per_bootstrap: usize,
+    /// The address of the enrolment listener, where a host asks for enrolment with an enrolment
+    /// token and without a client certificate (SEC-enrolment-by-token §1). Absent, the Server
+    /// opens no enrolment listener and accepts no token.
+    #[serde(default)]
+    pub token_listen: Option<SocketAddr>,
 }
 
 fn default_max_pending_per_bootstrap() -> usize {
@@ -2069,6 +2074,29 @@ impl ServerConfig {
                 );
             }
         }
+        // The enrolment listener is a listener of its own beside both planes, and a token's request
+        // is signed by the client CA (SEC-enrolment-by-token §1).
+        if let Some(token_listen) = self
+            .enrolment
+            .as_ref()
+            .and_then(|enrolment| enrolment.token_listen)
+        {
+            for (key, address) in [("listen", self.listen), ("[rest] listen", self.rest.listen)] {
+                if listeners_collide(token_listen, address) {
+                    return Err(format!(
+                        "[enrolment] token_listen ({token_listen}) and {key} ({address}) must be \
+                         different addresses — the enrolment listener is a listener of its own"
+                    ));
+                }
+            }
+            if self.client_ca.is_none() {
+                return Err(
+                    "[enrolment] token_listen needs [client_ca]: an approved request is signed \
+                     by it"
+                        .to_string(),
+                );
+            }
+        }
         if self.enrolment.is_some() && self.client_ca.is_none() {
             return Err(
                 "[enrolment] needs [client_ca]: an approved request is signed by it".to_string(),
@@ -2956,6 +2984,66 @@ mod tests {
         .expect("write");
         let err = ServerConfig::load(&path).expect_err("enrolment without a CA");
         assert!(err.contains("[enrolment] needs [client_ca]"), "{err}");
+    }
+
+    /// `[enrolment] token_listen` on the Agent plane's or the Operator plane's address, without
+    /// `[client_ca]` fails startup naming the key; on an address of its own it starts, beside the
+    /// PostgreSQL store too (SEC-enrolment-by-token §7).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn token_listen_needs_an_address_of_its_own_and_the_client_ca() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("server.toml");
+        let ca = dir.path().join("ca.pem");
+        let key = dir.path().join("ca-key.pem");
+        for file in [&ca, &key] {
+            std::fs::write(file, "x").expect("write");
+        }
+        let client_ca = format!("[client_ca]\ncert_file = {ca:?}\nkey_file = {key:?}\n");
+        let load = |keys: &str| {
+            std::fs::write(&path, format!("{TLS}{keys}")).expect("write");
+            ServerConfig::load(&path)
+        };
+        let enrolment = |listen: &str| {
+            format!("[enrolment]\nbootstrap_ca_file = \"boot.pem\"\ntoken_listen = \"{listen}\"\n")
+        };
+        let config = load(&format!("{client_ca}{}", enrolment("0.0.0.0:4322")))
+            .expect("an address of its own");
+        assert_eq!(
+            config
+                .enrolment
+                .as_ref()
+                .and_then(|enrolment| enrolment.token_listen)
+                .map(|listen| listen.to_string()),
+            Some("0.0.0.0:4322".to_string())
+        );
+        for taken in [
+            "0.0.0.0:4320",
+            "127.0.0.1:4320",
+            "127.0.0.1:4321",
+            "0.0.0.0:4321",
+        ] {
+            let err = load(&format!("{client_ca}{}", enrolment(taken))).expect_err(taken);
+            assert!(err.contains("[enrolment] token_listen"), "{taken}: {err}");
+        }
+        let err = load(&enrolment("0.0.0.0:4322")).expect_err("without [client_ca]");
+        assert!(err.contains("[enrolment] token_listen"), "{err}");
+        assert!(err.contains("[client_ca]"), "{err}");
+        let config = load(&format!(
+            "[database]\nstore = \"postgres\"\n[database.postgres]\nhost = \"127.0.0.1\"\n\
+             dbname = \"fleet\"\nuser = \"fleet\"\npassword_file = \"pw\"\ntls = false\n\
+             {client_ca}{}",
+            enrolment("0.0.0.0:4322")
+        ))
+        .expect("beside PostgreSQL");
+        assert!(config.database.postgres().is_some());
+        assert_eq!(
+            config
+                .enrolment
+                .as_ref()
+                .and_then(|enrolment| enrolment.token_listen),
+            Some("0.0.0.0:4322".parse().expect("an address"))
+        );
     }
 
     /// The share of the enrolment queue one bootstrap certificate may hold runs from 1 to 1024,

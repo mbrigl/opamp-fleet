@@ -61,6 +61,8 @@ Cargo.lock            # the resolved dependency graph, committed
 rust-toolchain.toml   # the pinned Rust toolchain
 deny.toml             # cargo-deny: advisories, licences, sources and banned crates
 .cargo/config.toml    # what every cargo command in the checkout takes: libcrux's verified code
+.config/nextest.toml  # cargo-nextest, the runner of the workspace's tests: no retry, and the
+                      # serial group DEV-tests-run-by-nextest names, empty while no test needs it
 crates/               # opamp (shared) · fleet-core · fleet-util · fleet-server · fleet-agent · fleet-tools
 config/               # annotated example configuration files (server.toml, supervisor.toml)
 packaging/            # what the release packs with: Linux maintainer scripts, WiX, Containerfile
