@@ -34,6 +34,19 @@ carries a date once its tag exists.
   unless the host reaches out only through a proxy; then see
   [`[proxy]`](docs/manual/client-connection.md#proxy-through-an-http-proxy).
 
+- **`service install`, the `.msi` and `install.sh` take the proxy**
+  ([CLT-proxy-tunnel-in-fleet-transport §10](docs/adr/CLT-proxy-tunnel-in-fleet-transport.md)).
+  `service install --endpoint` takes `--proxy`, `--no-proxy`, `--proxy-username` and
+  `--proxy-password-file`, writes them as `[proxy]` into a file it creates, and enrols through the
+  proxy. It copies the password file's first line into `proxy-password` beside
+  `supervisor.toml`, owner-only, and `password_file` names the copy; an existing file is kept, as
+  for `--endpoint`. `--interactive` and `service config` ask for the proxy and the hosts reached
+  directly. The `.msi` takes `PROXY`, `NOPROXY`, `PROXYUSERNAME` and `PROXYPASSWORDFILE`, and
+  `install.sh` takes the four options; both pass them on. `install.sh --proxy` also fetches the
+  package through the proxy, with Basic only to a proxy on a loopback IP literal and only with
+  `curl`, which reads the credential from its standard input. **What to do:** nothing; see
+  [Behind a proxy](docs/manual/client-install.md#behind-a-proxy).
+
 - **The Agent plane serves and signs ML-DSA-65 chains beside the classical ones**
   ([SEC-agent-plane-ml-dsa-chains](docs/adr/SEC-agent-plane-ml-dsa-chains.md)), in a build with
   the `post-quantum` feature, as the release artifacts are. `[tls] cert_file_ml_dsa` and
