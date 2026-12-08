@@ -2327,6 +2327,103 @@ async fn the_ui_and_the_enrolment_api_share_their_names() {
     }
 }
 
+/// The Enrolments tab issues, lists and deletes enrolment tokens through the routes of
+/// SEC-enrolment-by-token §3, by the names they share with it, and names a pending request's token
+/// and its subject values (§5): the routes it calls, the fields it sends and shows, and the schemas
+/// the OpenAPI document gives them. The token an issue answers is shown in one element of the
+/// page, never kept in the browser's storage; the list carries no secret to show. What the page
+/// does with these is not run here: the page has no frontend toolchain to run it in.
+/// Verifies: SEC-enrolment-by-token
+#[tokio::test]
+async fn the_ui_issues_lists_and_deletes_tokens_by_the_api_s_names() {
+    let server = spawn().await;
+    let client = reqwest::Client::new();
+    let html = client
+        .get(url(server.rest_addr, "/"))
+        .send()
+        .await
+        .expect("get the UI")
+        .text()
+        .await
+        .expect("html");
+    for needle in [
+        "\"/api/v1/enrolment-tokens\"",
+        "/api/v1/enrolment-tokens/${",
+        "method: \"DELETE\"",
+        "max_hosts: Number(",
+        "validity_days: Number($(\"token-days\")",
+        "[\"country\", \"token-country\"]",
+        "[\"state\", \"token-state\"]",
+        "[\"locality\", \"token-locality\"]",
+        "[\"organization\", \"token-org\"]",
+        "[\"organizational_unit\", \"token-unit\"]",
+        "[\"organization_identifier\", \"token-org-id\"]",
+        "body.token",
+        "navigator.clipboard.writeText",
+        "esc(e.token)",
+        "e.token_subject",
+        "t.keys_filed",
+        "t.max_hosts",
+        "t.not_after",
+        "t.subject",
+    ] {
+        assert!(
+            html.contains(needle),
+            "the UI no longer contains {needle:?}"
+        );
+    }
+    for gone in ["sessionStorage", "indexedDB", "t.token"] {
+        assert!(!html.contains(gone), "the page keeps a token: {gone:?}");
+    }
+    // The page keeps its look and nothing else.
+    for kept in html.split("localStorage.setItem(").skip(1) {
+        assert!(
+            kept.starts_with("UI_STYLE_KEY") || kept.starts_with("UI_THEME_KEY"),
+            "the page keeps more than its look: {}",
+            kept.lines().next().unwrap_or_default()
+        );
+    }
+
+    let document: serde_json::Value = client
+        .get(url(server.rest_addr, "/api/v1/openapi.json"))
+        .send()
+        .await
+        .expect("get the document")
+        .json()
+        .await
+        .expect("json");
+    let schemas = &document["components"]["schemas"];
+    for (schema, fields) in [
+        ("PendingEnrolment", &["token", "token_subject"][..]),
+        (
+            "TokenView",
+            &["id", "subject", "not_after", "max_hosts", "keys_filed"][..],
+        ),
+        (
+            "IssuedToken",
+            &["id", "token", "subject", "not_after", "max_hosts"][..],
+        ),
+        (
+            "IssueTokenRequest",
+            &["subject", "validity_days", "max_hosts"][..],
+        ),
+    ] {
+        for field in fields {
+            assert!(
+                schemas[schema]["properties"].get(field).is_some(),
+                "{schema} no longer has {field}"
+            );
+        }
+    }
+    assert!(
+        schemas["TokenView"]["properties"].get("token").is_none(),
+        "the list carries no token"
+    );
+    for path in ["/api/v1/enrolment-tokens", "/api/v1/enrolment-tokens/{id}"] {
+        assert!(document["paths"].get(path).is_some(), "no route {path}");
+    }
+}
+
 /// Approving an enrolment admits a host to the fleet, and the bundled UI now offers it as a press
 /// in the browser — so a cross-site page must not be able to fire it. Both enrolment decisions are
 /// body-less `POST`s behind the same Fetch Metadata guard as `restart`, which answers before the

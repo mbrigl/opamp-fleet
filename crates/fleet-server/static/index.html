@@ -331,7 +331,7 @@
           <button id="enrolment-window-close" class="btn btn-ghost" style="display: none"
                   title="Close the window now: every enrolling connection ends and every waiting request expires">Close window</button>
         </span>
-        <span class="sub">A host enrols with a bootstrap certificate while the enrolment window is open, and waits here until an operator approves it. The <b>bootstrap certificate</b> column shows the subject values it was issued with — what the host certificate carries once approved; the request's own subject is not shown, since the host chose it. Before approving, compare the <b>key fingerprint</b> with the <code>key_fingerprint</code> the Client logged on that host: only a match is the host you mean.</span>
+        <span class="sub">A host enrols with a bootstrap certificate or an enrolment token while the enrolment window is open, and waits here until an operator approves it. The <b>enrols with</b> column shows the subject values the certificate or the token was issued with — what the host certificate carries once approved; the request's own subject is not shown, since the host chose it. Before approving, compare the <b>key fingerprint</b> with the <code>key_fingerprint</code> the Client logged on that host: only a match is the host you mean.</span>
         <span id="enrolment-result" class="sub"></span>
         <span id="enrolments-error" class="err"></span>
       </div>
@@ -343,7 +343,7 @@
               <th style="width: 110px">Arrived</th>
               <th style="width: 120px">From</th>
               <th>Key fingerprint (SHA-256)</th>
-              <th style="width: 36%">Bootstrap certificate</th>
+              <th style="width: 36%">Enrols with</th>
               <th style="width: 190px"></th>
             </tr>
           </thead>
@@ -419,6 +419,78 @@
           </table>
           <div id="boots-empty" class="empty">This Server has issued no bootstrap certificate that is still on record.</div>
           <span id="boots-error" class="err"></span>
+        </div>
+      </section>
+
+      <!-- Enrolment tokens (SEC-enrolment-by-token §3): issued with the subject values every host
+           certificate approved from one carries, an end and a number of hosts. The token is shown
+           once, in the answer to its issue, and the list never holds a secret; a token admits
+           nothing but a request an operator still approves. -->
+      <section id="token-section" class="card config" style="display: none; margin-top: 20px">
+        <h2>Enrolment tokens — one string a provisioning tool writes to a file; each lets a bounded number of hosts ask, and an operator still approves each</h2>
+        <div class="config-fields">
+          <label class="field quarter"><span class="field-cap">Country (C) <b class="need opt">optional</b></span>
+            <select id="token-country"
+                    title="The country (C), an ISO 3166-1 alpha-2 code. Optional. Every host certificate approved from a request by this token carries it as fleet.host.country.">
+              <option value="">country (C)</option>
+            </select>
+          </label>
+          <label class="field quarter"><span class="field-cap">State (ST) <b class="need opt">optional</b></span>
+            <input id="token-state" placeholder="state (ST)" maxlength="64" autocomplete="off"
+                   title="The state or province. Optional; 1 to 64 characters. Host certificates carry it as fleet.host.state." />
+          </label>
+          <label class="field quarter"><span class="field-cap">Locality (L) <b class="need opt">optional</b></span>
+            <input id="token-locality" placeholder="locality (L)" maxlength="64" autocomplete="off"
+                   title="The locality, a town for instance. Optional; 1 to 64 characters. Host certificates carry it as fleet.host.locality." />
+          </label>
+          <label class="field quarter"><span class="field-cap">Customer (O) <b class="need req">required</b></span>
+            <input required aria-required="true" id="token-org" placeholder="customer (O)" maxlength="64" autocomplete="off"
+                   title="The organization the hosts belong to, typically the customer. 1 to 64 characters. Host certificates carry it as fleet.host.organization; it describes and selects, and authorizes nothing." />
+          </label>
+          <label class="field quarter"><span class="field-cap">Site (OU) <b class="need req">required</b></span>
+            <input required aria-required="true" id="token-unit" placeholder="site (OU)" maxlength="64" autocomplete="off"
+                   title="The organizational unit, typically the site. 1 to 64 characters. Host certificates carry it as fleet.host.site." />
+          </label>
+          <label class="field quarter"><span class="field-cap">Customer number (organizationIdentifier) <b class="need opt">optional</b></span>
+            <input id="token-org-id" placeholder="customer number (organizationIdentifier)" maxlength="64" autocomplete="off"
+                   title="A customer or contract number, a UUID for instance, in any format. Optional; 1 to 64 characters. Host certificates carry it as fleet.host.organization_id." />
+          </label>
+          <label class="field narrow"><span class="field-cap">Valid for days <b class="need opt">optional</b></span>
+            <input id="token-days" type="number" min="1" max="90" value="10"
+                   title="How many days hosts may ask with the token: 1 to 90." />
+          </label>
+          <label class="field narrow"><span class="field-cap">Hosts <b class="need opt">optional</b></span>
+            <input id="token-hosts" type="number" min="1" max="1024" value="1"
+                   title="How many hosts' keys the token may file: 1 to 1024. A key an operator rejects still counts." />
+          </label>
+          <button id="token-issue" class="btn btn-primary"
+                  title="Issue an enrolment token. It is shown once, here; the Server keeps only a hash of its secret.">Issue</button>
+        </div>
+        <div id="token-issued" style="display: none; margin-top: 10px">
+          <div class="sub">Copy the token now: it is shown this once, and the Server keeps only a hash of its secret. Write it into the host's token file, readable by the Client's account alone.</div>
+          <div style="display: flex; gap: 8px; align-items: center; margin-top: 4px">
+            <code id="token-value" class="fingerprint" style="user-select: all"></code>
+            <button id="token-copy" class="btn btn-ghost btn-sm" title="Copy the token to the clipboard">Copy</button>
+            <button id="token-done" class="btn btn-ghost btn-sm" title="Remove the token from this page; it cannot be shown again">Done</button>
+          </div>
+        </div>
+        <span id="token-result" class="sub"></span>
+        <span id="token-error" class="err"></span>
+        <div class="table-wrap" style="margin-top: 10px">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 22%">Id</th>
+                <th>Subject</th>
+                <th style="width: 150px">Valid until</th>
+                <th style="width: 110px">Hosts</th>
+                <th style="width: 110px"></th>
+              </tr>
+            </thead>
+            <tbody id="tokens"></tbody>
+          </table>
+          <div id="tokens-empty" class="empty">This Server has issued no enrolment token that is still on record.</div>
+          <span id="tokens-error" class="err"></span>
         </div>
       </section>
       </div>
@@ -2238,6 +2310,10 @@
       // by serial, since the record keeps the key's fingerprint and the request the certificate's.
       let boots = [];
       let bootsShown = null;
+      // The enrolment tokens on record (SEC-enrolment-by-token §3), never with a secret. A request
+      // by token names its token by id; `null` where this Server issues none.
+      let tokens = null;
+      let tokensShown = null;
       const when = (ms) => new Date(ms).toLocaleString();
       // What an operator issued a bootstrap certificate *for* — its customer and site — without the
       // common name the Server sets on every one of them. The subject is kept whole as text, not
@@ -2248,7 +2324,28 @@
         const named = m ? m[1] : subject;
         return named || "no customer or site named";
       }
+      // The subject values an approval carries into the host certificate, as chips.
+      function subjectChips(subject) {
+        return SUBJECT_FIELDS.filter(([field]) => subject && subject[field])
+          .map(([field, short, key]) => `<span class="chip" title="${short} — the host certificate carries it, and its agents as ${key}">${short}=${esc(subject[field])}</span>`)
+          .join("") || `<span class="sub">no subject values</span>`;
+      }
+      // A request by enrolment token (SEC-enrolment-by-token §5): the token's subject values, which
+      // the approval carries, and the token by its id, with its end where the list still has it.
+      function tokenCell(e) {
+        const t = (tokens || []).find((t) => t.id === e.token);
+        const values = e.subject_refusal
+          ? `<span class="pill red" title="Approving this request is refused, and nothing is signed: ${esc(e.subject_refusal)}.">subject cannot be carried: ${esc(e.subject_refusal)}</span>`
+          : subjectChips(e.token_subject);
+        const state = !t
+          ? `<span class="pill amber" title="The token is deleted, or this Server's list could not be read: the request stays for you to decide.">token not on record</span> `
+          : t.not_after < Date.now() ? `<span class="pill red">ended</span> ` : "";
+        const end = t ? ` · valid until ${esc(when(t.not_after))}` : "";
+        return `<div title="${esc(`enrolment token ${e.token}`)}">${values}
+          <div class="sub">${state}token ${esc(e.token)}${end}</div></div>`;
+      }
       function bootstrapCell(e) {
+        if (e.token) return tokenCell(e);
         const b = boots.find((b) => b.serial === e.bootstrap_serial);
         const tip = (lines) => esc(lines.join("\n"));
         // The values the approval carries into the host certificate, or why it will be refused
@@ -2284,7 +2381,7 @@
         } else if (win.open) {
           badge.className = "pill amber";
           badge.textContent = `window open until ${when(win.until_ms)}`;
-          badge.title = "hosts holding the bootstrap certificate may ask for a certificate until then";
+          badge.title = "hosts holding a bootstrap certificate or an enrolment token may ask for a certificate until then";
         } else {
           badge.className = "pill gray";
           badge.textContent = "window closed";
@@ -2298,7 +2395,7 @@
         $("enrolments-empty").style.display = enrolments.length || failed ? "none" : "block";
         // Rebuilt only when the queue changed: an operator selecting a fingerprint to compare it
         // with the Client's log must not lose the selection to a refresh.
-        const shown = JSON.stringify([enrolments, boots]);
+        const shown = JSON.stringify([enrolments, boots, tokens]);
         if (shown === enrolmentsShown) return;
         enrolmentsShown = shown;
         $("enrolments").innerHTML = enrolments.map((e) => `
@@ -2339,6 +2436,28 @@
           </tr>`).join("");
       }
 
+      function renderTokens(failed) {
+        $("tokens-error").textContent = failed || "";
+        const list = tokens || [];
+        $("tokens-empty").style.display = list.length || failed ? "none" : "block";
+        // How many requests in the queue each token filed, so the two tables point at each other.
+        const waiting = new Map();
+        for (const e of enrolments) if (e.token) waiting.set(e.token, (waiting.get(e.token) || 0) + 1);
+        const shown = JSON.stringify([list, [...waiting]]);
+        if (shown === tokensShown) return;
+        tokensShown = shown;
+        const now = Date.now();
+        $("tokens").innerHTML = list.map((t) => `
+          <tr>
+            <td><span class="fingerprint">${esc(t.id)}</span></td>
+            <td>${subjectChips(t.subject)}</td>
+            <td>${esc(when(t.not_after))}${t.not_after < now ? ` <span class="pill red">ended</span>` : ""}</td>
+            <td title="keys filed, of the most it may file; a rejected key counts">${esc(t.keys_filed)} of ${esc(t.max_hosts)}${waiting.get(t.id) ? `
+              <div style="margin-top: 4px"><span class="pill amber" title="requests in the queue above that came with this token">${waiting.get(t.id)} waiting</span></div>` : ""}</td>
+            <td><button class="btn btn-ghost btn-sm token-delete" data-id="${esc(t.id)}" title="Delete this token now: no host can ask with it any more. Requests it filed stay in the queue for you to decide.">Delete</button></td>
+          </tr>`).join("");
+      }
+
       async function refreshEnrolments() {
         let win;
         try {
@@ -2365,6 +2484,16 @@
           }
           enrolments = await list.json();
           renderBoots(bootsFailed);
+          // A Server without [enrolment] token_listen answers 404, and the tokens stay hidden.
+          const listed = await fetch("/api/v1/enrolment-tokens");
+          if (listed.status === 404) {
+            tokens = null;
+            $("token-section").style.display = "none";
+          } else {
+            $("token-section").style.display = "";
+            if (listed.ok) tokens = await listed.json();
+            renderTokens(listed.ok ? undefined : `the enrolment tokens could not be read: HTTP ${listed.status}`);
+          }
         } catch { return; }
         renderEnrolments(win);
       }
@@ -2431,6 +2560,7 @@
           try { name = names ? names.of(code) : ""; } catch (_) { name = ""; }
           return `<option value="${code}">${code}${name && name !== code ? ` — ${esc(name)}` : ""}</option>`;
         }).join(""));
+        $("token-country").innerHTML = $("boot-country").innerHTML;
       }
 
       $("boot-issue").addEventListener("click", async () => {
@@ -2471,6 +2601,74 @@
         await refreshEnrolments();
       });
 
+
+      // Issues an enrolment token (SEC-enrolment-by-token §3) and shows it this once: the page
+      // keeps it in the one element below until the operator presses Done or issues another.
+      $("token-issue").addEventListener("click", async () => {
+        $("token-error").textContent = "";
+        $("token-result").textContent = "";
+        const subject = {};
+        for (const [field, id] of [["country", "token-country"], ["state", "token-state"], ["locality", "token-locality"],
+          ["organization", "token-org"], ["organizational_unit", "token-unit"], ["organization_identifier", "token-org-id"]]) {
+          const value = $(id).value.trim();
+          if (value) subject[field] = value;
+        }
+        if (!subject.organization) { $("token-error").textContent = "a token needs a customer (O)"; return; }
+        if (!subject.organizational_unit) { $("token-error").textContent = "a token needs a site (OU)"; return; }
+        const request = { subject, validity_days: Number($("token-days").value), max_hosts: Number($("token-hosts").value) };
+        // Disabled while the request runs, so a double click issues one token.
+        $("token-issue").disabled = true;
+        $("token-value").textContent = "";
+        $("token-issued").style.display = "none";
+        const res = await fetch("/api/v1/enrolment-tokens", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request),
+        }).catch(() => null);
+        const body = res ? await res.json().catch(() => ({})) : {};
+        $("token-issue").disabled = false;
+        if (!res || !res.ok) {
+          $("token-error").textContent = body.error || (res ? `HTTP ${res.status}` : "the Server could not be reached");
+          return;
+        }
+        $("token-value").textContent = body.token;
+        $("token-issued").style.display = "";
+        $("token-result").textContent = `Issued token ${body.id} for ${body.max_hosts} host${body.max_hosts === 1 ? "" : "s"}, valid until ${when(body.not_after)}.`;
+        await refreshEnrolments();
+      });
+
+      $("token-copy").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText($("token-value").textContent);
+          $("token-result").textContent = "Copied the token.";
+        } catch (_) {
+          $("token-error").textContent = "the clipboard refused it: select the token and copy it by hand";
+        }
+      });
+
+      $("token-done").addEventListener("click", () => {
+        $("token-value").textContent = "";
+        $("token-issued").style.display = "none";
+        $("token-result").textContent = "";
+      });
+
+      $("tokens").addEventListener("click", async (e) => {
+        const btn = e.target.closest(".token-delete");
+        if (!btn) return;
+        e.preventDefault();
+        const id = btn.dataset.id;
+        if (!confirm(`Delete the enrolment token\n\n${id}?\n\nNo host can ask with it any more. Requests it filed stay in the queue.`)) return;
+        $("token-error").textContent = "";
+        $("token-result").textContent = "";
+        const res = await fetch(`/api/v1/enrolment-tokens/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
+        if (!res || !res.ok) {
+          const body = res ? await res.json().catch(() => ({})) : {};
+          $("token-error").textContent = body.error || (res ? `HTTP ${res.status}` : "the Server could not be reached");
+        } else {
+          $("token-result").textContent = `${id}: deleted`;
+        }
+        await refreshEnrolments();
+      });
 
       $("boots").addEventListener("click", async (e) => {
         const p12 = e.target.closest(".boot-p12");
