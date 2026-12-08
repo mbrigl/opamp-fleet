@@ -2653,7 +2653,8 @@ async fn a_nul_is_refused_in_a_list_parameter_a_cursor_and_a_label() {
 }
 
 /// A Server without `[enrolment] token_listen` issues no enrolment token: the route answers `404`
-/// naming the key, and a cross-site issue is refused `403` before it (SEC-enrolment-by-token §3).
+/// naming the key, before it reads a bound, and a cross-site issue is refused `403` before it
+/// (SEC-enrolment-by-token §3).
 /// Verifies: SEC-enrolment-by-token
 #[tokio::test]
 async fn no_token_is_issued_without_the_enrolment_listener() {
@@ -2671,6 +2672,17 @@ async fn no_token_is_issued_without_the_enrolment_listener() {
     assert_eq!(off.status(), 404);
     let text = off.text().await.expect("body");
     assert!(text.contains("[enrolment] token_listen"), "{text}");
+    // Not configured comes first, before a bound out of range.
+    let out_of_bounds = client
+        .post(url(server.rest_addr, "/api/v1/enrolment-tokens"))
+        .json(&serde_json::json!({
+            "subject": { "organization": "Kunde GmbH", "organizational_unit": "Werk Nord" },
+            "validity_days": 0
+        }))
+        .send()
+        .await
+        .expect("issue");
+    assert_eq!(out_of_bounds.status(), 404);
     let cross = client
         .post(url(server.rest_addr, "/api/v1/enrolment-tokens"))
         .header("sec-fetch-site", "cross-site")

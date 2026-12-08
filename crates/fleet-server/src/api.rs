@@ -183,7 +183,8 @@ pub fn router(state: Arc<OperatorCases>) -> Router {
             issue_bootstrap_certificate
         ))
         .routes(routes!(download_bootstrap_p12))
-        .routes(routes!(issue_enrolment_token))
+        .routes(routes!(list_enrolment_tokens, issue_enrolment_token))
+        .routes(routes!(delete_enrolment_token))
         .routes(routes!(delete_bootstrap_certificate))
         .routes(routes!(list_certificates))
         .routes(routes!(list_revocations, revoke))
@@ -3067,12 +3068,118 @@ struct IssueTokenRequest {
     #[serde(default)]
     #[schema(required = true)]
     subject: Option<BootstrapSubject>,
-    /// How many days the token admits requests; 10 when absent.
+    /// How many days the token admits requests, 1 to 90; 10 when absent.
     #[serde(default)]
-    validity_days: Option<u32>,
-    /// How many hosts' keys the token files at most; 1 when absent.
+    #[schema(value_type = Option<u32>, minimum = 1, maximum = 90)]
+    validity_days: Option<serde_json::Value>,
+    /// How many hosts' keys the token files at most, 1 to 1024; 1 when absent.
     #[serde(default)]
-    max_hosts: Option<u32>,
+    #[schema(value_type = Option<u32>, minimum = 1, maximum = 1024)]
+    max_hosts: Option<serde_json::Value>,
+}
+
+/// A bound of a token as the request names it: absent, or a whole number that fits a `u32`, which
+/// the issue then holds to its range; anything else is out of bounds, naming the field
+/// (SEC-enrolment-by-token §3).
+fn token_bound(field: &str, value: Option<serde_json::Value>) -> Result<Option<u32>, String> {
+    match value {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .map(Some)
+            .ok_or_else(|| crate::enrolment_token::out_of_bounds(field)),
+    }
+}
+
+/// An enrolment token as the operator lists it (SEC-enrolment-by-token §3): never its secret.
+#[derive(Serialize, ToSchema)]
+struct TokenView {
+    id: String,
+    /// The values an approval of a request by this token carries.
+    subject: HostSubject,
+    /// When the token ends, in milliseconds since the Unix epoch, as its issue answered.
+    not_after: u64,
+    max_hosts: u32,
+    /// How many keys it has filed: each counts toward `max_hosts`, a rejected one included.
+    keys_filed: usize,
+}
+
+/// Every enrolment token, the oldest first, with how many keys each has filed, and never a secret
+/// (SEC-enrolment-by-token §3). An ended token is listed until it is deleted.
+#[utoipa::path(
+    get,
+    path = "/api/v1/enrolment-tokens",
+    tag = "enrolment",
+    responses(
+        (status = 200, description = "Every enrolment token, the oldest first", body = Vec<TokenView>),
+        (status = 404, description = "Enrolment by token is not configured", body = ErrorBody)
+    )
+)]
+async fn list_enrolment_tokens(State(state): State<Arc<OperatorCases>>) -> Response {
+    match state.enrolment_tokens() {
+        None => tokens_off(),
+        Some(Err(e)) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
+        Some(Ok(tokens)) => Json(
+            tokens
+                .into_iter()
+                .map(|token| TokenView {
+                    keys_filed: token.filed.len(),
+                    id: token.id,
+                    subject: token.subject.into(),
+                    not_after: token.not_after_ms,
+                    max_hosts: token.max_hosts,
+                })
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
+    }
+}
+
+/// Deletes an enrolment token at once (SEC-enrolment-by-token §3): the next request with it is
+/// answered `401`. Requests it filed stay in the queue for the operator to decide.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/enrolment-tokens/{id}",
+    tag = "enrolment",
+    params(("id" = String, Path, description = "the token's id, as the list names it")),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 403, description = "Refused as a cross-site request (Sec-Fetch-Site)", body = ErrorBody),
+        (status = 404, description = "No such token, or enrolment by token is not configured", body = ErrorBody),
+        (status = 503, description = "The audit record cannot be written; nothing was deleted — retry after Retry-After", content_type = "text/plain", body = String, headers(("Retry-After" = u64, description = "Seconds to wait before asking again")))
+    )
+)]
+async fn delete_enrolment_token(
+    State(state): State<Arc<OperatorCases>>,
+    _csrf: SameOrigin,
+    Path(id): Path<String>,
+) -> Response {
+    use crate::enrolment_token::DeleteError;
+    // On the record before it is deleted (SEC-append-only-audit-record §5), by its id alone.
+    let recorded = |token: &crate::enrolment_token::Token| {
+        state
+            .record(
+                crate::audit::Entry::new("enrolment.token_deleted", "deleted")
+                    .with("id", token.id.clone()),
+            )
+            .is_ok()
+    };
+    match state.delete_enrolment_token(&id, recorded) {
+        None => tokens_off(),
+        Some(Ok(token)) => {
+            info!(id = %token.id, "enrolment token deleted");
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Some(Err(DeleteError::NotFound)) => {
+            error(StatusCode::NOT_FOUND, format!("no enrolment token {id:?}"))
+        }
+        Some(Err(DeleteError::Unrecorded)) => error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "the audit record cannot be written now; nothing was deleted",
+        ),
+        Some(Err(DeleteError::Failed(e))) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    }
 }
 
 /// An enrolment token just issued: the one answer that shows it (SEC-enrolment-by-token §2).
@@ -3112,6 +3219,10 @@ async fn issue_enrolment_token(
     Json(body): Json<serde_json::Value>,
 ) -> Response {
     use crate::enrolment_token::IssueError;
+    // Not configured is answered before anything of the request is read.
+    if !state.issues_enrolment_tokens() {
+        return tokens_off();
+    }
     let request = match serde_json::from_value::<IssueTokenRequest>(body) {
         Ok(request) => request,
         Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
@@ -3125,13 +3236,18 @@ async fn issue_enrolment_token(
         organizational_unit: subject.organizational_unit,
         organization_identifier: subject.organization_identifier,
     };
-    let issued =
-        match state.issue_enrolment_token(&subject, request.validity_days, request.max_hosts) {
-            None => return tokens_off(),
-            Some(Ok(issued)) => issued,
-            Some(Err(IssueError::Invalid(e))) => return error(StatusCode::BAD_REQUEST, e),
-            Some(Err(IssueError::Failed(e))) => return error(StatusCode::INTERNAL_SERVER_ERROR, e),
-        };
+    let bounds = token_bound("validity_days", request.validity_days)
+        .and_then(|days| Ok((days, token_bound("max_hosts", request.max_hosts)?)));
+    let (validity_days, max_hosts) = match bounds {
+        Ok(bounds) => bounds,
+        Err(e) => return error(StatusCode::BAD_REQUEST, e),
+    };
+    let issued = match state.issue_enrolment_token(&subject, validity_days, max_hosts) {
+        None => return tokens_off(),
+        Some(Ok(issued)) => issued,
+        Some(Err(IssueError::Invalid(e))) => return error(StatusCode::BAD_REQUEST, e),
+        Some(Err(IssueError::Failed(e))) => return error(StatusCode::INTERNAL_SERVER_ERROR, e),
+    };
     // The token leaves only once its issue is on the record (SEC-append-only-audit-record §5),
     // which names its id and never its secret (SEC-enrolment-by-token §2 and §3).
     let recorded = state.record(
