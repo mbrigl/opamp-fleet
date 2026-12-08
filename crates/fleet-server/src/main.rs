@@ -719,18 +719,11 @@ async fn serve() {
         .as_ref()
         .and_then(|enrolment| enrolment.token_listen);
     let enrolment_tokens = match token_listen.map(|_| {
-        records
-            .enrolment_tokens()
-            .ok_or_else(|| {
-                "[enrolment] token_listen needs the filesystem store for now".to_string()
-            })
-            .and_then(|store| {
-                fleet_server::enrolment_token::EnrolmentTokens::open_on(
-                    clock.clone(),
-                    Arc::new(fleet_server::token_secrets::SystemSecrets),
-                    store,
-                )
-            })
+        fleet_server::enrolment_token::EnrolmentTokens::open_on(
+            clock.clone(),
+            Arc::new(fleet_server::token_secrets::SystemSecrets),
+            records.enrolment_tokens(),
+        )
     }) {
         None => None,
         Some(Ok(tokens)) => Some(Arc::new(tokens)),
@@ -1178,6 +1171,9 @@ async fn serve() {
     // plane's use cases and router are built only where the instance opens that plane
     // (SRV-instance-opens-chosen-planes §24).
     let (agent_tls, operator_tls, issuers, _, enrolment_tls) = planes;
+    // The Agent plane's admission throttle, which the enrolment listener shares: a refused token
+    // counts as a failed handshake of its address (SEC-enrolment-by-token §4).
+    let agent_throttle = Arc::new(fleet_server::throttle::Throttle::new(limits, clock.clone()));
     // The enrolment listener opens exactly where the Agent plane does (SEC-enrolment-by-token §1).
     let enrolling = token_listen.filter(|_| opens.agent).map(|address| {
         info!("the enrolment listener admits a certificate request by enrolment token");
@@ -1187,7 +1183,8 @@ async fn serve() {
                 state.clone(),
                 fleet_server::agent_cases::Admission::new(false)
                     .with_enrolment(fleet_server::tls::Issuers::default(), enrolment.clone())
-                    .with_audit(Some(audit.clone())),
+                    .with_audit(Some(audit.clone()))
+                    .with_throttle(agent_throttle.clone()),
             ),
         )
     });
@@ -1201,10 +1198,7 @@ async fn serve() {
                 .with_enrolment(issuers, enrolment)
                 .with_revocations(Some(revocations.clone()))
                 .with_audit(Some(audit.clone()))
-                .with_throttle(Arc::new(fleet_server::throttle::Throttle::new(
-                    limits,
-                    clock.clone(),
-                ))),
+                .with_throttle(agent_throttle),
         )
     });
     let operator_auth = match config

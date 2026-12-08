@@ -26,7 +26,7 @@ use serde::Deserialize;
 
 use crate::agent_cases::{
     AgentCases, ArtifactBytes, ArtifactRefused, Connection, DownloadRefused, Proofs, Push, Refused,
-    Session, TokenRefused, FORGOTTEN,
+    Session, TokenRefused, Unanswered, FORGOTTEN,
 };
 use crate::answers::{busy, peer_ip, throttled};
 use crate::packages::{PackageId, Platform};
@@ -113,9 +113,8 @@ async fn admit_token(
         _ => None,
     };
     match cases.admit_token(peer, websocket, authorization) {
-        Err(TokenRefused::NoToken) => {
-            unauthorized("the enrolment listener requires a valid enrolment token")
-        }
+        Err(TokenRefused::Throttled(wait)) => throttled(wait),
+        Err(TokenRefused::NoToken) => unauthorized(crate::agent_cases::NO_TOKEN),
         Err(TokenRefused::NoEnrolmentWindow) => (
             StatusCode::SERVICE_UNAVAILABLE,
             "no enrolment window is open",
@@ -478,7 +477,13 @@ impl Handler for Fleet {
     async fn on_message(&self, carrier: &mut Connection, report: AgentToServer) -> Reply {
         match self.0.message(carrier, report).await {
             Ok(reply) => Reply::Send(reply),
-            Err(_) => Reply::Refuse(StatusCode::SERVICE_UNAVAILABLE, NO_LEASE.to_string()),
+            Err(Unanswered::NoLease) => {
+                Reply::Refuse(StatusCode::SERVICE_UNAVAILABLE, NO_LEASE.to_string())
+            }
+            Err(Unanswered::NoToken) => Reply::Refuse(
+                StatusCode::UNAUTHORIZED,
+                crate::agent_cases::NO_TOKEN.to_string(),
+            ),
         }
     }
 
