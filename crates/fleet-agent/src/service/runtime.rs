@@ -317,12 +317,13 @@ fn ended_before_probation(
 /// marker. Each may fail on a version that the previous one did not fail on, so the caller counts
 /// a failure here as a failed update attempt ([`ended_before_probation`]).
 ///
-/// Returns the bootstrap identity an install left a Client that is not enrolled, which the start
-/// enrols with before anything else runs (CLT-msi-enrols-in-one-step §4).
+/// Returns how a Client that is not enrolled enrols before anything else runs: with the bootstrap
+/// identity an install left it (CLT-msi-enrols-in-one-step §4), or with the enrolment token its
+/// `[enrolment]` names, read now (SEC-enrolment-by-token §6).
 fn before_probation(
     spec: &RunSpec,
     config: &mut ClientConfig,
-) -> Result<Option<HeldBootstrapIdentity>, String> {
+) -> Result<Option<Enrolling>, String> {
     // What the Client shares with the Managed Processes belongs to the process account's group
     // (CLT-accounts-network-and-sysusers §21), from before anything is written.
     if let Some(agents) = &spec.agents {
@@ -332,7 +333,15 @@ fn before_probation(
     crate::csr::recover(&config.state_dir)?;
     // An enrolled Client deletes what it was left, and one that is not enrols with it.
     if let Some(left) = super::enrol::take_left(config)? {
-        return Ok(Some(left));
+        return Ok(Some(Enrolling::Left(left)));
+    }
+    // The token is read once, by the Client's own account, and only while it is needed
+    // (SEC-enrolment-by-token §6).
+    if config.enrolment_token_file().is_some() && !config.is_enrolled() {
+        config
+            .read_enrolment_token()
+            .map_err(|e| format!("{}: {e}", spec.config_path.display()))?;
+        return Ok(Some(Enrolling::Token));
     }
     // Without a client certificate the Server refuses this Client; it says so and stops rather
     // than retrying for ever (SEC-admission-by-client-certificate).
@@ -340,6 +349,33 @@ fn before_probation(
         .check_admission()
         .map_err(|e| format!("{}: {e}", spec.config_path.display()))?;
     Ok(None)
+}
+
+/// How a start that is not enrolled enrols before anything else runs.
+enum Enrolling {
+    /// With the bootstrap identity `service install --no-wait` left (CLT-msi-enrols-in-one-step
+    /// §4).
+    Left(HeldBootstrapIdentity),
+    /// With the enrolment token the configuration holds, read into it
+    /// (SEC-enrolment-by-token §6).
+    Token,
+}
+
+/// Deletes the enrolment token file of a Client that connected with its issued certificate
+/// (SEC-enrolment-by-token §6), logging the deletion, or a warning naming the file it cannot
+/// delete. A Client without `[enrolment]` or not enrolled deletes nothing.
+fn forget_spent_token(config: &ClientConfig) {
+    if !config.is_enrolled() {
+        return;
+    }
+    match config.forget_enrolment_token() {
+        Ok(Some(file)) => tracing::info!(
+            file = %file.display(),
+            "deleted the enrolment token file: this Client connects with its issued certificate"
+        ),
+        Ok(None) => {}
+        Err(e) => tracing::warn!(error = %e, "the enrolment token file stays on this host"),
+    }
 }
 
 /// Where to look for the update marker when the configuration did not load.
@@ -396,11 +432,18 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // After the log file, so the line that says which version is running is the first line *in the
     // file* — a log whose opening line is already about work in progress starts one step too late.
     announce(&config, &spec.config_path);
-    // A Client that is not enrolled enrols with the identity the install left, in the log the
-    // operator reads its key fingerprint from, and starts no Supervisor until the issued
-    // certificate is stored (CLT-msi-enrols-in-one-step §4).
-    if let Some(identity) = left {
-        match super::enrol::with_left(config.clone(), identity, shutdown.clone()).await {
+    // A Client that is not enrolled enrols with the identity the install left, or with its
+    // enrolment token, in the log the operator reads its key fingerprint from, and starts no
+    // Supervisor until the issued certificate is stored (CLT-msi-enrols-in-one-step §4,
+    // SEC-enrolment-by-token §6).
+    if let Some(enrolling) = left {
+        let enrolled = match enrolling {
+            Enrolling::Left(identity) => {
+                super::enrol::with_left(config.clone(), identity, shutdown.clone()).await
+            }
+            Enrolling::Token => super::enrol::with_token(config.clone(), shutdown.clone()).await,
+        };
+        match enrolled {
             Ok(true) => {}
             // Stopped while it waited for the approval: the next start resumes the request.
             Ok(false) => return Ok(Exit::Normal),
@@ -422,6 +465,9 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
             return ended_before_probation(&config.state_dir, config.probation_deadline(), error);
         }
     }
+    // Connected with the issued certificate by now, or on an earlier start: the token is spent
+    // (SEC-enrolment-by-token §6).
+    forget_spent_token(&config);
     // Once per start, not per reconnect: a leftover [auth] is ignored and nothing from it is sent
     // (SEC-admission-by-client-certificate §3).
     if let Some(notice) = config.leftover_auth_notice() {

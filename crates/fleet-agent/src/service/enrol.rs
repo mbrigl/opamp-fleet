@@ -331,6 +331,40 @@ pub async fn with_left(
     Ok(issued)
 }
 
+/// The service's enrolment with the enrolment token `config` holds, read at start
+/// (SEC-enrolment-by-token §6): the request goes to `[enrolment] endpoint` with the token as
+/// `Authorization: Bearer`, its key fingerprint is logged, and the wait lasts until the issued
+/// certificate, proved by a connection to `endpoint`, is stored. `false` where `shutdown` ended the
+/// wait first. The token file is deleted by the start that goes on, once enrolled.
+///
+/// # Errors
+/// Returns an error when the enrolment cannot run.
+pub async fn with_token(config: ClientConfig, shutdown: Shutdown) -> Result<bool, String> {
+    let state_dir = config.state_dir.clone();
+    let enrolment = config
+        .enrolling_by_token()
+        .map(|(endpoint, _)| endpoint.to_string())
+        .unwrap_or_default();
+    let issued = until_issued(config, shutdown, |pending| match pending {
+        Some(fingerprint) => tracing::info!(
+            enrolment_endpoint = %enrolment,
+            key_fingerprint = %fingerprint,
+            "enrolling with the enrolment token: the request is in flight, and an operator \
+             approves it by its key fingerprint"
+        ),
+        None => tracing::info!(
+            enrolment_endpoint = %enrolment,
+            "enrolling with the enrolment token: an operator approves the request by the key \
+             fingerprint logged as it is generated"
+        ),
+    })
+    .await?;
+    if issued {
+        tracing::info!(state_dir = %state_dir.display(), "enrolled: the issued certificate is stored");
+    }
+    Ok(issued)
+}
+
 /// `service uninstall` (CLT-msi-enrols-in-one-step §4): deletes the bootstrap identity an install
 /// left in `state_dir` and keeps everything else there. A link at either name is removed as a
 /// link, its target kept. A state directory that is gone holds nothing to delete; one that is a

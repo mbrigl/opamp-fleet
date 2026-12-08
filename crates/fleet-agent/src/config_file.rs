@@ -1,11 +1,14 @@
 //! `supervisor.toml` on disk (SRV-configuration-toml-and-environment): reading the file, the directories it names made absolute
 //! against the working directory, the identity the state directory holds, and the `[proxy]`
-//! password file it names. What the file must say is [`config`](crate::config)'s; this is only
-//! where it comes from, and how its text is redacted before it is reported.
+//! password file and the enrolment token file it names. What the file must say is
+//! [`config`](crate::config)'s; this is only where it comes from, and how its text is redacted
+//! before it is reported.
 
 use std::path::{Path, PathBuf};
 
-use crate::config::{ClientConfig, LEGACY_CONFIG_FILE_NAME, SECRET_KEYS};
+use crate::config::{
+    enrolment_token_in, ClientConfig, ENROLMENT_TOKEN_LIMIT, LEGACY_CONFIG_FILE_NAME, SECRET_KEYS,
+};
 use fleet_util::nofollow::HeldDir;
 
 impl ClientConfig {
@@ -134,14 +137,17 @@ impl ClientConfig {
     }
 
     /// What this Client must hold before it connects (SEC-admission-by-client-certificate, CLT-installed-service-capped-log): a client certificate —
-    /// the one the Server issued, or the one `[tls]` names, a bootstrap certificate included. It is
-    /// the one proof the Server admits a peer by, so without it the Client refuses to start, naming
+    /// the one the Server issued, or the one `[tls]` names, a bootstrap certificate included — or an
+    /// enrolment token to obtain one with (SEC-enrolment-by-token §6). The certificate is the one
+    /// proof the Server admits a peer by, so without either the Client refuses to start, naming
     /// what is missing.
     ///
     /// # Errors
     /// Returns a sentence naming the missing setting.
     pub fn check_admission(&self) -> Result<(), String> {
-        if self.client_identity().is_none() {
+        // A Client that enrols by a token needs no pair before it is enrolled
+        // (SEC-enrolment-by-token §6).
+        if self.client_identity().is_none() && self.enrolment_token_file().is_none() {
             return Err(
                 "[tls] cert_file and key_file are required — the Server admits no Agent without \
                  a client certificate; enrol this host with `supervisor service config`, or name \
@@ -375,8 +381,9 @@ pub(crate) fn replace(
         .map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
-/// The `[proxy]` password on disk (CLT-proxy-tunnel-in-fleet-transport §7): its read, the file
-/// I/O behind what [`config`](crate::config) holds and checks.
+/// The secrets files on disk: the `[proxy]` password (CLT-proxy-tunnel-in-fleet-transport §7) and
+/// the enrolment token (SEC-enrolment-by-token §6), read and deleted here, the file I/O behind
+/// what [`config`](crate::config) holds and checks.
 impl ClientConfig {
     /// Reads the `[proxy]` password into the locked buffer and sets Basic on the proxy: what the
     /// running Client and Gateway do once, at start, before any connection
@@ -394,11 +401,165 @@ impl ClientConfig {
             None => Ok(()),
         }
     }
+
+    /// Reads the enrolment token into the locked buffer: what the running Client does once, at
+    /// start, while it is not enrolled (SEC-enrolment-by-token §6). The file is read through no
+    /// link at its name or its directory's, at most 256 bytes of it; on Unix it must be owned by
+    /// this Client's account and closed to group and others. A load does not read it, so a
+    /// privileged step that loads the file reads no token (CLT-accounts-network-and-sysusers
+    /// §11). Without `[enrolment]` it does nothing.
+    ///
+    /// # Errors
+    /// Returns an error naming `[enrolment] token_file` and the file when it is refused or holds
+    /// no token.
+    pub fn read_enrolment_token(&mut self) -> Result<(), String> {
+        let Some(enrolment) = &mut self.enrolment else {
+            return Ok(());
+        };
+        let Some(path) = &enrolment.token_file else {
+            return Ok(());
+        };
+        let token = read_enrolment_token_file(path)?;
+        enrolment.token = Some(crate::locked::Locked::from_zeroizing(
+            crate::locked::SecretKind::EnrolmentToken,
+            token,
+        ));
+        Ok(())
+    }
+
+    /// Deletes the enrolment token file, once this Client has connected with its issued
+    /// certificate (SEC-enrolment-by-token §6): a link at its name is removed as a link. A file
+    /// already gone is no error. Returns the file deleted, where one was.
+    ///
+    /// # Errors
+    /// Returns an error naming the file when it cannot be deleted.
+    pub fn forget_enrolment_token(&self) -> Result<Option<PathBuf>, String> {
+        let Some(path) = self.enrolment_token_file() else {
+            return Ok(None);
+        };
+        let named = |e: std::io::Error| {
+            format!(
+                "cannot delete the enrolment token file {}: {e}",
+                path.display()
+            )
+        };
+        let (dir, name) = match fleet_util::nofollow::held_parent(path) {
+            Ok(held) => held,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(named(e)),
+        };
+        match dir.remove(name) {
+            Ok(()) => Ok(Some(path.to_path_buf())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(named(e)),
+        }
+    }
+}
+
+/// Refuses an enrolment token file whose owner is not `own` or that grants group or others any
+/// access (SEC-enrolment-by-token §6), naming the file. On Windows [`check_token_dacl`] holds the
+/// file to its DACL instead.
+#[cfg(unix)]
+fn check_token_file_access(path: &Path, meta: &std::fs::Metadata, own: u32) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt as _;
+    let named = |why: String| format!("[enrolment] token_file {}: {why}", path.display());
+    if meta.uid() != own {
+        return Err(named(format!(
+            "owned by uid {}, not by this Client's account (uid {own}); give it to the account \
+             the Client runs as",
+            meta.uid()
+        )));
+    }
+    if meta.mode() & 0o077 != 0 {
+        return Err(named(format!(
+            "mode {:o} lets others read or change it; chmod 600 it",
+            meta.mode() & 0o777
+        )));
+    }
+    Ok(())
+}
+
+/// Refuses an enrolment token file whose DACL, the SDDL text `dacl`, lets anyone beyond the
+/// Client's account `own`, `LocalSystem` and the Administrators read or change it
+/// (SEC-enrolment-by-token §6), naming the file and who else it is open to. The Windows rule of
+/// "others can read": the owner is not checked, since an install as Administrator leaves the
+/// copy owned by the Administrators.
+#[cfg(any(windows, test))]
+fn check_token_dacl(
+    path: &Path,
+    dacl: &str,
+    own: &str,
+    resolve: crate::win32::acl::Resolve,
+) -> Result<(), String> {
+    use crate::win32::acl::Dacl;
+    let named = |why: String| format!("[enrolment] token_file {}: {why}", path.display());
+    let dacl = Dacl::parse(dacl)
+        .map_err(|e| named(format!("its DACL is not one to hold a token to: {e}")))?;
+    let opened = dacl.opened_beyond(&[own, crate::win32::LOCAL_SYSTEM, ADMINISTRATORS], resolve);
+    if opened.is_empty() {
+        return Ok(());
+    }
+    Err(named(format!(
+        "its DACL lets {} read or change it; grant it to this Client's account ({own}), SYSTEM \
+         and the Administrators alone",
+        opened.join(", ")
+    )))
+}
+
+/// The SID of `BUILTIN\Administrators`.
+#[cfg(any(windows, test))]
+const ADMINISTRATORS: &str = "S-1-5-32-544";
+
+/// [`check_token_dacl`] on the DACL of the opened token file, for the account this process runs
+/// as.
+#[cfg(windows)]
+fn check_token_file_dacl(path: &Path, file: &std::fs::File) -> Result<(), String> {
+    use std::os::windows::io::AsRawHandle as _;
+    /// `DACL_SECURITY_INFORMATION`.
+    const DACL: u32 = 0x4;
+    let named = |why: String| format!("[enrolment] token_file {}: {why}", path.display());
+    let own = crate::win32::own_sid().map_err(|e| named(format!("this process's account: {e}")))?;
+    let dacl = crate::win32::security_text(file.as_raw_handle(), DACL)
+        .map_err(|e| named(format!("cannot read its DACL: {e}")))?;
+    // The keepers are SIDs, and the system writes some accounts by an alias only it reads, the
+    // built-in Administrator's `LA` among them.
+    check_token_dacl(path, &dacl, own.as_str(), &|alias| {
+        crate::win32::sid_named(alias).ok()
+    })
+}
+
+/// Reads the enrolment token at `path` as the running Client does: through no link at its name
+/// or its directory's, owned by the Client's account and closed to everyone else (Unix), or open
+/// to no one beyond the Client's account, SYSTEM and the Administrators (Windows), at most
+/// [`ENROLMENT_TOKEN_LIMIT`] bytes, in a buffer wiped when it is dropped.
+fn read_enrolment_token_file(path: &Path) -> Result<zeroize::Zeroizing<String>, String> {
+    let named = |why: String| format!("[enrolment] token_file {}: {why}", path.display());
+    let (dir, name) = fleet_util::nofollow::held_parent(path).map_err(|e| named(e.to_string()))?;
+    let file = dir.open_file(name).map_err(|e| named(e.to_string()))?;
+    let meta = file.metadata().map_err(|e| named(e.to_string()))?;
+    if !meta.is_file() {
+        return Err(named("not a regular file".to_string()));
+    }
+    if meta.len() > ENROLMENT_TOKEN_LIMIT {
+        return Err(named(format!(
+            "larger than the {ENROLMENT_TOKEN_LIMIT} bytes a token file may hold"
+        )));
+    }
+    #[cfg(unix)]
+    // SAFETY: `geteuid` has no preconditions and cannot fail.
+    check_token_file_access(path, &meta, unsafe { libc::geteuid() })?;
+    #[cfg(windows)]
+    check_token_file_dacl(path, &file)?;
+    let bytes = fleet_util::nofollow::read_opened(file, ENROLMENT_TOKEN_LIMIT)
+        .map_err(|e| named(e.to_string()))?;
+    enrolment_token_in(path, &bytes)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::win32::acl::as_written;
+    use crate::win32::Sid;
 
     /// The file's text is reported off the host as the effective configuration, and the Server
     /// persists what it receives — so a credential value must never survive the redaction, while
@@ -717,5 +878,121 @@ mod tests {
 
         std::fs::write(&path, "endpoint = 'ws://127.0.0.1:4320/v1/opamp'\n").expect("write");
         ClientConfig::load_held(&path).expect("within the bound");
+    }
+
+    /// The running Client reads its token into a locked buffer of its own kind, the first line
+    /// alone, and refuses a file that holds no token, a link at its name, and, on Unix, a file
+    /// another account owns, naming the file and never the token (SEC-enrolment-by-token §6,
+    /// SEC-secrets-wiped-client-copies-locked §5).
+    /// Verifies: SEC-enrolment-by-token, SEC-secrets-wiped-client-copies-locked
+    #[test]
+    fn the_running_client_reads_its_token_locked_and_refuses_what_is_no_token() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("supervisor.toml");
+        let token = dir.path().join("token");
+        std::fs::write(
+            &path,
+            format!(
+                "[enrolment]\ntoken_file = {:?}\nendpoint = \"wss://fleet.example/v1/opamp\"\n",
+                token.display().to_string()
+            ),
+        )
+        .expect("write");
+        let owner_only = |file: &Path| {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600))
+                    .expect("chmod");
+            }
+            let _ = file;
+        };
+        std::fs::write(&token, "\u{feff}ofe1.aWQ.c2VjcmV0\r\nsecond line\n").expect("write");
+        owner_only(&token);
+        let mut loaded = ClientConfig::load(&path).expect("load");
+        loaded.read_enrolment_token().expect("read");
+        let (endpoint, held) = loaded.enrolling_by_token().expect("enrolling by token");
+        assert_eq!(endpoint, "wss://fleet.example/v1/opamp");
+        assert_eq!(held.as_str(), "ofe1.aWQ.c2VjcmV0");
+        assert!(
+            !format!("{loaded:?}").contains("c2VjcmV0"),
+            "Debug shows the token"
+        );
+
+        for text in ["", "c2VjcmV0\n", "ofe1.c2VjcmV0\n", "ofe1.aWQ.c2Vj cmV0\n"] {
+            std::fs::write(&token, text).expect("write");
+            owner_only(&token);
+            let mut loaded = ClientConfig::load(&path).expect("load");
+            let err = loaded.read_enrolment_token().expect_err(text);
+            assert!(err.contains(&token.display().to_string()), "{text}: {err}");
+            assert!(!err.contains("c2Vj"), "{text}: {err}");
+        }
+        #[cfg(unix)]
+        {
+            let real = dir.path().join("real-token");
+            std::fs::write(&real, "ofe1.aWQ.c2VjcmV0\n").expect("write");
+            owner_only(&real);
+            std::fs::remove_file(&token).expect("remove");
+            std::os::unix::fs::symlink(&real, &token).expect("link");
+            let mut loaded = ClientConfig::load(&path).expect("load");
+            let err = loaded.read_enrolment_token().expect_err("a link");
+            assert!(err.contains(&token.display().to_string()), "{err}");
+
+            let meta = std::fs::metadata(&real).expect("meta");
+            // SAFETY: `geteuid` has no preconditions and cannot fail.
+            let own = unsafe { libc::geteuid() };
+            check_token_file_access(&real, &meta, own).expect("owned and closed");
+            let err = check_token_file_access(&real, &meta, own.wrapping_add(1))
+                .expect_err("another account's");
+            assert!(err.contains(&real.display().to_string()), "{err}");
+            assert!(err.contains("not by this Client's account"), "{err}");
+        }
+    }
+
+    /// On Windows a token file is held to its DACL: one open to no one beyond the Client's
+    /// account, SYSTEM and the Administrators passes, whoever owns it; one that grants anyone else
+    /// a right to its contents, a null DACL among them, is refused naming the file and whom it is
+    /// open to (SEC-enrolment-by-token §6).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn a_token_file_open_beyond_the_clients_keepers_is_refused_naming_whom() {
+        let file = Path::new(r"C:\ProgramData\opamp-fleet\state\enrolment-token");
+        let own = "S-1-5-80-1-2-3-4-5";
+        for kept in [
+            "D:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;0x1301bf;;;S-1-5-80-1-2-3-4-5)",
+            "D:P(A;;FA;;;S-1-5-80-1-2-3-4-5)",
+            "D:",
+        ] {
+            check_token_dacl(file, kept, own, &as_written).expect(kept);
+        }
+        let err = check_token_dacl(
+            file,
+            "D:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;0x1200a9;;;BU)(A;ID;0x1301bf;;;AU)",
+            own,
+            &as_written,
+        )
+        .expect_err("open to the users");
+        assert!(err.contains(&file.display().to_string()), "{err}");
+        assert!(err.contains("BU, AU"), "{err}");
+        assert!(err.contains(own), "{err}");
+        let err = check_token_dacl(file, "D:NO_ACCESS_CONTROL", own, &as_written)
+            .expect_err("a null DACL");
+        assert!(err.contains(&file.display().to_string()), "{err}");
+    }
+
+    /// A token file the system writes as granted to the Client's account by an alias, as it
+    /// writes the built-in Administrator `LA`, passes where the system reads the alias as that
+    /// account's SID; read as written, the alias is someone else, named as written
+    /// (SEC-enrolment-by-token §6).
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn a_token_file_granted_to_the_clients_account_by_alias_is_kept() {
+        let file = Path::new(r"C:\Users\Administrator\token");
+        let own = "S-1-5-21-1-2-3-500";
+        let written = "D:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;LA)";
+        let resolve = |alias: &str| (alias == "LA").then(|| Sid::parse(own).expect("sid"));
+        check_token_dacl(file, written, own, &resolve).expect("the Client's own account");
+        let err = check_token_dacl(file, written, own, &as_written).expect_err("as written");
+        assert!(err.contains("lets LA read"), "{err}");
     }
 }

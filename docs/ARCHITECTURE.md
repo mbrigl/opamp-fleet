@@ -669,8 +669,8 @@ nowhere and the test does not exempt it.
   `config_file` reads it from disk, makes
   its
   directories absolute, finds the identity the state directory holds, reads the password file
-  `[proxy] password_file` names, and redacts the text the Client reports as its effective
-  configuration.
+  `[proxy] password_file` names, reads and deletes the enrolment token file `[enrolment]
+  token_file` names, and redacts the text the Client reports as its effective configuration.
 - **Client connection** — `tls` decides which CA and which identity are in force, and `transport`
   describes the upstream `Connection` from `supervisor.toml` and runs the Engine over it. The
   settings verification in `connection`, the Gateway's upstream pool (`gateway::pool`) and its

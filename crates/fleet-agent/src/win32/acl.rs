@@ -10,6 +10,8 @@
 //! (Security Descriptor String Format); a conditional ACE, whose string nests parentheses, is
 //! refused rather than guessed at.
 
+use super::Sid;
+
 /// `FILE_GENERIC_READ | FILE_GENERIC_EXECUTE`: what `icacls` calls `RX`.
 pub const READ_EXECUTE: u32 = 0x0012_00a9;
 
@@ -23,11 +25,29 @@ pub const DELETE: u32 = 0x0001_0000;
 /// `WRITE_DAC`: changing the object's DACL.
 pub const WRITE_DAC: u32 = 0x0004_0000;
 
+/// The rights that read or change a file's contents or its DACL: `FILE_READ_DATA`,
+/// `FILE_WRITE_DATA`, `FILE_APPEND_DATA`, `WRITE_DAC`, `WRITE_OWNER`, `MAXIMUM_ALLOWED`, and the
+/// generic all, write and read rights.
+pub const CONTENT_ACCESS: u32 = 0x0000_0007 | WRITE_DAC | 0x0008_0000 | 0x0200_0000 | 0xd000_0000;
+
 /// A DACL: its flags (`P`, `AI`, `AR`) and its ACEs, each as the system writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dacl {
     pub flags: String,
     pub aces: Vec<String>,
+}
+
+/// Reads a trustee the system writes by an alias as the SID the system gives for it, or none. The
+/// system writes an account of this machine or its domain by an alias too (`LA` for the built-in
+/// Administrator, `LG`, `DA`, …), whose SID only the system knows; on Windows that is
+/// [`super::sid_named`].
+pub type Resolve<'a> = &'a dyn Fn(&str) -> Option<Sid>;
+
+/// The [`Resolve`] that reads no alias beyond the well-known ones this module knows: each trustee
+/// as written.
+#[must_use]
+pub fn as_written(_: &str) -> Option<Sid> {
+    None
 }
 
 impl Dacl {
@@ -132,6 +152,36 @@ impl Dacl {
     #[must_use]
     pub fn holds(&self, ace: &str) -> bool {
         self.aces.iter().any(|held| same_ace(held, ace))
+    }
+
+    /// The trustees, as the DACL writes them, beyond `keepers` that an allow ACE applying to the
+    /// object grants a right to read or change its contents or its DACL ([`CONTENT_ACCESS`]); a
+    /// mask this module cannot read counts as one. An inherit-only ACE applies to no object
+    /// itself, and a deny ACE is passed over, so a grant a deny takes back still counts. What a
+    /// secret's file must be free of beyond its keepers (SEC-enrolment-by-token §6). A trustee is
+    /// a keeper where it is written as the keeper's SID or alias, or where `resolve` reads it as
+    /// the keeper's SID; it is named as the DACL writes it.
+    #[must_use]
+    pub fn opened_beyond(&self, keepers: &[&str], resolve: Resolve) -> Vec<String> {
+        let mut opened: Vec<String> = Vec::new();
+        for ace in &self.aces {
+            let applies = matches!(field(ace, 0), Some("A" | "OA" | "XA" | "ZA"))
+                && !field(ace, 1).is_some_and(|flags| tokens(flags).any(|token| token == "IO"));
+            let reaches = field(ace, 2)
+                .and_then(mask)
+                .is_none_or(|bits| bits & CONTENT_ACCESS != 0);
+            let kept = keepers
+                .iter()
+                .any(|keeper| trustee_names(ace, keeper, resolve));
+            if !applies || !reaches || kept {
+                continue;
+            }
+            let trustee = field(ace, 5).unwrap_or_default().to_string();
+            if !opened.contains(&trustee) {
+                opened.push(trustee);
+            }
+        }
+        opened
     }
 
     /// The explicit ACEs of the DACL, and those a child — a directory where `dir` — inherits
@@ -317,6 +367,22 @@ fn trustee_is(ace: &str, sid: &str) -> bool {
     trustee.eq_ignore_ascii_case(sid)
 }
 
+/// Whether the ACE's trustee is `sid` ([`trustee_is`]), or an alias `resolve` reads as `sid`.
+fn trustee_names(ace: &str, sid: &str, resolve: Resolve) -> bool {
+    if trustee_is(ace, sid) {
+        return true;
+    }
+    let Some(trustee) = field(ace, 5) else {
+        return false;
+    };
+    let written_as_sid = trustee
+        .get(..2)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("S-"));
+    !trustee.is_empty()
+        && !written_as_sid
+        && resolve(trustee).is_some_and(|resolved| resolved.as_str().eq_ignore_ascii_case(sid))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,6 +506,58 @@ mod tests {
             "D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;LA)(A;;0x1200a9;;;BU)(A;;0x1200a9;;;WD)\
              (A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;LA)(A;ID;0x1200a9;;;BU)(A;ID;0x1200a9;;;WD)",
             "no ACE twice"
+        );
+    }
+
+    /// A DACL is opened beyond its keepers by an allow ACE that applies to the object and grants
+    /// another trustee a right to its contents or its DACL, or a mask that cannot be read; an
+    /// inherit-only ACE, a deny ACE, a right to nothing of the contents and the keepers, alias or
+    /// SID alike, open nothing.
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn a_dacl_is_opened_beyond_its_keepers_by_a_grant_to_its_contents() {
+        let keepers = [PROCESS, "S-1-5-18", "S-1-5-32-544"];
+        let closed = Dacl::parse(&format!(
+            "D:PAI(A;;FA;;;SY)(A;ID;0x1f01ff;;;BA)(A;;0x1301bf;;;{PROCESS})\
+             (A;OICIIO;FA;;;BU)(D;;FA;;;WD)(A;;0x100080;;;AU)"
+        ))
+        .expect("dacl");
+        assert!(
+            closed.opened_beyond(&keepers, &as_written).is_empty(),
+            "{closed:?}"
+        );
+        let opened = Dacl::parse(
+            "D:AI(A;ID;FA;;;SY)(A;ID;0x1200a9;;;BU)(A;ID;GR;;;BU)(A;;0x1;;;S-1-5-21-1-2-3-1001)\
+             (A;;WD;;;AU)(A;;CC;;;WD)",
+        )
+        .expect("dacl");
+        assert_eq!(
+            opened.opened_beyond(&keepers, &as_written),
+            ["BU", "S-1-5-21-1-2-3-1001", "AU", "WD"]
+        );
+    }
+
+    /// A trustee the system writes by an alias is a keeper where the system reads the alias as
+    /// the keeper's SID, `LA` for the built-in Administrator among them, and is named as written;
+    /// an alias the system reads as no keeper, or as nothing, opens the DACL.
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn an_alias_the_system_reads_as_a_keepers_sid_is_that_keeper() {
+        const ADMINISTRATOR: &str = "S-1-5-21-1-2-3-500";
+        let resolve = |alias: &str| match alias {
+            "LA" => Sid::parse(ADMINISTRATOR).ok(),
+            "LG" => Sid::parse("S-1-5-21-1-2-3-501").ok(),
+            _ => None,
+        };
+        let dacl = Dacl::parse(&format!(
+            "D:P(A;;FA;;;LA)(A;ID;FA;;;SY)(A;;FA;;;LG)(A;;FA;;;XX)(A;;0x1;;;{PROCESS})"
+        ))
+        .expect("dacl");
+        let keepers = [ADMINISTRATOR, "S-1-5-18", PROCESS];
+        assert_eq!(dacl.opened_beyond(&keepers, &resolve), ["LG", "XX"]);
+        assert_eq!(
+            dacl.opened_beyond(&keepers, &as_written),
+            ["LA", "LG", "XX"]
         );
     }
 }

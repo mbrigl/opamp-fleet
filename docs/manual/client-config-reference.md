@@ -34,7 +34,8 @@ Rules of the file:
 | | `supervisor_dir` | `<state_dir>/supervisors` | |
 | [`[attributes]`](#attributes) | any key outside `supervisor.` | none | |
 | [`[tls]`](client-connection.md#tls-trust-and-identity) | `ca_file` | unset: the built-in roots | |
-| | `cert_file`, `key_file` | required | |
+| | `cert_file`, `key_file` | required, unless `[enrolment]` names a token | |
+| [`[enrolment]`](client-connection.md#with-an-enrolment-token) | `token_file`, `endpoint` | required in the section | |
 | [`[proxy]`](client-connection.md#proxy-through-an-http-proxy) | `url` | required in the section | |
 | | [`no_proxy`](client-connection.md#the-no-proxy-list) | `[]` | |
 | | [`username`, `password_file`](client-connection.md#a-proxy-that-demands-authentication) | unset | |
@@ -312,6 +313,7 @@ account's group ([On Linux](client-process-account.md#on-linux)).
 | `client-cert.pem`, `client-key.pem` | the issued certificate and its key | from the enrolment on |
 | `client-key.pending.pem`, `client-csr.pending.pem` | the key and request of an enrolment or renewal | until the Server answers |
 | `client-cert.pending.pem` | an issued certificate being put in force | until a start completes the swap |
+| `enrolment-token` | the enrolment token `service install` copied, `[enrolment] token_file` | until the Client connects with its issued certificate |
 | `connection-settings.pb` | settings the Server offered; they override the file | from an accepted offer on; delete it to return to the file |
 | `remote-config.pb` | the Supervisor set the Server delivered last | from the first applied set on |
 | `config/` | that set's entries as written | as `remote-config.pb` |

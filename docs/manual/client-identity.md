@@ -54,6 +54,13 @@ The Server never makes the private key of a client certificate. The Client makes
 and sends only a certificate request. The one key the Server makes is the bootstrap key, and it is
 good only to ask for enrolment.
 
+**An enrolment token is not a credential of the fleet.** A host may ask for its first certificate
+with one ([With an enrolment token](client-connection.md#with-an-enrolment-token)). The token goes
+to the enrolment listener alone, which files a certificate request and nothing else. It admits
+nothing: an operator approves the host by its key fingerprint, and from then on the host presents
+its certificate and deletes the token. A token serves a bounded number of hosts and ends within 90
+days. The Server keeps only its hash.
+
 **Where a token is simpler.** A third-party OpAMP client, such as a Collector's `opampextension`,
 can send a bearer token with a stock extension. A load balancer that terminates TLS can forward a
 token but not the Client's handshake. In this fleet, a Collector reports to its Supervisor's

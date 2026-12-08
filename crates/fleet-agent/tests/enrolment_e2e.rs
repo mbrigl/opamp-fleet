@@ -653,3 +653,220 @@ async fn enrol_and_renew(scheme: &str) {
         "the Client stays on its renewal"
     );
 }
+
+/// An enrolment token file, owner-only, holding `token` and a line break.
+fn token_file(dir: &Path, token: &str) -> std::path::PathBuf {
+    let file = dir.join("enrolment-token");
+    std::fs::write(&file, format!("{token}\n")).expect("write the token");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+    }
+    file
+}
+
+/// A Client whose `supervisor.toml` names an enrolment token file and the enrolment listener
+/// enrols with the token, over `wss://` and over `https://`: its request is filed under the token,
+/// and once an operator approves it, the Client connects to the Agent plane with its issued
+/// certificate, its Agent appears in the fleet, and the token file is gone. The token never
+/// stands in the Client's log or state (SEC-enrolment-by-token §6).
+/// Verifies: SEC-enrolment-by-token
+#[tokio::test(flavor = "multi_thread")]
+async fn a_client_enrols_by_its_token_and_then_connects_with_its_certificate() {
+    for scheme in ["wss", "https"] {
+        let served = Served::start_with_tokens(600).await;
+        let token = served.issue_token(1);
+        let file = token_file(served.dir.path(), &token);
+        let client = served.client_by_token(
+            scheme,
+            &file,
+            "heartbeat_interval_secs = 1\npoll_interval_secs = 1\n",
+        );
+        // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
+        let pending = common::wait_until_within(Duration::from_secs(20), "a request", || {
+            served.enrolment.pending().first().cloned()
+        })
+        .await;
+        let id = token.split('.').nth(1).expect("the token's id");
+        assert_eq!(pending.requester.token(), Some(id), "{scheme}");
+        assert!(pending.requester.bootstrap().is_none(), "{scheme}");
+        served
+            .state
+            .approve_enrolment(&pending.id)
+            .expect("approve");
+        // timed: a deadline, not a wait, as long as the enrolment's own above.
+        common::wait_until_within(Duration::from_secs(20), "the issued certificate", || {
+            held(&served.state_dir)
+        })
+        .await;
+        // An enrolling host is no Agent of the fleet: a message the Server keeps came on the
+        // Agent plane, admitted by the issued certificate.
+        past(&served.state, 0).await;
+        // timed: a deadline, not a wait, as long as the enrolment's own above.
+        common::wait_until_within(Duration::from_secs(20), "the token file deleted", || {
+            (!file.exists()).then_some(())
+        })
+        .await;
+        drop(client);
+        let mut files = Vec::new();
+        files_under(
+            served.dir.path(),
+            &served.dir.path().join("none"),
+            &mut files,
+        );
+        let secret = token.rsplit('.').next().expect("the secret");
+        for (path, bytes) in files {
+            if path.ends_with("enrolment-tokens.json") {
+                continue;
+            }
+            assert!(
+                !String::from_utf8_lossy(&bytes).contains(secret),
+                "{scheme}: {} holds the token's secret",
+                path.display()
+            );
+        }
+    }
+}
+
+/// A token file the Client cannot delete stays, and the Client says so in a warning naming it,
+/// and runs on with its issued certificate (SEC-enrolment-by-token §6).
+/// Verifies: SEC-enrolment-by-token
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_token_file_the_client_cannot_delete_is_named_in_a_warning() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let served = Served::start_with_tokens(600).await;
+    let token = served.issue_token(1);
+    let kept = served.dir.path().join("kept");
+    std::fs::create_dir(&kept).expect("dir");
+    let file = token_file(&kept, &token);
+    // A directory the Client reads and cannot change.
+    std::fs::set_permissions(&kept, std::fs::Permissions::from_mode(0o500)).expect("chmod");
+    let client = served.client_by_token("wss", &file, "heartbeat_interval_secs = 1\n");
+    // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
+    let id = common::wait_until_within(Duration::from_secs(20), "a request", || {
+        served
+            .enrolment
+            .pending()
+            .first()
+            .map(|pending| pending.id.clone())
+    })
+    .await;
+    served.state.approve_enrolment(&id).expect("approve");
+    past(&served.state, 0).await;
+    let log = served.dir.path().join("client.log");
+    // timed: a deadline, not a wait, as long as the enrolment's of the tests above.
+    let warning = common::wait_until_within(Duration::from_secs(20), "the warning", || {
+        std::fs::read_to_string(&log)
+            .ok()?
+            .lines()
+            .find(|line| line.contains("WARN") && line.contains("enrolment token file"))
+            .map(str::to_string)
+    })
+    .await;
+    drop(client);
+    std::fs::set_permissions(&kept, std::fs::Permissions::from_mode(0o700)).expect("chmod");
+    assert!(warning.contains(&file.display().to_string()), "{warning}");
+    assert!(file.exists(), "the file stays");
+}
+
+/// What the real Client says when it refuses to start on `config`: it must exit, unsuccessfully,
+/// within the bound.
+fn refused_start(config: &str, dir: &Path) -> String {
+    let path = dir.join("refused.toml");
+    std::fs::write(&path, config).expect("write");
+    let output = dir.join("refused.log");
+    let log = std::fs::File::create(&output).expect("output");
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_supervisor"))
+        .arg("--config")
+        .arg(&path)
+        .stdout(log.try_clone().expect("output"))
+        .stderr(log)
+        .spawn()
+        .expect("spawn the client");
+    // timed: a deadline, not a wait; a refusal at the start takes milliseconds.
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("wait") {
+            break status;
+        }
+        if std::time::Instant::now() > deadline {
+            common::stop_client(&mut child);
+            panic!("the Client started on {config}");
+        }
+        std::thread::sleep(Duration::from_millis(50)); // timed: the waiter's poll
+    };
+    assert!(!status.success(), "the Client started on {config}");
+    std::fs::read_to_string(output).expect("the output")
+}
+
+/// The Client refuses to start on a token beside a bootstrap pair, naming the keys; on a token
+/// file over 256 bytes, or one others can read, naming the file; and on a plaintext enrolment
+/// endpoint off the loopback, naming `[enrolment] endpoint` (SEC-enrolment-by-token §6).
+/// Verifies: SEC-enrolment-by-token
+#[test]
+fn the_client_refuses_a_token_it_must_not_use_naming_why() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = dir.path().join("state");
+    let file = token_file(dir.path(), "ofe1.aWQ.c2VjcmV0");
+    let config = |token_file: &Path, endpoint: &str, extra: &str| {
+        format!(
+            "endpoint = \"wss://localhost:9/v1/opamp\"\nstate_dir = {:?}\n{extra}\
+             [enrolment]\ntoken_file = {:?}\nendpoint = {endpoint:?}\n",
+            state.display().to_string(),
+            token_file.display().to_string(),
+        )
+    };
+
+    let both = refused_start(
+        &config(
+            &file,
+            "wss://localhost:9/v1/opamp",
+            "[tls]\ncert_file = \"bootstrap.pem\"\nkey_file = \"bootstrap-key.pem\"\n",
+        ),
+        dir.path(),
+    );
+    assert!(both.contains("[enrolment] token_file"), "{both}");
+    assert!(both.contains("[tls] cert_file and key_file"), "{both}");
+
+    for endpoint in [
+        "ws://192.0.2.7:4321/v1/opamp",
+        "http://fleet.example/v1/opamp",
+    ] {
+        let plaintext = refused_start(&config(&file, endpoint, ""), dir.path());
+        assert!(plaintext.contains("[enrolment] endpoint"), "{plaintext}");
+        assert!(plaintext.contains(endpoint), "{plaintext}");
+    }
+
+    let large = dir.path().join("large-token");
+    std::fs::write(&large, format!("ofe1.aWQ.{}\n", "a".repeat(260))).expect("write");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&large, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+    }
+    let refused = refused_start(
+        &config(&large, "wss://localhost:9/v1/opamp", ""),
+        dir.path(),
+    );
+    assert!(refused.contains(&large.display().to_string()), "{refused}");
+    assert!(refused.contains("256 bytes"), "{refused}");
+    assert!(
+        !refused.contains("aaaaaaaa"),
+        "the token is shown: {refused}"
+    );
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let opened = dir.path().join("opened");
+        std::fs::create_dir(&opened).expect("dir");
+        let open = token_file(&opened, "ofe1.aWQ.b3Blbg");
+        std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+        let refused = refused_start(&config(&open, "wss://localhost:9/v1/opamp", ""), dir.path());
+        assert!(refused.contains(&open.display().to_string()), "{refused}");
+        assert!(refused.contains("chmod 600"), "{refused}");
+        assert!(!refused.contains("b3Blbg"), "the token is shown: {refused}");
+    }
+}
