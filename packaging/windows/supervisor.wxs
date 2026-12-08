@@ -138,6 +138,51 @@
     -->
     <Property Id="FLEETFILES" Secure="yes" />
     <Property Id="BOOTSTRAPPASSWORDFILE" Secure="yes" />
+
+    <!--
+      The HTTP proxy a host behind one enrols through (CLT-proxy-tunnel-in-fleet-transport §10).
+      No dialog asks for any of them; a rollout names them on the command line beside ENDPOINT:
+
+          msiexec /i supervisor_1.2.3_windows_amd64.msi /qn ^
+            ENDPOINT="wss://fleet.example.com/v1/opamp" ^
+            PROXY="http://127.0.0.1:3128" NOPROXY="fleet.lan,10.0.0.0/8" ^
+            PROXYUSERNAME="fleet" PROXYPASSWORDFILE="C:\fleet\proxy.pass"
+
+      Each passes the `service install` option of its name, which writes it into [proxy] of the
+      configuration it creates. PROXYPASSWORDFILE names the file the proxy's password is read
+      from, which the install copies into the data root: the password itself is never a
+      property. All four are empty by default, and empty means none.
+
+      Each rides every registration as a flag of its own, set below in the execute sequence the
+      way SELFUPDATEFLAG is: empty where the property is, so no flag passes an empty value. A
+      property without the ones it needs, PROXY without ENDPOINT, NOPROXY or Basic without PROXY,
+      or one half of Basic alone, is refused by `service install` itself, and the install rolls
+      back.
+    -->
+    <Property Id="PROXY" Secure="yes" />
+    <Property Id="NOPROXY" Secure="yes" />
+    <Property Id="PROXYUSERNAME" Secure="yes" />
+    <Property Id="PROXYPASSWORDFILE" Secure="yes" />
+    <SetProperty Id="PROXYFLAG"
+                 Value=" --proxy &quot;[PROXY]&quot;"
+                 Sequence="execute"
+                 Before="InstallInitialize"
+                 Condition="PROXY" />
+    <SetProperty Id="NOPROXYFLAG"
+                 Value=" --no-proxy &quot;[NOPROXY]&quot;"
+                 Sequence="execute"
+                 Before="InstallInitialize"
+                 Condition="NOPROXY" />
+    <SetProperty Id="PROXYUSERNAMEFLAG"
+                 Value=" --proxy-username &quot;[PROXYUSERNAME]&quot;"
+                 Sequence="execute"
+                 Before="InstallInitialize"
+                 Condition="PROXYUSERNAME" />
+    <SetProperty Id="PROXYPASSWORDFILEFLAG"
+                 Value=" --proxy-password-file &quot;[PROXYPASSWORDFILE]&quot;"
+                 Sequence="execute"
+                 Before="InstallInitialize"
+                 Condition="PROXYPASSWORDFILE" />
     <!--
       Refused before anything is installed, as install.sh refuses its flags without an endpoint: a
       rollout that names the fleet's files without the Server to enrol with, or a password file
@@ -222,28 +267,28 @@
     -->
     <CustomAction Id="RegisterServiceWithEndpoint"
                   FileRef="SupervisorExe"
-                  ExeCommand="service install --endpoint &quot;[ENDPOINT]&quot;[SELFUPDATEFLAG]"
+                  ExeCommand="service install --endpoint &quot;[ENDPOINT]&quot;[PROXYFLAG][NOPROXYFLAG][PROXYUSERNAMEFLAG][PROXYPASSWORDFILEFLAG][SELFUPDATEFLAG]"
                   Execute="deferred"
                   Impersonate="no"
                   Return="check" />
 
     <CustomAction Id="RegisterServiceWithFleetFiles"
                   FileRef="SupervisorExe"
-                  ExeCommand="service install --endpoint &quot;[ENDPOINT]&quot; --fleet-files &quot;[FLEETFILES].&quot; --no-wait[SELFUPDATEFLAG]"
+                  ExeCommand="service install --endpoint &quot;[ENDPOINT]&quot; --fleet-files &quot;[FLEETFILES].&quot; --no-wait[PROXYFLAG][NOPROXYFLAG][PROXYUSERNAMEFLAG][PROXYPASSWORDFILEFLAG][SELFUPDATEFLAG]"
                   Execute="deferred"
                   Impersonate="no"
                   Return="check" />
 
     <CustomAction Id="RegisterServiceWithFleetFilesAndPassword"
                   FileRef="SupervisorExe"
-                  ExeCommand="service install --endpoint &quot;[ENDPOINT]&quot; --fleet-files &quot;[FLEETFILES].&quot; --bootstrap-password-file &quot;[BOOTSTRAPPASSWORDFILE]&quot; --no-wait[SELFUPDATEFLAG]"
+                  ExeCommand="service install --endpoint &quot;[ENDPOINT]&quot; --fleet-files &quot;[FLEETFILES].&quot; --bootstrap-password-file &quot;[BOOTSTRAPPASSWORDFILE]&quot; --no-wait[PROXYFLAG][NOPROXYFLAG][PROXYUSERNAMEFLAG][PROXYPASSWORDFILEFLAG][SELFUPDATEFLAG]"
                   Execute="deferred"
                   Impersonate="no"
                   Return="check" />
 
     <CustomAction Id="RegisterService"
                   FileRef="SupervisorExe"
-                  ExeCommand="service install[SELFUPDATEFLAG]"
+                  ExeCommand="service install[PROXYFLAG][NOPROXYFLAG][PROXYUSERNAMEFLAG][PROXYPASSWORDFILEFLAG][SELFUPDATEFLAG]"
                   Execute="deferred"
                   Impersonate="no"
                   Return="check" />
