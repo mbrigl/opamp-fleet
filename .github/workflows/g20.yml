@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 90
     services:
       rustfs:
-        image: rustfs/rustfs:1.0.3@sha256:9ca9559533b537d10482fe923288b676ad08f92a7069d9a17327fbae3cab688b
+        image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
         env:
           RUSTFS_ACCESS_KEY: fleet-ci
           RUSTFS_SECRET_KEY: fleet-ci-secret
@@ -60,7 +60,7 @@ jobs:
           docker run -d --name postgres -p 127.0.0.1:5432:5432 \
             -e POSTGRES_USER=fleet -e POSTGRES_PASSWORD=fleet-ci -e POSTGRES_DB=fleet \
             -v "$certs/server.pem:/tls/server.pem:ro" -v "$certs/server.key:/tls/server.key:ro" \
-            postgres:18.6@sha256:edb0c08dc33befd0262ab3b5cf1c4f3f8cfd8b09e88c05b45adee29d6761ddb6 \
+            postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 \
             -c ssl=on -c ssl_cert_file=/tls/server.pem -c ssl_key_file=/tls/server.key \
             -c ssl_min_protocol_version=TLSv1.3
           for _ in $(seq 1 60); do
