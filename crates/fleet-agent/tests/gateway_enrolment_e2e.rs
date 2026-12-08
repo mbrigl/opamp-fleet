@@ -444,7 +444,7 @@ async fn a_gateway_admits_a_bootstrap_certificate_for_one_enrolment_request() {
     let pending = fleet.enrolment.pending();
     assert_eq!(pending.len(), 1);
     assert_eq!(
-        pending[0].requester.gateway.as_deref(),
+        pending[0].requester.gateway(),
         Some(fleet.gateway_host.as_str())
     );
 
@@ -532,11 +532,11 @@ async fn the_client_enrols_through_a_gateway_and_then_reports_through_it() {
         })
         .await;
     assert_eq!(
-        pending.requester.gateway.as_deref(),
+        pending.requester.gateway(),
         Some(fleet.gateway_host.as_str()),
         "the request names the Gateway's host"
     );
-    assert_eq!(pending.requester.peer, None);
+    assert_eq!(pending.requester.peer(), None);
     assert!(
         fleet.state.snapshot().is_empty(),
         "an enrolling host is no Agent"

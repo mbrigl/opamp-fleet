@@ -223,7 +223,8 @@ pub struct Approved {
     pub(crate) issued: Issued,
     pub(crate) bounds: RegisterBounds,
     pub(crate) mint: Option<(String, Host)>,
-    pub(crate) bootstrap: CertId,
+    /// The bootstrap certificate the request came with; `None` for a request by token.
+    pub(crate) bootstrap: Option<CertId>,
 }
 
 impl Approved {
@@ -1137,12 +1138,12 @@ impl Revocations {
         &self,
         facts: Facts,
         instance_uid: &[u8],
-        bootstrap: &CertId,
+        bootstrap: Option<&CertId>,
     ) -> Result<Approved, String> {
         let mut state = self.state.lock().expect("revocation lock");
         // The prune is an act on the trust state.
         state.acted();
-        if state.revoked().contains(bootstrap) {
+        if bootstrap.is_some_and(|bootstrap| state.revoked().contains(bootstrap)) {
             return Err(BOOTSTRAP_REVOKED.to_string());
         }
         let forgotten = self.prune(&mut state)?;
@@ -1166,7 +1167,7 @@ impl Revocations {
                 issued_ms: self.clock.now_ms(),
             },
             bounds,
-            bootstrap: bootstrap.clone(),
+            bootstrap: bootstrap.cloned(),
         });
         drop(state);
         self.write_forgotten(forgotten);
@@ -1183,14 +1184,18 @@ impl Revocations {
     pub fn register_approved(&self, approved: &Approved) -> Result<(), String> {
         let mut state = self.state.lock().expect("revocation lock");
         state.acted();
-        if state.revoked().contains(&approved.bootstrap) {
+        if approved
+            .bootstrap
+            .as_ref()
+            .is_some_and(|bootstrap| state.revoked().contains(bootstrap))
+        {
             return Err(BOOTSTRAP_REVOKED.to_string());
         }
         refusal(self.store.register_minting(
             &approved.issued,
             &approved.bounds,
             approved.mint(),
-            Some(&approved.bootstrap),
+            approved.bootstrap.as_ref(),
         )?)?;
         state.took_up_own_write(self.store.list_version());
         self.take_up_approved(state, approved);
@@ -3095,11 +3100,11 @@ mod tests {
             .revoke_certificate("client", "00:A1")
             .expect("revoke");
         assert_eq!(
-            revocations.prepare_approved(on_host("e5", "h5"), &[5; 16], &id("a1")),
+            revocations.prepare_approved(on_host("e5", "h5"), &[5; 16], Some(&id("a1"))),
             Err(BOOTSTRAP_REVOKED.to_string())
         );
         let prepared = revocations
-            .prepare_approved(on_host("e7", "h7"), &[7; 16], &id("d4"))
+            .prepare_approved(on_host("e7", "h7"), &[7; 16], Some(&id("d4")))
             .expect("prepared before the revocation");
         revocations
             .revoke_certificate("client", "00:D4")
@@ -3115,7 +3120,7 @@ mod tests {
             "nothing registered"
         );
         let approved = revocations
-            .prepare_approved(on_host("e6", "h6"), &[6; 16], &id("f8"))
+            .prepare_approved(on_host("e6", "h6"), &[6; 16], Some(&id("f8")))
             .expect("a bootstrap certificate the list does not name");
         assert!(
             revocations.issued_entry(&id("e6")).is_none(),

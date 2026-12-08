@@ -52,11 +52,94 @@ pub struct Request {
     pub instance_uid: Vec<u8>,
 }
 
-/// Who asked: the bootstrap certificate the request proves (CLT-modes-and-gateway §22), and from where — the
+/// Who asked: a bootstrap certificate, or an enrolment token by its id (SEC-enrolment-by-token §5).
+/// Untagged, so a request by bootstrap certificate persists as it did before tokens.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Requester {
+    Bootstrap(BootstrapRequester),
+    Token(TokenRequester),
+}
+
+/// What a request's queue share is counted by: its bootstrap certificate, or its token
+/// (SEC-enrolment-by-token §5).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Share {
+    Bootstrap(CertId),
+    Token(String),
+}
+
+impl Requester {
+    /// The values an approval carries into the host certificate, or why they cannot be.
+    #[must_use]
+    pub fn carried(&self) -> &Result<SubjectValues, String> {
+        match self {
+            Requester::Bootstrap(bootstrap) => &bootstrap.carried,
+            Requester::Token(token) => &token.carried,
+        }
+    }
+
+    /// The peer address the request came from, on a direct connection.
+    #[must_use]
+    pub fn peer(&self) -> Option<IpAddr> {
+        match self {
+            Requester::Bootstrap(bootstrap) => bootstrap.peer,
+            Requester::Token(token) => token.peer,
+        }
+    }
+
+    /// The host of the Gateway the request came through; never a token's.
+    #[must_use]
+    pub fn gateway(&self) -> Option<&str> {
+        match self {
+            Requester::Bootstrap(bootstrap) => bootstrap.gateway.as_deref(),
+            Requester::Token(_) => None,
+        }
+    }
+
+    /// The bootstrap certificate the request proves; `None` for a token's.
+    #[must_use]
+    pub fn bootstrap(&self) -> Option<&CertId> {
+        match self {
+            Requester::Bootstrap(bootstrap) => Some(&bootstrap.bootstrap),
+            Requester::Token(_) => None,
+        }
+    }
+
+    /// The token the request came with, by its id; `None` for a bootstrap certificate's.
+    #[must_use]
+    pub fn token(&self) -> Option<&str> {
+        match self {
+            Requester::Bootstrap(_) => None,
+            Requester::Token(token) => Some(&token.token),
+        }
+    }
+
+    /// What the request's share of the queue is counted by.
+    #[must_use]
+    pub fn share(&self) -> Share {
+        match self {
+            Requester::Bootstrap(bootstrap) => Share::Bootstrap(bootstrap.bootstrap.clone()),
+            Requester::Token(token) => Share::Token(token.token.clone()),
+        }
+    }
+}
+
+/// A request by an enrolment token (SEC-enrolment-by-token §5): the token by its id, the values an
+/// approval carries, copied from the token when the request was filed, and the peer address.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TokenRequester {
+    pub token: String,
+    pub carried: Result<SubjectValues, String>,
+    pub peer: Option<IpAddr>,
+}
+
+/// A request by a bootstrap certificate: the certificate the request proves (CLT-modes-and-gateway §22), and from where — the
 /// peer address of an enrolment connection, or the Gateway's host it came through (CLT-modes-and-gateway §11).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Requester {
+pub struct BootstrapRequester {
     /// The bootstrap certificate's subject as text, for the audit record.
     pub bootstrap_subject: String,
     /// The values an approval carries into the host certificate, or why the subject breaks the
@@ -117,7 +200,7 @@ pub trait Recorder: Registrar {
         signed: &Signed,
         request: &str,
         instance_uid: &[u8],
-        bootstrap: &CertId,
+        bootstrap: Option<&CertId>,
     ) -> Result<Option<Approved>, DecisionError>;
 
     /// Records that the decision on `request`, which would have handed out `signed`, was not
@@ -365,11 +448,11 @@ pub trait EnrolmentStore: Send + Sync {
         if persisted.requests.len() >= max {
             return Ok(Took::Full);
         }
-        let bootstrap = &request.requester.bootstrap;
+        let share_of = request.requester.share();
         let share = persisted
             .requests
             .iter()
-            .filter(|r| r.requester.bootstrap == *bootstrap)
+            .filter(|r| r.requester.share() == share_of)
             .count();
         if share >= max_per_bootstrap {
             return Ok(Took::OverShare);
@@ -432,7 +515,7 @@ pub trait EnrolmentStore: Send + Sync {
     fn approve(
         &self,
         id: &str,
-        bootstrap: &CertId,
+        bootstrap: Option<&CertId>,
         sign: &mut dyn FnMut() -> Result<Signing, DecisionError>,
         registrar: &dyn Registrar,
     ) -> Result<Approval, String> {
@@ -526,10 +609,10 @@ pub trait EnrolmentStore: Send + Sync {
         };
         let before = persisted.requests.len();
         persisted.requests.retain(|r| {
-            let bootstrap = &r.requester.bootstrap;
             r.decision.is_some()
-                || bootstrap.serial != serial
-                || !issuers.contains(&bootstrap.issuer)
+                || r.requester.bootstrap().is_none_or(|bootstrap| {
+                    bootstrap.serial != serial || !issuers.contains(&bootstrap.issuer)
+                })
         });
         let withdrawn = before - persisted.requests.len();
         if withdrawn > 0 {
@@ -602,7 +685,7 @@ struct State {
     entries: BTreeMap<String, Entry>,
     /// The bootstrap certificates refused for their share in this window, each audited once
     /// (SEC-bootstrap-certificates-and-enrolment). Not persisted: a restart may audit a certificate once more.
-    over_share: std::collections::BTreeSet<CertId>,
+    over_share: std::collections::BTreeSet<Share>,
     /// The rejected keys, as the store keeps them: beyond the window.
     rejected: BTreeMap<String, u64>,
 }
@@ -650,7 +733,7 @@ impl State {
         let share = self
             .entries
             .values()
-            .filter(|held| held.pending.requester.bootstrap == entry.pending.requester.bootstrap)
+            .filter(|held| held.pending.requester.share() == entry.pending.requester.share())
             .count();
         if share >= max_per_bootstrap {
             return Took::OverShare;
@@ -844,7 +927,7 @@ impl Enrolment {
             return answer(entry.decision.as_ref());
         }
         let id = request.key_fingerprint.clone();
-        let bootstrap = requester.bootstrap.clone();
+        let share = requester.share();
         let entry = Entry {
             pending: Pending {
                 id: id.clone(),
@@ -893,7 +976,7 @@ impl Enrolment {
             },
             Took::Full => Submitted::Full,
             Took::OverShare => Submitted::OverShare {
-                first: state.over_share.insert(bootstrap),
+                first: state.over_share.insert(share),
             },
             Took::Closed => Submitted::Closed,
             Took::Rejected => Submitted::Rejected,
@@ -952,13 +1035,13 @@ impl Enrolment {
             .get(id)
             .filter(|entry| entry.decision.is_none() && !state.rejected.contains_key(id))
             .ok_or(DecisionError::NotFound)?;
-        let bootstrap = entry.pending.requester.bootstrap.clone();
-        if revoked(&bootstrap) {
+        let bootstrap = entry.pending.requester.bootstrap().cloned();
+        if bootstrap.as_ref().is_some_and(revoked) {
             return Err(self.withdrawn(state, id));
         }
-        // The bootstrap certificate's values, under the rules they were issued by, and never the
-        // request's (SEC-bootstrap-certificates-and-enrolment §11 and CLT-modes-and-gateway §23).
-        let subject = entry.pending.requester.carried.clone().map_err(|e| {
+        // The bootstrap certificate's values, under the rules they were issued by, or the token's
+        // (SEC-enrolment-by-token §5), and never the request's (SEC-bootstrap-certificates-and-enrolment §11 and CLT-modes-and-gateway §23).
+        let subject = entry.pending.requester.carried().clone().map_err(|e| {
             DecisionError::Subject(format!(
                 "the bootstrap certificate's subject cannot be carried into a host \
                      certificate: {e}"
@@ -978,7 +1061,7 @@ impl Enrolment {
                     crate::fleet::UseCase::EnrolmentApproval,
                 )
                 .map_err(DecisionError::Sign)?;
-            let approved = recorder.signed(&signed, id, &instance_uid, &bootstrap)?;
+            let approved = recorder.signed(&signed, id, &instance_uid, bootstrap.as_ref())?;
             let decision = Decision::Approved(signed.pem.clone());
             *recorded.borrow_mut() = Some((signed, approved.clone()));
             Ok((decision, approved))
@@ -988,7 +1071,7 @@ impl Enrolment {
         // request that still waits there, and holds it meanwhile: one another instance decided or
         // withdrew is gone, and nothing is signed for it.
         let approval = match &self.store {
-            Some(store) => store.approve(id, &bootstrap, &mut sign, recorder),
+            Some(store) => store.approve(id, bootstrap.as_ref(), &mut sign, recorder),
             None => Ok(match sign() {
                 Err(e) => Approval::Refused(e),
                 Ok((decision, approved)) => {
@@ -1192,7 +1275,9 @@ impl Enrolment {
         let ids: Vec<String> = state
             .entries
             .values()
-            .filter(|entry| entry.decision.is_none() && revoked(&entry.pending.requester.bootstrap))
+            .filter(|entry| {
+                entry.decision.is_none() && entry.pending.requester.bootstrap().is_some_and(revoked)
+            })
             .map(|entry| entry.pending.id.clone())
             .collect();
         for id in &ids {
@@ -1219,7 +1304,9 @@ impl Enrolment {
         let ids: Vec<String> = state
             .entries
             .values()
-            .filter(|entry| entry.decision.is_none() && named(&entry.pending.requester.bootstrap))
+            .filter(|entry| {
+                entry.decision.is_none() && entry.pending.requester.bootstrap().is_some_and(named)
+            })
             .map(|entry| entry.pending.id.clone())
             .collect();
         for id in &ids {
@@ -1457,7 +1544,7 @@ pub(crate) mod tests {
             signed: &Signed,
             _: &str,
             instance_uid: &[u8],
-            bootstrap: &CertId,
+            bootstrap: Option<&CertId>,
         ) -> Result<Option<Approved>, DecisionError> {
             let approved = self
                 .revocations
@@ -1531,7 +1618,7 @@ pub(crate) mod tests {
     }
 
     /// What a test records of a signature: nothing, or a refusal.
-    pub(crate) type Record = fn(&Signed, &[u8], &CertId) -> Result<(), DecisionError>;
+    pub(crate) type Record = fn(&Signed, &[u8], Option<&CertId>) -> Result<(), DecisionError>;
 
     /// A [`Recording`] that records nothing and refuses nothing.
     pub(crate) fn kept() -> Recording<Record> {
@@ -1545,13 +1632,15 @@ pub(crate) mod tests {
         fn committed(&self, _: &Approved, _: Option<u64>) {}
     }
 
-    impl<F: Fn(&Signed, &[u8], &CertId) -> Result<(), DecisionError>> Recorder for Recording<F> {
+    impl<F: Fn(&Signed, &[u8], Option<&CertId>) -> Result<(), DecisionError>> Recorder
+        for Recording<F>
+    {
         fn signed(
             &self,
             signed: &Signed,
             _: &str,
             instance_uid: &[u8],
-            bootstrap: &CertId,
+            bootstrap: Option<&CertId>,
         ) -> Result<Option<Approved>, DecisionError> {
             (self.record)(signed, instance_uid, bootstrap).map(|()| None)
         }
@@ -1563,8 +1652,8 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn requester() -> Requester {
-        Requester {
+    pub(crate) fn by_bootstrap() -> BootstrapRequester {
+        BootstrapRequester {
             bootstrap_subject: "CN=bootstrap".to_string(),
             carried: Ok(SubjectValues::default()),
             bootstrap_fingerprint: "bf".to_string(),
@@ -1572,6 +1661,10 @@ pub(crate) mod tests {
             peer: None,
             gateway: None,
         }
+    }
+
+    pub(crate) fn requester() -> Requester {
+        Requester::Bootstrap(by_bootstrap())
     }
 
     /// Two instances on one store answer a request as the store holds it: one the other approved
@@ -1586,7 +1679,7 @@ pub(crate) mod tests {
         a.open(600).expect("window");
         let b = Enrolment::open_on(clock.clone(), Box::new(store.clone())).expect("open B");
         let recorded = std::cell::Cell::new(0);
-        let record = |_: &Signed, _: &[u8], _: &CertId| {
+        let record = |_: &Signed, _: &[u8], _: Option<&CertId>| {
             recorded.set(recorded.get() + 1);
             Ok(())
         };
@@ -1616,7 +1709,7 @@ pub(crate) mod tests {
                         .expect("approve on A");
                 }
                 _ => {
-                    let bootstrap = requester().bootstrap;
+                    let bootstrap = requester().bootstrap().cloned().expect("bootstrap");
                     assert_eq!(
                         a.withdraw_revoked(&[bootstrap.issuer], &bootstrap.serial),
                         1
@@ -1815,7 +1908,7 @@ pub(crate) mod tests {
             fn approve(
                 &self,
                 _: &str,
-                _: &CertId,
+                _: Option<&CertId>,
                 _: &mut dyn FnMut() -> Result<Signing, DecisionError>,
                 _: &dyn Registrar,
             ) -> Result<Approval, String> {
@@ -1923,10 +2016,10 @@ pub(crate) mod tests {
         enrolment.open(600).expect("open");
         // One bootstrap certificate per request, so only the queue's own bound applies (SEC-bootstrap-certificates-and-enrolment).
         for n in 0..MAX_PENDING {
-            let one_each = Requester {
+            let one_each = Requester::Bootstrap(BootstrapRequester {
                 bootstrap: CertId::new(b"bootstrap CA", &format!("{n:x}")),
-                ..requester()
-            };
+                ..by_bootstrap()
+            });
             assert_eq!(
                 enrolment.submit(request(&n.to_string()), one_each),
                 Submitted::Waiting
@@ -1969,10 +2062,10 @@ pub(crate) mod tests {
             Submitted::Waiting,
             "a re-sent request is never refused"
         );
-        let other = Requester {
+        let other = Requester::Bootstrap(BootstrapRequester {
             bootstrap: CertId::new(b"bootstrap CA", "c6"),
-            ..requester()
-        };
+            ..by_bootstrap()
+        });
         assert_eq!(enrolment.submit(request("e"), other), Submitted::Waiting);
         assert_eq!(enrolment.pending().len(), 3);
 
@@ -2040,7 +2133,7 @@ pub(crate) mod tests {
         let (enrolment, _clock) = enrolment();
         enrolment.open(600).expect("open");
         enrolment.submit(request("a"), requester());
-        let bootstrap = requester().bootstrap;
+        let bootstrap = requester().bootstrap().cloned().expect("bootstrap");
         let revoked = |id: &CertId| *id == bootstrap;
         assert_eq!(
             enrolment.approve("a", &Never, "host", &kept(), &revoked),
@@ -2052,6 +2145,54 @@ pub(crate) mod tests {
             Err(DecisionError::NotFound),
             "a second approval finds nothing to sign"
         );
+    }
+
+    /// A request by bootstrap certificate persists byte for byte as it did before tokens, and
+    /// one by token persists in a form of its own; each reads back as the kind it was.
+    /// Verifies: SEC-enrolment-by-token
+    #[test]
+    fn a_requester_persists_as_before_and_a_token_beside_it() {
+        let bootstrap = CertId::new(b"bootstrap CA", "b5");
+        let old = format!(
+            "{{\"bootstrap_subject\":\"CN=bootstrap\",\"carried\":{{\"Ok\":{{\"organization\":\"Acme\"}}}},\
+             \"bootstrap_fingerprint\":\"bf\",\"bootstrap\":{{\"issuer\":\"{}\",\"serial\":\"b5\"}},\
+             \"peer\":\"192.0.2.7\",\"gateway\":\"gw\"}}",
+            bootstrap.issuer
+        );
+        let read: Requester = serde_json::from_str(&old).expect("an old record reads");
+        assert_eq!(
+            read,
+            Requester::Bootstrap(BootstrapRequester {
+                carried: Ok(SubjectValues {
+                    organization: "Acme".to_string(),
+                    ..SubjectValues::default()
+                }),
+                peer: Some("192.0.2.7".parse().expect("ip")),
+                gateway: Some("gw".to_string()),
+                ..by_bootstrap()
+            })
+        );
+        assert_eq!(serde_json::to_string(&read).expect("json"), old);
+
+        let token = Requester::Token(TokenRequester {
+            token: "AAAAAAAAAAAAAAAA".to_string(),
+            carried: Ok(SubjectValues {
+                organization: "Acme".to_string(),
+                ..SubjectValues::default()
+            }),
+            peer: Some("192.0.2.8".parse().expect("ip")),
+        });
+        let json = serde_json::to_string(&token).expect("json");
+        assert_eq!(
+            json,
+            "{\"token\":\"AAAAAAAAAAAAAAAA\",\"carried\":{\"Ok\":{\"organization\":\"Acme\"}},\
+             \"peer\":\"192.0.2.8\"}"
+        );
+        let back: Requester = serde_json::from_str(&json).expect("reads");
+        assert_eq!(back, token);
+        assert_eq!(back.token(), Some("AAAAAAAAAAAAAAAA"));
+        assert_eq!(back.bootstrap(), None);
+        assert_eq!(back.share(), Share::Token("AAAAAAAAAAAAAAAA".to_string()));
     }
 
     /// An approval signs the values the bootstrap certificate carries, and one whose subject breaks
@@ -2066,10 +2207,10 @@ pub(crate) mod tests {
             organization: "Kunde GmbH".to_string(),
             ..SubjectValues::default()
         };
-        let carrying = Requester {
+        let carrying = Requester::Bootstrap(BootstrapRequester {
             carried: Ok(values.clone()),
-            ..requester()
-        };
+            ..by_bootstrap()
+        });
         enrolment.submit(request("good"), carrying);
         let signed = std::cell::RefCell::new(None);
         enrolment
@@ -2077,7 +2218,7 @@ pub(crate) mod tests {
                 "good",
                 &Echo,
                 "host",
-                &Recording::new(|issued: &Signed, _: &[u8], _: &CertId| {
+                &Recording::new(|issued: &Signed, _: &[u8], _: Option<&CertId>| {
                     *signed.borrow_mut() = Some(issued.facts.subject_values.clone());
                     Ok(())
                 }),
@@ -2086,10 +2227,10 @@ pub(crate) mod tests {
             .expect("approve");
         assert_eq!(signed.into_inner(), Some(values));
 
-        let malformed = Requester {
+        let malformed = Requester::Bootstrap(BootstrapRequester {
             carried: Err("organizational_unit appears more than once".to_string()),
-            ..requester()
-        };
+            ..by_bootstrap()
+        });
         enrolment.submit(request("bad"), malformed);
         let refused = enrolment.approve("bad", &Never, "host", &kept(), &|_| false);
         assert!(
@@ -2104,17 +2245,17 @@ pub(crate) mod tests {
     fn withdrawing_takes_only_the_waiting_requests_of_a_revoked_certificate() {
         let (enrolment, _clock) = enrolment();
         enrolment.open(600).expect("open");
-        let other = Requester {
+        let other = Requester::Bootstrap(BootstrapRequester {
             bootstrap: CertId::new(b"bootstrap CA", "c6"),
-            ..requester()
-        };
+            ..by_bootstrap()
+        });
         enrolment.submit(request("revoked-waiting"), requester());
         enrolment.submit(request("revoked-decided"), requester());
         enrolment.submit(request("other"), other);
         enrolment
             .approve("revoked-decided", &Echo, "host", &kept(), &|_| false)
             .expect("approve");
-        let bootstrap = requester().bootstrap;
+        let bootstrap = requester().bootstrap().cloned().expect("bootstrap");
         assert_eq!(enrolment.withdraw(&|id| *id == bootstrap), 1);
         let left: Vec<String> = enrolment.pending().into_iter().map(|p| p.id).collect();
         assert_eq!(
@@ -2162,7 +2303,7 @@ pub(crate) mod tests {
         fn approve(
             &self,
             id: &str,
-            bootstrap: &CertId,
+            bootstrap: Option<&CertId>,
             sign: &mut dyn FnMut() -> Result<Signing, DecisionError>,
             registrar: &dyn Registrar,
         ) -> Result<Approval, String> {
@@ -2304,7 +2445,7 @@ pub(crate) mod tests {
             assert!(register.issued().is_empty());
             assert_eq!(enrolment.pending().len(), 1, "the request still waits");
         }
-        let unrecorded = Recording::new(|_: &Signed, _: &[u8], _: &CertId| {
+        let unrecorded = Recording::new(|_: &Signed, _: &[u8], _: Option<&CertId>| {
             Err(DecisionError::Sign(
                 "the audit record is unavailable".to_string(),
             ))
@@ -2492,7 +2633,7 @@ pub(crate) mod tests {
             fn approve(
                 &self,
                 _: &str,
-                _: &CertId,
+                _: Option<&CertId>,
                 sign: &mut dyn FnMut() -> Result<Signing, DecisionError>,
                 _: &dyn Registrar,
             ) -> Result<Approval, String> {
@@ -2509,7 +2650,7 @@ pub(crate) mod tests {
         };
         let clock = Arc::new(Manual(AtomicU64::new(1_000_000)));
         let recorded = std::cell::Cell::new(0);
-        let record = |_: &Signed, _: &[u8], _: &CertId| {
+        let record = |_: &Signed, _: &[u8], _: Option<&CertId>| {
             recorded.set(recorded.get() + 1);
             Ok(())
         };

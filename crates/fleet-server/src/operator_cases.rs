@@ -583,7 +583,8 @@ impl OperatorCases {
             .into_iter()
             .find(|pending| pending.id == id)?
             .requester
-            .gateway
+            .gateway()
+            .map(str::to_string)
     }
 
     /// Withdraws the waiting requests a revoked bootstrap certificate carried, and answers how

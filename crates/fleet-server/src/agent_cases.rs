@@ -20,7 +20,7 @@ use tracing::{debug, info, warn};
 
 use crate::agent_rate::{Bucket, Subject};
 use crate::audit::{Audit, Entry};
-use crate::enrolment::{Enrolment, Requester, Submitted};
+use crate::enrolment::{BootstrapRequester, Enrolment, Requester, Submitted};
 use crate::fleet::{bad_request, unavailable, AppState, ConnId, PlaneName, Transport};
 use crate::packages::{PackageId, Platform};
 use crate::revocation::{CertId, Presented, Revocations};
@@ -980,14 +980,14 @@ impl AgentCases {
         ) = (classified, self.state.enrolment())
         {
             let enrolling = Enrolling {
-                requester: Requester {
+                requester: Requester::Bootstrap(BootstrapRequester {
                     bootstrap_subject: subject.clone(),
                     carried: (**carried).clone(),
                     bootstrap_fingerprint: fingerprint.clone(),
                     bootstrap: id.clone(),
                     peer,
                     gateway: None,
-                },
+                }),
                 request: Arc::new(Mutex::new(None)),
                 instance_uid: Arc::new(Mutex::new(Vec::new())),
             };
@@ -1276,10 +1276,12 @@ impl AgentCases {
         };
         // A session whose bootstrap certificate was revoked a moment ago neither queues a request
         // nor collects a certificate before its guard closes it (SEC-admission-by-client-certificate §28).
-        if self.state.revocations().is_some_and(|revocations| {
-            revocations.is_certificate_revoked(&enrolling.requester.bootstrap)
-        }) {
-            return bad_request("this connection is no longer admitted");
+        if let (Some(revocations), Some(bootstrap)) =
+            (self.state.revocations(), enrolling.requester.bootstrap())
+        {
+            if revocations.is_certificate_revoked(bootstrap) {
+                return bad_request("this connection is no longer admitted");
+            }
         }
         *enrolling.instance_uid.lock().expect("uid lock") = report.instance_uid.clone();
         let Some(csr) = report
@@ -1433,14 +1435,14 @@ impl AgentCases {
                         "the bootstrap proof does not hold: its certificate is revoked".to_string(),
                     );
                 }
-                let requester = Requester {
+                let requester = Requester::Bootstrap(BootstrapRequester {
                     bootstrap_subject: subject,
                     carried: *carried,
                     bootstrap_fingerprint: fingerprint,
                     bootstrap: id,
                     peer: None,
                     gateway: gateway.clone(),
-                };
+                });
                 Ok((crate::ca::enrolment_request(&pem, uid)?, requester))
             });
         match filed {
@@ -1466,11 +1468,12 @@ impl AgentCases {
                 if let (true, Some(audit)) = (new, self.state.audit()) {
                     audit.refusal(
                         Entry::new("enrolment.queued", "queued")
-                            .peer(requester.peer)
-                            .with("gateway", requester.gateway.clone())
+                            .peer(requester.peer())
+                            .with("gateway", requester.gateway().map(str::to_string))
                             .with("id", key.clone())
                             .with("subject", subject)
-                            .with("bootstrap_subject", requester.bootstrap_subject.clone())
+                            .with("bootstrap_subject", bootstrap_subject(requester))
+                            .with("token", requester.token().map(str::to_string))
                             .with("instance_uid", hex::encode(instance_uid)),
                     );
                 }
@@ -1488,19 +1491,31 @@ impl AgentCases {
                 // Audited once per certificate and window (SEC-bootstrap-certificates-and-enrolment): a host re-sending its
                 // refused request does not flood the record.
                 if let (true, Some(audit)) = (first, self.state.audit()) {
-                    audit.refusal(
-                        Entry::new("enrolment.refused", "refused")
-                            .peer(requester.peer)
-                            .with("gateway", requester.gateway.clone())
+                    let entry = Entry::new("enrolment.refused", "refused")
+                        .peer(requester.peer())
+                        .with("gateway", requester.gateway().map(str::to_string));
+                    audit.refusal(match requester {
+                        Requester::Bootstrap(bootstrap) => entry
                             .with("reason", "bootstrap_share")
-                            .with("bootstrap_serial", requester.bootstrap.serial.clone())
-                            .with("bootstrap_subject", requester.bootstrap_subject.clone()),
-                    );
+                            .with("bootstrap_serial", bootstrap.bootstrap.serial.clone())
+                            .with("bootstrap_subject", bootstrap.bootstrap_subject.clone()),
+                        Requester::Token(token) => entry
+                            .with("reason", "token_share")
+                            .with("token", token.token.clone()),
+                    });
                 }
                 unavailable(
                     instance_uid,
-                    "this bootstrap certificate holds its share of the enrolment queue — retry \
-                     later",
+                    match requester {
+                        Requester::Bootstrap(_) => {
+                            "this bootstrap certificate holds its share of the enrolment queue — \
+                             retry later"
+                        }
+                        Requester::Token(_) => {
+                            "this enrolment token holds its share of the enrolment queue — retry \
+                             later"
+                        }
+                    },
                 )
             }
             Submitted::Closed => unavailable(instance_uid, "no enrolment window is open"),
@@ -1513,14 +1528,42 @@ impl AgentCases {
     }
 }
 
+/// What a request by token with a proof in its CSR is answered (SEC-enrolment-by-token §5).
+pub(crate) const TOKEN_CARRIES_NO_PROOF: &str =
+    "a certificate signing request by enrolment token carries no bootstrap or renewal proof";
+
+/// The bootstrap certificate's subject of a request, for its audit entry; `None` for a token's.
+fn bootstrap_subject(requester: &Requester) -> Option<String> {
+    match requester {
+        Requester::Bootstrap(bootstrap) => Some(bootstrap.bootstrap_subject.clone()),
+        Requester::Token(_) => None,
+    }
+}
+
 /// Whether a request on an enrolment connection proves the certificate of its handshake (CLT-modes-and-gateway §19):
 /// a bootstrap proof there must name that certificate, and hold; a request without one
 /// proves the handshake's certificate alone.
 ///
 /// # Errors
 /// Returns the `BadRequest` text for a proof that does not hold or names another certificate.
+/// A request by token carries no proof at all: it proves no certificate (SEC-enrolment-by-token §5).
 fn proves_the_handshake(csr_pem: &str, handshake: &Requester) -> Result<(), String> {
     use sha2::{Digest as _, Sha256};
+    let handshake = match handshake {
+        Requester::Bootstrap(handshake) => handshake,
+        Requester::Token(_) => {
+            let der = fleet_pki::csr::der(csr_pem.as_bytes())?;
+            for proof in [
+                fleet_core::csr::Proof::Bootstrap,
+                fleet_core::csr::Proof::Renewal,
+            ] {
+                if fleet_core::csr::proof(&der, proof)?.is_some() {
+                    return Err(TOKEN_CARRIES_NO_PROOF.to_string());
+                }
+            }
+            return Ok(());
+        }
+    };
     match crate::ca::bootstrap_proof(csr_pem)? {
         Some(der) if hex::encode(Sha256::digest(&der)) != handshake.bootstrap_fingerprint => Err(
             "the bootstrap proof names another certificate than the one this connection presented"

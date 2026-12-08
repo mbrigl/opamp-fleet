@@ -593,9 +593,12 @@ async fn enrol_and_renew(scheme: &str) {
         "the enrolment request carries no bootstrap proof"
     );
     assert_eq!(
-        served.enrolment.pending()[0]
-            .requester
-            .bootstrap_fingerprint,
+        match &served.enrolment.pending()[0].requester {
+            fleet_server::enrolment::Requester::Bootstrap(bootstrap) => {
+                bootstrap.bootstrap_fingerprint.clone()
+            }
+            other => panic!("not a bootstrap certificate's request: {other:?}"),
+        },
         {
             use sha2::Digest as _;
             let pem = std::fs::read(served.dir.path().join("bootstrap.pem")).expect("bootstrap");

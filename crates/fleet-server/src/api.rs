@@ -2828,11 +2828,22 @@ struct PendingEnrolment {
     /// when the values can be carried.
     #[serde(skip_serializing_if = "Option::is_none")]
     subject_refusal: Option<String>,
-    /// The SHA-256 fingerprint of that bootstrap certificate, hex.
-    bootstrap_fingerprint: String,
+    /// The SHA-256 fingerprint of that bootstrap certificate, hex. Absent on a request by token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bootstrap_fingerprint: Option<String>,
     /// Its serial, lowercase hex: the `serial` of `GET /api/v1/bootstrap-certificates` when this
-    /// Server issued it.
-    bootstrap_serial: String,
+    /// Server issued it. Absent on a request by token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bootstrap_serial: Option<String>,
+    /// The id of the enrolment token the request came with (SEC-enrolment-by-token §5). Absent on
+    /// a request by bootstrap certificate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    token: Option<String>,
+    /// The six subject values of that token: what an approval carries into the host
+    /// certificate. Absent on a request by bootstrap certificate, which lists
+    /// `bootstrap_subject`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    subject: Option<HostSubject>,
 }
 
 /// What an operator asks a bootstrap certificate for (SEC-bootstrap-certificates-and-enrolment §1 and §3 and
@@ -3289,16 +3300,37 @@ async fn list_enrolments(State(state): State<Arc<OperatorCases>>) -> Response {
     };
     let pending: Vec<PendingEnrolment> = pending
         .into_iter()
-        .map(|p| PendingEnrolment {
-            id: p.id,
-            arrived_ms: p.arrived_ms,
-            peer: p.requester.peer.map(|ip| ip.to_string()),
-            gateway: p.requester.gateway.clone(),
-            key_fingerprint: p.key_fingerprint,
-            bootstrap_subject: p.requester.carried.clone().ok().map(Into::into),
-            subject_refusal: p.requester.carried.err(),
-            bootstrap_fingerprint: p.requester.bootstrap_fingerprint,
-            bootstrap_serial: p.requester.bootstrap.serial,
+        .map(|p| {
+            let carried = p.requester.carried().clone();
+            let (bootstrap_fingerprint, bootstrap_serial, token) = match &p.requester {
+                crate::enrolment::Requester::Bootstrap(bootstrap) => (
+                    Some(bootstrap.bootstrap_fingerprint.clone()),
+                    Some(bootstrap.bootstrap.serial.clone()),
+                    None,
+                ),
+                crate::enrolment::Requester::Token(token) => {
+                    (None, None, Some(token.token.clone()))
+                }
+            };
+            let values: Option<HostSubject> = carried.clone().ok().map(Into::into);
+            let (bootstrap_subject, subject) = if token.is_some() {
+                (None, values)
+            } else {
+                (values, None)
+            };
+            PendingEnrolment {
+                id: p.id,
+                arrived_ms: p.arrived_ms,
+                peer: p.requester.peer().map(|ip| ip.to_string()),
+                gateway: p.requester.gateway().map(str::to_string),
+                key_fingerprint: p.key_fingerprint,
+                bootstrap_subject,
+                subject_refusal: carried.err(),
+                bootstrap_fingerprint,
+                bootstrap_serial,
+                token,
+                subject,
+            }
         })
         .collect();
     Json(pending).into_response()

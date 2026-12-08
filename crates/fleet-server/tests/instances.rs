@@ -2584,7 +2584,7 @@ fn enrolment_request(
     key: &str,
 ) -> (
     fleet_server::enrolment::Request,
-    fleet_server::enrolment::Requester,
+    fleet_server::enrolment::BootstrapRequester,
 ) {
     (
         fleet_server::enrolment::Request {
@@ -2593,7 +2593,7 @@ fn enrolment_request(
             key_fingerprint: key.to_string(),
             instance_uid: key.as_bytes().to_vec(),
         },
-        fleet_server::enrolment::Requester {
+        fleet_server::enrolment::BootstrapRequester {
             bootstrap_subject: "CN=bootstrap".to_string(),
             carried: Ok(fleet_server::revocation::SubjectValues::default()),
             bootstrap_fingerprint: "bootstrap".to_string(),
@@ -2647,7 +2647,7 @@ impl fleet_server::enrolment::Recorder for Registering<'_> {
         signed: &fleet_server::revocation::Signed,
         _: &str,
         instance_uid: &[u8],
-        bootstrap: &CertId,
+        bootstrap: Option<&CertId>,
     ) -> Result<Option<fleet_server::revocation::Approved>, fleet_server::enrolment::DecisionError>
     {
         self.0
@@ -2952,6 +2952,7 @@ async fn a_decision_asked_through_one_instance_while_another_decides_is_answered
     a.enrolment.open(600).expect("A opens the window");
     let id = "ab".repeat(32);
     let (request, requester) = enrolment_request(&id);
+    let requester = fleet_server::enrolment::Requester::Bootstrap(requester);
     let on_a = a.enrolment.clone();
     assert_eq!(
         tokio::task::spawn_blocking(move || on_a.submit(request, requester))
@@ -3076,7 +3077,10 @@ async fn the_bound_of_the_enrolment_queue_counts_the_requests_of_every_instance(
                 let (request, mut requester) = enrolment_request(&key);
                 requester.bootstrap = CertId::new(b"bootstrap CA", &format!("{name}{n:04x}"));
                 assert_eq!(
-                    enrolment.submit(request, requester),
+                    enrolment.submit(
+                        request,
+                        fleet_server::enrolment::Requester::Bootstrap(requester)
+                    ),
                     Submitted::Waiting,
                     "{key}"
                 );
@@ -3131,6 +3135,7 @@ async fn an_instance_reads_nothing_again_for_its_own_notifications() {
     let keys: Vec<String> = (0..10).map(|n| format!("wave-{n}")).collect();
     for key in &keys {
         let (request, requester) = enrolment_request(key);
+        let requester = fleet_server::enrolment::Requester::Bootstrap(requester);
         let on_a = a.enrolment.clone();
         assert_eq!(
             tokio::task::spawn_blocking(move || on_a.submit(request, requester))

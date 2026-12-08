@@ -4195,19 +4195,21 @@ async fn every_unavailable_reply_names_the_agent_it_answers() {
             key_fingerprint: format!("{n:064x}"),
             instance_uid: vec![0; 16],
         };
-        let requester = fleet_server::enrolment::Requester {
-            bootstrap_subject: String::new(),
-            carried: Ok(fleet_server::revocation::SubjectValues::default()),
-            bootstrap_fingerprint: String::new(),
-            // One bootstrap certificate holds a quarter of the queue at most (SEC-bootstrap-certificates-and-enrolment): the
-            // fillers come with one each, so they fill it all.
-            bootstrap: fleet_server::revocation::CertId {
-                issuer: String::new(),
-                serial: format!("{n:x}"),
+        let requester = fleet_server::enrolment::Requester::Bootstrap(
+            fleet_server::enrolment::BootstrapRequester {
+                bootstrap_subject: String::new(),
+                carried: Ok(fleet_server::revocation::SubjectValues::default()),
+                bootstrap_fingerprint: String::new(),
+                // One bootstrap certificate holds a quarter of the queue at most (SEC-bootstrap-certificates-and-enrolment): the
+                // fillers come with one each, so they fill it all.
+                bootstrap: fleet_server::revocation::CertId {
+                    issuer: String::new(),
+                    serial: format!("{n:x}"),
+                },
+                peer: None,
+                gateway: None,
             },
-            peer: None,
-            gateway: None,
-        };
+        );
         assert_eq!(
             enrolment.submit(request, requester),
             fleet_server::enrolment::Submitted::Waiting
@@ -6215,11 +6217,14 @@ async fn an_enrolment_request_proves_the_handshakes_bootstrap_certificate() {
     let pending = enrolment.pending();
     assert_eq!(pending.len(), 2, "both requests wait");
     for request in &pending {
-        assert_eq!(request.requester.bootstrap.serial, serial);
+        assert_eq!(
+            request.requester.bootstrap().expect("bootstrap").serial,
+            serial
+        );
         assert_eq!(
             request
                 .requester
-                .carried
+                .carried()
                 .as_ref()
                 .map(|v| v.organizational_unit.clone()),
             Ok("Werk Nord".to_string())
@@ -6366,9 +6371,12 @@ async fn an_enrolment_through_a_gateway_is_decided_as_any_enrolment() {
 
     let pending = served.enrolment.as_ref().expect("enrolment").pending();
     assert_eq!(pending.len(), 1);
-    assert_eq!(pending[0].requester.gateway.as_deref(), Some("gw"));
-    assert_eq!(pending[0].requester.peer, None);
-    assert_eq!(pending[0].requester.bootstrap.serial, cert_id(&cert).serial);
+    assert_eq!(pending[0].requester.gateway(), Some("gw"));
+    assert_eq!(pending[0].requester.peer(), None);
+    assert_eq!(
+        pending[0].requester.bootstrap().expect("bootstrap").serial,
+        cert_id(&cert).serial
+    );
     let listed: serde_json::Value = client(&served.ca_pem, None)
         .get(operator(&served, "/api/v1/enrolments"))
         .send()
@@ -6704,9 +6712,10 @@ async fn enrolments_through_a_gateway_cannot_starve_its_members() {
     );
     let pending = enrolment.pending();
     assert_eq!(pending.len(), 2, "the second certificate's request waits");
-    assert!(pending
-        .iter()
-        .any(|request| request.requester.bootstrap.serial == cert_id(&other).serial));
+    assert!(pending.iter().any(
+        |request| request.requester.bootstrap().expect("bootstrap").serial
+            == cert_id(&other).serial
+    ));
 
     let member =
         decode(post(&gateway, &served.endpoint, report(&InstanceUid::default())).await).await;
