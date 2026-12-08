@@ -293,25 +293,27 @@ async fn a_run_carries_the_session_over_the_transport_the_scheme_names() {
 }
 
 /// A server that speaks TLS 1.2 alone never completes the handshake with this client, on either
-/// transport: the client offers TLS 1.3 and nothing older. The server is built from the full ring
-/// provider, so the refusal is the client's.
+/// transport: the client offers TLS 1.3 and nothing older. The server holds every suite of ring,
+/// those of TLS 1.2 among them, so the refusal is the client's.
 /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-3
 #[tokio::test]
 async fn a_tls12_only_server_fails_the_handshake() {
     fleet_tls::install_ring_provider();
     let pki = Pki::new();
     let identity = pki.issue("localhost");
-    let tls = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_protocol_versions(&[&rustls::version::TLS12])
-    .expect("tls 1.2")
-    .with_no_client_auth()
-    .with_single_cert(
-        fleet_tls::certificates(&identity.cert_pem).expect("cert"),
-        fleet_tls::private_key(&identity.key_pem).expect("key"),
-    )
-    .expect("server config");
+    let tls12_capable = rustls::crypto::CryptoProvider {
+        cipher_suites: rustls::crypto::ring::ALL_CIPHER_SUITES.to_vec(),
+        ..fleet_tls::provider()
+    };
+    let tls = rustls::ServerConfig::builder_with_provider(Arc::new(tls12_capable))
+        .with_protocol_versions(&[&rustls::version::TLS12])
+        .expect("tls 1.2")
+        .with_no_client_auth()
+        .with_single_cert(
+            fleet_tls::certificates(&identity.cert_pem).expect("cert"),
+            fleet_tls::private_key(&identity.key_pem).expect("key"),
+        )
+        .expect("server config");
     let router = opamp::server::router(Arc::new(Gate), Settings::new(4096));
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
