@@ -112,6 +112,7 @@ case "$*" in
     if [ -n "${CARGO_CLIENT_FAIL:-}" ]; then echo "error: package ID specification" >&2; exit 101; fi
     if [ -n "${CARGO_CLIENT_EMPTY:-}" ]; then exit 0; fi
     echo "fleet-agent v0.8.11 (/x/crates/fleet-agent) [default]"
+    echo "reqwest v0.13.5 [default]"
     if [ -n "${CARGO_CLIENT_PKI:-}" ]; then echo "$CARGO_CLIENT_PKI"; fi ;;
   "tree -p opamp "*)
     if [ -n "${CARGO_OPAMP_FAIL:-}" ]; then echo "error: package ID specification" >&2; exit 101; fi
@@ -183,13 +184,13 @@ branch() {
 }
 
 # rust [args...] — run the copy in the fixture, the stub answering the graph query from $GRAPH,
-# else from the resolve above; the query of the Client's graph with fleet-agent and $CLIENT_PKI,
-# with nothing when $CLIENT_EMPTY is set, or failing it when $CLIENT_FAIL is set; and the query of
-# opamp's graph with opamp, fleet-tls and $OPAMP_PKI, with nothing when $OPAMP_EMPTY is set, or
-# failing it when $OPAMP_FAIL is set; and the query of fleet-transport's graph with fleet-transport
-# and $TRANSPORT_DEP, with nothing when $TRANSPORT_EMPTY is set, or failing it when
-# $TRANSPORT_FAIL is set. Sets OUT to its output, RC to its exit code, and CALLS to the commands
-# the stub received, one per line.
+# else from the resolve above; the query of the Client's graph with fleet-agent, reqwest and
+# $CLIENT_PKI, with nothing when $CLIENT_EMPTY is set, or failing it when $CLIENT_FAIL is set; and
+# the query of opamp's graph with opamp, fleet-tls and $OPAMP_PKI, with nothing when $OPAMP_EMPTY
+# is set, or failing it when $OPAMP_FAIL is set; and the query of fleet-transport's graph with
+# fleet-transport and $TRANSPORT_DEP, with nothing when $TRANSPORT_EMPTY is set, or failing it
+# when $TRANSPORT_FAIL is set. Sets OUT to its output, RC to its exit code, and CALLS to the
+# commands the stub received, one per line.
 rust() {
   : > "$calls"
   OUT="$(cd "$repo" && env -i PATH="$repo/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
