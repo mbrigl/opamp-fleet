@@ -563,6 +563,46 @@ mod tests {
         }
     }
 
+    /// The header by which a test's own client names the listener it was set on.
+    const LISTENER_HEADER: &str = "x-test-listener";
+
+    /// Accepts on `listener` until this test's client connects, naming `mark` in
+    /// [`LISTENER_HEADER`]; a connection without it is another test's client, which reconnects to
+    /// a port this listener took over once its own was closed, and is refused. Returns the socket
+    /// and when its connection was accepted.
+    async fn accept_ours(
+        listener: &tokio::net::TcpListener,
+        mark: &str,
+    ) -> (
+        tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
+        std::time::Instant,
+    ) {
+        use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+        loop {
+            let (stream, _) = listener.accept().await.expect("accept");
+            let at = std::time::Instant::now();
+            // The callback's error type is tungstenite's, large as it is.
+            #[allow(clippy::result_large_err)]
+            let ours = |request: &Request, response: Response| {
+                if request
+                    .headers()
+                    .get(LISTENER_HEADER)
+                    .and_then(|v| v.to_str().ok())
+                    == Some(mark)
+                {
+                    Ok(response)
+                } else {
+                    let mut refused = ErrorResponse::new(Some("another test's client".to_string()));
+                    *refused.status_mut() = StatusCode::FORBIDDEN;
+                    Err(refused)
+                }
+            };
+            if let Ok(socket) = tokio_tungstenite::accept_hdr_async(stream, ours).await {
+                return (socket, at);
+            }
+        }
+    }
+
     /// A lost connection logs the delay it drew, and the next connection comes no earlier
     /// (SRV-instance-opens-chosen-planes §20).
     /// Verifies: SRV-instance-opens-chosen-planes
@@ -580,23 +620,24 @@ mod tests {
             .await
             .expect("bind");
         let addr = listener.local_addr().expect("addr");
-        // The first connection is closed once its snapshot arrived; the second is when the
-        // Agent came back.
-        let server = async move {
-            let (stream, _) = listener.accept().await.expect("accept");
-            let mut socket = accept_async(stream).await.expect("handshake");
+        let mark = addr.to_string();
+        // The first connection of this client is closed once its snapshot arrived; the second is
+        // when the Agent came back.
+        let server = async {
+            let (mut socket, _) = accept_ours(&listener, &mark).await;
             let _ = socket.next().await;
             let _ = socket.close(None).await;
             drop(socket);
             let lost = std::time::Instant::now();
-            let (stream, _) = listener.accept().await.expect("accept again");
-            let back = lost.elapsed();
-            drop(stream);
-            back
+            let (socket, at) = accept_ours(&listener, &mark).await;
+            drop(socket);
+            at.duration_since(lost)
         };
+        let mut headers = HeaderMap::new();
+        headers.insert(LISTENER_HEADER, mark.parse().expect("header"));
         let settings = Settings {
             endpoint: format!("ws://{addr}/v1/opamp"),
-            headers: HeaderMap::new(),
+            headers,
             connector: None,
             max_message_size: 4096,
             heartbeat: None,
