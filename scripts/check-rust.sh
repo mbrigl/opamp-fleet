@@ -73,8 +73,8 @@
 # whole. CI runs the script without --changed, so the whole workspace, on every pull request.
 #
 # The tests of both passes run under cargo-nextest, without a retry, and their doctests under
-# 'cargo test --doc'; .config/nextest.toml runs a named group of order-dependent tests one at a
-# time (DEV-tests-run-by-nextest). The other runs of 'cargo test' stay as they are.
+# 'cargo test --doc'; .config/nextest.toml declares the serial group DEV-tests-run-by-nextest
+# names, empty while no test needs it. The other runs of 'cargo test' stay as they are.
 #
 # Needs the Rust toolchain of rust-toolchain.toml, cargo-nextest at the version the Dev Container
 # pins, and SoftHSM2 for the tests of the keys on a token; the Dev Container provides all three.
@@ -413,8 +413,8 @@ fi
 if ((${#pq_sel[@]})); then cargo build "${pq_sel[@]}" --locked --features "$pq_features"; fi
 # The tests of each pass run under cargo-nextest, a process per test, without a retry, and the
 # doctests, which it does not run, under 'cargo test --doc' on the same selection
-# (DEV-tests-run-by-nextest §1 to §3). .config/nextest.toml runs the tests of its serial group one
-# at a time (§4). 'cargo test --doc' refuses a selection without a library, such as fleet-tools
+# (DEV-tests-run-by-nextest §1 to §3). .config/nextest.toml declares the serial group of §4,
+# empty while no test needs it. 'cargo test --doc' refuses a selection without a library, such as fleet-tools
 # alone, which has no doctest to run.
 # with_library <cargo selection...> — whether the selection names a crate with a library target.
 with_library() {

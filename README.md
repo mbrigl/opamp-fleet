@@ -103,8 +103,9 @@ workspace on every pull request
   run under cargo-nextest 0.9.152, which the Dev Container installs
   (`cargo install --locked cargo-nextest@0.9.152` elsewhere), each in a process of its own and
   without a retry. cargo-nextest runs no doctests, so `cargo test --doc` runs them.
-  [`.config/nextest.toml`](.config/nextest.toml) runs a named group of order-dependent tests one at
-  a time ([DEV-tests-run-by-nextest](docs/adr/DEV-tests-run-by-nextest.md)).
+  [`.config/nextest.toml`](.config/nextest.toml) declares the serial group
+  [DEV-tests-run-by-nextest](docs/adr/DEV-tests-run-by-nextest.md) names, empty while no test
+  needs it.
 - **Lint:** `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings`
 - **Make development certificates:** `scripts/dev-pki.sh` writes them, a `server.toml` and a
   `supervisor.toml` to `.dev-pki/`; `scripts/seed_test_configs.sh --enrol` approves the development

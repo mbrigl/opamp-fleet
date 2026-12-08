@@ -637,8 +637,6 @@ check ".config/nextest.toml configures no retry" \
   test "$(grep -cE '^[[:space:]]*retries[[:space:]]*=' "$nextest_toml")" -eq 0
 check ".config/nextest.toml declares the serial group with max-threads = 1" \
   grep -qxE 'serial[[:space:]]*=[[:space:]]*\{[[:space:]]*max-threads[[:space:]]*=[[:space:]]*1[[:space:]]*\}' "$nextest_toml"
-check ".config/nextest.toml assigns tests to the serial group" \
-  grep -qxE "test-group[[:space:]]*=[[:space:]]*'serial'" "$nextest_toml"
 
 # One cargo-nextest version: the Dev Container's install, the rust job's, and the check's hint.
 container_pin="$(grep -oE 'cargo-nextest@[0-9][^[:space:]",]*' "$ROOT/.devcontainer/devcontainer.json")"
