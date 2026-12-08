@@ -174,12 +174,20 @@ PS C:\> powershell -ExecutionPolicy Bypass -File .\install.ps1 `
   `msiexec`'s code.
 - `-Endpoint <URL>` passes `ENDPOINT`; `-NoSelfUpdate` passes `SELFUPDATE=0`.
   `-FleetFiles <dir>` passes `FLEETFILES` and `-BootstrapPasswordFile <file>` passes
-  `BOOTSTRAPPASSWORDFILE`, for the one step above. Nothing else is passed or asked.
+  `BOOTSTRAPPASSWORDFILE`, for the one step above. Nothing else is passed or asked, but the
+  proxy below.
 - An `-Endpoint` with a character no URL holds, such as a quote or a space, is refused before the
   download.
 - `-FleetFiles` and `-BootstrapPasswordFile` each need `-Endpoint`. Each must name an absolute path
   that exists, a directory and a file, without a quote or a control character. Otherwise the
   script refuses it before the download.
+- `-Proxy <URL>` downloads the `.msi` through that HTTP proxy, with `Invoke-WebRequest -Proxy`.
+  With `-Endpoint` it passes `PROXY`, and `-NoProxy`, `-ProxyUsername` and `-ProxyPasswordFile`
+  pass `NOPROXY`, `PROXYUSERNAME` and `PROXYPASSWORDFILE`. Each needs `-Proxy`; without
+  `-Endpoint` they serve the download alone.
+- `-ProxyUsername` and `-ProxyPasswordFile` go together. The script reads the password from the
+  file's first line into its own process and sends it for the download, only to a proxy on a
+  loopback IP literal. It refuses a proxy elsewhere before the download.
 - Run it from an elevated PowerShell. It needs Windows PowerShell 5.1. It is not signed, so
   `-ExecutionPolicy Bypass` runs it once.
 - `OPAMP_FLEET_DOWNLOAD_BASE` points it at a mirror.

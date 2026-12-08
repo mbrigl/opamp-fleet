@@ -38,13 +38,15 @@ carries a date once its tag exists.
   ([CLT-proxy-tunnel-in-fleet-transport §10](docs/adr/CLT-proxy-tunnel-in-fleet-transport.md)).
   `service install --endpoint` takes `--proxy`, `--no-proxy`, `--proxy-username` and
   `--proxy-password-file`, writes them as `[proxy]` into a file it creates, and enrols through the
-  proxy. It copies the password file's first line into `proxy-password` beside
-  `supervisor.toml`, owner-only, and `password_file` names the copy; an existing file is kept, as
+  proxy. It copies the password file's first line into `proxy-password` in the data
+  root, owner-only, and `password_file` names the copy; an existing file is kept, as
   for `--endpoint`. `--interactive` and `service config` ask for the proxy and the hosts reached
   directly. The `.msi` takes `PROXY`, `NOPROXY`, `PROXYUSERNAME` and `PROXYPASSWORDFILE`, and
-  `install.sh` takes the four options; both pass them on. `install.sh --proxy` also fetches the
-  package through the proxy, with Basic only to a proxy on a loopback IP literal and only with
-  `curl`, which reads the credential from its standard input. **What to do:** nothing; see
+  `install.sh` and `install.ps1` take the four options; both scripts pass them on. `install.sh
+  --proxy` also fetches the package through the proxy, with Basic only to a proxy on a loopback IP
+  literal and only with `curl`, which reads the credential from its standard input;
+  `install.ps1 -Proxy` downloads the `.msi` with `Invoke-WebRequest -Proxy`, under the same
+  loopback rule. **What to do:** nothing; see
   [Behind a proxy](docs/manual/client-install.md#behind-a-proxy).
 
 - **The Agent plane serves and signs ML-DSA-65 chains beside the classical ones**
