@@ -104,8 +104,9 @@ Ten crates in one workspace
   Both drivers draw their reconnects and their waits after a refusal or an `Unavailable` from
   `fleet_transport::client::Backoff`, and read a `Retry-After` with
   `fleet_transport::response::retry_after`; the plain-HTTP driver reads its bodies within the
-  message size limit with `fleet_transport::response::read_within`. What a refusal, its
-  `Retry-After` and an `Unavailable` mean to a session is settled by `opamp`'s state machine. The
+  message size limit with `fleet_transport::response::read_within`. What an HTTP refusal and its
+  `Retry-After` mean to a session stays in the drivers; what an `Unavailable` in a `ServerToAgent`
+  means is settled by `opamp`'s state machine. The
   WebSocket driver, the probe and `Connection::connect_websocket` open their socket with
   `fleet_transport::client::ws::open`.
   Behind `server`, the endpoint around a `Handler`, which answers a WebSocket's pings while it

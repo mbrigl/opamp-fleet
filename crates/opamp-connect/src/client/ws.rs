@@ -500,6 +500,38 @@ mod tests {
         assert!(floored >= Duration::from_secs(30), "the step: {floored:?}");
     }
 
+    /// An `Unavailable` whose `retry_info` names a day makes the Client wait the cap of 300
+    /// seconds, not the day: the core hands the wait on as named, and the driver floors it at the
+    /// backoff step and caps it.
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, Q-2
+    #[test]
+    fn an_unavailable_of_a_day_waits_the_cap() {
+        use opamp::client::protocol::AgentProtocol;
+        use opamp::proto::{
+            server_error_response::Details, AgentCapabilities, RetryInfo, ServerErrorResponse,
+            ServerErrorResponseType, ServerToAgent,
+        };
+        let mut agent = AgentProtocol::new(
+            opamp::uid::InstanceUid::default(),
+            AgentCapabilities::ReportsStatus as u64,
+        );
+        let day = ServerToAgent {
+            error_response: Some(ServerErrorResponse {
+                r#type: ServerErrorResponseType::Unavailable as i32,
+                details: Some(Details::RetryInfo(RetryInfo {
+                    retry_after_nanoseconds: 86_400_000_000_000,
+                })),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let named = agent.receive(&day).retry_after;
+        assert_eq!(
+            next_delay(&mut Backoff::new(), false, named),
+            Duration::from_secs(300)
+        );
+    }
+
     /// A session of one Agent that reports an empty message and asks nothing else.
     struct Quiet;
 

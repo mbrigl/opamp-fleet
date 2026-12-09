@@ -28,7 +28,8 @@ mod tests {
     /// opened by `fleet-transport`; that both take `websocket_config` is held by the scan of the
     /// same name there, and what it configures by that function's own test
     /// (DEV-ten-crates-drivers-apart §29). The endpoint goes through that upgrade, and the
-    /// sources here build no configuration of their own. This is the half of the configuration's test that reads the sources of this crate.
+    /// sources here build no configuration of their own. This is the half of the configuration's
+    /// test that reads the sources of this crate.
     /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
     fn every_websocket_of_this_crate_takes_the_one_configuration() {

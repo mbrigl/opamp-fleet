@@ -1302,7 +1302,7 @@ mod tests {
     /// stops is not cut off while the held one is handled for several windows.
     #[tokio::test]
     async fn a_socket_not_read_while_messages_wait_is_not_judged_by_its_pace() {
-        let window = Duration::from_millis(300);
+        let window = Duration::from_millis(300); // timed: the pace floor's window under test, not a wait
         let floor = pace::Pace {
             window,
             min_bytes: 64 * 1024,
@@ -1322,7 +1322,7 @@ mod tests {
         .await
         .expect("the head of a frame");
         // Several windows pass while the held message is handled and nothing is read.
-        tokio::time::sleep(window * 4).await;
+        tokio::time::sleep(window * 4).await; // timed: the event is that windows pass unread
         handler.gate.add_permits(1);
         assert_eq!(
             next_frame(&mut client).await,
@@ -1342,7 +1342,7 @@ mod tests {
     /// connection closed.
     #[tokio::test]
     async fn a_connection_cut_off_while_a_message_is_handled_closes_after_it() {
-        let window = Duration::from_millis(300);
+        let window = Duration::from_millis(300); // timed: the pace floor's window under test, not a wait
         let floor = pace::Pace {
             window,
             min_bytes: 64 * 1024,

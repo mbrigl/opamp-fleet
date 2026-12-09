@@ -266,12 +266,6 @@ fn build_client(version: &str, alter: Option<&dyn Fn(&Path)>) -> (PathBuf, Strin
             String::from_utf8_lossy(&out.stderr).trim()
         );
     };
-    // A clone that did not finish leaves a directory git will not clone into again ("already
-    // exists and is not an empty directory") while `Cargo.toml` is still missing, so the two
-    // branches below cannot be chosen by the presence of a file the reuse path needs. Ask
-    // instead whether there is a repository to fetch into, and clear anything else out of the
-    // way -- `target/` survives between CI runs, which is what makes a half-written clone here
-    // outlive the run that abandoned it.
     // A Client this helper built before from the same commit, as the same version and profile,
     // is taken as it stands: the version lives in `fleet-core`'s build script, so every build at
     // another version than the last rebuilds `fleet-core` and what depends on it, and the tests
@@ -297,6 +291,12 @@ fn build_client(version: &str, alter: Option<&dyn Fn(&Path)>) -> (PathBuf, Strin
         return identity_of(binary, version);
     }
 
+    // A clone that did not finish leaves a directory git will not clone into again ("already
+    // exists and is not an empty directory") while `Cargo.toml` is still missing, so the two
+    // branches below cannot be chosen by the presence of a file the reuse path needs. Ask
+    // instead whether there is a repository to fetch into, and clear anything else out of the
+    // way -- `target/` survives between CI runs, which is what makes a half-written clone here
+    // outlive the run that abandoned it.
     let reusable = checkout.join(".git").exists() && checkout.join("Cargo.toml").exists();
     if !reusable && checkout.exists() {
         std::fs::remove_dir_all(&checkout).expect("clear an unusable checkout");

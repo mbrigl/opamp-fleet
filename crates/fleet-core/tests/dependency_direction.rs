@@ -1896,8 +1896,8 @@ fn the_opamp_core_depends_on_prost_uuid_and_flate2_alone() {
     );
 }
 
-/// What in the shipped code `src` reads a clock, logs, runs on `tokio` or reaches the network, by
-/// its line (DEV-ten-crates-drivers-apart §30).
+/// What in the shipped code `src` reads a clock, logs, runs on `tokio`, sleeps or spawns a thread
+/// with `std::thread`, or reaches the network, by its line (DEV-ten-crates-drivers-apart §30).
 fn opamp_core_breaks(src: &str) -> Vec<String> {
     paths(&tokenize(src))
         .into_iter()
@@ -1906,15 +1906,19 @@ fn opamp_core_breaks(src: &str) -> Vec<String> {
                 .windows(2)
                 .any(|w| CLOCKS.contains(&w[0].as_str()) && w[1] == "now");
             let root = segments.first().map(String::as_str);
+            let std_module =
+                |module: &str| segments.len() > 1 && segments[0] == "std" && segments[1] == module;
             let technology = matches!(root, Some("tokio" | "tracing"))
-                || segments.starts_with(&["std".to_string(), "net".to_string()]);
+                || std_module("net")
+                || std_module("thread");
             (clock || technology).then(|| format!("{line}: names {}", segments.join("::")))
         })
         .collect()
 }
 
-/// The shipped code of `opamp` reads no clock, logs nothing and opens no socket: it names neither
-/// `Instant::now` nor `SystemTime::now`, nor `tokio`, `tracing` or `std::net`
+/// The shipped code of `opamp` reads no clock, sets no timer, logs nothing and opens no socket: it
+/// names neither `Instant::now` nor `SystemTime::now`, nor `tokio`, `tracing`, `std::thread` or
+/// `std::net`
 /// (DEV-ten-crates-drivers-apart §30).
 /// Verifies: DEV-ten-crates-drivers-apart
 #[test]
@@ -1943,15 +1947,17 @@ fn the_opamp_core_reads_no_clock_and_logs_nothing() {
     );
 }
 
-/// The scan of the core finds a clock read, a log, `tokio` and `std::net`, and passes a held
+/// The scan of the core finds a clock read, a log, `tokio`, `std::net` and `std::thread`, and
+/// passes a held
 /// `Duration` and test code.
 #[test]
 fn the_opamp_core_check_finds_a_clock_a_log_and_a_socket() {
     let src = r#"use std::time::{Duration, Instant};
 pub fn f(d: Duration) { let _ = Instant::now(); }
 pub fn g() { tracing::info!("x"); }
-pub async fn h() { tokio::time::sleep(std::time::Duration::ZERO).await; }
+pub async fn h() { tokio::time::sleep(std::time::Duration::ZERO).await; } // timed: text the scan reads, never run
 pub fn i() { let _ = std::net::TcpStream::connect("x"); }
+pub fn j() { std::thread::sleep(std::time::Duration::ZERO); } // timed: text the scan reads, never run
 #[cfg(test)]
 mod tests { fn t() { let _ = std::time::SystemTime::now(); } }
 "#;
@@ -1962,6 +1968,7 @@ mod tests { fn t() { let _ = std::time::SystemTime::now(); } }
             "3: names tracing::info",
             "4: names tokio::time::sleep",
             "5: names std::net::TcpStream::connect",
+            "6: names std::thread::sleep",
         ]
     );
 }

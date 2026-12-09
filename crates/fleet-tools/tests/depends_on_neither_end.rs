@@ -5,8 +5,8 @@
 //! What it shares with the Client is in `fleet-util`, so its `[dependencies]`, in every target
 //! table, name neither `fleet-agent` nor `fleet-server`. They name no `opamp` or `opamp-connect`
 //! either: the tool speaks no OpAMP, and builds its HTTPS clients with `fleet-tls`. Its
-//! `[dev-dependencies]` may name all of them: the end-to-end tests run the real Server and the real Client in-process, and a
-//! development dependency links into no artifact. It names `fleet-transport` with `response` alone,
+//! `[dev-dependencies]` may name all of them: the end-to-end tests run the real Server and the
+//! real Client in-process, and a development dependency links into no artifact. It names `fleet-transport` with `response` alone,
 //! so it links no WebSocket and no server stack through it.
 
 use std::path::Path;

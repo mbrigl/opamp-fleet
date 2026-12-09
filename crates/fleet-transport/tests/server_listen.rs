@@ -1,7 +1,7 @@
 //! The listener a server serves its router on (DEV-ten-crates-drivers-apart §6): the bound on
 //! connection setup, the client-certificate rules, what the handshake carries into a request, and
 //! the pace floors on request bodies and responses. The tests that drive a WebSocket through
-//! `opamp`'s endpoint on this listener are in `opamp`'s tests, under their names
+//! `opamp-connect`'s endpoint on this listener are in `opamp-connect`'s tests, under their names
 //! (DEV-ten-crates-drivers-apart §28).
 
 use std::net::SocketAddr;

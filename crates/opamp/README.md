@@ -38,7 +38,8 @@ endpoint over either transport.
 The crate's version follows the specification's: `0.20.x` is generated from opamp-spec `v0.20.0`,
 and `opamp::BASELINE` says so at run time. The patch number is the crate's own. A breaking change
 — including a new `prost` minor version, since `prost` types are part of this API — comes only
-with the next specification release.
+with the next specification release, once the crate is published. Before its first release on
+crates.io, a breaking change lands at the current version.
 
 This crate is developed as part of [OpAMP Fleet](https://github.com/mbrigl/opamp-fleet), whose
 Server and Client are built on it.

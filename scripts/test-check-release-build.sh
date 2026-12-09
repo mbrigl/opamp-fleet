@@ -2,7 +2,7 @@
 #
 # Self-test of scripts/check-release-build.sh and its changed mode. Verifies: DEV-local-pq-tests-what-differs
 #
-# Each case runs a copy of the check in a throwaway git repository: a workspace of nine crates
+# Each case runs a copy of the check in a throwaway git repository: a workspace of ten crates
 # named as this repository's, and a stub `cargo` first on PATH. The stub writes each command it
 # receives to a file and answers the query of the workspace's graph with a fixed resolve, the graph
 # of this repository's crates: without development dependencies when asked without them, where
@@ -37,7 +37,7 @@ repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config"
 cp "$ROOT/scripts/check-release-build.sh" "$repo/scripts/"
 cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/scope.sh" "$repo/scripts/lib/"
-members=(fleet-pki fleet-tls fleet-transport opamp fleet-core fleet-util fleet-server fleet-agent fleet-tools)
+members=(fleet-pki fleet-tls fleet-transport opamp opamp-connect fleet-core fleet-util fleet-server fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
   for m in "${members[@]}"; do printf '"crates/%s"%s' "$m" "$([[ "$m" == fleet-tools ]] || echo ', ')"; done
@@ -63,6 +63,8 @@ printf 'pub const X: &str = include_str!("../../../config/x.toml");\n' >> "$repo
   echo "1fleet-pki v0.1.0 (@ROOT@/crates/fleet-pki)"
   echo "0fleet-transport v0.1.0 (@ROOT@/crates/fleet-transport)"
   echo "0opamp v0.20.0 (@ROOT@/crates/opamp)"
+  echo "0opamp-connect v0.1.0 (@ROOT@/crates/opamp-connect)"
+  echo "1opamp v0.20.0 (@ROOT@/crates/opamp)"
   echo "1fleet-tls v0.1.0 (@ROOT@/crates/fleet-tls)"
   echo "1fleet-transport v0.1.0 (@ROOT@/crates/fleet-transport)"
   echo "0fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
@@ -70,9 +72,9 @@ printf 'pub const X: &str = include_str!("../../../config/x.toml");\n' >> "$repo
   echo "0fleet-util v0.8.11 (@ROOT@/crates/fleet-util)"
   echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
   echo "0fleet-server v0.8.11 (@ROOT@/crates/fleet-server)"
-  for d in fleet-core fleet-util opamp; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in fleet-core fleet-util opamp opamp-connect; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)"
-  for d in fleet-core opamp; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  for d in fleet-core opamp opamp-connect; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
   echo "0fleet-tools v0.8.11 (@ROOT@/crates/fleet-tools)"
   echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
 } > "$work/graph"
@@ -174,12 +176,14 @@ while IFS='|' read -r program crate verdict; do
 done <<'TABLE'
 fleet-agent|fleet-agent|builds
 fleet-agent|opamp|builds
+fleet-agent|opamp-connect|builds
 fleet-agent|fleet-pki|builds
 fleet-agent|fleet-transport|builds
 fleet-agent|fleet-util|skips
 fleet-agent|fleet-server|skips
 fleet-agent|fleet-tools|skips
 fleet-server|fleet-server|builds
+fleet-server|opamp-connect|builds
 fleet-server|fleet-util|builds
 fleet-server|fleet-tls|builds
 fleet-server|fleet-agent|skips

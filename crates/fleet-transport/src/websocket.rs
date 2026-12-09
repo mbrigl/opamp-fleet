@@ -31,8 +31,8 @@ mod tests {
 
     /// A WebSocket holds a read buffer sized to an Agent's messages, not `tungstenite`'s 128 KiB,
     /// while the receive limit and the per-frame cap stay the configured limit, and the write side
-    /// stays at its defaults. That `opamp`'s endpoint builds its configuration nowhere else is held
-    /// in `opamp`, and that the opening of a client's WebSocket does is held here, each beside the
+    /// stays at its defaults. That `opamp-connect`'s endpoint builds its configuration nowhere else is
+    /// held in `opamp-connect`, and that the opening of a client's WebSocket does is held here, each beside the
     /// sources it reads.
     /// Verifies: SEC-tls13-bounded-input-capped-waits
     #[test]
