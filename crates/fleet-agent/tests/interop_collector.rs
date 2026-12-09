@@ -89,7 +89,9 @@ const MARKER_VERSION: &str = "interop-marker";
 /// The rest a Collector needs to run: one pipeline that reaches nothing, no listener of its own
 /// telemetry, so the test opens no port beside the endpoint, and the marker version in the
 /// resource the extension describes.
-const PIPELINE: &str = "\
+fn pipeline() -> String {
+    format!(
+        "\
 receivers:
   nop:
 exporters:
@@ -103,8 +105,10 @@ service:
     metrics:
       level: none
     resource:
-      service.version: interop-marker
-";
+      service.version: {MARKER_VERSION}
+"
+    )
+}
 
 fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
     agents.iter().find(|a| a.service_instance_name == name)
@@ -200,7 +204,7 @@ async fn otelcol_contrib_reports_through_the_supervisor_endpoint() {
         &format!("# delivered\n{}", manual_extension_block(port)),
         &collector_type,
     );
-    common::save(&state, "pipeline", PIPELINE, &collector_type);
+    common::save(&state, "pipeline", &pipeline(), &collector_type);
     common::release_to_every_agent(&state, &["opamp", "pipeline"]);
 
     // What only the extension reports: the version the Collector states of itself, its own

@@ -34,7 +34,7 @@ otelcol_fetch() {
   fi
   if ! tar -xzf "$archive" -C "$dir" "$name"; then
     rm -f "$archive"
-    echo "otelcol_fetch: $name is not in the archive of $OTELCOL_VERSION" >&2
+    echo "otelcol_fetch: could not extract $name from the archive of $OTELCOL_VERSION" >&2
     return 1
   fi
   rm -f "$archive"
