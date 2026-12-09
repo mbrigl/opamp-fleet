@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# The scope of a local run of the Cargo checks (DEV-local-checks-run-nothing-twice): the paths a
+# The scope of a local run of the Cargo checks (DEV-local-pq-tests-what-differs): the paths a
 # branch changed, the whole-workspace inputs among them, the workspace's members and their graph
 # as Cargo resolves it, and the crates the changed paths change. Sourced by scripts/check-rust.sh
 # and scripts/check-release-build.sh, after scripts/lib/git.sh; needs bash 4. The caller decides
@@ -85,7 +85,7 @@ scope_graph() {
 # program and returns 0, or why it skips it and returns 1. It builds on a whole run, or when the
 # program's crate or a workspace crate it depends on by a normal or build dependency,
 # transitively, is changed; a development dependency never enters a release build
-# (DEV-local-checks-run-nothing-twice §8, §9).
+# (DEV-local-pq-tests-what-differs §8, §9).
 scope_release() {
   local program="$2" crate dep member grown hit=""
   local -a own_inputs

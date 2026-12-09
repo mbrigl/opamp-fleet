@@ -35,7 +35,7 @@
 # without any: the default build carries every kind, so only these show that a build leaving one
 # out still compiles and refuses the kind as unknown (CLT-plugins-act-through-the-core §14). Where
 # fleet-agent declares no kind, the build without any is the default pass's, so neither runs
-# (DEV-local-checks-run-nothing-twice §6).
+# (DEV-local-pq-tests-what-differs §6).
 #
 # ML-DSA-65 and the ML-KEM-768 of the hybrid TLS key exchange are only in a build with the
 # `post-quantum` feature, off by default (PKG-signatures-hybrid-ml-dsa §14,
@@ -56,7 +56,7 @@
 # `//! Not structural: <reason>`; one with neither fails the run before any build.
 #
 # With --changed, which scripts/check-all.sh passes in its own changed mode, the run covers the
-# affected crates only (DEV-local-checks-run-nothing-twice): the crates the branch changed, against
+# affected crates only (DEV-local-pq-tests-what-differs): the crates the branch changed, against
 # the merge base with origin/main, else main, untracked files included, and every workspace crate
 # that depends on one of them by a normal, build or development dependency, transitively, read from
 # 'cargo tree'. A crate is changed by a path in its directory, or by a file outside it that one of
@@ -75,6 +75,11 @@
 # names the affected crates, or why the run is whole. CI runs the script without --changed, so the
 # whole workspace, on every pull request. scripts/lib/scope.sh reads the changed paths, the graph
 # and the changed crates, as scripts/check-release-build.sh reads them.
+#
+# With --changed, the post-quantum pass tests what the feature changes
+# (DEV-local-pq-tests-what-differs §11): every test and doctest of fleet-pki, fleet-tls and fleet-transport, and in the other
+# crates the tests that 'cargo nextest list' of the build with the feature names and that of the
+# default build does not. It prints how many. Without --changed it runs every test, as CI does.
 #
 # The tests of both passes run under cargo-nextest, without a retry, and their doctests under
 # 'cargo test --doc'; .config/nextest.toml declares the serial group DEV-tests-run-by-nextest
@@ -218,7 +223,7 @@ for name in "${!FLEET_TEST_POSTGRES_@}" "${!FLEET_TEST_S3_@}"; do unnamed+=(-u "
 # In a scope, the other tests that read the tree run too, one run each with the workspace's
 # features as the structural ones: a change outside every crate may break them. One whose crate is
 # affected runs in the test run of the default pass below, so not here as well
-# (DEV-local-checks-run-nothing-twice §7).
+# (DEV-local-pq-tests-what-differs §7).
 if ((scoped)); then
   for file in ${readers[@]+"${readers[@]}"}; do
     in_scope "${NAME_OF[${file%/tests/*}]}" && continue
@@ -393,7 +398,56 @@ if ((${#sel[@]})); then
   env "${unnamed[@]}" cargo nextest run "${sel[@]}" --locked --retries 0
   if with_library "${sel[@]}"; then env "${unnamed[@]}" cargo test "${sel[@]}" --locked --doc; fi
 fi
-if ((${#pq_packs[@]})); then
+# With --changed, the post-quantum pass tests what the feature changes
+# (DEV-local-pq-tests-what-differs §11): every test and doctest of the crates whose cryptography and
+# handshake it changes, and in the other crates the tests the build with the feature lists alone.
+# Each list is read with the selection of its own pass, so it shares that pass's build. Without
+# --changed, as CI runs it, the pass runs every test.
+pq_crypto=(fleet-pki fleet-tls fleet-transport)
+if ((${#pq_packs[@]})) && ((changed_mode)); then
+  crypto_packs=() crypto_features="" others=()
+  for arg in "${pq_packs[@]}"; do
+    [[ "$arg" == -p ]] && continue
+    if [[ " ${pq_crypto[*]} " == *" $arg "* ]]; then
+      crypto_packs+=(-p "$arg") crypto_features+="$arg/post-quantum,"
+    else
+      others+=("$arg")
+    fi
+  done
+  crypto_features="${crypto_features%,}"
+  pq_list="$(cargo nextest list "${pq_packs[@]}" --locked --features "$pq_features" -T oneline)"
+  default_list=""
+  if ((${#others[@]})); then
+    default_list="$(cargo nextest list "${sel[@]}" --locked -T oneline)"
+  fi
+  declare -A in_default=()
+  while IFS= read -r line; do in_default[$line]=1; done <<< "$default_list"
+  # A test is a line '<binary id> <test name>'; the binary id begins with its package's name.
+  filter="" count=0
+  while read -r binary name; do
+    [[ -n "$name" ]] || continue
+    package="${binary%%::*}"
+    if [[ " ${crypto_packs[*]-} " == *" $package "* ]]; then
+      count=$((count + 1))
+    elif [[ " ${others[*]-} " == *" $package "* && ! -v "in_default[$binary $name]" ]]; then
+      filter+="(binary_id(=$binary) & test(=$name)) | "
+      count=$((count + 1))
+    fi
+  done <<< "$pq_list"
+  for arg in ${crypto_packs[@]+"${crypto_packs[@]}"}; do
+    [[ "$arg" == -p ]] || filter+="package(=$arg) | "
+  done
+  filter="${filter% | }"
+  echo "check-rust: the post-quantum pass runs $count tests, those the feature changes;" \
+    "CI runs every test of both passes."
+  if [[ -n "$filter" ]]; then
+    env "${unnamed[@]}" cargo nextest run "${pq_packs[@]}" --locked --features "$pq_features" \
+      --retries 0 -E "$filter"
+  fi
+  if ((${#crypto_packs[@]})) && with_library "${crypto_packs[@]}"; then
+    env "${unnamed[@]}" cargo test "${crypto_packs[@]}" --locked --features "$crypto_features" --doc
+  fi
+elif ((${#pq_packs[@]})); then
   env "${unnamed[@]}" cargo nextest run "${pq_packs[@]}" --locked --features "$pq_features" --retries 0
   if with_library "${pq_packs[@]}"; then
     env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features" --doc
@@ -442,7 +496,7 @@ fi
 mapfile -t kinds < <(sed -n '/^\[features\]/,/^\[/{/^[a-z0-9_-]* *=/p;}' crates/fleet-agent/Cargo.toml \
   | cut -d= -f1 | tr -d ' ' | grep -vx -e default -e post-quantum || true)
 # Without a kind, the build without any is the default pass's, which lints and tests it already
-# (DEV-local-checks-run-nothing-twice §6).
+# (DEV-local-pq-tests-what-differs §6).
 if in_scope fleet-agent && ((${#kinds[@]})); then
   for feature in "" "${kinds[@]}"; do
     cargo clippy -p fleet-agent --all-targets --locked --no-default-features --features "$feature" -- -D warnings

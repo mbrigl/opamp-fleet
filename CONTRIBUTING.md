@@ -227,7 +227,7 @@ and lints only the affected crates, those the branch changed and those that depe
 when the run is whole: on `main`, without a merge base, or for a change to the root `Cargo.toml`,
 `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, the script or a library it sources. CI checks the
 whole workspace and builds both programs
-([DEV-local-checks-run-nothing-twice](docs/adr/DEV-local-checks-run-nothing-twice.md)).
+([DEV-local-pq-tests-what-differs](docs/adr/DEV-local-pq-tests-what-differs.md)).
 A bypass is a deliberate act, not a default;
 [NUC-main-only-via-pr §6](docs/adr/NUC-main-only-via-pr.md) says when an agent may. Each refusal
 says what to do instead.

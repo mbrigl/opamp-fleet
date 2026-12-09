@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-release-build.sh and its changed mode. Verifies: DEV-local-checks-run-nothing-twice
+# Self-test of scripts/check-release-build.sh and its changed mode. Verifies: DEV-local-pq-tests-what-differs
 #
 # Each case runs a copy of the check in a throwaway git repository: a workspace of nine crates
 # named as this repository's, and a stub `cargo` first on PATH. The stub writes each command it
