@@ -209,7 +209,7 @@ impl LedgerStore for PgLedgerStore {
         bootstrap: Option<&CertId>,
     ) -> Result<Registered, String> {
         let issued = issued.clone();
-        let bounds = *bounds;
+        let bounds = bounds.clone();
         let mint = mint.map(|(host, entry)| (host.to_string(), entry.clone()));
         let bootstrap = bootstrap.cloned();
         let (registered, version) = self.database.run(move |pool| async move {
@@ -991,6 +991,23 @@ pub(crate) async fn register_in(
             return Ok(Registered::BootstrapRevoked);
         }
     }
+    // A move is refused when its Host holds a certificate of the kind it moves to: asked under the
+    // lock above, so of two instances moving one Host at once the second finds the first's entry
+    // (SEC-agent-plane-ml-dsa-chains §14).
+    if let (false, Some(host)) = (bounds.moves_to.is_empty(), &issued.facts.host) {
+        let moved: bool = transaction
+            .query_one(
+                "SELECT EXISTS (SELECT 1 FROM certificates WHERE host = $1 AND issuer = ANY($2) \
+                 AND NOT (issuer = $3 AND serial = $4))",
+                &[host, &bounds.moves_to, &id.issuer, &id.serial],
+            )
+            .await
+            .map_err(sql)?
+            .get(0);
+        if moved {
+            return Ok(Registered::Moved);
+        }
+    }
     if let Some(predecessor) = &issued.predecessor {
         let decided = decide_renewal(transaction, id, predecessor, bounds).await?;
         if decided != Registered::Registered {
@@ -1361,6 +1378,7 @@ mod tests {
         let bounds = RegisterBounds {
             size: 3,
             per_root: 2,
+            moves_to: Vec::new(),
         };
         let registered = |issued: &Issued| store.register_issued(issued, &bounds).expect("write");
         // 0a renews 09, which the register never held: 09 is the root of the chain.
@@ -1385,6 +1403,7 @@ mod tests {
         let wider = RegisterBounds {
             size: 10,
             per_root: 10,
+            moves_to: Vec::new(),
         };
         assert_eq!(
             store
@@ -1465,6 +1484,7 @@ mod tests {
                             let bounds = RegisterBounds {
                                 size: round + 1,
                                 per_root: ROUNDS,
+                                moves_to: Vec::new(),
                             };
                             barrier.wait();
                             store.register_issued(&entry, &bounds).expect("write")
@@ -1788,6 +1808,7 @@ mod tests {
                     &RegisterBounds {
                         size: 100,
                         per_root: 10,
+                        moves_to: Vec::new(),
                     },
                 )
                 .expect("register");
@@ -1895,6 +1916,93 @@ mod tests {
         );
     }
 
+    /// Two instances on one store that each move one Host at once register one move: neither
+    /// holds the other's in memory, so the store asks in the write, under the register's lock,
+    /// whether the Host holds a certificate of the kind it moves to, and the second is refused
+    /// (SEC-agent-plane-ml-dsa-chains §14).
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn two_instances_moving_one_host_at_once_register_one_move() {
+        let Some(test) = TestDatabase::named() else {
+            return;
+        };
+        let database = test.open();
+        let moved_to = CertId::new(b"ml-dsa-ca", "00").issuer;
+        let instance = || {
+            crate::revocation::Revocations::open(
+                Box::new(PgLedgerStore::new(database.clone())),
+                Arc::new(crate::clock::SystemClock),
+                vec![
+                    crate::revocation::Authority {
+                        role: "client".into(),
+                        subject: CertId::new(b"ca", "00").issuer,
+                        name: "CN=ca".into(),
+                    },
+                    crate::revocation::Authority {
+                        role: "client".into(),
+                        subject: moved_to.clone(),
+                        name: "CN=ml-dsa-ca".into(),
+                    },
+                ],
+            )
+            .expect("open")
+        };
+        let (a, b) = (instance(), instance());
+        let enrolled = issued("0a", None).facts;
+        let host = enrolled.host.clone().expect("a host");
+        a.record(enrolled, b"\x01", None).expect("the enrolment");
+        let moves: Vec<Facts> = ["01", "02"]
+            .into_iter()
+            .map(|serial| Facts {
+                id: CertId::new(b"ml-dsa-ca", serial),
+                issuer_name: "CN=ml-dsa-ca".into(),
+                not_after_ms: u64::MAX / 2,
+                host: Some(host.clone()),
+                ..issued(serial, None).facts
+            })
+            .collect();
+        let ml_dsa = |issuer: &str| issuer == moved_to;
+        let answers: Vec<Result<(), String>> = std::thread::scope(|scope| {
+            let movers: Vec<_> = [&a, &b]
+                .into_iter()
+                .zip(moves)
+                .map(|(instance, facts)| {
+                    scope.spawn(move || {
+                        instance.record_move(
+                            facts,
+                            b"\x01",
+                            Some(CertId::new(b"ca", "0a")),
+                            &ml_dsa,
+                        )
+                    })
+                })
+                .collect();
+            movers
+                .into_iter()
+                .map(|mover| mover.join().expect("mover"))
+                .collect()
+        });
+        assert_eq!(
+            answers.iter().filter(|answer| answer.is_ok()).count(),
+            1,
+            "{answers:?}"
+        );
+        assert!(
+            answers
+                .iter()
+                .any(|answer| answer.as_ref().err().map(String::as_str)
+                    == Some(crate::revocation::HOST_MOVED)),
+            "{answers:?}"
+        );
+        assert_eq!(
+            test.rows(&format!(
+                "SELECT count(*)::text FROM certificates WHERE host = '{host}' AND issuer = \
+                 '{moved_to}'"
+            )),
+            [[Some("1".to_string())]]
+        );
+    }
+
     /// A binding is made with its Host's row, in one write, so no binding stands without the Host
     /// it binds to; one another Host holds writes nothing, the row it would have made included
     /// (SRV-instance-opens-chosen-planes §19).
@@ -1947,6 +2055,7 @@ mod tests {
         let full = RegisterBounds {
             size: 0,
             per_root: 8,
+            moves_to: Vec::new(),
         };
         let entry = issued("0a", None);
         assert!(matches!(
@@ -1962,6 +2071,7 @@ mod tests {
         let open = RegisterBounds {
             size: 8,
             per_root: 8,
+            moves_to: Vec::new(),
         };
         assert_eq!(
             store.register_minting(&entry, &open, Some(("h", &minted)), None),
@@ -2000,6 +2110,7 @@ mod tests {
         let open = RegisterBounds {
             size: 8,
             per_root: 8,
+            moves_to: Vec::new(),
         };
         let minted = host(&[], false);
         let entry = issued("0a", None);
@@ -2286,6 +2397,7 @@ mod tests {
         let bounds = RegisterBounds {
             size: 10,
             per_root: 10,
+            moves_to: Vec::new(),
         };
         let mut renewal = issued("0b", Some("0a"));
         renewal.facts.not_after_ms = 50;
@@ -3016,6 +3128,7 @@ mod tests {
                 &RegisterBounds {
                     size: 10,
                     per_root: 10,
+                    moves_to: Vec::new(),
                 },
             )
             .expect("a register entry without a Host row");
@@ -3201,6 +3314,7 @@ mod tests {
                 &RegisterBounds {
                     size: 10,
                     per_root: 10,
+                    moves_to: Vec::new(),
                 },
             )
             .expect("the register entry");

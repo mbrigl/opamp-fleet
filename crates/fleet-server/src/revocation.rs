@@ -249,6 +249,7 @@ pub(crate) fn refusal(registered: Registered) -> Result<(), String> {
         Registered::Full(why) => Err(why),
         Registered::Revoked => Err(RENEWS_REVOKED.to_string()),
         Registered::BootstrapRevoked => Err(BOOTSTRAP_REVOKED.to_string()),
+        Registered::Moved => Err(HOST_MOVED.to_string()),
     }
 }
 
@@ -346,6 +347,9 @@ pub trait LedgerStore: Send + Sync {
     /// (SRV-instance-opens-chosen-planes §19).
     /// A store that is its only writer decides as [`register_into`] does; the one
     /// that only puts what the Server decided in memory is answered `Registered`.
+    /// A move's `bounds.moves_to` is refused as [`Registered::Moved`] by a store other instances
+    /// share; a store that is its only writer leaves it to the register in memory, which asks it
+    /// under its lock (SEC-agent-plane-ml-dsa-chains §14).
     ///
     /// # Errors
     /// Returns an error when it cannot be written; the register is then as it was.
@@ -535,13 +539,17 @@ pub fn bound_elsewhere(instance_uid: &str, host: &str) -> String {
 }
 
 /// The bounds a register write counts (SRV-state-stores-contract-pair §9).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RegisterBounds {
     /// The entries the register may hold before this one: [`MAX_ISSUED`], and for a renewal
     /// [`ENROLMENT_RESERVE`] fewer.
     pub size: usize,
     /// The entries one chain may hold below its root: [`MAX_DESCENDANTS_PER_ROOT`].
     pub per_root: usize,
+    /// For a move, the issuers of the kind the Host moves to: the write is refused as
+    /// [`Registered::Moved`] when the register holds a certificate of the entry's Host that one of
+    /// them issued (SEC-agent-plane-ml-dsa-chains §14). Empty for every other write.
+    pub moves_to: Vec<String>,
 }
 
 /// What the store found when it was asked to register a certificate.
@@ -555,6 +563,9 @@ pub enum Registered {
     Revoked,
     /// The bootstrap certificate an approved request came with is revoked.
     BootstrapRevoked,
+    /// A move whose Host holds a certificate of the kind it moves to already, written by this
+    /// instance or another one a moment ago.
+    Moved,
 }
 
 /// The refusal of a register at its size.
@@ -570,6 +581,9 @@ pub const RENEWS_REVOKED: &str = "the certificate this renews, or one it renewed
 
 /// The refusal of an approval whose request came with a bootstrap certificate the list names.
 pub const BOOTSTRAP_REVOKED: &str = "the bootstrap certificate the request came with is revoked";
+
+/// The refusal of a move whose Host has moved already, found in the register's write.
+pub const HOST_MOVED: &str = "its Host has moved already";
 
 /// Decides a register write from a register a store holds whole, each entry by its predecessor,
 /// and the certificates the list names, by the rules of [`LedgerStore::register_issued`]: what a
@@ -1119,7 +1133,28 @@ impl Revocations {
         instance_uid: &[u8],
         predecessor: Option<CertId>,
     ) -> Result<(), String> {
-        self.record_with(facts, instance_uid, predecessor)
+        self.record_with(facts, instance_uid, predecessor, None)
+    }
+
+    /// [`record`](Self::record) for a **move**, a certificate of the kind whose issuers
+    /// `issued_by` picks that renews one of another kind (SEC-agent-plane-ml-dsa-chains §14).
+    /// Whether the Host holds a certificate of that kind is asked again in the write itself:
+    /// under this register's lock, against what this instance holds, and by the store in the
+    /// transaction that writes the entry, against what every instance on it holds. So of two
+    /// moves of one Host that each found it not moved, on one instance or on two, one is written
+    /// and the other is refused with [`HOST_MOVED`].
+    ///
+    /// # Errors
+    /// Returns [`HOST_MOVED`] when the Host has moved already, and otherwise what
+    /// [`record`](Self::record) returns.
+    pub fn record_move(
+        &self,
+        facts: Facts,
+        instance_uid: &[u8],
+        predecessor: Option<CertId>,
+        issued_by: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        self.record_with(facts, instance_uid, predecessor, Some(issued_by))
     }
 
     /// Prepares the register entry of a certificate an approval signed, and the Host it mints,
@@ -1241,8 +1276,27 @@ impl Revocations {
         facts: Facts,
         instance_uid: &[u8],
         predecessor: Option<CertId>,
+        moves_to: Option<&dyn Fn(&str) -> bool>,
     ) -> Result<(), String> {
         let mut state = self.state.lock().expect("revocation lock");
+        // A move's check, again under the lock the write is made under, so two moves of one Host
+        // on this instance cannot both pass it; the store asks it again in its own write.
+        let moves_to = match (moves_to, &facts.host) {
+            (Some(issued_by), Some(host)) => {
+                let held = state.issued.values().any(|issued| {
+                    issued.facts.host.as_ref() == Some(host) && issued_by(&issued.facts.id.issuer)
+                });
+                if held {
+                    return Err(HOST_MOVED.to_string());
+                }
+                self.authorities
+                    .iter()
+                    .map(|authority| authority.subject.clone())
+                    .filter(|issuer| issued_by(issuer))
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
         // The prune and the register's write below are acts on the trust state.
         state.acted();
         let forgotten = self.prune(&mut state)?;
@@ -1267,7 +1321,7 @@ impl Revocations {
             instance_uid,
             predecessor,
             mint.as_ref().map(|(host, entry)| (host.as_str(), entry)),
-            None,
+            moves_to,
         );
         // Every issuance moves its Host's valid until forward (SRV-fleet-record-agents-hosts §15).
         let act = match (&recorded, mint, &facts.host) {
@@ -1311,19 +1365,19 @@ impl Revocations {
         instance_uid: &[u8],
         predecessor: Option<CertId>,
         mint: Option<(&str, &Host)>,
-        bootstrap: Option<&CertId>,
+        moves_to: Vec<String>,
     ) -> Result<(), String> {
-        let bounds = self.bounds_for(state, &facts, predecessor.as_ref())?;
+        let bounds = RegisterBounds {
+            moves_to,
+            ..self.bounds_for(state, &facts, predecessor.as_ref())?
+        };
         let issued = Issued {
             facts,
             instance_uid: hex::encode(instance_uid),
             predecessor,
             issued_ms: self.clock.now_ms(),
         };
-        refusal(
-            self.store
-                .register_minting(&issued, &bounds, mint, bootstrap)?,
-        )?;
+        refusal(self.store.register_minting(&issued, &bounds, mint, None)?)?;
         state.took_up_own_write(self.store.list_version());
         state.insert(issued);
         Ok(())
@@ -1368,6 +1422,7 @@ impl Revocations {
         Ok(RegisterBounds {
             size: limit,
             per_root: MAX_DESCENDANTS_PER_ROOT,
+            moves_to: Vec::new(),
         })
     }
 

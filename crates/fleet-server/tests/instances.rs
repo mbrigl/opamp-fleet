@@ -3593,6 +3593,7 @@ async fn a_renewal_whose_notification_is_missed_is_refused_once_its_predecessor_
             &RegisterBounds {
                 size: 100,
                 per_root: 100,
+                moves_to: Vec::new(),
             },
         )
     })
