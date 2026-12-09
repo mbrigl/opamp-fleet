@@ -5,9 +5,10 @@
 # gate, and the 'rust' job of .github/workflows/checks.yml runs it in CI, so the build and the
 # tests are part of what a push and a merge wait for (AGENTS.md §5).
 #
-# The opamp crate is linted once per feature as well: inside the workspace Cargo builds it with
-# every feature any crate asks for, so only a build of each feature on its own shows that it
-# stands alone (DEV-nine-crates-transport-apart). So is fleet-pki, with no feature, with `issue`,
+# The opamp-connect crate is linted once per feature as well: inside the workspace Cargo builds it
+# with every feature any crate asks for, so only a build of each feature on its own shows that it
+# stands alone (DEV-ten-crates-drivers-apart §3); opamp has no feature, and the workspace's lint
+# is its lint. So is fleet-pki, with no feature, with `issue`,
 # with `post-quantum` and with both, fleet-tls, with no feature, with `client`, with
 # `post-quantum` and with both, and fleet-transport, with no feature, with `response`, with
 # `client`, with `server`, with `post-quantum`, and with each of `client` and `server` and
@@ -19,8 +20,8 @@
 # turn `issue` on, so only the graph of the one package shows what its release build links. The
 # check runs in every scope.
 #
-# A classical opamp links no certificate code (DEV-nine-crates-transport-apart §25, §26): the
-# normal dependency graph of opamp, read for that package alone with `client` and `server` and
+# A classical opamp-connect links no certificate code (DEV-ten-crates-drivers-apart §25, §26): the
+# normal dependency graph of opamp-connect, read for that package alone with `client` and `server` and
 # without `post-quantum`, must not name fleet-pki, which fleet-tls names only behind
 # `post-quantum`. Either graph must name its root, or the check fails as one that cannot run. The
 # check runs in every scope.
@@ -62,13 +63,13 @@
 # 'cargo tree'. A crate is changed by a path in its directory, or by a file outside it that one of
 # its sources compiles in through include_str! or include_bytes!. The default pass builds, tests and
 # lints the affected crates, and the post-quantum pass those of them whose manifest declares the
-# feature. The lints of opamp per feature, the lints of fleet-agent per kind with its test without
+# feature. The lints of opamp-connect per feature, the lints of fleet-agent per kind with its test without
 # any, the lints of fleet-pki, of fleet-tls and of fleet-transport per feature, and the token tests
 # of fleet-server and of fleet-tools run where that crate is affected. The fuzz targets are checked
 # where fuzz/ changed or an affected crate is one fuzz/Cargo.toml depends on. The structural tests,
 # the other tests that read the tree where their crate is not affected (the default pass runs them
 # where it is), the refusal of an unmarked one, the dependency-graph checks of the post-quantum
-# feature, the checks of the Client's link to issuing code, of opamp's link to fleet-pki and of
+# feature, the checks of the Client's link to issuing code, of opamp-connect's link to fleet-pki and of
 # fleet-transport's dependencies, and the format check run in every scope. A change to the root
 # Cargo.toml, Cargo.lock, rust-toolchain.toml, a file under .cargo/, this script or a library it
 # sources runs the whole workspace, as does a run on main or without a merge base. The first line
@@ -239,7 +240,7 @@ if ((scoped)); then
   for c in ${AFFECTED[@]+"${AFFECTED[@]}"}; do sel+=(-p "$c"); done
 fi
 # The crates with the feature, and the feature of each, as Cargo takes them at the workspace root.
-pq_crates=(fleet-pki fleet-tls fleet-transport opamp fleet-core fleet-agent fleet-server fleet-tools)
+pq_crates=(fleet-pki fleet-tls fleet-transport opamp-connect fleet-core fleet-agent fleet-server fleet-tools)
 pq_features="$(printf '%s/post-quantum,' "${pq_crates[@]}")"
 pq_features="${pq_features%,}"
 pq_packs=()
@@ -331,25 +332,28 @@ if grep -qE '\[([^]]*,)?(system-proxy|client-proxy-system)(,[^]]*)?\]' <<< "$cli
     "-i reqwest' shows the path" >&2
   exit 1
 fi
-# opamp's normal graph with both sides and without post-quantum, each line a package. Read on its
-# own, so a failing 'cargo tree' fails the run instead of reading as no fleet-pki.
-if ! opamp_graph="$(cargo tree -p opamp --locked -e normal --target all --no-default-features \
+# opamp-connect's normal graph with both sides and without post-quantum, each line a package.
+# Read on its own, so a failing 'cargo tree' fails the run instead of reading as no fleet-pki.
+if ! opamp_graph="$(cargo tree -p opamp-connect --locked -e normal --target all --no-default-features \
   --features client,server --prefix none --format '{p}')"; then
-  echo "'cargo tree -p opamp' failed, so the check that a classical opamp links no fleet-pki" \
-    "(DEV-nine-crates-transport-apart §25) cannot run" >&2
+  echo "'cargo tree -p opamp-connect' failed, so the check that a classical opamp-connect links no" \
+    "fleet-pki (DEV-ten-crates-drivers-apart §25) cannot run" >&2
   exit 1
 fi
-# A graph that names neither opamp nor its fleet-tls is no graph of opamp, and proves nothing.
-if ! grep -qE '^opamp ' <<< "$opamp_graph" || ! grep -qE '^fleet-tls ' <<< "$opamp_graph"; then
-  echo "'cargo tree -p opamp' printed no graph that names opamp and fleet-tls, so the check that" \
-    "a classical opamp links no fleet-pki (DEV-nine-crates-transport-apart §25) cannot run" >&2
+# A graph that names neither opamp-connect nor its fleet-tls is no graph of opamp-connect, and
+# proves nothing.
+if ! grep -qE '^opamp-connect ' <<< "$opamp_graph" || ! grep -qE '^fleet-tls ' <<< "$opamp_graph"; then
+  echo "'cargo tree -p opamp-connect' printed no graph that names opamp-connect and fleet-tls, so" \
+    "the check that a classical opamp-connect links no fleet-pki (DEV-ten-crates-drivers-apart §25)" \
+    "cannot run" >&2
   exit 1
 fi
 if grep -qE '^fleet-pki ' <<< "$opamp_graph"; then
-  echo "a classical opamp links fleet-pki: the normal dependency graph of opamp with client and" \
-    "server and without post-quantum names it, which fleet-tls takes only behind post-quantum" \
-    "(DEV-nine-crates-transport-apart §25, §26); 'cargo tree -p opamp -e normal,features" \
-    "--no-default-features --features client,server -i fleet-pki' shows the path" >&2
+  echo "a classical opamp-connect links fleet-pki: the normal dependency graph of opamp-connect" \
+    "with client and server and without post-quantum names it, which fleet-tls takes only behind" \
+    "post-quantum (DEV-ten-crates-drivers-apart §25, §26); 'cargo tree -p opamp-connect" \
+    "-e normal,features --no-default-features --features client,server -i fleet-pki' shows the" \
+    "path" >&2
   exit 1
 fi
 # fleet-transport's graph without a feature, each line a package. Read on its own, so a failing
@@ -473,9 +477,9 @@ if ((${#sel[@]})); then cargo clippy "${sel[@]}" --all-targets --locked -- -D wa
 if ((${#pq_sel[@]})); then
   cargo clippy "${pq_sel[@]}" --all-targets --locked --features "$pq_features" -- -D warnings
 fi
-if in_scope opamp; then
-  for feature in "" client server post-quantum client,post-quantum server,post-quantum; do
-    cargo clippy -p opamp --all-targets --locked --no-default-features --features "$feature" -- -D warnings
+if in_scope opamp-connect; then
+  for feature in "" client server client,post-quantum server,post-quantum; do
+    cargo clippy -p opamp-connect --all-targets --locked --no-default-features --features "$feature" -- -D warnings
   done
 fi
 if in_scope fleet-pki; then

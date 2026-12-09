@@ -1,4 +1,4 @@
-//! One Agent's OpAMP state machine, as the specification defines it (DEV-nine-crates-transport-apart).
+//! One Agent's OpAMP state machine, as the specification defines it (DEV-ten-crates-drivers-apart).
 //!
 //! It decides **which** fields a report carries — a full snapshot or only what changed, and only
 //! what the Server's Capability Set licenses — and settles what a reply means for the protocol:
@@ -8,8 +8,8 @@
 //! [`Received`].
 //!
 //! It performs no I/O and needs only `opamp` and the standard library, so a program that brings its
-//! own I/O can drive it directly; [`ws`](crate::client::ws) and [`http`](crate::client::http) are the drivers this
-//! crate offers on top of it.
+//! own I/O can drive it directly; the drivers of `opamp-connect` are built on top of it
+//! (DEV-ten-crates-drivers-apart §7).
 
 use std::time::Duration;
 

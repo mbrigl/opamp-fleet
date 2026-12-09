@@ -1,5 +1,6 @@
-# Cargo workspace (DEV-nine-crates-transport-apart): the Server and the Client are two binaries sharing one wire layer
-# (`opamp`, publishable, with the client and the server behind features — DEV-nine-crates-transport-apart) and
+# Cargo workspace (DEV-ten-crates-drivers-apart): the Server and the Client are two binaries sharing one protocol
+# (`opamp`, publishable, without input or output, and `opamp-connect`, publishable, its drivers
+# with the client and the server behind features — DEV-ten-crates-drivers-apart §30) and
 # the project's own common code: `fleet-core`, what the Server shares with the Client or the operator
 # tool, and `fleet-util`, what only the Client and the tool share (DEV-nine-crates-transport-apart).
 # Keys, certificate requests and certificates are in `fleet-pki`, publishable and named by nothing
@@ -14,7 +15,7 @@
 # resolve the same compiler and dependency versions and cannot drift apart on the wire format.
 [workspace]
 resolver = "2"
-members = ["crates/fleet-pki", "crates/fleet-tls", "crates/fleet-transport", "crates/opamp", "crates/fleet-core", "crates/fleet-util", "crates/fleet-server", "crates/fleet-agent", "crates/fleet-tools"]
+members = ["crates/fleet-pki", "crates/fleet-tls", "crates/fleet-transport", "crates/opamp", "crates/opamp-connect", "crates/fleet-core", "crates/fleet-util", "crates/fleet-server", "crates/fleet-agent", "crates/fleet-tools"]
 
 [workspace.package]
 version = "0.8.11"
@@ -26,6 +27,7 @@ publish = false
 # Versions are pinned once here and referenced from each crate with `<dep>.workspace = true`.
 [workspace.dependencies]
 opamp = { path = "crates/opamp", version = "0.20" }
+opamp-connect = { path = "crates/opamp-connect", version = "0.1" }
 fleet-pki = { path = "crates/fleet-pki", version = "0.1" }
 fleet-tls = { path = "crates/fleet-tls", version = "0.1" }
 fleet-transport = { path = "crates/fleet-transport", version = "0.1" }

@@ -16,7 +16,9 @@ use std::time::Duration;
 use crate::locked::{Locked, SecretKind};
 use fleet_transport::server::listen::{Handle, Listener, HEADER_READ_TIMEOUT};
 use opamp::proto::{AgentToServer, ServerCapabilities, ServerToAgent, ServerToAgentFlags};
-use opamp::server::{Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transports};
+use opamp_connect::server::{
+    Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transports,
+};
 use tracing::{debug, info, warn};
 use zeroize::Zeroizing;
 
@@ -104,7 +106,7 @@ impl Endpoint {
         });
         // WebSocket-only, and on any path: this listener serves exactly one local process, so
         // there is nothing to route by.
-        let app = opamp::server::router(
+        let app = opamp_connect::server::router(
             handler,
             Settings {
                 max_message_size: self.max_message_size,

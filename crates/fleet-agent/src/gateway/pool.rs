@@ -156,7 +156,7 @@ impl Pool {
         // An upstream that sends nothing for a heartbeat interval, not even the pong to a ping
         // sent half-way, is taken for lost, by `fleet-transport`'s watch; opening is bounded by
         // `connect_websocket` (API-silent-websocket-is-ended).
-        let silence = opamp::client::ws::silence_of(upstream.heartbeat);
+        let silence = opamp_connect::client::ws::silence_of(upstream.heartbeat);
         let socket = upstream.connect_websocket().await?;
 
         let (mut sink, mut stream) = socket.split();

@@ -17,9 +17,10 @@ use prost::Message as _;
 use tokio_tungstenite::tungstenite::http::header::AUTHORIZATION;
 use tokio_tungstenite::tungstenite::http::{HeaderMap, HeaderValue};
 
-use super::{http, ws, Ended, Session, StopSignal};
-use crate::endpoint::PROTOBUF_CONTENT_TYPE;
-use crate::proto::AgentToServer;
+use super::{http, ws};
+use opamp::client::{Ended, Session, StopSignal};
+use opamp::endpoint::PROTOBUF_CONTENT_TYPE;
+use opamp::proto::AgentToServer;
 
 /// How long one plain-HTTP exchange, and the probe, may take.
 pub const HTTP_TIMEOUT: Duration = Duration::from_secs(30);

@@ -19,7 +19,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use fleet_transport::server::listen::PeerCertificate;
 use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::server::{
+use opamp_connect::server::{
     Closing, Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Unreadable,
 };
 use serde::Deserialize;
@@ -72,7 +72,7 @@ pub fn router(cases: Arc<AgentCases>) -> Router {
         )
         .with_state(cases.clone());
     let fleet = Fleet(cases.clone());
-    let mut router = opamp::server::router(Arc::new(fleet), settings).merge(gateways);
+    let mut router = opamp_connect::server::router(Arc::new(fleet), settings).merge(gateways);
     if cases.requires_admission() {
         // The outermost layer: every plain-HTTP POST and the upgrade GET — checked before the
         // WebSocket upgrade completes — answers 401 without a certificate that admits.
@@ -86,7 +86,7 @@ pub fn router(cases: Arc<AgentCases>) -> Router {
 /// The listener asks for no client certificate, and nothing here reads one.
 pub fn enrolment_router(cases: Arc<AgentCases>) -> Router {
     let settings = Settings::new(cases.max_message_size());
-    opamp::server::router(Arc::new(Fleet(cases.clone())), settings)
+    opamp_connect::server::router(Arc::new(Fleet(cases.clone())), settings)
         // On the routes alone: a path the listener does not serve is `404` before any token is
         // read (SEC-enrolment-by-token §1).
         .route_layer(middleware::from_fn_with_state(cases, admit_token))
@@ -469,7 +469,7 @@ impl Handler for Fleet {
                 proofs,
                 request.extensions.get::<Peer>(),
                 request.extensions.get::<crate::enrolment_token::Admitted>(),
-                request.transport == opamp::server::Transport::WebSocket,
+                request.transport == opamp_connect::server::Transport::WebSocket,
                 request.peer,
             )
             .ok_or_else(|| Rejection {

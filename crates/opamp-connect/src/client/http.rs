@@ -8,14 +8,14 @@
 
 use std::time::Duration;
 
-use crate::endpoint::PROTOBUF_CONTENT_TYPE;
-use crate::proto::{AgentToServer, ServerToAgent};
-use crate::uid::InstanceUid;
 use fleet_transport::client::Backoff;
+use opamp::endpoint::PROTOBUF_CONTENT_TYPE;
+use opamp::proto::{AgentToServer, ServerToAgent};
+use opamp::uid::InstanceUid;
 use prost::Message;
 use tracing::{info, warn};
 
-use super::{AfterReply, Ended, ReportSink, Session, StopSignal};
+use opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
 
 /// One plain-HTTP connection's material, built by the application.
 pub struct Settings {
@@ -448,8 +448,8 @@ mod tests {
     async fn refusals_that_name_no_wait_are_polled_at_growing_intervals() {
         let unavailable = {
             let reply = ServerToAgent {
-                error_response: Some(crate::proto::ServerErrorResponse {
-                    r#type: crate::proto::ServerErrorResponseType::Unavailable as i32,
+                error_response: Some(opamp::proto::ServerErrorResponse {
+                    r#type: opamp::proto::ServerErrorResponseType::Unavailable as i32,
                     ..Default::default()
                 }),
                 ..Default::default()

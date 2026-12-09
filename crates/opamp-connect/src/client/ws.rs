@@ -4,19 +4,19 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
-use crate::frame;
-use crate::proto::{AgentToServer, ServerToAgent};
 use fleet_transport::client::ws::{Connect, Connector, Live, Liveness, Silence, Socket};
 use fleet_transport::client::Backoff;
 use fleet_transport::proxy::Proxy;
 use futures_util::{SinkExt, StreamExt};
+use opamp::frame;
+use opamp::proto::{AgentToServer, ServerToAgent};
 use tokio_tungstenite::tungstenite::http::{HeaderMap, StatusCode};
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use tracing::{info, warn};
 
-use super::{AfterReply, Ended, ReportSink, Session, StopSignal};
+use opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
 
 /// One WebSocket connection's material, built by the application.
 pub struct Settings {
@@ -734,7 +734,7 @@ mod tests {
             let mut socket = accept_async(stream).await.expect("handshake");
             let _ = socket.next().await;
             let reply =
-                crate::frame::encode_within(&ServerToAgent::default(), 4096).expect("encode");
+                opamp::frame::encode_within(&ServerToAgent::default(), 4096).expect("encode");
             socket
                 .send(Message::Binary(reply.into()))
                 .await
@@ -804,7 +804,7 @@ mod tests {
         let (stream, _) = listener.accept().await.expect("accept");
         let mut socket = accept_async(stream).await.expect("handshake");
         let _ = socket.next().await;
-        let reply = crate::frame::encode_within(&ServerToAgent::default(), 4096).expect("encode");
+        let reply = opamp::frame::encode_within(&ServerToAgent::default(), 4096).expect("encode");
         socket
             .send(Message::Binary(reply.into()))
             .await

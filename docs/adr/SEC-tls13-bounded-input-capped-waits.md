@@ -172,9 +172,9 @@ Forces that shape the rate limit:
   [`opamp::client::protocol`](../../crates/opamp/src/client/protocol.rs) turns it into a wait,
   the `retry_info` or 30 s without one.
   - On a WebSocket the Client closes the connection, waits, and reconnects with a full report from
-    every Agent it carries ([`ws.rs`](../../crates/opamp/src/client/ws.rs)).
+    every Agent it carries ([`ws.rs`](../../crates/opamp-connect/src/client/ws.rs)).
   - On plain HTTP it waits and resumes its routine reports
-    ([`http.rs`](../../crates/opamp/src/client/http.rs)).
+    ([`http.rs`](../../crates/opamp-connect/src/client/http.rs)).
 - **A refused message loses nothing.** The Server detects a gap in `sequence_num` and answers the
   next message it processes with `ReportFullState` (`fleet/session.rs`). The Baseline's *Retrying
   Messages* section lets a Client keep one up-to-date message of each kind rather than a queue.
@@ -852,11 +852,11 @@ None.
     `RETRY_AFTER`;
   - [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs): the `sequence_num` gap;
   - [`audit_log.rs`](../../crates/fleet-server/src/audit_log.rs): the `unrecorded_before` count;
-  - [`server.rs`](../../crates/opamp/src/server.rs): the `Handler` dispatch;
+  - [`server.rs`](../../crates/opamp-connect/src/server.rs): the `Handler` dispatch;
   - the Client's handling of `Unavailable` in
     [`protocol.rs`](../../crates/opamp/src/client/protocol.rs),
-    [`ws.rs`](../../crates/opamp/src/client/ws.rs) and
-    [`http.rs`](../../crates/opamp/src/client/http.rs);
+    [`ws.rs`](../../crates/opamp-connect/src/client/ws.rs) and
+    [`http.rs`](../../crates/opamp-connect/src/client/http.rs);
   - its routing by `instance_uid` in [`engine.rs`](../../crates/fleet-agent/src/engine.rs);
   - the Gateway's per-exchange `Downstream` in
     [`gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs) and its downward routing in
@@ -976,9 +976,10 @@ The transports and the message size limit (clauses 1 to 3):
 - [`crates/opamp/src/websocket.rs`](../../crates/fleet-transport/src/websocket.rs):
   `every_websocket_reads_into_a_small_buffer_under_the_configured_limit` (clause 3). Both ends
   build their WebSocket configuration there, with the configured limit.
-- [`crates/opamp/tests/client_connection.rs`](../../crates/opamp/tests/client_connection.rs):
+-
+  [`crates/opamp/tests/client_connection.rs`](../../crates/opamp-connect/tests/client_connection.rs):
   `a_websocket_message_larger_than_the_read_buffer_arrives_whole` (clause 3).
-- [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp/tests/server_endpoint.rs):
+- [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp-connect/tests/server_endpoint.rs):
   `an_oversized_message_left_unread_is_answered_by_a_graceful_close` (clause 3). The peer reads
   the `1009` close, not a reset.
 -
@@ -993,16 +994,16 @@ Reconnection, the cap on a named wait, and the bound on new connections (clause 
   `two_backoffs_do_not_produce_the_same_ladder`,
   `the_first_reconnect_after_a_lost_connection_is_drawn_over_thirty_seconds` and
   `a_named_wait_is_floored_at_the_next_step`;
-- [`crates/opamp/src/client/ws.rs`](../../crates/opamp/src/client/ws.rs):
+- [`crates/opamp/src/client/ws.rs`](../../crates/opamp-connect/src/client/ws.rs):
   `a_refused_upgrade_waits_its_retry_after_or_the_next_step`,
   `a_named_wait_past_the_cap_waits_the_cap`,
   `an_honoured_unavailable_waits_the_named_wait_and_draws_nothing_on_top` and
   `consecutive_unavailables_grow_along_the_backoff_until_a_reply_is_handled`;
-- [`crates/opamp/src/client/http.rs`](../../crates/opamp/src/client/http.rs):
+- [`crates/opamp/src/client/http.rs`](../../crates/opamp-connect/src/client/http.rs):
   `refusals_that_name_no_wait_are_polled_at_growing_intervals`;
 - [`crates/opamp/src/client/protocol.rs`](../../crates/opamp/src/client/protocol.rs):
   `an_unavailable_of_a_day_waits_the_cap`;
-- [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+- [`crates/opamp/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs):
   `new_connections_past_the_rate_are_answered_503_with_a_spread_retry_after`, at a rate of 20;
   `a_tls_connection_past_the_rate_is_answered_503_over_http_1_1`;
   `a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed` and
@@ -1026,12 +1027,13 @@ TLS 1.3 alone and plaintext on LOOPBACK alone (clauses 2, 5 and 6):
   `the_provider_offers_tls_1_3_suites_alone` (clause 5);
   [`crates/opamp/src/endpoint.rs`](../../crates/opamp/src/endpoint.rs):
   `only_the_loopback_literals_are_loopback` (clause 6).
-- [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+- [`crates/opamp/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs):
   `a_client_offering_only_tls_1_2_is_refused` (clause 5),
   `a_plaintext_listener_off_the_loopback_is_refused` (clause 6).
-- [`crates/opamp/tests/client_connection.rs`](../../crates/opamp/tests/client_connection.rs):
+-
+  [`crates/opamp/tests/client_connection.rs`](../../crates/opamp-connect/tests/client_connection.rs):
   `a_tls12_only_server_fails_the_handshake` (clause 5).
-- [`crates/opamp/src/client/connection.rs`](../../crates/opamp/src/client/connection.rs):
+- [`crates/opamp/src/client/connection.rs`](../../crates/opamp-connect/src/client/connection.rs):
   `plaintext_is_refused_off_the_loopback_literals` and
   `plaintext_off_the_loopback_is_refused_before_connecting` (clauses 2, 6).
 - [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
@@ -1105,12 +1107,12 @@ Connection setup, the drain, the pace floor, the connection cap and HTTP/2 (clau
   `a_connection_that_never_finishes_its_headers_is_hung_up_on`,
   `an_established_session_outlives_the_header_bound` (clauses 15, 18).
 - Clause 15's first-request bound, with the bound driven short, in
-  [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+  [`crates/opamp/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs):
   `a_peer_silent_before_its_first_request_is_hung_up_on`,
   `a_peer_silent_after_the_tls_handshake_is_hung_up_on`.
 - Clause 18's floor, over real connections to `opamp`'s listener with the floor driven short. The
   tests run in real time, since a paused clock fires a socket's timeouts at once.
-  [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+  [`crates/opamp/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs):
   `a_body_that_never_arrives_is_answered_408`, `a_body_that_trickles_is_answered_408`,
   `a_slow_body_above_the_floor_is_taken_whole`,
   `a_websocket_message_that_trickles_closes_with_1008`,
@@ -1119,28 +1121,30 @@ Connection setup, the drain, the pace floor, the connection cap and HTTP/2 (clau
   [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   `an_upload_that_stops_is_answered_408_and_leaves_nothing_staged`, on the Operator plane.
 - The end of a session after its close, in
-  [`crates/opamp/src/server.rs`](../../crates/opamp/src/server.rs), each also marked
+  [`crates/opamp/src/server.rs`](../../crates/opamp-connect/src/server.rs), each also marked
   `Verifies: SEC-writes-held-to-pace-floor`. The drain after the close is
   [SEC-writes-held-to-pace-floor §7](SEC-writes-held-to-pace-floor.md)'s:
   - `a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time` and
     `a_peer_that_floods_after_the_close_is_dropped_after_the_drain_bytes`, after the `1009` close
     of clause 3;
   - `a_session_ended_by_a_revocation_reads_on_after_its_1008_close`.
-- Clause 17, in [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+- Clause 17,
+  in [`crates/opamp/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs):
   `a_spread_drain_closes_the_sessions_over_its_window` and
   `a_drain_cuts_a_stuck_websocket_session_at_its_deadline`;
   [`crates/fleet-server/tests/ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
   `a_shutdown_closes_the_websocket_sessions_before_serve_returns`;
   [`crates/fleet-server/tests/shutdown_signal.rs`](../../crates/fleet-server/tests/shutdown_signal.rs):
   `sigterm_shuts_the_server_down_gracefully`.
-- Clause 19: in [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs),
+- Clause 19:
+  in [`crates/opamp/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs),
   `connections_past_the_cap_are_refused_while_established_ones_keep_working` and
   `a_websocket_session_holds_its_place_of_the_cap`;
   in [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs),
   `max_connections_defaults_per_plane_and_zero_is_refused`.
 - Clause 20, with the frames written by hand, since the workspace has no HTTP/2 client:
   - `an_http2_peer_is_offered_a_hundred_streams_at_most` in
-    [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs): the
+    [`crates/opamp/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs): the
     listener's `SETTINGS` frame carries `SETTINGS_MAX_CONCURRENT_STREAMS` of 100;
   - `an_http2_peer_that_answers_no_ping_is_dropped` in
     [`crates/opamp/src/server/listen.rs`](../../crates/fleet-transport/src/server/listen.rs),

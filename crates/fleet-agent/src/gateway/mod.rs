@@ -41,10 +41,10 @@ use fleet_transport::server::listen::{
     ClientAuth, Handle, Listener, PeerCertificate, ServerTls, HEADER_READ_TIMEOUT,
 };
 use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::server::{
+use opamp::uid::InstanceUid;
+use opamp_connect::server::{
     Closing, Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transport, Unreadable,
 };
-use opamp::uid::InstanceUid;
 use tokio::sync::{mpsc, oneshot};
 use tracing::{debug, info, warn};
 
@@ -328,7 +328,7 @@ pub async fn run_on_timed(
     // The receive and send limits the Baseline requires, enforced per hop; beside the OpAMP
     // endpoint, the download route the Agents behind this Gateway resolve their offers against
     // (CLT-modes-and-gateway §15), and the floors they hold them to (PKG-versions-high-water-mark-floor §16).
-    let app = opamp::server::router(handler, Settings::new(config.max_message_size_bytes))
+    let app = opamp_connect::server::router(handler, Settings::new(config.max_message_size_bytes))
         .merge(cache::router(downloads))
         .merge(floors::router(floors));
 
@@ -2918,8 +2918,8 @@ mod tests {
     /// certificate would in the `x-test-host` header, which stands for the certificate.
     async fn serving(forwarding: Forwarding) -> std::net::SocketAddr {
         let certificates: Arc<Mutex<std::collections::HashMap<String, Vec<u8>>>> = Arc::default();
-        let app = opamp::server::router(Arc::new(forwarding), Settings::new(64 << 20)).layer(
-            axum::middleware::from_fn(
+        let app = opamp_connect::server::router(Arc::new(forwarding), Settings::new(64 << 20))
+            .layer(axum::middleware::from_fn(
                 move |mut request: axum::extract::Request, next: axum::middleware::Next| {
                     let certificates = certificates.clone();
                     async move {
@@ -2941,8 +2941,7 @@ mod tests {
                         next.run(request).await
                     }
                 },
-            ),
-        );
+            ));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind");

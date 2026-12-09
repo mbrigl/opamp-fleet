@@ -11,7 +11,7 @@
 //! The test reads source text, not the compiled crate, so every `cfg` branch is checked whatever
 //! the host — the Windows and macOS paths included. Code under `#[cfg(test)]` is not checked.
 //!
-//! The crate edges of DEV-nine-crates-transport-apart §26 and §27: a crate below the ends names in
+//! The crate edges of DEV-ten-crates-drivers-apart §26 and §27: a crate below the ends names in
 //! its manifest only the workspace crates `CRATE_EDGES` gives it, no crate re-exports an item of a
 //! neutral crate, and the shipped code of a neutral crate names no URI, no name and no workspace
 //! crate of this project.
@@ -54,14 +54,26 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("endpoint", Core),
             ("frame", Core),
             ("uid", Core),
+            // The client's protocol and the traits a driver calls, with no I/O
+            // (DEV-ten-crates-drivers-apart §7).
             ("client", Core),
             ("client::protocol", Core),
+            ("server", Core),
+            // The server side of an Agent's protocol state, with no I/O.
+            ("server::protocol", Core),
+        ],
+    ),
+    (
+        "opamp-connect",
+        &[
+            ("", Root),
+            // The drivers of the protocol, on `tokio`, `reqwest`, `tokio-tungstenite`, `axum` and
+            // `fleet-transport` (DEV-ten-crates-drivers-apart §30).
+            ("client", Adapter),
             ("client::connection", Adapter),
             ("client::http", Adapter),
             ("client::ws", Adapter),
             ("server", Adapter),
-            // The server side of an Agent's protocol state, with no I/O.
-            ("server::protocol", Core),
         ],
     ),
     (
@@ -439,6 +451,7 @@ const CLOCKS: &[&str] = &["SystemTime", "Instant"];
 /// The workspace crates a core module may reach into, by the name code uses for them.
 const WORKSPACE_CRATES: &[(&str, &str)] = &[
     ("opamp", "opamp"),
+    ("opamp_connect", "opamp-connect"),
     ("fleet_pki", "fleet-pki"),
     ("fleet_tls", "fleet-tls"),
     ("fleet_transport", "fleet-transport"),
@@ -1385,7 +1398,7 @@ fn the_rule_tells_a_value_from_a_technology() {
         "std::time::SystemTime::now",
         "crate::service::runtime::run",
         "super::process::Runner",
-        "opamp::client::ws::run",
+        "opamp_connect::client::ws::run",
     ] {
         assert!(
             judged(technology),
@@ -1404,15 +1417,15 @@ fn a_reexport_is_judged_by_where_the_item_is() {
         let segments: Vec<String> = path.split("::").map(String::from).collect();
         violation(krate, module, &segments, &locked, &reexports)
     };
-    // `opamp::client` is core and re-exports the connection description, which builds TLS and an
+    // `opamp_connect::client` re-exports the connection description, which builds TLS and an
     // HTTP client.
     assert!(judged(
         "fleet-agent",
         "supervisor::restart",
-        "opamp::client::Connection"
+        "opamp_connect::client::Connection"
     )
     .is_some());
-    assert!(judged("opamp", "client", "connection::Connection").is_some());
+    assert!(judged("opamp-connect", "client", "connection::Connection").is_some());
     // What `opamp::client` defines itself is core.
     assert!(judged(
         "fleet-agent",
@@ -1429,7 +1442,8 @@ const CRATE_EDGES: &[(&str, &[&str])] = &[
     ("fleet-pki", &[]),
     ("fleet-tls", &["fleet-pki"]),
     ("fleet-transport", &["fleet-tls"]),
-    ("opamp", &["fleet-tls", "fleet-transport"]),
+    ("opamp", &[]),
+    ("opamp-connect", &["opamp", "fleet-tls", "fleet-transport"]),
     ("fleet-core", &["fleet-pki"]),
     ("fleet-util", &["fleet-core"]),
 ];
@@ -1844,6 +1858,110 @@ mod tests { const T: &str = "urn:opamp-fleet:x"; use fleet_core::csr; }
             "3: names urn:opamp-fleet:",
             "4: names opamp-fleet",
             "5: names opamp::tls::provider",
+        ]
+    );
+}
+
+/// The crates the core of `opamp` depends on, and nothing else (DEV-ten-crates-drivers-apart §1).
+const OPAMP_CORE_DEPENDENCIES: &[&str] = &["flate2", "prost", "uuid"];
+
+/// The core of `opamp` depends on `prost`, `uuid` and `flate2` alone and declares no feature: the
+/// drivers and every dependency they bring are `opamp-connect`'s
+/// (DEV-ten-crates-drivers-apart §1, §3, §30).
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn the_opamp_core_depends_on_prost_uuid_and_flate2_alone() {
+    let manifest = read_manifest(crates_dir().join("opamp/Cargo.toml"));
+    let named: Vec<&str> = manifest
+        .get("dependencies")
+        .and_then(toml::Value::as_table)
+        .map(|deps| deps.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    assert_eq!(
+        named, OPAMP_CORE_DEPENDENCIES,
+        "crates/opamp/Cargo.toml: [dependencies] names other crates than prost, uuid and flate2"
+    );
+    assert!(
+        manifest.get("target").is_none(),
+        "crates/opamp/Cargo.toml: a target-specific table adds dependencies to the core"
+    );
+    let features = manifest
+        .get("features")
+        .and_then(toml::Value::as_table)
+        .map(|f| f.keys().cloned().collect::<Vec<_>>())
+        .unwrap_or_default();
+    assert!(
+        features.is_empty(),
+        "crates/opamp/Cargo.toml declares features, which are opamp-connect's: {features:?}"
+    );
+}
+
+/// What in the shipped code `src` reads a clock, logs, runs on `tokio` or reaches the network, by
+/// its line (DEV-ten-crates-drivers-apart §30).
+fn opamp_core_breaks(src: &str) -> Vec<String> {
+    paths(&tokenize(src))
+        .into_iter()
+        .filter_map(|Named { segments, line, .. }| {
+            let clock = segments
+                .windows(2)
+                .any(|w| CLOCKS.contains(&w[0].as_str()) && w[1] == "now");
+            let root = segments.first().map(String::as_str);
+            let technology = matches!(root, Some("tokio" | "tracing"))
+                || segments.starts_with(&["std".to_string(), "net".to_string()]);
+            (clock || technology).then(|| format!("{line}: names {}", segments.join("::")))
+        })
+        .collect()
+}
+
+/// The shipped code of `opamp` reads no clock, logs nothing and opens no socket: it names neither
+/// `Instant::now` nor `SystemTime::now`, nor `tokio`, `tracing` or `std::net`
+/// (DEV-ten-crates-drivers-apart §30).
+/// Verifies: DEV-ten-crates-drivers-apart
+#[test]
+fn the_opamp_core_reads_no_clock_and_logs_nothing() {
+    let src = crates_dir().join("opamp/src");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    files.sort();
+    assert!(!files.is_empty(), "opamp has shipped code");
+    let mut found = Vec::new();
+    for file in files {
+        let shown = file
+            .strip_prefix(crates_dir())
+            .unwrap()
+            .display()
+            .to_string();
+        found.extend(
+            opamp_core_breaks(&fs::read_to_string(&file).unwrap())
+                .into_iter()
+                .map(|why| format!("{shown}:{why}")),
+        );
+    }
+    assert!(
+        found.is_empty(),
+        "the core of opamp reads a clock, logs, or does input or output: {found:#?}"
+    );
+}
+
+/// The scan of the core finds a clock read, a log, `tokio` and `std::net`, and passes a held
+/// `Duration` and test code.
+#[test]
+fn the_opamp_core_check_finds_a_clock_a_log_and_a_socket() {
+    let src = r#"use std::time::{Duration, Instant};
+pub fn f(d: Duration) { let _ = Instant::now(); }
+pub fn g() { tracing::info!("x"); }
+pub async fn h() { tokio::time::sleep(std::time::Duration::ZERO).await; }
+pub fn i() { let _ = std::net::TcpStream::connect("x"); }
+#[cfg(test)]
+mod tests { fn t() { let _ = std::time::SystemTime::now(); } }
+"#;
+    assert_eq!(
+        opamp_core_breaks(src),
+        [
+            "2: names Instant::now",
+            "3: names tracing::info",
+            "4: names tokio::time::sleep",
+            "5: names std::net::TcpStream::connect",
         ]
     );
 }

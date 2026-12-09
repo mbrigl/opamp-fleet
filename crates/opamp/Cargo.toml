@@ -1,7 +1,7 @@
 [package]
 name = "opamp"
-description = "The OpAMP communication layer: protobuf types generated from the specification, framing and body rules, and an agent's client and a server endpoint, on the listener and connect of fleet-transport"
-# The Baseline's MAJOR.MINOR, and a patch number of the crate's own (DEV-nine-crates-transport-apart) — not the product's
+description = "The OpAMP protocol without input or output: protobuf types generated from the specification, framing and body rules, and the protocol logic of an agent and a server"
+# The Baseline's MAJOR.MINOR, and a patch number of the crate's own (DEV-ten-crates-drivers-apart) — not the product's
 # release number in `[workspace.package]`. A test fails when it disagrees with `BASELINE`.
 version = "0.20.0"
 edition.workspace = true
@@ -14,94 +14,18 @@ keywords = ["opamp", "opentelemetry", "protobuf", "agent-management"]
 categories = ["network-programming", "encoding"]
 include = ["build.rs", "src/**", "proto/**", "README.md", "LICENSE", "NOTICE"]
 
-# Neither side is on by default: without features this is the wire layer alone, and a program that
-# wants only the types pulls no web framework (DEV-nine-crates-transport-apart).
-[features]
-client = ["dep:tokio", "dep:tracing", "dep:tokio-tungstenite", "dep:futures-util", "dep:reqwest", "dep:rustls", "dep:fleet-tls", "fleet-tls/client", "dep:fleet-transport", "fleet-transport/client"]
-server = ["dep:tokio", "dep:tracing", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:tokio-tungstenite", "dep:futures-util", "dep:fleet-transport", "fleet-transport/server"]
-# Turns on `post-quantum` of `fleet-tls` (DEV-nine-crates-transport-apart §3): the hybrid key
-# exchange X25519MLKEM768 in `fleet_tls::provider()`, offered first beside the classical groups,
-# off by default, so a default build carries no ML-KEM code (SEC-key-exchange-hybrid-ml-kem §7);
-# and ML-DSA-65 in that provider, so both ends present and verify ML-DSA chains
-# (SEC-agent-plane-ml-dsa-chains §3). It takes effect with `client`, which builds the TLS it
-# joins. It turns on `post-quantum` of `fleet-transport` as well, whose listener serves the second,
-# ML-DSA identity with `server` (DEV-nine-crates-transport-apart §3, §29).
-post-quantum = ["fleet-tls?/post-quantum", "fleet-transport?/post-quantum"]
-
+# No feature and no input or output: the wire layer and the protocol logic of both sides, on
+# prost, uuid and flate2 alone (DEV-ten-crates-drivers-apart §1, §30). The drivers, which connect
+# and serve, are `opamp-connect`'s.
 [dependencies]
 prost.workspace = true
 uuid.workspace = true
-# DEV-nine-crates-transport-apart: the endpoint's gzip MUST, written once for both ends.
+# DEV-ten-crates-drivers-apart: the endpoint's gzip MUST, written once for both ends.
 flate2.workspace = true
-tokio = { workspace = true, optional = true }
-tracing = { workspace = true, optional = true }
-tokio-tungstenite = { workspace = true, optional = true }
-futures-util = { workspace = true, optional = true }
-reqwest = { workspace = true, optional = true }
-axum = { workspace = true, optional = true }
-# The TLS the client builds from the material an application hands it
-# (DEV-nine-crates-transport-apart §4): `fleet-tls`, one of the two workspace crates `opamp` names
-# (DEV-nine-crates-transport-apart §26), and the rustls types its configurations are.
-fleet-tls = { workspace = true, optional = true }
-rustls = { workspace = true, optional = true }
-# The connections both sides share, below the protocol (DEV-nine-crates-transport-apart §26, §29):
-# the rule that plaintext goes to the loopback literals alone, by which the connection description
-# refuses it, the backoff, the reading of a `Retry-After`, the bounded opening of a WebSocket and
-# the watch on a silent one, which both drivers take, and the listener with its pace floors and
-# the paced WebSocket upgrade the endpoint builds on.
-fleet-transport = { workspace = true, optional = true }
-# Named by `server` as DEV-nine-crates-transport-apart §3 lists it. The upgrade that takes the
-# connection through hyper is `fleet-transport`'s paced upgrade now, so `opamp`'s code names
-# neither; the record's list waits for the next normalization.
-hyper-util = { workspace = true, optional = true }
-hyper = { workspace = true, optional = true }
 
-[dev-dependencies]
-# The TLS of the peers and the listeners in the endpoint's tests, which a build with `server` alone
-# does not name (DEV-nine-crates-transport-apart §6).
-fleet-tls.workspace = true
-# Virtual time, so a test of a queue or a drain decides it when every task waits, not after a wait.
-tokio = { workspace = true, features = ["test-util"] }
-# Reading back what the WebSocket driver logs, such as the delay it drew.
-tracing-subscriber.workspace = true
-tokio-tungstenite.workspace = true
-futures-util.workspace = true
-reqwest.workspace = true
-rustls.workspace = true
-# Generating certificates for the TLS tests, rather than pasting fixtures that expire.
-rcgen.workspace = true
-# A real HTTP/2 client the write floor is held against.
-h2.workspace = true
-# The ML-DSA-65 certificates of the handshake tests, which rcgen cannot sign on ring
-# (SEC-agent-plane-ml-dsa-chains §3), and the keys that sign them.
-x509-cert = { workspace = true, features = ["builder", "pem"] }
-ml-dsa = { workspace = true, features = ["rand_core", "pkcs8"] }
-# The randomness the ML-DSA keys of those tests are drawn from.
-ring.workspace = true
-
-[[test]]
-name = "server_endpoint"
-required-features = ["server"]
-
-[[test]]
-name = "server_listen"
-required-features = ["server"]
-
-[[test]]
-name = "ml_dsa_handshake"
-required-features = ["server", "client", "post-quantum"]
-
-[[test]]
-name = "client_connection"
-required-features = ["client", "server"]
-
-# docs.rs shows every part, each marked with the feature it needs.
+# docs.rs builds the crate with all features, of which it has none (DEV-ten-crates-drivers-apart §3).
 [package.metadata.docs.rs]
 all-features = true
-rustdoc-args = ["--cfg", "docsrs"]
-
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(docsrs)"] }
 
 [build-dependencies]
 prost-build.workspace = true

@@ -16,7 +16,7 @@ use opamp::proto::{
     AgentToServer, DownloadableFile, PackageAvailable, PackageType, PackagesAvailable,
     ServerToAgent,
 };
-use opamp::server::{Handler, NoOutbound, Rejection, Reply, RequestInfo, Settings};
+use opamp_connect::server::{Handler, NoOutbound, Rejection, Reply, RequestInfo, Settings};
 
 /// The test's Server: the reports it received, in order, and the offer it answers the first one
 /// with, if any.
@@ -54,7 +54,7 @@ impl Handler for Recording {
 
 /// Serves `server` on an ephemeral loopback port, plaintext WebSocket.
 async fn spawn_server(server: Arc<Recording>) -> std::net::SocketAddr {
-    let app = opamp::server::router(
+    let app = opamp_connect::server::router(
         server,
         Settings::new(opamp::frame::DEFAULT_MAX_MESSAGE_SIZE),
     );

@@ -269,7 +269,7 @@ pub async fn verify(
     let tls = crate::tls::client_tls_for(config, candidate_cert)?;
     let mut candidate = crate::transport::connection_with(config, tls);
     candidate.endpoint = endpoint;
-    opamp::client::connection::probe(&candidate, probe_report).await
+    opamp_connect::client::connection::probe(&candidate, probe_report).await
 }
 
 #[cfg(test)]

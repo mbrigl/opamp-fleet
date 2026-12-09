@@ -24,14 +24,16 @@ default = []
 # PKG-signatures-hybrid-ml-dsa §14: ML-DSA-65 only in a build with this feature, off by default and
 # on in the release artifacts. Without it `[packages] verification_key_ml_dsa` fails the start.
 # Not a wrapped kind: scripts/check-rust.sh leaves it out of the kinds it lints one by one.
-# It also turns on the hybrid TLS key exchange of `opamp` and `fleet-tls`
+# It also turns on the hybrid TLS key exchange of `opamp-connect` and `fleet-tls`
 # (SEC-key-exchange-hybrid-ml-kem §7).
-post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum", "fleet-transport/post-quantum", "opamp/post-quantum"]
+post-quantum = ["fleet-core/post-quantum", "fleet-pki/post-quantum", "fleet-tls/post-quantum", "fleet-transport/post-quantum", "opamp-connect/post-quantum"]
 
 [dependencies]
 clap.workspace = true
-# The Client is an Agent upstream and a server for the Gateway and the Supervisor Endpoint.
-opamp = { workspace = true, features = ["client", "server"] }
+# The Client is an Agent upstream and a server for the Gateway and the Supervisor Endpoint: the
+# protocol, and its drivers of both sides (DEV-ten-crates-drivers-apart §30).
+opamp.workspace = true
+opamp-connect = { workspace = true, features = ["client", "server"] }
 # The TLS of every connection and every HTTPS client of the Client and the Gateway
 # (DEV-nine-crates-transport-apart §25).
 fleet-tls = { workspace = true, features = ["client"] }
@@ -89,8 +91,8 @@ async-trait.workspace = true
 # `network` on top of the workspace's `system`: the interface enumeration behind `host.ip` and
 # `host.mac` (CLT-agent-and-gateway-measures).
 sysinfo = { workspace = true, features = ["network"] }
-# The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway) is `opamp::server`'s, an axum router;
-# its WebSocket upgrade is `opamp`'s own (DEV-nine-crates-transport-apart). The HTTP engine under it — hyper, tower,
+# The downstream OpAMP endpoint of Gateway Mode (CLT-modes-and-gateway) is `opamp_connect::server`'s, an axum router;
+# its WebSocket upgrade is `opamp-connect`'s own (DEV-nine-crates-transport-apart). The HTTP engine under it — hyper, tower,
 # http-body — is already linked through reqwest; this adds the routing layer.
 axum.workspace = true
 # SEC-secrets-wiped-client-copies-locked: the Client's keys, the password and bytes of a

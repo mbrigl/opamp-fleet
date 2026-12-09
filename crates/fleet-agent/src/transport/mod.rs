@@ -6,8 +6,9 @@
 use std::time::Duration;
 
 use fleet_tls::client::ClientTls;
-use opamp::client::{AfterReply, Connection, Ended, ReportSink, Session, StopSignal};
+use opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
 use opamp::proto::{AgentToServer, ServerToAgent};
+use opamp_connect::client::Connection;
 use tracing::Instrument as _;
 
 use crate::config::ClientConfig;
@@ -594,7 +595,7 @@ pub async fn run(
         floors,
     };
     Ok(
-        match opamp::client::connection::run(&connection, &mut session, shutdown).await? {
+        match opamp_connect::client::connection::run(&connection, &mut session, shutdown).await? {
             Ended::Stopped => RunOutcome::Shutdown,
             Ended::Reconnect => RunOutcome::Reconfigured,
             // The only end the Client asks for is the self-update restart (CLT-self-update-one-lifecycle).

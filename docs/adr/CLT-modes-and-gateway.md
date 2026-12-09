@@ -983,7 +983,7 @@ These tests carry `Verifies: CLT-modes-and-gateway`. The one marked Q-2 also car
       Gateway admits a peer that sends one, and the Server receives none.
     - `a_downstream_connection_that_never_finishes_its_headers_is_hung_up_on` (clause 5). The
       downstream endpoint holds the header bound of the Server's Agent plane.
-  - [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+  - [`crates/opamp/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs):
     `a_client_offering_only_tls_1_2_is_refused`, against the listener and `ServerTls` the
     downstream endpoint is served with (clause 11).
   - [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):

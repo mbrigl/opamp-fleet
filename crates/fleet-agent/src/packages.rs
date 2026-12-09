@@ -481,7 +481,7 @@ fn with_headers(
                 "the offered download header {key:?} carries a value that is not a valid header"
             )
         })?;
-        // As the OpAMP transport marks its own credential (`opamp::client::connection`).
+        // As the OpAMP transport marks its own credential (`opamp_connect::client::connection`).
         value.set_sensitive(true);
         request = request.header(name, value);
     }

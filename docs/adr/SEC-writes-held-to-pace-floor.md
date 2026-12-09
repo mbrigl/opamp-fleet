@@ -303,8 +303,8 @@ None.
 
 These tests carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
 
-- [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs), against a
-  listener whose floor `with_pace` drives short:
+- [`crates/opamp/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs),
+  against a listener whose floor `with_pace` drives short:
   - `a_response_its_peer_does_not_read_ends_with_its_connection` (clauses 1, 2). The peer speaks
     HTTP/1.1 and reads nothing of a large body.
   - `an_http2_stream_whose_window_stays_closed_ends_with_its_connection` (clauses 1, 2). The peer
@@ -327,9 +327,9 @@ These tests carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
   - `bytes_taken_before_a_write_waits_do_not_count_for_its_first_window` (clause 1);
   - `a_body_window_paused_after_its_end_is_judged_without_its_clock` (clause 1). A window that ran
     whole is judged on the next turn, though its body then waits on its source.
-- [`crates/opamp/src/server.rs`](../../crates/opamp/src/server.rs):
+- [`crates/opamp/src/server.rs`](../../crates/opamp-connect/src/server.rs):
   - `a_1009_close_at_decode_its_peer_does_not_take_ends_when_the_connection_is_cut` (clause 4).
-- [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp/tests/server_endpoint.rs):
+- [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp-connect/tests/server_endpoint.rs):
   - `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 4);
   - `a_close_frame_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut`
     (clause 4), for each of `1001`, `1008` and `1009`.
@@ -351,7 +351,8 @@ These tests carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
     instance opens both planes, and the one entry names the Operator plane.
 
 These tests carry `Verifies: SEC-tls13-bounded-input-capped-waits, SEC-writes-held-to-pace-floor`
-and decide clause 7. They live in [`crates/opamp/src/server.rs`](../../crates/opamp/src/server.rs):
+and decide clause 7. They live
+in [`crates/opamp/src/server.rs`](../../crates/opamp-connect/src/server.rs):
 
 - `a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time`: the drain ends after
   its time;

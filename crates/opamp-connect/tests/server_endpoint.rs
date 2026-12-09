@@ -10,7 +10,7 @@ use axum::http::StatusCode;
 use futures_util::{SinkExt, StreamExt};
 use opamp::frame;
 use opamp::proto::{AgentToServer, ServerToAgent};
-use opamp::server::{
+use opamp_connect::server::{
     Handler, Outbound, Rejection, Reply, RequestInfo, Settings, Transport, Transports, Unreadable,
 };
 use prost::Message as _;
@@ -155,7 +155,7 @@ impl Handler for Echo {
 
 async fn serve(settings: Settings) -> (SocketAddr, Arc<Echo>) {
     let handler = Arc::new(Echo::default());
-    let app = opamp::server::router(handler.clone(), settings);
+    let app = opamp_connect::server::router(handler.clone(), settings);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind");
@@ -516,7 +516,10 @@ fn listen(window: Option<Duration>) -> Served {
     if let Some(window) = window {
         listener = listener.with_pace(window, 1024);
     }
-    tokio::spawn(listener.serve(opamp::server::router(handler.clone(), Settings::new(LIMIT))));
+    tokio::spawn(listener.serve(opamp_connect::server::router(
+        handler.clone(),
+        Settings::new(LIMIT),
+    )));
     Served {
         addr,
         handler,

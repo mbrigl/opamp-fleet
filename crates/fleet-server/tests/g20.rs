@@ -49,13 +49,13 @@ use futures_util::TryStreamExt as _;
 use object_store::aws::{AmazonS3, AmazonS3Builder};
 use object_store::path::Path as Key;
 use object_store::{ObjectStore as _, ObjectStoreExt as _};
-use opamp::client::ws::{run_from, Settings};
 use opamp::client::{AfterReply, Ended, ReportSink, Session, StopSignal};
 use opamp::proto::{
     server_error_response, AgentCapabilities, AgentDescription, AgentToServer, AnyValue, KeyValue,
     ServerErrorResponseType, ServerToAgent, ServerToAgentFlags,
 };
 use opamp::uid::InstanceUid;
+use opamp_connect::client::ws::{run_from, Settings};
 use rcgen::{CertificateParams, IsCa, Issuer, KeyPair, SanType, SerialNumber};
 use tracing::Instrument as _;
 

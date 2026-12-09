@@ -50,6 +50,7 @@ WORKFLOWS=".github/workflows"
 RELEASE="$WORKFLOWS/release.yml"
 FORBID_UNSAFE=(
   crates/opamp/src/lib.rs
+  crates/opamp-connect/src/lib.rs
   crates/fleet-pki/src/lib.rs
   crates/fleet-tls/src/lib.rs
   crates/fleet-transport/src/lib.rs

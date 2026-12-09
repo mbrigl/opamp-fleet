@@ -219,7 +219,7 @@ None.
 
 ## Enforcement
 
-- [`crates/opamp/src/client/ws.rs`](../../crates/opamp/src/client/ws.rs):
+- [`crates/opamp/src/client/ws.rs`](../../crates/opamp-connect/src/client/ws.rs):
   - `a_connection_on_which_nothing_arrives_for_a_heartbeat_interval_is_ended` (clauses 1, 4);
   - `a_server_that_answers_only_pings_keeps_the_connection` (clauses 1, 2);
   - `the_bounds_follow_the_heartbeat_and_are_thirty_seconds_without_one` (clause 2);
@@ -231,7 +231,7 @@ None.
     `an_http_answer_on_the_first_address_ends_the_attempt`,
     `an_answer_that_is_no_http_on_the_first_address_ends_the_attempt` and
     `the_tls_server_name_is_the_endpoints_name` (clause 3).
-- [`crates/opamp/src/client/connection.rs`](../../crates/opamp/src/client/connection.rs):
+- [`crates/opamp/src/client/connection.rs`](../../crates/opamp-connect/src/client/connection.rs):
   `a_probe_of_an_endpoint_that_never_answers_fails_within_the_bound` (clause 3).
 - [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):
   - `an_upstream_connection_on_which_nothing_arrives_is_ended_and_its_agents_placed_anew`
@@ -241,7 +241,7 @@ None.
   - `an_ended_upstream_connection_is_closed_towards_the_server` (clause 4).
 - [`crates/fleet-server/tests/ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
   `the_server_answers_a_ping_with_a_pong` (the Server's side of clause 1).
-- [`crates/opamp/src/server.rs`](../../crates/opamp/src/server.rs) (clause 7):
+- [`crates/opamp/src/server.rs`](../../crates/opamp-connect/src/server.rs) (clause 7):
   - `a_ping_is_answered_while_a_message_is_handled`;
   - `the_messages_of_one_connection_are_handled_one_at_a_time_and_answered_in_order`;
   - `a_connection_with_eight_messages_waiting_is_read_no_further_until_one_is_handled` (Q-2);

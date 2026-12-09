@@ -320,7 +320,7 @@ one listener and not on its neighbour is the failure mode worth seeing at a glan
   - ✅ the package upload has no deadline, but is held to the floor above, and its size to
     `max_package_size_bytes` and the whole store, uploads still arriving included, to
     `max_total_package_bytes` · ✅ capped, HTTP/2-bounded and throttled as above
-- **Client → Server**, outbound (`opamp::client::connection`,
+- **Client → Server**, outbound (`opamp_connect::client::connection`,
   DEV-nine-crates-transport-apart).
   - ✅ request timeout 30 s on the polling transport · ✅ redirects refused outright ·
     ✅ reconnect backoff · ✅ message size in both directions · ✅ a wait the Server or a Gateway

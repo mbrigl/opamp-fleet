@@ -197,11 +197,11 @@ These tests carry `Verifies: CLT-gateway-bounds-answered-downstreams`. Those mar
   `a_slow_downstream_is_disconnected_and_the_others_keep_receiving` (clauses 3, 4; Q-2). Two
   Agents share one upstream connection. One downstream peer reads nothing. The other keeps
   receiving while the first one's queue fills, and the first one's connection ends.
-- [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp/tests/server_endpoint.rs):
+- [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp-connect/tests/server_endpoint.rs):
   `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 3; Q-2).
   The endpoint's session is blocked in a send to a peer that reads nothing. Its outbound side cuts
   it, and the session closes.
-- [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+- [`crates/opamp/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs):
   `a_plain_listener_answers_past_its_cap_over_http1_within_its_budget` (clauses 5, 6; Q-2). The
   listener the Gateway is served with answers past its cap over HTTP/1.1 alone, and at most the
   budget at once.
