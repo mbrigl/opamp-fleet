@@ -1193,7 +1193,6 @@ version = "0.1.0"
 dependencies = [
  "fleet-pki",
  "libcrux-ml-kem",
- "ml-dsa",
  "reqwest",
  "ring",
  "rustls",

@@ -95,14 +95,36 @@ pub fn is_ml_dsa_65(oid: &str, what: &str) -> Result<bool, String> {
 /// Returns why it is not: a key that is no ML-DSA-65 key, ML-DSA-44's and ML-DSA-87's named, or a
 /// signature that does not verify.
 pub fn verify(spki: &[u8], message: &[u8], signature: &[u8]) -> Result<(), String> {
-    let key = verifying_key(spki)?;
-    let verified = ml_dsa::Signature::<MlDsa65>::try_from(signature)
-        .is_ok_and(|signature| key.verify_with_context(message, b"", &signature));
-    if verified {
+    if signed_by(&verifying_key(spki)?, message, signature) {
         Ok(())
     } else {
         Err("the ML-DSA-65 signature does not verify".to_string())
     }
+}
+
+/// Whether `signature` is an ML-DSA-65 signature over `message` by the public key `public_key`,
+/// FIPS 204's 1 952 bytes, in the pure variant with an empty context: the raw key rustls and webpki
+/// hand `fleet-tls`'s verification algorithm. A key or a signature of another length, ML-DSA-44's
+/// or ML-DSA-87's among them, does not verify.
+///
+/// The key is decoded as `ml-dsa` decodes the key of a SubjectPublicKeyInfo for [`verify`], and
+/// the signature is checked by the same code, so the two cannot drift apart.
+#[must_use]
+pub fn verifies(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+    ml_dsa::EncodedVerifyingKey::<MlDsa65>::try_from(public_key).is_ok_and(|encoded| {
+        signed_by(
+            &ml_dsa::VerifyingKey::<MlDsa65>::decode(&encoded),
+            message,
+            signature,
+        )
+    })
+}
+
+/// Whether `signature` is an ML-DSA-65 signature over `message` by `key`, in the pure variant
+/// with an empty context: the one check of a signature that [`verify`] and [`verifies`] share.
+fn signed_by(key: &ml_dsa::VerifyingKey<MlDsa65>, message: &[u8], signature: &[u8]) -> bool {
+    ml_dsa::Signature::<MlDsa65>::try_from(signature)
+        .is_ok_and(|signature| key.verify_with_context(message, b"", &signature))
 }
 
 /// The ML-DSA-65 key of the SubjectPublicKeyInfo `spki` (DER).
@@ -787,6 +809,34 @@ mod tests {
                 .expect_err("proof refused");
             assert!(refused.contains(set), "{refused}");
             assert!(!read::Ca::of(&certificate).expect("CA").issued(&parsed));
+        }
+    }
+
+    /// The verification from a SubjectPublicKeyInfo and the one from the raw key that rustls hands
+    /// over agree: on a good signature, a flipped bit, another message, and a key or a signature
+    /// of ML-DSA-44's or ML-DSA-87's length.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn the_two_entries_of_the_one_verification_agree() {
+        let key = MlDsaKey::generate().expect("a key");
+        let spki = key.spki().expect("an spki");
+        let public = key.public_key();
+        let signature = key.sign(b"a message").expect("a signature");
+        let mut flipped = signature.clone();
+        flipped[100] ^= 0x01;
+        let cases: [(&[u8], &[u8], bool); 5] = [
+            (b"a message", &signature, true),
+            (b"a message", &flipped, false),
+            (b"another message", &signature, false),
+            (b"a message", &[0; 2420], false),
+            (b"a message", &[0; 4627], false),
+        ];
+        for (message, signature, good) in cases {
+            assert_eq!(verify(&spki, message, signature).is_ok(), good);
+            assert_eq!(verifies(&public, message, signature), good);
+        }
+        for other_key in [1312, 2592] {
+            assert!(!verifies(&vec![0; other_key], b"a message", &signature));
         }
     }
 }
