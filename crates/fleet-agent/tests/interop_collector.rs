@@ -14,6 +14,9 @@
 //! ```
 //!
 //! Without `OTELCOL_CONTRIB` it looks for `otelcol-contrib` on the `PATH`.
+//!
+//! Not structural: it reads the manual's extension block to run the Collector on it, and decides
+//! what the Collector reports, a behaviour; only the interop job runs it.
 
 mod common;
 
