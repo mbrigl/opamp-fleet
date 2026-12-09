@@ -10,6 +10,9 @@ rollback deadlines; the longest test alone takes about 70 s. The file's comment 
 for the lock: the build of a newer Client starved the deadlines of the other tests on a small
 runner.
 
+They still build the newer Client a second time, once per commit and version, in a target
+directory of their own: on a new commit that took about 20 s of the 124 s.
+
 **Idea.** Build the three Clients first, behind the lock of the build, before any test starts a
 Client. Then let the tests run side by side, or in a nextest group of a few threads. The chain
 would shrink to about the longest test.
