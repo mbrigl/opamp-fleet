@@ -1,6 +1,6 @@
 # DEV-local-pq-tests-what-differs: Locally, the Rust checks and the release builds run only for the crates a branch affects, the post-quantum pass tests only what the feature changes, and no run repeats what another run of the gate already does, while CI runs the whole workspace
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-09
 - **Deciders:** Markus Brigl
 - **Applies to:** `scripts/check-rust.sh` and its self-test, `scripts/check-release-build.sh` and its self-test, the libraries under `scripts/lib/` both source for the scope, the run lines of both in `scripts/check-all.sh`, the `rust` job of `.github/workflows/checks.yml`, the `release-build` job of `.github/workflows/ci.yml`, and every document that says what the local gate builds and tests
