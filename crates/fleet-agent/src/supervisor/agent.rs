@@ -20,7 +20,7 @@ use opamp::proto::{
     ServerToAgent,
 };
 use opamp::uid::InstanceUid;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use crate::supervisor::ports::{
     AgentStorage, AuditRecord, HighWaterMarks, HostFacts, InstalledPackage, PackageFloors,
@@ -531,6 +531,17 @@ impl AgentState {
     /// command, a configuration, an offer — is this Agent's to decide.
     pub fn handle(&mut self, reply: &ServerToAgent) -> Handled {
         let received = self.protocol.receive(reply);
+        // The protocol logs nothing; what it settled and a reader may want is logged here
+        // (DEV-ten-crates-drivers-apart §7).
+        if let Some(message) = received.server_error {
+            error!(message = %message, "the server reported an error");
+        }
+        if let (Some(old), Some(new)) = (received.old_uid, received.new_uid) {
+            info!(old = %old, new = %new, "adopting a server-assigned identity");
+        }
+        if received.malformed_uid {
+            warn!("ignoring a malformed server-assigned instance_uid");
+        }
         let mut handled = Handled {
             send_report: received.report_now,
             retry_after: received.retry_after,
