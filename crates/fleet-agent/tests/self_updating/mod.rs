@@ -323,11 +323,32 @@ fn build_client(version: &str, alter: Option<&dyn Fn(&Path)>) -> (PathBuf, Strin
             git(&["-C", &dir, "tag", "-d", tag], "drop a tag from the clone");
         }
     }
+    // A Client this helper built before from the same commit, as the same version and profile,
+    // is taken as it stands: the version lives in `fleet-core`'s build script, so every build at
+    // another version than the last rebuilds `fleet-core` and what depends on it, and the tests
+    // ask for three versions in no fixed order. Keyed by the commit, so a change to the sources
+    // still reaches the binary; the version names the `alter` that goes with it.
+    let release = !cfg!(debug_assertions);
+    let head = Command::new("git")
+        .args(["-C", &dir, "rev-parse", "HEAD"])
+        .output()
+        .expect("read the clone's commit");
+    let stamp_text = format!(
+        "{} {}\n",
+        String::from_utf8_lossy(&head.stdout).trim(),
+        if release { "release" } else { "debug" }
+    );
+    let kept = root.join("built").join(version);
+    let binary = kept.join(CLIENT_BINARY);
+    let stamp = kept.join("built-from");
+    if binary.exists() && std::fs::read_to_string(&stamp).ok().as_deref() == Some(&stamp_text) {
+        return identity_of(binary, version);
+    }
+
     if let Some(alter) = alter {
         alter(&checkout);
     }
 
-    let release = !cfg!(debug_assertions);
     let mut build = Command::new(env!("CARGO"));
     build
         .current_dir(&checkout)
@@ -348,14 +369,20 @@ fn build_client(version: &str, alter: Option<&dyn Fn(&Path)>) -> (PathBuf, Strin
     let built = target
         .join(if release { "release" } else { "debug" })
         .join(CLIENT_BINARY);
-    let kept = root.join("built").join(version);
     std::fs::create_dir_all(&kept).expect("create the directory of the built Client");
-    let binary = kept.join(CLIENT_BINARY);
     // Copied beside it and renamed into place, so a process that reads the kept binary outside
     // the lock never reads one half written.
     let copying = kept.join(format!("{CLIENT_BINARY}.{}", std::process::id()));
     std::fs::copy(&built, &copying).expect("keep the built Client");
     std::fs::rename(&copying, &binary).expect("put the built Client in place");
+    // After the binary, so a stamp never names a binary that is not in place.
+    std::fs::write(&stamp, &stamp_text).expect("record the commit the Client was built from");
+    identity_of(binary, version)
+}
+
+/// The kept Client at `binary` and its version as an operator would type it, checked to be the
+/// version it was built as.
+fn identity_of(binary: PathBuf, version: &str) -> (PathBuf, String) {
     let full = version_of(&binary);
     let identity = fleet_core::version::identity(&full)
         .unwrap_or_else(|| panic!("{full:?} is not a version"))
