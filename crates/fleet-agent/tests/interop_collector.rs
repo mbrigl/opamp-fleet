@@ -82,8 +82,13 @@ fn manual_extension_block(port: u16) -> String {
     block.replace(&format!(":{MANUAL_PORT}/"), &format!(":{port}/"))
 }
 
-/// The rest a Collector needs to run: one pipeline that reaches nothing, and no listener of its
-/// own telemetry, so the test opens no port beside the endpoint.
+/// The `service.version` the Collector states of itself, which its `--version` cannot print, so
+/// only the extension's description can carry it to the Server.
+const MARKER_VERSION: &str = "interop-marker";
+
+/// The rest a Collector needs to run: one pipeline that reaches nothing, no listener of its own
+/// telemetry, so the test opens no port beside the endpoint, and the marker version in the
+/// resource the extension describes.
 const PIPELINE: &str = "\
 receivers:
   nop:
@@ -97,6 +102,8 @@ service:
   telemetry:
     metrics:
       level: none
+    resource:
+      service.version: interop-marker
 ";
 
 fn view<'a>(agents: &'a [AgentView], name: &str) -> Option<&'a AgentView> {
@@ -120,9 +127,9 @@ fn stage_owned_program(state_dir: &Path, supervisor: &str, source: &Path) {
     }
 }
 
-/// The released Collector, configured as the manual says, reports its health, its effective
-/// configuration and its available components through the Supervisor Endpoint, and they reach the
-/// Server on its Supervisor's Agent, which keeps its identity.
+/// The released Collector, configured as the manual says, reports its `service.*` description, its
+/// health, its effective configuration and its available components through the Supervisor
+/// Endpoint, and they reach the Server on its Supervisor's Agent, which keeps its identity.
 /// Verifies: API-protocol-checked-by-two-oracles
 // Verifies: G-16, CLT-modes-and-gateway
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -196,15 +203,18 @@ async fn otelcol_contrib_reports_through_the_supervisor_endpoint() {
     common::save(&state, "pipeline", PIPELINE, &collector_type);
     common::release_to_every_agent(&state, &["opamp", "pipeline"]);
 
-    // What only the extension reports: the Collector's own health, the configuration it runs as
-    // it renders it, and the components it was built with.
+    // What only the extension reports: the version the Collector states of itself, its own
+    // health, the configuration it runs as it renders it, and the components it was built with.
     let (uid, agent_type, components, effective) = common::wait_until_within(
         COLLECTOR_DEADLINE,
         "the extension's report to reach the Server",
         || {
             let agents = state.snapshot();
             let agent = view(&agents, "otelcol-contrib")?;
+            // The Supervisor itself reports only `running`, healthy, or `starting`, unhealthy, so
+            // a healthy report with another status is the Collector's own.
             let reached = !agent.available_components.is_empty()
+                && agent.service_version == MARKER_VERSION
                 && agent.effective_config.contains("opamp")
                 && !agent.effective_config.contains("# delivered")
                 && agent.healthy

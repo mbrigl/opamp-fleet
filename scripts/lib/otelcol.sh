@@ -32,8 +32,10 @@ otelcol_fetch() {
     echo "otelcol_fetch: $name $OTELCOL_VERSION does not have the pinned SHA-256" >&2
     return 1
   fi
-  tar -xzf "$archive" -C "$dir" "$name"
-  local status=$?
+  if ! tar -xzf "$archive" -C "$dir" "$name"; then
+    rm -f "$archive"
+    echo "otelcol_fetch: $name is not in the archive of $OTELCOL_VERSION" >&2
+    return 1
+  fi
   rm -f "$archive"
-  return "$status"
 }

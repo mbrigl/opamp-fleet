@@ -324,7 +324,7 @@ the loopback, which is the Supervisor Endpoint as it ships.
 | `ReportsHealth` | yes | The Collector's own health reaches the Server on its Supervisor's Agent, in place of the Supervisor's `running`. |
 | `ReportsEffectiveConfig` | yes | The configuration the Collector renders and runs replaces the one the Supervisor would echo. |
 | `ReportsAvailableComponents` | yes | The Collector's component map reaches the Server. |
-| Description | no | Undecided: the extension's `service.*` attributes reach the Agent, but the only one the fold admits that the Server shows, `service.version`, is the version the Supervisor's own probe reports too. |
+| Description | yes | The Collector states a `service.version` of its own through `service.telemetry.resource`, which its `--version` cannot print, and it reaches the Server on the Supervisor's Agent. Without `include_resource_attributes` the extension sends `service.name`, `service.version` and `service.instance.id` alone; the Agent keeps its own type and `service.instance.id`. |
 | `instance_uid` | yes | The report lands on the Supervisor's Agent, which keeps its `instance_uid` and its type, and the extension is no Agent of its own. |
 | Token admission | yes, admitted only | The token reaches the header through `${env:OPAMP_SUPERVISOR_TOKEN}`, as the manual says. The `401` without it is held by the Client's own suite, not by the Collector. |
 | Custom messages | no | Planned on both ends, out of the scenario. |
