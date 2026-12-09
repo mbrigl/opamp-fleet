@@ -1,6 +1,6 @@
 # DEV-local-checks-scope-affected-crates: Locally, the Rust checks build, test and lint only the crates a branch changed and the crates that depend on them, both ways, and CI runs the whole workspace
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by DEV-local-checks-run-nothing-twice
 - **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
 - **Applies to:** `scripts/check-rust.sh` and its self-test, the run line of `scripts/check-rust.sh` in `scripts/check-all.sh`, the `rust` job of `.github/workflows/checks.yml`, and every document that says what the local gate builds and tests
