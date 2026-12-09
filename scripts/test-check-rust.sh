@@ -268,9 +268,8 @@ F_AGENT="(binary_id(=fleet-agent::e2e) & test(=ml_dsa_pair_verifies))"
 F_SERVER="(binary_id(=fleet-server) & test(=ca::ml_dsa_chain_issues))"
 F_TOOLS="(binary_id(=fleet-tools::bin/opamp-fleetctl) & test(=pki::add_ml_dsa))"
 F_CRYPTO="package(=fleet-pki) | package(=fleet-tls) | package(=fleet-transport)"
-CRYPTO_PQ="fleet-pki/post-quantum,fleet-tls/post-quantum,fleet-transport/post-quantum"
 # The commands of a whole run with --changed: the same, but the post-quantum pass tests what the
-# feature changes, from the two lists, and runs the doctests of the crates of the cryptography alone.
+# feature changes, from the two lists; its doctests run as before.
 P8="-p fleet-pki -p fleet-tls -p fleet-transport -p opamp -p fleet-core -p fleet-agent -p fleet-server -p fleet-tools"
 whole_changed=()
 for c in "${whole[@]}"; do
@@ -279,8 +278,6 @@ for c in "${whole[@]}"; do
       whole_changed+=("nextest list $P8 --locked --features $PQ -T oneline"
         "nextest list --workspace --locked -T oneline"
         "nextest run $P8 --locked --features $PQ --retries 0 -E $F_AGENT | $F_SERVER | $F_TOOLS | $F_CRYPTO") ;;
-    "test $P8 --locked --features $PQ --doc")
-      whole_changed+=("test -p fleet-pki -p fleet-tls -p fleet-transport --locked --features $CRYPTO_PQ --doc") ;;
     *) whole_changed+=("$c") ;;
   esac
 done
@@ -410,8 +407,7 @@ pq5="fleet-pki/post-quantum,fleet-tls/post-quantum,fleet-transport/post-quantum,
 pq_tools="fleet-pki/post-quantum,fleet-tls/post-quantum,opamp/post-quantum,fleet-core/post-quantum,fleet-server/post-quantum,fleet-agent/post-quantum,fleet-tools/post-quantum"
 ran "$name" "build -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
 ran "$name" "nextest run -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --retries 0 -E $F_AGENT | $F_SERVER | $F_TOOLS"
-check "$name: the post-quantum pass runs no doctest, as no crate of the cryptography is affected" \
-  test "$(grep -c -- "--features $pq5 --doc" <<< "$CALLS")" -eq 0
+ran "$name" "test -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --doc"
 check "$name: the post-quantum pass names its count" \
   grep -qxF "check-rust: the post-quantum pass runs 3 tests, those the feature changes; CI runs every test of both passes." <<< "$OUT"
 check "$name: the default list is read with the default pass's selection" \
@@ -518,7 +514,8 @@ check "$name: the post-quantum pass runs fleet-tls whole and the others' own tes
   test "$(grep -cE '^nextest run -p fleet-tls -p opamp -p fleet-server -p fleet-agent -p fleet-tools --locked --features [^ ]+ --retries 0 -E ' <<< "$CALLS")" -eq 1
 check "$name: the filter ends with fleet-tls whole" \
   test "$(grep -cF -- "-E $F_AGENT | $F_SERVER | $F_TOOLS | package(=fleet-tls)" <<< "$CALLS")" -eq 1
-ran "$name" "test -p fleet-tls --locked --features fleet-tls/post-quantum --doc"
+check "$name: the doctests of the whole selection run" \
+  test "$(grep -cE '^test -p fleet-tls -p opamp -p fleet-server -p fleet-agent -p fleet-tools --locked --features [^ ]+ --doc$' <<< "$CALLS")" -eq 1
 check "$name: the count takes no test of a crate of the cryptography outside the pass" \
   grep -qxF "check-rust: the post-quantum pass runs 3 tests, those the feature changes; CI runs every test of both passes." <<< "$OUT"
 
@@ -527,8 +524,10 @@ branch crates/fleet-tools/src/lib.rs
 LIST_PQ="$work/list-default" rust --changed
 name="a change to fleet-tools, no test of its own with the feature"
 check "$name: the check passes" test "$RC" -eq 0
-check "$name: no post-quantum test run" \
-  test "$(grep -cE '^(nextest run|test) .*--features .*post-quantum' <<< "$CALLS")" -eq 0
+check "$name: no post-quantum run of cargo-nextest" \
+  test "$(grep -cE '^nextest run .*--features .*post-quantum' <<< "$CALLS")" -eq 0
+check "$name: the doctests of the selection still run" \
+  test "$(grep -cE '^test -p fleet-tools --locked --features [^ ]+ --doc$' <<< "$CALLS")" -eq 1
 check "$name: the count is 0" \
   grep -qxF "check-rust: the post-quantum pass runs 0 tests, those the feature changes; CI runs every test of both passes." <<< "$OUT"
 
@@ -715,7 +714,7 @@ check "the whole run: no test run sees a store or G-20 variable" \
   test "$(grep -cv '| pg= s3= g20=$' <<< "$ENVS")" -eq 0
 branch crates/fleet-util/src/lib.rs
 rust --changed
-check "a scoped run: three test runs see the variables" test "$(grep -c . <<< "$ENVS")" -eq 3
+check "a scoped run: four test runs see the variables" test "$(grep -c . <<< "$ENVS")" -eq 4
 check "a scoped run: no test run sees a store or G-20 variable" \
   test "$(grep -cv '| pg= s3= g20=$' <<< "$ENVS")" -eq 0
 check "a scoped run: every cargo-nextest run passes --retries 0" \

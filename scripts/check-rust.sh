@@ -77,9 +77,10 @@
 # and the changed crates, as scripts/check-release-build.sh reads them.
 #
 # With --changed, the post-quantum pass tests what the feature changes
-# (DEV-local-pq-tests-what-differs §11): every test and doctest of fleet-pki, fleet-tls and
-# fleet-transport, and in the other crates the tests that 'cargo nextest list' of the build with
-# the feature names and that of the default build does not. It prints how many. Without --changed it runs every test, as CI does.
+# (DEV-local-pq-tests-what-differs §11): every test of fleet-pki, fleet-tls and fleet-transport,
+# and in the other crates the tests that 'cargo nextest list' of the build with the feature names
+# and that of the default build does not. It runs the doctests of its whole selection, as
+# DEV-tests-run-by-nextest §2 asks of each pass. It prints how many. Without --changed it runs every test, as CI does.
 #
 # The tests of both passes run under cargo-nextest, without a retry, and their doctests under
 # 'cargo test --doc'; .config/nextest.toml declares the serial group DEV-tests-run-by-nextest
@@ -405,16 +406,15 @@ fi
 # --changed, as CI runs it, the pass runs every test.
 pq_crypto=(fleet-pki fleet-tls fleet-transport)
 if ((${#pq_packs[@]})) && ((changed_mode)); then
-  crypto_packs=() crypto_features="" others=()
+  crypto_packs=() others=()
   for arg in "${pq_packs[@]}"; do
     [[ "$arg" == -p ]] && continue
     if [[ " ${pq_crypto[*]} " == *" $arg "* ]]; then
-      crypto_packs+=(-p "$arg") crypto_features+="$arg/post-quantum,"
+      crypto_packs+=(-p "$arg")
     else
       others+=("$arg")
     fi
   done
-  crypto_features="${crypto_features%,}"
   pq_list="$(cargo nextest list "${pq_packs[@]}" --locked --features "$pq_features" -T oneline)"
   default_list=""
   if ((${#others[@]})); then
@@ -444,8 +444,10 @@ if ((${#pq_packs[@]})) && ((changed_mode)); then
     env "${unnamed[@]}" cargo nextest run "${pq_packs[@]}" --locked --features "$pq_features" \
       --retries 0 -E "$filter"
   fi
-  if ((${#crypto_packs[@]})) && with_library "${crypto_packs[@]}"; then
-    env "${unnamed[@]}" cargo test "${crypto_packs[@]}" --locked --features "$crypto_features" --doc
+  # The doctests of the whole selection, as each pass runs them (DEV-tests-run-by-nextest §2), on
+  # the build the pass made.
+  if with_library "${pq_packs[@]}"; then
+    env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features" --doc
   fi
 elif ((${#pq_packs[@]})); then
   env "${unnamed[@]}" cargo nextest run "${pq_packs[@]}" --locked --features "$pq_features" --retries 0
