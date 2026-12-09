@@ -1,5 +1,5 @@
 //! Which CAs a client trusts, what it presents, and every HTTPS client built from that
-//! (DEV-nine-crates-transport-apart §25). Behind the `client` feature.
+//! (DEV-ten-crates-drivers-apart §25). Behind the `client` feature.
 //!
 //! The application says *what* to connect with: the trust anchors and the identity as PEM, in a
 //! [`ClientTls`]. This module builds the rustls configuration a WebSocket takes, and the HTTP
@@ -69,7 +69,7 @@ pub struct ClientTls {
 impl ClientTls {
     /// The rustls configuration for `wss://`, always built here — never the transport's default,
     /// which would take whatever provider the process happens to have, TLS 1.2 included
-    /// (DEV-nine-crates-transport-apart). Nothing configured means the web roots and no client
+    /// (DEV-ten-crates-drivers-apart). Nothing configured means the web roots and no client
     /// certificate. Always `Some`; the `Option` keeps the callers' shape.
     ///
     /// # Errors
@@ -150,7 +150,7 @@ impl ClientTls {
         };
         // reqwest's rustls backend takes key and certificate as one PEM buffer, key first. The
         // buffer holds the key, so it is wiped on drop and sized up front: a reallocation would
-        // free a copy of the key unwiped (DEV-nine-crates-transport-apart §4).
+        // free a copy of the key unwiped (DEV-ten-crates-drivers-apart §4).
         let key = &identity.key_pem;
         let mut pem =
             zeroize::Zeroizing::new(Vec::with_capacity(key.len() + 1 + identity.cert_pem.len()));
@@ -209,7 +209,7 @@ impl ClientTls {
 mod tests {
     use super::*;
 
-    /// Verifies: DEV-nine-crates-transport-apart
+    /// Verifies: DEV-ten-crates-drivers-apart
     #[test]
     fn no_tls_material_still_offers_tls_1_3_alone() {
         let config = ClientTls::default()

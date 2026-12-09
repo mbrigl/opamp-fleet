@@ -1,5 +1,5 @@
 //! What a certificate signing request asks for, read with `x509-parser`: the strict decode of a
-//! request and the reading of a URI it requests (DEV-nine-crates-transport-apart §24).
+//! request and the reading of a URI it requests (DEV-ten-crates-drivers-apart §24).
 //!
 //! A request arrives as PEM and is decoded once, strictly, by [`der`]: every proof, every claim and
 //! the key that is signed are then read from those same bytes. Two PEM readers can pick different

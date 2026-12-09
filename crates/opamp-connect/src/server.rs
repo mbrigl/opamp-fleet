@@ -11,9 +11,9 @@
 //!
 //! [`router`] hands out an axum [`Router`], so a surface can add its admission layers and
 //! neighbouring routes. `fleet_transport::server::listen` serves the result, with its TLS and its
-//! bounds on connection setup (DEV-nine-crates-transport-apart §6). A WebSocket is upgraded through
+//! bounds on connection setup (DEV-ten-crates-drivers-apart §6). A WebSocket is upgraded through
 //! `fleet_transport::server::upgrade`, which holds the session to the listener's floors and drain;
-//! the session loop around the [`Handler`] is this crate's (DEV-nine-crates-transport-apart §5).
+//! the session loop around the [`Handler`] is this crate's (DEV-ten-crates-drivers-apart §5).
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -277,7 +277,7 @@ fn peer_of(extensions: &Extensions) -> Option<SocketAddr> {
 /// The WebSocket upgrade, on `fleet-transport`'s paced upgrade: it checks the request, the handler
 /// accepts or refuses the connection, and the upgrade answers it and takes the connection over
 /// through hyper, so that `opamp` reads the frames itself and can judge a message by its data
-/// (DEV-nine-crates-transport-apart §5).
+/// (DEV-ten-crates-drivers-apart §5).
 async fn upgrade<H: Handler>(
     State(endpoint): State<Arc<Endpoint<H>>>,
     request: Request,

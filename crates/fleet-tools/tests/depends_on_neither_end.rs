@@ -1,11 +1,11 @@
 //! Structural: reads the operator tool's manifest and the workspace's graph.
 //!
-//! The operator tool depends on neither end (DEV-nine-crates-transport-apart §22).
+//! The operator tool depends on neither end (DEV-ten-crates-drivers-apart §22).
 //!
 //! What it shares with the Client is in `fleet-util`, so its `[dependencies]`, in every target
-//! table, name neither `fleet-agent` nor `fleet-server`. They name no `opamp` either: the tool
-//! speaks no OpAMP, and builds its HTTPS clients with `fleet-tls`. Its `[dev-dependencies]` may
-//! name all three: the end-to-end tests run the real Server and the real Client in-process, and a
+//! table, name neither `fleet-agent` nor `fleet-server`. They name no `opamp` or `opamp-connect`
+//! either: the tool speaks no OpAMP, and builds its HTTPS clients with `fleet-tls`. Its
+//! `[dev-dependencies]` may name all of them: the end-to-end tests run the real Server and the real Client in-process, and a
 //! development dependency links into no artifact. It names `fleet-transport` with `response` alone,
 //! so it links no WebSocket and no server stack through it.
 
@@ -15,8 +15,8 @@ use std::path::Path;
 const ENDS: &[&str] = &["fleet-agent", "fleet-server"];
 
 /// What the tool's manifest must not name outside its development dependencies: the two ends, and
-/// `opamp` (DEV-nine-crates-transport-apart §22).
-const NOT_NAMED: &[&str] = &["fleet-agent", "fleet-server", "opamp"];
+/// `opamp` or `opamp-connect` (DEV-ten-crates-drivers-apart §22).
+const NOT_NAMED: &[&str] = &["fleet-agent", "fleet-server", "opamp", "opamp-connect"];
 
 /// Every crate of [`NOT_NAMED`] a dependency table of `manifest` names, with the table it is named
 /// in: the top-level `[dependencies]` and each `[target.<cfg>.dependencies]`. Development and
@@ -50,8 +50,9 @@ fn ends_named(manifest: &str) -> Vec<String> {
     named
 }
 
-/// The tool's manifest names neither end nor `opamp` outside its development dependencies.
-/// Verifies: DEV-nine-crates-transport-apart
+/// The tool's manifest names neither end, nor `opamp` or `opamp-connect`, outside its development
+/// dependencies.
+/// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_operator_tool_depends_on_neither_end() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
@@ -144,8 +145,8 @@ fn linked(metadata: &serde_json::Value, root: &str) -> Vec<(String, Vec<String>)
 
 /// What the tool links, through any chain of normal dependencies on the host's platform, includes
 /// neither end: a workspace crate the tool depends on cannot bring one in either
-/// (DEV-nine-crates-transport-apart §22). The manifest test above covers the tool's tables for every platform.
-/// Verifies: DEV-nine-crates-transport-apart
+/// (DEV-ten-crates-drivers-apart §22). The manifest test above covers the tool's tables for every platform.
+/// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_operator_tool_links_neither_end() {
     let rustc = std::process::Command::new(std::env::var("RUSTC").unwrap_or("rustc".into()))
@@ -257,9 +258,9 @@ fn transport_in_tree(tree: &str) -> Option<(Vec<String>, Vec<String>)> {
 
 /// The tool names `fleet-transport` with its `response` feature alone, so what it links through
 /// it is `reqwest`, which it names itself: no WebSocket and no server stack, neither `axum` nor
-/// `tokio-tungstenite` (DEV-nine-crates-transport-apart §22, §29). Read from the tool's own
+/// `tokio-tungstenite` (DEV-ten-crates-drivers-apart §22, §29). Read from the tool's own
 /// resolved graph, as `cargo build -p fleet-tools` resolves it, on the host's platform.
-/// Verifies: DEV-nine-crates-transport-apart
+/// Verifies: DEV-ten-crates-drivers-apart
 #[test]
 fn the_operator_tool_takes_fleet_transport_with_response_alone() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");

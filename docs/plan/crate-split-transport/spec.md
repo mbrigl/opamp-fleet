@@ -18,7 +18,7 @@ the OpAMP crate, though the OpAMP specification defines none of it.
 ## Solution
 
 The workspace holds nine crates, as
-[DEV-nine-crates-transport-apart](../../adr/DEV-nine-crates-transport-apart.md) decides.
+[DEV-ten-crates-drivers-apart](../../adr/DEV-ten-crates-drivers-apart.md) decides.
 `fleet-transport` holds the listener and the connect every end shares, below any protocol: the
 loopback rule, the listener with its pace floors, the backoff and the reading of `Retry-After`,
 the bounded opening of a WebSocket and its silence bounds. `opamp` keeps the protocol and builds on
@@ -43,7 +43,7 @@ an operator and the Server see nothing of the split.
 - **A pure move.** No ticket changes an existing assertion. These mechanical changes are allowed,
   and each ticket lists in its hand-off the ones it made:
   - `use` paths and the paths in doc comments, as the map of
-    [DEV-nine-crates-transport-apart §28](../../adr/DEV-nine-crates-transport-apart.md) has them;
+    [DEV-ten-crates-drivers-apart §28](../../adr/DEV-ten-crates-drivers-apart.md) has them;
   - the `Verifies:` markers and the citations of the superseded record, moved to the new
     identifier with every clause number kept;
   - a test module moving with its code, keeping its test names and markers;
@@ -51,7 +51,7 @@ an operator and the Server see nothing of the split.
     its name and assertions unchanged; a test that drives a WebSocket through `opamp`'s endpoint
     staying in `opamp`'s tests, because `fleet-transport` must not depend on `opamp`;
   - an item widened from crate-visible to public because it now crosses a crate. Each item of the
-    list in [DEV-nine-crates-transport-apart §29](../../adr/DEV-nine-crates-transport-apart.md)
+    list in [DEV-ten-crates-drivers-apart §29](../../adr/DEV-ten-crates-drivers-apart.md)
     that is public only because `opamp` or the Gateway still calls it carries `#[doc(hidden)]`;
   - two signatures, the exceptions the record names:
     - `open` of the WebSocket takes the endpoint, the headers of the upgrade request, the
@@ -120,7 +120,7 @@ an operator and the Server see nothing of the split.
   copy. If the tickets land in one pull request, `main` never holds both.
 - **Acceptance.** The human accepted both records on 2026-12-07. Their status lines flip in the
   first commit of ticket 01, as planned, and not before. Accepting
-  [DEV-nine-crates-transport-apart](../../adr/DEV-nine-crates-transport-apart.md) supersedes
+  [DEV-ten-crates-drivers-apart](../../adr/DEV-ten-crates-drivers-apart.md) supersedes
   [DEV-eight-crates-tls-pki-apart](../../adr/DEV-eight-crates-tls-pki-apart.md), and accepting
   [CLT-proxy-tunnel-in-fleet-transport](../../adr/CLT-proxy-tunnel-in-fleet-transport.md)
   supersedes [CLT-proxy-tunnels-by-connect](../../adr/CLT-proxy-tunnels-by-connect.md). The
@@ -177,7 +177,7 @@ an operator and the Server see nothing of the split.
   the structural test fails on one it does not name. Each ticket updates it for what it moved, and
   `opamp`'s README and the security hardening guide name the new paths.
 - **The `feat/` branches** (`feat/glpi`, `feat/icinga2`, `feat/telegraf`, `feat/server-drafts`) take
-  the map of [DEV-nine-crates-transport-apart §28](../../adr/DEV-nine-crates-transport-apart.md) and
+  the map of [DEV-ten-crates-drivers-apart §28](../../adr/DEV-ten-crates-drivers-apart.md) and
   the identifier map of the acceptance at their next rebase.
 - **The HTTP proxy plan waits for this one.** Its ticket 01 starts after this plan's ticket 03. Its
   tickets 01 and 02 name `fleet-transport` for the tunnel, the proxy decision and the bounded
@@ -227,7 +227,7 @@ an operator and the Server see nothing of the split.
 
 ## ADR impact
 
-Binding: [DEV-nine-crates-transport-apart](../../adr/DEV-nine-crates-transport-apart.md) and
+Binding: [DEV-ten-crates-drivers-apart](../../adr/DEV-ten-crates-drivers-apart.md) and
 [CLT-proxy-tunnel-in-fleet-transport](../../adr/CLT-proxy-tunnel-in-fleet-transport.md) (the human
 accepted both on 2026-12-07, their status lines flip in ticket 01, and they supersede
 [DEV-eight-crates-tls-pki-apart](../../adr/DEV-eight-crates-tls-pki-apart.md) and
@@ -252,7 +252,7 @@ among them. No further ADR is needed.
 **The binding sensor after the move.** The sensor matches the paths an ADR's *Applies to* names.
 The moved files sit under the new crate's directory, which only the new record names. So a session
 on them gets the new record from the sensor and loses the ADRs of the old paths. The new record
-answers it in [DEV-nine-crates-transport-apart §28](../../adr/DEV-nine-crates-transport-apart.md):
+answers it in [DEV-ten-crates-drivers-apart §28](../../adr/DEV-ten-crates-drivers-apart.md):
 an ADR that names an old path governs the new one, and a session on a new path reads the ADRs of
 the old one. Each ticket's *Read first* names the old paths for the sensor as well as the new ones.
 The next normalization ends the gap.

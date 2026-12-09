@@ -1,5 +1,5 @@
 //! What a client of a server shares with every other, below any protocol, behind the `client`
-//! feature (DEV-nine-crates-transport-apart §29).
+//! feature (DEV-ten-crates-drivers-apart §29).
 //!
 //! - [`Backoff`] — the wait between attempts to connect: exponential from one second to a minute
 //!   with equal jitter, a first wait after a lost connection drawn over a window, and a wait a

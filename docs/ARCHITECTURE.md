@@ -124,8 +124,8 @@ Ten crates in one workspace
 - **`fleet-transport`** — the connections every end shares, below any protocol, publishable on
   its own and named by nothing of this project: no URI, no product name, no workspace crate but
   `fleet-tls`
-  ([DEV-nine-crates-transport-apart §27](adr/DEV-nine-crates-transport-apart.md),
-  [DEV-nine-crates-transport-apart §29](adr/DEV-nine-crates-transport-apart.md)). In every build
+  ([DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md),
+  [DEV-ten-crates-drivers-apart §29](adr/DEV-ten-crates-drivers-apart.md)). In every build
   it holds `loopback`, the rule that plaintext goes to the loopback IP literals `127.0.0.1` and
   `::1` alone: `fleet_transport::loopback::check_url` accepts `wss://` and `https://` anywhere and
   `ws://` and `http://` only to those literals, and a host name is never loopback. A build without
@@ -134,7 +134,7 @@ Ten crates in one workspace
   description of `opamp-connect` all check through it.
   Behind `server`, `server::listen` is the listener every OpAMP surface is served on, the Server's
   two planes, the Gateway's downstream endpoint and the Supervisor Endpoint
-  ([DEV-nine-crates-transport-apart §6](adr/DEV-nine-crates-transport-apart.md)), with its TLS
+  ([DEV-ten-crates-drivers-apart §6](adr/DEV-ten-crates-drivers-apart.md)), with its TLS
   from `fleet-tls` and its bounds — among them a cap on the connections it holds and the new ones
   it takes a second, a deadline on the TLS handshake, one timeout on the time to a connection's
   first request and on an HTTP/1 request's headers, and HTTP/2's bounds on streams and pings — and
@@ -205,8 +205,8 @@ Ten crates in one workspace
 - **`fleet-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
   named by nothing of this project: no URI, no product name, no workspace crate but `fleet-pki`,
   and that one only behind `post-quantum`
-  ([DEV-nine-crates-transport-apart §25](adr/DEV-nine-crates-transport-apart.md),
-  [DEV-nine-crates-transport-apart §27](adr/DEV-nine-crates-transport-apart.md)). Its root reads
+  ([DEV-ten-crates-drivers-apart §25](adr/DEV-ten-crates-drivers-apart.md),
+  [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root reads
   PEM (`fleet_tls::certificates`, `fleet_tls::private_key`), carries an `Identity`, and builds the
   ring provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it.
   It reads no file. Behind the feature `client`, the adapter `client` holds `ClientTls`, which CAs
@@ -223,8 +223,8 @@ Ten crates in one workspace
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 - **`fleet-pki`** — keys, certificate requests and certificates, publishable on its own and named
   by nothing of this project: no URI, no product name, no other workspace crate
-  ([DEV-nine-crates-transport-apart §24](adr/DEV-nine-crates-transport-apart.md),
-  [DEV-nine-crates-transport-apart §27](adr/DEV-nine-crates-transport-apart.md)). Its root is the
+  ([DEV-ten-crates-drivers-apart §24](adr/DEV-ten-crates-drivers-apart.md),
+  [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root is the
   rule of what a certificate is known by — its issuer as the hash of its name (`name_hash`), its
   serial without separators or leading zeros, and the 20-octet bound on it — read with
   `x509-parser` by the adapter `read`, which also verifies a signature and tells whether a CA
@@ -271,7 +271,7 @@ Ten crates in one workspace
   It reads certificates and requests through `fleet-pki`, the one workspace crate it names, and
   issues none: only its tests turn on `issue`.
 - **`fleet-util`** — what the Client and the operator tool share and the Server does not use
-  ([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md)):
+  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)):
   the unpackers of a package's artifact and the 7z Unix-mode convention (`archive`), the links a
   kind's tree package keeps, which `opamp-fleetctl` packs and the Client creates (`tree`), though
   no kind on `main` states one yet, the file operations that follow no link (`nofollow`), the
@@ -674,7 +674,7 @@ nowhere and the test does not exempt it.
   `install`, the Gateway's package cache, and the second service's purge on Windows, which goes
   by path — works by path in directories that account owns and no other account may write.
 - **Client configuration** — `config` is what `supervisor.toml` may say and the rules it must meet
-  ([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md));
+  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md));
   `config_file` reads it from disk, makes
   its
   directories absolute, finds the identity the state directory holds, reads the password file
@@ -685,7 +685,7 @@ nowhere and the test does not exempt it.
   settings verification in `connection`, the Gateway's upstream pool (`gateway::pool`) and its
   downstream listener, and the Supervisor Endpoint (`supervisor::endpoint`) use the same `opamp`,
   `opamp-connect`, `fleet-transport` and `fleet-tls` building blocks
-  ([DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md)).
+  ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md)).
   The Gateway's
   `revocations` keeps the list it fetches from its Server and refuses what that list names
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)),

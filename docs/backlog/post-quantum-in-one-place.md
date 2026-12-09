@@ -62,7 +62,7 @@ products, rather than an element of its own.
 - the `post-quantum` pass, the dependency graph checks and the lints per feature set of
   `scripts/check-rust.sh`, and the post-quantum list of the release workflow;
 - an ADR that supersedes the parts of the three ADRs above and of
-  [DEV-nine-crates-transport-apart](../adr/DEV-nine-crates-transport-apart.md) that name the
+  [DEV-ten-crates-drivers-apart](../adr/DEV-ten-crates-drivers-apart.md) that name the
   feature per crate.
 
 **Not verified.**

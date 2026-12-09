@@ -46,7 +46,7 @@ pub const WITHOUT_HEARTBEAT: Duration = Duration::from_secs(30);
 /// The bounds of a silent connection with the heartbeat `heartbeat`, as `fleet-transport`'s
 /// `Silence` holds them: the end after one interval, the ping after half of one
 /// (API-silent-websocket-is-ended). What a heartbeat interval means is OpAMP's, so this stays here
-/// (DEV-nine-crates-transport-apart §29).
+/// (DEV-ten-crates-drivers-apart §29).
 #[must_use]
 pub fn silence_of(heartbeat: Option<Duration>) -> Silence {
     let end_after = heartbeat

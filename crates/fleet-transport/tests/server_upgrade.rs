@@ -1,5 +1,5 @@
 //! The paced WebSocket upgrade on a plain axum router served on the listener
-//! (DEV-nine-crates-transport-apart §29): a route of its own upgrades through it, with no protocol
+//! (DEV-ten-crates-drivers-apart §29): a route of its own upgrades through it, with no protocol
 //! on top, and its sessions are held to the listener's floor and closed by its drain.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -169,7 +169,7 @@ fn full_ping() -> Vec<u8> {
 }
 
 /// A message that has begun and trickles below the floor closes its session with `1008`.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-nine-crates-transport-apart
+/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_message_that_trickles_on_a_paced_upgrade_closes_with_1008() {
     let (port, _handle, _started, _serving) = spawn();
@@ -194,7 +194,7 @@ async fn a_message_that_trickles_on_a_paced_upgrade_closes_with_1008() {
 
 /// A peer that only pings has no message in flight, and its session stays open: after six
 /// windows of pings it has heard nothing but pongs, and a message it then sends is echoed.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-nine-crates-transport-apart
+/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_peer_that_only_pings_on_a_paced_upgrade_stays_open() {
     let (port, _handle, _started, _serving) = spawn();
@@ -232,7 +232,7 @@ async fn a_peer_that_only_pings_on_a_paced_upgrade_stays_open() {
 
 /// A drain reaches the session: it closes with `1001` by the drain's deadline, and the listener's
 /// `serve` returns.
-/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-nine-crates-transport-apart
+/// Verifies: SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_drain_closes_a_session_of_a_paced_upgrade_by_its_deadline() {
     let (port, handle, started, serving) = spawn();
@@ -254,7 +254,7 @@ async fn a_drain_closes_a_session_of_a_paced_upgrade_by_its_deadline() {
 
 /// The route refuses between the checks and the answer: the peer gets the route's status and
 /// headers, and no session starts.
-/// Verifies: DEV-nine-crates-transport-apart
+/// Verifies: DEV-ten-crates-drivers-apart
 #[tokio::test]
 async fn a_refusal_between_the_checks_and_the_answer_is_the_routes_and_starts_no_session() {
     let (port, _handle, started, _serving) = spawn();

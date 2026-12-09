@@ -2,7 +2,7 @@
 name = "fleet-transport"
 description = "The connections every end shares, below any protocol: the rule that plaintext goes to the loopback IP literals alone and the one decision of what goes through an HTTP proxy, with a hardened TLS listener, a paced WebSocket upgrade, a bounded WebSocket connect, through a CONNECT tunnel where one is named, with a watch on its silence, a jittered backoff, and a bounded read of a response behind features"
 # The crate's own version, below 1.0, not the product's release number in `[workspace.package]`
-# (DEV-nine-crates-transport-apart §2).
+# (DEV-ten-crates-drivers-apart §2).
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -15,22 +15,22 @@ categories = ["network-programming"]
 include = ["src/**", "README.md", "LICENSE", "NOTICE"]
 
 # No feature is on by default: a default build is the loopback rule and has no dependency
-# (DEV-nine-crates-transport-apart §29).
+# (DEV-ten-crates-drivers-apart §29).
 [features]
 # What a client reads of an HTTP response: a body within a limit and the `Retry-After` in
-# delta-seconds, with `reqwest` alone (DEV-nine-crates-transport-apart §29).
+# delta-seconds, with `reqwest` alone (DEV-ten-crates-drivers-apart §29).
 response = ["dep:reqwest"]
 # The backoff with its jitter, the bounded opening of a WebSocket, the bounds of a silent one and
 # the watch that pings and ends it, and the one WebSocket configuration a client shares with a server. It turns on `response`
-# (DEV-nine-crates-transport-apart §29). The proxy's HTTPS clients start from the builder of
+# (DEV-ten-crates-drivers-apart §29). The proxy's HTTPS clients start from the builder of
 # `fleet-tls`, and its `Proxy-Authorization` value is held in a `Zeroizing` buffer
 # (CLT-proxy-tunnel-in-fleet-transport §7, §9).
 client = ["response", "dep:tokio", "dep:tracing", "dep:ring", "dep:tokio-tungstenite", "dep:futures-util", "dep:fleet-tls", "fleet-tls?/client", "dep:zeroize"]
 # The listener with its bounds and pace floors, the paced WebSocket upgrade whose sessions a drain
-# closes, and the one WebSocket configuration (DEV-nine-crates-transport-apart §6, §29).
+# closes, and the one WebSocket configuration (DEV-ten-crates-drivers-apart §6, §29).
 server = ["dep:tokio", "dep:tracing", "dep:ring", "dep:axum", "dep:axum-server", "dep:hyper", "dep:hyper-util", "dep:socket2", "dep:tokio-tungstenite", "dep:futures-util", "dep:rustls", "dep:fleet-tls"]
 # Turns on `post-quantum` of `fleet-tls`, so a listener serves a second, ML-DSA identity
-# (DEV-nine-crates-transport-apart §29, SEC-agent-plane-ml-dsa-chains §9). It takes effect with
+# (DEV-ten-crates-drivers-apart §29, SEC-agent-plane-ml-dsa-chains §9). It takes effect with
 # `server`.
 post-quantum = ["fleet-tls?/post-quantum"]
 
@@ -52,14 +52,14 @@ socket2 = { workspace = true, optional = true }
 tokio-tungstenite = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
 # The listener's TLS, built with `fleet-tls`, the one workspace crate this one names
-# (DEV-nine-crates-transport-apart §26).
+# (DEV-ten-crates-drivers-apart §26).
 rustls = { workspace = true, optional = true }
 fleet-tls = { workspace = true, optional = true }
 # The `Proxy-Authorization` value of a proxy with Basic is wiped when it is dropped, only with
 # `client` (CLT-proxy-tunnel-in-fleet-transport §7). `fleet-tls` links it in any case.
 zeroize = { workspace = true, optional = true }
 # The HTTP client whose responses `response` reads: the bounded read of a body and the
-# `Retry-After` of a header map (DEV-nine-crates-transport-apart §29).
+# `Retry-After` of a header map (DEV-ten-crates-drivers-apart §29).
 reqwest = { workspace = true, optional = true }
 
 [dev-dependencies]

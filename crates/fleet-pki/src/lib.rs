@@ -1,5 +1,5 @@
 //! Keys, certificate signing requests and X.509 certificates, named by nothing of any product
-//! that uses them (DEV-nine-crates-transport-apart §24, §27): what a certificate is known by, its
+//! that uses them (DEV-ten-crates-drivers-apart §24, §27): what a certificate is known by, its
 //! issuer and serial as a register or a revocation list names it, and the bound on its serial
 //! (SEC-admission-by-client-certificate, SEC-bootstrap-certificates-and-enrolment §11).
 //!

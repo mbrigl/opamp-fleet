@@ -98,7 +98,7 @@ pub const CLIENT_AGENT_TYPE: &str = "supervisor";
 
 pub struct AgentState {
     /// What OpAMP defines about this Agent: identity, sequence numbers, the two Capability Sets,
-    /// what the next report owes, and the status messages (DEV-nine-crates-transport-apart).
+    /// what the next report owes, and the status messages (DEV-ten-crates-drivers-apart).
     protocol: AgentProtocol,
     /// What this Client reports about it.
     local: Local,
@@ -135,7 +135,7 @@ fn logged_hash(hash: &[u8]) -> String {
 }
 
 /// What this Client reports about one Agent, and the package bookkeeping behind its status — the
-/// content the protocol asks for (DEV-nine-crates-transport-apart).
+/// content the protocol asks for (DEV-ten-crates-drivers-apart).
 struct Local {
     /// What the host says about itself (CLT-agent-and-gateway-measures).
     host: Box<dyn HostFacts>,
@@ -490,7 +490,7 @@ impl AgentState {
     }
 
     /// The next `AgentToServer`: which fields it carries is the protocol's to decide, what they
-    /// hold is this Agent's (DEV-nine-crates-transport-apart).
+    /// hold is this Agent's (DEV-ten-crates-drivers-apart).
     pub fn next_report(&mut self) -> AgentToServer {
         self.note_floor();
         self.protocol.next_report(&self.local)

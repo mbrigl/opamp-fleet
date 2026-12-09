@@ -12,7 +12,7 @@
   over, and answers `InvalidSignature`. The TLS handshake and webpki's chain checks use it.
 
 The Consequences of
-[DEV-nine-crates-transport-apart](../adr/DEV-nine-crates-transport-apart.md) name the merge as a
+[DEV-ten-crates-drivers-apart](../adr/DEV-ten-crates-drivers-apart.md) name the merge as a
 follow-up too. Both verify the pure variant with an empty context. They can drift apart, for
 example on how strictly a key or signature is decoded. On 2026-12-07 the human chose to record
 the merge.

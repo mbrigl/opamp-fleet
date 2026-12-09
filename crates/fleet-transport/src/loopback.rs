@@ -1,5 +1,5 @@
 //! The rule that plaintext goes to the loopback IP literals `127.0.0.1` and `::1` alone
-//! (DEV-nine-crates-transport-apart §8, §29).
+//! (DEV-ten-crates-drivers-apart §8, §29).
 //!
 //! A host name is never loopback, not even `localhost`, because a name can be made to resolve
 //! anywhere. The rule takes a URL or a host as text and reads it with the standard library alone.
@@ -61,7 +61,7 @@ pub fn is_loopback_literal(host: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Verifies: DEV-nine-crates-transport-apart, SEC-tls13-bounded-input-capped-waits
+    /// Verifies: DEV-ten-crates-drivers-apart, SEC-tls13-bounded-input-capped-waits
     #[test]
     fn only_the_loopback_literals_are_loopback() {
         for host in ["127.0.0.1", "::1", "[::1]"] {
@@ -80,7 +80,7 @@ mod tests {
         }
     }
 
-    /// Verifies: DEV-nine-crates-transport-apart
+    /// Verifies: DEV-ten-crates-drivers-apart
     #[test]
     fn plaintext_urls_are_accepted_on_the_loopback_literals_alone() {
         for url in [

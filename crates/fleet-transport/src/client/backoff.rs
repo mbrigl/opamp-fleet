@@ -1,5 +1,5 @@
 //! The backoff a client waits along between its attempts to connect, behind the `client` feature
-//! (SEC-tls13-bounded-input-capped-waits §4, DEV-nine-crates-transport-apart §29).
+//! (SEC-tls13-bounded-input-capped-waits §4, DEV-ten-crates-drivers-apart §29).
 
 use std::time::Duration;
 
