@@ -1,7 +1,7 @@
 # Interop against opamp-go
 
 This directory holds the Go side of the conformance check of
-[API-protocol-pinned-interop-checked](../docs/adr/API-protocol-pinned-interop-checked.md): a small
+[API-protocol-checked-by-two-oracles](../docs/adr/API-protocol-checked-by-two-oracles.md): a small
 program that puts
 [`opamp-go`](https://github.com/open-telemetry/opamp-go), the OpAMP reference implementation, at the
 far end of a connection with this project's Server or Client. It decides nothing. It reports what
@@ -62,3 +62,19 @@ Triage a failure before calling it a defect. It is one of three things:
    older behaviour or skip it by name, with the row it concerns.
 3. **A genuine ambiguity in the specification.** Open an issue upstream in `opamp-spec`, and link
    it from the `CONFORMANCE.md` row it concerns.
+
+## The Collector beside it
+
+The same job runs a second oracle, the released `otelcol-contrib` with its `opampextension`,
+against the Supervisor Endpoint
+([API-protocol-checked-by-two-oracles §9](../docs/adr/API-protocol-checked-by-two-oracles.md)).
+It needs no Go: `scripts/lib/otelcol.sh` pins the archive, and
+[`crates/fleet-agent/tests/interop_collector.rs`](../crates/fleet-agent/tests/interop_collector.rs)
+holds the scenario.
+[`CONFORMANCE.md`](../docs/CONFORMANCE.md#the-collector-at-the-supervisor-endpoint)
+lists what it reaches.
+
+A red Collector run has the three homes above, and a fourth: the extension's own configuration or
+release. The scenario configures the extension exactly as
+[the manual](../docs/manual/client-supervisors.md) shows it. A key the extension renamed or dropped
+breaks the manual too, and the fix goes into the manual first.

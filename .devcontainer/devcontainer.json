@@ -42,7 +42,7 @@
     // (NUC-main-only-via-pr §2).
     "ghcr.io/devcontainers/features/github-cli:1": {},
     // Rust stable toolchain (rustup + cargo, with rustfmt & clippy) — the project's language
-    // toolchain (DEV-nine-crates-transport-apart). The build chain needs no system protoc (API-protocol-pinned-interop-checked uses the
+    // toolchain (DEV-nine-crates-transport-apart). The build chain needs no system protoc (API-protocol-checked-by-two-oracles uses the
     // pure-Rust protox), so no extra system packages are required here.
     "ghcr.io/devcontainers/features/rust:1": {}
   },

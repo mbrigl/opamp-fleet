@@ -1,4 +1,4 @@
-//! OpAMP WebSocket message framing (API-protocol-pinned-interop-checked, SEC-tls13-bounded-input-capped-waits).
+//! OpAMP WebSocket message framing (API-protocol-checked-by-two-oracles, SEC-tls13-bounded-input-capped-waits).
 //!
 //! The OpAMP specification defines every WebSocket message as a *header* — a varint-encoded
 //! unsigned 64-bit integer, 1–10 bytes long — followed by the protobuf-encoded message. In this
@@ -113,7 +113,7 @@ mod tests {
     /// The limit is not what these tests are about; they use the recommended default.
     const LIMIT: usize = DEFAULT_MAX_MESSAGE_SIZE;
 
-    /// Verifies: API-protocol-pinned-interop-checked
+    /// Verifies: API-protocol-checked-by-two-oracles
     #[test]
     fn round_trips_a_message() {
         let msg = ServerToAgent {
@@ -137,7 +137,7 @@ mod tests {
         assert_eq!(decoded, AgentToServer::default());
     }
 
-    /// Verifies: API-protocol-pinned-interop-checked
+    /// Verifies: API-protocol-checked-by-two-oracles
     #[test]
     fn rejects_a_non_zero_header() {
         // Header varint 1 followed by an empty payload.
@@ -145,7 +145,7 @@ mod tests {
         assert!(matches!(err, FrameError::UnexpectedHeader(1)));
     }
 
-    /// Verifies: API-protocol-pinned-interop-checked
+    /// Verifies: API-protocol-checked-by-two-oracles
     #[test]
     fn rejects_a_truncated_header() {
         // 0x80 has the varint continuation bit set but no following byte.

@@ -35,7 +35,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal
 axum = "0.8"
 prost = "0.14"
 prost-build = "0.14"
-# Pure-Rust protobuf compilation — no system protoc anywhere in the build chain (API-protocol-pinned-interop-checked).
+# Pure-Rust protobuf compilation — no system protoc anywhere in the build chain (API-protocol-checked-by-two-oracles).
 protox = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -63,7 +63,7 @@ uuid = { version = "1", features = ["v7"] }
 flate2 = "1"
 # Opening a `.7z` package artifact, encrypted or not (PKG-signed-packages-and-delivery). Pure Rust; default features are
 # off because they pull `bzip2`, which links a *system* library — `aes256` is the RustCrypto AES
-# this needs, and LZMA/LZMA2 decoding is in the base. That keeps what API-protocol-pinned-interop-checked and SEC-tls13-bounded-input-capped-waits
+# this needs, and LZMA/LZMA2 decoding is in the base. That keeps what API-protocol-checked-by-two-oracles and SEC-tls13-bounded-input-capped-waits
 # actually secured: no system dependency, no cmake, no `protoc`. This build is not free of C —
 # `ring` compiles C and assembly in its build script, so a C compiler is required either way
 # (SEC-admission-by-client-certificate).
@@ -75,11 +75,11 @@ sevenz-rust2 = { version = "0.27", default-features = false, features = ["aes256
 # Reading a `.zip` package artifact (PKG-signed-packages-and-delivery §62) — the container some agents publish their
 # portable Windows build in. Default features pull C-binding codecs (bzip2, xz, zstd), so only
 # `deflate` is taken, which decompresses on the `flate2`/`miniz_oxide` chain already present;
-# reading stays pure Rust (API-protocol-pinned-interop-checked, SEC-tls13-bounded-input-capped-waits). Read-only and unencrypted: the Client never
+# reading stays pure Rust (API-protocol-checked-by-two-oracles, SEC-tls13-bounded-input-capped-waits). Read-only and unencrypted: the Client never
 # writes a zip, and a confidential artifact is a `.7z` (PKG-signed-packages-and-delivery).
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # Reading the tar inside a `.tar.gz` package artifact (PKG-signed-packages-and-delivery). Pure Rust and no system library,
-# which is what API-protocol-pinned-interop-checked and SEC-tls13-bounded-input-capped-waits keep this build free of; the Client extracts one member and
+# which is what API-protocol-checked-by-two-oracles and SEC-tls13-bounded-input-capped-waits keep this build free of; the Client extracts one member and
 # never writes a path the archive chose.
 tar = "0.4"
 # The secrets the application crates hold in memory — private keys, passwords, a `bootstrap.p12`

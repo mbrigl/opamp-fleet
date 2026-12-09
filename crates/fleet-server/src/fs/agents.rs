@@ -29,7 +29,7 @@ pub struct FsAgentStore {
 
 /// The on-disk envelope — **this adapter's format, not the port's**. Scalars and the
 /// effective-config text stay readable; the wire-typed fields are protobuf bytes base64-inline,
-/// the one encoding whose compatibility rules the Baseline already defines (API-protocol-pinned-interop-checked, SRV-fleet-record-agents-hosts).
+/// the one encoding whose compatibility rules the Baseline already defines (API-protocol-checked-by-two-oracles, SRV-fleet-record-agents-hosts).
 #[derive(Serialize, Deserialize)]
 struct Envelope {
     /// The envelope shape, so a future change can migrate deliberately.

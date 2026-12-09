@@ -10,46 +10,25 @@ usage="scripts/install_tools.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 
-# Pinned versions, and the SHA-256 of every artifact this script downloads. Each download is
-# verified against its pinned digest before it is extracted or run — this installs to /usr/local/bin
-# and runs an installer, both as root via sudo, so a compromised release asset, a poisoned mirror, or
-# a moved branch must not be able to slip an attacker's bytes onto the host.
-#
-# To bump: change the version, download the artifact, and update the matching digest together
-# (`sha256sum <file>`). Never widen this by skipping a check.
-OTELCOL_VERSION="0.157.0"
-OTELCOL_CONTRIB_SHA256="d33177515a244a2393f03ffd66ab3e68a8fc11a56bc145ec4d0ca2644ee95504"
-OTELCOL_CORE_SHA256="2937cf24892af55b143c072fddece17862239cf78280620029276493eb81beae"
+# The pinned version and the SHA-256 of each archive live in scripts/lib/otelcol.sh, the one place
+# that names them (API-protocol-checked-by-two-oracles §18). Each archive is verified against its
+# digest before it is extracted, as the current user into a directory of its own; only the verified
+# binary is then installed to /usr/local/bin as root, so a compromised release asset, a poisoned
+# mirror, or a moved tag cannot slip an attacker's bytes onto the host.
+# shellcheck source-path=SCRIPTDIR source=lib/otelcol.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/otelcol.sh"
 
-# Download over verified TLS only, never following a redirect into plaintext.
-download() {
-  curl --proto '=https' --tlsv1.2 -fsSL "$1" -o "$2"
-}
+echo "Starting installation of the OpenTelemetry Collectors ${OTELCOL_VERSION}..."
+staging="$(mktemp -d)"
+trap 'rm -rf "$staging"' EXIT
 
-# Fail the script (set -e) unless $1 has the expected SHA-256 $2.
-verify_sha256() {
-  echo "${2}  ${1}" | sha256sum -c - >/dev/null
-}
-
-echo "Starting installation of the OpenTelemetry Collectors..."
-
-otelcol_base="https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${OTELCOL_VERSION}"
-
-# 1. OpenTelemetry Collector (Contrib): download, verify, then extract.
+# 1. OpenTelemetry Collector (Contrib) and 2. (Core): download, verify, extract, install.
 echo "Downloading OpenTelemetry Collector Contrib..."
-contrib_tgz="/tmp/otelcol-contrib_${OTELCOL_VERSION}_linux_amd64.tar.gz"
-download "${otelcol_base}/otelcol-contrib_${OTELCOL_VERSION}_linux_amd64.tar.gz" "$contrib_tgz"
-verify_sha256 "$contrib_tgz" "$OTELCOL_CONTRIB_SHA256"
-echo "Extracting otelcol-contrib to /usr/local/bin..."
-sudo tar -xvf "$contrib_tgz" -C /usr/local/bin otelcol-contrib
-
-# 2. OpenTelemetry Collector (Core): download, verify, then extract.
+otelcol_fetch otelcol-contrib "$OTELCOL_CONTRIB_SHA256" "$staging"
 echo "Downloading OpenTelemetry Collector Core..."
-core_tgz="/tmp/otelcol_${OTELCOL_VERSION}_linux_amd64.tar.gz"
-download "${otelcol_base}/otelcol_${OTELCOL_VERSION}_linux_amd64.tar.gz" "$core_tgz"
-verify_sha256 "$core_tgz" "$OTELCOL_CORE_SHA256"
-echo "Extracting otelcol to /usr/local/bin..."
-sudo tar -xvf "$core_tgz" -C /usr/local/bin otelcol
+otelcol_fetch otelcol "$OTELCOL_CORE_SHA256" "$staging"
+echo "Installing otelcol-contrib and otelcol to /usr/local/bin..."
+sudo install -m 0755 "$staging/otelcol-contrib" "$staging/otelcol" /usr/local/bin/
 
 # 3. Stage the minimal example Configurations (SRV-configurations-compose-one-map) for the two Collectors into
 # fleet-data/configurations/, so the Server offers them from its next start (see the seed script for
