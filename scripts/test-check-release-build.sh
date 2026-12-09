@@ -1,0 +1,230 @@
+#!/usr/bin/env bash
+#
+# Self-test of scripts/check-release-build.sh and its changed mode. Verifies: DEV-local-checks-run-nothing-twice
+#
+# Each case runs a copy of the check in a throwaway git repository: a workspace of nine crates
+# named as this repository's, and a stub `cargo` first on PATH. The stub writes each command it
+# receives to a file and answers the query of the workspace's graph with a fixed resolve, the graph
+# of this repository's crates without development dependencies: fleet-server and fleet-agent do not
+# link each other. A case changes paths on a branch, runs the check for one program, and asserts
+# whether the stub received the release build and the first line the check printed. Nothing is
+# built. Cases also hold that the check runner passes --changed to the check only in its own
+# changed mode, and that the `ci.yml` workflow runs the check without it.
+#
+# Inputs: scripts/check-release-build.sh scripts/lib/ scripts/check-all.sh .github/workflows/ci.yml
+#
+# Usage:
+#     scripts/test-check-release-build.sh
+# Exit code 0 when every case passes, 1 otherwise.
+
+set -uo pipefail
+
+# shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
+
+# g <dir> <git args...> — git in the fixture with an identity, so that commits need no config.
+g() {
+  local dir="$1"; shift
+  fixture "$dir"
+  git -C "$dir" -c user.name=t -c user.email=t@example.invalid "$@"
+}
+
+GRAPH_QUERY="tree --workspace --locked -e normal,build --target all --all-features --depth 1 --no-dedupe --prefix depth --format {p}"
+
+repo="$work/repo"
+mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config"
+cp "$ROOT/scripts/check-release-build.sh" "$repo/scripts/"
+cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/scope.sh" "$repo/scripts/lib/"
+members=(fleet-pki fleet-tls fleet-transport opamp fleet-core fleet-util fleet-server fleet-agent fleet-tools)
+{
+  printf '[workspace]\nmembers = ['
+  for m in "${members[@]}"; do printf '"crates/%s"%s' "$m" "$([[ "$m" == fleet-tools ]] || echo ', ')"; done
+  printf ']\n'
+} > "$repo/Cargo.toml"
+for m in "${members[@]}"; do
+  mkdir -p "$repo/crates/$m/src"
+  printf '[package]\nname = "%s"\n' "$m" > "$repo/crates/$m/Cargo.toml"
+  printf '//! %s\n' "$m" > "$repo/crates/$m/src/lib.rs"
+done
+# fleet-agent compiles in a file outside its directory.
+printf 'pub const X: &str = include_str!("../../../config/x.toml");\n' >> "$repo/crates/fleet-agent/src/lib.rs"
+: > "$repo/config/x.toml"
+: > "$repo/Cargo.lock"
+: > "$repo/rust-toolchain.toml"
+: > "$repo/.cargo/config.toml"
+: > "$repo/docs/a.md"
+# The resolve without development dependencies, as 'cargo tree' prints the graph query.
+{
+  echo "0fleet-pki v0.1.0 (@ROOT@/crates/fleet-pki)"
+  echo "1ring v0.17.14"
+  echo "0fleet-tls v0.1.0 (@ROOT@/crates/fleet-tls)"
+  echo "1fleet-pki v0.1.0 (@ROOT@/crates/fleet-pki)"
+  echo "0fleet-transport v0.1.0 (@ROOT@/crates/fleet-transport)"
+  echo "0opamp v0.20.0 (@ROOT@/crates/opamp)"
+  echo "1fleet-tls v0.1.0 (@ROOT@/crates/fleet-tls)"
+  echo "1fleet-transport v0.1.0 (@ROOT@/crates/fleet-transport)"
+  echo "0fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
+  echo "1fleet-pki v0.1.0 (@ROOT@/crates/fleet-pki)"
+  echo "0fleet-util v0.8.11 (@ROOT@/crates/fleet-util)"
+  echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
+  echo "0fleet-server v0.8.11 (@ROOT@/crates/fleet-server)"
+  for d in fleet-core fleet-util opamp; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  echo "0fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)"
+  for d in fleet-core opamp; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
+  echo "0fleet-tools v0.8.11 (@ROOT@/crates/fleet-tools)"
+  echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
+} > "$work/graph"
+cat > "$repo/bin/cargo" <<'STUB'
+#!/bin/sh
+echo "$*" >> "$CARGO_CALLS"
+case "$*" in
+  *"--depth 1"*) sed "s|@ROOT@|$PWD|g" "$CARGO_GRAPH" ;;
+esac
+exit 0
+STUB
+chmod +x "$repo/bin/cargo"
+git -C "$repo" init -q -b main
+g "$repo" add -A
+g "$repo" commit -q -m init
+calls="$work/calls"
+
+# branch <path>... — the branch 'feature' from main, with each path changed, a new one untracked.
+branch() {
+  local p
+  g "$repo" switch -q -f -C feature main
+  git -C "$repo" clean -q -fd -e bin
+  for p in "$@"; do
+    mkdir -p "$repo/$(dirname "$p")"
+    echo '# changed' >> "$repo/$p"
+  done
+}
+
+# release <args...> — run the copy in the fixture. Sets OUT, RC and CALLS.
+release() {
+  : > "$calls"
+  OUT="$(cd "$repo" && env -i PATH="$repo/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
+    CARGO_GRAPH="$work/graph" bash scripts/check-release-build.sh "$@" 2>&1)"
+  RC=$?
+  CALLS="$(cat "$calls")"
+}
+
+# builds <case> <program> / skips <case> <program> — the stub received the release build, or not.
+builds() { check "$1: builds $2" grep -qxF -- "build -p $2 --release --locked --features post-quantum" <<< "$CALLS"; }
+skips() { check "$1: skips $2" test "$(grep -c '^build ' <<< "$CALLS")" -eq 0; }
+
+# --- the whole build ---------------------------------------------------------------------------
+
+branch docs/a.md
+release fleet-agent
+check "without --changed, the check passes" test "$RC" -eq 0
+builds "without --changed" fleet-agent
+check "without --changed, the graph is not read" test "$(grep -c -- '--depth 1' <<< "$CALLS")" -eq 0
+
+for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml \
+  scripts/check-release-build.sh scripts/lib/root.sh scripts/lib/git.sh scripts/lib/scope.sh; do
+  branch "$path"
+  release --changed fleet-server
+  check "a change to $path: the check passes" test "$RC" -eq 0
+  builds "a change to $path" fleet-server
+  check "a change to $path: the first line says why" \
+    test "$(head -n 1 <<< "$OUT")" = "check-release-build: builds fleet-server, as $path changed."
+done
+
+g "$repo" switch -q -f main
+release --changed fleet-agent
+builds "on main" fleet-agent
+check "on main, the first line says so" \
+  test "$(head -n 1 <<< "$OUT")" = "check-release-build: builds fleet-agent, as the checkout is on main."
+
+g "$repo" switch -q -f -C feature main
+g "$repo" branch -q -m main trunk
+release --changed fleet-agent
+builds "without a merge base" fleet-agent
+check "without a merge base, the first line says so" \
+  test "$(head -n 1 <<< "$OUT")" = "check-release-build: builds fleet-agent, as no merge base with origin/main or main."
+g "$repo" branch -q -m trunk main
+
+# --- the crates a program links ----------------------------------------------------------------
+
+# Program|changed crate|builds or skips: the program's crate, a crate it links directly or
+# transitively, a crate only the other program links, and one neither links.
+while IFS='|' read -r program crate verdict; do
+  branch "crates/$crate/src/lib.rs"
+  release --changed "$program"
+  name="$program, a change to $crate"
+  check "$name: the check passes" test "$RC" -eq 0
+  if [[ "$verdict" == builds ]]; then
+    builds "$name" "$program"
+    check "$name: the first line names the changed crate" \
+      test "$(head -n 1 <<< "$OUT")" = "check-release-build: builds $program, as $crate changed."
+  else
+    skips "$name" "$program"
+    check "$name: the first line says CI builds it" \
+      test "$(head -n 1 <<< "$OUT")" = "check-release-build: skips $program, as no crate it links changed; CI builds it."
+  fi
+  check "$name: the graph is read without development dependencies" grep -qxF -- "$GRAPH_QUERY" <<< "$CALLS"
+done <<'TABLE'
+fleet-agent|fleet-agent|builds
+fleet-agent|opamp|builds
+fleet-agent|fleet-pki|builds
+fleet-agent|fleet-transport|builds
+fleet-agent|fleet-util|skips
+fleet-agent|fleet-server|skips
+fleet-agent|fleet-tools|skips
+fleet-server|fleet-server|builds
+fleet-server|fleet-util|builds
+fleet-server|fleet-tls|builds
+fleet-server|fleet-agent|skips
+fleet-server|fleet-tools|skips
+TABLE
+
+# A file outside every crate that a program compiles in changes it; a document changes nothing.
+branch config/x.toml
+release --changed fleet-agent
+builds "a file fleet-agent compiles in" fleet-agent
+branch docs/a.md
+release --changed fleet-agent
+skips "a document alone" fleet-agent
+release --changed fleet-server
+skips "a document alone" fleet-server
+
+# An argument the check does not read fails it with 2, in either mode.
+release --changed
+check "--changed without a program exits 2" test "$RC" -eq 2
+release --changed fleet-tools
+check "--changed with another package exits 2" test "$RC" -eq 2
+
+# --- the callers -----------------------------------------------------------------------------
+
+# The ci.yml workflow runs the check without --changed, so CI builds every program.
+wf="$ROOT/.github/workflows/ci.yml"
+check "ci.yml runs scripts/check-release-build.sh" grep -qE 'run:[[:space:]]+bash scripts/check-release-build\.sh ' "$wf"
+check "ci.yml never runs scripts/check-release-build.sh with --changed" \
+  test "$(grep -cE 'check-release-build\.sh.*--changed' "$wf")" -eq 0
+
+# The check runner passes --changed to the check in its own changed mode, and only then: a copy of
+# the runner whose scripts are stubs that print their arguments.
+runner="$work/runner"
+mkdir -p "$runner/scripts/lib"
+cp "$ROOT/scripts/check-all.sh" "$runner/scripts/"
+cp "$ROOT/scripts/lib/git.sh" "$ROOT/scripts/lib/bash.sh" "$runner/scripts/lib/"
+while IFS= read -r line; do
+  [[ "$line" =~ ^[[:space:]]*run[[:space:]]+\"[^\"]*\"[[:space:]]+(scripts/[A-Za-z0-9._-]+\.sh) ]] || continue
+  printf '#!/usr/bin/env bash\necho "RAN %s $*"\n' "${BASH_REMATCH[1]}" > "$runner/${BASH_REMATCH[1]}"
+done < "$ROOT/scripts/check-all.sh"
+git -C "$runner" init -q -b main
+g "$runner" add -A
+g "$runner" commit -q -m init
+g "$runner" switch -q -c feature
+out="$(FLEET_MIN_FREE_GB=0 bash "$runner/scripts/check-all.sh" --changed 2>&1)"
+for program in fleet-agent fleet-server; do
+  check "the runner in changed mode passes --changed for $program" \
+    grep -qE "RAN scripts/check-release-build\.sh --changed $program\$" <<< "$out"
+done
+out="$(FLEET_MIN_FREE_GB=0 bash "$runner/scripts/check-all.sh" 2>&1)"
+for program in fleet-agent fleet-server; do
+  check "the runner without --changed builds $program without it" \
+    grep -qE "RAN scripts/check-release-build\.sh $program\$" <<< "$out"
+done
+
+summary "Release build check self-test"

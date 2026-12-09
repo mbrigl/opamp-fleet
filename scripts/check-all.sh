@@ -284,7 +284,7 @@ run "Shell lint self-test" scripts/test-check-shell.sh
 run "Shell lint" scripts/check-shell.sh
 run "Rust check self-test" scripts/test-check-rust.sh
 # The Rust check takes the changed mode too, and then checks the affected crates only
-# (DEV-local-checks-scope-affected-crates); CI runs it on the whole workspace.
+# (DEV-local-checks-run-nothing-twice); CI runs it on the whole workspace.
 rust_mode=()
 ((changed_mode)) && rust_mode=(--changed)
 run "Build, test and lint" scripts/check-rust.sh ${rust_mode[@]+"${rust_mode[@]}"}
@@ -302,8 +302,11 @@ run "Build, test and lint" scripts/check-rust.sh ${rust_mode[@]+"${rust_mode[@]}
 # would read as a pass.
 run "Client platform check self-test" scripts/test-check-client-platform.sh
 run "Client on its platform" scripts/check-client-platform.sh
-run "Release build of the Client" scripts/check-release-build.sh fleet-agent
-run "Release build of the Server" scripts/check-release-build.sh fleet-server
+# In changed mode, a release build runs only where the program or a crate it links changed
+# (DEV-local-checks-run-nothing-twice §8); CI builds both on every pull request.
+run "Release build check self-test" scripts/test-check-release-build.sh
+run "Release build of the Client" scripts/check-release-build.sh ${rust_mode[@]+"${rust_mode[@]}"} fleet-agent
+run "Release build of the Server" scripts/check-release-build.sh ${rust_mode[@]+"${rust_mode[@]}"} fleet-server
 run "Glibc floor check self-test" scripts/test-check-glibc-floor.sh
 run "Glibc floor of the Client" scripts/check-glibc-floor.sh
 run "Supply chain" scripts/check-deny.sh

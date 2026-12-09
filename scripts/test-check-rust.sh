@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-rust.sh and its changed mode. Verifies: DEV-local-checks-scope-affected-crates
+# Self-test of scripts/check-rust.sh and its changed mode. Verifies: DEV-local-checks-run-nothing-twice
 # Verifies: DEV-tests-run-by-nextest
 #
 # Each case runs a copy of the check in a throwaway git repository: a workspace of nine crates
@@ -46,7 +46,8 @@ TRANSPORT_QUERY="tree -p fleet-transport --locked -e normal,build --target all -
 repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
 cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
-cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" "$repo/scripts/lib/"
+cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" \
+  "$ROOT/scripts/lib/scope.sh" "$repo/scripts/lib/"
 members=(fleet-pki fleet-tls fleet-transport opamp fleet-core fleet-util fleet-server fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
@@ -249,7 +250,7 @@ check "without --changed, the stub receives exactly the commands of the whole ru
 [[ "$CALLS" == "$expected" ]] || diff <(echo "$expected") <(echo "$CALLS") | sed 's/^/    /' >&2
 
 for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml scripts/check-rust.sh \
-  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/git.sh; do
+  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/git.sh scripts/lib/scope.sh; do
   branch crates/fleet-tools/src/lib.rs "$path"
   rust --changed
   check "a change to $path: the check passes" test "$RC" -eq 0
@@ -278,7 +279,7 @@ g "$repo" branch -q -m trunk main
 # --- the affected crates ---------------------------------------------------------------------
 
 # The affected crates for a change in each crate, those that depend on it included, in the order
-# of the members: the table of DEV-local-checks-scope-affected-crates.
+# of the members: the table of DEV-local-checks-scope-affected-crates, which its successor keeps.
 while IFS='|' read -r crate affected; do
   # shellcheck disable=SC2086 # one crate per word
   set -- $affected
@@ -374,6 +375,25 @@ check "$name: the post-quantum pass leaves fleet-util out, which has no such fea
 check "$name: the post-quantum pass covers no crate of the workspace but the affected" \
   test "$(grep -cE '^(build|clippy) --workspace .*--features' <<< "$CALLS")" -eq 0
 
+# A test that reads the tree runs on its own only where its crate is not affected: the default
+# pass runs it where it is. Every crate's change affects fleet-tools in this repository's graph,
+# so a resolve in which fleet-tools depends on nothing shows a scope that leaves it out.
+branch crates/fleet-tools/src/lib.rs
+rust --changed
+not_ran "a change to fleet-tools" "test --workspace --locked --test reader"
+ran "a change to fleet-tools" "nextest run -p fleet-tools --locked --retries 0"
+branch crates/opamp/src/lib.rs
+rust --changed
+check "a change to opamp: the reader of fleet-tools runs in the default pass, not on its own" \
+  test "$(grep -cxF "test --workspace --locked --test reader" <<< "$CALLS")" -eq 0
+sed '/^0fleet-tools /q' "$work/graph" > "$work/graph-no-tools"
+branch crates/fleet-util/src/lib.rs
+GRAPH="$work/graph-no-tools" rust --changed
+check "a change to fleet-util over that resolve leaves fleet-tools out" \
+  test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: fleet-util fleet-server fleet-agent; CI runs the whole workspace."
+ran "a change to fleet-util over a graph without fleet-tools' dependency on it" \
+  "test --workspace --locked --test reader"
+
 # fleet-tools alone: its token test, and neither the opamp lints, the kind lints, the token test of
 # fleet-server nor the fuzz check.
 branch crates/fleet-tools/src/lib.rs
@@ -414,6 +434,33 @@ done
 ran "$name" "test -p fleet-agent --locked --no-default-features"
 ran "$name" "test -p fleet-server --test pkcs11 --locked -- --nocapture"
 ran "$name" "test -p fleet-tools --locked -- --nocapture token"
+
+# no_kinds — fleet-agent's manifest in the fixture without a wrapped kind, as on main.
+no_kinds() {
+  local manifest="$repo/crates/fleet-agent/Cargo.toml"
+  sed 's/^default = .*/default = []/; /^kind-[ab] = /d' "$manifest" > "$manifest.tmp" \
+    && cat "$manifest.tmp" > "$manifest" && rm "$manifest.tmp"
+}
+
+# Without a wrapped kind, fleet-agent's build without any is the default pass's: neither the lint
+# without a kind nor the test without one runs, and no kind lint.
+branch crates/fleet-agent/src/lib.rs
+no_kinds
+rust --changed
+name="a change to fleet-agent without a kind"
+check "$name: the check passes" test "$RC" -eq 0
+not_ran "$name" "test -p fleet-agent --locked --no-default-features"
+check "$name: no lint of fleet-agent alone" \
+  test "$(grep -c '^clippy -p fleet-agent ' <<< "$CALLS")" -eq 0
+ran "$name" "nextest run -p fleet-server -p fleet-agent -p fleet-tools --locked --retries 0"
+branch crates/fleet-tools/src/lib.rs
+no_kinds
+rust
+name="the whole run without a kind"
+check "$name: the check passes" test "$RC" -eq 0
+not_ran "$name" "test -p fleet-agent --locked --no-default-features"
+not_ran "$name" "clippy -p fleet-agent --all-targets --locked --no-default-features --features  -- -D warnings"
+git -C "$repo" checkout -q -- crates/fleet-agent/Cargo.toml
 
 # A crate nothing else depends on turns the feature on in itself and in what it depends on only.
 branch crates/fleet-core/src/lib.rs

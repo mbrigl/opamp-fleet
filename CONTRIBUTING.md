@@ -221,9 +221,10 @@ append conflicts.
 
 With `--changed`, the self-tests of what the branch left untouched since `main` are skipped; CI runs
 every one before anything reaches `main`. In that mode, `scripts/check-rust.sh` also builds, tests
-and lints only the affected crates, those the branch changed and those that depend on them; CI
-checks the whole workspace
-([DEV-local-checks-scope-affected-crates](docs/adr/DEV-local-checks-scope-affected-crates.md)).
+and lints only the affected crates, those the branch changed and those that depend on them, and
+`scripts/check-release-build.sh` builds a program only when it or a crate it links changed; CI
+checks the whole workspace and builds both programs
+([DEV-local-checks-run-nothing-twice](docs/adr/DEV-local-checks-run-nothing-twice.md)).
 A bypass is a deliberate act, not a default;
 [NUC-main-only-via-pr §6](docs/adr/NUC-main-only-via-pr.md) says when an agent may. Each refusal
 says what to do instead.

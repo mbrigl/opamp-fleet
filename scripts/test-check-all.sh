@@ -399,7 +399,8 @@ done
 rust="$work/rust"
 mkdir -p "$rust/scripts/lib" "$rust/bin"
 cp "$ROOT/scripts/check-rust.sh" "$rust/scripts/check-rust.sh"
-cp "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/root.sh" "$rust/scripts/lib/"
+cp "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/git.sh" \
+  "$ROOT/scripts/lib/scope.sh" "$rust/scripts/lib/"
 # A workspace whose members are listed out of the alphabet's order, each with a structural test, and
 # beside them a test that names the mark below its first line and one that names none.
 mkdir -p "$rust/crates/a/tests" "$rust/crates/b/tests"

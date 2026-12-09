@@ -89,14 +89,18 @@ and the lints. A structural test is a file of `crates/*/tests/` whose first line
 Locally, `scripts/check-all.sh --changed`, the mode the git hooks run, passes `--changed` on to
 `check-rust.sh`. It then checks only the affected crates: the crates the branch changed and every
 crate that depends on them. Their build, tests and lints run, and so do the `post-quantum` pass of
-those with the feature, the per-feature lints of `opamp` and the per-kind lints of `fleet-agent`
-when those are affected, their token tests, and the fuzz check when `fuzz/` or a crate it depends
-on is affected. The tests that read the tree, the dependency-graph checks and the format check run
-in every scope. A change to the root `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
-the check itself or a library it sources checks the whole workspace, and so does a run on `main`
-or without a merge base. The first line of the run names the affected crates. CI checks the whole
-workspace on every pull request
-([DEV-local-checks-scope-affected-crates](docs/adr/DEV-local-checks-scope-affected-crates.md)).
+those with the feature, the per-feature lints of `opamp`, `fleet-pki`, `fleet-tls` and
+`fleet-transport` and the per-kind lints of `fleet-agent` when those are affected, their token
+tests, and the fuzz check when `fuzz/` or a crate it depends on is affected. `fleet-agent` is
+linted and tested without a kind only when it declares a kind. The structural tests, the
+dependency-graph checks and the format check run in every scope, and the other tests that read the
+tree run on their own where their crate is not affected. The release builds of the Client and the
+Server run only when the program or a crate it links changed. A change to the root `Cargo.toml`,
+`Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, the check itself or a library it sources checks
+the whole workspace, and so does a run on `main` or without a merge base. The first line of the
+run names the affected crates. CI checks the whole workspace and builds both programs on every
+pull request
+([DEV-local-checks-run-nothing-twice](docs/adr/DEV-local-checks-run-nothing-twice.md)).
 
 - **Build:** `cargo build --workspace`
 - **Test:** `cargo nextest run --workspace --retries 0 && cargo test --workspace --doc`. The tests
