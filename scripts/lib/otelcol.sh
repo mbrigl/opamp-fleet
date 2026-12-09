@@ -1,8 +1,10 @@
 # shellcheck shell=bash disable=SC2034 # the variables are the sourcing script's
 # The one pin of the OpenTelemetry Collector (API-protocol-checked-by-two-oracles §18): its version,
-# and the SHA-256 of every archive the project downloads. No other file names either. Sourced by
-# scripts/install_tools.sh, which installs both distributions into the Dev Container, and by the
-# interop workflow, which installs otelcol-contrib for crates/fleet-agent/tests/interop_collector.rs.
+# and the SHA-256 of every archive the project downloads. No other file names a digest, and no
+# other script names the version; the Collector row of docs/CONFORMANCE.md repeats it as its
+# record. Sourced by scripts/install_tools.sh, which installs both distributions into the Dev
+# Container, and by the interop workflow, which installs otelcol-contrib for
+# crates/fleet-agent/tests/interop_collector.rs.
 #
 # To move the pin: change the version, download each archive, put its digest here
 # (`sha256sum <file>`), and update the Collector row of docs/CONFORMANCE.md in the same change

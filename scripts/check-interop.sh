@@ -75,6 +75,11 @@ opamp_go() {
 
 collector() {
   local binary="${OTELCOL_CONTRIB:-}"
+  # A path named on purpose that runs nothing is a mistake, not a missing tool, so it never skips.
+  if [[ -n "$binary" && ! -x "$binary" ]]; then
+    echo "ERROR: OTELCOL_CONTRIB names $binary, which is no executable file." >&2
+    exit 1
+  fi
   if [[ -z "$binary" ]]; then
     binary="$(command -v otelcol-contrib || true)"
   fi

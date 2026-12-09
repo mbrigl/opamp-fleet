@@ -16,7 +16,8 @@
 //! Without `OTELCOL_CONTRIB` it looks for `otelcol-contrib` on the `PATH`.
 //!
 //! Not structural: it reads the manual's extension block to run the Collector on it, and decides
-//! what the Collector reports, a behaviour; only the interop job runs it.
+//! what the Collector reports, a behaviour; scripts/check-interop.sh runs it, in the interop job and
+//! wherever `otelcol-contrib` is at hand.
 
 mod common;
 
