@@ -43,18 +43,23 @@ use fleet_agent::update::EXIT_RESTART_FOR_UPDATE;
 /// reads an embedded `/` as the start of a switch.
 const PREVIOUS_VERSION_DIR: &str = "supervisor-0.0.0-previous";
 
-/// The tests of this file, one at a time. Two of them build a newer Client — a whole workspace,
-/// minutes of every core — and the others wait on a running Client with a deadline; side by side
-/// on a small runner the build starved them past it. A lock file rather than a mutex, so the tests
-/// stay one at a time where a runner starts a process per test, as cargo-nextest does.
-async fn one_at_a_time() -> std::fs::File {
-    tokio::task::spawn_blocking(|| self_updating::held_lock("self-update-e2e.lock"))
-        .await
-        .expect("wait for the other tests of this file")
+/// Every Client the tests of this file offer, built before a test starts a Client of its own. A
+/// build is a whole workspace, minutes of every core, and a test that waits on a running Client
+/// with a deadline beside it was starved past that deadline on a small runner. So each test waits
+/// for all three builds, which run one at a time under the lock of [`self_updating`], and then the
+/// tests run side by side: a Client kept from the same commit is taken without a build.
+async fn clients_built() {
+    tokio::task::spawn_blocking(|| {
+        newer_client();
+        failing_client();
+        next_client();
+    })
+    .await
+    .expect("build the Clients this file offers");
 }
 
 /// The deadline of this file's waits, twice the shared one: a Client that restarts into a newer
-/// version comes up behind the build of [`one_at_a_time`]'s neighbours on a small runner.
+/// version comes up beside the other tests of this file on a small runner.
 const SLOW_DEADLINE: Duration = Duration::from_secs(60); // timed: a deadline, not a wait
 
 async fn spawn_server(store: PackageStore) -> (std::net::SocketAddr, Arc<AppState>) {
@@ -242,7 +247,7 @@ fn config_toml(addr: std::net::SocketAddr, state_dir: &Path) -> String {
 /// Verifies: CLT-self-update-one-lifecycle, OPS-cargo-decides-product-version, G-10, G-11
 #[tokio::test]
 async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
-    let _serial = one_at_a_time().await;
+    clients_built().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
     // The artifact is a Client built as a greater version — the only thing that will pass the
@@ -359,7 +364,7 @@ async fn the_client_installs_a_version_of_itself_and_reports_it_installed() {
 /// Verifies: CLT-self-update-one-lifecycle
 #[tokio::test]
 async fn a_new_version_that_does_not_stay_up_is_rolled_back_and_reported_failed() {
-    let _serial = one_at_a_time().await;
+    clients_built().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
     let (failing, version) = failing_client();
@@ -477,7 +482,7 @@ const PROBATION_DEADLINE_SECS: u64 = 20;
 /// Verifies: CLT-self-update-one-lifecycle
 #[tokio::test]
 async fn a_new_version_that_never_reaches_the_server_rolls_back_at_its_deadline() {
-    let _serial = one_at_a_time().await;
+    clients_built().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
     let (newer, version) = newer_client();
@@ -595,7 +600,7 @@ async fn a_new_version_that_never_reaches_the_server_rolls_back_at_its_deadline(
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn managed_processes_stop_cleanly_on_the_self_update_restart() {
-    let _serial = one_at_a_time().await;
+    clients_built().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
 
@@ -720,7 +725,7 @@ async fn managed_processes_stop_cleanly_on_the_self_update_restart() {
 /// Verifies: CLT-self-update-one-lifecycle
 #[tokio::test]
 async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
-    let _serial = one_at_a_time().await;
+    clients_built().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
 
@@ -908,7 +913,7 @@ async fn a_self_update_offered_with_a_supervisor_package_installs_after_it() {
 /// Verifies: CLT-self-update-one-lifecycle
 #[tokio::test]
 async fn a_version_offered_on_probation_installs_after_the_commit() {
-    let _serial = one_at_a_time().await;
+    clients_built().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
 
@@ -1101,7 +1106,7 @@ async fn a_version_offered_on_probation_installs_after_the_commit() {
 /// Verifies: CLT-self-update-one-lifecycle
 #[tokio::test]
 async fn a_version_offered_again_on_probation_reports_installing_until_the_commit() {
-    let _serial = one_at_a_time().await;
+    clients_built().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
 
@@ -1257,7 +1262,7 @@ async fn a_version_offered_again_on_probation_reports_installing_until_the_commi
 /// Verifies: CLT-self-update-one-lifecycle
 #[tokio::test]
 async fn a_set_at_the_running_version_reaches_nobody() {
-    let _serial = one_at_a_time().await;
+    clients_built().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
     let full = version_of(&client);
@@ -1354,7 +1359,7 @@ async fn a_set_at_the_running_version_reaches_nobody() {
 /// Verifies: CLT-self-update-one-lifecycle
 #[tokio::test]
 async fn a_self_update_whose_signature_does_not_verify_is_refused_and_the_client_keeps_running() {
-    let _serial = one_at_a_time().await;
+    clients_built().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
 
@@ -1445,7 +1450,7 @@ async fn a_self_update_whose_signature_does_not_verify_is_refused_and_the_client
 #[cfg(feature = "post-quantum")]
 #[tokio::test]
 async fn a_self_update_to_a_client_with_both_keys_requires_both_signatures() {
-    let _serial = one_at_a_time().await;
+    clients_built().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let client = PathBuf::from(env!("CARGO_BIN_EXE_supervisor"));
 

@@ -204,8 +204,7 @@ pub fn failing_client() -> &'static (PathBuf, String) {
 /// drops: what serialises a step across the processes that run tests, as a mutex does within one.
 /// The operating system releases it when the process ends, so a test that panics or is killed
 /// leaves no lock behind.
-#[allow(dead_code)] // each integration-test binary uses a different subset of this support
-pub fn held_lock(name: &str) -> std::fs::File {
+fn held_lock(name: &str) -> std::fs::File {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"));
     std::fs::create_dir_all(dir).expect("create the directory of the lock");
     let file = std::fs::OpenOptions::new()
@@ -273,6 +272,31 @@ fn build_client(version: &str, alter: Option<&dyn Fn(&Path)>) -> (PathBuf, Strin
     // instead whether there is a repository to fetch into, and clear anything else out of the
     // way -- `target/` survives between CI runs, which is what makes a half-written clone here
     // outlive the run that abandoned it.
+    // A Client this helper built before from the same commit, as the same version and profile,
+    // is taken as it stands: the version lives in `fleet-core`'s build script, so every build at
+    // another version than the last rebuilds `fleet-core` and what depends on it, and the tests
+    // ask for three versions in no fixed order. Keyed by the commit, so a change to the sources
+    // still reaches the binary; the version names the `alter` that goes with it. Asked before the
+    // clone follows HEAD: every test of a file asks for every Client it offers, one process
+    // after another under this lock, and a kept one needs no clone.
+    let release = !cfg!(debug_assertions);
+    let head = Command::new("git")
+        .args(["-C", &workspace.to_string_lossy(), "rev-parse", "HEAD"])
+        .output()
+        .expect("read the commit under test");
+    assert!(head.status.success(), "cannot read the commit under test");
+    let stamp_text = format!(
+        "{} {}\n",
+        String::from_utf8_lossy(&head.stdout).trim(),
+        if release { "release" } else { "debug" }
+    );
+    let kept = root.join("built").join(version);
+    let binary = kept.join(CLIENT_BINARY);
+    let stamp = kept.join("built-from");
+    if binary.exists() && std::fs::read_to_string(&stamp).ok().as_deref() == Some(&stamp_text) {
+        return identity_of(binary, version);
+    }
+
     let reusable = checkout.join(".git").exists() && checkout.join("Cargo.toml").exists();
     if !reusable && checkout.exists() {
         std::fs::remove_dir_all(&checkout).expect("clear an unusable checkout");
@@ -327,28 +351,6 @@ fn build_client(version: &str, alter: Option<&dyn Fn(&Path)>) -> (PathBuf, Strin
             git(&["-C", &dir, "tag", "-d", tag], "drop a tag from the clone");
         }
     }
-    // A Client this helper built before from the same commit, as the same version and profile,
-    // is taken as it stands: the version lives in `fleet-core`'s build script, so every build at
-    // another version than the last rebuilds `fleet-core` and what depends on it, and the tests
-    // ask for three versions in no fixed order. Keyed by the commit, so a change to the sources
-    // still reaches the binary; the version names the `alter` that goes with it.
-    let release = !cfg!(debug_assertions);
-    let head = Command::new("git")
-        .args(["-C", &dir, "rev-parse", "HEAD"])
-        .output()
-        .expect("read the clone's commit");
-    let stamp_text = format!(
-        "{} {}\n",
-        String::from_utf8_lossy(&head.stdout).trim(),
-        if release { "release" } else { "debug" }
-    );
-    let kept = root.join("built").join(version);
-    let binary = kept.join(CLIENT_BINARY);
-    let stamp = kept.join("built-from");
-    if binary.exists() && std::fs::read_to_string(&stamp).ok().as_deref() == Some(&stamp_text) {
-        return identity_of(binary, version);
-    }
-
     if let Some(alter) = alter {
         alter(&checkout);
     }
