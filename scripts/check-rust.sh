@@ -56,26 +56,25 @@
 # `//! Not structural: <reason>`; one with neither fails the run before any build.
 #
 # With --changed, which scripts/check-all.sh passes in its own changed mode, the run covers the
-# affected crates only (DEV-local-checks-run-nothing-twice): the crates the branch changed,
-# against the merge base with origin/main, else main, untracked files included, and every
-# workspace crate that depends on one of them by a normal, build or development dependency,
-# transitively, read from 'cargo tree'. A crate is changed by a path in its directory, or by a
-# file outside it that one of its sources compiles in through include_str! or include_bytes!. The
-# default pass builds, tests and lints the affected crates, and the post-quantum pass those of
-# them whose manifest declares the feature. The lints of opamp per feature, the lints of
-# fleet-agent per kind with its test without any, the lints of fleet-pki, of fleet-tls and of
-# fleet-transport per feature, and the token tests of fleet-server and of fleet-tools run where
-# that crate is affected. The fuzz targets are checked where fuzz/ changed or an affected crate is
-# one fuzz/Cargo.toml depends on. The structural tests, the other tests that read the tree where
-# their crate is not affected (the default pass runs them where it is), the refusal of an
-# unmarked one, the dependency-graph checks of the post-quantum feature, the checks of the Client's link to
-# issuing code, of opamp's link to fleet-pki and of fleet-transport's dependencies, and the format
-# check run in every scope. A change to the root Cargo.toml, Cargo.lock, rust-toolchain.toml, a
-# file under .cargo/, this script or a library it sources runs the whole workspace, as does a run
-# on main or without a merge base. The first line names the affected crates, or why the run is
-# whole. CI runs the script without --changed, so the whole workspace, on every pull request.
-# scripts/lib/scope.sh reads the changed paths, the graph and the changed crates, as
-# scripts/check-release-build.sh reads them.
+# affected crates only (DEV-local-checks-run-nothing-twice): the crates the branch changed, against
+# the merge base with origin/main, else main, untracked files included, and every workspace crate
+# that depends on one of them by a normal, build or development dependency, transitively, read from
+# 'cargo tree'. A crate is changed by a path in its directory, or by a file outside it that one of
+# its sources compiles in through include_str! or include_bytes!. The default pass builds, tests and
+# lints the affected crates, and the post-quantum pass those of them whose manifest declares the
+# feature. The lints of opamp per feature, the lints of fleet-agent per kind with its test without
+# any, the lints of fleet-pki, of fleet-tls and of fleet-transport per feature, and the token tests
+# of fleet-server and of fleet-tools run where that crate is affected. The fuzz targets are checked
+# where fuzz/ changed or an affected crate is one fuzz/Cargo.toml depends on. The structural tests,
+# the other tests that read the tree where their crate is not affected (the default pass runs them
+# where it is), the refusal of an unmarked one, the dependency-graph checks of the post-quantum
+# feature, the checks of the Client's link to issuing code, of opamp's link to fleet-pki and of
+# fleet-transport's dependencies, and the format check run in every scope. A change to the root
+# Cargo.toml, Cargo.lock, rust-toolchain.toml, a file under .cargo/, this script or a library it
+# sources runs the whole workspace, as does a run on main or without a merge base. The first line
+# names the affected crates, or why the run is whole. CI runs the script without --changed, so the
+# whole workspace, on every pull request. scripts/lib/scope.sh reads the changed paths, the graph
+# and the changed crates, as scripts/check-release-build.sh reads them.
 #
 # The tests of both passes run under cargo-nextest, without a retry, and their doctests under
 # 'cargo test --doc'; .config/nextest.toml declares the serial group DEV-tests-run-by-nextest

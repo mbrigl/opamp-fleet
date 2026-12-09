@@ -50,46 +50,14 @@ case "${1:-}" in
 esac
 command -v cargo >/dev/null || { echo "cargo is required (rust-toolchain.toml names the toolchain)" >&2; exit 1; }
 
-# In changed mode, the scope: sourced only here, so the build of a CI runner never reads the
-# libraries, which need bash 4.
+# In changed mode, the scope. The libraries are sourced only here, and the scope is their
+# function: the text of this script holds bash 3.2 syntax only, as the macOS runner parses all of
+# it, the branch not taken included, and a test of the self-test holds that.
 if ((changed_mode)); then
   # shellcheck source-path=SCRIPTDIR source=lib/git.sh
   source "$(dirname "$script")/lib/git.sh"
   # shellcheck source-path=SCRIPTDIR source=lib/scope.sh
   source "$(dirname "$script")/lib/scope.sh"
-  mapfile -t own_inputs < <(scope_own_inputs "$script")
-  scope_members
-  scope_paths "${own_inputs[@]}"
-  if [[ -n "$WHOLE" ]]; then
-    echo "check-release-build: builds $1, as $WHOLE."
-  else
-    # The graph without development dependencies: what the release build links.
-    scope_graph normal,build
-    scope_changed_crates
-    # The program's crate and every crate it depends on, until none is added.
-    declare -A links=([$1]=1)
-    grown=1
-    while ((grown)); do
-      grown=0
-      for crate in "${!links[@]}"; do
-        for dep in ${DEPS_OF[$crate]-}; do
-          if [[ ! -v "links[$dep]" ]]; then links[$dep]=1; grown=1; fi
-        done
-      done
-    done
-    hit=""
-    for member in "${MEMBERS[@]}"; do
-      crate="${NAME_OF[$member]}"
-      if [[ -n "$crate" && -v "links[$crate]" && -v "CHANGED_CRATE[$crate]" ]]; then
-        hit="$crate"
-        break
-      fi
-    done
-    if [[ -z "$hit" ]]; then
-      echo "check-release-build: skips $1, as no crate it links changed; CI builds it."
-      exit 0
-    fi
-    echo "check-release-build: builds $1, as $hit changed."
-  fi
+  scope_release "$script" "$1" || exit 0
 fi
 cargo build -p "$1" --release --locked --features post-quantum

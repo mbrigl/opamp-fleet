@@ -81,6 +81,48 @@ scope_graph() {
   done <<< "$graph"
 }
 
+# scope_release <script> <program> — the scope of a release build: prints why it builds the
+# program and returns 0, or why it skips it and returns 1. It builds on a whole run, or when the
+# program's crate or a workspace crate it depends on by a normal or build dependency,
+# transitively, is changed; a development dependency never enters a release build
+# (DEV-local-checks-run-nothing-twice §8, §9).
+scope_release() {
+  local program="$2" crate dep member grown hit=""
+  local -a own_inputs
+  local -A links=()
+  mapfile -t own_inputs < <(scope_own_inputs "$1")
+  scope_members || return 0
+  scope_paths "${own_inputs[@]}"
+  if [[ -n "$WHOLE" ]]; then
+    echo "check-release-build: builds $program, as $WHOLE."
+    return 0
+  fi
+  scope_graph normal,build || return 0
+  scope_changed_crates
+  links[$program]=1
+  grown=1
+  while ((grown)); do
+    grown=0
+    for crate in "${!links[@]}"; do
+      for dep in ${DEPS_OF[$crate]-}; do
+        if [[ ! -v "links[$dep]" ]]; then links[$dep]=1; grown=1; fi
+      done
+    done
+  done
+  for member in "${MEMBERS[@]}"; do
+    crate="${NAME_OF[$member]}"
+    if [[ -n "$crate" && -v "links[$crate]" && -v "CHANGED_CRATE[$crate]" ]]; then
+      hit="$crate"
+      break
+    fi
+  done
+  if [[ -z "$hit" ]]; then
+    echo "check-release-build: skips $program, as no crate it links changed; CI builds it."
+    return 1
+  fi
+  echo "check-release-build: builds $program, as $hit changed; CI builds every program."
+}
+
 # scope_changed_crates — sets CHANGED_CRATE[<package>] for each member that a path of CHANGED
 # changes: a path in the member's directory, or a file one of its sources compiles in through
 # include_str! or include_bytes!, resolved against the directory of the source that names it.

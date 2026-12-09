@@ -5,8 +5,10 @@
 # Each case runs a copy of the check in a throwaway git repository: a workspace of nine crates
 # named as this repository's, and a stub `cargo` first on PATH. The stub writes each command it
 # receives to a file and answers the query of the workspace's graph with a fixed resolve, the graph
-# of this repository's crates without development dependencies: fleet-server and fleet-agent do not
-# link each other. A case changes paths on a branch, runs the check for one program, and asserts
+# of this repository's crates: without development dependencies when asked without them, where
+# fleet-server and fleet-agent do not link each other, and with them, where they test against each
+# other, when asked with them. So a skip for a change in a development dependency rests on what the
+# check asks Cargo for. A case changes paths on a branch, runs the check for one program, and asserts
 # whether the stub received the release build and the first line the check printed. Nothing is
 # built. Cases also hold that the check runner passes --changed to the check only in its own
 # changed mode, and that the `ci.yml` workflow runs the check without it.
@@ -74,10 +76,15 @@ printf 'pub const X: &str = include_str!("../../../config/x.toml");\n' >> "$repo
   echo "0fleet-tools v0.8.11 (@ROOT@/crates/fleet-tools)"
   echo "1fleet-core v0.8.11 (@ROOT@/crates/fleet-core)"
 } > "$work/graph"
+# The same resolve with the development dependencies: fleet-server and fleet-agent test against
+# each other.
+sed -e '/^0fleet-server /a 1fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)' \
+  -e '/^0fleet-agent /a 1fleet-server v0.8.11 (@ROOT@/crates/fleet-server)' "$work/graph" > "$work/graph-dev"
 cat > "$repo/bin/cargo" <<'STUB'
 #!/bin/sh
 echo "$*" >> "$CARGO_CALLS"
 case "$*" in
+  *"--depth 1"*"dev"* | *"dev"*"--depth 1"*) sed "s|@ROOT@|$PWD|g" "$CARGO_GRAPH-dev" ;;
   *"--depth 1"*) sed "s|@ROOT@|$PWD|g" "$CARGO_GRAPH" ;;
 esac
 exit 0
@@ -99,11 +106,12 @@ branch() {
   done
 }
 
-# release <args...> — run the copy in the fixture. Sets OUT, RC and CALLS.
+# release <args...> — run the copy in the fixture, from the directory $FROM, else the fixture.
+# Sets OUT, RC and CALLS.
 release() {
   : > "$calls"
-  OUT="$(cd "$repo" && env -i PATH="$repo/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
-    CARGO_GRAPH="$work/graph" bash scripts/check-release-build.sh "$@" 2>&1)"
+  OUT="$(cd "${FROM:-$repo}" && env -i PATH="$repo/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
+    CARGO_GRAPH="$work/graph" bash "$repo/scripts/check-release-build.sh" "$@" 2>&1)"
   RC=$?
   CALLS="$(cat "$calls")"
 }
@@ -156,7 +164,7 @@ while IFS='|' read -r program crate verdict; do
   if [[ "$verdict" == builds ]]; then
     builds "$name" "$program"
     check "$name: the first line names the changed crate" \
-      test "$(head -n 1 <<< "$OUT")" = "check-release-build: builds $program, as $crate changed."
+      test "$(head -n 1 <<< "$OUT")" = "check-release-build: builds $program, as $crate changed; CI builds every program."
   else
     skips "$name" "$program"
     check "$name: the first line says CI builds it" \
@@ -179,14 +187,47 @@ fleet-server|fleet-tools|skips
 TABLE
 
 # A file outside every crate that a program compiles in changes it; a document changes nothing.
+SKIPS="check-release-build: skips PROGRAM, as no crate it links changed; CI builds it."
 branch config/x.toml
 release --changed fleet-agent
+check "a file fleet-agent compiles in: the check passes" test "$RC" -eq 0
 builds "a file fleet-agent compiles in" fleet-agent
+check "a file fleet-agent compiles in: the first line names fleet-agent" \
+  test "$(head -n 1 <<< "$OUT")" = "check-release-build: builds fleet-agent, as fleet-agent changed; CI builds every program."
 branch docs/a.md
-release --changed fleet-agent
-skips "a document alone" fleet-agent
-release --changed fleet-server
-skips "a document alone" fleet-server
+for program in fleet-agent fleet-server; do
+  release --changed "$program"
+  check "a document alone, $program: the check passes" test "$RC" -eq 0
+  skips "a document alone" "$program"
+  check "a document alone, $program: the first line says CI builds it" \
+    test "$(head -n 1 <<< "$OUT")" = "${SKIPS/PROGRAM/$program}"
+done
+
+# --root from another directory reads the fixture's changes, in either order of the options.
+branch crates/opamp/src/lib.rs
+for args in "--root $repo --changed fleet-agent" "--changed --root $repo fleet-agent"; do
+  # shellcheck disable=SC2086 # one argument per word
+  FROM="$work" release $args
+  check "from another directory, $args: the check passes" test "$RC" -eq 0
+  builds "from another directory, $args" fleet-agent
+  check "from another directory, $args: the first line names opamp" \
+    test "$(head -n 1 <<< "$OUT")" = "check-release-build: builds fleet-agent, as opamp changed; CI builds every program."
+done
+branch crates/fleet-tools/src/lib.rs
+FROM="$work" release --root "$repo" --changed fleet-agent
+check "from another directory, a change to fleet-tools: the check passes" test "$RC" -eq 0
+skips "from another directory, a change to fleet-tools" fleet-agent
+
+# The macOS runner of the release-build job parses the script under bash 3.2, the branch of the
+# changed mode included, which it does not run: the script's own text holds no syntax of bash 4.
+# Its comments aside, it names no '-v' test, no associative array, and no mapfile or readarray.
+code="$(grep -v '^[[:space:]]*#' "$ROOT/scripts/check-release-build.sh")"
+check "the script's own text holds no '-v' test of bash 4.2" \
+  test "$(grep -cE '\[\[[^]]*[[:space:]]-v[[:space:]]' <<< "$code")" -eq 0
+check "the script's own text holds no associative array" \
+  test "$(grep -cE '(declare|local|typeset)[[:space:]]+-[A-Za-z]*A' <<< "$code")" -eq 0
+check "the script's own text holds no mapfile or readarray" \
+  test "$(grep -cwE 'mapfile|readarray' <<< "$code")" -eq 0
 
 # An argument the check does not read fails it with 2, in either mode.
 release --changed
