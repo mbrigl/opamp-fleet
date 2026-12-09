@@ -229,6 +229,10 @@ pub fn held_lock(name: &str) -> std::fs::File {
 /// commits a release is cut from. The clone carries no tags, so the override is the only version
 /// statement there is and the build is an ordinary `-dev` one.
 ///
+/// A Client kept from the same commit, version and profile is taken without a build. The version
+/// names the `alter` that goes with it, so a change to an `alter` takes effect once it is
+/// committed, as a change to the Client's sources does.
+///
 /// What that costs: the artifact is built from the **committed** state. Uncommitted changes to the
 /// Client are in the binary under test but not in the one it installs, which for what these tests
 /// assert — a program that self-checks at the offered version, comes up, and reports `Installed` —

@@ -77,9 +77,9 @@
 # and the changed crates, as scripts/check-release-build.sh reads them.
 #
 # With --changed, the post-quantum pass tests what the feature changes
-# (DEV-local-pq-tests-what-differs §11): every test and doctest of fleet-pki, fleet-tls and fleet-transport, and in the other
-# crates the tests that 'cargo nextest list' of the build with the feature names and that of the
-# default build does not. It prints how many. Without --changed it runs every test, as CI does.
+# (DEV-local-pq-tests-what-differs §11): every test and doctest of fleet-pki, fleet-tls and
+# fleet-transport, and in the other crates the tests that 'cargo nextest list' of the build with
+# the feature names and that of the default build does not. It prints how many. Without --changed it runs every test, as CI does.
 #
 # The tests of both passes run under cargo-nextest, without a retry, and their doctests under
 # 'cargo test --doc'; .config/nextest.toml declares the serial group DEV-tests-run-by-nextest

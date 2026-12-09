@@ -91,18 +91,17 @@ Locally, `scripts/check-all.sh --changed`, the mode the git hooks run, passes `-
 crate that depends on them. Their build, tests and lints run, and so do the `post-quantum` pass of
 those with the feature, the per-feature lints of `opamp`, `fleet-pki`, `fleet-tls` and
 `fleet-transport` and the per-kind lints of `fleet-agent` when those are affected, their token
-tests, and the fuzz check when `fuzz/` or a crate it depends on is affected. `fleet-agent` is
-linted and tested without a kind only when it declares a kind. The `post-quantum` pass builds and
-lints as before, but tests only what the feature changes: every test of `fleet-pki`, `fleet-tls`
-and `fleet-transport`, and in the other crates the tests that exist only with the feature. The
-structural tests, the
-dependency-graph checks and the format check run in every scope, and the other tests that read the
-tree run on their own where their crate is not affected. The release builds of the Client and the
-Server run only when the program or a crate it links changed. A change to the root `Cargo.toml`,
-`Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, the check itself or a library it sources checks
-the whole workspace, and so does a run on `main` or without a merge base. The first line of the
-run names the affected crates. CI checks the whole workspace and builds both programs on every
-pull request
+tests, and the fuzz check when `fuzz/` or a crate it depends on is affected. `fleet-agent` is linted
+and tested without a kind only when it declares a kind. The `post-quantum` pass builds and lints
+every affected crate with the feature, and tests only what the feature changes: every test of
+`fleet-pki`, `fleet-tls` and `fleet-transport`, and in the other crates the tests that exist only
+with the feature. The structural tests, the dependency-graph checks and the format check run in
+every scope, and the other tests that read the tree run on their own where their crate is not
+affected. The release builds of the Client and the Server run only when the program or a crate it
+links changed. A change to the root `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
+the check itself or a library it sources checks the whole workspace, and so does a run on `main` or
+without a merge base. The first line of the run names the affected crates. CI checks the whole
+workspace and builds both programs on every pull request
 ([DEV-local-pq-tests-what-differs](docs/adr/DEV-local-pq-tests-what-differs.md)).
 
 - **Build:** `cargo build --workspace`
