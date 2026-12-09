@@ -81,7 +81,8 @@ scripts/lib/          # what the scripts share: the bash floor (bash.sh), the AD
                       # the findings of a check (check.sh), git (git.sh), the root a script
                       # reads (root.sh): every scripts/*.sh but the self-tests and check-all.sh
                       # takes it, as check-shell.sh checks; the plain rules (rules.sh), the
-                      # self-tests (selftest.sh), the ticket path (ticket.sh)
+                      # scope of a local Cargo check (scope.sh), the self-tests (selftest.sh),
+                      # the ticket path (ticket.sh)
 scripts/fixtures/     # the cases of a check as a table, which its self-test reads
 scripts/*.sh          # run by hand: the dev tools, and steps 7 and 8 of the integration
                       # branches, ready-for-main.sh and drop-merged-branch.sh
@@ -221,9 +222,12 @@ append conflicts.
 
 With `--changed`, the self-tests of what the branch left untouched since `main` are skipped; CI runs
 every one before anything reaches `main`. In that mode, `scripts/check-rust.sh` also builds, tests
-and lints only the affected crates, those the branch changed and those that depend on them; CI
-checks the whole workspace
-([DEV-local-checks-scope-affected-crates](docs/adr/DEV-local-checks-scope-affected-crates.md)).
+and lints only the affected crates, those the branch changed and those that depend on them, and
+`scripts/check-release-build.sh` builds a program only when it or a crate it links changed, or
+when the run is whole: on `main`, without a merge base, or for a change to the root `Cargo.toml`,
+`Cargo.lock`, `rust-toolchain.toml`, `.cargo/`, the script or a library it sources. CI checks the
+whole workspace and builds both programs
+([DEV-local-pq-tests-what-differs](docs/adr/DEV-local-pq-tests-what-differs.md)).
 A bypass is a deliberate act, not a default;
 [NUC-main-only-via-pr §6](docs/adr/NUC-main-only-via-pr.md) says when an agent may. Each refusal
 says what to do instead.

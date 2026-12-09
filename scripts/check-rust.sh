@@ -33,7 +33,9 @@
 #
 # fleet-agent is linted without any wrapped Supervisor kind and with each one alone, and tested
 # without any: the default build carries every kind, so only these show that a build leaving one
-# out still compiles and refuses the kind as unknown (CLT-plugins-act-through-the-core §14).
+# out still compiles and refuses the kind as unknown (CLT-plugins-act-through-the-core §14). Where
+# fleet-agent declares no kind, the build without any is the default pass's, so neither runs
+# (DEV-local-pq-tests-what-differs §6).
 #
 # ML-DSA-65 and the ML-KEM-768 of the hybrid TLS key exchange are only in a build with the
 # `post-quantum` feature, off by default (PKG-signatures-hybrid-ml-dsa §14,
@@ -54,23 +56,31 @@
 # `//! Not structural: <reason>`; one with neither fails the run before any build.
 #
 # With --changed, which scripts/check-all.sh passes in its own changed mode, the run covers the
-# affected crates only (DEV-local-checks-scope-affected-crates): the crates the branch changed,
-# against the merge base with origin/main, else main, untracked files included, and every
-# workspace crate that depends on one of them by a normal, build or development dependency,
-# transitively, read from 'cargo tree'. A crate is changed by a path in its directory, or by a
-# file outside it that one of its sources compiles in through include_str! or include_bytes!. The
-# default pass builds, tests and lints the affected crates, and the post-quantum pass those of
-# them whose manifest declares the feature. The lints of opamp per feature, the lints of
-# fleet-agent per kind with its test without any, the lints of fleet-pki, of fleet-tls and of
-# fleet-transport per feature, and the token tests of fleet-server and of fleet-tools run where
-# that crate is affected. The fuzz targets are checked where fuzz/ changed or an affected crate is
-# one fuzz/Cargo.toml depends on. The tests that read the tree, the refusal of an unmarked one,
-# the dependency-graph checks of the post-quantum feature, the checks of the Client's link to
-# issuing code, of opamp's link to fleet-pki and of fleet-transport's dependencies, and the format
-# check run in every scope. A change to the root Cargo.toml, Cargo.lock, rust-toolchain.toml, a
-# file under .cargo/, this script or a library it sources runs the whole workspace, as does a run
-# on main or without a merge base. The first line names the affected crates, or why the run is
-# whole. CI runs the script without --changed, so the whole workspace, on every pull request.
+# affected crates only (DEV-local-pq-tests-what-differs): the crates the branch changed, against
+# the merge base with origin/main, else main, untracked files included, and every workspace crate
+# that depends on one of them by a normal, build or development dependency, transitively, read from
+# 'cargo tree'. A crate is changed by a path in its directory, or by a file outside it that one of
+# its sources compiles in through include_str! or include_bytes!. The default pass builds, tests and
+# lints the affected crates, and the post-quantum pass those of them whose manifest declares the
+# feature. The lints of opamp per feature, the lints of fleet-agent per kind with its test without
+# any, the lints of fleet-pki, of fleet-tls and of fleet-transport per feature, and the token tests
+# of fleet-server and of fleet-tools run where that crate is affected. The fuzz targets are checked
+# where fuzz/ changed or an affected crate is one fuzz/Cargo.toml depends on. The structural tests,
+# the other tests that read the tree where their crate is not affected (the default pass runs them
+# where it is), the refusal of an unmarked one, the dependency-graph checks of the post-quantum
+# feature, the checks of the Client's link to issuing code, of opamp's link to fleet-pki and of
+# fleet-transport's dependencies, and the format check run in every scope. A change to the root
+# Cargo.toml, Cargo.lock, rust-toolchain.toml, a file under .cargo/, this script or a library it
+# sources runs the whole workspace, as does a run on main or without a merge base. The first line
+# names the affected crates, or why the run is whole. CI runs the script without --changed, so the
+# whole workspace, on every pull request. scripts/lib/scope.sh reads the changed paths, the graph
+# and the changed crates, as scripts/check-release-build.sh reads them.
+#
+# With --changed, the post-quantum pass tests what the feature changes
+# (DEV-local-pq-tests-what-differs §11): every test of fleet-pki, fleet-tls and fleet-transport,
+# and in the other crates the tests that 'cargo nextest list' of the build with the feature names
+# and that of the default build does not. It runs the doctests of its whole selection, as
+# DEV-tests-run-by-nextest §2 asks of each pass. It prints how many. Without --changed it runs every test, as CI does.
 #
 # The tests of both passes run under cargo-nextest, without a retry, and their doctests under
 # 'cargo test --doc'; .config/nextest.toml declares the serial group DEV-tests-run-by-nextest
@@ -88,10 +98,13 @@ set -euo pipefail
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/git.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/scope.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/scope.sh"
 # The libraries this script sources, by the directives above each 'source': a change to one runs
 # the whole workspace in changed mode. Read before enter_root changes the directory.
-mapfile -t own_inputs < <(echo scripts/check-rust.sh
-  sed -n 's|^[[:space:]]*# shellcheck .*source=\(lib/[A-Za-z0-9_.-]*\).*|scripts/\1|p' "${BASH_SOURCE[0]}")
+mapfile -t own_inputs < <(scope_own_inputs "${BASH_SOURCE[0]}")
 usage="scripts/check-rust.sh [--root <dir>] [--changed]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 changed_mode=0
@@ -110,90 +123,38 @@ if ! cargo nextest --version >/dev/null 2>&1; then
   exit 1
 fi
 
-mapfile -t members < <(sed -n 's/^members *= *\[\(.*\)\]/\1/p' Cargo.toml \
-  | tr -d '" ' | tr ',' '\n')
-(( ${#members[@]} )) || { echo "Cargo.toml names no workspace members on one line" >&2; exit 1; }
+scope_members
+members=("${MEMBERS[@]}")
 
 # The scope of a run in changed mode. WHOLE says why a run covers the whole workspace; empty, the
 # run covers the crates of AFFECTED, in the order of the members.
-WHOLE="" AFFECTED=()
+WHOLE="" AFFECTED=() CHANGED=()
+fuzz_changed=0
 if ((changed_mode)); then
-  # shellcheck source-path=SCRIPTDIR source=lib/git.sh
-  source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
-  branch="$(git symbolic-ref --short -q HEAD 2>/dev/null || true)"
-  base="$(main_merge_base HEAD || true)"
-  changed=()
-  if [[ "$branch" == main ]]; then
-    WHOLE="the checkout is on main"
-  elif [[ -z "$base" ]]; then
-    WHOLE="no merge base with origin/main or main"
-  else
-    # NUL-separated, as scripts/check-all.sh reads them: on lines, git quotes a special character.
-    mapfile -d '' -t changed < <(git diff -z --name-only --no-renames "$base" --
-      git ls-files -z --others --exclude-standard)
-  fi
-  fuzz_changed=0
-  for path in ${changed[@]+"${changed[@]}"}; do
+  scope_paths "${own_inputs[@]}"
+  for path in ${CHANGED[@]+"${CHANGED[@]}"}; do
     if [[ "$path" == fuzz/* ]]; then fuzz_changed=1; fi
-  done
-  for path in ${changed[@]+"${changed[@]}"}; do
-    case "$path" in
-      Cargo.toml | Cargo.lock | rust-toolchain.toml | .cargo/*) WHOLE="$path changed" ;;
-    esac
-    for input in "${own_inputs[@]}"; do
-      if [[ "$path" == "$input" ]]; then WHOLE="$path changed"; fi
-    done
-    if [[ -n "$WHOLE" ]]; then break; fi
   done
 fi
 if ((changed_mode)) && [[ -z "$WHOLE" ]]; then
-  # Each member's package name, and the members it depends on directly, from Cargo's resolve with
-  # every feature on, so no edge behind a feature is missed: 'cargo tree' prints each member at
-  # depth 0, then its direct dependencies at depth 1, each member in full.
-  declare -A name_of=() deps_of=()
-  for member in "${members[@]}"; do name_of[$member]=""; done
-  graph="$(cargo tree --workspace --locked -e normal,build,dev --target all --all-features \
-    --depth 1 --no-dedupe --prefix depth --format '{p}')"
-  root="" phys="$(pwd -P)"
-  while read -r line; do
-    [[ "$line" =~ ^([01])([A-Za-z0-9_-]+)\ v[^\ ]+\ \(([^\)]+)\) ]] || continue
-    dir="${BASH_REMATCH[3]#"$ROOT"/}" dir="${dir#"$phys"/}"
-    [[ -v "name_of[$dir]" ]] || continue
-    name_of[$dir]="${BASH_REMATCH[2]}"
-    if [[ "${BASH_REMATCH[1]}" == 0 ]]; then
-      root="${BASH_REMATCH[2]}"
-    elif [[ -n "$root" && "${BASH_REMATCH[2]}" != "$root" ]]; then
-      deps_of[$root]+=" ${BASH_REMATCH[2]} "
-    fi
-  done <<< "$graph"
-  # The changed crates: a changed path in a member's directory, or a file a member's source
-  # compiles in, resolved against the directory of the source that names it.
+  # The graph by every kind of dependency: a test of a crate runs the crates it develops against.
+  scope_graph normal,build,dev
+  scope_changed_crates
   declare -A affected=()
-  for member in "${members[@]}"; do
-    for path in ${changed[@]+"${changed[@]}"}; do
-      if [[ "$path" == "$member"/* ]]; then affected[${name_of[$member]}]=1; fi
-    done
-    while IFS=: read -r file literal; do
-      included="$(realpath -m --relative-to="$ROOT" "$(dirname "$file")/$literal")"
-      for path in ${changed[@]+"${changed[@]}"}; do
-        if [[ "$path" == "$included" ]]; then affected[${name_of[$member]}]=1; fi
-      done
-    done < <(grep -rEo --include='*.rs' 'include_(str|bytes)!\("[^"]+"\)' "$member" 2>/dev/null \
-      | sed -E 's/include_(str|bytes)!\("([^"]+)"\)$/\2/')
-  done
+  for crate in "${!CHANGED_CRATE[@]}"; do affected[$crate]=1; done
   # The crates that depend on an affected one, until none is added.
   grown=1
   while ((grown)); do
     grown=0
-    for crate in "${!deps_of[@]}"; do
+    for crate in "${!DEPS_OF[@]}"; do
       [[ -v "affected[$crate]" ]] && continue
-      for dep in ${deps_of[$crate]}; do
+      for dep in ${DEPS_OF[$crate]}; do
         if [[ -v "affected[$dep]" ]]; then affected[$crate]=1; grown=1; break; fi
       done
     done
   done
   for member in "${members[@]}"; do
-    if [[ -v "affected[${name_of[$member]}]" ]]; then AFFECTED+=("${name_of[$member]}"); fi
+    if [[ -v "affected[${NAME_OF[$member]}]" ]]; then AFFECTED+=("${NAME_OF[$member]}"); fi
   done
   if ((${#AFFECTED[@]} == ${#members[@]})); then
     WHOLE="every crate is affected"
@@ -261,9 +222,12 @@ done
 unnamed=(-u FLEET_G20_STACK)
 for name in "${!FLEET_TEST_POSTGRES_@}" "${!FLEET_TEST_S3_@}"; do unnamed+=(-u "$name"); done
 # In a scope, the other tests that read the tree run too, one run each with the workspace's
-# features as the structural ones: a change outside every crate may break them.
+# features as the structural ones: a change outside every crate may break them. One whose crate is
+# affected runs in the test run of the default pass below, so not here as well
+# (DEV-local-pq-tests-what-differs §7).
 if ((scoped)); then
   for file in ${readers[@]+"${readers[@]}"}; do
+    in_scope "${NAME_OF[${file%/tests/*}]}" && continue
     env "${unnamed[@]}" cargo test --workspace --locked --test "$(basename "$file" .rs)"
   done
 fi
@@ -292,17 +256,17 @@ if ((scoped)); then
   declare -A declares=() built=()
   pq_sel=() pq_packs=()
   for member in "${members[@]}"; do
-    c="${name_of[$member]}"
+    c="${NAME_OF[$member]}"
     grep -q '^post-quantum *=' <<< "$(sed -n '/^\[features\]/,/^\[/p' "$member/Cargo.toml")" || continue
     declares[$c]=1
     if in_scope "$c"; then pq_packs+=(-p "$c") built[$c]=1; fi
   done
   for c in "${!built[@]}"; do
-    for dep in ${deps_of[$c]-}; do built[$dep]=1; done
+    for dep in ${DEPS_OF[$c]-}; do built[$dep]=1; done
   done
   pq_features=""
   for member in "${members[@]}"; do
-    c="${name_of[$member]}"
+    c="${NAME_OF[$member]}"
     if [[ -v "declares[$c]" && -v "built[$c]" ]]; then pq_features+="$c/post-quantum,"; fi
   done
   pq_features="${pq_features%,}"
@@ -435,7 +399,57 @@ if ((${#sel[@]})); then
   env "${unnamed[@]}" cargo nextest run "${sel[@]}" --locked --retries 0
   if with_library "${sel[@]}"; then env "${unnamed[@]}" cargo test "${sel[@]}" --locked --doc; fi
 fi
-if ((${#pq_packs[@]})); then
+# With --changed, the post-quantum pass tests what the feature changes
+# (DEV-local-pq-tests-what-differs §11): every test and doctest of the crates whose cryptography and
+# handshake it changes, and in the other crates the tests the build with the feature lists alone.
+# Each list is read with the selection of its own pass, so it shares that pass's build. Without
+# --changed, as CI runs it, the pass runs every test.
+pq_crypto=(fleet-pki fleet-tls fleet-transport)
+if ((${#pq_packs[@]})) && ((changed_mode)); then
+  crypto_packs=() others=()
+  for arg in "${pq_packs[@]}"; do
+    [[ "$arg" == -p ]] && continue
+    if [[ " ${pq_crypto[*]} " == *" $arg "* ]]; then
+      crypto_packs+=(-p "$arg")
+    else
+      others+=("$arg")
+    fi
+  done
+  pq_list="$(cargo nextest list "${pq_packs[@]}" --locked --features "$pq_features" -T oneline)"
+  default_list=""
+  if ((${#others[@]})); then
+    default_list="$(cargo nextest list "${sel[@]}" --locked -T oneline)"
+  fi
+  declare -A in_default=()
+  while IFS= read -r line; do in_default[$line]=1; done <<< "$default_list"
+  # A test is a line '<binary id> <test name>'; the binary id begins with its package's name.
+  filter="" count=0
+  while read -r binary name; do
+    [[ -n "$name" ]] || continue
+    package="${binary%%::*}"
+    if [[ " ${crypto_packs[*]-} " == *" $package "* ]]; then
+      count=$((count + 1))
+    elif [[ " ${others[*]-} " == *" $package "* && ! -v "in_default[$binary $name]" ]]; then
+      filter+="(binary_id(=$binary) & test(=$name)) | "
+      count=$((count + 1))
+    fi
+  done <<< "$pq_list"
+  for arg in ${crypto_packs[@]+"${crypto_packs[@]}"}; do
+    [[ "$arg" == -p ]] || filter+="package(=$arg) | "
+  done
+  filter="${filter% | }"
+  echo "check-rust: the post-quantum pass runs $count tests, those the feature changes;" \
+    "CI runs every test of both passes."
+  if [[ -n "$filter" ]]; then
+    env "${unnamed[@]}" cargo nextest run "${pq_packs[@]}" --locked --features "$pq_features" \
+      --retries 0 -E "$filter"
+  fi
+  # The doctests of the whole selection, as each pass runs them (DEV-tests-run-by-nextest §2), on
+  # the build the pass made.
+  if with_library "${pq_packs[@]}"; then
+    env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features" --doc
+  fi
+elif ((${#pq_packs[@]})); then
   env "${unnamed[@]}" cargo nextest run "${pq_packs[@]}" --locked --features "$pq_features" --retries 0
   if with_library "${pq_packs[@]}"; then
     env "${unnamed[@]}" cargo test "${pq_packs[@]}" --locked --features "$pq_features" --doc
@@ -483,7 +497,9 @@ fi
 # `post-quantum`, read from there so that a kind adds its feature and nothing here.
 mapfile -t kinds < <(sed -n '/^\[features\]/,/^\[/{/^[a-z0-9_-]* *=/p;}' crates/fleet-agent/Cargo.toml \
   | cut -d= -f1 | tr -d ' ' | grep -vx -e default -e post-quantum || true)
-if in_scope fleet-agent; then
+# Without a kind, the build without any is the default pass's, which lints and tests it already
+# (DEV-local-pq-tests-what-differs §6).
+if in_scope fleet-agent && ((${#kinds[@]})); then
   for feature in "" "${kinds[@]}"; do
     cargo clippy -p fleet-agent --all-targets --locked --no-default-features --features "$feature" -- -D warnings
   done
@@ -495,7 +511,7 @@ fuzz=1
 if ((scoped)); then
   fuzz="$fuzz_changed"
   while read -r dir; do
-    if [[ -n "${name_of[$dir]-}" ]] && in_scope "${name_of[$dir]}"; then fuzz=1; fi
+    if [[ -n "${NAME_OF[$dir]-}" ]] && in_scope "${NAME_OF[$dir]}"; then fuzz=1; fi
   done < <(sed -n 's|^[A-Za-z0-9_-]* *= *{.*path *= *"\.\./\([^"]*\)".*|\1|p' fuzz/Cargo.toml 2>/dev/null)
 fi
 if ((fuzz)); then

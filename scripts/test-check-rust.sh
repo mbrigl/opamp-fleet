@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Self-test of scripts/check-rust.sh and its changed mode. Verifies: DEV-local-checks-scope-affected-crates
+# Self-test of scripts/check-rust.sh and its changed mode. Verifies: DEV-local-pq-tests-what-differs
 # Verifies: DEV-tests-run-by-nextest
 #
 # Each case runs a copy of the check in a throwaway git repository: a workspace of nine crates
@@ -46,7 +46,8 @@ TRANSPORT_QUERY="tree -p fleet-transport --locked -e normal,build --target all -
 repo="$work/repo"
 mkdir -p "$repo/scripts/lib" "$repo/bin" "$repo/.cargo" "$repo/docs" "$repo/config/examples" "$repo/fuzz"
 cp "$ROOT/scripts/check-rust.sh" "$repo/scripts/"
-cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" "$repo/scripts/lib/"
+cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" \
+  "$ROOT/scripts/lib/scope.sh" "$repo/scripts/lib/"
 members=(fleet-pki fleet-tls fleet-transport opamp fleet-core fleet-util fleet-server fleet-agent fleet-tools)
 {
   printf '[workspace]\nmembers = ['
@@ -108,6 +109,22 @@ done
   echo "0fleet-tools v0.8.11 (@ROOT@/crates/fleet-tools)"
   for d in fleet-pki fleet-tls fleet-core fleet-util opamp fleet-agent fleet-server; do echo "1$d v0.8.11 (@ROOT@/crates/$d)"; done
 } > "$work/graph"
+# The tests each build lists, as 'cargo nextest list -T oneline' prints them: a test of a crate
+# whose cryptography the feature changes, a test both builds have, one only the default build has,
+# and three only the build with the feature has, of an integration test, a library and a binary.
+cat > "$work/list-default" <<'LIST'
+fleet-pki fleet_pki::reads
+fleet-agent::e2e both_builds
+fleet-agent without_the_feature_refuses
+LIST
+cat > "$work/list-pq" <<'LIST'
+fleet-pki fleet_pki::reads
+fleet-pki fleet_pki::ml_dsa_signs
+fleet-agent::e2e both_builds
+fleet-agent::e2e ml_dsa_pair_verifies
+fleet-server ca::ml_dsa_chain_issues
+fleet-tools::bin/opamp-fleetctl pki::add_ml_dsa
+LIST
 cat > "$repo/bin/cargo" <<'STUB'
 #!/bin/sh
 echo "$*" >> "$CARGO_CALLS"
@@ -121,6 +138,8 @@ case "$*" in
     if [ -n "${CARGO_NEXTEST_MISSING:-}" ]; then echo "error: no such command: nextest" >&2; exit 101; fi ;;
   "nextest run "*)
     if [ -n "${CARGO_NEXTEST_FAIL:-}" ]; then echo "error: test run failed" >&2; exit 100; fi ;;
+  "nextest list "*"--features"*) cat "$CARGO_LIST_PQ" ;;
+  "nextest list "*) cat "$CARGO_LIST_DEFAULT" ;;
   *"--depth 1"*) sed "s|@ROOT@|$PWD|g" "$CARGO_GRAPH" ;;
   "tree -p fleet-agent "*)
     if [ -n "${CARGO_CLIENT_FAIL:-}" ]; then echo "error: package ID specification" >&2; exit 101; fi
@@ -218,7 +237,8 @@ rust() {
     CARGO_ENVS="$envs" CARGO_NEXTEST_MISSING="${NEXTEST_MISSING:-}" \
     CARGO_NEXTEST_FAIL="${NEXTEST_FAIL:-}" FLEET_TEST_POSTGRES_URL=pg \
     FLEET_TEST_S3_ENDPOINT=s3 FLEET_G20_STACK=g20 \
-    CARGO_GRAPH="${GRAPH:-$work/graph}" CARGO_CLIENT_PKI="${CLIENT_PKI:-}" \
+    CARGO_GRAPH="${GRAPH:-$work/graph}" CARGO_LIST_PQ="${LIST_PQ:-$work/list-pq}" \
+    CARGO_LIST_DEFAULT="$work/list-default" CARGO_CLIENT_PKI="${CLIENT_PKI:-}" \
     CARGO_CLIENT_FAIL="${CLIENT_FAIL:-}" CARGO_OPAMP_PKI="${OPAMP_PKI:-}" \
     CARGO_OPAMP_FAIL="${OPAMP_FAIL:-}" CARGO_CLIENT_EMPTY="${CLIENT_EMPTY:-}" \
     CARGO_OPAMP_EMPTY="${OPAMP_EMPTY:-}" CARGO_TRANSPORT_DEP="${TRANSPORT_DEP:-}" \
@@ -242,6 +262,26 @@ packs() { local c out=""; for c in "$@"; do out+="-p $c "; done; echo "${out% }"
 # --- the whole workspace ---------------------------------------------------------------------
 
 expected="$(printf '%s\n' "${whole[@]}")"
+# The filter of the post-quantum pass over the lists above: the tests the build with the feature
+# lists alone in the crates other than those of the cryptography, and those crates whole.
+F_AGENT="(binary_id(=fleet-agent::e2e) & test(=ml_dsa_pair_verifies))"
+F_SERVER="(binary_id(=fleet-server) & test(=ca::ml_dsa_chain_issues))"
+F_TOOLS="(binary_id(=fleet-tools::bin/opamp-fleetctl) & test(=pki::add_ml_dsa))"
+F_CRYPTO="package(=fleet-pki) | package(=fleet-tls) | package(=fleet-transport)"
+# The commands of a whole run with --changed: the same, but the post-quantum pass tests what the
+# feature changes, from the two lists; its doctests run as before.
+P8="-p fleet-pki -p fleet-tls -p fleet-transport -p opamp -p fleet-core -p fleet-agent -p fleet-server -p fleet-tools"
+whole_changed=()
+for c in "${whole[@]}"; do
+  case "$c" in
+    "nextest run $P8 --locked --features $PQ --retries 0")
+      whole_changed+=("nextest list $P8 --locked --features $PQ -T oneline"
+        "nextest list --workspace --locked -T oneline"
+        "nextest run $P8 --locked --features $PQ --retries 0 -E $F_AGENT | $F_SERVER | $F_TOOLS | $F_CRYPTO") ;;
+    *) whole_changed+=("$c") ;;
+  esac
+done
+expected_changed="$(printf '%s\n' "${whole_changed[@]}")"
 branch crates/fleet-tools/src/lib.rs
 rust
 check "without --changed, the check passes" test "$RC" -eq 0
@@ -249,11 +289,11 @@ check "without --changed, the stub receives exactly the commands of the whole ru
 [[ "$CALLS" == "$expected" ]] || diff <(echo "$expected") <(echo "$CALLS") | sed 's/^/    /' >&2
 
 for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml scripts/check-rust.sh \
-  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/git.sh; do
+  scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/git.sh scripts/lib/scope.sh; do
   branch crates/fleet-tools/src/lib.rs "$path"
   rust --changed
   check "a change to $path: the check passes" test "$RC" -eq 0
-  check "a change to $path runs the whole workspace" test "$CALLS" = "$expected"
+  check "a change to $path runs the whole workspace" test "$CALLS" = "$expected_changed"
   check "a change to $path: the first line says why the run is whole" \
     test "$(head -n 1 <<< "$OUT")" = "check-rust: the whole workspace, as $path changed."
 done
@@ -261,7 +301,7 @@ done
 g "$repo" switch -q -f main
 echo changed >> "$repo/crates/fleet-tools/src/lib.rs"
 rust --changed
-check "on main, the run is whole" test "$CALLS" = "$expected"
+check "on main, the run is whole" test "$CALLS" = "$expected_changed"
 check "on main, the first line says so" \
   test "$(head -n 1 <<< "$OUT")" = "check-rust: the whole workspace, as the checkout is on main."
 git -C "$repo" checkout -q -- .
@@ -270,7 +310,7 @@ git -C "$repo" checkout -q -- .
 g "$repo" switch -q -f -C feature main
 g "$repo" branch -q -m main trunk
 rust --changed
-check "without a merge base, the run is whole" test "$CALLS" = "$expected"
+check "without a merge base, the run is whole" test "$CALLS" = "$expected_changed"
 check "without a merge base, the first line says so" \
   test "$(head -n 1 <<< "$OUT")" = "check-rust: the whole workspace, as no merge base with origin/main or main."
 g "$repo" branch -q -m trunk main
@@ -278,7 +318,7 @@ g "$repo" branch -q -m trunk main
 # --- the affected crates ---------------------------------------------------------------------
 
 # The affected crates for a change in each crate, those that depend on it included, in the order
-# of the members: the table of DEV-local-checks-scope-affected-crates.
+# of the members: the table of DEV-local-checks-scope-affected-crates, which its successor keeps.
 while IFS='|' read -r crate affected; do
   # shellcheck disable=SC2086 # one crate per word
   set -- $affected
@@ -310,7 +350,7 @@ TABLE
 # fleet-transport depends on fleet-pki, through fleet-tls or fleet-core.
 branch crates/fleet-pki/src/lib.rs crates/fleet-transport/src/lib.rs
 rust --changed
-check "a change that affects every crate runs the whole workspace" test "$(grep -v '^tree .*--depth 1' <<< "$CALLS")" = "$expected"
+check "a change that affects every crate runs the whole workspace" test "$(grep -v '^tree .*--depth 1' <<< "$CALLS")" = "$expected_changed"
 check "a change that affects every crate: the first line says so" \
   test "$(head -n 1 <<< "$OUT")" = "check-rust: the whole workspace, as every crate is affected."
 
@@ -366,13 +406,36 @@ pq5="fleet-pki/post-quantum,fleet-tls/post-quantum,fleet-transport/post-quantum,
 # fleet-tools names fleet-transport through no direct dependency, so its own pass leaves it out.
 pq_tools="fleet-pki/post-quantum,fleet-tls/post-quantum,opamp/post-quantum,fleet-core/post-quantum,fleet-server/post-quantum,fleet-agent/post-quantum,fleet-tools/post-quantum"
 ran "$name" "build -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5"
-ran "$name" "nextest run -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --retries 0"
+ran "$name" "nextest run -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --retries 0 -E $F_AGENT | $F_SERVER | $F_TOOLS"
 ran "$name" "test -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --doc"
+check "$name: the post-quantum pass names its count" \
+  grep -qxF "check-rust: the post-quantum pass runs 3 tests, those the feature changes; CI runs every test of both passes." <<< "$OUT"
+check "$name: the default list is read with the default pass's selection" \
+  grep -qxF "nextest list -p fleet-util -p fleet-server -p fleet-agent -p fleet-tools --locked -T oneline" <<< "$CALLS"
 ran "$name" "clippy -p fleet-server -p fleet-agent -p fleet-tools --all-targets --locked --features $pq5 -- -D warnings"
 check "$name: the post-quantum pass leaves fleet-util out, which has no such feature" \
   test "$(grep -c 'fleet-util/post-quantum' <<< "$CALLS")" -eq 0
 check "$name: the post-quantum pass covers no crate of the workspace but the affected" \
   test "$(grep -cE '^(build|clippy) --workspace .*--features' <<< "$CALLS")" -eq 0
+
+# A test that reads the tree runs on its own only where its crate is not affected: the default
+# pass runs it where it is. Every crate's change affects fleet-tools in this repository's graph,
+# so a resolve in which fleet-tools depends on nothing shows a scope that leaves it out.
+branch crates/fleet-tools/src/lib.rs
+rust --changed
+not_ran "a change to fleet-tools" "test --workspace --locked --test reader"
+ran "a change to fleet-tools" "nextest run -p fleet-tools --locked --retries 0"
+branch crates/opamp/src/lib.rs
+rust --changed
+check "a change to opamp: the reader of fleet-tools runs in the default pass, not on its own" \
+  test "$(grep -cxF "test --workspace --locked --test reader" <<< "$CALLS")" -eq 0
+sed '/^0fleet-tools /q' "$work/graph" > "$work/graph-no-tools"
+branch crates/fleet-util/src/lib.rs
+GRAPH="$work/graph-no-tools" rust --changed
+check "a change to fleet-util over that resolve leaves fleet-tools out" \
+  test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: fleet-util fleet-server fleet-agent; CI runs the whole workspace."
+ran "a change to fleet-util over a graph without fleet-tools' dependency on it" \
+  "test --workspace --locked --test reader"
 
 # fleet-tools alone: its token test, and neither the opamp lints, the kind lints, the token test of
 # fleet-server nor the fuzz check.
@@ -387,7 +450,7 @@ check "$name: no opamp feature lint" test "$(grep -c '^clippy -p opamp --all-tar
 check "$name: no fleet-agent kind lint" test "$(grep -c '^clippy -p fleet-agent .*--no-default-features' <<< "$CALLS")" -eq 0
 # Its development dependency fleet-server takes the feature too, which fleet-tools' own leaves off.
 ran "$name" "build -p fleet-tools --locked --features $pq_tools"
-ran "$name" "nextest run -p fleet-tools --locked --features $pq_tools --retries 0"
+ran "$name" "nextest run -p fleet-tools --locked --features $pq_tools --retries 0 -E $F_TOOLS"
 
 # A change under fuzz/ alone checks the fuzz targets, and nothing of the default pass.
 branch fuzz/fuzz_targets/a.rs
@@ -415,13 +478,66 @@ ran "$name" "test -p fleet-agent --locked --no-default-features"
 ran "$name" "test -p fleet-server --test pkcs11 --locked -- --nocapture"
 ran "$name" "test -p fleet-tools --locked -- --nocapture token"
 
+# no_kinds — fleet-agent's manifest in the fixture without a wrapped kind, as on main.
+no_kinds() {
+  local manifest="$repo/crates/fleet-agent/Cargo.toml"
+  sed 's/^default = .*/default = []/; /^kind-[ab] = /d' "$manifest" > "$manifest.tmp" \
+    && cat "$manifest.tmp" > "$manifest" && rm "$manifest.tmp"
+}
+
+# Without a wrapped kind, fleet-agent's build without any is the default pass's: neither the lint
+# without a kind nor the test without one runs, and no kind lint.
+branch crates/fleet-agent/src/lib.rs
+no_kinds
+rust --changed
+name="a change to fleet-agent without a kind"
+check "$name: the check passes" test "$RC" -eq 0
+not_ran "$name" "test -p fleet-agent --locked --no-default-features"
+check "$name: no lint of fleet-agent alone" \
+  test "$(grep -c '^clippy -p fleet-agent ' <<< "$CALLS")" -eq 0
+ran "$name" "nextest run -p fleet-server -p fleet-agent -p fleet-tools --locked --retries 0"
+branch crates/fleet-tools/src/lib.rs
+no_kinds
+rust
+name="the whole run without a kind"
+check "$name: the check passes" test "$RC" -eq 0
+not_ran "$name" "test -p fleet-agent --locked --no-default-features"
+not_ran "$name" "clippy -p fleet-agent --all-targets --locked --no-default-features --features  -- -D warnings"
+git -C "$repo" checkout -q -- crates/fleet-agent/Cargo.toml
+
+# A crate of the cryptography: all its tests and its doctests in the post-quantum pass, beside the
+# tests the other crates have only with the feature.
+branch crates/fleet-tls/src/lib.rs
+rust --changed
+name="a change to fleet-tls"
+check "$name: the post-quantum pass runs fleet-tls whole and the others' own tests" \
+  test "$(grep -cE '^nextest run -p fleet-tls -p opamp -p fleet-server -p fleet-agent -p fleet-tools --locked --features [^ ]+ --retries 0 -E ' <<< "$CALLS")" -eq 1
+check "$name: the filter ends with fleet-tls whole" \
+  test "$(grep -cF -- "-E $F_AGENT | $F_SERVER | $F_TOOLS | package(=fleet-tls)" <<< "$CALLS")" -eq 1
+check "$name: the doctests of the whole selection run" \
+  test "$(grep -cE '^test -p fleet-tls -p opamp -p fleet-server -p fleet-agent -p fleet-tools --locked --features [^ ]+ --doc$' <<< "$CALLS")" -eq 1
+check "$name: the count takes no test of a crate of the cryptography outside the pass" \
+  grep -qxF "check-rust: the post-quantum pass runs 3 tests, those the feature changes; CI runs every test of both passes." <<< "$OUT"
+
+# No test that only the feature has, and no crate of the cryptography: no post-quantum test run.
+branch crates/fleet-tools/src/lib.rs
+LIST_PQ="$work/list-default" rust --changed
+name="a change to fleet-tools, no test of its own with the feature"
+check "$name: the check passes" test "$RC" -eq 0
+check "$name: no post-quantum run of cargo-nextest" \
+  test "$(grep -cE '^nextest run .*--features .*post-quantum' <<< "$CALLS")" -eq 0
+check "$name: the doctests of the selection still run" \
+  test "$(grep -cE '^test -p fleet-tools --locked --features [^ ]+ --doc$' <<< "$CALLS")" -eq 1
+check "$name: the count is 0" \
+  grep -qxF "check-rust: the post-quantum pass runs 0 tests, those the feature changes; CI runs every test of both passes." <<< "$OUT"
+
 # A crate nothing else depends on turns the feature on in itself and in what it depends on only.
 branch crates/fleet-core/src/lib.rs
 rust --changed
-ran "a change to fleet-core" "nextest run -p fleet-core -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --retries 0"
+ran "a change to fleet-core" "nextest run -p fleet-core -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --retries 0 -E $F_AGENT | $F_SERVER | $F_TOOLS"
 branch crates/opamp/src/lib.rs
 rust --changed
-ran "a change to opamp" "nextest run -p opamp -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --retries 0"
+ran "a change to opamp" "nextest run -p opamp -p fleet-server -p fleet-agent -p fleet-tools --locked --features $pq5 --retries 0 -E $F_AGENT | $F_SERVER | $F_TOOLS"
 
 # The feature reaches only the direct dependencies: Cargo refuses a feature of a crate further
 # away, which takes it through its parent's own feature. A resolve in which fleet-tools depends on
@@ -431,7 +547,7 @@ echo "1fleet-agent v0.8.11 (@ROOT@/crates/fleet-agent)" >> "$work/graph-chain"
 branch crates/fleet-tools/src/lib.rs
 GRAPH="$work/graph-chain" rust --changed
 ran "a change to fleet-tools over a chain" \
-  "nextest run -p fleet-tools --locked --features fleet-agent/post-quantum,fleet-tools/post-quantum --retries 0"
+  "nextest run -p fleet-tools --locked --features fleet-agent/post-quantum,fleet-tools/post-quantum --retries 0 -E $F_TOOLS"
 
 # A document alone: none of them.
 branch docs/a.md
@@ -602,7 +718,7 @@ check "a scoped run: four test runs see the variables" test "$(grep -c . <<< "$E
 check "a scoped run: no test run sees a store or G-20 variable" \
   test "$(grep -cv '| pg= s3= g20=$' <<< "$ENVS")" -eq 0
 check "a scoped run: every cargo-nextest run passes --retries 0" \
-  test "$(grep '^nextest run ' <<< "$CALLS" | grep -cv -- ' --retries 0$')" -eq 0
+  test "$(grep '^nextest run ' <<< "$CALLS" | grep -cvE -- ' --retries 0( -E .*)?$')" -eq 0
 
 # A selection without a library has no doctest: 'cargo test --doc' would refuse it.
 branch crates/fleet-tools/src/main.rs

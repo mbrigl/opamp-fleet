@@ -128,8 +128,12 @@ fn files_under(dir: &Path, skip: &Path, into: &mut Vec<(std::path::PathBuf, Vec<
 /// Verifies: CLT-proxy-tunnel-in-fleet-transport
 #[tokio::test(flavor = "multi_thread")]
 async fn a_client_with_basic_reaches_its_server_through_the_proxy_on_both_transports() {
-    // `Basic` of `fleet:pr0xy-pw-e2e`.
+    // `Basic` of `fleet:pr0xy-pw-e2e`. The files are searched for its whole Base64 token, never a
+    // prefix: `ZmxlZXQ6` alone is `fleet:` in Base64, which the PEM of the issued certificate
+    // carries now and then, as its name `urn:opamp-fleet:host:…` falls on a 3-byte boundary when
+    // the certificate's random serial is one byte shorter.
     let value = "Basic ZmxlZXQ6cHIweHktcHctZTJl";
+    let token = value.trim_start_matches("Basic ");
     for scheme in ["https", "wss"] {
         let served = Served::start(600).await;
         let proxy = RecordingProxy::start(Answer::Tunnel).await;
@@ -181,7 +185,7 @@ async fn a_client_with_basic_reaches_its_server_through_the_proxy_on_both_transp
         for (path, bytes) in files {
             let text = String::from_utf8_lossy(&bytes);
             assert!(
-                !text.contains("pr0xy-pw-e2e") && !text.contains("ZmxlZXQ6"),
+                !text.contains("pr0xy-pw-e2e") && !text.contains(token),
                 "{scheme}: {} holds the credential",
                 path.display()
             );
@@ -189,7 +193,7 @@ async fn a_client_with_basic_reaches_its_server_through_the_proxy_on_both_transp
         for agent in served.state.snapshot() {
             assert!(
                 !agent.effective_config.contains("pr0xy-pw-e2e")
-                    && !agent.effective_config.contains("ZmxlZXQ6"),
+                    && !agent.effective_config.contains(token),
                 "{scheme}: the reported configuration holds the credential"
             );
         }
