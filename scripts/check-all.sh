@@ -297,8 +297,9 @@ run "Build, test and lint" scripts/check-rust.sh ${rust_mode[@]+"${rust_mode[@]}
 # The gates the other workflows run. On Linux the Client's platform check lints the Client for
 # Windows through cargo-xwin, and says so and skips without cargo-xwin or its target; no CI job
 # runs it on Linux. Each of the others says so and skips where this machine lacks what it needs — a
-# store named in the environment, Zig and cargo-zigbuild, cargo-deny, cargo-fuzz, Go, a throwaway
-# machine, the G-20 stack — and fails instead in a CI run, where a skip would read as a pass.
+# store named in the environment, Zig and cargo-zigbuild, cargo-deny, cargo-fuzz, Go,
+# otelcol-contrib, a throwaway machine, the G-20 stack — and fails instead in a CI run, where a skip
+# would read as a pass.
 run "Client platform check self-test" scripts/test-check-client-platform.sh
 run "Client on its platform" scripts/check-client-platform.sh
 run "Release build of the Client" scripts/check-release-build.sh fleet-agent
@@ -307,7 +308,7 @@ run "Glibc floor check self-test" scripts/test-check-glibc-floor.sh
 run "Glibc floor of the Client" scripts/check-glibc-floor.sh
 run "Supply chain" scripts/check-deny.sh
 run "Fuzzing" scripts/check-fuzz.sh
-run "Interop with opamp-go" scripts/check-interop.sh
+run "Interop with opamp-go and the Collector" scripts/check-interop.sh
 run "Service smoke test" scripts/check-service-smoke.sh
 run "G-20 failover and load" scripts/check-g20.sh
 # The store checks run last, each alone. A test schema fsyncs every new relation file, and beside

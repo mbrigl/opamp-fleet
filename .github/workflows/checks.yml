@@ -93,7 +93,7 @@ jobs:
         run: bash scripts/test-check-project-docs.sh
       - name: Check the project's own documentation rules
         run: bash scripts/check-project-docs.sh
-      # A newer upstream release is a warning, never a failure (API-protocol-pinned-interop-checked).
+      # A newer upstream release is a warning, never a failure (API-protocol-checked-by-two-oracles).
       - name: Check the Protocol Baseline
         run: bash scripts/check-protocol-baseline.sh
       - name: Self-test the manual check

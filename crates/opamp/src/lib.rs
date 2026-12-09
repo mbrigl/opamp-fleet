@@ -1,4 +1,4 @@
-//! The OpAMP communication layer (API-protocol-pinned-interop-checked, DEV-nine-crates-transport-apart). Without features it is the wire layer: the
+//! The OpAMP communication layer (API-protocol-checked-by-two-oracles, DEV-nine-crates-transport-apart). Without features it is the wire layer: the
 //! protobuf types generated from the specification, the WebSocket framing, the endpoint's body
 //! rules, `InstanceUid`, and the attribute keys an `AgentDescription` is read by.
 //!

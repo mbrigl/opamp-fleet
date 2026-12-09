@@ -1,11 +1,14 @@
 name: Interop
 
-# Conformance against a second reading of the specification (API-protocol-pinned-interop-checked). The Client and the Server
+# Conformance against a second reading of the specification (API-protocol-checked-by-two-oracles). The Client and the Server
 # share `crates/opamp` and were written from the same sentences, so a misread MUST is symmetric and
 # the rest of the suite cannot see it. `crates/fleet-agent/tests/interop_opamp_go.rs` meets each end
 # with `opamp-go`, the reference implementation, pinned in `interop/go.mod`.
+# `crates/fleet-agent/tests/interop_collector.rs` meets the Supervisor Endpoint with a released
+# `otelcol-contrib` and its `opampextension`, pinned in `scripts/lib/otelcol.sh`.
 #
-# Deliberately not on `push` or `pull_request`: it needs a Go toolchain the ordinary build does not,
+# Deliberately not on `push` or `pull_request`: it needs a Go toolchain and a Collector download of
+# a few hundred megabytes the ordinary build does not,
 # and a red run is triaged before it is called a defect (`interop/README.md`), so a merge must not
 # hang on it.
 
@@ -20,7 +23,7 @@ permissions:
 
 jobs:
   interop:
-    name: interop against opamp-go
+    name: interop against opamp-go and the Collector
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -32,7 +35,15 @@ jobs:
           go-version-file: interop/go.mod
           cache-dependency-path: interop/go.sum
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # The harness linted, the test built, then both ends against opamp-go on both transports;
-      # the script says which of the three failed.
-      - name: Both ends against opamp-go, on both transports
+      # The pinned archive, verified against its digest before it is extracted
+      # (API-protocol-checked-by-two-oracles §18).
+      - name: Install the pinned otelcol-contrib
+        run: |
+          source scripts/lib/otelcol.sh
+          mkdir -p "$RUNNER_TEMP/otelcol"
+          otelcol_fetch otelcol-contrib "$OTELCOL_CONTRIB_SHA256" "$RUNNER_TEMP/otelcol"
+          echo "OTELCOL_CONTRIB=$RUNNER_TEMP/otelcol/otelcol-contrib" >> "$GITHUB_ENV"
+      # The harness linted, the test built, then both ends against opamp-go on both transports,
+      # then the Supervisor Endpoint against the Collector; the script says which step failed.
+      - name: Both ends against opamp-go, and the Supervisor Endpoint against the Collector
         run: bash scripts/check-interop.sh

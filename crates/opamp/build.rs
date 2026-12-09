@@ -1,4 +1,4 @@
-// The OpAMP protobuf types, generated from the vendored, pinned schema (API-protocol-pinned-interop-checked).
+// The OpAMP protobuf types, generated from the vendored, pinned schema (API-protocol-checked-by-two-oracles).
 //
 // Nothing else happens here, and nothing here needs more than this package: the schema ships
 // inside it, protox compiles it without a system `protoc`, and the output goes only to `OUT_DIR`.

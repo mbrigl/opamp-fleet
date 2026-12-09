@@ -21,6 +21,7 @@ against. It is the single authoritative statement of "which OpAMP" this code spe
 | **Upstream status** | Beta — the protocol itself is not yet stable |
 | **Last reconciled with upstream** | 2026-10-01 |
 | **Interop oracle** | [`opamp-go`](https://github.com/open-telemetry/opamp-go) `v0.25.0` (2026-09-29), which implements `opamp-spec` `v0.20.0`; pinned in [`interop/go.mod`](../interop/go.mod) — see [Interoperability](#interoperability) |
+| **Second oracle** | `otelcol-contrib` `v0.157.0` with its `opampextension` (alpha), which requires `opamp-go` `v0.23.0`, two releases behind the oracle; pinned in [`scripts/lib/otelcol.sh`](../scripts/lib/otelcol.sh); the Supervisor Endpoint alone — see [The Collector at the Supervisor Endpoint](#the-collector-at-the-supervisor-endpoint) |
 
 Moving the Baseline to a newer upstream version is a deliberate change — see
 [Upgrading the Baseline](#upgrading-the-baseline) for what it obliges. The check
@@ -282,7 +283,7 @@ deliberate, and this is where it is written down, because none of it is a capabi
 ## Interoperability
 
 Both ends are checked against `opamp-go`, the reference implementation, in a scheduled job
-([API-protocol-pinned-interop-checked](adr/API-protocol-pinned-interop-checked.md),
+([API-protocol-checked-by-two-oracles](adr/API-protocol-checked-by-two-oracles.md),
 [`interop.yml`](../.github/workflows/interop.yml)): `opamp-go`'s Client against our Server, and our
 Client against `opamp-go`'s Server, on the WebSocket and the plain HTTP transport. The scenarios are
 [`crates/fleet-agent/tests/interop_opamp_go.rs`](../crates/fleet-agent/tests/interop_opamp_go.rs);
@@ -302,7 +303,31 @@ beyond its reach. What the job reaches is narrower than the matrix:
 | `agent_disconnect` | our Client only | Our Client says goodbye on a graceful stop on both transports. Our Server's side is not decided: `opamp-go`'s plain-HTTP Client sends no `agent_disconnect`, and over WebSocket the goodbye and the closing socket mark the Agent disconnected alike. |
 | Transport security, Mutual TLS | both directions | Connect, report and a configuration round trip also run over `wss://` and `https://` on TLS 1.3 alone, against our Server's TLS and admission as the binary sets them up, and with our Client presenting its certificate to an `opamp-go` Server that requires one. A certificate another CA issued is refused by both, and our Server refuses a peer that offers none. The certificates come from a PKI the test generates. |
 | Authentication | partly | Only the refusal in the handshake is reached; the `401` for a revoked certificate is not, since the test Server keeps no revocation list. |
-| Packages, connection settings, own telemetry, Gateway Mode | no | Not in the scenario list of API-protocol-pinned-interop-checked. |
+| Packages, connection settings, own telemetry, Gateway Mode | no | Not in the scenario list of API-protocol-checked-by-two-oracles. |
+
+### The Collector at the Supervisor Endpoint
+
+The Supervisor Endpoint is checked against a released `otelcol-contrib` carrying its
+`opampextension`, in the same job
+([API-protocol-checked-by-two-oracles §9](adr/API-protocol-checked-by-two-oracles.md)). The real
+Client runs it under a Collector Supervisor, against the real Server, on two Configurations: the
+extension's block exactly as [the manual](manual/client-supervisors.md) shows it, read from the
+page, and a pipeline. The scenario is
+[`crates/fleet-agent/tests/interop_collector.rs`](../crates/fleet-agent/tests/interop_collector.rs).
+
+The extension reads the protocol through `opamp-go` `v0.23.0`, older than the oracle's `v0.25.0`.
+What it confirms is its own reading, at its own version. It reaches only the plaintext WebSocket on
+the loopback, which is the Supervisor Endpoint as it ships.
+
+| Row | Reached by the Collector | Note |
+|---|---|---|
+| `ReportsHealth` | yes | The Collector's own health reaches the Server on its Supervisor's Agent, in place of the Supervisor's `running`. |
+| `ReportsEffectiveConfig` | yes | The configuration the Collector renders and runs replaces the one the Supervisor would echo. |
+| `ReportsAvailableComponents` | yes | The Collector's component map reaches the Server. |
+| Description | no | Undecided: the extension's `service.*` attributes reach the Agent, but the only one the fold admits that the Server shows, `service.version`, is the version the Supervisor's own probe reports too. |
+| `instance_uid` | yes | The report lands on the Supervisor's Agent, which keeps its `instance_uid` and its type, and the extension is no Agent of its own. |
+| Token admission | yes, admitted only | The token reaches the header through `${env:OPAMP_SUPERVISOR_TOKEN}`, as the manual says. The `401` without it is held by the Client's own suite, not by the Collector. |
+| Custom messages | no | Planned on both ends, out of the scenario. |
 
 ## Deviations
 
@@ -318,7 +343,7 @@ resolving one by inventing semantics of this project's own.
 ## Status summary
 
 The base control loop is implemented on both ends and on both transports
-([API-protocol-pinned-interop-checked](adr/API-protocol-pinned-interop-checked.md),
+([API-protocol-checked-by-two-oracles](adr/API-protocol-checked-by-two-oracles.md),
 [SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md),
 [DEV-nine-crates-transport-apart](adr/DEV-nine-crates-transport-apart.md)):
 status reporting, remote configuration gated
