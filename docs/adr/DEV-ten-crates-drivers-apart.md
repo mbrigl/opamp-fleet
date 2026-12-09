@@ -119,11 +119,12 @@ Both binaries hold their configuration to a strict parse.
    feature.
    - `client` adds `tokio`, `tracing`, `tokio-tungstenite`, `futures-util`, `reqwest`, `rustls`,
      `fleet-tls` with its `client` feature, and `fleet-transport` with its `client` feature.
-   - `server` adds `tokio`, `tracing`, `axum`, `hyper`, `hyper-util`, `tokio-tungstenite`,
-     `futures-util`, and `fleet-transport` with its `server` feature.
+   - `server` adds `tokio`, `tracing`, `axum`, `tokio-tungstenite`, `futures-util`, and
+     `fleet-transport` with its `server` feature. The upgrade that takes a connection through
+     `hyper` is `fleet-transport`'s paced upgrade, so `opamp-connect` names neither `hyper` nor
+     `hyper-util`.
    - `post-quantum` turns on `post-quantum` of `fleet-tls` and of `fleet-transport`.
      `opamp-connect` itself names neither `ml-dsa` nor `libcrux-ml-kem`.
-   - `server` names `hyper` for its upgrade, which axum carries anyway.
    - `tokio-tungstenite` is the client's own WebSocket library, so both sides frame alike.
    - The lint runs `opamp` with no feature.
    - The lint runs `opamp-connect` with no feature, with `client`, with `server`, and with each of

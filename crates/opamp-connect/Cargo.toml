@@ -18,7 +18,7 @@ include = ["src/**", "README.md", "LICENSE"]
 # program that wants one side pulls no stack of the other (DEV-ten-crates-drivers-apart §3).
 [features]
 client = ["dep:tokio", "dep:tracing", "dep:tokio-tungstenite", "dep:futures-util", "dep:reqwest", "dep:rustls", "dep:fleet-tls", "fleet-tls/client", "fleet-transport/client"]
-server = ["dep:tokio", "dep:tracing", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:tokio-tungstenite", "dep:futures-util", "fleet-transport/server"]
+server = ["dep:tokio", "dep:tracing", "dep:axum", "dep:tokio-tungstenite", "dep:futures-util", "fleet-transport/server"]
 # Turns on `post-quantum` of `fleet-tls` (DEV-ten-crates-drivers-apart §3): the hybrid key
 # exchange X25519MLKEM768 in `fleet_tls::provider()`, offered first beside the classical groups,
 # off by default, so a default build carries no ML-KEM code (SEC-key-exchange-hybrid-ml-kem §7);
@@ -48,11 +48,6 @@ axum = { workspace = true, optional = true }
 # (DEV-ten-crates-drivers-apart §4): `fleet-tls`, and the rustls types its configurations are.
 fleet-tls = { workspace = true, optional = true }
 rustls = { workspace = true, optional = true }
-# Named by `server` as DEV-ten-crates-drivers-apart §3 lists it. The upgrade that takes the
-# connection through hyper is `fleet-transport`'s paced upgrade now, so this crate's code names
-# neither; the record's list waits for the next normalization.
-hyper-util = { workspace = true, optional = true }
-hyper = { workspace = true, optional = true }
 # The encoding of the protocol's messages, whose types are `opamp`'s.
 prost.workspace = true
 [dev-dependencies]
