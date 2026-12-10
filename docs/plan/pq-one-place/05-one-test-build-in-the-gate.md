@@ -24,6 +24,13 @@ The local gate builds, tests and lints the workspace once, and a check holds the
 - `scripts/check-client-platform.sh` stops naming the feature per crate, and
   `scripts/check-interop.sh` runs one build, in which the development dependencies already carry
   the feature, with the interop test of both chains losing its last `cfg`.
+- Since ticket 02, `fleet-agent`'s development dependencies turn on `fleet-tls/post-quantum`, so
+  no interop run covers opamp-go over a classical key exchange any more (Go 1.25 offers
+  X25519MLKEM768 first). The interop keeps one run in which the Go side is restricted to
+  classical curves (for example `CurvePreferences` X25519 and P-256 in the Go harness under
+  `interop/`) against our Server and Client, so a default binary's key exchange stays covered.
+  The plain interop run now also runs `opamp_go_client_against_our_server_serving_both_chains`;
+  this ticket decides whether the run with the feature duplicates it and goes.
 - The `README.md` table of Build, Test & Run and `docs/ARCHITECTURE.md` describe one pass.
 - The process candidates the triage gave this spec leave
   `docs/backlog/process-candidates-of-light-revisions.md`: the SoftHSM skip check seen in the
@@ -53,6 +60,9 @@ The local gate builds, tests and lints the workspace once, and a check holds the
 - [ ] Given `scripts/check-interop.sh` and `scripts/check-client-platform.sh`, when they run,
   then each builds once and names no `<crate>/post-quantum`; the platform check's self-test
   passes.
+- [ ] Given `scripts/check-interop.sh`, when it runs, then one run has the Go side restricted to
+  classical curves against our Server and our Client and passes, so the key exchange of a default
+  binary is covered; and no two runs execute the same test in the same build.
 - [ ] Given a whole run of `scripts/check-all.sh`, when it finishes, then it ran one workspace
   test build, and its time is noted in the hand-off beside the 1202 s of 2026-12-07.
 - [ ] `docs/backlog/post-quantum-in-one-place.md` is gone, and `scripts/check-docs.sh` passes.

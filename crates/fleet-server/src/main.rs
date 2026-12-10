@@ -641,6 +641,7 @@ async fn serve() {
 
     // The TLS material first: a Server that cannot serve it does not start, and admission needs
     // to know which CA issued what (SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional).
+    let ml_dsa_65 = fleet_tls::ml_dsa::available();
     let planes = match config
         .tls
         .as_ref()
@@ -650,17 +651,13 @@ async fn serve() {
                 tls,
                 config.rest.tls.as_ref(),
                 config.enrolment.as_ref(),
-                fleet_tls::ml_dsa::available(),
+                ml_dsa_65,
             )
         })
         .and_then(|planes| {
-            let agent = planes.agent.rustls_config(fleet_tls::ml_dsa::available())?;
-            let operator = planes
-                .operator
-                .rustls_config(fleet_tls::ml_dsa::available())?;
-            let enrolment = planes
-                .enrolment
-                .rustls_config(fleet_tls::ml_dsa::available())?;
+            let agent = planes.agent.rustls_config(ml_dsa_65)?;
+            let operator = planes.operator.rustls_config(ml_dsa_65)?;
+            let enrolment = planes.enrolment.rustls_config(ml_dsa_65)?;
             Ok((
                 agent,
                 operator,

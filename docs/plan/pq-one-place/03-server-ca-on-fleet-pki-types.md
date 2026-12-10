@@ -20,6 +20,11 @@ The Server's CA decides by the run-time answer, and `fleet-server` drops its nor
 - The Server's admission tests, its chain tests and their shared ML-DSA-65 test support lose
   their `cfg`. The ML-DSA-65 tests of `fleet-core` that test `fleet-pki`'s requests and CA move
   into `fleet-pki`, unless one tests a renewal proof that `fleet-core` owns.
+- State after ticket 02: `test_support::ml_dsa_pki` of `fleet-server` already lost its `cfg`
+  there. With `fleet-server`'s own feature off, `Config::check(true)` accepts the `[client_ca]`
+  `_ml_dsa` keys while `ClientCa::from_config`, still `cfg(not(feature = "post-quantum"))`,
+  refuses them; this ticket closes that gap. The CA's own check keeps taking `fleet-tls`'s answer,
+  as the start's check does, unless the human decides otherwise; ticket 05 holds it to that answer.
 - `fleet-server`'s feature becomes exactly
   `post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum"]`. It leaves the
   `post-quantum` pass and the platform check.

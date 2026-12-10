@@ -850,9 +850,12 @@ mod tests {
             let refused = server_tls(&tls, None, None, false).err().expect("refused");
             assert_eq!(
                 refused,
-                crate::config::ml_dsa_needs_the_feature(&format!("[tls] {key}"))
+                format!(
+                    "[tls] {key} is set, and this Server is built without the post-quantum \
+                     feature, so it can neither serve nor sign ML-DSA-65 — run a release build, \
+                     build with --features post-quantum, or remove the key"
+                )
             );
-            assert!(refused.contains("built without the post-quantum feature"));
         }
     }
 

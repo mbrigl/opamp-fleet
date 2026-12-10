@@ -207,27 +207,27 @@ Ten crates in one workspace
   `opamp-connect`'s drivers, the Client's package download, the Gateway's fetches of the
   revocation list and the floors, and the operator tool read through it.
 - **`fleet-tls`** — the TLS 1.3 of every end and every HTTPS client, publishable on its own and
-  named by nothing of this project: no URI, no product name, no workspace crate but `fleet-pki`, and
-  that one only behind `post-quantum`
+  named by nothing of this project: no URI, no product name, no workspace crate but `fleet-pki`,
+  and that one only behind `post-quantum`
   ([DEV-ten-crates-drivers-apart §25](adr/DEV-ten-crates-drivers-apart.md),
-  [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root reads PEM
-  (`fleet_tls::certificates`, `fleet_tls::private_key`), carries an `Identity`, and builds the ring
-  provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it. It
-  reads no file. Behind the feature `client`, the adapter `client` holds `ClientTls`, which CAs a
-  client trusts and what it presents, and builds every HTTPS client of the Client, the Gateway and
-  the operator tool through `ClientTls::https_client`: TLS 1.3, no redirect followed, bounded by its
-  `Timeouts`. With the `post-quantum` feature, `x25519_mlkem768` adds the hybrid key exchange
-  X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`, X25519 from ring. In
-  every build, `fleet_tls::offers_x25519mlkem768` and `fleet_tls::ml_dsa::available` answer whether
-  the provider offers the hybrid and verifies and loads ML-DSA-65, and
+  [DEV-ten-crates-drivers-apart §27](adr/DEV-ten-crates-drivers-apart.md)). Its root reads
+  PEM (`fleet_tls::certificates`, `fleet_tls::private_key`), carries an `Identity`, and builds the
+  ring provider with the TLS 1.3 suites alone, 256-bit keys first, and the TLS 1.3 builders on it.
+  It reads no file. Behind the feature `client`, the adapter `client` holds `ClientTls`, which CAs
+  a client trusts and what it presents, and builds every HTTPS client of the Client, the Gateway and
+  the operator tool through `ClientTls::https_client`: TLS 1.3, no redirect followed, bounded by
+  its `Timeouts`. With the `post-quantum` feature, `x25519_mlkem768` adds the hybrid key exchange
+  X25519MLKEM768 in front of ring's groups: ML-KEM-768 from `libcrux-ml-kem`, X25519 from ring.
+  In every build, `fleet_tls::offers_x25519mlkem768` and `fleet_tls::ml_dsa::available` answer
+  whether the provider offers the hybrid and verifies and loads ML-DSA-65, and
   `fleet_tls::ml_dsa::issuer_of` reads the issuer of a certificate; the products decide by these
   answers ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). With the
   `post-quantum` feature, `ml_dsa::linked` verifies ML-DSA-65 under `0x0905` beside ring's
   algorithms through `fleet-pki`, and loads an ML-DSA-65 key and signs with it through `fleet-pki`'s
   `ml_dsa`. A `ClientTls` whose CA file holds an ML-DSA CA names those CAs, offers `0x0905` alone
   and accepts only an ML-DSA chain, on `wss://` and on `https://` alike, since its HTTPS clients
-  take the rustls configuration it builds; its exempt form (`ClientTls::exempt`) offers and accepts
-  what it would without the anchor
+  take the rustls configuration it builds; its exempt form (`ClientTls::exempt`) offers and
+  accepts what it would without the anchor
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
 - **`fleet-pki`** — keys, certificate requests and certificates, publishable on its own and named
   by nothing of this project: no URI, no product name, no other workspace crate
@@ -488,30 +488,32 @@ nowhere and the test does not exempt it.
   [`dependency_direction.rs`](../crates/fleet-core/tests/dependency_direction.rs) also lists what
   each plane's modules name of the other.
 - **Server listeners** — `tls` reads the `[tls]`, `[rest.tls]` and `[enrolment]` files into the
-  material each plane serves with — the Agent plane requiring a client certificate in the handshake,
-  the Operator plane asking for none and serving `[rest.tls]`'s certificate when the section is
-  present ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)), and
-  the enrolment listener serving the Agent plane's certificate and asking for no client certificate
-  ([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)) — and tells a member's certificate, one
-  a CA of `client_ca_file` issued directly, from a bootstrap one; without `[enrolment]
-  bootstrap_ca_file` there is no bootstrap one, and any other fails admission
-  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)). The enrolment
-  listener is a third listener of an instance that opens the Agent plane, at `[enrolment]
-  token_listen`, and opens no plane of its own. Where `fleet-tls` answers that it loads ML-DSA-65,
-  the Agent plane also serves the ML-DSA chain of `[tls] cert_file_ml_dsa` beside the classical one,
-  and `client_ca_file` may hold the ML-DSA client CA, told apart by its OID
-  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)); `tls` and the start take
-  that answer as a parameter, so a build without it refuses the `_ml_dsa` keys and tells no CA apart
-  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). `tls` reads the files of both
-  planes on every instance, whichever it opens. An instance binds and serves the planes it opens and
-  no other, and `listen` serves them on one handle with one drain and a connection cap each
+  material each plane serves with — the Agent plane requiring a client certificate in the
+  handshake, the Operator plane asking for none and serving `[rest.tls]`'s certificate when the
+  section is present
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)), and the
+  enrolment listener serving the Agent plane's certificate and asking for no client certificate
+  ([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)) — and
+  tells a member's certificate, one a CA of `client_ca_file` issued directly, from a bootstrap
+  one; without `[enrolment] bootstrap_ca_file` there is no bootstrap one, and any other fails
+  admission ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
+  The enrolment listener is a third listener of an instance that opens the Agent plane, at
+  `[enrolment] token_listen`, and opens no plane of its own. Where `fleet-tls` answers that it
+  loads ML-DSA-65, the Agent plane also serves the ML-DSA chain of `[tls] cert_file_ml_dsa` beside
+  the classical one, and `client_ca_file` may hold the ML-DSA client CA, told apart by its OID
+  ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)); `tls` and the start
+  take that answer as a parameter, so a build without it refuses the `_ml_dsa` keys and tells no
+  CA apart ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
+  `tls` reads the files of both planes on every instance, whichever it opens. An instance
+  binds and serves the planes it opens and no other, and `listen` serves them on one handle with
+  one drain and a connection cap each
   ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)).
-  `listen::stalled_writes` records each connection a plane's listener cuts below the write floor as
-  `write.stalled` in the audit record
-  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `instance::serve` wires
-  it to each plane under that plane's own name. `pki` is `server pki status` and the running
-  Server's warnings before a certificate it depends on ends, every CA of a CA bundle read
-  (OPS-operator-program-fleetctl).
+  `listen::stalled_writes` records each connection a plane's listener cuts below the write floor
+  as `write.stalled` in the audit record
+  ([SEC-writes-held-to-pace-floor](adr/SEC-writes-held-to-pace-floor.md)). `instance::serve`
+  wires it to each plane under that plane's own name. `pki` is
+  `server pki status` and the running Server's warnings before a certificate it depends on ends,
+  every CA of a CA bundle read (OPS-operator-program-fleetctl).
 - **Server admission** — `agent_cases::Admission` requires the client certificate on every request
   to `/v1/opamp` and reads no `Authorization` header, admits a bootstrap certificate only while the
   enrolment window is open, and guards the package download with the same certificate. Behind
