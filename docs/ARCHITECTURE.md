@@ -760,7 +760,9 @@ nowhere and the test does not exempt it.
   `service::manager` registers, starts, stops and deregisters the Client's
   service and, where a process account is named, the second service `<PRODUCT_NAME>-agents` beside
   it, and writes both systemd units, or both launchd plists, itself
-  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
+  ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)). What it asks
+  of each manager stands in a module of that manager: `service::manager::systemd`,
+  `service::manager::launchd` and `service::manager::scm`.
   `service uninstall --purge` then stops both services, deregisters them and removes the layout
   and data roots. A guard refuses roots that do not look like the registered install
   ([CLT-uninstall-purges-guarded-roots](adr/CLT-uninstall-purges-guarded-roots.md)).

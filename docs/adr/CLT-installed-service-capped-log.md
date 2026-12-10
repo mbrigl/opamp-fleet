@@ -3,7 +3,7 @@
 - **Status:** ⚪ superseded by CLT-leftovers-of-old-releases-dropped
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/` (the state directory a re-registration reads in `manager.rs`, the directories a system-scope install restricts in `windows_rights.rs`), `crates/fleet-agent/src/config/init.rs`, `ClientConfig::service_state_dir` in `crates/fleet-agent/src/config/file.rs`, `crates/fleet-agent/src/observability/logging.rs`, `crates/fleet-agent/src/product.rs`, `crates/fleet-agent/build.rs`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/linux/`, `packaging/windows/`, the `state_dir` and `supervisor_dir` comments of `config/supervisor.toml`, the program, Agent type and configuration-file names of the Client, `service install`, `service config`, and every path or name an installed Client uses and every document that tells an operator where an installed Client keeps its state
+- **Applies to:** `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/` (the state directory a re-registration reads in `manager/`, the directories a system-scope install restricts in `windows_rights.rs`), `crates/fleet-agent/src/config/init.rs`, `ClientConfig::service_state_dir` in `crates/fleet-agent/src/config/file.rs`, `crates/fleet-agent/src/observability/logging.rs`, `crates/fleet-agent/src/product.rs`, `crates/fleet-agent/build.rs`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/linux/`, `packaging/windows/`, the `state_dir` and `supervisor_dir` comments of `config/supervisor.toml`, the program, Agent type and configuration-file names of the Client, `service install`, `service config`, and every path or name an installed Client uses and every document that tells an operator where an installed Client keeps its state
 
 ## Context
 
@@ -899,7 +899,7 @@ service and which native packages deliver. The program:
   - `product.rs` reads `OPAMP_PRODUCT_NAME` and `OPAMP_PRODUCT_TITLE` through `env!`.
   - `crates/fleet-agent/src/product.rs`: `product_name_satisfies_the_grammar`,
     `display_name_is_prose`.
-- `crates/fleet-agent/src/service/manager.rs` (clauses 3, 11, 12, 17):
+- `crates/fleet-agent/src/service/manager/` (clauses 3, 11, 12, 17):
   `every_backend_renders_the_same_name`,
   `the_service_is_named_after_the_product_not_the_program`, `the_service_name_carries_no_suffix`,
   `the_names_a_human_reads`, `the_installed_command_line_is_the_marker_plus_absolute_paths`,
@@ -1032,7 +1032,7 @@ service and which native packages deliver. The program:
   - `config/file.rs`: `a_state_directory_the_file_names_outside_the_installs_roots_is_refused`. It
     also refuses one that leaves the roots by `..`, and takes `--state-dir` anywhere.
   - `config/file.rs`: `a_state_directory_reached_through_a_link_beneath_the_root_is_refused`;
-  - `manager.rs`: `a_units_state_directory_is_read_back_from_its_exec_start`,
+  - `manager/`: `a_units_state_directory_is_read_back_from_its_exec_start`,
     `a_plists_state_directory_is_read_from_its_program_arguments`,
     `a_windows_command_lines_state_directory_is_split_as_the_runtime_splits_it`,
     `a_registration_on_disk_offers_the_state_directory_it_was_written_with`,
