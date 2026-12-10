@@ -8,7 +8,7 @@
 //! limit is enforced before this module sees the bytes, by the bounded reads of the module above
 //! and by the sizes the signed text states.
 //!
-//! `fleet-tools` has no library (DEV-six-crates-tokio-axum-socket2 §22), so the fuzz crate compiles this
+//! `fleet-tools` has no library (DEV-ten-crates-drivers-apart §22), so the fuzz crate compiles this
 //! file into its targets by its path, as it compiles `upstream.rs` (docs/CONVENTIONS.md). That is
 //! why this module names nothing of `crate::` and uses only `std` and `time`, which the fuzz crate
 //! depends on too.

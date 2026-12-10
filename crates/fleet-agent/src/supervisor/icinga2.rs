@@ -34,7 +34,7 @@ use crate::supervisor::port::{
 };
 
 /// The block's plugin-specific keys, parsed strictly — a typo fails startup
-/// (DEV-six-crates-tokio-axum-socket2 §23).
+/// (DEV-ten-crates-drivers-apart §23).
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Icinga2Settings {

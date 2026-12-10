@@ -257,7 +257,7 @@ We will run Icinga 2 in the Agent role as a compiled-in `icinga2` kind:
 11. **The Icinga master is the only CA; the fleet transports, never signs.**
     - The fleet Server holds no `TicketSalt`, signs nothing, and never sees a private key.
     - The OpAMP PKI of
-      [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md) and Icinga's
+      [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) and Icinga's
       never touch.
     - The fleet carries two artefacts that are not keys. Each is a Configuration with
       `role = "supplementary"`. Each lands as a file the Supervisor reads, and the daemon is never

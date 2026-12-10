@@ -80,8 +80,8 @@ fn start(settings: &str) -> Harness {
     std::fs::copy(stub(), &program).expect("the stub where the install puts the daemon");
     let ctx = SupervisorContext {
         // The core hands every kind a token; the `icinga2` kind declares that its daemon gets none.
-        endpoint_token: fleet_agent::locked::Locked::new(
-            fleet_agent::locked::SecretKind::EndpointToken,
+        endpoint_token: fleet_agent::platform::locked::Locked::new(
+            fleet_agent::platform::locked::SecretKind::EndpointToken,
             "the-token".to_string(),
         ),
         name: "icinga2".to_string(),
@@ -163,7 +163,7 @@ fn write_config(harness: &Harness, body: &str) {
     std::fs::write(
         harness
             .config_dir()
-            .join(fleet_agent::storage::SUPPLEMENTARY_FILE),
+            .join(fleet_agent::platform::storage::SUPPLEMENTARY_FILE),
         "icinga2-conf main\n",
     )
     .expect("the role that marks it");

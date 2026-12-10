@@ -3231,7 +3231,7 @@ SHA256: cccc
     async fn a_file_debian_no_longer_serves_is_read_from_its_archive_and_only_then() {
         use std::io::Write;
 
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let host = format!("http://{}", listener.local_addr().expect("addr"));
         std::thread::spawn(move || {
@@ -5491,7 +5491,7 @@ Section: libs
     async fn an_index_longer_than_its_signed_size_is_refused_up_front() {
         use std::io::Write;
 
-        opamp::tls::install_ring_provider();
+        fleet_tls::install_ring_provider();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let repo = format!("http://{}", listener.local_addr().expect("addr"));
         let inrelease = include_bytes!("../testdata/icinga-bookworm-InRelease");
