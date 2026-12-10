@@ -405,13 +405,13 @@ rm "$repo/crates/fleet-util/tests/unmarked.rs"
 
 # --- one pass, the programs without the feature, the matrices, the token tests and the fuzz check
 
-# second_pass — how many builds, checks, tests and lints of the run name the feature without
-# --no-default-features: a second pass of the workspace or of crates with it. Only the lints of
-# fleet-pki and fleet-tools per feature name it, each with --no-default-features
-# (DEV-post-quantum-in-tls-pki §6).
+# second_pass — how many builds, checks, tests and lints of the run turn the feature on, by name
+# or with --all-features: a second pass of the workspace or of crates with it. Only the lints of
+# fleet-pki and fleet-tls per feature name it, each of that crate alone without its default
+# features (DEV-post-quantum-in-tls-pki §6).
 second_pass() {
-  grep -E '^(build|check|nextest (run|list)|test|clippy) .*--features [^ ]*post-quantum' <<< "$CALLS" \
-    | grep -cv -- '--no-default-features'
+  grep -E '^(build|check|nextest (run|list)|test|clippy) .*(--features [^ ]*post-quantum|--all-features)' <<< "$CALLS" \
+    | grep -cvE -- '^clippy -p fleet-(pki|tls) --all-targets --locked --no-default-features '
 }
 branch crates/fleet-tools/src/lib.rs
 rust

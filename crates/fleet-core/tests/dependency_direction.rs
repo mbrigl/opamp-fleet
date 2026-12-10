@@ -2953,10 +2953,11 @@ struct Scope {
 /// capability argument is not the answer the check is due, by its line in `shown`. An argument
 /// passes when it is that answer's call; the parameter [`CAPABILITY`] of the function around it,
 /// itself a check due the same answer; a `let` of that name bound to the call; or a value the type
-/// holds as `self.ml_dsa_65`, which one of its checks stored. A call matches a function of `checks`
-/// by its name and its count of arguments, in `krate` or a crate of `visible`. The reader knows no
-/// types: where a function that is no check matches the call too, as `check` does, the call is
-/// judged only when its argument is a capability's, a `bool` literal, an answer or that name.
+/// holds as `self.ml_dsa_65`, which no struct literal of shipped code sets to `true`. A call
+/// matches a function of `checks` by its name and its count of arguments, in `krate` or a crate of
+/// `visible`. The reader knows no types: where a function that is no check matches the call too,
+/// as `check` does, the call is judged only when its argument is a capability's, a `bool` literal,
+/// an answer or that name.
 fn capability_breaks(
     krate: &str,
     shown: &str,
@@ -3047,8 +3048,12 @@ fn capability_breaks(
                 }
                 _ => None,
             });
+            let on_self = |base: &syn::Expr| match unparen(base) {
+                syn::Expr::Path(path) => path.path.is_ident("self"),
+                _ => false,
+            };
             let held = matches!(arg, syn::Expr::Field(field)
-                if matches!(unparen(&field.base), syn::Expr::Path(base) if base.path.is_ident("self"))
+                if on_self(&field.base)
                     && matches!(&field.member, syn::Member::Named(m) if m == CAPABILITY));
             let capability = matches!(
                 arg,
@@ -3102,6 +3107,28 @@ fn capability_breaks(
                 }
             }
             syn::visit::visit_expr_call(self, call);
+        }
+        fn visit_expr_struct(&mut self, literal: &'ast syn::ExprStruct) {
+            for field in &literal.fields {
+                let syn::Member::Named(member) = &field.member else {
+                    continue;
+                };
+                if member != CAPABILITY {
+                    continue;
+                }
+                let value = unparen(&field.expr);
+                let present = matches!(value,
+                    syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Bool(b), .. }) if b.value);
+                if present {
+                    let line = member.span().start().line;
+                    self.found.push(format!(
+                        "{}:{line}: the field `{CAPABILITY}` is set to `true`, not a run-time \
+                         answer",
+                        self.shown
+                    ));
+                }
+            }
+            syn::visit::visit_expr_struct(self, literal);
         }
         fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
             let line = call.method.span().start().line;
@@ -3289,8 +3316,9 @@ required-features = ["server"]
 /// The capability reader finds a literal `true` passed to each of the Client's and the Server's
 /// signature checks, a literal passed to a TLS check, and `fleet-tls`'s answer where `fleet-pki`'s
 /// is due; it lets pass the answer due, a check forwarding its own parameter, a `let` bound to the
-/// answer, a value the type holds, a call with another count of arguments, and test code. Where a
-/// function that is no check shares a check's name and count, it still finds a literal.
+/// answer, a value the type holds, a call with another count of arguments, and test code. It finds
+/// a struct literal that sets the field `ml_dsa_65` to `true`, not to `false` or the parameter.
+/// Where a function that is no check shares a check's name and count, it still finds a literal.
 #[test]
 fn the_capability_reader_finds_a_literal_and_the_wrong_answer() {
     let src = r##"
@@ -3313,6 +3341,11 @@ impl Beside {
 }
 impl Attribute {
     fn check(&self, value: &str) -> Result<(), String> { Ok(()) }
+}
+fn held(ml_dsa_65: bool) {
+    let _ = Floors { ml_dsa_65: false };
+    let _ = Floors { ml_dsa_65 };
+    let _ = Ca { ml_dsa_65: true };
 }
 #[cfg(test)]
 mod tests {
@@ -3346,7 +3379,7 @@ mod tests {
         })
     };
     let found = capability_breaks("fleet-agent", "f.rs", &file, &checks, &due, &[]);
-    assert_eq!(found.len(), 6, "{found:#?}");
+    assert_eq!(found.len(), 7, "{found:#?}");
     assert!(found[0].starts_with("f.rs:3: `checked` is passed `true`"));
     assert!(found[1].starts_with("f.rs:4: `check_ml_dsa_key` is passed `true`"));
     assert!(found[2].starts_with("f.rs:5: `in_dir` is passed `true`"));
@@ -3354,6 +3387,7 @@ mod tests {
     assert!(found[3].ends_with("not fleet_pki::ml_dsa::available()"));
     assert!(found[4].starts_with("f.rs:7: `rustls_config` is passed `false`"));
     assert!(found[5].starts_with("f.rs:13: `check` is passed `true`"));
+    assert!(found[6].starts_with("f.rs:25: the field `ml_dsa_65` is set to `true`"));
     // A check of a crate the caller does not depend on is not the function it calls.
     let elsewhere: Vec<Check> = checks
         .iter()
@@ -3362,7 +3396,9 @@ mod tests {
             ..c.clone()
         })
         .collect();
-    assert!(capability_breaks("fleet-agent", "f.rs", &file, &elsewhere, &due, &[]).is_empty());
+    let found = capability_breaks("fleet-agent", "f.rs", &file, &elsewhere, &due, &[]);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].starts_with("f.rs:25: the field `ml_dsa_65` is set to `true`"));
     // The functions the reader finds, and among them the checks by their parameter.
     let defined = signatures("fleet-agent", &file);
     let found: Vec<(&str, bool, usize, Option<usize>)> = defined
@@ -3375,7 +3411,8 @@ mod tests {
             ("main", false, 0, None),
             ("in_dir", false, 2, Some(1)),
             ("held", true, 0, None),
-            ("check", true, 1, None)
+            ("check", true, 1, None),
+            ("held", false, 1, Some(0))
         ]
     );
 }
