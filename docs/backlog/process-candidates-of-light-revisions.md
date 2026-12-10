@@ -17,9 +17,6 @@ its evidence and the date of the revision that found it.
   released programs' reqwest features speak. Evidence: in ticket 02 of `certificates-ml-dsa`,
   `tls_backend_preconfigured` offered `h2` to a reqwest built without `http2`. The result was a
   panic in `opamp-fleetctl --cacert`, found by review and fixed in 3e490ed10.
-- 2026-12-06, tooling: a `scripts/check-all.sh` run in a worktree that shares its target
-  directory built another worktree's `ClientTls` and failed a Supervisor test. A `touch` of the
-  sources made it green. Evidence: the first run of ticket 03 of `certificates-ml-dsa`.
 - 2026-12-06, plan writing: the spec rule "existing tests pass unchanged" stopped
   `hybrid-package-signatures` three times on mechanical changes (a `FloorSpec` literal in
   0c5672334, a clap-conflict assertion in 12b482cfd, ticket 01's hand-off). A spec could name added
@@ -40,12 +37,6 @@ its evidence and the date of the revision that found it.
   executed. Evidence: the hand-offs of tickets 03 and 04 of `hybrid-package-signatures`.
 - 2026-12-06, check: an ADR's Enforcement named a test file that holds no such test (fixed in
   efd30ca6a). A check could hold that every test path an Enforcement names exists.
-- 2026-12-07, check: `scripts/test-check-all.sh` stubs the `cargo` calls of
-  `scripts/check-rust.sh`, so a new `cargo tree` query in `check-rust.sh` breaks a self-test that
-  the targeted checks of a change to `check-rust.sh` do not run. Evidence: in ticket 02 of
-  `crate-split-tls-pki`, the two new link checks' root guards failed `test-check-all.sh`, found
-  only by the pre-push `check-all` and fixed by a stub change folded into 184dc9a03. A
-  self-test could own its stubs, or `check-rust.sh` could name the self-tests that stub it.
 - 2026-12-07, plan writing: the spec of `crate-split-tls-pki` had ticket 01 add `fleet-pki` to the
   post-quantum list of `.github/workflows/release.yml`, a list that
   `crates/fleet-tools/tests/release_workflow.rs` asserts verbatim. Ticket 01 stopped on it, the
@@ -77,21 +68,6 @@ its evidence and the date of the revision that found it.
   #290, and five Rust comment and doc lines in #291 (c28797340, 6e3a9a039). No convention or check
   states the width of a comment in code or a script; `scripts/check-docs.sh` holds Markdown prose
   alone at 100 columns.
-- 2026-12-10, check: the stub `cargo` of `scripts/test-check-rust.sh` cannot show how Cargo takes
-  `--features`, so the scoped `post-quantum` pass passed its self-test twice and still failed on
-  the real workspace. Evidence: a development dependency left without the feature failed
-  `pki_ml_dsa_e2e` (07318adfa), and Cargo refused the feature of a crate that is no direct
-  dependency (04e6e0e75); the measurement of ticket 03 of `fast-local-checks` found both. A case
-  on a small fixture workspace under the real `cargo` could hold the feature arguments.
-- 2026-12-10, check: the 2026-12-07 line on the stubs recurred. `scripts/test-check-all.sh`
-  still runs `scripts/check-rust.sh` with a stub `cargo` of its own, for the store and G-20
-  variables and the structural tests first, which `scripts/test-check-rust.sh` now holds too.
-  Evidence: a new `cargo tree` query of `check-rust.sh` failed 4 of its 70 cases (cd17b77f6), and
-  its stub changed with `check-rust.sh` in 184dc9a03, 91a75c790, 68c524ef1, 1df1c4c17 and
-  290d2fc55. Its cases on `check-rust.sh` could move into `test-check-rust.sh`. The stubs of
-  `test-check-rust.sh` broke the same way: the platform-proxy check of `http-proxy` ticket 02
-  (e7c57766e) failed 104 of its 227 cases, fixed in cd17b77f6. That check has no self-test case
-  of its failing branch, a follow-up the hand-off of #287 named and nothing filed.
 - 2026-12-10, check (Q-2): the reader of a proxy's answer to `CONNECT` in
   `crates/fleet-transport/src/client/tunnel.rs` parses bytes from the network and has no fuzz
   target, which Q-2 asks of every such parser. It is bounded to 8 KiB and no panic was found by
