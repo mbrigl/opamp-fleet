@@ -126,22 +126,29 @@ impl ClientTls {
         Ok(builder.with_root_certificates(roots))
     }
 
+    /// The rustls configuration of `wss://` as an HTTP client takes it, presenting `identity`:
+    /// offering HTTP/1.1 alone, as reqwest does in a build without its `http2` feature, the build
+    /// of every released program. reqwest takes a configuration it is handed as it is, and a
+    /// server that chose a protocol reqwest's build does not speak made it panic (3e490ed10).
+    fn https_config(&self, identity: Option<&Identity>) -> Result<rustls::ClientConfig, String> {
+        let mut config = self.config(identity)?;
+        config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        Ok(config)
+    }
+
     /// Applies `self` to an HTTP client, presenting `identity`.
     ///
-    /// With a CA file, the client takes the rustls configuration of `wss://`, so the rule of an
-    /// ML-DSA anchor holds for reqwest too. It offers HTTP/1.1 alone, as reqwest does in a build
-    /// without its `http2` feature, the build of every released program. Without one,
-    /// reqwest verifies against the platform's roots as before, which no ML-DSA anchor concerns
-    /// (SEC-agent-plane-ml-dsa-chains §11).
+    /// With a CA file, the client takes the rustls configuration of `wss://`
+    /// ([`ClientTls::https_config`]), so the rule of an ML-DSA anchor holds for reqwest too.
+    /// Without one, reqwest verifies against the platform's roots as before, which no ML-DSA
+    /// anchor concerns (SEC-agent-plane-ml-dsa-chains §11).
     fn https(
         &self,
         builder: reqwest::ClientBuilder,
         identity: Option<&Identity>,
     ) -> Result<reqwest::ClientBuilder, String> {
         if self.ca_pem.is_some() {
-            let mut config = self.config(identity)?;
-            config.alpn_protocols = vec![b"http/1.1".to_vec()];
-            return Ok(builder.tls_backend_preconfigured(config));
+            return Ok(builder.tls_backend_preconfigured(self.https_config(identity)?));
         }
         // The floor holds even should a process provider other than `crate::provider` be installed.
         let builder = builder.tls_version_min(reqwest::tls::Version::TLS_1_3);
@@ -221,6 +228,77 @@ mod tests {
             .cipher_suites
             .iter()
             .all(|suite| suite.version() == &rustls::version::TLS13));
+    }
+
+    /// The protocols of `offered` that a reqwest built with `features` does not speak, by name.
+    /// Over TLS on TCP, reqwest 0.13 speaks HTTP/1.1 in every build and `h2` only with its
+    /// `http2` feature.
+    fn unspoken(offered: &[Vec<u8>], features: &[String]) -> Vec<String> {
+        let http2 = features.iter().any(|feature| feature == "http2");
+        offered
+            .iter()
+            .map(|protocol| String::from_utf8_lossy(protocol).into_owned())
+            .filter(|protocol| !(protocol == "http/1.1" || (protocol == "h2" && http2)))
+            .collect()
+    }
+
+    /// The features of reqwest in the workspace's `[workspace.dependencies]`, with `http2` when
+    /// its default features are left on, which carry it. A member only adds to them, so they are
+    /// the fewest any program of the workspace builds reqwest with.
+    fn workspace_reqwest_features() -> Vec<String> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
+        let manifest: toml::Table = std::fs::read_to_string(&path)
+            .expect("the workspace's manifest")
+            .parse()
+            .expect("TOML");
+        let reqwest = &manifest["workspace"]["dependencies"]["reqwest"];
+        let mut features: Vec<String> = reqwest
+            .get("features")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|feature| feature.as_str().expect("a feature's name").to_string())
+            .collect();
+        if reqwest
+            .get("default-features")
+            .and_then(toml::Value::as_bool)
+            != Some(false)
+        {
+            features.push("http2".to_string());
+        }
+        features
+    }
+
+    /// The configuration an HTTP client takes offers only what the workspace's reqwest speaks: a
+    /// reqwest built without `http2` that was offered `h2` panicked in `opamp-fleetctl --cacert`
+    /// (3e490ed10).
+    #[test]
+    fn the_https_configuration_offers_only_what_reqwest_speaks() {
+        let key = rcgen::KeyPair::generate().expect("a key");
+        let mut ca = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+        ca.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        let tls = ClientTls {
+            ca_pem: Some(ca.self_signed(&key).expect("a CA").pem().into_bytes()),
+            identity: None,
+            exempt: false,
+        };
+        let config = tls.https_config(None).expect("a config");
+        assert!(!config.alpn_protocols.is_empty(), "it offers a protocol");
+        let features = workspace_reqwest_features();
+        let unspoken = unspoken(&config.alpn_protocols, &features);
+        assert!(
+            unspoken.is_empty(),
+            "the HTTPS configuration offers {unspoken:?}, which reqwest with the workspace's \
+             features {features:?} does not speak"
+        );
+    }
+
+    /// The test above names `h2` offered to a reqwest without `http2`, and lets it pass with it.
+    #[test]
+    fn h2_is_unspoken_without_http2() {
+        let offered = [b"h2".to_vec(), b"http/1.1".to_vec()];
+        assert_eq!(unspoken(&offered, &["gzip".to_string()]), ["h2"]);
+        assert!(unspoken(&offered, &["http2".to_string()]).is_empty());
     }
 
     #[test]

@@ -55,6 +55,8 @@ ml-dsa = { workspace = true, features = ["pkcs8"] }
 x509-cert = { workspace = true, features = ["builder", "pem"] }
 # Generating certificates for the TLS tests, rather than pasting fixtures that expire.
 rcgen.workspace = true
+# The workspace's manifest, whose reqwest features the test of the HTTPS configuration's ALPN reads.
+toml.workspace = true
 
 # docs.rs shows every part, each marked with the feature it needs.
 [package.metadata.docs.rs]
