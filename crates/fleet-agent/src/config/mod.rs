@@ -1001,8 +1001,9 @@ pub struct GatewayTlsConfig {
 }
 
 impl GatewayConfig {
-    /// Loud validation (DEV-ten-crates-drivers-apart): a pool of zero would carry nothing, and the pool is a WebSocket
-    /// pool — a polling upstream cannot carry the Server's pushes to the Agents behind it.
+    /// Loud validation (DEV-ten-crates-drivers-apart): a pool of zero would carry nothing, and the
+    /// pool is a WebSocket pool — a polling upstream cannot carry the Server's pushes to the Agents
+    /// behind it.
     fn check(&self, endpoint: &str) -> Result<(), String> {
         if self.upstream_connections == 0 {
             return Err("[gateway] upstream_connections must be at least 1".to_string());
@@ -1360,8 +1361,9 @@ pub struct TlsConfig {
 }
 
 impl TlsConfig {
-    /// Loud validation (DEV-ten-crates-drivers-apart): half an identity is a configuration error, not a fallback to
-    /// none — a Server demanding mutual TLS would refuse the connection with no hint why.
+    /// Loud validation (DEV-ten-crates-drivers-apart): half an identity is a configuration error,
+    /// not a fallback to none — a Server demanding mutual TLS would refuse the connection with no
+    /// hint why.
     fn check(&self) -> Result<(), String> {
         match (&self.cert_file, &self.key_file) {
             (Some(_), None) => Err("[tls] cert_file needs key_file beside it".to_string()),

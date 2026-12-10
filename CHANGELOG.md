@@ -17,6 +17,17 @@ carries a date once its tag exists.
 
 ## [0.8.12]
 
+### Changed
+
+- **The Client's log targets name its modules by their new places.** The Client's modules are
+  grouped by concern, so a line logged under `fleet_agent::transport` is now logged under
+  `fleet_agent::connection::transport`. The others: `config_file` and `config_init` under
+  `config::`; `connection`, `csr` and `tls` under `connection::` (`connection` as
+  `connection::settings`); `floors`, `install` and `update` under `packages::`; `telemetry`,
+  `logging`, `audit` and `span` under `observability::`; `host`, `locked`, `process_marks`,
+  `storage` and `win32` under `platform::`. **What to do:** a `RUST_LOG` or a log level the Server
+  sends that names one of these modules by its path names the new path.
+
 ### Removed
 
 - **A Client no longer takes over a self-update that 0.8.8 started**

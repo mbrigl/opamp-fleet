@@ -1,5 +1,6 @@
-//! One upstream connection built from its description (DEV-ten-crates-drivers-apart): the client's TLS, credential and
-//! transport against the server's listener, through the probe and through a full run.
+//! One upstream connection built from its description (DEV-ten-crates-drivers-apart): the client's
+//! TLS, credential and transport against the server's listener, through the probe and through a
+//! full run.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -149,7 +150,7 @@ fn connection(endpoint: String, pki: &Pki, identity: Option<Identity>) -> Connec
 fn described(endpoint: String, tls: ClientTls) -> Connection {
     Connection {
         endpoint,
-        authorization: Some("Bearer secret".to_string()),
+        authorization: Some(zeroize::Zeroizing::new("Bearer secret".to_string())),
         tls,
         max_message_size: 4096,
         heartbeat: None,

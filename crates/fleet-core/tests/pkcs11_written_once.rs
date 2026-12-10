@@ -1,12 +1,12 @@
 //! Structural: reads the sources that use the PKCS#11 primitives.
 //!
-//! The PKCS#11 primitives are written once, in `fleet_core::pkcs11`, as DEV-ten-crates-drivers-apart §16 has
-//! code both an end and the operator tool would implement identically live, and clause 18 has a
-//! measurement that finds one written twice move it there. The Server's token adapter, the
-//! operator program's, and the operator program's test token all use it, and none restates the
-//! curve, the error text, the module's context and its initialisation, the slot lookup, the user's
-//! login, the point or the signature's DER. The test reads source text without its comments, as the
-//! dependency-direction test reads source.
+//! The PKCS#11 primitives are written once, in `fleet_core::pkcs11`, as
+//! DEV-ten-crates-drivers-apart §16 has code both an end and the operator tool would implement
+//! identically live, and clause 18 has a measurement that finds one written twice move it there.
+//! The Server's token adapter, the operator program's, and the operator program's test token all
+//! use it, and none restates the curve, the error text, the module's context and its
+//! initialisation, the slot lookup, the user's login, the point or the signature's DER. The test
+//! reads source text without its comments, as the dependency-direction test reads source.
 
 use std::fs;
 use std::path::Path;

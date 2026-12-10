@@ -1,6 +1,6 @@
-//! The listener an OpAMP endpoint is served on (DEV-ten-crates-drivers-apart): TLS from the material the application
-//! hands it, the bounds on connection setup of SEC-tls13-bounded-input-capped-waits, and what the handshake learned carried
-//! into every request.
+//! The listener an OpAMP endpoint is served on (DEV-ten-crates-drivers-apart): TLS from the
+//! material the application hands it, the bounds on connection setup of
+//! SEC-tls13-bounded-input-capped-waits, and what the handshake learned carried into every request.
 //!
 //! Every other limit an endpoint enforces starts at a request. A peer that completes the TCP
 //! connection, sends a request line and falls silent reaches none of them, and would hold a task and

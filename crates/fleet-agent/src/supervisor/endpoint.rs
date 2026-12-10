@@ -4,10 +4,10 @@
 //!
 //! It folds **content, not identity**: the process's description, health, and effective
 //! configuration become [`ProcessEvent`]s for the owning Agent, whose `instance_uid` stays the
-//! Supervisor's. It is not a Server in the specification's sense — it manages no fleet, holds
-//! no configuration, and serves exactly one local process; for a Foreign Agent nothing ever
-//! connects, and that is the whole of the handling. The communication itself is
-//! `opamp_connect::server`'s, the same endpoint the Server and the Gateway sit on (DEV-ten-crates-drivers-apart).
+//! Supervisor's. It is not a Server in the specification's sense — it manages no fleet, holds no
+//! configuration, and serves exactly one local process; for a Foreign Agent nothing ever connects,
+//! and that is the whole of the handling. The communication itself is `opamp_connect::server`'s,
+//! the same endpoint the Server and the Gateway sit on (DEV-ten-crates-drivers-apart).
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -77,8 +77,9 @@ impl Endpoint {
         self
     }
 
-    /// Tightens the header bound, which also bounds the time to a connection's first request —
-    /// what a test waits out instead of the 30 seconds every OpAMP listener applies (DEV-ten-crates-drivers-apart).
+    /// Tightens the header bound, which also bounds the time to a connection's first request — what
+    /// a test waits out instead of the 30 seconds every OpAMP listener applies
+    /// (DEV-ten-crates-drivers-apart).
     #[must_use]
     pub fn with_header_read_timeout(mut self, timeout: Duration) -> Self {
         self.header_read_timeout = timeout;
@@ -114,8 +115,8 @@ impl Endpoint {
                 any_path: true,
             },
         );
-        // On the listener every OpAMP endpoint is served on (DEV-ten-crates-drivers-apart), so a local process that
-        // falls silent mid-request is bounded as a remote one is.
+        // On the listener every OpAMP endpoint is served on (DEV-ten-crates-drivers-apart), so a
+        // local process that falls silent mid-request is bounded as a remote one is.
         let handle = Handle::new();
         let trigger = handle.clone();
         tokio::spawn(async move {

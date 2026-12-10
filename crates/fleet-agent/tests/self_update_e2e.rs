@@ -33,8 +33,8 @@ use self_updating::{
 };
 
 // What the Client exits with to ask its service manager for a restart, and its file name inside a
-// version directory. Imported rather than restated (DEV-ten-crates-drivers-apart §21): a copied constant is a
-// correctness risk that no comment can remove.
+// version directory. Imported rather than restated (DEV-ten-crates-drivers-apart §21): a copied
+// constant is a correctness risk that no comment can remove.
 use fleet_agent::packages::update::EXIT_RESTART_FOR_UPDATE;
 use fleet_agent::service::layout::BINARY_FILENAME as CLIENT_BINARY;
 

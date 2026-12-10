@@ -328,9 +328,9 @@ fn numbered_repack(version: &str, repack: u32) -> Result<String, String> {
 /// A Configuration this tool puts on the Server beside the package, when the Server has none of
 /// that name yet.
 ///
-/// The body is compiled in rather than read from the repository: this tool is released as a
-/// binary an operator runs anywhere (DEV-ten-crates-drivers-apart), so a file path beside it would be a default that
-/// only works in a checkout.
+/// The body is compiled in rather than read from the repository: this tool is released as a binary
+/// an operator runs anywhere (DEV-ten-crates-drivers-apart), so a file path beside it would be a
+/// default that only works in a checkout.
 struct DefaultConfiguration {
     /// The Configuration's name — also the file name its entry gets in the Supervisor's config
     /// directory, which is what the `[[supervisor]]` block has to name.

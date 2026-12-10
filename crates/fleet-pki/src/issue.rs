@@ -1,7 +1,7 @@
 //! What every certificate this project makes gets, by the Server's client and bootstrap CAs and by
-//! the operator tool alike (DEV-ten-crates-drivers-apart §18, OPS-operator-program-fleetctl §5): a random serial, a life that
-//! starts a little before it is signed, the shape of a leaf by its role, and the authority that
-//! signs it, loaded from a CA's certificate and its key file.
+//! the operator tool alike (DEV-ten-crates-drivers-apart §18, OPS-operator-program-fleetctl §5): a
+//! random serial, a life that starts a little before it is signed, the shape of a leaf by its role,
+//! and the authority that signs it, loaded from a CA's certificate and its key file.
 
 use std::path::Path;
 

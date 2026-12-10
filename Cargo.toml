@@ -152,8 +152,9 @@ pkcs12 = "=0.2.0-rc.0"
 pkcs5 = { version = "0.8", features = ["pbes2"] }
 der = "0.8"
 # Builds every ML-DSA-65 certificate and reads every ML-DSA-65 request: rcgen cannot sign with
-# ML-DSA on ring (SEC-agent-plane-ml-dsa-chains §3). fleet-core takes it with its `post-quantum`
-# feature, opamp for its tests alone.
+# ML-DSA on ring (SEC-agent-plane-ml-dsa-chains §3). fleet-pki, the Server and the tools take it
+# with their `post-quantum` feature; fleet-core, the Server, the Client and opamp-connect for their
+# tests.
 x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 # The Agent's own telemetry (CLT-agent-and-gateway-measures): the standard's own implementation, not a second copy of its
 # schema. `http-proto` is the OTLP/HTTP protobuf encoding the Baseline's destination_endpoint

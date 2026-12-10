@@ -3,7 +3,7 @@
 [← User Manual](README.md) · [The Server](server.md) · [The Client](client.md) ·
 [A host's life](lifecycle.md)
 
-This page takes a fleet to the release this manual describes, 0.8.9. It has three parts:
+This page takes a fleet to the release this manual describes. It has three parts:
 
 - [From 0.8.10 to 0.8.11](#from-0810-to-0811): the one step a fleet takes before its Server
   runs 0.8.11.

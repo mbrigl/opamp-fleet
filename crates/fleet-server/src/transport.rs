@@ -4,10 +4,11 @@
 //!
 //! `/v1/opamp` serves the whole protocol: a request carrying the protobuf `Content-Type` is the
 //! plain-HTTP transport, a WebSocket upgrade is the other — exactly the detection the Baseline
-//! describes. The communication is `opamp_connect::server`'s, shared with the Gateway and the Supervisor
-//! Endpoint (DEV-ten-crates-drivers-apart); what is the Server's is the [`Fleet`] handler, which hands
-//! every decoded report to [`AgentCases`], so transport is carriage, never semantics. Every route
-//! of the plane reaches state through [`AgentCases`] alone (SRV-two-use-case-layers §2).
+//! describes. The communication is `opamp_connect::server`'s, shared with the Gateway and the
+//! Supervisor Endpoint (DEV-ten-crates-drivers-apart); what is the Server's is the [`Fleet`]
+//! handler, which hands every decoded report to [`AgentCases`], so transport is carriage, never
+//! semantics. Every route of the plane reaches state through [`AgentCases`] alone
+//! (SRV-two-use-case-layers §2).
 
 use std::sync::Arc;
 
@@ -33,14 +34,16 @@ use crate::packages::{PackageId, Platform};
 use crate::tls::Peer;
 
 /// The endpoint path the Baseline names as the default, and the protobuf media type it requires —
-/// both from the shared crate, because the Gateway serves the same endpoint (DEV-ten-crates-drivers-apart).
+/// both from the shared crate, because the Gateway serves the same endpoint
+/// (DEV-ten-crates-drivers-apart).
 pub use opamp::endpoint::{OPAMP_PATH, PROTOBUF_CONTENT_TYPE};
 
 /// What a message is refused with while the instance holds no lease it can prove.
 const NO_LEASE: &str = "this instance holds no lease it can prove; connect again";
 
 /// `401` without a challenge: the Agent plane admits by certificate, which no header can supply
-/// (SEC-admission-bootstrap-ca-optional §1).
+/// (SEC-admission-bootstrap-ca-optional §1), and the enrolment listener asks for a token it reads
+/// from the request (SEC-enrolment-by-token).
 fn unauthorized(text: &'static str) -> Response {
     (StatusCode::UNAUTHORIZED, text).into_response()
 }

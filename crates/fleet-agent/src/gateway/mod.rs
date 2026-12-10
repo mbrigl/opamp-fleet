@@ -15,11 +15,12 @@
 //! picks its transport by URL scheme, so serving only one would silently exclude half of them),
 //! [`pool`] holds the upstream connections, [`registry`] routes replies back by `instance_uid`, and
 //! [`cache`] holds the uploaded artifacts the Gateway relays offers of and serves them on the
-//! download route to the hosts they were offered to (PKG-signed-packages-and-delivery), [`floors`] hands those hosts the
-//! floors it fetched (PKG-versions-high-water-mark-floor), and [`rate`] counts what each downstream host sends against a
-//! bucket of its own (CLT-gateway-rate-limits-hosts).
-//! The endpoint's communication is `opamp_connect::server`'s, the one the Server sits on too (DEV-ten-crates-drivers-apart);
-//! what is the Gateway's is the [`Forwarding`] handler behind it.
+//! download route to the hosts they were offered to (PKG-signed-packages-and-delivery), [`floors`]
+//! hands those hosts the floors it fetched (PKG-versions-high-water-mark-floor), and [`rate`]
+//! counts what each downstream host sends against a bucket of its own
+//! (CLT-gateway-rate-limits-hosts). The endpoint's communication is `opamp_connect::server`'s, the
+//! one the Server sits on too (DEV-ten-crates-drivers-apart); what is the Gateway's is the
+//! [`Forwarding`] handler behind it.
 
 pub mod cache;
 pub mod floors;

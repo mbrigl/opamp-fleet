@@ -1,7 +1,8 @@
-//! The Client's upstream connection (SEC-tls13-bounded-input-capped-waits, DEV-ten-crates-drivers-apart). The connection itself — the transport,
-//! its TLS, backoff, heartbeat, framing, limits, throttling, the goodbye — is `opamp::client`'s.
-//! What is the Client's is which material it is built from, in [`connection`], and [`Upstream`]:
-//! the session over the [`Engine`], with the flows that follow a reply.
+//! The Client's upstream connection (SEC-tls13-bounded-input-capped-waits,
+//! DEV-ten-crates-drivers-apart). The connection itself — the transport, its TLS, backoff,
+//! heartbeat, framing, limits, throttling, the goodbye — is `opamp::client`'s. What is the Client's
+//! is which material it is built from, in [`connection`], and [`Upstream`]: the session over the
+//! [`Engine`], with the flows that follow a reply.
 
 use std::time::Duration;
 
@@ -165,8 +166,8 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
     }
 }
 
-/// The Client's own flows after a reply, the same for both transports (DEV-ten-crates-drivers-apart): what the reply
-/// left to do, in one order.
+/// The Client's own flows after a reply, the same for both transports
+/// (DEV-ten-crates-drivers-apart): what the reply left to do, in one order.
 ///
 /// 1. A connection-settings offer (SEC-connection-settings-never-plaintext) — verified OpAMP settings end the
 ///    connection; an offer applied in place owes its acknowledgement now.
@@ -547,14 +548,15 @@ fn upstream(config: &ClientConfig) -> Result<Connection, String> {
     let mut connection = connection(config)?;
     if let Some((endpoint, token)) = config.enrolling_by_token() {
         endpoint.clone_into(&mut connection.endpoint);
-        // `opamp` takes the value as its own `String`: the copy is made here, at the call, and
-        // is not locked (SEC-secrets-wiped-client-copies-locked §3 and §4). Sized before it is
-        // filled, so no growth leaves a copy behind (SEC-secrets-wiped-client-copies-locked §2).
+        // `opamp-connect` takes the value as its own string, wiped when the connection is dropped:
+        // the copy is made here, at the call, and is not locked (SEC-secrets-wiped-client-copies-locked
+        // §3). Sized before it is filled, so no growth leaves a copy behind
+        // (SEC-secrets-wiped-client-copies-locked §2).
         const SCHEME: &str = "Bearer ";
         let mut value = String::with_capacity(SCHEME.len() + token.len());
         value.push_str(SCHEME);
         value.push_str(token.as_str());
-        connection.authorization = Some(value);
+        connection.authorization = Some(opamp_connect::client::connection::Zeroizing::new(value));
     }
     Ok(connection)
 }
