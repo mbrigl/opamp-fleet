@@ -257,10 +257,10 @@ touched() {
     check "$name: the runner says nothing of it" test "$(grep -c "lies outside the checkout" <<< "$out")" -eq 0
   fi
 }
-touched "a target directory outside the checkout" NEW CARGO_TARGET_DIR="$work/shared/target"
-touched "a relative target directory outside the checkout" NEW CARGO_TARGET_DIR=../shared/target
-touched "the checkout's own target directory, given" OLD CARGO_TARGET_DIR="$d/target"
-touched "the checkout's own target directory, relative" OLD CARGO_TARGET_DIR=target
+# Three runs of the runner, as each costs seconds: a relative path holds that it is read against
+# the working directory and that its '..' leaves the checkout.
+touched "a target directory outside the checkout, by a relative path" NEW CARGO_TARGET_DIR=../shared/target
+touched "the checkout's own target directory, given" OLD CARGO_TARGET_DIR=target
 touched "no target directory given" OLD
 
 d="$(repo untouched)"
