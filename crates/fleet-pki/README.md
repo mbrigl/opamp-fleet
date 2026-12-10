@@ -18,8 +18,8 @@ Without features it reads and verifies:
   and the reading of a URI it asks for.
 - `fleet_pki::ml_dsa` — whether the build carries ML-DSA-65 (`available`), and an ML-DSA-65
   public key read from its bytes or hex and the verification of a signature with it. Without
-  `post-quantum` the answer is "absent", reading a key fails saying the build carries no
-  ML-DSA-65, and nothing verifies.
+  `post-quantum` the answer is "absent", reading a key or making one from its seed fails saying
+  the build carries no ML-DSA-65, and nothing verifies.
 
 Two features add to it, and neither is on by default:
 
@@ -29,8 +29,9 @@ Two features add to it, and neither is on by default:
   code.
 - `post-quantum` — what `fleet_pki::ml_dsa` does: ML-DSA-65 of FIPS 204 with
   [ml-dsa](https://crates.io/crates/ml-dsa) and [x509-cert](https://crates.io/crates/x509-cert):
-  the public key verifies, a key in the PKCS#8 `seed` form, hedged signatures, requests read and
-  built, and with `issue` as well a CA that issues ML-DSA-65 certificates. The subject and the
+  the public key verifies, a key made from its 32-byte seed or read in the PKCS#8 `seed` form,
+  hedged signatures, requests read and built, and with `issue` as well a CA that issues ML-DSA-65
+  certificates. The subject and the
   subject alternative names (DNS names, URIs, IP addresses) are the crate's own `Subject` and
   `AltName`, and `certificate_pem` and `request_pem` give the PEM of what is built, so a caller
   names no type of `x509-cert`. ML-DSA-44 and ML-DSA-87 are refused, naming their set. A default

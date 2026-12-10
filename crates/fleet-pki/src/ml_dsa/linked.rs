@@ -106,6 +106,19 @@ impl MlDsaKey {
         Ok(Self(Box::new(ml_dsa::SigningKey::from_seed(&seed))))
     }
 
+    /// The key the 32-byte seed `seed` derives (FIPS 204, `ML-DSA.KeyGen_internal`), as
+    /// `ml-dsa`'s `SigningKey::from_seed` derives it. The seed is copied once, into a buffer
+    /// wiped on drop.
+    ///
+    /// # Errors
+    /// Returns an error when `seed` is not [`super::SEED_LEN`] bytes long.
+    pub fn from_seed(seed: &[u8]) -> Result<Self, String> {
+        super::check_seed(seed)?;
+        let mut held = Zeroizing::new(ml_dsa::Seed::default());
+        held.copy_from_slice(seed);
+        Ok(Self(Box::new(ml_dsa::SigningKey::from_seed(&held))))
+    }
+
     /// The key a PKCS#8 document (DER) holds in the `seed` form.
     ///
     /// # Errors
@@ -653,6 +666,29 @@ mod tests {
             .expect("pkcs8")
             .as_bytes()
             .to_vec()
+    }
+
+    /// A key from its 32-byte seed is the key `ml-dsa` derives from that seed, and the key of its
+    /// PKCS#8 `seed` form: the seed file `opamp-fleetctl package keygen --ml-dsa` writes keeps
+    /// the key it names. What it signs verifies under its public key; a seed of another length
+    /// is refused.
+    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
+    #[test]
+    fn a_key_from_its_seed_is_the_key_ml_dsa_derives() {
+        let (seed, derived) = seeded();
+        let key = MlDsaKey::from_seed(seed.as_slice()).expect("a key");
+        assert_eq!(key.spki().expect("spki"), derived);
+        let from_pkcs8 = MlDsaKey::from_pkcs8_der(&seed_form_der(&seed)).expect("pkcs8");
+        assert_eq!(key.public_key(), from_pkcs8.public_key());
+        let public = crate::ml_dsa::PublicKey::from_bytes(&key.public_key()).expect("public");
+        let signature = key.sign(b"a statement").expect("sign");
+        assert!(public.verifies(b"a statement", &signature));
+        for wrong in [&[7u8; 31][..], &[7u8; 33][..], &[][..]] {
+            assert_eq!(
+                MlDsaKey::from_seed(wrong).expect_err("length"),
+                format!("a seed is 32 bytes, not {}", wrong.len())
+            );
+        }
     }
 
     /// A v2 PKCS#8 key (RFC 5958) loads from its seed, and the `[1]` public key beside it, here

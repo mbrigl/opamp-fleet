@@ -8,8 +8,8 @@
 //! - [`available`] answers whether the build carries ML-DSA-65;
 //! - [`PublicKey`] is an ML-DSA-65 public key read from its bytes or its hex form;
 //! - [`verifies`] and [`verify`] tell whether a signature verifies against such a key;
-//! - [`MlDsaKey`] is an ML-DSA-65 signing key, which the Server's TLS identity reads through
-//!   [`crate::key::Key`];
+//! - [`MlDsaKey`] is an ML-DSA-65 signing key, made fresh, derived from its 32-byte seed, or read
+//!   through [`crate::key::Key`], as the Server's TLS identity reads it;
 //! - [`names_ml_dsa_65`] and [`is_ml_dsa_65`] tell the algorithm identifier of ML-DSA-65 apart;
 //! - [`request`] reads an ML-DSA-65 request and [`build_request`] builds one;
 //! - with `issue` as well, an ML-DSA-65 [`Authority`] issues a [`Leaf`];
@@ -34,11 +34,16 @@ pub const PUBLIC_KEY_LEN: usize = 1952;
 /// The length of an ML-DSA-65 signature (FIPS 204, Table 2).
 pub const SIGNATURE_LEN: usize = 3309;
 
+/// The length of the seed an ML-DSA-65 key is derived from, FIPS 204's `ξ`.
+pub const SEED_LEN: usize = 32;
+
 // The sizes above are FIPS 204's, held to `ml-dsa`'s own encodings at compile time.
 #[cfg(feature = "post-quantum")]
 const _: () = assert!(size_of::<ml_dsa::EncodedVerifyingKey<ml_dsa::MlDsa65>>() == PUBLIC_KEY_LEN);
 #[cfg(feature = "post-quantum")]
 const _: () = assert!(size_of::<ml_dsa::EncodedSignature<ml_dsa::MlDsa65>>() == SIGNATURE_LEN);
+#[cfg(feature = "post-quantum")]
+const _: () = assert!(size_of::<ml_dsa::Seed>() == SEED_LEN);
 
 /// The dotted identifier of ML-DSA-65 (RFC 9881).
 pub const ID_ML_DSA_65: &str = "2.16.840.1.101.3.4.3.18";
@@ -174,8 +179,8 @@ impl std::fmt::Debug for PublicKey {
 
 /// An ML-DSA-65 signing key. Its seed and its expanded key are wiped when it is dropped:
 /// `ml-dsa` is built with `zeroize` (SEC-secrets-wiped-client-copies-locked). Without
-/// `post-quantum` no value of it exists: [`MlDsaKey::generate`] and [`MlDsaKey::from_pkcs8_der`]
-/// fail saying the build carries no ML-DSA-65.
+/// `post-quantum` no value of it exists: [`MlDsaKey::generate`], [`MlDsaKey::from_seed`] and
+/// [`MlDsaKey::from_pkcs8_der`] fail saying the build carries no ML-DSA-65.
 pub struct MlDsaKey(Signing);
 
 /// The signing key, boxed: it is a few kilobytes.
@@ -202,6 +207,16 @@ impl MlDsaKey {
     /// # Errors
     /// Returns that the build carries no ML-DSA-65.
     pub fn generate() -> Result<Self, String> {
+        Err(ABSENT.to_string())
+    }
+
+    /// The key a 32-byte seed derives; fails, as the build carries no ML-DSA-65.
+    ///
+    /// # Errors
+    /// Returns an error when `seed` is not [`SEED_LEN`] bytes long, and else that the build
+    /// carries no ML-DSA-65.
+    pub fn from_seed(seed: &[u8]) -> Result<Self, String> {
+        check_seed(seed)?;
         Err(ABSENT.to_string())
     }
 
@@ -243,6 +258,15 @@ impl MlDsaKey {
     pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, String> {
         let _ = message;
         match self.0 {}
+    }
+}
+
+/// Refuses a seed that is not [`SEED_LEN`] bytes long, in every build.
+fn check_seed(seed: &[u8]) -> Result<(), String> {
+    if seed.len() == SEED_LEN {
+        Ok(())
+    } else {
+        Err(format!("a seed is {SEED_LEN} bytes, not {}", seed.len()))
     }
 }
 
@@ -497,8 +521,8 @@ mod tests {
         assert!(!verifies(&key, b"a message", &[0; SIGNATURE_LEN]));
     }
 
-    /// Without the feature no signing key is made, fresh or read from a PKCS#8 `seed` form, and
-    /// a key file of ML-DSA-65 is no key at all; the identifier is still told apart by its name.
+    /// Without the feature no signing key is made, fresh, from its 32-byte seed or read from a
+    /// PKCS#8 `seed` form, and a key file of ML-DSA-65 is no key at all; the identifier is still told apart by its name.
     /// Verifies: DEV-post-quantum-in-tls-pki
     #[cfg(not(feature = "post-quantum"))]
     #[test]
@@ -515,6 +539,17 @@ mod tests {
             ABSENT
         );
         assert!(crate::key::Key::generate_ml_dsa_65().is_err());
+        // A package key from its seed: refused for the build, and a seed of another length is
+        // refused by its length, as in a build with the feature. `public_key` and `sign` take a
+        // key, and none is made.
+        assert_eq!(
+            MlDsaKey::from_seed(&[7; SEED_LEN]).expect_err("absent"),
+            ABSENT
+        );
+        assert_eq!(
+            MlDsaKey::from_seed(&[7; 31]).expect_err("short"),
+            "a seed is 32 bytes, not 31"
+        );
         assert!(names_ml_dsa_65(ID_ML_DSA_65));
         assert!(!names_ml_dsa_65("2.16.840.1.101.3.4.3.17"));
     }
