@@ -324,7 +324,7 @@ g "$repo" branch -q -m trunk main
 # --- the affected crates ---------------------------------------------------------------------
 
 # The affected crates for a change in each crate, those that depend on it included, in the order
-# of the members: the table of DEV-local-checks-scope-affected-crates, which its successor keeps.
+# of the members: the table of DEV-local-pq-tests-what-differs.
 while IFS='|' read -r crate affected; do
   # shellcheck disable=SC2086 # one crate per word
   set -- $affected
