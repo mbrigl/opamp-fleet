@@ -89,6 +89,23 @@ its evidence and the date of the revision that found it.
   #290, and five Rust comment and doc lines in #291 (c28797340, 6e3a9a039). No convention or check
   states the width of a comment in code or a script; `scripts/check-docs.sh` holds Markdown prose
   alone at 100 columns.
+- 2026-12-10, check: the whole run of `scripts/check-rust.sh` names the crates with the
+  `post-quantum` feature in a list of its own (`pq_crates`), while a scoped run reads them from
+  the manifests, and the README's table repeats the list. Evidence: the list was edited by hand in
+  six commits as crates gained the feature or split (d7f81281a, f75ed7394, 92c396cd4, 184dc9a03,
+  91a75c790, 290d2fc55). One read from the manifests could serve both runs.
+- 2026-12-10, check: the stub `cargo` of `scripts/test-check-rust.sh` cannot show how Cargo takes
+  `--features`, so the scoped `post-quantum` pass passed its self-test twice and still failed on
+  the real workspace. Evidence: a development dependency left without the feature failed
+  `pki_ml_dsa_e2e` (07318adfa), and Cargo refused the feature of a crate that is no direct
+  dependency (04e6e0e75); the measurement of ticket 03 of `fast-local-checks` found both. A case
+  on a small fixture workspace under the real `cargo` could hold the feature arguments.
+- 2026-12-10, check: the 2026-12-07 line on the stubs recurred. `scripts/test-check-all.sh`
+  still runs `scripts/check-rust.sh` with a stub `cargo` of its own, for the store and G-20
+  variables and the structural tests first, which `scripts/test-check-rust.sh` now holds too.
+  Evidence: a new `cargo tree` query of `check-rust.sh` failed 4 of its 70 cases (cd17b77f6), and
+  its stub changed with `check-rust.sh` in 184dc9a03, 91a75c790, 68c524ef1, 1df1c4c17 and
+  290d2fc55. Its cases on `check-rust.sh` could move into `test-check-rust.sh`.
 
 **Idea.** The human decides later which lines become tickets. The next deep revision takes this
 entry up
