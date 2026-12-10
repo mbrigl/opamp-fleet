@@ -15,6 +15,10 @@ skimmed. The design revision drops what prevented nothing
 - **A rule changes everywhere it is stated** — a change to a rule, a step, or a name searches
   the tree for its old wording and for every citation of its anchor, and corrects them in the
   same change. A link check sees the anchor, never a sentence that restates it.
+- **A comment wraps at 100 columns** — a comment or doc line in Rust or shell code fits 100
+  columns, as Markdown prose does, so a diff shows the sentence that changed. A link or a path that
+  does not fit stands on a line of its own. `scripts/check-comment-width.sh` fails on a wider
+  comment line that a change adds. Review judges what it cannot read: a comment after code.
 - **A self-test asserts what it builds** — it takes its fixtures from the tree it copies or writes
   them itself, never from the template's own ADRs, scripts, or numbers, so it holds in a derived
   project and after a normalization.

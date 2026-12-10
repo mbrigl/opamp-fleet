@@ -183,6 +183,12 @@ jobs:
         run: bash scripts/sensor-timed-waits.sh --require "$BASE"
         env:
           BASE: ${{ github.event.pull_request.base.sha || (!github.event.forced && github.event.before) || '' }}
+      - name: Self-test the comment width check
+        run: bash scripts/test-check-comment-width.sh
+      - name: Check that the comment lines added to Rust and shell code since the base fit 100 columns
+        run: bash scripts/check-comment-width.sh "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || (!github.event.forced && github.event.before) || '' }}
       - name: Self-test the binding ADRs sensor
         run: bash scripts/test-sensor-binding-adrs.sh
       - name: Report the ADRs in force whose Applies to names a path the change touches

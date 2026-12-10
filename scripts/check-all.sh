@@ -259,6 +259,8 @@ run "Tests-kept sensor self-test" scripts/test-sensor-tests-kept.sh
 run "Tests-kept sensor" scripts/sensor-tests-kept.sh
 run "Timed waits sensor self-test" scripts/test-sensor-timed-waits.sh
 run "Timed waits check" scripts/sensor-timed-waits.sh --require
+run "Comment width self-test" scripts/test-check-comment-width.sh
+run "Comment width" scripts/check-comment-width.sh
 run "Binding ADRs sensor self-test" scripts/test-sensor-binding-adrs.sh
 run "Binding ADRs sensor" scripts/sensor-binding-adrs.sh
 run "Plain rules sensor self-test" scripts/test-sensor-plain-rules.sh
