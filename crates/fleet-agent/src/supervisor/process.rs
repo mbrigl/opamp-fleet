@@ -985,7 +985,7 @@ impl Runner {
                             .await
                         {
                             Reloaded::Applied => {
-                                crate::telemetry::succeeded(&span);
+                                crate::observability::telemetry::succeeded(&span);
                                 self
                                     .answer(ProcessEvent::ConfigApplied {
                                         hash: config.config_hash,
@@ -1036,7 +1036,7 @@ impl Runner {
                             Ok(prepared) => prepared,
                             Err(e) => {
                                 warn!(supervisor = %self.name, version = %version, error = %e, "refusing a package that will not run here");
-                                crate::telemetry::failed(&span, &e);
+                                crate::observability::telemetry::failed(&span, &e);
                                 self
                                     .answer(ProcessEvent::PackageApplied { hash, result: Err(e) })
                                     .await;
@@ -1269,7 +1269,7 @@ impl Runner {
                 // as installed while the Agent goes on describing the version it replaced, until
                 // the Client restarts.
                 self.probe_version();
-                crate::telemetry::succeeded(&span);
+                crate::observability::telemetry::succeeded(&span);
                 self.answer(ProcessEvent::PackageApplied {
                     hash,
                     result: Ok(version),
@@ -1282,7 +1282,7 @@ impl Runner {
                 false
             }
             GraceOutcome::Failed(error) => {
-                crate::telemetry::failed(&span, &error);
+                crate::observability::telemetry::failed(&span, &error);
                 self.answer(ProcessEvent::PackageApplied {
                     hash,
                     result: Err(error),
@@ -1353,7 +1353,7 @@ impl Runner {
             Preflighted::Refused(e) => {
                 warn!(supervisor = %self.name, version = %package.version, error = %e, "refusing a package that will not run here");
                 self.discard(&package);
-                crate::telemetry::failed(&package.span, &e);
+                crate::observability::telemetry::failed(&package.span, &e);
                 self.answer(ProcessEvent::PackageApplied {
                     hash: package.hash,
                     result: Err(e),
@@ -1512,8 +1512,8 @@ impl Runner {
     /// Reports the acknowledgement of a configuration: `APPLIED`, or `FAILED` with the reason.
     async fn settle(&self, config: OwedConfig, result: Result<(), String>) {
         match &result {
-            Ok(()) => crate::telemetry::succeeded(&config.span),
-            Err(e) => crate::telemetry::failed(&config.span, e),
+            Ok(()) => crate::observability::telemetry::succeeded(&config.span),
+            Err(e) => crate::observability::telemetry::failed(&config.span, e),
         }
         self.answer(ProcessEvent::ConfigApplied {
             hash: config.hash,

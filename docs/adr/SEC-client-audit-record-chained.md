@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** the audit module `crates/fleet-agent/src/audit.rs` and the chain's link in `crates/fleet-core/src/audit_chain.rs`, the places that take a decision this record lists (the self-update in `crates/fleet-agent/src/packages/update/`, package refusals in `crates/fleet-agent/src/packages/mod.rs`, `crates/fleet-agent/src/engine.rs` and `crates/fleet-agent/src/supervisor/agent.rs`, the remote configuration in `crates/fleet-agent/src/reconfigure.rs`, enrolment and renewal in `crates/fleet-agent/src/connection/csr.rs` and `crates/fleet-agent/src/service/enrol.rs`, the raised log level in `crates/fleet-agent/src/logging.rs`, a panic found at start in `crates/fleet-agent/src/service/runtime.rs`), the `audit verify` subcommand in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/main.rs`, and every document that tells an operator what a Client records about itself
+- **Applies to:** the audit module `crates/fleet-agent/src/observability/audit.rs` and the chain's link in `crates/fleet-core/src/audit_chain.rs`, the places that take a decision this record lists (the self-update in `crates/fleet-agent/src/packages/update/`, package refusals in `crates/fleet-agent/src/packages/mod.rs`, `crates/fleet-agent/src/engine.rs` and `crates/fleet-agent/src/supervisor/agent.rs`, the remote configuration in `crates/fleet-agent/src/reconfigure.rs`, enrolment and renewal in `crates/fleet-agent/src/connection/csr.rs` and `crates/fleet-agent/src/service/enrol.rs`, the raised log level in `crates/fleet-agent/src/observability/logging.rs`, a panic found at start in `crates/fleet-agent/src/service/runtime.rs`), the `audit verify` subcommand in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/main.rs`, and every document that tells an operator what a Client records about itself
 
 ## Context
 
@@ -112,7 +112,8 @@ None.
 
 Tests that carry `Verifies: SEC-client-audit-record-chained`:
 
-- [`crates/fleet-agent/src/audit.rs`](../../crates/fleet-agent/src/audit.rs):
+-
+  [`crates/fleet-agent/src/observability/audit.rs`](../../crates/fleet-agent/src/observability/audit.rs):
   - `each_entry_chains_on_the_one_before` (clauses 2, 3);
   - `a_full_file_hands_the_chain_to_the_next` and `dropping_the_oldest_file_is_on_the_record`
     (clause 3);
@@ -127,13 +128,15 @@ Tests that carry `Verifies: SEC-client-audit-record-chained`:
 
 Further tests carry the marker:
 
-- [`crates/fleet-agent/src/audit.rs`](../../crates/fleet-agent/src/audit.rs):
+-
+  [`crates/fleet-agent/src/observability/audit.rs`](../../crates/fleet-agent/src/observability/audit.rs):
   `a_name_with_a_leading_zero_or_a_sign_is_no_file_of_the_record` and
   `an_agents_refusals_are_written_through_the_port`.
 - [`crates/fleet-agent/src/engine.rs`](../../crates/fleet-agent/src/engine.rs):
   `a_queued_download_below_a_floor_raised_since_is_refused` and
   `every_supervisor_records_its_refusals_on_the_audit_record`.
-- [`crates/fleet-agent/src/logging.rs`](../../crates/fleet-agent/src/logging.rs):
+-
+  [`crates/fleet-agent/src/observability/logging.rs`](../../crates/fleet-agent/src/observability/logging.rs):
   `a_raised_level_and_its_fall_back_are_on_the_audit_record`.
 - [`crates/fleet-agent/src/reconfigure.rs`](../../crates/fleet-agent/src/reconfigure.rs):
   `a_drift_at_start_is_on_the_audit_record` and `a_refused_configuration_is_on_the_audit_record`.

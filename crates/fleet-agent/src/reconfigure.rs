@@ -19,7 +19,7 @@ use zeroize::Zeroizing;
 use crate::config::file::redact_secrets;
 use crate::config::{ClientConfig, SupervisorBlock};
 use crate::engine::Engine;
-use crate::logging::RemoteLevel;
+use crate::observability::logging::RemoteLevel;
 use crate::shutdown::Shutdown;
 
 /// Applies an offered Supervisor set end to end and closes the self-Agent's `APPLYING` →
@@ -52,25 +52,25 @@ pub async fn apply(
     match apply_inner(engine, config, &offer, shutdown, level).await {
         Ok(goodbyes) => {
             info!("supervisor set applied");
-            crate::telemetry::succeeded(&span);
+            crate::observability::telemetry::succeeded(&span);
             engine.self_config_applied(hash, Ok(()));
             goodbyes
         }
         Err(Refused(error)) => {
-            crate::audit::record(
+            crate::observability::audit::record(
                 &config.state_dir,
-                crate::audit::Entry::new("remote_config.refused", "refused")
+                crate::observability::audit::Entry::new("remote_config.refused", "refused")
                     .text("hash", &hex::encode(&hash))
                     .text("reason", &error),
             );
             warn!(error = %error, "refusing the offered supervisor set");
-            crate::telemetry::failed(&span, &error);
+            crate::observability::telemetry::failed(&span, &error);
             engine.self_config_applied(hash, Err(error));
             Vec::new()
         }
         Err(Failed(error, goodbyes)) => {
             warn!(error = %error, "the offered supervisor set failed to apply");
-            crate::telemetry::failed(&span, &error);
+            crate::observability::telemetry::failed(&span, &error);
             engine.self_config_applied(hash, Err(error));
             goodbyes
         }
@@ -286,14 +286,14 @@ pub(crate) fn stored_set_holds(
     stored: &AgentRemoteConfig,
 ) -> bool {
     let hash = hex::encode(&stored.config_hash);
-    let edited = |entry: crate::audit::Entry| {
-        crate::audit::record(state_dir, entry.text("hash", &hash));
+    let edited = |entry: crate::observability::audit::Entry| {
+        crate::observability::audit::record(state_dir, entry.text("hash", &hash));
     };
     let blocks = match offered_blocks(stored) {
         Ok((blocks, _)) => blocks,
         Err(error) => {
             edited(
-                crate::audit::Entry::new("supervisor_set.edited", "found")
+                crate::observability::audit::Entry::new("supervisor_set.edited", "found")
                     .text("reason", &format!("the stored set does not parse: {error}")),
             );
             warn!(
@@ -310,7 +310,7 @@ pub(crate) fn stored_set_holds(
         return true;
     }
     edited(
-        crate::audit::Entry::new("supervisor_set.edited", "found")
+        crate::observability::audit::Entry::new("supervisor_set.edited", "found")
             .text("changed", &edits.changed.join(","))
             .text("added", &edits.added.join(","))
             .text("gone", &edits.gone.join(",")),
@@ -733,7 +733,7 @@ pub fn offered_blocks(
 ///
 /// # Errors
 /// Returns an error for a `[logging]` that is not a table, a level that is not one of
-/// [`crate::logging::LEVELS`], or a level in more than one entry.
+/// [`crate::observability::logging::LEVELS`], or a level in more than one entry.
 fn offered_level(offer: &AgentRemoteConfig) -> Result<Option<&'static str>, String> {
     let Some(map) = offer.config.as_ref().map(|c| &c.config_map) else {
         return Ok(None);
@@ -755,13 +755,13 @@ fn offered_level(offer: &AgentRemoteConfig) -> Result<Option<&'static str>, Stri
         let Some(value) = logging.get("level") else {
             continue;
         };
-        let level = crate::logging::LEVELS
+        let level = crate::observability::logging::LEVELS
             .into_iter()
             .find(|known| value.as_str() == Some(known))
             .ok_or_else(|| {
                 format!(
                     "entry {entry:?}: [logging] level {value} is not one of {}",
-                    crate::logging::LEVELS.join(", ")
+                    crate::observability::logging::LEVELS.join(", ")
                 )
             })?;
         if let Some((first, _)) = found {
@@ -2524,7 +2524,7 @@ mod tests {
         )
         .expect("build");
 
-        let entries = crate::audit::entries(&config.state_dir);
+        let entries = crate::observability::audit::entries(&config.state_dir);
         let edited = entries
             .iter()
             .find(|entry| entry["event"] == "supervisor_set.edited")
@@ -2551,7 +2551,7 @@ mod tests {
         let broken = offer_of(&[("fleet", "[[supervisor]\n")]);
         apply(&mut engine, &mut config, broken, &shutdown, &no_level()).await;
 
-        let entries = crate::audit::entries(&config.state_dir);
+        let entries = crate::observability::audit::entries(&config.state_dir);
         let refused = entries
             .iter()
             .find(|entry| entry["event"] == "remote_config.refused")

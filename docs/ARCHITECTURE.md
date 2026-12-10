@@ -639,8 +639,8 @@ nowhere and the test does not exempt it.
   `PackageFloors`, which `floors::FloorFile` implements on `<state_dir>/package-floors.json` and
   fetches from the endpoint, every Agent of the Client holding to it, the self-update included
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)),
-  `AuditRecord`, which `audit::AuditFile` implements on `<state_dir>/audit/` and the Engine hands
-  every Agent, for the refusals the Agent decides
+  `AuditRecord`, which `observability::audit::AuditFile` implements on `<state_dir>/audit/` and the
+  Engine hands every Agent, for the refusals the Agent decides
   ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)),
   and `HostFacts`, which `host::SystemHost` implements from the platform. It answers each Server
   message in `handle` and leaves three
@@ -736,18 +736,18 @@ nowhere and the test does not exempt it.
   ([CLT-gateway-bounds-answered-downstreams](adr/CLT-gateway-bounds-answered-downstreams.md)).
 - **Client engine** — `engine` routes the Server's replies to the Agents over one connection
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)). The transports, the Gateway, telemetry
-  (`telemetry`) and the service runtime are adapters around it. `telemetry` exports the
-  Client's own measures, among them the time left on each certificate and a Gateway's cache size
+  (`observability::telemetry`) and the service runtime are adapters around it. `telemetry` exports
+  the Client's own measures, among them the time left on each certificate and a Gateway's cache size
   and limit ([CLT-agent-and-gateway-measures](adr/CLT-agent-and-gateway-measures.md)). It counts
   a Gateway's open connections, its refusals by reason and each answer of its download route by
   its result
   ([CLT-agent-and-gateway-measures](adr/CLT-agent-and-gateway-measures.md)).
-  `span` records an operation's
+  `observability::span` records an operation's
   outcome on the span that measures it, which `telemetry` turns into the span status. `product`
   holds the product's name and title, fixed at build time
   ([CLT-installed-service-capped-log](adr/CLT-installed-service-capped-log.md)).
 - **Client service** — `service` is what makes the Client an OS service, but for its log on disk,
-  which `logging` writes while it runs as a service. `logging` writes `logs/` through
+  which `observability::logging` writes while it runs as a service. `logging` writes `logs/` through
   `CappedFile`, which keeps the parts within days, a size per part and a total size
   ([CLT-installed-service-capped-log](adr/CLT-installed-service-capped-log.md)). Its panic hook,
   installed first in `main`, logs a panic, records it in `last-panic.json` and ends the process.
@@ -782,8 +782,8 @@ nowhere and the test does not exempt it.
   Client's long-lived secrets in buffers locked against swap
   ([SEC-secrets-wiped-client-copies-locked](adr/SEC-secrets-wiped-client-copies-locked.md)). It
   counts the locked buffers on each page and unlocks a page with its last one. The core names it as
-  it names `zeroize`. `audit` keeps the Client's hash-chained record of its own security decisions
-  under `<state dir>/audit/`, and `supervisor audit verify` walks it
+  it names `zeroize`. `observability::audit` keeps the Client's hash-chained record of its own
+  security decisions under `<state dir>/audit/`, and `supervisor audit verify` walks it
   ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)). The adapters that
   take a decision write its entry; a core module hands its decision to the adapter that calls it.
 - **Client self-update** — `packages::update` is the Client updating itself

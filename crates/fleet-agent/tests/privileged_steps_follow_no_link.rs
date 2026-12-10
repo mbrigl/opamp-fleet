@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 /// file in it.
 const PRIVILEGED: &[(&str, &str)] = &[
     (
-        "src/audit.rs",
+        "src/observability/audit.rs",
         "the audit record, which the enrolment of `service config` writes its entry into",
     ),
     (

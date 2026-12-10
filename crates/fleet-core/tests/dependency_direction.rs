@@ -321,7 +321,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("engine", Core),
             ("product", Core),
             ("shutdown", Core),
-            ("span", Core),
+            ("observability::span", Core),
             ("supervisor::agent", Core),
             ("supervisor::agent::connection_settings", Core),
             ("supervisor::agent::description", Core),
@@ -336,7 +336,8 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("packages::update", Core),
             // The Client's hash-chained record of its security decisions, in files of the state
             // directory (SEC-client-audit-record-chained).
-            ("audit", Adapter),
+            ("observability", Adapter),
+            ("observability::audit", Adapter),
             ("cli", Adapter),
             ("config::file", Adapter),
             ("config::init", Adapter),
@@ -361,7 +362,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The locked buffer of the Client's long-lived secrets, with `mlock` through `libc` on
             // Unix and `VirtualLock` on Windows (SEC-secrets-wiped-client-copies-locked).
             ("locked", Adapter),
-            ("logging", Adapter),
+            ("observability::logging", Adapter),
             ("packages", Adapter),
             // The marks a process of the Client sets on itself at its start (SEC-client-out-of-core-dumps).
             ("process_marks", Adapter),
@@ -387,7 +388,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             // The timers a Plugin sets.
             ("supervisor::host::timers", Adapter),
             ("supervisor::process", Adapter),
-            ("telemetry", Adapter),
+            ("observability::telemetry", Adapter),
             // Test-only: the log capture the unit tests share, bound to `tracing_subscriber`.
             ("test_support", Adapter),
             ("packages::update::installer", Adapter),

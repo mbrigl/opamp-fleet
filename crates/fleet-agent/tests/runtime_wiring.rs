@@ -203,7 +203,8 @@ async fn the_client_records_a_refused_offer_on_its_audit_record() {
 
 /// Every entry of the audit record in `state_dir`, in no particular order.
 fn audit_entries(state_dir: &Path) -> Vec<serde_json::Value> {
-    let Ok(files) = std::fs::read_dir(state_dir.join(fleet_agent::audit::DIR)) else {
+    let Ok(files) = std::fs::read_dir(state_dir.join(fleet_agent::observability::audit::DIR))
+    else {
         return Vec::new();
     };
     files

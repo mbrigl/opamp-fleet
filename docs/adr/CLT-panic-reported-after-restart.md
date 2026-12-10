@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** the panic hook in `crates/fleet-agent/src/logging.rs`, the start of a run in `crates/fleet-agent/src/service/runtime.rs`, the health of the Client Agent in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's own measures in `crates/fleet-agent/src/telemetry.rs`, and every document that tells an operator where a Client's panic shows
+- **Applies to:** the panic hook in `crates/fleet-agent/src/observability/logging.rs`, the start of a run in `crates/fleet-agent/src/service/runtime.rs`, the health of the Client Agent in `crates/fleet-agent/src/supervisor/agent.rs`, the Client's own measures in `crates/fleet-agent/src/observability/telemetry.rs`, and every document that tells an operator where a Client's panic shows
 
 ## Context
 
@@ -90,7 +90,8 @@ These tests carry `Verifies: CLT-panic-reported-after-restart`:
   - `a_panic_leaves_a_record_in_the_state_directory` (clause 1);
   - `the_client_binary_records_a_panic_of_its_own` (clause 1). It also carries the marker of
     [CLT-panic-ends-the-client](CLT-panic-ends-the-client.md).
-- [`crates/fleet-agent/src/logging.rs`](../../crates/fleet-agent/src/logging.rs):
+-
+  [`crates/fleet-agent/src/observability/logging.rs`](../../crates/fleet-agent/src/observability/logging.rs):
   `an_unreadable_record_of_a_panic_is_removed` (clause 5).
 - [`crates/fleet-agent/src/service/runtime.rs`](../../crates/fleet-agent/src/service/runtime.rs):
   - `a_recorded_panic_is_counted_once` (clause 2);

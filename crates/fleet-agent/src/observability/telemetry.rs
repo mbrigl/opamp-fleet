@@ -165,7 +165,7 @@ fn set_spans(provider: Option<&SdkTracerProvider>) {
     }
 }
 
-pub use crate::span::{failed, succeeded, STATUS_CODE, STATUS_DESCRIPTION};
+pub use crate::observability::span::{failed, succeeded, STATUS_CODE, STATUS_DESCRIPTION};
 
 /// The trace the operation in force belongs to, as the two hex ids that identify it — or `None`
 /// when nothing is being traced, which is every run with no destination offered.

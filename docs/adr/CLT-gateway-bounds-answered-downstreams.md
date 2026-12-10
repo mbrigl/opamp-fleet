@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
-- **Applies to:** the downstream accept path in `crates/fleet-agent/src/gateway/mod.rs`, the serving of a connection past the cap in `crates/opamp/src/server/listen.rs`, the hand-over of a Server message to a downstream peer in `crates/fleet-agent/src/gateway/registry.rs` and `crates/fleet-agent/src/gateway/pool.rs`, the `[gateway] max_connections` key and its check in `crates/fleet-agent/src/config/mod.rs`, the Gateway's refusal measure in `crates/fleet-agent/src/telemetry.rs`, and every document that lists the `[gateway]` keys or the Gateway's refusal reasons
+- **Applies to:** the downstream accept path in `crates/fleet-agent/src/gateway/mod.rs`, the serving of a connection past the cap in `crates/opamp/src/server/listen.rs`, the hand-over of a Server message to a downstream peer in `crates/fleet-agent/src/gateway/registry.rs` and `crates/fleet-agent/src/gateway/pool.rs`, the `[gateway] max_connections` key and its check in `crates/fleet-agent/src/config/mod.rs`, the Gateway's refusal measure in `crates/fleet-agent/src/observability/telemetry.rs`, and every document that lists the `[gateway]` keys or the Gateway's refusal reasons
 
 ## Context
 

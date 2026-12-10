@@ -629,7 +629,7 @@ impl Engine {
             },
             None => "this agent has no process to install a package into",
         };
-        crate::span::failed(span, error);
+        crate::observability::span::failed(span, error);
         agent.package_applied(hash, Err(error.to_string()));
     }
 
@@ -1030,7 +1030,7 @@ impl Engine {
                         }) {
                             let error = "the supervisor is not accepting commands";
                             warn!(agent = %uid, error = %e, "cannot hand the configuration to the supervisor");
-                            crate::span::failed(&span, error);
+                            crate::observability::span::failed(&span, error);
                             agent.state.config_applied(hash, Err(error.to_string()));
                             agent.owes_report = true;
                         }
@@ -3121,7 +3121,9 @@ mod tests {
         )
         .expect("agent");
         let mut engine = Engine::new(vec![own, supervisor("first")]);
-        engine.set_audit(Arc::new(crate::audit::AuditFile::new(dir.path())));
+        engine.set_audit(Arc::new(crate::observability::audit::AuditFile::new(
+            dir.path(),
+        )));
         engine.add_supervisor(EngineAgent {
             state: supervisor("later"),
             commands: None,
@@ -3138,7 +3140,7 @@ mod tests {
             engine.handle(&offer);
         }
 
-        let entries = crate::audit::entries(dir.path());
+        let entries = crate::observability::audit::entries(dir.path());
         let refused: Vec<_> = entries
             .iter()
             .filter(|entry| entry["event"] == "package.refused")

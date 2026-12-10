@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** the measured certificates in `crates/fleet-agent/src/telemetry.rs`, the reading of a certificate's end in `crates/fleet-agent/src/connection/csr.rs` and `crates/fleet-agent/src/connection/tls.rs`, the Gateway's downstream certificate in `crates/fleet-agent/src/gateway/mod.rs`, and every document that lists the metrics a Client reports or tells an operator how to watch a certificate
+- **Applies to:** the measured certificates in `crates/fleet-agent/src/observability/telemetry.rs`, the reading of a certificate's end in `crates/fleet-agent/src/connection/csr.rs` and `crates/fleet-agent/src/connection/tls.rs`, the Gateway's downstream certificate in `crates/fleet-agent/src/gateway/mod.rs`, and every document that lists the metrics a Client reports or tells an operator how to watch a certificate
 
 ## Context
 
@@ -101,8 +101,9 @@ None.
 
 These tests carry `Verifies: CLT-certificate-expiry-measured`:
 
-- [`crates/fleet-agent/src/telemetry.rs`](../../crates/fleet-agent/src/telemetry.rs), through the
-  in-process OTLP receiver of the tests of the Client's metrics:
+-
+  [`crates/fleet-agent/src/observability/telemetry.rs`](../../crates/fleet-agent/src/observability/telemetry.rs),
+  through the in-process OTLP receiver of the tests of the Client's metrics:
   - `the_client_certificates_remaining_seconds_are_exported` (clauses 1 and 2);
   - `an_ended_certificates_remaining_seconds_are_negative` (clause 2).
 - [`crates/fleet-agent/src/connection/csr.rs`](../../crates/fleet-agent/src/connection/csr.rs):

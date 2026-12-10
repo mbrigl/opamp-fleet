@@ -154,7 +154,7 @@ impl UpdateMarker {
             unhealthy: Vec::new(),
             rolling_back: None,
             retry: false,
-            trace: crate::telemetry::current_trace()
+            trace: crate::observability::telemetry::current_trace()
                 .map(|(trace_id, span_id)| TraceRef { trace_id, span_id }),
         }
     }
@@ -251,12 +251,12 @@ impl UpdateOutcome {
     /// How the update ended, as the process that reports it counts it. A commit is counted by the
     /// version that committed itself, so an `Installed` outcome counts nothing here.
     #[must_use]
-    pub fn failure(&self) -> Option<crate::telemetry::UpdateResult> {
+    pub fn failure(&self) -> Option<crate::observability::telemetry::UpdateResult> {
         self.error.as_ref().map(|_| {
             if self.rolled_back {
-                crate::telemetry::UpdateResult::RolledBack
+                crate::observability::telemetry::UpdateResult::RolledBack
             } else {
-                crate::telemetry::UpdateResult::Failed
+                crate::observability::telemetry::UpdateResult::Failed
             }
         })
     }
@@ -449,7 +449,7 @@ fn change_record(
 /// and an ordinary root span when it does not.
 fn continued(marker: &UpdateMarker, span: tracing::Span) -> tracing::Span {
     if let Some(trace) = &marker.trace {
-        crate::telemetry::continue_trace(&span, &trace.trace_id, &trace.span_id);
+        crate::observability::telemetry::continue_trace(&span, &trace.trace_id, &trace.span_id);
     }
     span
 }
@@ -466,20 +466,21 @@ fn record_end(
     reason: Option<&str>,
 ) {
     if let Some(switched_at) = marker.switched_at {
-        let last = crate::audit::last_entry(state_dir, "self_update.");
+        let last = crate::observability::audit::last_entry(state_dir, "self_update.");
         if last.is_some_and(|last| last["event"] == event && last["switched_at"] == switched_at) {
             info!(event, "the audit record already ends this self-update");
             return;
         }
     }
-    let mut entry = crate::audit::Entry::new(event, outcome).text("version", &marker.version);
+    let mut entry =
+        crate::observability::audit::Entry::new(event, outcome).text("version", &marker.version);
     if let Some(reason) = reason {
         entry = entry.text("reason", reason);
     }
     if let Some(switched_at) = marker.switched_at {
         entry = entry.number("switched_at", switched_at);
     }
-    crate::audit::record(state_dir, entry);
+    crate::observability::audit::record(state_dir, entry);
 }
 
 /// The [`SelfUpdater`] on this host (CLT-self-update-one-lifecycle): the state directory the record lives in, the key
@@ -753,9 +754,9 @@ pub fn install(
         archive_key,
     )
     .inspect_err(|e| {
-        crate::audit::record(
+        crate::observability::audit::record(
             state_dir,
-            crate::audit::Entry::new("self_update.failed", "failed")
+            crate::observability::audit::Entry::new("self_update.failed", "failed")
                 .text("version", version)
                 .text("reason", e),
         );
@@ -765,9 +766,9 @@ pub fn install(
 /// Records the refusal of the offered `version` by `check`, and hands `reason` back
 /// (SEC-client-audit-record-chained §1).
 fn refused(state_dir: &Path, version: &str, check: &str, reason: String) -> String {
-    crate::audit::record(
+    crate::observability::audit::record(
         state_dir,
-        crate::audit::Entry::new("package.refused", "refused")
+        crate::observability::audit::Entry::new("package.refused", "refused")
             .text("check", check)
             .text("version", version)
             .text("reason", &reason),
@@ -849,9 +850,10 @@ fn stage_and_switch(
         healthy,
     );
     switch(state_dir, &held, marker)?;
-    crate::audit::record(
+    crate::observability::audit::record(
         state_dir,
-        crate::audit::Entry::new("self_update.staged", "staged").text("version", version),
+        crate::observability::audit::Entry::new("self_update.staged", "staged")
+            .text("version", version),
     );
     info!(version = %version, dir = %new_dir.display(), "staged a new Client version; restarting into it");
     drop(update);
@@ -1085,7 +1087,7 @@ fn on_start_as(
                 otel.status_description = tracing::field::Empty,
             ),
         );
-        crate::telemetry::failed(&span, &reason);
+        crate::observability::telemetry::failed(&span, &reason);
         drop(span);
         record_end(
             state_dir,
@@ -1177,7 +1179,7 @@ fn roll_back(
         warn!(error = %e, "cannot record the rollback in the self-update record");
     }
     layout.set_current(&marker.previous_dir)?;
-    crate::telemetry::failed(&span, &reason);
+    crate::observability::telemetry::failed(&span, &reason);
     record_end(
         state_dir,
         "self_update.rolled_back",
@@ -1276,7 +1278,7 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) -> bool {
         ),
     );
     let _committing = span.enter();
-    crate::telemetry::succeeded(&span);
+    crate::observability::telemetry::succeeded(&span);
     // On the audit record before the write that ends the probation: a crash in between commits
     // again at the next start, and the entry is not written twice
     // (CLT-self-update-one-lifecycle §37).
@@ -1288,7 +1290,9 @@ pub fn commit(state_dir: &Path, marker: &UpdateMarker) -> bool {
         None,
     );
     let written = write_commit(state_dir, marker);
-    crate::telemetry::count_self_update(crate::telemetry::UpdateResult::Committed);
+    crate::observability::telemetry::count_self_update(
+        crate::observability::telemetry::UpdateResult::Committed,
+    );
     info!(version = %marker.version, "the new Client version committed itself");
     if let Err(e) = &written {
         warn!(error = %e, "cannot record the commit yet; the run writes it again");
@@ -1477,9 +1481,9 @@ fn spend_retry(state_dir: &Path) -> bool {
     record.echo = None;
     match store_record(state_dir, &record) {
         Ok(()) => {
-            crate::audit::record(
+            crate::observability::audit::record(
                 state_dir,
-                crate::audit::Entry::new("self_update.retried", "retried")
+                crate::observability::audit::Entry::new("self_update.retried", "retried")
                     .text("all_packages_hash", &aggregate),
             );
             true
@@ -2145,13 +2149,13 @@ mod tests {
         let startup = start(&state, &exe, "2.0.0", past);
 
         assert!(matches!(startup, Startup::RolledBack(_)), "{startup:?}");
-        let entries = crate::audit::entries(&state);
+        let entries = crate::observability::audit::entries(&state);
         let rollback = entries
             .iter()
             .find(|entry| entry["event"] == "self_update.rolled_back")
             .unwrap_or_else(|| panic!("no rollback on the record: {entries:#?}"));
         assert_eq!(rollback["version"], "2.0.0");
-        assert_eq!(rollback["agent"], crate::audit::CLIENT);
+        assert_eq!(rollback["agent"], crate::observability::audit::CLIENT);
         assert_eq!(rollback["switched_at"], 1_000);
         assert!(
             rollback["reason"]
@@ -2261,7 +2265,7 @@ mod tests {
         );
         assert_eq!(
             outcome.failure(),
-            Some(crate::telemetry::UpdateResult::RolledBack)
+            Some(crate::observability::telemetry::UpdateResult::RolledBack)
         );
     }
 
@@ -2477,7 +2481,7 @@ mod tests {
             "{owed:?}"
         );
         assert!(owed.rolled_back, "{owed:?}");
-        let entries = crate::audit::entries(&state);
+        let entries = crate::observability::audit::entries(&state);
         assert!(
             entries
                 .iter()
@@ -2891,7 +2895,7 @@ mod tests {
             Some(&reason),
         );
         let rollbacks = |state: &Path| {
-            crate::audit::entries(state)
+            crate::observability::audit::entries(state)
                 .iter()
                 .filter(|entry| entry["event"] == "self_update.rolled_back")
                 .count()
@@ -3154,7 +3158,7 @@ mod tests {
         record_end(&state, "self_update.committed", "committed", &marker, None);
 
         assert!(commit(&state, &marker));
-        let commits = crate::audit::entries(&state)
+        let commits = crate::observability::audit::entries(&state)
             .iter()
             .filter(|entry| entry["event"] == "self_update.committed")
             .count();

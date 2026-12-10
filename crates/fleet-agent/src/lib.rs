@@ -13,7 +13,6 @@
 //! Client". The seam that *is* designed is CLT-plugins-act-through-the-core's: the Ports and the plugin registry in
 //! [`supervisor`].
 
-pub mod audit;
 pub mod cli;
 pub mod config;
 pub mod connection;
@@ -21,17 +20,15 @@ pub mod engine;
 pub mod gateway;
 pub mod host;
 pub mod locked;
-pub mod logging;
+pub mod observability;
 pub mod packages;
 pub mod process_marks;
 pub mod product;
 pub mod reconfigure;
 pub mod service;
 pub mod shutdown;
-pub mod span;
 pub mod storage;
 pub mod supervisor;
-pub mod telemetry;
 #[cfg(test)]
 mod test_support;
 // The recording proxy the tests of every crate share (CLT-proxy-tunnel-in-fleet-transport).

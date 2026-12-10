@@ -32,7 +32,7 @@ pub(crate) struct Upstream<'a> {
     pub engine: &'a mut Engine,
     pub config: &'a mut ClientConfig,
     pub shutdown: Shutdown,
-    pub telemetry: &'a crate::telemetry::Telemetry,
+    pub telemetry: &'a crate::observability::telemetry::Telemetry,
     /// An enrolment report was answered `BadRequest` on this run: the Client reports as a member
     /// until an exchange fails, since the certificate it presents may be one an operator
     /// provisioned rather than a bootstrap certificate.
@@ -102,7 +102,7 @@ impl Session for Upstream<'_> {
     }
 
     fn on_reply(&mut self, reply: &ServerToAgent) -> Option<Duration> {
-        crate::telemetry::connection_up(true);
+        crate::observability::telemetry::connection_up(true);
         if self.enrolling()
             && reply.error_response.as_ref().is_some_and(|error| {
                 error.r#type == opamp::proto::ServerErrorResponseType::BadRequest as i32
@@ -136,18 +136,18 @@ impl Session for Upstream<'_> {
     }
 
     fn exchange_failed(&mut self) {
-        crate::telemetry::connection_up(false);
+        crate::observability::telemetry::connection_up(false);
         // A refusal is judged again: a Gateway marked since, or a window opened, may take it now.
         self.enrolment_refused = false;
         self.engine.force_full_all();
     }
 
     fn disconnected(&mut self) {
-        crate::telemetry::connection_up(false);
+        crate::observability::telemetry::connection_up(false);
     }
 
     async fn stop(&mut self) {
-        crate::telemetry::connection_up(false);
+        crate::observability::telemetry::connection_up(false);
         self.engine.shutdown_processes().await;
     }
 
@@ -185,7 +185,7 @@ pub async fn after_reply<S: ReportSink>(
     engine: &mut Engine,
     config: &mut ClientConfig,
     shutdown: &Shutdown,
-    telemetry: &crate::telemetry::Telemetry,
+    telemetry: &crate::observability::telemetry::Telemetry,
     sink: &mut S,
     enrolling: bool,
     floors: Option<&crate::packages::floors::FloorFile>,
@@ -217,14 +217,14 @@ pub async fn after_reply<S: ReportSink>(
         };
         floors.update_older_than(config, due).await;
         for refused in engine.hold_downloads_to_floors() {
-            crate::audit::record(
+            crate::observability::audit::record(
                 &config.state_dir,
-                crate::audit::Entry::new("package.refused", "refused")
+                crate::observability::audit::Entry::new("package.refused", "refused")
                     .agent(
                         refused
                             .supervisor
                             .as_deref()
-                            .unwrap_or(crate::audit::CLIENT),
+                            .unwrap_or(crate::observability::audit::CLIENT),
                     )
                     .text("check", "floor")
                     .text("package", &refused.package)
@@ -339,7 +339,7 @@ pub async fn process_package_downloads<S: ReportSink>(
             }
             Err(e) => {
                 tracing::warn!(package = %name, error = %e, "package download or verification failed");
-                crate::telemetry::failed(&span, &e);
+                crate::observability::telemetry::failed(&span, &e);
                 engine.package_download_failed(index, hash, e);
             }
         }
@@ -369,7 +369,7 @@ pub async fn process_self_configuration<S: ReportSink>(
         );
         return false;
     }
-    let level = crate::logging::remote_level();
+    let level = crate::observability::logging::remote_level();
     let goodbyes = crate::reconfigure::apply(engine, config, offer, shutdown, &level).await;
     if !goodbyes.is_empty() {
         let _ = sink.send(goodbyes).await;
@@ -420,7 +420,7 @@ pub enum OfferOutcome {
 pub async fn process_connection_offer(
     engine: &mut Engine,
     config: &ClientConfig,
-    telemetry: &crate::telemetry::Telemetry,
+    telemetry: &crate::observability::telemetry::Telemetry,
 ) -> OfferOutcome {
     let Some(offer) = engine.take_connection_offer() else {
         return OfferOutcome::None;
@@ -449,13 +449,14 @@ pub async fn process_connection_offer(
         {
             if settings.certificate.is_some() {
                 // The issued certificate did not connect: it is not taken into force.
-                crate::audit::record(
+                crate::observability::audit::record(
                     &config.state_dir,
-                    crate::audit::Entry::new("certificate.refused", "refused").text("reason", &e),
+                    crate::observability::audit::Entry::new("certificate.refused", "refused")
+                        .text("reason", &e),
                 );
             }
             tracing::warn!(error = %e, "offered connection settings failed verification");
-            crate::telemetry::failed(&span, &e);
+            crate::observability::telemetry::failed(&span, &e);
             engine.connection_settings_outcome(&offer.hash, Err(&e));
             return OfferOutcome::Applied;
         }
@@ -465,18 +466,19 @@ pub async fn process_connection_offer(
             // An enrolment where no issued pair was in force yet, a renewal where one was.
             let renewal = config.is_enrolled();
             if let Err(e) = crate::connection::csr::accept(&config.state_dir, &certificate.cert) {
-                crate::audit::record(
+                crate::observability::audit::record(
                     &config.state_dir,
-                    crate::audit::Entry::new("certificate.refused", "refused").text("reason", &e),
+                    crate::observability::audit::Entry::new("certificate.refused", "refused")
+                        .text("reason", &e),
                 );
                 tracing::warn!(error = %e, "cannot store the issued certificate");
             } else {
-                crate::audit::record(
+                crate::observability::audit::record(
                     &config.state_dir,
                     if renewal {
-                        crate::audit::Entry::new("certificate.renewed", "renewed")
+                        crate::observability::audit::Entry::new("certificate.renewed", "renewed")
                     } else {
-                        crate::audit::Entry::new("enrolment.completed", "completed")
+                        crate::observability::audit::Entry::new("enrolment.completed", "completed")
                     },
                 );
                 tracing::info!("a client certificate was issued and is now in force");
@@ -504,12 +506,12 @@ pub async fn process_connection_offer(
 
     span.record("reconnect", reconnect);
     if errors.is_empty() {
-        crate::telemetry::succeeded(&span);
+        crate::observability::telemetry::succeeded(&span);
         engine.connection_settings_outcome(&offer.hash, Ok(()));
     } else {
         let error = errors.join("; ");
         tracing::warn!(error = %error, "connection settings partly applied");
-        crate::telemetry::failed(&span, &error);
+        crate::observability::telemetry::failed(&span, &error);
         engine.connection_settings_outcome(&offer.hash, Err(&error));
     }
 
@@ -587,7 +589,7 @@ pub async fn run(
     engine: &mut Engine,
     config: &mut ClientConfig,
     shutdown: &mut Shutdown,
-    telemetry: &crate::telemetry::Telemetry,
+    telemetry: &crate::observability::telemetry::Telemetry,
     floors: Option<&crate::packages::floors::FloorFile>,
 ) -> Result<RunOutcome, String> {
     let connection = upstream(config)?;
@@ -679,7 +681,7 @@ mod tests {
             "http://127.0.0.1:4318/v1/metrics",
         ));
 
-        let telemetry = crate::telemetry::Telemetry::new();
+        let telemetry = crate::observability::telemetry::Telemetry::new();
         let outcome = process_connection_offer(&mut engine, &config, &telemetry).await;
 
         assert_eq!(
@@ -728,7 +730,7 @@ mod tests {
             "http://collector.example:4318/v1/metrics",
         ));
 
-        let telemetry = crate::telemetry::Telemetry::new();
+        let telemetry = crate::observability::telemetry::Telemetry::new();
         let outcome = process_connection_offer(&mut engine, &config, &telemetry).await;
 
         assert_eq!(outcome, OfferOutcome::Applied);
@@ -902,7 +904,7 @@ mod tests {
             state_dir: updating.dir.path().to_path_buf(),
             ..ClientConfig::default()
         };
-        let telemetry = crate::telemetry::Telemetry::new();
+        let telemetry = crate::observability::telemetry::Telemetry::new();
         let (_tx, shutdown) = crate::shutdown::shutdown_channel();
         let mut sink = Recorder(Vec::new());
 

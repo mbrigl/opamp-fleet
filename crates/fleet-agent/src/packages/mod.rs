@@ -1008,9 +1008,9 @@ impl<'a> Refusals<'a> {
 
     /// Records the refusal of `package` by `check`, and hands `reason` back.
     fn refuse(&self, package: &PackageDownload, check: &str, reason: String) -> String {
-        crate::audit::record(
+        crate::observability::audit::record(
             self.state_dir,
-            crate::audit::Entry::new("package.refused", "refused")
+            crate::observability::audit::Entry::new("package.refused", "refused")
                 .agent(&self.agent)
                 .text("check", check)
                 .text("package", &package.name)
@@ -1026,10 +1026,10 @@ impl<'a> Refusals<'a> {
 /// ([`ClientConfig::staging_dir_for`]).
 fn agent_of(config: &ClientConfig, staging_dir: &Path) -> String {
     if staging_dir == config.staging_dir_for(None) {
-        return crate::audit::CLIENT.to_string();
+        return crate::observability::audit::CLIENT.to_string();
     }
     staging_dir.parent().and_then(Path::file_name).map_or_else(
-        || crate::audit::CLIENT.to_string(),
+        || crate::observability::audit::CLIENT.to_string(),
         |name| name.to_string_lossy().into_owned(),
     )
 }
@@ -1738,7 +1738,7 @@ mod tests {
         let (keypair, public) = keypair();
         let dir = tempfile::tempdir().expect("tempdir");
         let (_, staged) = stage(&dir, b"artifact");
-        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
+        let record = Refusals::new(dir.path(), crate::observability::audit::CLIENT);
         let signature = keypair
             .sign(&fleet_core::package::statement(
                 "otelcol",
@@ -1765,7 +1765,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let bytes = b"the-binary";
         let (_, staged) = stage(&dir, bytes);
-        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
+        let record = Refusals::new(dir.path(), crate::observability::audit::CLIENT);
         let hash = staged.content_hash.clone();
         let signature = keypair
             .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
@@ -1813,7 +1813,7 @@ mod tests {
         let refused = verify_staged(&record, &staged, &offer(hash, signature), &public);
 
         assert!(refused.is_err(), "{refused:?}");
-        let entries = crate::audit::entries(dir.path());
+        let entries = crate::observability::audit::entries(dir.path());
         assert_eq!(entries.len(), 1, "{entries:#?}");
         let entry = &entries[0];
         assert_eq!(entry["event"], "package.refused");
@@ -1831,7 +1831,7 @@ mod tests {
         let (keypair, public) = keypair();
         let dir = tempfile::tempdir().expect("tempdir");
         let (_, staged) = stage(&dir, b"the-binary");
-        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
+        let record = Refusals::new(dir.path(), crate::observability::audit::CLIENT);
         let hash = staged.content_hash.clone();
         let signature = keypair
             .sign(&fleet_core::package::statement("otelcol", "1.0.0", &hash))
@@ -2062,7 +2062,7 @@ mod tests {
         let (ml_dsa, ml_dsa_public) = ml_dsa_keypair();
         let dir = tempfile::tempdir().expect("tempdir");
         let (_, staged) = stage(&dir, b"the-binary");
-        let record = Refusals::new(dir.path(), crate::audit::CLIENT);
+        let record = Refusals::new(dir.path(), crate::observability::audit::CLIENT);
         let hash = staged.content_hash.clone();
         let statement = fleet_core::package::statement("otelcol", "1.0.0", &hash);
         let signed = pair(&ed25519, &ml_dsa, &statement);
@@ -2103,7 +2103,7 @@ mod tests {
         let refused = check(other).expect_err("both cover the version");
         assert!(refused.contains("Ed25519 and ML-DSA-65"), "{refused}");
 
-        let entries = crate::audit::entries(dir.path());
+        let entries = crate::observability::audit::entries(dir.path());
         assert_eq!(entries.len(), 3, "{entries:#?}");
         assert!(entries.iter().all(|entry| entry["check"] == "signature"));
     }

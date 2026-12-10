@@ -21,7 +21,7 @@ use crate::config::ClientConfig;
 use crate::connection::tls::{
     ISSUED_CERT_FILE, ISSUED_KEY_FILE, PENDING_CERT_FILE, PENDING_CSR_FILE, PENDING_KEY_FILE,
 };
-use crate::telemetry::{CertificateEnds, CertificateRole, Validity, CERTIFICATES};
+use crate::observability::telemetry::{CertificateEnds, CertificateRole, Validity, CERTIFICATES};
 use fleet_util::nofollow::HeldDir;
 
 /// A certificate is renewed once it is this far through its validity — early enough that a Server
@@ -229,7 +229,7 @@ fn renewal_due(cert_file: &Path) -> Result<bool, String> {
     if life <= 0 {
         return Ok(true);
     }
-    let elapsed = crate::telemetry::unix_seconds() - not_before;
+    let elapsed = crate::observability::telemetry::unix_seconds() - not_before;
     #[allow(clippy::cast_precision_loss)] // seconds of a certificate's life fit an f64 exactly
     Ok(elapsed as f64 >= life as f64 * RENEW_AFTER)
 }
@@ -257,7 +257,11 @@ pub fn keep_end(ends: &CertificateEnds, role: CertificateRole, cert_pem: &[u8]) 
     match validity(cert_pem) {
         Ok(validity) => {
             if ends.keep(role, validity).is_none() {
-                warn_if_ending(role, validity, crate::telemetry::unix_seconds());
+                warn_if_ending(
+                    role,
+                    validity,
+                    crate::observability::telemetry::unix_seconds(),
+                );
             }
         }
         Err(e) => {

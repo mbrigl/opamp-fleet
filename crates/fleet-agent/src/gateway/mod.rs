@@ -33,7 +33,9 @@ pub mod store;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-use crate::telemetry::{CertificateEnds, CertificateRole, GatewayCounts, OpenConnection, Refusal};
+use crate::observability::telemetry::{
+    CertificateEnds, CertificateRole, GatewayCounts, OpenConnection, Refusal,
+};
 use axum::http::{header, StatusCode};
 use fleet_pki::read::Ca;
 use fleet_tls::Identity;
@@ -261,9 +263,12 @@ pub async fn run_on_timed(
         .tls
         .as_ref()
         .ok_or("[gateway.tls] is required — a Gateway admits Agents over mutual TLS only")?;
-    let (server_tls, members) = server_tls(tls, &crate::telemetry::CERTIFICATES)?;
+    let (server_tls, members) = server_tls(tls, &crate::observability::telemetry::CERTIFICATES)?;
     let cache = cache::PackageCache::open(config.clone(), shutdown.clone()).await?;
-    let registry = Arc::new(Registry::new(cache.clone(), &crate::telemetry::GATEWAY));
+    let registry = Arc::new(Registry::new(
+        cache.clone(),
+        &crate::observability::telemetry::GATEWAY,
+    ));
     let revocations = RevocationList::new(timings.revocation_max_age);
     // Its first peers are not refused for want of a list, nor kept waiting for a Server that does
     // not answer (CLT-modes-and-gateway §14).
@@ -300,7 +305,7 @@ pub async fn run_on_timed(
     // Its cache's size and bound are reported from now on (CLT-gateway-cache-size-measured), and
     // so are its totals (CLT-agent-and-gateway-measures). The cache first: an export that
     // carries the totals carries the cache too.
-    let counts = &crate::telemetry::GATEWAY;
+    let counts = &crate::observability::telemetry::GATEWAY;
     counts.watch_cache(&cache);
     counts.arm();
     let downloads = Arc::new(cache::Downloads {

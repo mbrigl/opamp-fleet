@@ -314,7 +314,7 @@ pub trait HighWaterMarks: Send + Sync {
 }
 
 /// The Client's record of its security decisions (SEC-client-audit-record-chained §1), as an
-/// Agent's decisions reach it. The filesystem adapter is [`AuditFile`](crate::audit::AuditFile).
+/// Agent's decisions reach it. The filesystem adapter is [`AuditFile`](crate::observability::audit::AuditFile).
 /// `agent` names a Supervisor; `None` is the Client's own Agent.
 pub trait AuditRecord: Send + Sync {
     /// A package offer refused before anything is downloaded: `check` names the check that

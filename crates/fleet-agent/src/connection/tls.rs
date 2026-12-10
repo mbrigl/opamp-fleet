@@ -107,8 +107,8 @@ pub fn client_tls_for(
     // (CLT-certificate-expiry-measured §3).
     if let (None, Some(identity)) = (candidate_cert, &identity) {
         crate::connection::csr::keep_end(
-            &crate::telemetry::CERTIFICATES,
-            crate::telemetry::CertificateRole::Client,
+            &crate::observability::telemetry::CERTIFICATES,
+            crate::observability::telemetry::CertificateRole::Client,
             &identity.cert_pem,
         );
     }

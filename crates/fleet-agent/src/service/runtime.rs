@@ -68,7 +68,8 @@ fn spawn_gateway(
 ) -> Option<tokio::task::JoinHandle<()>> {
     if config.gateway.is_none() {
         // No Gateway, no `gateway` point (CLT-certificate-expiry-measured §2).
-        crate::telemetry::CERTIFICATES.forget(crate::telemetry::CertificateRole::Gateway);
+        crate::observability::telemetry::CERTIFICATES
+            .forget(crate::observability::telemetry::CertificateRole::Gateway);
         return None;
     }
     let config = std::sync::Arc::new(config.clone());
@@ -184,13 +185,13 @@ fn start_log_file(config: &crate::config::ClientConfig) {
         .logging
         .dir
         .clone()
-        .unwrap_or_else(|| crate::logging::default_dir(&config.state_dir));
+        .unwrap_or_else(|| crate::observability::logging::default_dir(&config.state_dir));
     let supervisors: Vec<&str> = config
         .supervisors
         .iter()
         .map(|block| block.name.as_str())
         .collect();
-    let private = match crate::logging::is_private(
+    let private = match crate::observability::logging::is_private(
         &dir,
         &config.state_dir,
         &config.supervisors_root(),
@@ -203,12 +204,12 @@ fn start_log_file(config: &crate::config::ClientConfig) {
             return;
         }
     };
-    let bounds = crate::logging::Bounds {
+    let bounds = crate::observability::logging::Bounds {
         keep_days: config.logging.keep,
         max_file_bytes: config.logging.max_file_bytes,
         max_total_bytes: config.logging.max_total_bytes,
     };
-    match crate::logging::open(&dir, bounds, private) {
+    match crate::observability::logging::open(&dir, bounds, private) {
         Ok(dir) => tracing::info!(
             dir = %dir.display(),
             keep = bounds.keep_days,
@@ -421,7 +422,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         Err(error) => return unreadable_config(&spec, error),
     };
     // From here on a panic leaves its record for the next run (CLT-panic-reported-after-restart §1).
-    crate::logging::record_panics_in(&config.state_dir);
+    crate::observability::logging::record_panics_in(&config.state_dir);
     let left = match before_probation(&spec, &mut config) {
         Ok(left) => left,
         Err(error) => {
@@ -531,7 +532,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     let mut engine = supervisor::build_engine(&config, &shutdown, spawner)?;
     // The state directory stands now: a torn end of the audit record is repaired before the
     // run records anything (SEC-client-audit-record-chained §4).
-    crate::audit::open(&config.state_dir);
+    crate::observability::audit::open(&config.state_dir);
     // The floor of each Agent type (PKG-versions-high-water-mark-floor §17): read from `state_dir` once, fetched from
     // the endpoint as it falls due, and held to by every Agent of this Client. With the ML-DSA-65
     // key, a floor is kept only when both its signatures verify (PKG-signatures-hybrid-ml-dsa §9).
@@ -544,14 +545,16 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     );
     engine.set_floors(floors.clone());
     // The refusals the Agents decide go on the audit record (SEC-client-audit-record-chained §1).
-    engine.set_audit(Arc::new(crate::audit::AuditFile::new(&config.state_dir)));
+    engine.set_audit(Arc::new(crate::observability::audit::AuditFile::new(
+        &config.state_dir,
+    )));
     // A panic of an earlier run is counted once and shown until the version changes
     // (CLT-panic-reported-after-restart §2 to §4). After `on_start`, since a run that rolls back
     // ends before it reports anything.
     if let Some(note) = take_up_last_panic(
         &config.state_dir,
         fleet_core::version::current(),
-        crate::telemetry::count_panic,
+        crate::observability::telemetry::count_panic,
     ) {
         engine.report_last_panic(note);
     }
@@ -602,7 +605,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         // Counted here, once, where the outcome is handed on: the process that rolled back ended
         // before any destination was in force (CLT-agent-and-gateway-measures §15).
         if let Some(result) = outcome.failure() {
-            crate::telemetry::count_self_update(result);
+            crate::observability::telemetry::count_self_update(result);
         }
         engine.report_self_update_outcome(
             hex::decode(&outcome.package_hash_hex).unwrap_or_default(),
@@ -625,7 +628,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // Own telemetry (CLT-agent-and-gateway-measures) is owned here rather than by a transport loop, because the
     // destinations outlive a connection: a reconnect must not tear the exporters down, and a
     // verified new offer is what replaces them.
-    let telemetry = crate::telemetry::Telemetry::new();
+    let telemetry = crate::observability::telemetry::Telemetry::new();
     // Without a `System` there is no pid to sample, so every tick records nothing: what `sample`
     // does for a pid the platform cannot find.
     let mut system = sysinfo::System::new().ok();
@@ -681,7 +684,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
                     .map(|mut queue| queue.drain(..).collect())
                     .unwrap_or_default();
                 for measure in &drained {
-                    crate::telemetry::record(measure);
+                    crate::observability::telemetry::record(measure);
                 }
             },
             || {
@@ -751,7 +754,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
 ///
 /// A record that cannot be marked or removed is left; the run goes on.
 fn take_up_last_panic(state_dir: &Path, version: &str, count: impl FnOnce()) -> Option<String> {
-    use crate::logging::LastPanic;
+    use crate::observability::logging::LastPanic;
     let mut record = LastPanic::read(state_dir)?;
     let counted_now = !record.counted;
     if counted_now {
@@ -784,10 +787,10 @@ fn take_up_last_panic(state_dir: &Path, version: &str, count: impl FnOnce()) -> 
 }
 
 /// Puts a panic an earlier run left on the audit record (SEC-client-audit-record-chained §1).
-fn panic_found(state_dir: &Path, record: &crate::logging::LastPanic) {
-    crate::audit::record(
+fn panic_found(state_dir: &Path, record: &crate::observability::logging::LastPanic) {
+    crate::observability::audit::record(
         state_dir,
-        crate::audit::Entry::new("panic.found", "found")
+        crate::observability::audit::Entry::new("panic.found", "found")
             .text("version", &record.version)
             .text("panicked_at", &record.time)
             .text("place", &record.place)
@@ -811,8 +814,8 @@ async fn check_certificate_ends(mut shutdown: Shutdown) {
             () = shutdown.requested() => return,
         }
         crate::connection::csr::warn_near_end(
-            &crate::telemetry::CERTIFICATES,
-            crate::telemetry::unix_seconds(),
+            &crate::observability::telemetry::CERTIFICATES,
+            crate::observability::telemetry::unix_seconds(),
         );
     }
 }
@@ -1302,8 +1305,8 @@ mod tests {
     }
 
     /// A record of a panic, as the hook writes it, of `version`.
-    fn recorded_panic(version: &str) -> crate::logging::LastPanic {
-        crate::logging::LastPanic {
+    fn recorded_panic(version: &str) -> crate::observability::logging::LastPanic {
+        crate::observability::logging::LastPanic {
             time: "2026-11-30T08:15:00Z".to_string(),
             version: version.to_string(),
             place: format!("src{}engine.rs:42:7", std::path::MAIN_SEPARATOR),
@@ -1324,7 +1327,7 @@ mod tests {
         take_up_last_panic(dir.path(), version, || {});
         take_up_last_panic(dir.path(), version, || {});
 
-        let entries = crate::audit::entries(dir.path());
+        let entries = crate::observability::audit::entries(dir.path());
         assert_eq!(entries.len(), 1, "{entries:#?}");
         assert_eq!(entries[0]["event"], "panic.found");
         assert_eq!(entries[0]["message"], "index out of bounds");
@@ -1343,7 +1346,8 @@ mod tests {
         let mut counted = 0;
         take_up_last_panic(dir.path(), version, || counted += 1);
         assert_eq!(counted, 1, "the first start counts the panic");
-        let record = crate::logging::LastPanic::read(dir.path()).expect("the record stays");
+        let record =
+            crate::observability::logging::LastPanic::read(dir.path()).expect("the record stays");
         assert!(record.counted, "marked counted: {record:?}");
         take_up_last_panic(dir.path(), version, || counted += 1);
         assert_eq!(counted, 1, "a later start counts none");
@@ -1403,7 +1407,9 @@ mod tests {
 
         assert_eq!(take_up_last_panic(&state, "0.0.1", || {}), None);
         assert!(
-            !state.join(crate::logging::LAST_PANIC_FILE).exists(),
+            !state
+                .join(crate::observability::logging::LAST_PANIC_FILE)
+                .exists(),
             "another version removes the record"
         );
         assert_eq!(take_up_last_panic(&state, version, || {}), None);

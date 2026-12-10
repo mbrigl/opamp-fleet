@@ -3,7 +3,7 @@
 - **Status:** ⚪ superseded by CLT-leftovers-of-old-releases-dropped
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/` (the state directory a re-registration reads in `manager.rs`, the directories a system-scope install restricts in `windows_rights.rs`), `crates/fleet-agent/src/config/init.rs`, `ClientConfig::service_state_dir` in `crates/fleet-agent/src/config/file.rs`, `crates/fleet-agent/src/logging.rs`, `crates/fleet-agent/src/product.rs`, `crates/fleet-agent/build.rs`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/linux/`, `packaging/windows/`, the `state_dir` and `supervisor_dir` comments of `config/supervisor.toml`, the program, Agent type and configuration-file names of the Client, `service install`, `service config`, and every path or name an installed Client uses and every document that tells an operator where an installed Client keeps its state
+- **Applies to:** `crates/fleet-agent/src/cli.rs`, `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/` (the state directory a re-registration reads in `manager.rs`, the directories a system-scope install restricts in `windows_rights.rs`), `crates/fleet-agent/src/config/init.rs`, `ClientConfig::service_state_dir` in `crates/fleet-agent/src/config/file.rs`, `crates/fleet-agent/src/observability/logging.rs`, `crates/fleet-agent/src/product.rs`, `crates/fleet-agent/build.rs`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/linux/`, `packaging/windows/`, the `state_dir` and `supervisor_dir` comments of `config/supervisor.toml`, the program, Agent type and configuration-file names of the Client, `service install`, `service config`, and every path or name an installed Client uses and every document that tells an operator where an installed Client keeps its state
 
 ## Context
 
@@ -976,11 +976,11 @@ service and which native packages deliver. The program:
     `a_foreground_run_writes_no_log_file`;
   - `crates/fleet-agent/src/config/mod.rs`:
     `the_log_file_is_on_by_default_and_its_retention_is_not_optional`;
-  - `crates/fleet-agent/src/logging.rs`: `the_writer_discards_until_a_file_is_opened`,
+  - `crates/fleet-agent/src/observability/logging.rs`: `the_writer_discards_until_a_file_is_opened`,
     `the_log_directory_hangs_off_the_state_directory`,
     `a_part_that_cannot_be_opened_is_said_once_per_streak_on_stderr`;
   - the size bounds of clause 20, in
-    [`crates/fleet-agent/src/logging.rs`](../../crates/fleet-agent/src/logging.rs):
+    [`crates/fleet-agent/src/observability/logging.rs`](../../crates/fleet-agent/src/observability/logging.rs):
     - `a_file_that_reaches_its_cap_goes_on_in_a_numbered_part`;
     - `the_oldest_files_are_deleted_beyond_the_total`;
     - `the_file_being_written_is_never_deleted`;

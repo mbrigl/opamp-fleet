@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** the log filter in `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/logging.rs`, the remote configuration of the Client Agent in `crates/fleet-agent/src/reconfigure.rs`, the `[logging] remote_level_secs` key and its check in `crates/fleet-agent/src/config/mod.rs`, and every document that tells an operator how to raise a Client's log level
+- **Applies to:** the log filter in `crates/fleet-agent/src/main.rs` and `crates/fleet-agent/src/observability/logging.rs`, the remote configuration of the Client Agent in `crates/fleet-agent/src/reconfigure.rs`, the `[logging] remote_level_secs` key and its check in `crates/fleet-agent/src/config/mod.rs`, and every document that tells an operator how to raise a Client's log level
 
 ## Context
 

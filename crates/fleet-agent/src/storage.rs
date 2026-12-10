@@ -2069,7 +2069,7 @@ mod tests {
             Some(UID_FILE),
             Some(CONFIG_DIR),
             staged,
-            Some(crate::logging::DIR_NAME),
+            Some(crate::observability::logging::DIR_NAME),
             Some(crate::gateway::cache::DIR),
             default_root,
         ] {

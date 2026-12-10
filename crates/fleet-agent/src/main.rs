@@ -14,7 +14,7 @@ fn main() {
     // A panic on any thread is logged and ends the process with exit code 101, so the service
     // manager restarts the Client rather than leave it running without the task that panicked
     // (CLT-panic-ends-the-client). First, so that it covers everything below.
-    fleet_agent::logging::install_panic_hook();
+    fleet_agent::observability::logging::install_panic_hook();
     // Every process of the program keeps itself out of core dumps before it does anything else:
     // before its command line is parsed, before its log is set up, and before it reads a secret
     // (SEC-client-out-of-core-dumps). Not dumpable on Linux, so no process of its account reaches
@@ -38,14 +38,14 @@ fn main() {
     use tracing_subscriber::layer::SubscriberExt as _;
     use tracing_subscriber::util::SubscriberInitExt as _;
     let (spans, span_handle) = tracing_subscriber::reload::Layer::new(None);
-    fleet_agent::telemetry::hold_span_layer(span_handle);
+    fleet_agent::observability::telemetry::hold_span_layer(span_handle);
     let (bridge, bridge_handle) = tracing_subscriber::reload::Layer::new(None);
-    fleet_agent::telemetry::hold_log_bridge(bridge_handle);
+    fleet_agent::observability::telemetry::hold_log_bridge(bridge_handle);
     // The filter is a slot too: the Server raises the level for a bounded time, for every layer
     // below it alike (CLT-log-level-raised-remotely).
-    let (start, directives) = fleet_agent::logging::start_filter();
+    let (start, directives) = fleet_agent::observability::logging::start_filter();
     let (filter, filter_handle) = tracing_subscriber::reload::Layer::new(start);
-    fleet_agent::logging::hold_filter(filter_handle, directives);
+    fleet_agent::observability::logging::hold_filter(filter_handle, directives);
     // The slots go on first, spans before logs: a reloadable layer is typed for the subscriber it
     // attaches to, and the registry is the only one of these that stays the same shape when a slot
     // is filled — so the layer that carries that subscriber in its own type goes on the bare one.
@@ -65,7 +65,7 @@ fn main() {
         .with(
             tracing_subscriber::fmt::layer()
                 .with_ansi(false)
-                .with_writer(fleet_agent::logging::LogFile),
+                .with_writer(fleet_agent::observability::logging::LogFile),
         )
         .init();
     fleet_agent::process_marks::log_failures();
@@ -129,8 +129,8 @@ fn audit_verify(config_path: &Path, state_dir: Option<&Path>) -> Result<(), Stri
         // An administrator may run it as root: the file is read through its held directory.
         None => ClientConfig::load_held(config_path)?.state_dir,
     };
-    let record = state_dir.join(fleet_agent::audit::DIR);
-    let verified = fleet_agent::audit::verify(&state_dir)
+    let record = state_dir.join(fleet_agent::observability::audit::DIR);
+    let verified = fleet_agent::observability::audit::verify(&state_dir)
         .map_err(|e| format!("the audit record in {} breaks: {e}", record.display()))?;
     println!(
         "the audit record in {} holds: {} entries in {} files",

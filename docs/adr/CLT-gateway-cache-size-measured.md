@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** the Gateway's package cache in `crates/fleet-agent/src/gateway/cache.rs`, the Client's own measures in `crates/fleet-agent/src/telemetry.rs`, and every document that lists the Gateway's measures
+- **Applies to:** the Gateway's package cache in `crates/fleet-agent/src/gateway/cache.rs`, the Client's own measures in `crates/fleet-agent/src/observability/telemetry.rs`, and every document that lists the Gateway's measures
 
 ## Context
 
@@ -64,7 +64,8 @@ These tests carry `Verifies: CLT-gateway-cache-size-measured`:
 
 - [`crates/fleet-agent/src/gateway/cache.rs`](../../crates/fleet-agent/src/gateway/cache.rs):
   `the_cache_size_follows_what_it_holds` (clause 1).
-- [`crates/fleet-agent/src/telemetry.rs`](../../crates/fleet-agent/src/telemetry.rs):
+-
+  [`crates/fleet-agent/src/observability/telemetry.rs`](../../crates/fleet-agent/src/observability/telemetry.rs):
   `a_gateway_exports_its_cache_size_and_limit` and `a_client_without_a_gateway_exports_no_cache`
   (clauses 1 to 3).
 -

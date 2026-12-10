@@ -722,9 +722,9 @@ impl RemoteLevel {
             tracing::warn!(error = %error, level, "cannot set the log level");
             return;
         }
-        crate::audit::record(
+        crate::observability::audit::record(
             state_dir,
-            crate::audit::Entry::new("log_level.raised", "raised")
+            crate::observability::audit::Entry::new("log_level.raised", "raised")
                 .text("level", level)
                 .number("secs", hold.as_secs()),
         );
@@ -752,9 +752,9 @@ impl RemoteLevel {
             tracing::warn!(error = %error, "cannot restore the start log level");
             return;
         }
-        crate::audit::record(
+        crate::observability::audit::record(
             state_dir,
-            crate::audit::Entry::new("log_level.fell_back", "fell_back")
+            crate::observability::audit::Entry::new("log_level.fell_back", "fell_back")
                 .text("level", &self.0.start)
                 .text("reason", why),
         );
@@ -785,7 +785,7 @@ mod tests {
         );
         tokio::time::sleep(std::time::Duration::from_secs(61)).await;
 
-        let entries = crate::audit::entries(state.path());
+        let entries = crate::observability::audit::entries(state.path());
         let seen: Vec<(&str, &str)> = entries
             .iter()
             .map(|e| {

@@ -84,10 +84,10 @@ fn a_panic_in_a_spawned_task_is_logged_and_ends_the_process_with_101() {
     );
     assert_eq!(
         output.status.code(),
-        Some(fleet_agent::logging::EXIT_PANIC),
+        Some(fleet_agent::observability::logging::EXIT_PANIC),
         "{output:?}"
     );
-    assert_eq!(fleet_agent::logging::EXIT_PANIC, 101);
+    assert_eq!(fleet_agent::observability::logging::EXIT_PANIC, 101);
     let log = log_of(dir.path());
     assert!(log.contains(MESSAGE), "the message: {log}");
     // The place is the file's path as the compiler names it, with the platform's separator.
@@ -159,7 +159,7 @@ fn a_panic_leaves_a_record_in_the_state_directory() {
     std::fs::create_dir_all(&state).expect("state");
     // An earlier panic's record, which the new one replaces.
     std::fs::write(
-        state.join(fleet_agent::logging::LAST_PANIC_FILE),
+        state.join(fleet_agent::observability::logging::LAST_PANIC_FILE),
         br#"{"message":"an earlier panic","counted":true}"#,
     )
     .expect("an earlier record");
@@ -168,7 +168,8 @@ fn a_panic_leaves_a_record_in_the_state_directory() {
     assert_eq!(output.status.code(), Some(101), "{output:?}");
 
     let record: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(state.join(fleet_agent::logging::LAST_PANIC_FILE)).expect("the record"),
+        &std::fs::read(state.join(fleet_agent::observability::logging::LAST_PANIC_FILE))
+            .expect("the record"),
     )
     .expect("a record");
     let field = |name: &str| record[name].as_str().unwrap_or_default().to_string();
@@ -256,7 +257,7 @@ fn the_client_binary_records_a_panic_of_its_own() {
     };
     assert_eq!(status.code(), Some(101), "{status:?}");
 
-    let record = std::fs::read(state.join(fleet_agent::logging::LAST_PANIC_FILE))
+    let record = std::fs::read(state.join(fleet_agent::observability::logging::LAST_PANIC_FILE))
         .expect("the hook records the panic");
     let record: serde_json::Value = serde_json::from_slice(&record).expect("a record");
     assert_eq!(record["thread"], "main", "{record}");
@@ -279,16 +280,17 @@ fn panicking_client() {
     let Some(dir) = std::env::var_os(CHILD).map(PathBuf::from) else {
         return;
     };
-    fleet_agent::logging::install_panic_hook();
-    let bounds = fleet_agent::logging::Bounds {
+    fleet_agent::observability::logging::install_panic_hook();
+    let bounds = fleet_agent::observability::logging::Bounds {
         keep_days: 1,
         max_file_bytes: 1 << 20,
         max_total_bytes: 1 << 30,
     };
-    fleet_agent::logging::open(&dir.join("logs"), bounds, false).expect("open the log");
+    fleet_agent::observability::logging::open(&dir.join("logs"), bounds, false)
+        .expect("open the log");
     let message = match std::env::var_os(RECORD) {
         Some(record) => {
-            fleet_agent::logging::record_panics_in(Path::new(&record));
+            fleet_agent::observability::logging::record_panics_in(Path::new(&record));
             long_message()
         }
         None => MESSAGE.to_string(),
