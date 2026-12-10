@@ -8,26 +8,10 @@ the product
 Each finding about a check, a convention, a script, CI, or the record goes here as one line, with
 its evidence and the date of the revision that found it.
 
-- 2026-12-06, convention: a port method that a security decision reads has no default answer.
-  Evidence: in ticket 04 of `certificates-ml-dsa`, `LedgerStore::host_holds` and `read_issued`
-  answered "no" by default and failed open through a wrapper that did not forward them
-  (e9f66e2c0). `CertificateSigner::requested_kind` and `issuer_kind` were made required for the
-  same reason (12ffd1ebe). Both were found by review, not by a check.
-- 2026-12-06, check: a rustls configuration handed to reqwest offers only the ALPN protocols the
-  released programs' reqwest features speak. Evidence: in ticket 02 of `certificates-ml-dsa`,
-  `tls_backend_preconfigured` offered `h2` to a reqwest built without `http2`. The result was a
-  panic in `opamp-fleetctl --cacert`, found by review and fixed in 3e490ed10.
 - 2026-12-06, plan writing: the spec rule "existing tests pass unchanged" stopped
   `hybrid-package-signatures` three times on mechanical changes (a `FloorSpec` literal in
   0c5672334, a clap-conflict assertion in 12b482cfd, ticket 01's hand-off). A spec could name added
   literal fields, migration counts and placeholder tests as allowed rather than stops.
-- 2026-12-06, convention or check: the in-process "older release" instances of
-  `crates/fleet-server/tests/instances.rs` are this build, so a migration whose column a store
-  reads at open must extend `as_0_8_1`/`as_0_8_10`. Evidence: CI's postgres-store job red at
-  85a9e86f1, fixed only in ebc7877c4 after review rounds 4–5 of #266.
-- 2026-12-06, convention: the `oldest_server` of an additive migration was misjudged twice
-  (042439abe, d73265512). A nullable column names the release before, and the reader tolerates
-  what that release leaves.
 - 2026-12-06, check: no CI job lints or tests the default build of `fleet-pki` and `fleet-tls` on
   Windows or macOS. The products' development dependencies turn `post-quantum` on in both, so
   `scripts/check-client-platform.sh` builds them with it, as the store checks, G-20, the service
@@ -72,11 +56,6 @@ its evidence and the date of the revision that found it.
   `crates/fleet-transport/src/client/tunnel.rs` parses bytes from the network and has no fuzz
   target, which Q-2 asks of every such parser. It is bounded to 8 KiB and no panic was found by
   reading it. Evidence: `fuzz/fuzz_targets/` holds none for it after `http-proxy` closed.
-- 2026-12-10, convention: a test that asserts a secret is absent from a file searches for a value
-  no other content carries by chance, never a prefix. Evidence: the Basic test of
-  `enrolment_e2e.rs` searched for the 8 characters of `fleet:` in Base64, which a certificate's PEM
-  carried now and then. It was filed as a possible leak (64bd85c46) and fixed as a test defect
-  (c19900e50).
 - 2026-12-10, review or check: the hand-off of #287 says "ARCHITECTURE.md: updated for the
   enrolment listener", but the overview named neither the enrolment listener nor the admission by
   token until the revision of `enrolment-by-token` added them. A review could set each new
