@@ -20,7 +20,8 @@
 # fleet-tools is linted with them: every Client archive carries `opamp-fleetctl`, Windows
 # included (OPS-operator-program-fleetctl). fleet-pki and fleet-tls are built with the
 # post-quantum feature, as every release artifact is (PKG-signatures-hybrid-ml-dsa §14,
-# DEV-post-quantum-in-tls-pki §3); the default build is scripts/check-rust.sh's, on Linux. --list prints the crates it tests and runs nothing.
+# DEV-post-quantum-in-tls-pki §3), and fleet-tools' own feature only forwards to theirs; the
+# default build is scripts/check-rust.sh's, on Linux. --list prints the crates it tests and runs nothing.
 #
 # On Linux, scripts/check-rust.sh lints and tests the Client for Linux, so this one lints it for
 # Windows through cargo-xwin, as README.md → "Build, Test & Run" writes it, and a Windows-only
@@ -79,7 +80,7 @@ fi
 packs=()
 for c in $crates; do packs+=(-p "$c"); done
 # The post-quantum feature of fleet-pki and fleet-tls, the two crates whose code changes with it
-# (DEV-post-quantum-in-tls-pki §1), and of fleet-tools, linted beside them.
+# (DEV-post-quantum-in-tls-pki §1).
 features=opamp-connect/client,opamp-connect/server
 for c in $crates; do
   case "$c" in
@@ -95,11 +96,11 @@ if [[ "$(uname -s)" == Linux ]]; then
     exit 0
   fi
   cargo xwin clippy "${packs[@]}" -p fleet-tools \
-    --features "$features,fleet-tools/post-quantum" --all-targets --locked \
+    --features "$features" --all-targets --locked \
     --target x86_64-pc-windows-msvc -- -D warnings
   exit 0
 fi
 
 cargo clippy "${packs[@]}" -p fleet-tools \
-  --features "$features,fleet-tools/post-quantum" --all-targets --locked -- -D warnings
+  --features "$features" --all-targets --locked -- -D warnings
 cargo test "${packs[@]}" --features "$features" --locked

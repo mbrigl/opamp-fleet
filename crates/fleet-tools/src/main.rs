@@ -48,9 +48,12 @@ fn main() -> ExitCode {
     // reqwest is built with `rustls-no-provider`, which refuses to construct a TLS client until a
     // process-wide provider exists (SEC-tls13-bounded-input-capped-waits).
     fleet_tls::install_ring_provider();
+    // Whether this build carries ML-DSA-65: without it every ML-DSA option is refused
+    // (PKG-signatures-hybrid-ml-dsa §14, DEV-post-quantum-in-tls-pki §5).
+    let ml_dsa_65 = fleet_pki::ml_dsa::available();
     let result = match Cli::parse().tree {
-        Tree::Package(command) => package::run(command).map(|()| 0),
-        Tree::Pki(command) => pki::run(command),
+        Tree::Package(command) => package::run(command, ml_dsa_65).map(|()| 0),
+        Tree::Pki(command) => pki::run(command, ml_dsa_65),
     };
     match result {
         Ok(code) => ExitCode::from(code),
@@ -193,13 +196,12 @@ mod tests {
         assert!(sign(&["--signing-info", "s.json", "--ml-dsa-key", "k.seed"]).is_ok());
     }
 
-    /// Built without the `post-quantum` feature, every ML-DSA option still parses and is then
-    /// refused naming the option and the feature, before anything is read or written
+    /// Where the build carries no ML-DSA-65, passed as absent, every ML-DSA option still parses
+    /// and is then refused naming the option and the feature, before anything is read or written
     /// (PKG-signatures-hybrid-ml-dsa §14).
-    /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(not(feature = "post-quantum"))]
+    /// Verifies: PKG-signatures-hybrid-ml-dsa, DEV-post-quantum-in-tls-pki
     #[test]
-    fn without_the_post_quantum_feature_every_ml_dsa_option_is_refused() {
+    fn without_ml_dsa_65_every_ml_dsa_option_is_refused() {
         let dir = tempfile::tempdir().expect("tempdir");
         // A temporary directory's path holds no blank, so a line splits into the arguments.
         let d = dir.path().display();
@@ -234,11 +236,19 @@ mod tests {
             let args = std::iter::once("opamp-fleetctl").chain(line.split_whitespace());
             let parsed = Cli::try_parse_from(args).unwrap_or_else(|e| panic!("{line}: {e}"));
             let error = match parsed.tree {
-                Tree::Package(command) => package::run(command).expect_err(option),
-                Tree::Pki(command) => pki::run(command).expect_err(option),
+                Tree::Package(command) => package::run(command, false).expect_err(option),
+                Tree::Pki(command) => pki::run(command, false).expect_err(option),
             };
-            assert!(error.contains(option), "{line}: {error}");
-            assert!(error.contains("post-quantum"), "{line}: {error}");
+            // Today's text, verbatim (DEV-post-quantum-in-tls-pki §5).
+            assert_eq!(
+                error,
+                format!(
+                    "{option}: this opamp-fleetctl is built without the post-quantum feature and \
+                     makes no ML-DSA-65 key or signature — use a release build, or build with \
+                     --features post-quantum"
+                ),
+                "{line}"
+            );
             assert_eq!(
                 std::fs::read_dir(dir.path()).expect("read_dir").count(),
                 0,

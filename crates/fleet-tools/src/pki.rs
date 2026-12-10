@@ -27,7 +27,6 @@ use x509_parser::prelude::{FromDer, X509Certificate};
 use zeroize::Zeroizing;
 
 /// The ML-DSA-65 CAs and server certificate (SEC-agent-plane-ml-dsa-chains §16 to §18).
-#[cfg(feature = "post-quantum")]
 mod ml_dsa;
 
 /// How long the server CA and the client CA live unless told otherwise (OPS-operator-program-fleetctl §13).
@@ -261,12 +260,30 @@ impl Organization {
     }
 }
 
-/// Runs one `pki` command and answers the exit code.
+impl Command {
+    /// The ML-DSA option this command was given, which a build without ML-DSA-65 refuses
+    /// (SEC-agent-plane-ml-dsa-chains §3, PKG-signatures-hybrid-ml-dsa §14).
+    fn ml_dsa_option(&self) -> Option<&'static str> {
+        match self {
+            Command::Init { ml_dsa: true, .. } => Some("pki init --ml-dsa"),
+            Command::TokenInit { ml_dsa: true, .. } => Some("pki token-init --ml-dsa"),
+            Command::ServerCert { ml_dsa: true, .. } => Some("pki server-cert --ml-dsa"),
+            Command::AddMlDsa { .. } => Some("pki add-ml-dsa"),
+            _ => None,
+        }
+    }
+}
+
+/// Runs one `pki` command and answers the exit code. `ml_dsa_65` is whether the build carries
+/// ML-DSA-65, as `fleet_pki::ml_dsa::available` answers it.
 ///
 /// # Errors
-/// Returns the message to print when an option is invalid, a file exists or cannot be read, or
-/// writing fails.
-pub fn run(command: Command) -> Result<u8, String> {
+/// Returns the message to print when an ML-DSA option is given to a build without ML-DSA-65, an
+/// option is invalid, a file exists or cannot be read, or writing fails.
+pub fn run(command: Command, ml_dsa_65: bool) -> Result<u8, String> {
+    // Refused before anything is read or made (PKG-signatures-hybrid-ml-dsa §14,
+    // SEC-agent-plane-ml-dsa-chains §3).
+    crate::package::refuse_ml_dsa(command.ml_dsa_option(), ml_dsa_65)?;
     let lines = match command {
         Command::Init {
             server_dir,
@@ -330,12 +347,6 @@ pub fn run(command: Command) -> Result<u8, String> {
             days,
             ml_dsa: true,
         } => server_cert_ml_dsa(&offline_dir, &names, &organization, days, &out)?,
-        // Refused before anything is read (SEC-agent-plane-ml-dsa-chains §3).
-        #[cfg(not(feature = "post-quantum"))]
-        Command::AddMlDsa { .. } => {
-            return Err(crate::package::without_post_quantum("pki add-ml-dsa"))
-        }
-        #[cfg(feature = "post-quantum")]
         Command::AddMlDsa {
             offline_dir,
             server_dir,
@@ -444,7 +455,6 @@ pub struct TokenInitOptions {
 }
 
 /// What `pki add-ml-dsa` is asked for (SEC-agent-plane-ml-dsa-chains §18).
-#[cfg(feature = "post-quantum")]
 pub struct AddMlDsaOptions {
     pub offline_dir: PathBuf,
     pub server_dir: PathBuf,
@@ -515,11 +525,6 @@ fn init(options: &InitOptions) -> Result<Vec<String>, String> {
 /// # Errors
 /// Returns the message to print when an option is invalid, a file exists, or writing fails.
 pub fn init_with(options: &InitOptions, ml_dsa: bool) -> Result<Vec<String>, String> {
-    // Refused before anything is made (PKG-signatures-hybrid-ml-dsa §14).
-    #[cfg(not(feature = "post-quantum"))]
-    if ml_dsa {
-        return Err(crate::package::without_post_quantum("pki init --ml-dsa"));
-    }
     check_product(&options.product)?;
     if ml_dsa {
         check_ml_dsa_product(&options.product)?;
@@ -758,13 +763,10 @@ const CLIENT_CA_ML_DSA_KEY: &str = "client-ca-ml-dsa-key.pem";
 const SERVER_ML_DSA: &str = "server-ml-dsa.pem";
 const SERVER_ML_DSA_KEY: &str = "server-ml-dsa-key.pem";
 const CLIENT_CAS: &str = "client-cas.pem";
-#[cfg(feature = "post-quantum")]
 const SERVER_CAS: &str = "server-cas.pem";
 
 /// What the ML-DSA set of `init` holds: the server CA's certificate and key, the client CA's
 /// unless its keys are left to the token, and the server certificate.
-// A build without the feature never makes one: `ml_dsa_set` refuses there.
-#[cfg_attr(not(feature = "post-quantum"), allow(dead_code))]
 struct MlDsaSet {
     server_ca: (String, Zeroizing<String>),
     client_ca: Option<(String, Zeroizing<String>)>,
@@ -773,7 +775,6 @@ struct MlDsaSet {
 
 /// The ML-DSA server CA, the ML-DSA client CA where `client_ca`, and the ML-DSA server certificate
 /// for `names`.
-#[cfg(feature = "post-quantum")]
 fn ml_dsa_set(
     product: &str,
     organization: &Organization,
@@ -799,21 +800,7 @@ fn ml_dsa_set(
     })
 }
 
-/// A build without the feature makes no ML-DSA set (SEC-agent-plane-ml-dsa-chains §3).
-#[cfg(not(feature = "post-quantum"))]
-fn ml_dsa_set(
-    _: &str,
-    _: &Organization,
-    _: &[SanType],
-    _: u32,
-    _: u32,
-    _: bool,
-) -> Result<MlDsaSet, String> {
-    Err(crate::package::without_post_quantum("pki init --ml-dsa"))
-}
-
 /// The ML-DSA client CA, `CN=<product> ML-DSA Client CA`: its certificate and key, PEM.
-#[cfg(feature = "post-quantum")]
 fn ml_dsa_client_ca(
     product: &str,
     organization: &Organization,
@@ -873,8 +860,8 @@ fn client_ca_ml_dsa_keys(dir: &Path) -> String {
 /// `server-ml-dsa-key.pem`.
 ///
 /// # Errors
-/// Returns the message to print when the build has no `post-quantum` feature, an option is
-/// invalid, the CA cannot be read, a file exists, or writing fails.
+/// Returns the message to print when an option is invalid, the CA cannot be read, a file exists,
+/// or writing fails.
 pub fn server_cert_ml_dsa(
     offline_dir: &Path,
     names: &[String],
@@ -882,42 +869,32 @@ pub fn server_cert_ml_dsa(
     days: u32,
     out: &Path,
 ) -> Result<Vec<String>, String> {
-    #[cfg(not(feature = "post-quantum"))]
-    {
-        let _ = (offline_dir, names, organization, days, out);
-        Err(crate::package::without_post_quantum(
-            "pki server-cert --ml-dsa",
-        ))
+    let names = self::names(names)?;
+    organization.check()?;
+    check_days(days)?;
+    let ca = ml_dsa::load_authority(offline_dir, "server-ca-ml-dsa")?;
+    let made = ml_dsa::server_certificate(&ca, &names, organization, days)?;
+    write_all(&[Target {
+        dir: out.to_path_buf(),
+        files: vec![
+            cert(SERVER_ML_DSA, &made.cert_pem),
+            key(SERVER_ML_DSA_KEY, &made.key_pem),
+        ],
+    }])?;
+    let mut lines = vec![format!(
+        "{}: {SERVER_ML_DSA} and {SERVER_ML_DSA_KEY}, serial {} — the Server's [tls] \
+         cert_file_ml_dsa and key_file_ml_dsa; a Gateway takes no ML-DSA pair yet",
+        out.display(),
+        made.serial
+    )];
+    if made.cut {
+        lines.push(format!(
+            "notice: the certificate ends with the {} on {}, before the days asked for",
+            ca.common_name,
+            ca.end.date()
+        ));
     }
-    #[cfg(feature = "post-quantum")]
-    {
-        let names = self::names(names)?;
-        organization.check()?;
-        check_days(days)?;
-        let ca = ml_dsa::load_authority(offline_dir, "server-ca-ml-dsa")?;
-        let made = ml_dsa::server_certificate(&ca, &names, organization, days)?;
-        write_all(&[Target {
-            dir: out.to_path_buf(),
-            files: vec![
-                cert(SERVER_ML_DSA, &made.cert_pem),
-                key(SERVER_ML_DSA_KEY, &made.key_pem),
-            ],
-        }])?;
-        let mut lines = vec![format!(
-            "{}: {SERVER_ML_DSA} and {SERVER_ML_DSA_KEY}, serial {} — the Server's [tls] \
-             cert_file_ml_dsa and key_file_ml_dsa; a Gateway takes no ML-DSA pair yet",
-            out.display(),
-            made.serial
-        )];
-        if made.cut {
-            lines.push(format!(
-                "notice: the certificate ends with the {} on {}, before the days asked for",
-                ca.common_name,
-                ca.end.date()
-            ));
-        }
-        Ok(lines)
-    }
+    Ok(lines)
 }
 
 /// `pki add-ml-dsa` (SEC-agent-plane-ml-dsa-chains §18): the ML-DSA server CA into the offline
@@ -928,7 +905,6 @@ pub fn server_cert_ml_dsa(
 /// # Errors
 /// Returns the message to print when an option is invalid, an existing CA file cannot be read, a
 /// file exists, or writing fails.
-#[cfg(feature = "post-quantum")]
 pub fn add_ml_dsa(options: &AddMlDsaOptions) -> Result<Vec<String>, String> {
     check_product(&options.product)?;
     check_ml_dsa_product(&options.product)?;
@@ -1081,13 +1057,6 @@ pub fn bootstrap_ca(
 /// Returns the message to print when an option is invalid, a file exists, the token cannot be
 /// reached, it holds one of the labels already, or writing fails.
 pub fn token_init(options: &TokenInitOptions) -> Result<Vec<String>, String> {
-    // Refused before anything is made (SEC-agent-plane-ml-dsa-chains §3).
-    #[cfg(not(feature = "post-quantum"))]
-    if options.ml_dsa {
-        return Err(crate::package::without_post_quantum(
-            "pki token-init --ml-dsa",
-        ));
-    }
     check_product(&options.product)?;
     if options.ml_dsa {
         check_ml_dsa_product(&options.product)?;
@@ -1107,13 +1076,10 @@ pub fn token_init(options: &TokenInitOptions) -> Result<Vec<String>, String> {
     }
     // The ML-DSA client CA is a file, made before the token is touched
     // (SEC-agent-plane-ml-dsa-chains §5, §16).
-    #[cfg(feature = "post-quantum")]
     let ml_dsa_ca = options
         .ml_dsa
         .then(|| ml_dsa_client_ca(&options.product, &options.organization, options.ca_days))
         .transpose()?;
-    #[cfg(not(feature = "post-quantum"))]
-    let ml_dsa_ca: Option<(String, Zeroizing<String>)> = None;
     let token = crate::token::Token::open(&options.token)?;
     token.refuse_held(&[CLIENT_CA_LABEL, BOOTSTRAP_CA_LABEL, AUDIT_LABEL])?;
     let (product, organization) = (&options.product, &options.organization);
@@ -2017,7 +1983,6 @@ mod tests {
     /// fragment, and what the seed signs verifies under it; nothing reaches the Server's side, and
     /// without the flag nothing names it (PKG-signatures-hybrid-ml-dsa §5).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn init_with_ml_dsa_makes_the_second_key_pair_into_the_fleet_files() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -2062,7 +2027,7 @@ mod tests {
             Some(public)
         );
         assert!(fragment["packages"]["verification_key"].as_str().is_some());
-        let signing = crate::package::ml_dsa_key_of(&seed).expect("a seed");
+        let signing = fleet_pki::ml_dsa::MlDsaKey::from_seed(&seed).expect("a seed");
         let signature =
             hex::decode(crate::package::ml_dsa_sign(&signing, b"a statement").expect("sign"))
                 .expect("hex");
@@ -2903,7 +2868,6 @@ mod tests {
     }
 
     /// The certificates of a PEM file, DER, in their order.
-    #[cfg(feature = "post-quantum")]
     fn all_certificates(file: &Path) -> Vec<Vec<u8>> {
         let pem = std::fs::read(file).expect("read");
         fleet_tls::certificates(&pem)
@@ -2914,14 +2878,12 @@ mod tests {
     }
 
     /// Whether the certificate `der` certifies an ML-DSA-65 key.
-    #[cfg(feature = "post-quantum")]
     fn is_ml_dsa(der: &[u8]) -> bool {
         let (_, cert) = X509Certificate::from_der(der).expect("parse");
         cert.public_key().algorithm.algorithm.to_id_string() == "2.16.840.1.101.3.4.3.18"
     }
 
     /// The subject of the certificate `der`.
-    #[cfg(feature = "post-quantum")]
     fn subject_line(der: &[u8]) -> String {
         X509Certificate::from_der(der)
             .expect("parse")
@@ -2931,7 +2893,6 @@ mod tests {
     }
 
     /// A fresh fleet of `init --ml-dsa` under `root`.
-    #[cfg(feature = "post-quantum")]
     fn ml_dsa_fleet(root: &Path) -> Vec<String> {
         init_with(&options(root), true).expect("init --ml-dsa")
     }
@@ -2940,7 +2901,6 @@ mod tests {
     /// `server-ca.pem` holds both server CAs, the classical one first, `client-cas.pem` both
     /// client CAs, and the fragments name the `_ml_dsa` keys; every key is `0600`.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn init_with_ml_dsa_makes_the_ml_dsa_set_beside_the_classical_one() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -3043,7 +3003,6 @@ mod tests {
     /// `server-cert --ml-dsa` signs an ML-DSA-65 `serverAuth` leaf with the ML-DSA server CA,
     /// with the names asked for and the loopback addresses, ending no later than its CA.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn server_cert_with_ml_dsa_signs_an_ml_dsa_leaf_of_the_ml_dsa_server_ca() {
         use x509_parser::extensions::GeneralName;
@@ -3134,7 +3093,6 @@ mod tests {
     /// `UTF8String`s, and the DNS name, the IP address and both loopback addresses in that order.
     /// Its CA's subject is held the same way.
     /// Verifies: OPS-operator-program-fleetctl, DEV-post-quantum-in-tls-pki
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn an_ml_dsa_server_certificate_keeps_the_encoding_of_its_names() {
         use x509_parser::extensions::ParsedExtension;
@@ -3188,7 +3146,6 @@ mod tests {
     }
 
     /// The options of `add-ml-dsa` over a fleet `init` made under `root`.
-    #[cfg(feature = "post-quantum")]
     fn add_options(root: &Path) -> AddMlDsaOptions {
         AddMlDsaOptions {
             offline_dir: root.join("offline"),
@@ -3208,7 +3165,6 @@ mod tests {
     /// `client-cas.pem` with the existing CAs first, and both fragments; it changes no existing
     /// file, and `pki status` then lists both server CAs.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn add_ml_dsa_adds_the_set_to_an_existing_fleet() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -3302,7 +3258,6 @@ mod tests {
     /// `pki status` over an offline directory whose `server-ca.pem` holds both server CAs prints
     /// the end of both.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn status_prints_the_end_of_both_server_cas_of_the_bundle() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -3328,7 +3283,6 @@ mod tests {
     /// `add-ml-dsa`, `token-init --ml-dsa` and `server-cert --ml-dsa` refuse a file they would
     /// write that exists, before anything is written, naming the file.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn the_ml_dsa_commands_overwrite_nothing() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -3391,7 +3345,6 @@ mod tests {
     /// With `--ml-dsa`, a product whose ML-DSA leaf would carry a common name past 64
     /// characters is refused before anything is made; 38 characters pass.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn a_product_too_long_for_the_ml_dsa_names_is_refused() {
         let root = tempfile::tempdir().expect("tempdir");
@@ -3411,12 +3364,12 @@ mod tests {
         );
     }
 
-    /// Built without the feature, `token-init --ml-dsa`, `server-cert --ml-dsa` and
-    /// `add-ml-dsa` parse and are refused naming the feature, before anything is written.
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(not(feature = "post-quantum"))]
+    /// Where the build carries no ML-DSA-65, passed as absent, `token-init --ml-dsa`,
+    /// `server-cert --ml-dsa` and `add-ml-dsa` parse and are refused naming the feature, before
+    /// anything is written.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
     #[test]
-    fn without_the_feature_the_ml_dsa_commands_are_refused() {
+    fn without_ml_dsa_65_the_ml_dsa_commands_are_refused() {
         #[derive(clap::Parser)]
         struct Pki {
             #[command(subcommand)]
@@ -3446,9 +3399,17 @@ mod tests {
         ] {
             let parsed = Pki::try_parse_from(line.split_whitespace())
                 .unwrap_or_else(|e| panic!("{line}: {e}"));
-            let error = run(parsed.command).expect_err(option);
-            assert!(error.contains(option), "{line}: {error}");
-            assert!(error.contains("post-quantum"), "{line}: {error}");
+            let error = run(parsed.command, false).expect_err(option);
+            // Today's text, verbatim (DEV-post-quantum-in-tls-pki §5).
+            assert_eq!(
+                error,
+                format!(
+                    "{option}: this opamp-fleetctl is built without the post-quantum feature and \
+                     makes no ML-DSA-65 key or signature — use a release build, or build with \
+                     --features post-quantum"
+                ),
+                "{line}"
+            );
             assert_eq!(
                 std::fs::read_dir(dir.path()).expect("read_dir").count(),
                 0,

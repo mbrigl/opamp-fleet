@@ -199,7 +199,7 @@ impl SigningFile {
     pub fn sign_with_both(
         &mut self,
         key: &Ed25519KeyPair,
-        ml_dsa_key: &crate::package::MlDsaKey,
+        ml_dsa_key: &fleet_pki::ml_dsa::MlDsaKey,
     ) -> Result<(), String> {
         let signed = self
             .statements()
@@ -373,21 +373,18 @@ mod tests {
     }
 
     /// A fresh ML-DSA-65 key and its public key, as the Client and the Server decode it.
-    #[cfg(feature = "post-quantum")]
     fn ml_dsa_key() -> (
-        ml_dsa::SigningKey<ml_dsa::MlDsa65>,
+        fleet_pki::ml_dsa::MlDsaKey,
         fleet_core::package::pair::MlDsa65Key,
     ) {
         use ring::rand::SecureRandom as _;
-        let mut seed = [0u8; 32];
+        let mut seed = [0u8; fleet_pki::ml_dsa::SEED_LEN];
         ring::rand::SystemRandom::new()
             .fill(&mut seed)
             .expect("seed");
-        let key = ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed.into());
-        let public = fleet_core::package::pair::MlDsa65Key::from_bytes(
-            &key.expanded_key().verifying_key().encode(),
-        )
-        .expect("a public key");
+        let key = fleet_pki::ml_dsa::MlDsaKey::from_seed(&seed).expect("a key");
+        let public = fleet_core::package::pair::MlDsa65Key::from_bytes(&key.public_key())
+            .expect("a public key");
         (key, public)
     }
 
@@ -430,7 +427,6 @@ mod tests {
     /// pair verifies over that entry's statement as the Client checks it, and over no other
     /// entry's. A v2 file reads and signs again (PKG-signatures-hybrid-ml-dsa §3 and §13).
     /// Verifies: PKG-signatures-hybrid-ml-dsa
-    #[cfg(feature = "post-quantum")]
     #[test]
     fn with_both_keys_every_entry_carries_both_signatures_and_the_file_is_v2() {
         let dir = tempfile::tempdir().expect("tempdir");

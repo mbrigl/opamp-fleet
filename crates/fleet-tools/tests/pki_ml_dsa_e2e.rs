@@ -2,9 +2,8 @@
 //! (SEC-agent-plane-ml-dsa-chains §16 and §18): a Server configured from the fragments, read as
 //! `server.toml` is read, starts and presents the ML-DSA chain to a client that trusts the new
 //! bundle, and the classical chain to one that trusts the classical server CA alone. The program
-//! is run as an operator runs it; the Server runs in this process. Only a build with
-//! `post-quantum` has these.
-#![cfg(feature = "post-quantum")]
+//! is run as an operator runs it; the Server runs in this process. The one test build carries
+//! ML-DSA-65 (DEV-post-quantum-in-tls-pki §6).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

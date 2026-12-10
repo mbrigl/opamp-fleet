@@ -1,8 +1,9 @@
 //! The ML-DSA-65 set of `opamp-fleetctl pki` (SEC-agent-plane-ml-dsa-chains §4, §16 to §18): the
 //! ML-DSA server CA, the ML-DSA client CA and the ML-DSA server certificate, built with
-//! `fleet_pki::ml_dsa` and `x509-cert` in the shapes the classical ones have
-//! (OPS-operator-program-fleetctl §9, §10, §13 and §18). Only a build with `post-quantum`
-//! carries this module.
+//! `fleet_pki::ml_dsa` on its subject and name types and written as its PEM, in the shapes the
+//! classical ones have (OPS-operator-program-fleetctl §9, §10, §13 and §18). The module stands in
+//! every build; in a build without ML-DSA-65, `fleet-pki` makes no key, and `run` refuses every
+//! ML-DSA option before it reaches here (DEV-post-quantum-in-tls-pki §4, §5).
 
 use std::path::Path;
 use std::time::SystemTime;
@@ -10,7 +11,7 @@ use std::time::SystemTime;
 use fleet_core::naming;
 use fleet_pki::issue::{Role, CLOCK_SKEW};
 use fleet_pki::key::Key;
-use fleet_pki::ml_dsa::{AltName, Authority, Leaf, MlDsaKey, Subject};
+use fleet_pki::ml_dsa::{certificate_pem, AltName, Authority, Leaf, MlDsaKey, Subject};
 use rcgen::SanType;
 use time::OffsetDateTime;
 use zeroize::Zeroizing;
@@ -41,7 +42,7 @@ pub(super) fn authority(
         SystemTime::from(not_after),
     )
     .map_err(|e| format!("cannot make the {common_name}: {e}"))?;
-    let cert_pem = pem(authority.certificate())?;
+    let cert_pem = certificate_pem(authority.certificate())?;
     // The end as the certificate carries it, to the second.
     let end =
         fleet_core::ending::read::Ending::read(Path::new(common_name), authority.certificate())?
@@ -120,7 +121,7 @@ pub(super) fn server_certificate(
         .map_err(|e| format!("cannot sign with the {}: {e}", ca.common_name))?;
     let serial = fleet_core::ending::read::Ending::read(Path::new(&ca.common_name), &der)?.serial;
     Ok(Made {
-        cert_pem: pem(&der)?,
+        cert_pem: certificate_pem(&der)?,
         key_pem: key.to_pkcs8_pem()?,
         serial,
         cut,
@@ -154,10 +155,4 @@ fn name(organization: &Organization, common_name: &str) -> Subject {
         }
     }
     subject
-}
-
-/// A certificate (DER) as PEM.
-fn pem(der: &[u8]) -> Result<String, String> {
-    x509_cert::der::pem::encode_string("CERTIFICATE", x509_cert::der::pem::LineEnding::LF, der)
-        .map_err(|e| format!("cannot encode the certificate: {e}"))
 }

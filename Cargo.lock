@@ -1215,7 +1215,6 @@ dependencies = [
  "fleet-transport",
  "fleet-util",
  "hex",
- "ml-dsa",
  "rcgen",
  "reqwest",
  "ring",
@@ -1229,7 +1228,6 @@ dependencies = [
  "time",
  "tokio",
  "toml",
- "x509-cert 0.3.1",
  "x509-parser",
  "zeroize",
 ]

@@ -242,11 +242,11 @@ Ten crates in one workspace
   Server and the operator tool turn on, the adapter `issue` holds the random serial and the clock
   skew every issued certificate gets, the shape of a leaf by its role and the loading of a CA from
   its certificate and key file. In every build, the adapter `ml_dsa` answers whether the build
-  carries ML-DSA-65, reads an ML-DSA-65 public key and verifies with it, reads and builds an
-  ML-DSA-65 request, and with `issue` as well makes an ML-DSA-65 CA that issues leaves;
-  `ml_dsa::names` owns the `Subject` and `AltName` they take, and `ml_dsa` gives the PEM of what
-  they build. Without the feature `post-quantum` it answers "absent", and every operation that
-  needs ML-DSA-65 fails saying so
+  carries ML-DSA-65, reads an ML-DSA-65 public key and verifies with it, makes a signing key fresh
+  or from its 32-byte seed, reads and builds an ML-DSA-65 request, and with `issue` as well makes
+  an ML-DSA-65 CA that issues leaves; `ml_dsa::names` owns the `Subject` and `AltName` they take,
+  and `ml_dsa` gives the PEM of what they build. Without the feature `post-quantum` it answers
+  "absent", and every operation that needs ML-DSA-65 fails saying so
   ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). Behind the feature,
   `ml_dsa::linked`, which `ml_dsa` calls, holds the code that links `ml-dsa` and `x509-cert`.
   Through it, `read` checks that an ML-DSA CA issued
@@ -307,13 +307,18 @@ Ten crates in one workspace
   PKG-signed-packages-and-delivery)
   — its `pki` commands make the fleet's certificates and, through
   `token`, the CA keys and the audit key on a PKCS#11 token, and `pki p12-extract` takes a pair out
-  of a PKCS#12 file (OPS-operator-program-fleetctl). `pki::ml_dsa`, only with `post-quantum`, makes
-  the ML-DSA-65 CAs and server certificates through `fleet_pki::ml_dsa`
-  (SEC-agent-plane-ml-dsa-chains). `gpgv` verifies an upstream's OpenPGP signature
-  (OPS-operator-program-fleetctl §29); no command calls it yet. `fetch` reads every download
-  within a cap, and `fetch::upstream` holds the parsers of what upstream sends; the crate has no
-  library, so the fuzz targets `checksum_file` and `release_listing` compile that file by its path
-  (Q-2). What it holds in memory it reads with `fleet_transport::response::read_within`, and it
+  of a PKCS#12 file (OPS-operator-program-fleetctl). `pki::ml_dsa` makes the ML-DSA-65 CAs and
+  server certificates through `fleet_pki::ml_dsa`, on its `Subject` and `AltName` and as its PEM
+  (SEC-agent-plane-ml-dsa-chains), and `package` makes the ML-DSA-65 package key from its seed and
+  signs with it there too. The crate names neither `ml-dsa` nor `x509-cert`, and no code of it
+  changes with `post-quantum`: `main` passes `fleet_pki::ml_dsa::available` to `package` and
+  `pki`, which refuse every ML-DSA option where it answers "absent"
+  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). `gpgv` verifies an
+  upstream's OpenPGP signature (OPS-operator-program-fleetctl §29); no command calls it yet.
+  `fetch` reads every download within a cap, and `fetch::upstream` holds the parsers of what
+  upstream sends; the crate has no library, so the fuzz targets `checksum_file` and
+  `release_listing` compile that file by its path (Q-2). What it holds in memory it reads with
+  `fleet_transport::response::read_within`, and it
   names `fleet-transport` with `response` alone, so it links no WebSocket and no server stack
   through it. It builds its HTTPS clients with `fleet-tls` and names neither `opamp` nor
   `opamp-connect`. The crate

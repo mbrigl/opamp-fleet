@@ -43,9 +43,9 @@
 # SEC-key-exchange-hybrid-ml-kem §7). So the dependency graph of the default build is held to name
 # neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the feature to name both; and
 # the workspace is built, tested and linted both ways: once as it stands, and once with the feature
-# of fleet-pki, fleet-tls and fleet-tools. fleet-core, fleet-transport and opamp-connect have none,
-# and fleet-agent and fleet-server name their own in no code: they decide by the run-time answers
-# of fleet-pki and fleet-tls (DEV-post-quantum-in-tls-pki §2, §5).
+# of fleet-pki and fleet-tls. fleet-core, fleet-transport and opamp-connect have none, and
+# fleet-agent, fleet-server and fleet-tools name their own in no code: they decide by the run-time
+# answers of fleet-pki and fleet-tls (DEV-post-quantum-in-tls-pki §2, §5).
 #
 # The products' development dependencies turn on `post-quantum` of fleet-pki and of fleet-tls, so
 # the default pass tests both with the feature, as every test build of the workspace does. Where
@@ -249,10 +249,10 @@ if ((scoped)); then
   for c in ${AFFECTED[@]+"${AFFECTED[@]}"}; do sel+=(-p "$c"); done
 fi
 # The crates of the post-quantum pass, and the feature of each, as Cargo takes them at the
-# workspace root. fleet-agent and fleet-server keep a feature that only forwards to fleet-pki and
-# fleet-tls, and name it in no code, so their tests are those of the default pass
+# workspace root. fleet-agent, fleet-server and fleet-tools keep a feature that only forwards to
+# fleet-pki and fleet-tls, and name it in no code, so their tests are those of the default pass
 # (DEV-post-quantum-in-tls-pki §2, §3).
-pq_crates=(fleet-pki fleet-tls fleet-tools)
+pq_crates=(fleet-pki fleet-tls)
 pq_features="$(printf '%s/post-quantum,' "${pq_crates[@]}")"
 pq_features="${pq_features%,}"
 pq_packs=()
@@ -448,8 +448,12 @@ if ((${#pq_packs[@]})) && ((changed_mode)); then
   if ((${#others[@]})); then
     default_list="$(cargo nextest list "${sel[@]}" --locked -T oneline)"
   fi
+  # An empty list, read where the pass holds crates of the cryptography alone, is no line: an
+  # empty key is no subscript of an associative array.
   declare -A in_default=()
-  while IFS= read -r line; do in_default[$line]=1; done <<< "$default_list"
+  while IFS= read -r line; do
+    if [[ -n "$line" ]]; then in_default[$line]=1; fi
+  done <<< "$default_list"
   # A test is a line '<binary id> <test name>'; the binary id begins with its package's name.
   filter="" count=0
   while read -r binary name; do
