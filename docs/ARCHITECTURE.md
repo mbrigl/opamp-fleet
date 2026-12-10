@@ -664,8 +664,13 @@ nowhere and the test does not exempt it.
   (`service::enrol::prepare`). A run that answered the questionnaire or
   `--endpoint` hands the enrolment the endpoint and the CA certificates it copied
   (`config_init::Answered`), which stand in for what the file says by then; the answered CA file
-  itself is read as the enrolment reads one, and only its certificates are kept. `--endpoint` over a
-  kept file refuses the enrolment where the file names another endpoint. With `--no-wait` the
+  itself is read as the enrolment reads one, and only its certificates are kept. With `--proxy` and
+  Basic, the install copies `--proxy-password-file` owner-only into the data root as
+  `proxy-password`, the new file's `[proxy] password_file` names the copy, and the enrolment the
+  run answered goes through the answered proxy; a kept file takes none of the proxy options
+  ([CLT-proxy-tunnel-in-fleet-transport](adr/CLT-proxy-tunnel-in-fleet-transport.md)).
+  `--endpoint` over a kept file refuses the enrolment where the file names another endpoint. With
+  `--no-wait` the
   install connects to nothing: `service::enrol::leave` writes the identity it read into the state
   directory, owner-only, and starts the service. The service's start reads it back once, at most
   64 KiB (`take_left`), enrols with it through the install's loop before any Supervisor
@@ -932,7 +937,12 @@ the `.deb`, `.rpm` and `.msi` from `packaging/`, and the Server's image
 ([OPS-releases-glibc-floor-installers](adr/OPS-releases-glibc-floor-installers.md)). It renders
 `install.sh`, `install.ps1` and the winget manifest with the release's checksums
 ([CLT-install-script-and-winget](adr/CLT-install-script-and-winget.md),
-[CLT-install-script-holds-its-msi](adr/CLT-install-script-holds-its-msi.md)). The Linux packages
+[CLT-install-script-holds-its-msi](adr/CLT-install-script-holds-its-msi.md)). Both scripts fetch
+the release through the proxy their `--proxy` or `-Proxy` names. `install.sh` passes the proxy
+options on to `service install`; `install.ps1` passes them to the `.msi` as `PROXY`, `NOPROXY`,
+`PROXYUSERNAME` and `PROXYPASSWORDFILE`, which the `.msi` hands to `service install`
+([CLT-proxy-tunnel-in-fleet-transport](adr/CLT-proxy-tunnel-in-fleet-transport.md)). The Linux
+packages
 ship `sysusers.conf`, which declares the service's account to `systemd-sysusers`
 ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
 
