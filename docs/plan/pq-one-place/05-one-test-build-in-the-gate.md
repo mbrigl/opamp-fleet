@@ -10,9 +10,10 @@ The local gate builds, tests and lints the workspace once, and a check holds the
   the feature (tickets 01 and 02), and gains a `cargo check` of the libraries and binaries of
   `fleet-agent`, `fleet-server` and `fleet-tools` without it.
 - Its dependency graph checks stay: the default normal and build graph names no `ml-dsa` and no
-  `libcrux-ml-kem`, and the graph with the three binaries' features names both. The default graph
-  must also name no `x509-cert` of the version `fleet-pki` uses, checked by version, since an
-  older `x509-cert` is in that graph through another crate.
+  `libcrux-ml-kem`, and the graph with the three binaries' features names both. In the default graph
+  `fleet-pki` has no edge to `x509-cert` (DEV-post-quantum-in-tls-pki §1), checked on the
+  inverted tree of `x509-cert`, since the same version reaches that graph through `fleet-core`'s
+  `p12-keystore` (`cms`, `pkcs12`).
 - `scripts/test-check-rust.sh` fails when the script runs a second workspace pass with the
   feature, omits the no-feature run, or omits the `cargo check` of the binaries.
 - The structural test of the dependency direction fails when a product's source, test, example or
@@ -55,8 +56,9 @@ The local gate builds, tests and lints the workspace once, and a check holds the
   the structural test reads it, then it fails naming the call; each check that ticket 02 gives
   the TLS capability is held to `fleet-tls`'s answer the same way. On the tree after ticket 04 it
   passes.
-- [ ] Given a default graph that names `x509-cert` of `fleet-pki`'s version, when the graph check
-  runs, then it fails; today's graph passes it.
+- [ ] Given a default graph in which `fleet-pki` depends on `x509-cert`, when the graph check
+  runs, then it fails; today's graph, with `x509-cert` reached through `p12-keystore` alone,
+  passes it.
 - [ ] Given `scripts/check-interop.sh` and `scripts/check-client-platform.sh`, when they run,
   then each builds once and names no `<crate>/post-quantum`; the platform check's self-test
   passes.

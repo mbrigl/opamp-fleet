@@ -31,10 +31,10 @@
   `dep:ml-dsa` and `dep:x509-cert`. The test
   `pki::tests::an_ml_dsa_server_certificate_keeps_the_encoding_of_its_names` pins the subject and
   SAN DER of a server certificate and of its CA; it carries the feature's `cfg` until this ticket.
-- The `cargo tree` criterion below cannot hold as written: `fleet-core` takes `x509-cert` 0.3.1,
-  the version `fleet-pki` uses, through `p12-keystore` (`cms`, `pkcs12`) into every build of
-  `fleet-tools`. Ticket 03 read the criterion for `fleet-server` as "names no `x509-cert` of its
-  own" (DEV-post-quantum-in-tls-pki §2), and the human decides the reading here.
+- `fleet-core` takes `x509-cert` 0.3.1, the version `fleet-pki` uses, through `p12-keystore`
+  (`cms`, `pkcs12`) into every build of `fleet-tools`. The criterion below therefore reads
+  DEV-post-quantum-in-tls-pki §2 as written: `fleet-tools` names no `x509-cert` of its own, and
+  the graph reaches it through no edge of `fleet-pki` (decided 2026-12-10 after ticket 03).
 
 ## Acceptance criteria
 
@@ -49,8 +49,9 @@
 - [ ] Given the capability passed as absent, when any ML-DSA option of `opamp-fleetctl` is given,
   then it is refused before any file is touched, with today's text naming the feature.
 - [ ] Given the workspace, when `cargo tree -p fleet-tools -e normal,build` runs with each feature
-  set but `post-quantum`, then it names neither `ml-dsa` nor `x509-cert` of the version
-  `fleet-pki` uses; and no source of `fleet-tools` names a type of `ml-dsa` or `x509-cert`.
+  set but `post-quantum`, then it names no `ml-dsa`, `fleet-tools` declares no `x509-cert`,
+  and no path to `x509-cert` runs through `fleet-pki`; and no source of `fleet-tools` names a type
+  of `ml-dsa` or `x509-cert`.
 - [ ] Given SoftHSM2 in the Dev Container, when the ML-DSA token test runs in the one build, then
   it runs rather than skips; the pre-push gate passes.
 
