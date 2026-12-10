@@ -367,7 +367,7 @@ mod tests {
     #[test]
     fn the_clients_long_lived_secrets_are_held_locked() {
         use crate::config::HeldBootstrapIdentity;
-        use crate::locked::Locked;
+        use crate::platform::locked::Locked;
         use crate::supervisor::endpoint::Endpoint;
         use crate::supervisor::ports::SupervisorContext;
         use crate::supervisor::process::Runner;

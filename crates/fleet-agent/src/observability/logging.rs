@@ -360,7 +360,7 @@ fn prepare(dir: &Path, private: bool) -> std::io::Result<()> {
 /// Only a regular file the Client owns, with one name, and named as the writer names its files
 /// is narrowed; anything else there is left as it is.
 fn keep_private(dir: &Path) -> std::io::Result<()> {
-    crate::storage::create_private_dir(dir)?;
+    crate::platform::storage::create_private_dir(dir)?;
     #[cfg(unix)]
     for entry in std::fs::read_dir(dir)? {
         use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};

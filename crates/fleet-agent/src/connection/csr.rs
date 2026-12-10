@@ -356,11 +356,11 @@ fn generate(config: &ClientConfig) -> Result<Vec<u8>, String> {
     // Held without following a link at its name, and each file written whole over a link at its
     // own: an install enrols as root in a directory that belongs to the service's account
     // (CLT-accounts-network-and-sysusers). Passed through by the process group where one is registered (CLT-accounts-network-and-sysusers §21).
-    crate::storage::create_shared_dir(
+    crate::platform::storage::create_shared_dir(
         &config.state_dir,
         &config.state_dir,
         config.process_account_group,
-        crate::storage::Shared::Traversed,
+        crate::platform::storage::Shared::Traversed,
     )
     .map_err(|e| format!("cannot create {}: {e}", config.state_dir.display()))?;
     let dir = HeldDir::open(&config.state_dir)

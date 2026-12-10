@@ -79,8 +79,8 @@ const OWNER: &str = "BA";
 /// explicit ACEs kept, and full control for [`KEEPERS`], inherited by everything in it, in place of
 /// what they were granted explicitly before.
 #[cfg(any(windows, test))]
-fn cut(current: &crate::win32::acl::Dacl) -> crate::win32::acl::Dacl {
-    use crate::win32::acl::{allow, Dacl};
+fn cut(current: &crate::platform::win32::acl::Dacl) -> crate::platform::win32::acl::Dacl {
+    use crate::platform::win32::acl::{allow, Dacl};
     let mut dacl = Dacl {
         flags: "PAI".to_string(),
         aces: current.explicit().aces,
@@ -94,8 +94,11 @@ fn cut(current: &crate::win32::acl::Dacl) -> crate::win32::acl::Dacl {
 /// The DACL of an entry beneath a root that is taken over (`/reset`): no explicit ACE, and what its
 /// parent `parent` passes on to it.
 #[cfg(any(windows, test))]
-fn taken_over(parent: &crate::win32::acl::Dacl, dir: bool) -> crate::win32::acl::Dacl {
-    crate::win32::acl::Dacl {
+fn taken_over(
+    parent: &crate::platform::win32::acl::Dacl,
+    dir: bool,
+) -> crate::platform::win32::acl::Dacl {
+    crate::platform::win32::acl::Dacl {
         flags: "AI".to_string(),
         aces: parent.passed_on(dir),
     }
@@ -115,12 +118,13 @@ fn taken_over(parent: &crate::win32::acl::Dacl, dir: bool) -> crate::win32::acl:
 #[cfg(windows)]
 fn take_over(
     dir: &std::path::Path,
-    process: Option<&crate::win32::Sid>,
-) -> std::io::Result<Vec<crate::win32::files::Passed>> {
-    use crate::win32::files::{walk, Access, Entry, Walk};
+    process: Option<&crate::platform::win32::Sid>,
+) -> std::io::Result<Vec<crate::platform::win32::files::Passed>> {
+    use crate::platform::win32::files::{walk, Access, Entry, Walk};
     let top = open_root(dir, Access::Owner)?;
     top.set_owner(OWNER)?;
-    let keepers_alone = crate::win32::acl::Dacl::parse("D:").map_err(std::io::Error::other)?;
+    let keepers_alone =
+        crate::platform::win32::acl::Dacl::parse("D:").map_err(std::io::Error::other)?;
     top.set_dacl(&cut(&keepers_alone))?;
     let mut passed = Vec::new();
     let how = Walk {
@@ -153,9 +157,9 @@ fn take_over(
 #[cfg(windows)]
 fn cut_off(
     dir: &std::path::Path,
-    process: Option<&crate::win32::Sid>,
-) -> std::io::Result<Vec<crate::win32::files::Passed>> {
-    use crate::win32::files::{walk, Access, Entry, Walk};
+    process: Option<&crate::platform::win32::Sid>,
+) -> std::io::Result<Vec<crate::platform::win32::files::Passed>> {
+    use crate::platform::win32::files::{walk, Access, Entry, Walk};
     let top = open_root(dir, Access::Dacl)?;
     top.set_dacl(&cut(&top.dacl()?))?;
     let mut passed = Vec::new();
@@ -183,8 +187,8 @@ fn cut_off(
 
 /// The warning that names what a walk of the install passed over.
 #[cfg(windows)]
-pub(crate) fn passed_warning(passed: &crate::win32::files::Passed) -> String {
-    use crate::win32::files::Passed;
+pub(crate) fn passed_warning(passed: &crate::platform::win32::files::Passed) -> String {
+    use crate::platform::win32::files::Passed;
     match passed {
         Passed::Owned(path) => format!(
             "{} belongs to the process account and was left as it is, with everything beneath it",
@@ -210,9 +214,9 @@ pub(crate) fn passed_warning(passed: &crate::win32::files::Passed) -> String {
 #[cfg(windows)]
 fn open_root(
     dir: &std::path::Path,
-    access: crate::win32::files::Access,
-) -> std::io::Result<crate::win32::files::Entry> {
-    let top = crate::win32::files::Entry::open(dir, access, true)?;
+    access: crate::platform::win32::files::Access,
+) -> std::io::Result<crate::platform::win32::files::Entry> {
+    let top = crate::platform::win32::files::Entry::open(dir, access, true)?;
     if !top.dir {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -306,12 +310,12 @@ pub fn restrict(
         return Ok(created);
     }
     let process = process
-        .map(crate::win32::Sid::parse)
+        .map(crate::platform::win32::Sid::parse)
         .transpose()
         .map_err(|e| format!("the process account: {e}"))?;
     // For as short as the walks take: an entry another account made, or one a Managed Process
     // protected from the Administrators, is opened all the same, and its owner set.
-    let _privileges = crate::win32::BackupPrivileges::enable()
+    let _privileges = crate::platform::win32::BackupPrivileges::enable()
         .map_err(|e| format!("cannot enable the backup and restore privileges: {e}"))?;
     for (index, (dir, treatment)) in plan.iter().enumerate() {
         if *treatment == Treatment::Untouched {
@@ -338,7 +342,7 @@ pub fn restrict(
             )
         })?;
         for passed in passed {
-            if !matches!(passed, crate::win32::files::Passed::Owned(_)) {
+            if !matches!(passed, crate::platform::win32::files::Passed::Owned(_)) {
                 println!("warning: {}", passed_warning(&passed));
             }
         }
@@ -378,7 +382,7 @@ const NEEDS_ADMINISTRATOR: &str = "the Windows service control manager denied ac
 #[cfg(test)]
 mod tests {
     use super::{cut, plan, taken_over, Treatment, ACCESS_DENIED, NEEDS_ADMINISTRATOR, OWNER};
-    use crate::win32::acl::Dacl;
+    use crate::platform::win32::acl::Dacl;
     use std::path::{Path, PathBuf};
 
     /// A data root a local user created before the install is theirs: as its owner they could
@@ -559,9 +563,9 @@ mod tests {
     #[test]
     fn on_windows_a_restricted_root_keeps_the_keepers_alone_and_enters_no_link() {
         use super::restrict;
+        use crate::platform::win32::files::{Access, Entry};
         use crate::service::ServiceLevel;
-        use crate::win32::files::{Access, Entry};
-        let me = crate::win32::own_sid().expect("own sid");
+        let me = crate::platform::win32::own_sid().expect("own sid");
         let sddl = |path: &Path| {
             Entry::open(path, Access::Read, false)
                 .and_then(|entry| entry.dacl())

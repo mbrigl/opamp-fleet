@@ -1030,7 +1030,7 @@ None.
   - the test harness of the wrapped kinds, in `crates/fleet-agent/tests/wrapped_supervisors.rs`:
     `the_harness_drives_a_kind_and_the_stub_reads_its_side_file` and
     `the_stub_records_each_sighup_and_survives_it` (clauses 6 and 7);
-  - the written configuration entries, in `crates/fleet-agent/src/storage.rs`:
+  - the written configuration entries, in `crates/fleet-agent/src/platform/storage.rs`:
     `no_entry_is_lost_to_another_entrys_temporary_name`,
     `entries_that_would_share_a_file_are_refused`,
     `an_entry_name_windows_cannot_hold_is_refused_on_every_host` and

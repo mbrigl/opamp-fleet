@@ -1752,7 +1752,7 @@ fn on_windows_a_managed_process_runs_under_the_process_account_and_reaches_only_
     // names (`storage::create_shared_dir`); the command kind this test runs names none, so the
     // test grants it.
     let process_sid =
-        fleet_agent::win32::virtual_account_sid(&agents_service_name()).expect("ascii");
+        fleet_agent::platform::win32::virtual_account_sid(&agents_service_name()).expect("ascii");
     grant_modify(&data, &format!("*{process_sid}"));
     // The second service keeps SeChangeNotifyPrivilege and no other, as the SCM holds it.
     {
@@ -1765,7 +1765,7 @@ fn on_windows_a_managed_process_runs_under_the_process_account_and_reaches_only_
             .expect("the second service");
         // SAFETY: the handle of `registered`, alive across the call.
         let privileges =
-            unsafe { fleet_agent::win32::required_privileges(registered.raw_handle()) }
+            unsafe { fleet_agent::platform::win32::required_privileges(registered.raw_handle()) }
                 .expect("its required privileges");
         assert_eq!(privileges, ["SeChangeNotifyPrivilege"]);
     }

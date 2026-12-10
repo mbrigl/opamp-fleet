@@ -438,7 +438,7 @@ pub(crate) fn reap_tombstones(
 /// removed (CLT-server-manages-set-and-logging §8): the entry is the root's own, and its tombstone stays beside it.
 #[cfg(unix)]
 fn move_aside(root: &Path, name: &str) -> std::io::Result<Aside> {
-    use crate::storage::handle;
+    use crate::platform::storage::handle;
     use std::os::fd::AsRawFd as _;
     let at = match handle::open_beneath(
         root,
@@ -567,7 +567,7 @@ fn bury(tombs: &[Tomb]) {
 /// Supervisors' root — and never through a link.
 #[cfg(unix)]
 fn remove_tomb(path: &Path) -> std::io::Result<()> {
-    use crate::storage::handle;
+    use crate::platform::storage::handle;
     use std::os::unix::ffi::OsStrExt as _;
     let (Some(root), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput));
@@ -631,7 +631,9 @@ fn start(
         Some(marks) => marks,
         None => {
             let marks: std::sync::Arc<dyn crate::supervisor::ports::HighWaterMarks> =
-                std::sync::Arc::new(crate::storage::HighWaterFile::open(&config.state_dir));
+                std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(
+                    &config.state_dir,
+                ));
             engine.set_high_water(marks.clone());
             marks
         }
@@ -669,7 +671,7 @@ pub fn offered_blocks(
         .ok_or_else(|| "the offer carries no configuration".to_string())?;
     // The set is stored as entry files once it applied; an entry no host can store is refused now,
     // before anything stops.
-    crate::storage::check_entry_names(offer)?;
+    crate::platform::storage::check_entry_names(offer)?;
     // Entries in name order: the composed map is unordered on the wire, and the written file
     // should not depend on iteration luck.
     let mut entries: Vec<(&String, &opamp::proto::AgentConfigObject)> = map.iter().collect();
@@ -2307,7 +2309,7 @@ mod tests {
     /// Verifies: PKG-versions-high-water-mark-floor, Q-6
     #[test]
     fn a_purged_and_re_added_supervisor_is_held_to_its_types_mark() {
-        use crate::storage::{HighWaterFile, Storage, HIGH_WATER_FILE};
+        use crate::platform::storage::{HighWaterFile, Storage, HIGH_WATER_FILE};
         use crate::supervisor::agent::AgentState;
         use crate::supervisor::ports::HighWaterMarks;
         use opamp::proto::ServerToAgent;
@@ -2326,7 +2328,7 @@ mod tests {
                 name.to_string(),
                 "otelcol".to_string(),
                 Storage::new(config.supervisor_dir(name)).expect("storage"),
-                crate::host::SystemHost,
+                crate::platform::host::SystemHost,
             )
             .expect("agent")
             .with_high_water(marks.clone());
@@ -2455,7 +2457,7 @@ mod tests {
         )
         .expect("write");
         let config = ClientConfig::load(&path).expect("load");
-        crate::storage::Storage::new(config.state_dir.clone())
+        crate::platform::storage::Storage::new(config.state_dir.clone())
             .expect("storage")
             .store_remote_config(&offer_of(&[("fleet", stored)]))
             .expect("store");

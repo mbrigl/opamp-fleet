@@ -7,7 +7,7 @@
 #![cfg(target_os = "linux")]
 
 use fleet_agent::config::ClientConfig;
-use fleet_agent::locked::SecretKind;
+use fleet_agent::platform::locked::SecretKind;
 
 /// Whether the kernel holds the page at `address` locked: the `lo` flag of the mapping that holds
 /// it in `/proc/self/smaps`. A lock splits a mapping, so the flag is the page's own.

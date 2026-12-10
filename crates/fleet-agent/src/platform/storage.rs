@@ -702,7 +702,7 @@ pub(crate) fn create_data_dir(
 /// Managed Processes' own directory and nothing of the Client's.
 #[cfg(any(windows, test))]
 pub(crate) fn grant_aces(sid: &str, shared: Shared) -> Option<[Vec<String>; 3]> {
-    use crate::win32::acl::{allow, DELETE, MODIFY, READ_EXECUTE};
+    use crate::platform::win32::acl::{allow, DELETE, MODIFY, READ_EXECUTE};
     match shared {
         Shared::Traversed => None,
         Shared::Read => Some([
@@ -724,13 +724,13 @@ pub(crate) fn grant_aces(sid: &str, shared: Shared) -> Option<[Vec<String>; 3]> 
 /// Creates `dir` beneath `root` where it is missing and grants the process account `group` — its
 /// SID, on Windows — what `shared` says of it (CLT-accounts-network-and-sysusers §21). Every component from `root` to
 /// `dir` is opened as itself and held while the next is opened, none a link
-/// ([`crate::win32::files::open_beneath`]), and the DACL is set on the handle of `dir`. What is
+/// ([`crate::platform::win32::files::open_beneath`]), and the DACL is set on the handle of `dir`. What is
 /// already in it is granted the same where `dir` was not granted it yet — a directory a Managed
 /// Process wrote before a process account was registered — walked without entering a link and
 /// past what the process account owns, which is its own already.
 #[cfg(windows)]
 fn grant(root: &Path, dir: &Path, group: ProcessAccountGroup, shared: Shared) -> io::Result<()> {
-    use crate::win32::files::{grant_tree, open_beneath, Access};
+    use crate::platform::win32::files::{grant_tree, open_beneath, Access};
     let aces = grant_aces(group.0, shared);
     let access = if aces.is_some() {
         Access::Dacl
@@ -741,7 +741,7 @@ fn grant(root: &Path, dir: &Path, group: ProcessAccountGroup, shared: Shared) ->
     let Some([on_top, on_dir, on_file]) = aces else {
         return Ok(());
     };
-    let process = crate::win32::Sid::parse(group.0).map_err(io::Error::other)?;
+    let process = crate::platform::win32::Sid::parse(group.0).map_err(io::Error::other)?;
     let passed = grant_tree(
         &made,
         group.0,
@@ -750,7 +750,7 @@ fn grant(root: &Path, dir: &Path, group: ProcessAccountGroup, shared: Shared) ->
         false,
     )?;
     for passed in passed {
-        use crate::win32::files::Passed;
+        use crate::platform::win32::files::Passed;
         match passed {
             Passed::Owned(_) => {}
             Passed::HardLinked(path) => warn!(
@@ -1551,8 +1551,8 @@ mod windows_grants {
     #[test]
     fn on_windows_a_share_is_made_through_no_junction() {
         use super::{create_shared_dir, ProcessAccountGroup};
-        use crate::win32::files::{Access, Entry};
-        let group = ProcessAccountGroup(crate::win32::LOCAL_SERVICE);
+        use crate::platform::win32::files::{Access, Entry};
+        let group = ProcessAccountGroup(crate::platform::win32::LOCAL_SERVICE);
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path().join("supervisor");
         let outside = dir.path().join("outside");

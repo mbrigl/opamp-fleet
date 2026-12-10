@@ -27,8 +27,8 @@ use tracing::{info, warn};
 
 use crate::config::{ClientConfig, SupervisorBlock};
 use crate::engine::{Engine, EngineAgent};
+use crate::platform::storage::{DroppedRemoteConfig, DroppedStoredSet, HighWaterFile, Storage};
 use crate::shutdown::{shutdown_channel, Shutdown};
-use crate::storage::{DroppedRemoteConfig, DroppedStoredSet, HighWaterFile, Storage};
 
 use agent::AgentState;
 use block::{find_plugin, resolve, take_program, Resolved};
@@ -160,14 +160,18 @@ pub fn build_engine(
         AgentState::new_reconciled(
             config.name.clone(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
             |stored| {
                 crate::reconfigure::stored_set_holds(&config.state_dir, &config.supervisors, stored)
             },
         )
     } else {
         drop_stored_supervisor_set(&storage);
-        AgentState::new_without_remote_config(config.name.clone(), storage, crate::host::SystemHost)
+        AgentState::new_without_remote_config(
+            config.name.clone(),
+            storage,
+            crate::platform::host::SystemHost,
+        )
     };
     let mut self_state = declare_heartbeat(
         config,
@@ -359,11 +363,11 @@ pub fn start_supervisor(
     // (CLT-accounts-network-and-sysusers §21). Left as it is made where no process account is registered.
     if config.process_account_group.is_some() {
         let root = config.supervisors_root();
-        crate::storage::create_shared_dir(
+        crate::platform::storage::create_shared_dir(
             &root,
             &root,
             config.process_account_group,
-            crate::storage::Shared::Traversed,
+            crate::platform::storage::Shared::Traversed,
         )
         .map_err(|e| format!("cannot prepare {}: {e}", root.display()))?;
     }
@@ -390,14 +394,14 @@ pub fn start_supervisor(
             block.name.clone(),
             service_name,
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
     } else {
         AgentState::supervised_without_remote_config(
             block.name.clone(),
             service_name,
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
     };
     let mut state = declare_heartbeat(
@@ -934,7 +938,7 @@ mod tests {
         assert!(
             dir.path()
                 .join("state")
-                .join(crate::storage::HIGH_WATER_FILE)
+                .join(crate::platform::storage::HIGH_WATER_FILE)
                 .is_file(),
             "the seeded mark is written"
         );
@@ -949,7 +953,9 @@ mod tests {
         let (_tx, shutdown) = shutdown_channel();
         let config = two_of_a_type(dir.path());
         std::fs::create_dir_all(&config.state_dir).expect("state");
-        let file = config.state_dir.join(crate::storage::HIGH_WATER_FILE);
+        let file = config
+            .state_dir
+            .join(crate::platform::storage::HIGH_WATER_FILE);
         std::fs::write(&file, "{ not json").expect("write");
 
         let mut engine =
@@ -959,7 +965,7 @@ mod tests {
             let (downloads, why) = offer_to(&mut engine, index, "9.0.0");
             assert!(!downloads, "{index}: nothing is fetched");
             assert!(
-                why.contains(crate::storage::HIGH_WATER_FILE),
+                why.contains(crate::platform::storage::HIGH_WATER_FILE),
                 "{index}: {why}"
             );
         }
@@ -990,7 +996,9 @@ mod tests {
         drop(engine);
 
         std::fs::write(
-            config.state_dir.join(crate::storage::HIGH_WATER_FILE),
+            config
+                .state_dir
+                .join(crate::platform::storage::HIGH_WATER_FILE),
             r#"{"another-type": "2.0.0"}"#,
         )
         .expect("remove the type's entry");
@@ -1420,7 +1428,7 @@ mod tests {
         let supervisor_dir = config.supervisor_dir("agent");
         let config_dir = store_offer(&supervisor_dir);
         assert!(config_dir
-            .join(crate::storage::SUPPLEMENTARY_FILE)
+            .join(crate::platform::storage::SUPPLEMENTARY_FILE)
             .is_file());
         std::fs::write(config_dir.join("edited"), "operator: 1\n").expect("overwrite");
         std::fs::write(config_dir.join("local.yaml"), "mine: 1\n").expect("operator's file");
@@ -1430,7 +1438,9 @@ mod tests {
         assert!(!supervisor_dir.join("remote-config.pb").exists());
         assert!(!config_dir.join("fleet").exists());
         assert!(!config_dir.join("ruleset").exists());
-        assert!(!config_dir.join(crate::storage::SUPPLEMENTARY_FILE).exists());
+        assert!(!config_dir
+            .join(crate::platform::storage::SUPPLEMENTARY_FILE)
+            .exists());
         assert_eq!(
             std::fs::read_to_string(config_dir.join("edited")).expect("kept"),
             "operator: 1\n"
@@ -1486,7 +1496,7 @@ mod tests {
             "fleet",
             "ruleset",
             "edited",
-            crate::storage::SUPPLEMENTARY_FILE,
+            crate::platform::storage::SUPPLEMENTARY_FILE,
         ] {
             assert!(config_dir.join(kept).is_file(), "{kept} was touched");
         }
@@ -1695,7 +1705,7 @@ mod tests {
             "fleet",
             "ruleset",
             "edited",
-            crate::storage::SUPPLEMENTARY_FILE,
+            crate::platform::storage::SUPPLEMENTARY_FILE,
         ] {
             assert!(config_dir.join(kept).is_file(), "{kept} was touched");
         }

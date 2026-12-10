@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** the account a `service install` chooses, accepts, sets and hands the roots to, `--run-as`, `--process-account` and `--no-process-account`, and the second service in `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/run_as.rs`, `crates/fleet-agent/src/service/manager.rs`, `crates/fleet-agent/src/service/runtime.rs`, `crates/fleet-agent/src/service/windows.rs`, `crates/fleet-agent/src/service/layout.rs`, `crates/fleet-agent/src/service/windows_config.rs`, `crates/fleet-agent/src/service/windows_rights.rs` and `crates/fleet-agent/src/service/withdrawal.rs`, the systemd units, launchd plists and SCM entries the install registers, `service start`, `service stop` and `service uninstall` on Windows, the install lock, the pipe, the job objects, the security of the second service's process and threads and the handle-based walks in `crates/fleet-agent/src/win32.rs` and `crates/fleet-agent/src/win32/`, the no-follow adapter `crates/fleet-util/src/nofollow.rs` and the state the Client keeps through it in `crates/fleet-agent/src/storage.rs`, `crates/fleet-agent/src/connection/csr.rs`, `crates/fleet-agent/src/connection/settings.rs` and `crates/fleet-agent/src/connection/tls.rs`, every place a Supervisor starts a program in `crates/fleet-agent/src/supervisor/process.rs`, the channel in `crates/fleet-agent/src/supervisor/channel.rs` and `crates/fleet-agent/src/supervisor/channel/windows.rs`, `supervisor_dir` and the Supervisors' directories with their modes, owning accounts and ACLs, the modes a package archive gives a program, `packaging/linux/postinst`, `packaging/linux/postrm` and the `sysusers.d` entry under `packaging/linux/`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/windows/supervisor.wxs`, the Windows service smoke in `crates/fleet-agent/tests/service_smoke.rs`, the enrolment `service install` and `service config` run in `crates/fleet-agent/src/service/enrol.rs` and what the questionnaire and `--endpoint` hand it in `crates/fleet-agent/src/config/init.rs`, the log directory the Client narrows in `crates/fleet-agent/src/observability/logging.rs`, and every document that tells an operator which account the Client or a Managed Process runs as or what the separation by a process account holds against a Managed Process on Windows
+- **Applies to:** the account a `service install` chooses, accepts, sets and hands the roots to, `--run-as`, `--process-account` and `--no-process-account`, and the second service in `crates/fleet-agent/src/main.rs`, `crates/fleet-agent/src/service/run_as.rs`, `crates/fleet-agent/src/service/manager.rs`, `crates/fleet-agent/src/service/runtime.rs`, `crates/fleet-agent/src/service/windows.rs`, `crates/fleet-agent/src/service/layout.rs`, `crates/fleet-agent/src/service/windows_config.rs`, `crates/fleet-agent/src/service/windows_rights.rs` and `crates/fleet-agent/src/service/withdrawal.rs`, the systemd units, launchd plists and SCM entries the install registers, `service start`, `service stop` and `service uninstall` on Windows, the install lock, the pipe, the job objects, the security of the second service's process and threads and the handle-based walks in `crates/fleet-agent/src/platform/win32.rs` and `crates/fleet-agent/src/platform/win32/`, the no-follow adapter `crates/fleet-util/src/nofollow.rs` and the state the Client keeps through it in `crates/fleet-agent/src/platform/storage.rs`, `crates/fleet-agent/src/connection/csr.rs`, `crates/fleet-agent/src/connection/settings.rs` and `crates/fleet-agent/src/connection/tls.rs`, every place a Supervisor starts a program in `crates/fleet-agent/src/supervisor/process.rs`, the channel in `crates/fleet-agent/src/supervisor/channel.rs` and `crates/fleet-agent/src/supervisor/channel/windows.rs`, `supervisor_dir` and the Supervisors' directories with their modes, owning accounts and ACLs, the modes a package archive gives a program, `packaging/linux/postinst`, `packaging/linux/postrm` and the `sysusers.d` entry under `packaging/linux/`, the `[package.metadata.deb]` and `[package.metadata.generate-rpm]` tables of `crates/fleet-agent/Cargo.toml`, `packaging/windows/supervisor.wxs`, the Windows service smoke in `crates/fleet-agent/tests/service_smoke.rs`, the enrolment `service install` and `service config` run in `crates/fleet-agent/src/service/enrol.rs` and what the questionnaire and `--endpoint` hand it in `crates/fleet-agent/src/config/init.rs`, the log directory the Client narrows in `crates/fleet-agent/src/observability/logging.rs`, and every document that tells an operator which account the Client or a Managed Process runs as or what the separation by a process account holds against a Managed Process on Windows
 
 ## Context
 
@@ -1539,12 +1539,13 @@ None.
   open to the id's reuse, which polkit answered with the process's start time and later pidfds.
 - The code: `crates/fleet-agent/src/supervisor/process.rs`, the three places a program is started
   (the Managed Process, the version probe, the preflight) and the token set last;
-  `crates/fleet-agent/src/storage.rs` and `crates/fleet-util/src/nofollow.rs`, the no-follow
-  adapter; `crates/fleet-agent/src/service/run_as.rs`, the account resolution and the
+  `crates/fleet-agent/src/platform/storage.rs` and `crates/fleet-util/src/nofollow.rs`, the
+  no-follow adapter; `crates/fleet-agent/src/service/run_as.rs`, the account resolution and the
   hand-over's descriptor-based walk; `crates/fleet-agent/src/service/windows_config.rs`;
-  `crates/fleet-agent/src/supervisor/channel/windows.rs` and `crates/fleet-agent/src/win32.rs`,
-  the DACLs of the second service's process and threads and the Client's hold on the peer's
-  process; `packaging/linux/postinst`; `packaging/windows/supervisor.wxs`; `docs/HARDENING.md`.
+  `crates/fleet-agent/src/supervisor/channel/windows.rs` and
+  `crates/fleet-agent/src/platform/win32.rs`, the DACLs of the second service's process and threads
+  and the Client's hold on the peer's process; `packaging/linux/postinst`;
+  `packaging/windows/supervisor.wxs`; `docs/HARDENING.md`.
 
 ## Consequences
 
@@ -1793,7 +1794,8 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
       `the_configuration_is_not_written_through_a_data_root_junction`,
       `the_state_directory_is_created_through_no_junction` and
       `the_current_pointer_is_not_switched_through_a_layout_root_junction`.
-  - `crates/fleet-agent/src/storage.rs`: `no_entry_is_lost_to_another_entrys_temporary_name`,
+  - `crates/fleet-agent/src/platform/storage.rs`:
+    `no_entry_is_lost_to_another_entrys_temporary_name`,
     `a_replaced_entry_is_the_runtimes_own_and_owner_only`.
 - `crates/fleet-agent/tests/privileged_steps_follow_no_link.rs` (clause 11):
   `privileged_modules_change_the_account_s_directories_through_held_directories_only` and
@@ -1822,7 +1824,7 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
     whose peer is not the Client's account (`a_peer_of_another_uid_is_refused`). Closing the
     Client's connection stops every program the second service started
     (`closing_the_connection_stops_the_whole_process_group`).
-  - In `crates/fleet-agent/src/storage.rs` and `csr.rs`: the modes and owning accounts of
+  - In `crates/fleet-agent/src/platform/storage.rs` and `csr.rs`: the modes and owning accounts of
     clause 21, and that the Client's key stays `0600` and owned by the Client. The tests are
     `with_a_process_account_its_group_reads_only_what_it_runs_on` and
     `with_a_process_account_the_request_and_the_certificate_are_owner_only`.
@@ -1970,7 +1972,7 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
 
 - Clauses 29 to 32, each test named after its clause:
   - clause 29: `a_link_above_a_root_is_followed_only_where_it_is_trusted` in
-    `crates/fleet-agent/src/storage.rs`;
+    `crates/fleet-agent/src/platform/storage.rs`;
   - clause 30: `a_device_a_tls_path_names_is_refused_unread`,
     `a_tls_file_over_the_bound_is_refused` and
     `a_tls_path_deeper_in_the_account_s_directory_is_refused` in
@@ -2093,13 +2095,13 @@ These tests carry the marker too, by file:
   `a_failed_clear_keeps_the_record`,
   `a_record_reads_back_and_what_is_none_is_refused`,
   `a_withdrawal_walks_no_supervisors_root_outside_the_installs_roots`.
-- `crates/fleet-agent/src/win32.rs` (clauses 6, 16 and 19): `a_sid_is_read_canonically`,
+- `crates/fleet-agent/src/platform/win32.rs` (clauses 6, 16 and 19): `a_sid_is_read_canonically`,
   `a_virtual_accounts_sid_is_derived_from_its_services_name`,
   `the_derived_sid_is_the_one_the_system_looks_up`.
-- `crates/fleet-agent/src/win32/acl.rs` (clause 21):
+- `crates/fleet-agent/src/platform/win32/acl.rs` (clause 21):
   `a_child_inherits_by_the_rules_of_ace_inheritance`,
   `a_dacl_is_read_as_the_system_writes_it`, `a_grant_replaces_the_accounts_explicit_ace_in_order`.
-- `crates/fleet-agent/src/storage.rs` (clauses 12, 15, 21, 24 and 29):
+- `crates/fleet-agent/src/platform/storage.rs` (clauses 12, 15, 21, 24 and 29):
   `a_data_directory_written_before_is_given_to_the_group_once_shared`,
   `a_hard_link_in_config_to_a_private_file_is_not_shared`,
   `a_link_above_a_root_is_followed_only_where_it_is_trusted`,

@@ -129,7 +129,7 @@ fn marking_child() {
     if std::env::var_os(CHILD).is_none() {
         return;
     }
-    fleet_agent::process_marks::mark();
+    fleet_agent::platform::process_marks::mark();
     let limit = core_limit();
     println!("core limit {} {}", limit.rlim_cur, limit.rlim_max);
 }

@@ -253,10 +253,10 @@ pub struct Agents {
     pub client_uid: u32,
     /// That account's SID, which the Client accepts as the owner of the pipe.
     #[cfg(windows)]
-    pub sid: crate::win32::Sid,
+    pub sid: crate::platform::win32::Sid,
     /// The SID of the Client's account, the one client the second service serves.
     #[cfg(windows)]
-    pub client_sid: crate::win32::Sid,
+    pub client_sid: crate::platform::win32::Sid,
     /// Where it listens: [`agents_socket`].
     pub socket: PathBuf,
 }
@@ -543,7 +543,7 @@ fn socket_dir(dir: &Path, uid: u32, gid: u32) -> Result<(), String> {
 /// it: the path to it is the platform's, `/Library/Application Support`, and root's.
 #[cfg(all(unix, any(target_os = "macos", test)))]
 fn socket_parent(dir: &Path) -> std::io::Result<(std::os::fd::OwnedFd, std::ffi::CString)> {
-    use crate::storage::handle;
+    use crate::platform::storage::handle;
     use std::os::unix::ffi::OsStrExt as _;
     let (Some(parent), Some(name)) = (dir.parent(), dir.file_name()) else {
         return Err(std::io::Error::new(
@@ -3147,8 +3147,8 @@ mod tests {
     fn agents() -> Agents {
         Agents {
             account: r"NT SERVICE\opamp-fleet-agents".to_string(),
-            sid: crate::win32::Sid::parse("S-1-5-80-1-2-3-4-5").expect("sid"),
-            client_sid: crate::win32::Sid::parse("S-1-5-80-6-7-8-9-10").expect("sid"),
+            sid: crate::platform::win32::Sid::parse("S-1-5-80-1-2-3-4-5").expect("sid"),
+            client_sid: crate::platform::win32::Sid::parse("S-1-5-80-6-7-8-9-10").expect("sid"),
             socket: agents_socket(),
         }
     }

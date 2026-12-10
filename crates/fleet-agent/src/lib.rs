@@ -18,16 +18,13 @@ pub mod config;
 pub mod connection;
 pub mod engine;
 pub mod gateway;
-pub mod host;
-pub mod locked;
 pub mod observability;
 pub mod packages;
-pub mod process_marks;
+pub mod platform;
 pub mod product;
 pub mod reconfigure;
 pub mod service;
 pub mod shutdown;
-pub mod storage;
 pub mod supervisor;
 #[cfg(test)]
 mod test_support;
@@ -35,8 +32,6 @@ mod test_support;
 #[cfg(test)]
 #[path = "../../fleet-transport/src/client/connect_proxy.rs"]
 mod connect_proxy;
-#[cfg(any(windows, test))]
-pub mod win32;
 
 /// Skips the test `test`, which needs what this host lacks — `needs` — and says so; on CI, whose
 /// runners have it, fails the test instead: a test that passes without running decides nothing.

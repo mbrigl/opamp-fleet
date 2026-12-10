@@ -13,7 +13,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::locked::{Locked, SecretKind};
+use crate::platform::locked::{Locked, SecretKind};
 use fleet_transport::server::listen::{Handle, Listener, HEADER_READ_TIMEOUT};
 use opamp::proto::{AgentToServer, ServerCapabilities, ServerToAgent, ServerToAgentFlags};
 use opamp_connect::server::{

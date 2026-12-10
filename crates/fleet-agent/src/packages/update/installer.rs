@@ -490,7 +490,7 @@ fn record_end(
 /// (PKG-versions-high-water-mark-floor §21).
 pub struct Installer {
     state_dir: PathBuf,
-    archive_key: Option<crate::locked::Locked<String>>,
+    archive_key: Option<crate::platform::locked::Locked<String>>,
     probation: Option<UpdateMarker>,
     probation_deadline: Duration,
     floors: Option<(String, std::sync::Arc<dyn PackageFloors>)>,
@@ -504,7 +504,7 @@ impl Installer {
     #[must_use]
     pub fn new(
         state_dir: PathBuf,
-        archive_key: Option<crate::locked::Locked<String>>,
+        archive_key: Option<crate::platform::locked::Locked<String>>,
         probation: Option<UpdateMarker>,
         probation_deadline: Duration,
     ) -> Self {

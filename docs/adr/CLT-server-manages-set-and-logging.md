@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/reconfigure.rs (the Supervisor-set apply), crates/fleet-agent/src/config/mod.rs (the `server_manages_set` and `remote_config_disabled` keys), the capability set and the handling of a received or stored remote configuration of the Client Agent and of a Supervisor's Agent in crates/fleet-agent/src/supervisor/agent.rs and crates/fleet-agent/src/supervisor/agent/remote_config.rs, the delivered-block check (`check_delivered_block`) in crates/fleet-agent/src/supervisor/mod.rs and crates/fleet-agent/src/supervisor/delivered.rs and what each kind states for it, the stored `remote-config.pb` and entry files in crates/fleet-agent/src/storage.rs, the `[supervisors]` section of supervisor.toml (`delivered_env`, `delivered_args`, `server_manages_set` and `remote_config_disabled`), and the `[logging]` table an offered entry may carry
+- **Applies to:** crates/fleet-agent/src/reconfigure.rs (the Supervisor-set apply), crates/fleet-agent/src/config/mod.rs (the `server_manages_set` and `remote_config_disabled` keys), the capability set and the handling of a received or stored remote configuration of the Client Agent and of a Supervisor's Agent in crates/fleet-agent/src/supervisor/agent.rs and crates/fleet-agent/src/supervisor/agent/remote_config.rs, the delivered-block check (`check_delivered_block`) in crates/fleet-agent/src/supervisor/mod.rs and crates/fleet-agent/src/supervisor/delivered.rs and what each kind states for it, the stored `remote-config.pb` and entry files in crates/fleet-agent/src/platform/storage.rs, the `[supervisors]` section of supervisor.toml (`delivered_env`, `delivered_args`, `server_manages_set` and `remote_config_disabled`), and the `[logging]` table an offered entry may carry
 
 ## Context
 
@@ -732,7 +732,7 @@ None.
     `crates/fleet-agent/src/supervisor/mod.rs`;
   - `SupervisorsConfig` in `crates/fleet-agent/src/config/mod.rs`;
   - `store_remote_config`, `drop_remote_config` and `config_entries` in
-    `crates/fleet-agent/src/storage.rs`;
+    `crates/fleet-agent/src/platform/storage.rs`;
   - the self-Agent dispatch in `crates/fleet-agent/src/engine.rs`;
   - `apply_inner` in `crates/fleet-agent/src/reconfigure.rs`;
   - each kind's configuration source in `collector.rs` and `command.rs`;
@@ -904,7 +904,7 @@ None.
     - `an_added_listed_supervisor_carries_only_what_names_its_program` (clause 26). With no
       running block, `type`, `name` and `binary` pass for a `collector`, and `command` for a
       `command`. Any further key fails the offer naming it, an empty `args` or `env` among them.
-  - `crates/fleet-agent/src/storage.rs`:
+  - `crates/fleet-agent/src/platform/storage.rs`:
     `a_store_cut_short_leaves_no_previous_entry_file_beside_a_new_pb` (clause 24). A store cut
     short while it writes the new entry files leaves the previous `remote-config.pb` beside no
     previous entry file. Nothing of the previous offer stays unattributed.

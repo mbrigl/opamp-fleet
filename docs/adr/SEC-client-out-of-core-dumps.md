@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** the start of every process of the `opamp-fleet-agent` program in `crates/fleet-agent/src/main.rs`, the marks and the restored core limit in `crates/fleet-agent/src/process_marks.rs`, the starts of a Managed Process in `crates/fleet-agent/src/supervisor/process.rs` and `crates/fleet-agent/src/supervisor/channel.rs`, and every document that tells an operator how to debug or collect a crash of the Client
+- **Applies to:** the start of every process of the `opamp-fleet-agent` program in `crates/fleet-agent/src/main.rs`, the marks and the restored core limit in `crates/fleet-agent/src/platform/process_marks.rs`, the starts of a Managed Process in `crates/fleet-agent/src/supervisor/process.rs` and `crates/fleet-agent/src/supervisor/channel.rs`, and every document that tells an operator how to debug or collect a crash of the Client
 
 ## Context
 

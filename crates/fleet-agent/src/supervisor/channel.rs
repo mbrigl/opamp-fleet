@@ -1017,7 +1017,7 @@ fn start(launch: &Launch) -> io::Result<(Child, Tree)> {
     // (CLT-accounts-network-and-sysusers §20): what it makes that the Client cannot remove, the service removes for
     // it when the Supervisor is purged (`Request::Purge`). It gets back the soft core limit the
     // service found, not the zero the service set for itself (SEC-client-out-of-core-dumps §5).
-    crate::process_marks::keep_their_core_limit(&mut command);
+    crate::platform::process_marks::keep_their_core_limit(&mut command);
     let child = command.spawn()?;
     let group = child.id();
     Ok((child, Tree(group)))
@@ -1053,7 +1053,7 @@ impl Tree {
 ///   it is in, the Supervisors' root;
 /// - `dir` itself is no link, and a link on the way to the Supervisors' root is followed only
 ///   where root or the Client's account owns it, as the Client follows it
-///   ([`crate::storage::handle::open_beneath`]) — never one of the process account's, this
+///   ([`crate::platform::storage::handle::open_beneath`]) — never one of the process account's, this
 ///   service's own;
 /// - each of `shared` is a path beneath it, of plain names alone;
 /// - no link is followed beneath `dir`, and an entry, a link included, is removed as what it is;
@@ -1071,7 +1071,7 @@ pub(crate) fn purge(
     dir: &Path,
     shared: &[PathBuf],
 ) -> Result<(), String> {
-    use crate::storage::handle;
+    use crate::platform::storage::handle;
     use std::os::fd::AsRawFd as _;
     use std::os::unix::ffi::OsStrExt as _;
     let named = dir
@@ -1150,7 +1150,7 @@ pub(crate) fn purge(
 /// looks the same way into each directory there that it can read: never through a link.
 #[cfg(unix)]
 fn remove_own(dir: &std::os::fd::OwnedFd, path: &Path) -> Result<(), String> {
-    use crate::storage::handle;
+    use crate::platform::storage::handle;
     use std::os::fd::AsRawFd as _;
     use std::os::unix::ffi::OsStrExt as _;
     // SAFETY: geteuid(2) cannot fail and touches no memory.
@@ -1660,7 +1660,7 @@ impl Channel {
     /// Supervisor's name and its directory — and the Client cannot remove itself (CLT-accounts-network-and-sysusers §20),
     /// one request per Supervisor: the service looks for its own entries in the
     /// directories the Client shares for writing beneath the directory
-    /// ([`crate::storage::handle::shared_for_writing`]). A file the process account owns in a
+    /// ([`crate::platform::storage::handle::shared_for_writing`]). A file the process account owns in a
     /// directory of the Client's is the Client's to remove too, and the purge that follows removes
     /// it where the service did not.
     ///
@@ -1678,7 +1678,7 @@ impl Channel {
                     let dir = dir.clone();
                     tokio::task::spawn_blocking(move || {
                         #[cfg(unix)]
-                        return crate::storage::handle::shared_for_writing(&dir);
+                        return crate::platform::storage::handle::shared_for_writing(&dir);
                         #[cfg(windows)]
                         return windows::directories_beneath(&dir);
                     })
@@ -2359,7 +2359,8 @@ impl PeerProcess {
     /// Returns why the pidfd or the handle could not be polled.
     fn running(&self) -> io::Result<bool> {
         #[cfg(windows)]
-        let running = crate::win32::ended_within(&self.handle, Duration::ZERO).map(|ended| !ended);
+        let running =
+            crate::platform::win32::ended_within(&self.handle, Duration::ZERO).map(|ended| !ended);
         #[cfg(not(windows))]
         let running = Ok(true);
         #[cfg(target_os = "linux")]
@@ -3011,7 +3012,7 @@ mod tests {
     /// Verifies: SEC-client-out-of-core-dumps
     #[tokio::test]
     async fn a_program_starts_with_the_soft_core_limit_the_service_found() {
-        let found = crate::process_marks::found_for_tests();
+        let found = crate::platform::process_marks::found_for_tests();
         let service = service(own_uid());
         let channel = Channel::connect(&service.socket, own_uid(), this_process())
             .await
@@ -3020,7 +3021,7 @@ mod tests {
         assert!(output.status.success(), "{output:?}");
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
-            crate::process_marks::ulimit_c_for_tests(found)
+            crate::platform::process_marks::ulimit_c_for_tests(found)
         );
     }
 

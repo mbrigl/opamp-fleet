@@ -153,7 +153,7 @@ fn refuse(file: &File) -> Option<String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt as _;
-        if meta.uid() != crate::storage::handle::own() {
+        if meta.uid() != crate::platform::storage::handle::own() {
             return Some(format!(
                 "it is owned by uid {}, not by the Client's account",
                 meta.uid()

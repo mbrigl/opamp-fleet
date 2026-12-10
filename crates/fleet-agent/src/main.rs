@@ -20,7 +20,7 @@ fn main() {
     // (SEC-client-out-of-core-dumps). Not dumpable on Linux, so no process of its account reaches
     // into it either; the second service does not listen where that mark is not set
     // (CLT-accounts-network-and-sysusers §19). What fails is logged once the log is up, below.
-    fleet_agent::process_marks::mark();
+    fleet_agent::platform::process_marks::mark();
     // On Windows the second service closes its process and its threads to the process account
     // first, as Linux marks it not dumpable: a protected DACL that leaves its account only to ask about it and wait for it
     // (CLT-accounts-network-and-sysusers). `run` does not listen where one differs.
@@ -68,7 +68,7 @@ fn main() {
                 .with_writer(fleet_agent::observability::logging::LogFile),
         )
         .init();
-    fleet_agent::process_marks::log_failures();
+    fleet_agent::platform::process_marks::log_failures();
 
     // One TLS provider for the whole process (SEC-tls13-bounded-input-capped-waits): ring, never a system library.
     fleet_tls::install_ring_provider();
@@ -172,7 +172,7 @@ fn agents_service(socket: &Path, client_uid: u32) -> Result<(), String> {
 
 /// `run --agents` on Windows: the second service under the SCM, on a named pipe.
 #[cfg(windows)]
-fn agents_service(pipe: &Path, client: fleet_agent::win32::Sid) -> Result<(), String> {
+fn agents_service(pipe: &Path, client: fleet_agent::platform::win32::Sid) -> Result<(), String> {
     fleet_agent::service::windows::run_agents_as_service(pipe, client)
 }
 
@@ -300,7 +300,7 @@ fn complete_withdrawal(
         }
     }
     fleet_agent::service::withdrawal::complete(store, pending, kept, |sid, roots| {
-        let former = fleet_agent::win32::Sid::parse(sid)?;
+        let former = fleet_agent::platform::win32::Sid::parse(sid)?;
         for skipped in run_as::withdraw(&former, roots)? {
             println!("warning: {}", skipped.warning(sid));
         }
@@ -358,11 +358,11 @@ fn uninstall(level: ServiceLevel, locked: Result<(), String>) -> Result<(), Stri
 /// where an object of another kind or another owner holds the name inside the namespace, which only
 /// an Administrator can have made there.
 #[cfg(windows)]
-fn hold_install_lock() -> Result<fleet_agent::win32::Held, String> {
-    use fleet_agent::win32::Taken;
+fn hold_install_lock() -> Result<fleet_agent::platform::win32::Held, String> {
+    use fleet_agent::platform::win32::Taken;
     const WITHIN: std::time::Duration = std::time::Duration::from_secs(300);
     let alias = format!("{}-install", manager::service_name());
-    match fleet_agent::win32::hold_install_lock(
+    match fleet_agent::platform::win32::hold_install_lock(
         &alias,
         "lock",
         "O:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)",

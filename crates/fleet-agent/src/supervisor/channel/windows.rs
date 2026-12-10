@@ -1,5 +1,5 @@
 //! The channel on Windows (CLT-accounts-network-and-sysusers §19): a named pipe whose security descriptor grants the
-//! Client's account and nobody else ([`crate::win32::pipe_sddl`]), a client identified by its
+//! Client's account and nobody else ([`crate::platform::win32::pipe_sddl`]), a client identified by its
 //! token and a server by the pipe's owner and its process, held open while the Client checks it,
 //! a job object for every program the second service starts, and the DACLs that close the second
 //! service's process and threads to the process account (CLT-accounts-network-and-sysusers).
@@ -22,8 +22,8 @@ use tokio::process::{Child, Command};
 use tracing::{info, warn};
 
 use super::{encode, Refusals, Reply, Served};
+use crate::platform::win32::{self, Job, SecurityDescriptor, Sid};
 use crate::supervisor::process::Launch;
-use crate::win32::{self, Job, SecurityDescriptor, Sid};
 
 /// An account as the channel knows it on Windows: its SID.
 pub type Account = Sid;
@@ -504,7 +504,7 @@ pub(super) fn purge(supervisor: &str, dir: &Path, shared: &[PathBuf]) -> Result<
 /// The directories directly beneath `dir`, by their names, links and junctions left out: where the
 /// second service looks for what the process account wrote under a tombstone. Unix names the
 /// Client's directories its group writes; on Windows what the process account may write is
-/// granted by ACL ([`crate::storage`]), which the service's own walk meets, so every directory is
+/// granted by ACL ([`crate::platform::storage`]), which the service's own walk meets, so every directory is
 /// named and the walk passes over what holds nothing of its own.
 ///
 /// # Errors
@@ -685,7 +685,7 @@ mod tests {
     /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn the_second_service_removes_what_it_wrote_under_a_tombstone() {
-        use crate::win32::files::{Access, Entry};
+        use crate::platform::win32::files::{Access, Entry};
         let me = win32::own_sid().expect("own sid");
         let root = tempfile::tempdir().expect("tempdir");
         let tombstone = root.path().join(crate::reconfigure::tombstone_name("otel"));

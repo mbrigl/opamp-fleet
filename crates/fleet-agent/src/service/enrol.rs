@@ -16,9 +16,9 @@ use crate::config::init::{Answered, Bootstrap, Offered, Written};
 use crate::config::{ClientConfig, HeldBootstrapIdentity};
 use crate::connection::transport::{self, RunOutcome};
 use crate::engine::{Engine, EngineAgent};
+use crate::platform::storage::Storage;
 use crate::service::runtime;
 use crate::shutdown::{shutdown_channel, Shutdown};
-use crate::storage::Storage;
 use crate::supervisor::agent::AgentState;
 use fleet_util::nofollow::HeldDir;
 
@@ -30,7 +30,7 @@ pub fn written(state_dir: &Path) -> Vec<PathBuf> {
     let mut files = vec![state_dir.to_path_buf()];
     files.extend(
         [
-            crate::storage::UID_FILE,
+            crate::platform::storage::UID_FILE,
             crate::connection::tls::ISSUED_CERT_FILE,
             crate::connection::tls::ISSUED_KEY_FILE,
             crate::connection::tls::PENDING_KEY_FILE,
@@ -169,7 +169,7 @@ async fn until_issued(
     let state = AgentState::new_without_remote_config(
         config.name.clone(),
         storage,
-        crate::host::SystemHost,
+        crate::platform::host::SystemHost,
     )
     .map_err(|e| format!("cannot restore the agent state: {e}"))?;
     let (event_tx, events) = mpsc::channel(1);
@@ -267,7 +267,7 @@ pub fn leave(config: &ClientConfig, written: &Written, roots: &[&Path]) -> Resul
 /// Returns an error when the state directory cannot be prepared or the copy written.
 pub fn leave_token(
     config: &ClientConfig,
-    token: &crate::locked::Locked<String>,
+    token: &crate::platform::locked::Locked<String>,
 ) -> Result<PathBuf, String> {
     Storage::enrolling(config.state_dir.clone())
         .map_err(|e| format!("cannot prepare {}: {e}", config.state_dir.display()))?;
@@ -1426,7 +1426,7 @@ mod tests {
         let written = enrolling(bootstrap(admin.path()), Written::default());
         assert!(leave(&config, &written, &[account.path()]).expect("left"));
         let state_dir = &config.state_dir;
-        std::fs::write(state_dir.join(crate::storage::UID_FILE), "kept").expect("uid");
+        std::fs::write(state_dir.join(crate::platform::storage::UID_FILE), "kept").expect("uid");
 
         assert!(forget_left_in(state_dir).expect("deleted"));
         assert!(!state_dir
@@ -1435,7 +1435,7 @@ mod tests {
         assert!(!state_dir
             .join(crate::connection::tls::LEFT_KEY_FILE)
             .exists());
-        assert!(state_dir.join(crate::storage::UID_FILE).exists());
+        assert!(state_dir.join(crate::platform::storage::UID_FILE).exists());
         assert!(!forget_left_in(state_dir).expect("nothing left"));
         assert!(!forget_left_in(&account.path().join("gone")).expect("no state directory"));
 
@@ -1467,19 +1467,19 @@ mod tests {
             state_dir: state_dir.clone(),
             ..ClientConfig::default()
         };
-        let token = crate::locked::Locked::new(
-            crate::locked::SecretKind::EnrolmentToken,
+        let token = crate::platform::locked::Locked::new(
+            crate::platform::locked::SecretKind::EnrolmentToken,
             "ofe1.aWQ.c2VjcmV0".to_string(),
         );
         let copy = leave_token(&config, &token).expect("left");
-        std::fs::write(state_dir.join(crate::storage::UID_FILE), "kept").expect("uid");
+        std::fs::write(state_dir.join(crate::platform::storage::UID_FILE), "kept").expect("uid");
 
         assert!(forget_left_in(&state_dir).expect("deleted"));
         assert!(
             std::fs::symlink_metadata(&copy).is_err(),
             "the copy is gone"
         );
-        assert!(state_dir.join(crate::storage::UID_FILE).exists());
+        assert!(state_dir.join(crate::platform::storage::UID_FILE).exists());
         assert!(!forget_left_in(&state_dir).expect("nothing left"));
 
         #[cfg(unix)]
@@ -1609,8 +1609,8 @@ mod tests {
             state_dir: state_dir.clone(),
             ..ClientConfig::default()
         };
-        let token = crate::locked::Locked::new(
-            crate::locked::SecretKind::EnrolmentToken,
+        let token = crate::platform::locked::Locked::new(
+            crate::platform::locked::SecretKind::EnrolmentToken,
             "ofe1.aWQ.c2VjcmV0".to_string(),
         );
         #[cfg(unix)]

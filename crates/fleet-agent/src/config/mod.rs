@@ -581,7 +581,7 @@ pub struct PackagesConfig {
     /// One secret for the fleet — a single archive serves every Agent. Locked against swap and
     /// wiped when it is dropped (SEC-secrets-wiped-client-copies-locked).
     #[serde(default, deserialize_with = "secret")]
-    pub archive_key: Option<crate::locked::Locked<String>>,
+    pub archive_key: Option<crate::platform::locked::Locked<String>>,
     /// How long a new version of this Client has, from the switch, to be committed by a reply
     /// before it rolls back (CLT-self-update-one-lifecycle). The new version reads it
     /// from its own file. Zero would roll every update back at once, so it fails startup.
@@ -599,7 +599,7 @@ pub struct PackagesConfig {
 #[derive(Clone, PartialEq, Eq)]
 pub struct HeldBootstrapIdentity {
     pub cert_pem: Vec<u8>,
-    pub key_pem: crate::locked::Locked<Vec<u8>>,
+    pub key_pem: crate::platform::locked::Locked<Vec<u8>>,
 }
 
 /// The key's buffer moves into the locked one; nothing is copied.
@@ -607,8 +607,8 @@ impl From<fleet_util::identity::BootstrapIdentity> for HeldBootstrapIdentity {
     fn from(identity: fleet_util::identity::BootstrapIdentity) -> Self {
         HeldBootstrapIdentity {
             cert_pem: identity.cert_pem,
-            key_pem: crate::locked::Locked::from_zeroizing(
-                crate::locked::SecretKind::BootstrapKey,
+            key_pem: crate::platform::locked::Locked::from_zeroizing(
+                crate::platform::locked::SecretKind::BootstrapKey,
                 identity.key_pem,
             ),
         }
@@ -644,9 +644,14 @@ impl std::fmt::Debug for PackagesConfig {
 /// (SEC-secrets-wiped-client-copies-locked); what `toml` holds while it parses is its own.
 fn secret<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
-) -> Result<Option<crate::locked::Locked<String>>, D::Error> {
+) -> Result<Option<crate::platform::locked::Locked<String>>, D::Error> {
     Option::<String>::deserialize(deserializer).map(|value| {
-        value.map(|key| crate::locked::Locked::new(crate::locked::SecretKind::ArchiveKey, key))
+        value.map(|key| {
+            crate::platform::locked::Locked::new(
+                crate::platform::locked::SecretKind::ArchiveKey,
+                key,
+            )
+        })
     })
 }
 
@@ -1075,7 +1080,7 @@ pub struct ProxyConfig {
     /// ([`ClientConfig::read_proxy_password`]), locked against swap and wiped when it is dropped
     /// (SEC-secrets-wiped-client-copies-locked §5).
     #[serde(skip)]
-    pub password: Option<crate::locked::Locked<String>>,
+    pub password: Option<crate::platform::locked::Locked<String>>,
 }
 
 impl ProxyConfig {
@@ -1195,8 +1200,8 @@ impl ProxyConfig {
         let Some(proxy) = self.url.take() else {
             return Ok(());
         };
-        let password = crate::locked::Locked::from_zeroizing(
-            crate::locked::SecretKind::ProxyPassword,
+        let password = crate::platform::locked::Locked::from_zeroizing(
+            crate::platform::locked::SecretKind::ProxyPassword,
             password,
         );
         let proxy = proxy
@@ -1258,7 +1263,7 @@ pub struct EnrolmentConfig {
     /// ([`ClientConfig::read_enrolment_token`]), locked against swap and wiped when it is dropped
     /// (SEC-secrets-wiped-client-copies-locked §5).
     #[serde(skip)]
-    pub token: Option<crate::locked::Locked<String>>,
+    pub token: Option<crate::platform::locked::Locked<String>>,
 }
 
 /// The most an enrolment token file may hold (SEC-enrolment-by-token §6).
@@ -1536,7 +1541,7 @@ impl ClientConfig {
     /// The enrolment listener and the token this Client sends it, while it holds no certificate
     /// the Server issued and has read a token (SEC-enrolment-by-token §6); `None` else.
     #[must_use]
-    pub fn enrolling_by_token(&self) -> Option<(&str, &crate::locked::Locked<String>)> {
+    pub fn enrolling_by_token(&self) -> Option<(&str, &crate::platform::locked::Locked<String>)> {
         if self.is_enrolled() {
             return None;
         }

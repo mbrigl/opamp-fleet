@@ -350,7 +350,7 @@ pub fn read_enrolment_token(
     flag: &str,
     (roots, state_dir): (&[&Path], Option<&Path>),
     named_by: fleet_util::nofollow::Named,
-) -> Result<crate::locked::Locked<String>, String> {
+) -> Result<crate::platform::locked::Locked<String>, String> {
     let bytes = fleet_util::nofollow::read_privileged(
         path,
         roots,
@@ -361,8 +361,8 @@ pub fn read_enrolment_token(
     .map_err(|e| format!("{flag}: {e}"))?;
     let token =
         crate::config::enrolment_token_in(path, &bytes).map_err(|e| format!("{flag}: {e}"))?;
-    Ok(crate::locked::Locked::from_zeroizing(
-        crate::locked::SecretKind::EnrolmentToken,
+    Ok(crate::platform::locked::Locked::from_zeroizing(
+        crate::platform::locked::SecretKind::EnrolmentToken,
         token,
     ))
 }
@@ -458,7 +458,7 @@ pub struct Written {
     /// The enrolment token this run answered, read once and held locked: the install writes it
     /// into the state directory, which `[enrolment] token_file` names, once that directory is
     /// cut off from other users, and the service enrols with it (SEC-enrolment-by-token §6).
-    pub enrolment_token: Option<crate::locked::Locked<String>>,
+    pub enrolment_token: Option<crate::platform::locked::Locked<String>>,
 }
 
 impl Written {
@@ -1349,7 +1349,7 @@ pub fn ask(
 pub type Asked = (
     Answers,
     Option<Bootstrap>,
-    Option<crate::locked::Locked<String>>,
+    Option<crate::platform::locked::Locked<String>>,
 );
 
 /// The two ways in, as words the operator types: the bootstrap certificate, or an enrolment
@@ -1397,7 +1397,7 @@ fn ask_token(
     current: &ClientConfig,
     offered: &Offered,
     account: (&[&Path], &Path),
-) -> Result<(EnrolmentAnswer, crate::locked::Locked<String>), String> {
+) -> Result<(EnrolmentAnswer, crate::platform::locked::Locked<String>), String> {
     let held = current.enrolment.as_ref();
     let mut file_default = held
         .and_then(|enrolment| enrolment.token_file.as_ref())

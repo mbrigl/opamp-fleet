@@ -4,7 +4,8 @@
 //! `docs/ARCHITECTURE.md`).
 //!
 //! What it decides: the Unix `*at` system calls of `nofollow` are wrapped once in
-//! `fleet_util::nofollow::at`, and the calls only the Client makes stay in its `storage::handle`.
+//! `fleet_util::nofollow::at`, and the calls only the Client makes stay in its
+//! `platform::storage::handle`.
 //! Every walk by directory handle goes through one of the two, so a call that follows no link is
 //! written, and reviewed, in one place. This test reads the sources of `fleet-agent` and
 //! `fleet-util`, test code and every `cfg` branch included, as a syntax tree, and fails on each
@@ -25,7 +26,7 @@ use syn::Item;
 
 /// Each crate read, and the module of it that holds its `*at` calls.
 const HOMES: [(&str, &[&str]); 2] = [
-    ("fleet-agent", &["storage", "handle"]),
+    ("fleet-agent", &["platform", "storage", "handle"]),
     ("fleet-util", &["nofollow", "at"]),
 ];
 
@@ -193,8 +194,8 @@ fn the_clients_at_calls_are_in_its_handle_layer_or_in_nofollow_at() {
     assert!(seen > 0, "no `*at` call found: the reader reads nothing");
     assert!(
         misplaced.is_empty(),
-        "`*at` system calls outside `storage::handle` and `fleet_util::nofollow::at`; move each \
-         into one of them:\n{}",
+        "`*at` system calls outside `platform::storage::handle` and `fleet_util::nofollow::at`; \
+         move each into one of them:\n{}",
         misplaced.join("\n")
     );
 }

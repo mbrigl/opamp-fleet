@@ -628,7 +628,7 @@ pub enum RunOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage::Storage;
+    use crate::platform::storage::Storage;
     use crate::supervisor::agent::AgentState;
     use opamp::proto::{
         AgentToServer, DownloadableFile, PackageAvailable, PackageStatusEnum, PackagesAvailable,
@@ -640,8 +640,12 @@ mod tests {
     /// An Engine holding one self-Agent, and the config that goes with it.
     fn engine_with_state_dir(dir: &tempfile::TempDir) -> (Engine, ClientConfig, Vec<u8>) {
         let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
-        let state =
-            AgentState::new("self".to_string(), storage, crate::host::SystemHost).expect("agent");
+        let state = AgentState::new(
+            "self".to_string(),
+            storage,
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent");
         let mut engine = Engine::new(vec![state]);
         let uid = engine.poll_reports()[0].instance_uid.clone();
         let config = ClientConfig {
@@ -829,7 +833,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         state.accept_packages();
@@ -1016,7 +1020,7 @@ mod tests {
                 "otelcol".to_string(),
                 "otelcol".to_string(),
                 storage,
-                crate::host::SystemHost,
+                crate::platform::host::SystemHost,
             )
             .expect("agent");
             state.accept_packages();
@@ -1130,7 +1134,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         state.accept_packages();

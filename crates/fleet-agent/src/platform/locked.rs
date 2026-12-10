@@ -294,7 +294,7 @@ mod os {
     }
 }
 
-/// The calls are declared by hand, as `crate::win32` declares its own: no `windows-sys` feature
+/// The calls are declared by hand, as `crate::platform::win32` declares its own: no `windows-sys` feature
 /// is enabled in the build.
 #[cfg(windows)]
 mod os {

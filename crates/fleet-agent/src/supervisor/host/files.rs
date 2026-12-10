@@ -119,7 +119,7 @@ impl Roots {
         match root {
             Root::Config | Root::Program => HeldDir::open(self.root(root)),
             Root::Data => {
-                crate::storage::create_data_dir(
+                crate::platform::storage::create_data_dir(
                     &self.supervisor_dir,
                     &self.data,
                     &self.data,
@@ -229,7 +229,7 @@ impl Roots {
 
     /// Creates the directory and what is missing above it, never through a link.
     /// In `data` it is made as the manifest's data directories are, by
-    /// [`crate::storage::create_data_dir`]: where a process account is registered, every directory
+    /// [`crate::platform::storage::create_data_dir`]: where a process account is registered, every directory
     /// on the way shared with its group (CLT-accounts-network-and-sysusers §21). Elsewhere it is
     /// the Client's alone.
     pub(super) fn create_dir(&self, dir: &RootPath) -> Result<(), Failure> {
@@ -237,7 +237,7 @@ impl Roots {
         let names = components(dir)?;
         if dir.root == Root::Data {
             let path = self.path(dir)?;
-            return crate::storage::create_data_dir(
+            return crate::platform::storage::create_data_dir(
                 &self.supervisor_dir,
                 &self.data,
                 &path,

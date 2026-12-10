@@ -1388,7 +1388,7 @@ impl Engine {
 #[cfg(test)]
 pub(crate) mod updating {
     use super::*;
-    use crate::storage::Storage;
+    use crate::platform::storage::Storage;
 
     /// A `SelfUpdater` that stages every offer and counts the installs it was asked for.
     pub(crate) struct CountingUpdater(Arc<std::sync::atomic::AtomicUsize>);
@@ -1453,7 +1453,7 @@ pub(crate) mod updating {
         let mut own = AgentState::new(
             "client".to_string(),
             Storage::new(dir.path().join("client")).expect("storage"),
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         own.accept_packages_named(crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string());
@@ -1470,7 +1470,7 @@ pub(crate) mod updating {
                 name.clone(),
                 "otelcol".to_string(),
                 Storage::new(dir.path().join(&name)).expect("storage"),
-                crate::host::SystemHost,
+                crate::platform::host::SystemHost,
             )
             .expect("agent");
             state.accept_packages();
@@ -1615,7 +1615,7 @@ pub(crate) mod updating {
 mod tests {
     use super::updating::updating;
     use super::*;
-    use crate::storage::Storage;
+    use crate::platform::storage::Storage;
     use opamp::proto::ServerToAgentFlags;
 
     /// A self-update verified while a Supervisor installs is not installed, and the Client's own
@@ -1984,7 +1984,7 @@ mod tests {
         let own = AgentState::new(
             "client".to_string(),
             Storage::new(dir.path().join("client")).expect("storage"),
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         let mut agents = vec![EngineAgent {
@@ -2000,7 +2000,7 @@ mod tests {
                 name.clone(),
                 "otelcol".to_string(),
                 Storage::new(dir.path().join(&name)).expect("storage"),
-                crate::host::SystemHost,
+                crate::platform::host::SystemHost,
             )
             .expect("agent");
             let (tx, rx) = mpsc::channel(8);
@@ -2798,7 +2798,8 @@ mod tests {
             .into_iter()
             .map(|name| {
                 let storage = Storage::new(dir.join(name)).expect("storage");
-                AgentState::new(name.to_string(), storage, crate::host::SystemHost).expect("agent")
+                AgentState::new(name.to_string(), storage, crate::platform::host::SystemHost)
+                    .expect("agent")
             })
             .collect();
         Engine::new(agents)
@@ -2928,7 +2929,8 @@ mod tests {
         for (index, name) in ["removed", "changed"].into_iter().enumerate() {
             let storage = Storage::new(dir.path().join(name)).expect("storage");
             let state =
-                AgentState::new(name.to_string(), storage, crate::host::SystemHost).expect("agent");
+                AgentState::new(name.to_string(), storage, crate::platform::host::SystemHost)
+                    .expect("agent");
             let (commands_tx, mut commands_rx) = mpsc::channel::<ProcessCommand>(4);
             let (stop_tx, mut stop) = crate::shutdown::shutdown_channel();
             let saw = Arc::new(AtomicBool::new(false));
@@ -2987,8 +2989,12 @@ mod tests {
             let dir = tempfile::tempdir().expect("tempdir");
             let (event_tx, events) = mpsc::channel(8);
             let storage = Storage::new(dir.path().join("removed")).expect("storage");
-            let state = AgentState::new("removed".to_string(), storage, crate::host::SystemHost)
-                .expect("agent");
+            let state = AgentState::new(
+                "removed".to_string(),
+                storage,
+                crate::platform::host::SystemHost,
+            )
+            .expect("agent");
             let (commands_tx, mut commands_rx) = mpsc::channel::<ProcessCommand>(4);
             let (stop_tx, _stop) = crate::shutdown::shutdown_channel();
             let answers = crate::supervisor::ports::EventSender::new(0, event_tx.clone());
@@ -3032,7 +3038,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             Storage::new(dir.path().join("otelcol")).expect("storage"),
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         let uid = supervised.uid().to_string();
@@ -3108,7 +3114,7 @@ mod tests {
                 name.to_string(),
                 "otelcol".to_string(),
                 Storage::new(dir.path().join(name)).expect("storage"),
-                crate::host::SystemHost,
+                crate::platform::host::SystemHost,
             )
             .expect("agent");
             state.accept_packages();
@@ -3117,7 +3123,7 @@ mod tests {
         let own = AgentState::new(
             "self".to_string(),
             Storage::new(dir.path().join("self")).expect("storage"),
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         let mut engine = Engine::new(vec![own, supervisor("first")]);
@@ -3165,14 +3171,14 @@ mod tests {
         let own = AgentState::new(
             "self".to_string(),
             Storage::new(dir.path().join("self")).expect("storage"),
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         let mut supervised = AgentState::supervised(
             "otelcol".to_string(),
             "otelcol".to_string(),
             Storage::new(dir.path().join("otelcol")).expect("storage"),
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         supervised.accept_packages();
@@ -3236,7 +3242,7 @@ mod tests {
         let mut own = AgentState::new(
             "client".to_string(),
             Storage::new(state.join("client")).expect("storage"),
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         own.accept_packages_named(crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string());

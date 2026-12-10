@@ -10,8 +10,8 @@ use fleet_agent::config::{self, ClientConfig};
 use fleet_agent::connection;
 use fleet_agent::connection::csr;
 use fleet_agent::connection::settings::SETTINGS_FILE;
+use fleet_agent::platform::storage::Storage;
 use fleet_agent::service::layout::{self, Layout};
-use fleet_agent::storage::Storage;
 use opamp::proto::ConnectionSettingsOffers;
 
 const UNTOUCHED: &[u8] = b"what the link points at\n";
@@ -53,8 +53,8 @@ mod unix {
     use fleet_agent::connection::tls::{
         ISSUED_CERT_FILE, ISSUED_KEY_FILE, PENDING_CERT_FILE, PENDING_CSR_FILE, PENDING_KEY_FILE,
     };
+    use fleet_agent::platform::storage::UID_FILE;
     use fleet_agent::service::layout::BINARY_FILENAME;
-    use fleet_agent::storage::UID_FILE;
     use fleet_agent::supervisor::ports::AgentStorage as _;
 
     use super::*;

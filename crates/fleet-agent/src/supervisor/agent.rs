@@ -762,7 +762,7 @@ impl Local {
 mod tests {
     use super::description::os_type;
     use super::*;
-    use crate::storage::Storage;
+    use crate::platform::storage::Storage;
     use opamp::attributes::string_attr;
     use opamp::proto::{AgentConfigMap, AgentConfigObject, KeyValue, PackageType};
     use opamp::proto::{ServerErrorResponseType, ServerToAgentFlags};
@@ -802,7 +802,12 @@ mod tests {
 
     fn make_agent(dir: &std::path::Path) -> AgentState {
         let storage = Storage::new(dir.to_path_buf()).expect("storage");
-        AgentState::new("test-agent".to_string(), storage, crate::host::SystemHost).expect("agent")
+        AgentState::new(
+            "test-agent".to_string(),
+            storage,
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent")
     }
 
     fn remote_config(body: &[u8], hash: &[u8]) -> AgentRemoteConfig {
@@ -826,16 +831,20 @@ mod tests {
     fn configured_attributes_are_reported_but_never_shadow_reported_ones() {
         let dir = tempfile::tempdir().expect("tempdir");
         let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
-        let agent = AgentState::new("test-agent".to_string(), storage, crate::host::SystemHost)
-            .expect("agent")
-            .with_attributes(
-                [
-                    ("env".to_string(), "prod".to_string()),
-                    // Collides with what the code reports — the reported value must win.
-                    ("os.type".to_string(), "configured".to_string()),
-                ]
-                .into(),
-            );
+        let agent = AgentState::new(
+            "test-agent".to_string(),
+            storage,
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent")
+        .with_attributes(
+            [
+                ("env".to_string(), "prod".to_string()),
+                // Collides with what the code reports — the reported value must win.
+                ("os.type".to_string(), "configured".to_string()),
+            ]
+            .into(),
+        );
 
         let description = agent.describe();
         let value = |key: &str| {
@@ -935,7 +944,7 @@ mod tests {
             "otelcol-edge-01".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
 
@@ -985,7 +994,7 @@ mod tests {
             "otelcol-edge-01".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         let uid = reported(&agent.describe())
@@ -1028,8 +1037,12 @@ mod tests {
     fn the_clients_own_agent_reports_its_type_and_its_configured_name_separately() {
         let dir = tempfile::tempdir().expect("tempdir");
         let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
-        let agent = AgentState::new("edge-fra1".to_string(), storage, crate::host::SystemHost)
-            .expect("agent");
+        let agent = AgentState::new(
+            "edge-fra1".to_string(),
+            storage,
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent");
         let attributes = reported(&agent.describe());
         assert_eq!(
             attributes.get("service.name").map(String::as_str),
@@ -1068,7 +1081,7 @@ mod tests {
             "edge-01".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent")
         .with_attributes(
@@ -1158,11 +1171,14 @@ mod tests {
         assert_eq!(named(&plain), (false, false));
 
         let storage = Storage::new(dir.path().join("configured")).expect("storage");
-        let configured =
-            AgentState::new("test-agent".to_string(), storage, crate::host::SystemHost)
-                .expect("agent")
-                .with_namespace(Some("telemetry".to_string()))
-                .describe();
+        let configured = AgentState::new(
+            "test-agent".to_string(),
+            storage,
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent")
+        .with_namespace(Some("telemetry".to_string()))
+        .describe();
         assert_eq!(
             named(&configured),
             (true, false),
@@ -1204,7 +1220,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         assert_eq!(version_of(&supervised), None);
@@ -1348,7 +1364,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
 
@@ -1407,7 +1423,7 @@ mod tests {
             "edge-01".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent")
     }
@@ -1597,7 +1613,7 @@ mod tests {
             "s".to_string(),
             "s".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         assert_ne!(
@@ -1647,7 +1663,7 @@ mod tests {
         let mut agent = AgentState::new(
             "opamp-fleet-client".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages_named("opamp-client".to_string());
@@ -1748,7 +1764,7 @@ mod tests {
         let mut agent = AgentState::new(
             "opamp-fleet-client".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages_named("opamp-client".to_string());
@@ -1811,7 +1827,7 @@ mod tests {
         let mut agent = AgentState::new(
             "opamp-fleet-client".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages_named("opamp-client".to_string());
@@ -1861,7 +1877,7 @@ mod tests {
         let mut agent = AgentState::new(
             "opamp-fleet-client".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages_named("opamp-client".to_string());
@@ -1891,7 +1907,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         supervised.accept_packages();
@@ -1917,7 +1933,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages();
@@ -2052,7 +2068,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages();
@@ -2109,7 +2125,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages();
@@ -2154,7 +2170,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages();
@@ -2198,7 +2214,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             Storage::new(dir.to_path_buf()).expect("storage"),
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent")
         .with_high_water(marks.clone());
@@ -2224,7 +2240,7 @@ mod tests {
     fn a_supervisor_refuses_an_offer_whose_version_is_not_semver() {
         let dir = tempfile::tempdir().expect("tempdir");
         let marks: std::sync::Arc<dyn HighWaterMarks> =
-            std::sync::Arc::new(crate::storage::HighWaterFile::open(dir.path()));
+            std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(dir.path()));
         let mut agent = supervisor_with_marks(&dir.path().join("otelcol"), &marks);
         for version in ["1.19", "24.04.1", "nightly"] {
             let (downloads, why) = offered(&mut agent, version, version.as_bytes());
@@ -2247,9 +2263,9 @@ mod tests {
     #[test]
     fn the_mark_rises_only_when_a_package_is_installed() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let file = dir.path().join(crate::storage::HIGH_WATER_FILE);
+        let file = dir.path().join(crate::platform::storage::HIGH_WATER_FILE);
         let marks: std::sync::Arc<dyn HighWaterMarks> =
-            std::sync::Arc::new(crate::storage::HighWaterFile::open(dir.path()));
+            std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(dir.path()));
         let mut agent = supervisor_with_marks(&dir.path().join("otelcol"), &marks);
 
         assert!(offered(&mut agent, "0.110.0", b"v110").0);
@@ -2288,7 +2304,7 @@ mod tests {
     fn a_supervisor_reports_the_version_of_the_package_it_installed() {
         let dir = tempfile::tempdir().expect("tempdir");
         let marks: std::sync::Arc<dyn HighWaterMarks> =
-            std::sync::Arc::new(crate::storage::HighWaterFile::open(dir.path()));
+            std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(dir.path()));
         let mut agent = supervisor_with_marks(&dir.path().join("otelcol"), &marks);
         let installed = |description: &AgentDescription| {
             opamp::attributes::string_value(
@@ -2357,7 +2373,7 @@ mod tests {
             })
             .expect("store");
         let marks: std::sync::Arc<dyn HighWaterMarks> =
-            std::sync::Arc::new(crate::storage::HighWaterFile::open(dir.path()));
+            std::sync::Arc::new(crate::platform::storage::HighWaterFile::open(dir.path()));
         let mut agent = supervisor_with_marks(&supervisor, &marks);
 
         assert!(
@@ -2394,7 +2410,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages();
@@ -2430,7 +2446,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages();
@@ -2447,8 +2463,12 @@ mod tests {
     {
         let dir = tempfile::tempdir().expect("tempdir");
         let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
-        let mut agent =
-            AgentState::new("self".to_string(), storage, crate::host::SystemHost).expect("agent");
+        let mut agent = AgentState::new(
+            "self".to_string(),
+            storage,
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent");
 
         agent.handle(&ServerToAgent {
             // Only the one bit every Server MUST set — no OffersConnectionSettings.
@@ -2481,8 +2501,12 @@ mod tests {
     fn a_restored_connection_settings_status_is_withheld_from_a_server_that_never_offers() {
         let dir = tempfile::tempdir().expect("tempdir");
         let storage = Storage::new(dir.path().to_path_buf()).expect("storage");
-        let mut agent =
-            AgentState::new("self".to_string(), storage, crate::host::SystemHost).expect("agent");
+        let mut agent = AgentState::new(
+            "self".to_string(),
+            storage,
+            crate::platform::host::SystemHost,
+        )
+        .expect("agent");
         // What `runtime.rs` does at startup when `connection-settings.pb` exists.
         agent.adopt_connection_settings(b"persisted-1");
 
@@ -2515,7 +2539,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
 
@@ -2556,7 +2580,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages();
@@ -2718,7 +2742,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages();
@@ -2758,7 +2782,7 @@ mod tests {
             "supervisor".to_string(),
             "supervisor".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages();
@@ -3289,7 +3313,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent")
     }
@@ -3407,7 +3431,7 @@ mod tests {
         AgentState::new_without_remote_config(
             "edge-1".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent")
     }
@@ -3561,7 +3585,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             storage,
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.set_floors(floors.clone());
@@ -3668,7 +3692,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             Storage::new(dir.path().join("otelcol")).expect("storage"),
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.set_floors(floors);
@@ -3763,7 +3787,7 @@ mod tests {
             "otelcol".to_string(),
             "otelcol".to_string(),
             Storage::new(dir.to_path_buf()).expect("storage"),
-            crate::host::SystemHost,
+            crate::platform::host::SystemHost,
         )
         .expect("agent");
         agent.accept_packages();

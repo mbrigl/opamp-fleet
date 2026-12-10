@@ -146,8 +146,8 @@ const LOCAL_SYSTEM_NAME: &str = "LocalSystem";
 /// Whether `account` is `LocalSystem`, in any of the names Windows gives it.
 #[cfg(any(windows, test))]
 fn is_local_system(account: &str) -> bool {
-    crate::win32::known_account_sid(account)
-        .is_some_and(|sid| sid.as_str() == crate::win32::LOCAL_SYSTEM)
+    crate::platform::win32::known_account_sid(account)
+        .is_some_and(|sid| sid.as_str() == crate::platform::win32::LOCAL_SYSTEM)
 }
 
 /// The warning an install gives where the Client runs as `LocalSystem`, named or kept
@@ -381,7 +381,7 @@ pub struct RunAs {
     #[cfg(unix)]
     gid: u32,
     #[cfg(windows)]
-    sid: crate::win32::Sid,
+    sid: crate::platform::win32::Sid,
 }
 
 impl RunAs {
@@ -426,7 +426,7 @@ impl RunAs {
     /// The account's SID, resolved once, before the install has written anything.
     #[cfg(windows)]
     #[must_use]
-    pub fn sid(&self) -> &crate::win32::Sid {
+    pub fn sid(&self) -> &crate::platform::win32::Sid {
         &self.sid
     }
 
@@ -509,18 +509,18 @@ impl RunAs {
         process: Option<&ProcessAccount>,
         skipped: &mut Vec<Skipped>,
     ) -> Result<(), String> {
-        use crate::win32::files::{grant_tree, Access, Entry, Passed};
+        use crate::platform::win32::files::{grant_tree, Access, Entry, Passed};
         let sid = &self.sid;
         // `LocalSystem` is granted nothing: it keeps full control of every root
         // (CLT-accounts-network-and-sysusers §1).
-        if sid.as_str() == crate::win32::LOCAL_SYSTEM {
+        if sid.as_str() == crate::platform::win32::LOCAL_SYSTEM {
             return Ok(());
         }
         let [on_dir, on_file] = handover_aces(sid.as_str(), process.is_some());
         let skip = process.map(ProcessAccount::sid);
         // For as short as the hand-over takes: what a Managed Process protected from the
         // Administrators is opened all the same, to be told apart.
-        let _privileges = crate::win32::BackupPrivileges::enable()
+        let _privileges = crate::platform::win32::BackupPrivileges::enable()
             .map_err(|e| format!("cannot enable the backup and restore privileges: {e}"))?;
         let top = Entry::open(path, Access::Dacl, true).map_err(|e| e.to_string())?;
         if top.link {
@@ -557,7 +557,7 @@ impl RunAs {
 /// (CLT-accounts-network-and-sysusers §21), on directories the install, not the Client, made — and never `WRITE_OWNER`.
 #[cfg(any(windows, test))]
 fn handover_aces(sid: &str, process_account: bool) -> [Vec<String>; 2] {
-    use crate::win32::acl::{allow, MODIFY, WRITE_DAC};
+    use crate::platform::win32::acl::{allow, MODIFY, WRITE_DAC};
     let mask = if process_account {
         MODIFY | WRITE_DAC
     } else {
@@ -677,10 +677,10 @@ pub struct ProcessAccount {
     /// Its SID, which the Client accepts as the owner of the second service's pipe, and which the
     /// Client's shares are granted to (CLT-accounts-network-and-sysusers §19 and §21).
     #[cfg(windows)]
-    sid: crate::win32::Sid,
+    sid: crate::platform::win32::Sid,
     /// The SID of the Client's account, the one client the second service serves.
     #[cfg(windows)]
-    client_sid: crate::win32::Sid,
+    client_sid: crate::platform::win32::Sid,
     /// The second service's unit it was kept from; `None` where `--process-account` named it.
     kept_from: Option<PathBuf>,
 }
@@ -702,14 +702,14 @@ impl ProcessAccount {
     /// The account's SID, the one the Client accepts as the second service.
     #[cfg(windows)]
     #[must_use]
-    pub fn sid(&self) -> &crate::win32::Sid {
+    pub fn sid(&self) -> &crate::platform::win32::Sid {
         &self.sid
     }
 
     /// The SID of the Client's account, which the second service serves.
     #[cfg(windows)]
     #[must_use]
-    pub fn client_sid(&self) -> &crate::win32::Sid {
+    pub fn client_sid(&self) -> &crate::platform::win32::Sid {
         &self.client_sid
     }
 
@@ -723,10 +723,10 @@ impl ProcessAccount {
     /// Returns why the grant could not be made.
     #[cfg(windows)]
     pub fn share_layout(&self, versions: &Path) -> Result<(), String> {
-        use crate::win32::acl::{allow, READ_EXECUTE};
-        use crate::win32::files::{grant_tree, Access, Entry};
+        use crate::platform::win32::acl::{allow, READ_EXECUTE};
+        use crate::platform::win32::files::{grant_tree, Access, Entry};
         let failed = |e: std::io::Error| format!("cannot share {}: {e}", versions.display());
-        let _privileges = crate::win32::BackupPrivileges::enable().map_err(failed)?;
+        let _privileges = crate::platform::win32::BackupPrivileges::enable().map_err(failed)?;
         let top = Entry::open(versions, Access::Dacl, true).map_err(failed)?;
         if !top.dir {
             return Err(format!("{} is a link or no directory", versions.display()));
@@ -869,10 +869,10 @@ pub fn decide_process_account(
 /// # Errors
 /// Returns that the account does not exist.
 #[cfg(windows)]
-fn windows_sid(account: &str) -> Result<crate::win32::Sid, String> {
-    match crate::win32::known_account_sid(account) {
+fn windows_sid(account: &str) -> Result<crate::platform::win32::Sid, String> {
+    match crate::platform::win32::known_account_sid(account) {
         Some(sid) => Ok(sid),
-        None => crate::win32::lookup_account(account)
+        None => crate::platform::win32::lookup_account(account)
             .map_err(|e| format!("{account} cannot be found on this host or its domain ({e})")),
     }
 }
@@ -890,8 +890,8 @@ fn windows_sid(account: &str) -> Result<crate::win32::Sid, String> {
 #[cfg(windows)]
 pub fn former_sid(
     former: Option<&str>,
-    current: &[(&str, &crate::win32::Sid)],
-) -> Result<Option<crate::win32::Sid>, String> {
+    current: &[(&str, &crate::platform::win32::Sid)],
+) -> Result<Option<crate::platform::win32::Sid>, String> {
     let Some(former) = former else {
         return Ok(None);
     };
@@ -907,7 +907,9 @@ pub fn former_sid(
              changed; run the install again once it can be found"
         )
     })?;
-    if sid.as_str() == crate::win32::LOCAL_SYSTEM || current.iter().any(|(_, kept)| **kept == sid) {
+    if sid.as_str() == crate::platform::win32::LOCAL_SYSTEM
+        || current.iter().any(|(_, kept)| **kept == sid)
+    {
         return Ok(None);
     }
     Ok(Some(sid))
@@ -923,15 +925,18 @@ pub fn former_sid(
 /// # Errors
 /// Returns an error naming the first entry whose owner or DACL could not be changed.
 #[cfg(windows)]
-pub fn withdraw(former: &crate::win32::Sid, roots: &[&Path]) -> Result<Vec<Skipped>, String> {
-    use crate::win32::files::{withdraw_tree, Access, Entry, Passed};
-    if former.as_str() == crate::win32::LOCAL_SYSTEM {
+pub fn withdraw(
+    former: &crate::platform::win32::Sid,
+    roots: &[&Path],
+) -> Result<Vec<Skipped>, String> {
+    use crate::platform::win32::files::{withdraw_tree, Access, Entry, Passed};
+    if former.as_str() == crate::platform::win32::LOCAL_SYSTEM {
         return Ok(Vec::new());
     }
     let failed = |root: &Path, e: std::io::Error| {
         format!("cannot withdraw {} from {former}: {e}", root.display())
     };
-    let _privileges = crate::win32::BackupPrivileges::enable()
+    let _privileges = crate::platform::win32::BackupPrivileges::enable()
         .map_err(|e| format!("cannot enable the backup and restore privileges: {e}"))?;
     let mut skipped = Vec::new();
     let mut walked: Vec<&Path> = Vec::new();
@@ -985,19 +990,19 @@ fn refuse_on_windows(account: &str, kept_from: Option<&Path>, reason: &str) -> S
 #[cfg(any(windows, test))]
 pub(crate) fn check_windows_process_account(
     account: &str,
-    sid: &crate::win32::Sid,
+    sid: &crate::platform::win32::Sid,
     agents: &str,
     client: &str,
-    client_sid: &crate::win32::Sid,
+    client_sid: &crate::platform::win32::Sid,
 ) -> Result<(), String> {
-    if sid.as_str() == crate::win32::LOCAL_SYSTEM {
+    if sid.as_str() == crate::platform::win32::LOCAL_SYSTEM {
         return Err(
             "it is LocalSystem, and a process account never is. A host whose agents need \
              LocalSystem runs as LocalSystem as a whole: no --process-account"
                 .to_string(),
         );
     }
-    if client_sid.as_str() == crate::win32::LOCAL_SYSTEM {
+    if client_sid.as_str() == crate::platform::win32::LOCAL_SYSTEM {
         return Err(format!(
             "the Client runs as LocalSystem ({client}), and a process account separates the \
              Managed Processes from a Client that runs under an account of its own. Name the \
@@ -1320,7 +1325,7 @@ mod walk {
     use std::path::Path;
 
     use super::Skipped;
-    use crate::storage::handle::{chown, entries, fstat, mode};
+    use crate::platform::storage::handle::{chown, entries, fstat, mode};
     #[cfg(target_os = "linux")]
     use fleet_util::nofollow::at::DIRECTORY;
     use fleet_util::nofollow::at::{fchmod, open, Flags};
@@ -1712,8 +1717,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn on_windows_the_handover_enters_no_junction_and_leaves_the_process_accounts_own() {
-        use crate::win32::files::{Access, Entry};
-        let me = crate::win32::own_sid().expect("own sid");
+        use crate::platform::win32::files::{Access, Entry};
+        let me = crate::platform::win32::own_sid().expect("own sid");
         let dir = tempfile::tempdir().expect("tempdir");
         let root = dir.path().join("root");
         let data = root.join("data");
@@ -1785,7 +1790,8 @@ mod tests {
         let process = ProcessAccount {
             account: "stand-in".to_string(),
             sid: me.clone(),
-            client_sid: crate::win32::Sid::parse(crate::win32::LOCAL_SERVICE).expect("sid"),
+            client_sid: crate::platform::win32::Sid::parse(crate::platform::win32::LOCAL_SERVICE)
+                .expect("sid"),
             kept_from: None,
         };
         // A Managed Process holding a directory open for deleting — its own, or one of the
@@ -1795,7 +1801,7 @@ mod tests {
             std::fs::OpenOptions::new()
                 .access_mode(0x0001_0000 | 0x0080)
                 .share_mode(0x7)
-                .custom_flags(crate::win32::BACKUP_SEMANTICS)
+                .custom_flags(crate::platform::win32::BACKUP_SEMANTICS)
                 .open(path)
                 .expect("held for deleting")
         };
@@ -1858,10 +1864,10 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn on_windows_a_former_accounts_grants_are_withdrawn() {
-        use crate::win32::acl::{allow, READ_EXECUTE};
-        use crate::win32::files::{grant_tree, Access, Entry};
+        use crate::platform::win32::acl::{allow, READ_EXECUTE};
+        use crate::platform::win32::files::{grant_tree, Access, Entry};
         const FORMER: &str = r"NT AUTHORITY\LocalService";
-        let local_service = crate::win32::LOCAL_SERVICE;
+        let local_service = crate::platform::win32::LOCAL_SERVICE;
         let former = former_sid(Some(FORMER), &[])
             .expect("resolved")
             .expect("to withdraw");
@@ -1872,7 +1878,8 @@ mod tests {
         std::fs::create_dir_all(&config).expect("config");
         std::fs::write(config.join("before"), b"x").expect("before");
         {
-            let _privileges = crate::win32::BackupPrivileges::enable().expect("privileges");
+            let _privileges =
+                crate::platform::win32::BackupPrivileges::enable().expect("privileges");
             let top = Entry::open(&root, Access::Dacl, true).expect("root");
             let on_dir = [allow(local_service, READ_EXECUTE, "OICI")];
             let on_file = [allow(local_service, READ_EXECUTE, "")];
@@ -1932,7 +1939,7 @@ mod tests {
             std::fs::OpenOptions::new()
                 .access_mode(0x0001_0000 | 0x0080)
                 .share_mode(0x7)
-                .custom_flags(crate::win32::BACKUP_SEMANTICS)
+                .custom_flags(crate::platform::win32::BACKUP_SEMANTICS)
                 .open(&held)
                 .expect("held for deleting")
         };
@@ -1985,7 +1992,7 @@ mod tests {
     /// Verifies: CLT-accounts-network-and-sysusers
     #[test]
     fn on_windows_the_process_account_is_a_passwordless_account_of_its_own() {
-        use crate::win32::{known_account_sid, Sid};
+        use crate::platform::win32::{known_account_sid, Sid};
         let agents = "opamp-fleet-agents";
         let client = r"NT SERVICE\opamp-fleet";
         let client_sid = known_account_sid(client).expect("virtual");
@@ -2340,9 +2347,9 @@ mod tests {
             #[cfg(unix)]
             gid: 997,
             #[cfg(windows)]
-            sid: crate::win32::virtual_account_sid("opamp-fleet-agents").expect("ascii"),
+            sid: crate::platform::win32::virtual_account_sid("opamp-fleet-agents").expect("ascii"),
             #[cfg(windows)]
-            client_sid: crate::win32::virtual_account_sid("opamp-fleet").expect("ascii"),
+            client_sid: crate::platform::win32::virtual_account_sid("opamp-fleet").expect("ascii"),
             kept_from: Some(PathBuf::from(AGENTS_UNIT)),
         };
         assert!(kept.describe().contains(AGENTS_UNIT), "{}", kept.describe());

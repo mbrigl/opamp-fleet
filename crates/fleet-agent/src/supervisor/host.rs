@@ -36,8 +36,8 @@ pub use files::{DATA_DIR, READ_LIMIT, STATE_DIR};
 /// An empty token is one the Runner does not set.
 fn handed_token(
     manifest: &port::Manifest,
-    token: &crate::locked::Locked<String>,
-) -> crate::locked::Locked<String> {
+    token: &crate::platform::locked::Locked<String>,
+) -> crate::platform::locked::Locked<String> {
     if manifest.endpoint_token {
         token.clone()
     } else {
@@ -284,8 +284,8 @@ async fn entries_of(config_dir: PathBuf) -> Vec<Entry> {
 /// The configuration entries written in `config_dir`, by name, each with its role and digest
 /// (CLT-plugins-act-through-the-core §10). An unreadable directory holds none.
 fn entries(config_dir: &Path) -> Vec<Entry> {
-    let roles = crate::storage::entry_roles(config_dir);
-    let configuration = crate::storage::config_entries(config_dir)
+    let roles = crate::platform::storage::entry_roles(config_dir);
+    let configuration = crate::platform::storage::config_entries(config_dir)
         .into_iter()
         .filter_map(|path| Some((path.file_name()?.to_string_lossy().into_owned(), None)));
     let supplementary = roles
@@ -625,7 +625,7 @@ impl Host for CoreHost {
 
     fn facts(&self) -> Call<'_, Facts> {
         Box::pin(async move {
-            let host_name = tokio::task::spawn_blocking(crate::host::qualified_host_name)
+            let host_name = tokio::task::spawn_blocking(crate::platform::host::qualified_host_name)
                 .await
                 .ok()
                 .flatten();
@@ -883,8 +883,8 @@ mod tests {
     /// Verifies: CLT-modes-and-gateway
     #[test]
     fn a_manifest_that_declares_no_connection_hands_no_token() {
-        let token = crate::locked::Locked::new(
-            crate::locked::SecretKind::EndpointToken,
+        let token = crate::platform::locked::Locked::new(
+            crate::platform::locked::SecretKind::EndpointToken,
             "the token".to_string(),
         );
         let connects = port::Manifest::of("kind", "command");
@@ -1047,7 +1047,8 @@ mod tests {
         std::fs::write(dir.path().join("a"), b"x").expect("write");
         std::fs::write(dir.path().join("ca"), b"pem").expect("write");
         std::fs::write(
-            dir.path().join(crate::storage::SUPPLEMENTARY_FILE),
+            dir.path()
+                .join(crate::platform::storage::SUPPLEMENTARY_FILE),
             "ca\tcertificate\n",
         )
         .expect("write");

@@ -920,7 +920,7 @@ fn process_account_group(
 /// Never; the SID was read when the command line was.
 #[cfg(windows)]
 fn process_account_group(
-    sid: &crate::win32::Sid,
+    sid: &crate::platform::win32::Sid,
 ) -> Result<crate::supervisor::ports::ProcessAccountGroup, String> {
     // Once per run, for a value every Supervisor copies.
     let sid: &'static str = Box::leak(sid.as_str().to_string().into_boxed_str());
@@ -1374,8 +1374,8 @@ mod tests {
         let client_agent = || {
             supervisor::agent::AgentState::new(
                 "client".to_string(),
-                crate::storage::Storage::new(dir.path().join("agent")).expect("storage"),
-                crate::host::SystemHost,
+                crate::platform::storage::Storage::new(dir.path().join("agent")).expect("storage"),
+                crate::platform::host::SystemHost,
             )
             .expect("the Client Agent")
         };

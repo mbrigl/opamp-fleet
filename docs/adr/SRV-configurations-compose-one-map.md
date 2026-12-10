@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-08-12
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-server/src/configs.rs, crates/fleet-server/src/api.rs, every route and the OpenAPI document under /api/v1, role handling in crates/fleet-agent/src/storage.rs and the Supervisor plugins
+- **Applies to:** crates/fleet-server/src/configs.rs, crates/fleet-server/src/api.rs, every route and the OpenAPI document under /api/v1, role handling in crates/fleet-agent/src/platform/storage.rs and the Supervisor plugins
 
 ## Context
 
@@ -196,7 +196,7 @@ Tests that carry `Verifies: SRV-configurations-compose-one-map`:
     bundled UI reads (clause 7).
 - [`ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
   `a_configuration_role_reaches_the_agent_verbatim`.
-- Client, [`storage.rs`](../../crates/fleet-agent/src/storage.rs) unit tests:
+- Client, [`storage.rs`](../../crates/fleet-agent/src/platform/storage.rs) unit tests:
   - `a_roled_entry_is_written_but_not_offered_as_configuration`;
   - `an_unknown_role_is_treated_like_supplementary`;
   - `a_roles_value_is_readable_per_entry`;

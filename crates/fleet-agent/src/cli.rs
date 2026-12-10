@@ -202,7 +202,7 @@ pub struct RunArgs {
         requires = "agents",
         value_parser = parse_sid
     )]
-    pub client_sid: Option<crate::win32::Sid>,
+    pub client_sid: Option<crate::platform::win32::Sid>,
     /// The second service's socket, through which the Client starts every Managed Process
     /// (CLT-accounts-network-and-sysusers §18). Hidden: `service install --process-account` writes it into the
     /// Client's unit, and it is how the running Client learns that a process account is
@@ -249,7 +249,7 @@ pub struct RunArgs {
         requires = "agents_socket",
         value_parser = parse_sid
     )]
-    pub process_sid: Option<crate::win32::Sid>,
+    pub process_sid: Option<crate::platform::win32::Sid>,
 }
 
 impl RunArgs {
@@ -277,8 +277,8 @@ impl RunArgs {
 
 /// A SID on the command line, written as the system writes it.
 #[cfg(any(windows, test))]
-fn parse_sid(text: &str) -> Result<crate::win32::Sid, String> {
-    crate::win32::Sid::parse(text)
+fn parse_sid(text: &str) -> Result<crate::platform::win32::Sid, String> {
+    crate::platform::win32::Sid::parse(text)
 }
 
 /// Service-lifecycle actions (`service install|config|uninstall|start|stop|status`).

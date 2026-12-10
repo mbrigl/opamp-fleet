@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
-- **Applies to:** the echo of `all_packages_hash` and the package statuses of a Supervisor Agent in `crates/fleet-agent/src/supervisor/agent.rs` and `crates/fleet-agent/src/supervisor/agent/packages.rs`, the package records of a Supervisor Agent in `crates/fleet-agent/src/storage.rs` and `crates/fleet-agent/src/supervisor/ports.rs`, and every document that tells an operator what a Client does after a failed package
+- **Applies to:** the echo of `all_packages_hash` and the package statuses of a Supervisor Agent in `crates/fleet-agent/src/supervisor/agent.rs` and `crates/fleet-agent/src/supervisor/agent/packages.rs`, the package records of a Supervisor Agent in `crates/fleet-agent/src/platform/storage.rs` and `crates/fleet-agent/src/supervisor/ports.rs`, and every document that tells an operator what a Client does after a failed package
 
 ## Context
 
@@ -103,5 +103,5 @@ These tests carry `Verifies: CLT-supervisor-echo-outlasts-restarts`:
   - `a_start_with_a_recorded_failure_echoes_it_and_reports_it` (clause 2);
   - `an_offer_of_another_aggregate_removes_the_recorded_failure` (clause 3);
   - `an_installed_package_removes_the_recorded_failure` (clause 3).
-- [`crates/fleet-agent/src/storage.rs`](../../crates/fleet-agent/src/storage.rs):
+- [`crates/fleet-agent/src/platform/storage.rs`](../../crates/fleet-agent/src/platform/storage.rs):
   `an_unreadable_failure_record_is_ignored` (clause 4).

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** the start of the Client Agent's remote configuration in `crates/fleet-agent/src/reconfigure.rs` and `crates/fleet-agent/src/storage.rs`, the Client Agent's reported `last_remote_config_hash` and `RemoteConfigStatus`, and every document that tells an operator what happens to a local edit of the `[[supervisor]]` blocks
+- **Applies to:** the start of the Client Agent's remote configuration in `crates/fleet-agent/src/reconfigure.rs` and `crates/fleet-agent/src/platform/storage.rs`, the Client Agent's reported `last_remote_config_hash` and `RemoteConfigStatus`, and every document that tells an operator what happens to a local edit of the `[[supervisor]]` blocks
 
 ## Context
 

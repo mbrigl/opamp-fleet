@@ -304,7 +304,7 @@ impl FloorFile {
     fn write(&self, floors: &Floors) -> io::Result<()> {
         let mut json = serde_json::to_vec_pretty(floors).expect("floors serialize");
         json.push(b'\n');
-        crate::storage::write_private(&self.path, &json)
+        crate::platform::storage::write_private(&self.path, &json)
     }
 
     /// Fetches the floors from `config`'s endpoint and keeps what verifies (PKG-versions-high-water-mark-floor §17). A
