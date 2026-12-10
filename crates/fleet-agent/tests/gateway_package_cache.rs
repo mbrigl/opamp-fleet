@@ -1274,6 +1274,7 @@ async fn a_client_behind_a_marked_gateway_receives_an_uploaded_artifact_through_
             path("ca-key.pem"),
         ))
         .expect("client_ca config"),
+        true,
     )
     .expect("client ca");
     // Certificates the Server issued, so that each names its host: the Gateway's, registered and

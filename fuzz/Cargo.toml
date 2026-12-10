@@ -35,8 +35,6 @@ serde_json = "1"
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring", "pem"] }
 tempfile = "3"
 toml = "1"
-# The name of the ML-DSA CA `ml_dsa_certificate` checks against.
-x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 # Reads the issued certificate back, so the assertion is on what was signed, not on its text.
 x509-parser = "0.18"
 

@@ -1,21 +1,20 @@
-//! The ML-DSA-65 tests that need both `fleet-pki` and `fleet-core`: a request carrying this
-//! project's renewal proof, a client leaf naming its host, and a renewal proof signed with
-//! ML-DSA-65. They moved here from `fleet-pki` with their names and assertions unchanged, since a
-//! neutral crate must not depend on `fleet-core` (DEV-ten-crates-drivers-apart §26, §27).
+//! The ML-DSA-65 test that needs both `fleet-pki` and `fleet-core`: a renewal proof, which
+//! `fleet-core` owns, signed with ML-DSA-65. The tests of `fleet-pki`'s requests and CA alone
+//! moved back into `fleet-pki`, since a neutral crate must not depend on `fleet-core`
+//! (DEV-ten-crates-drivers-apart §26, §27).
 
-use std::str::FromStr as _;
 use std::time::{Duration, SystemTime};
 
 use fleet_pki::issue::Role;
-use fleet_pki::ml_dsa::{build_request, request, Authority, Leaf, MlDsaKey};
+use fleet_pki::ml_dsa::{AltName, Authority, Leaf, MlDsaKey, Subject};
 use fleet_pki::read;
 use sha2::{Digest as _, Sha256};
-use x509_cert::ext::pkix::name::GeneralName;
-use x509_cert::name::Name;
-use x509_parser::prelude::{FromDer as _, X509Certificate};
 
-fn name(text: &str) -> Name {
-    Name::from_str(text).expect("a name")
+/// A subject of the common name `common_name` alone.
+fn subject_of(common_name: &str) -> Subject {
+    let mut subject = Subject::new();
+    subject.push_utf8("2.5.4.3", common_name);
+    subject
 }
 
 fn in_a_day() -> SystemTime {
@@ -24,148 +23,21 @@ fn in_a_day() -> SystemTime {
 
 fn ca(common_name: &str) -> Authority {
     let key = MlDsaKey::generate().expect("key");
-    Authority::self_signed(key, name(&format!("CN={common_name}")), in_a_day()).expect("CA")
+    Authority::self_signed(key, &subject_of(common_name), in_a_day()).expect("CA")
 }
 
 fn client_leaf(key: &MlDsaKey) -> Leaf {
     Leaf {
         role: Role::Client,
-        subject: name("CN=edge-01,O=Customer"),
-        names: vec![GeneralName::UniformResourceIdentifier(
-            x509_cert::der::asn1::Ia5String::new("urn:opamp-fleet:host:edge-01").expect("uri"),
-        )],
+        subject: subject_of("edge-01"),
+        names: vec![AltName::Uri(format!(
+            "{}edge-01",
+            fleet_core::host::HOST_URI_PREFIX
+        ))],
         key: key.spki().expect("spki"),
         skew: Duration::from_secs(300),
         not_after: in_a_day(),
     }
-}
-
-/// A request built with `x509-cert` reads back with its key and its SAN URIs, and one with a
-/// flipped bit in its signature, or a request of a classical key, is not taken as ML-DSA-65.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
-#[test]
-fn an_ml_dsa_request_reads_back_and_a_flipped_signature_is_refused() {
-    let key = MlDsaKey::generate().expect("key");
-    let uris = vec![
-        "urn:opamp-fleet:renewal:v1:AAAA".to_string(),
-        "urn:example:other".to_string(),
-    ];
-    let der = build_request(&key, name("CN=edge-01"), &uris).expect("request");
-    let read = request(&der).expect("read").expect("an ML-DSA request");
-    assert_eq!(read.key, key.spki().expect("spki"));
-    assert_eq!(read.uris, uris);
-    // The proofs are found in it as in a classical request.
-    assert_eq!(
-        fleet_pki::csr::requested_uri(&der, fleet_core::renewal::URI_PREFIX),
-        Ok(Some("AAAA".to_string()))
-    );
-    // A bit of the challenge c̃, the signature's first bytes: the hint at its end would be
-    // refused by the decoder before the verification itself runs.
-    let mut flipped = der.clone();
-    let challenge = flipped.len() - 3309;
-    flipped[challenge] ^= 0x01;
-    assert!(request(&flipped)
-        .expect_err("refused")
-        .contains("signature"));
-    assert!(request(b"not a request").is_err());
-
-    let classical = rcgen::KeyPair::generate().expect("key");
-    let classical = rcgen::CertificateParams::new(vec!["edge".to_string()])
-        .expect("params")
-        .serialize_request(&classical)
-        .expect("csr");
-    assert_eq!(request(classical.der()), Ok(None));
-}
-
-/// An ML-DSA CA's client leaf is `CA:FALSE`, `digitalSignature`, `clientAuth`, carries a
-/// 16-byte positive serial and starts a little before it was signed; the CA is recognised as
-/// its issuer and an impostor CA of the same name is not. The CA itself is `CA:TRUE` with a
-/// path length of zero.
-/// Verifies: SEC-agent-plane-ml-dsa-chains
-#[test]
-fn an_ml_dsa_ca_issues_a_client_leaf_of_the_classical_shape() {
-    use x509_parser::extensions::GeneralName as Parsed;
-    let authority = ca("Fleet ML-DSA Client CA");
-    let key = MlDsaKey::generate().expect("key");
-    let der = authority.issue(client_leaf(&key)).expect("leaf");
-    let leaf = read::certificate(&der).expect("taken");
-    let constraints = leaf.basic_constraints().expect("one").expect("present");
-    assert!(constraints.critical && !constraints.value.ca);
-    let usage = leaf.key_usage().expect("one").expect("present").value;
-    assert!(usage.digital_signature());
-    assert_eq!(usage.flags, 1, "digitalSignature alone");
-    let purposes = leaf
-        .extended_key_usage()
-        .expect("one")
-        .expect("present")
-        .value;
-    assert!(purposes.client_auth && !purposes.server_auth && purposes.other.is_empty());
-    assert_eq!(
-        fleet_core::host::read::host(&leaf).as_deref(),
-        Some("edge-01")
-    );
-    let san = leaf
-        .subject_alternative_name()
-        .expect("one")
-        .expect("present");
-    assert!(matches!(san.value.general_names[..], [Parsed::URI(_)]));
-    let serial = leaf.raw_serial();
-    assert_eq!(serial.len(), 16);
-    assert!(serial[0] < 0x80, "positive");
-    let other = authority.issue(client_leaf(&key)).expect("leaf");
-    assert_ne!(
-        read::certificate(&other).expect("taken").raw_serial(),
-        serial
-    );
-    let start = leaf.validity().not_before.timestamp();
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .expect("now")
-        .as_secs();
-    let early = i64::try_from(now).expect("now") - start;
-    assert!((299..=360).contains(&early), "{early}");
-    assert_eq!(
-        leaf.public_key().raw,
-        key.spki().expect("spki").as_slice(),
-        "the leaf certifies the key asked for"
-    );
-
-    let ca_der = authority.certificate();
-    let issuer = read::Ca::of(ca_der).expect("CA");
-    assert!(issuer.issued(&leaf));
-    let impostor = ca("Fleet ML-DSA Client CA");
-    assert_eq!(
-        read::Ca::of(impostor.certificate()).expect("CA").subject,
-        issuer.subject
-    );
-    let forged = impostor.issue(client_leaf(&key)).expect("forged");
-    assert!(!issuer.issued(&read::certificate(&forged).expect("taken")));
-    // A classical CA of the same name neither issued the ML-DSA leaf nor stands in for the
-    // ML-DSA CA with a leaf it signed.
-    let classical_key = rcgen::KeyPair::generate().expect("key");
-    let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
-    params
-        .distinguished_name
-        .push(rcgen::DnType::CommonName, "Fleet ML-DSA Client CA");
-    params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Constrained(0));
-    let classical_cert = params.self_signed(&classical_key).expect("classical CA");
-    let classical = read::Ca::of(classical_cert.der()).expect("CA");
-    assert_eq!(classical.subject, issuer.subject);
-    assert!(!classical.issued(&leaf));
-    let classical_issuer = rcgen::Issuer::new(params, classical_key);
-    let classical_leaf = rcgen::CertificateParams::new(vec!["edge".to_string()])
-        .expect("params")
-        .signed_by(&rcgen::KeyPair::generate().expect("key"), &classical_issuer)
-        .expect("classical leaf");
-    assert!(!issuer.issued(&read::certificate(classical_leaf.der()).expect("taken")));
-
-    let (_, ca_cert) = X509Certificate::from_der(ca_der).expect("CA");
-    let constraints = ca_cert.basic_constraints().expect("one").expect("present");
-    assert!(constraints.value.ca);
-    assert_eq!(constraints.value.path_len_constraint, Some(0));
-    let usage = ca_cert.key_usage().expect("one").expect("present").value;
-    assert!(usage.key_cert_sign() && usage.crl_sign() && !usage.digital_signature());
-    assert!(issuer.issued(&ca_cert), "self-signed");
 }
 
 /// A renewal proof signed with an ML-DSA-65 key over a new key holds with the key of the

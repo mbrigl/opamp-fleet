@@ -54,11 +54,10 @@ cryptoki = { workspace = true, optional = true }
 pkcs11 = ["dep:cryptoki"]
 
 [dev-dependencies]
-# The ML-DSA-65 tests that need both crates issue their certificates with `fleet-pki`, and name
-# them with `x509-cert` (DEV-ten-crates-drivers-apart §24). The one test build carries ML-DSA-65
+# The ML-DSA-65 test that needs both crates issues its certificates with `fleet-pki`, on its own
+# subject and name types (DEV-post-quantum-in-tls-pki §4). The one test build carries ML-DSA-65
 # (DEV-post-quantum-in-tls-pki §6).
 fleet-pki = { workspace = true, features = ["issue", "post-quantum"] }
-x509-cert = { workspace = true, features = ["builder", "pem"] }
 # The tests sign what the pair check verifies; signing needs the system's randomness, which only
 # the tests and the operator program turn on (PKG-signatures-hybrid-ml-dsa §1).
 ml-dsa = { workspace = true, features = ["getrandom"] }

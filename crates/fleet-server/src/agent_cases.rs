@@ -1479,10 +1479,18 @@ impl AgentCases {
         let request = match String::from_utf8(csr.csr.clone())
             .map_err(|_| "the certificate signing request is not PEM".to_string())
             .and_then(|pem| {
-                crate::ca::check_claims(&pem, &report.instance_uid)?;
+                crate::ca::check_claims(
+                    &pem,
+                    &report.instance_uid,
+                    fleet_tls::ml_dsa::available(),
+                )?;
                 self.state.signs_requested_kind(&pem)?;
                 proves_the_handshake(&pem, &enrolling.requester)?;
-                crate::ca::enrolment_request(&pem, &report.instance_uid)
+                crate::ca::enrolment_request(
+                    &pem,
+                    &report.instance_uid,
+                    fleet_tls::ml_dsa::available(),
+                )
             }) {
             Ok(request) => request,
             Err(e) => return Ok(bad_request(&e)),
@@ -1651,7 +1659,7 @@ impl AgentCases {
         let filed = String::from_utf8(csr.csr.clone())
             .map_err(|_| "the certificate signing request is not PEM".to_string())
             .and_then(|pem| {
-                crate::ca::check_claims(&pem, uid)?;
+                crate::ca::check_claims(&pem, uid, fleet_tls::ml_dsa::available())?;
                 self.state.signs_requested_kind(&pem)?;
                 let der = crate::ca::bootstrap_proof(&pem)?
                     .ok_or_else(|| "the bootstrap proof does not parse".to_string())?;
@@ -1685,7 +1693,10 @@ impl AgentCases {
                     peer: None,
                     gateway: gateway.clone(),
                 });
-                Ok((crate::ca::enrolment_request(&pem, uid)?, requester))
+                Ok((
+                    crate::ca::enrolment_request(&pem, uid, fleet_tls::ml_dsa::available())?,
+                    requester,
+                ))
             });
         match filed {
             Ok((request, requester)) => self.file(enrolment, request, &requester, uid, || {}),

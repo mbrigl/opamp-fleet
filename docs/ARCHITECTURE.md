@@ -242,12 +242,14 @@ Ten crates in one workspace
   Server and the operator tool turn on, the adapter `issue` holds the random serial and the clock
   skew every issued certificate gets, the shape of a leaf by its role and the loading of a CA from
   its certificate and key file. In every build, the adapter `ml_dsa` answers whether the build
-  carries ML-DSA-65 and reads an ML-DSA-65 public key and verifies with it; without the feature
-  `post-quantum` it answers "absent", a key read fails and nothing verifies
+  carries ML-DSA-65, reads an ML-DSA-65 public key and verifies with it, reads and builds an
+  ML-DSA-65 request, and with `issue` as well makes an ML-DSA-65 CA that issues leaves;
+  `ml_dsa::names` owns the `Subject` and `AltName` they take, and `ml_dsa` gives the PEM of what
+  they build. Without the feature `post-quantum` it answers "absent", and every operation that
+  needs ML-DSA-65 fails saying so
   ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)). Behind the feature,
-  `ml_dsa::linked`, which `ml_dsa` re-exports, holds the ML-DSA-65 keys and reads and builds an
-  ML-DSA-65 request with `x509-cert`; with `issue` as well, it builds ML-DSA-65 CA and leaf
-  certificates. Through it, `read` checks that an ML-DSA CA issued
+  `ml_dsa::linked`, which `ml_dsa` calls, holds the code that links `ml-dsa` and `x509-cert`.
+  Through it, `read` checks that an ML-DSA CA issued
   a certificate and verifies a renewal proof's ML-DSA-65 signature
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)). The Client links it
   without `issue`, and `scripts/check-rust.sh` fails a normal dependency graph of `fleet-agent`
@@ -503,7 +505,8 @@ nowhere and the test does not exempt it.
   the classical one, and `client_ca_file` may hold the ML-DSA client CA, told apart by its OID
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)); `tls` and the start
   take that answer as a parameter, so a build without it refuses the `_ml_dsa` keys and tells no
-  CA apart ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
+  CA apart; so does `ca`, which then reads no request as ML-DSA by its OID
+  ([DEV-post-quantum-in-tls-pki](adr/DEV-post-quantum-in-tls-pki.md)).
   `tls` reads the files of both planes on every instance, whichever it opens. An instance
   binds and serves the planes it opens and no other, and `listen` serves them on one handle with
   one drain and a connection cap each
@@ -584,8 +587,8 @@ nowhere and the test does not exempt it.
   implements for the CSR flow and the renewal proof (SEC-admission-bootstrap-ca-optional), and the
   `UseCase` each signature names. The port also answers the `KeyKind` of a request's key and of a
   client CA by its issuer. With them `fleet::approval` decides whether a request for an ML-DSA-65
-  key, which `ca` signs with the ML-DSA client CA behind the feature `post-quantum`, is a renewal
-  or a move a Host makes at once
+  key, which `ca` signs with the ML-DSA client CA where `fleet-tls` answers that the build carries
+  ML-DSA-65, is a renewal or a move a Host makes at once
   ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
   A CA key in `ca` is a key file or a key on the PKCS#11 token of `pkcs11`, which signs through
   `rcgen`'s `SigningKey` from a pool of four sessions, one `cryptoki` context per module in the

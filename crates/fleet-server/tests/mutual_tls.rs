@@ -827,6 +827,7 @@ async fn a_csr_is_answered_with_an_issued_certificate() {
             dir.path().join("ca-key.pem").display().to_string(),
         ))
         .expect("client_ca config"),
+        true,
     )
     .expect("client ca");
 
@@ -926,6 +927,7 @@ fn client_ca_of(pki: &Pki) -> ClientCa {
             dir.path().join("ca-key.pem").display().to_string(),
         ))
         .expect("client_ca config"),
+        true,
     )
     .expect("client ca");
     std::mem::forget(dir);
@@ -6429,7 +6431,7 @@ async fn an_enrolment_request_proves_the_handshakes_bootstrap_certificate() {
         );
     }
     let proven_id =
-        fleet_server::ca::enrolment_request(std::str::from_utf8(&csr).expect("utf-8"), &[])
+        fleet_server::ca::enrolment_request(std::str::from_utf8(&csr).expect("utf-8"), &[], true)
             .expect("request")
             .key_fingerprint;
     assert!(pending.iter().any(|request| request.id == proven_id));
@@ -7789,7 +7791,7 @@ async fn a_token_files_its_request_and_the_approval_is_offered_on_that_connectio
         .expect("csr pem")
         .into_bytes();
     let fingerprint =
-        fleet_server::ca::enrolment_request(std::str::from_utf8(&csr).expect("utf-8"), &[])
+        fleet_server::ca::enrolment_request(std::str::from_utf8(&csr).expect("utf-8"), &[], true)
             .expect("request")
             .key_fingerprint;
     send(&mut socket, &csr_report(csr)).await;
@@ -8212,7 +8214,7 @@ async fn issue_token_for(
 
 /// The key fingerprint of a CSR, as the queue names its request.
 fn fingerprint_of(csr: &[u8]) -> String {
-    fleet_server::ca::enrolment_request(std::str::from_utf8(csr).expect("utf-8"), &[])
+    fleet_server::ca::enrolment_request(std::str::from_utf8(csr).expect("utf-8"), &[], true)
         .expect("request")
         .key_fingerprint
 }

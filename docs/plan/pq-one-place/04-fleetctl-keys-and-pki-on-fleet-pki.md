@@ -21,6 +21,20 @@
   `post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum"]`. It leaves the
   `post-quantum` pass and the platform check. The pass then covers `fleet-pki` and `fleet-tls`
   alone.
+- State after ticket 03: `fleet_pki::ml_dsa` owns `Subject` (`push_utf8`, `push_printable`) and
+  `AltName { Dns, Uri, Ip }`. The human decided on 2026-12-10 that `AltName` carries an IP address
+  (`std::net::IpAddr`), since `server-cert --ml-dsa` always names both loopback addresses
+  (OPS-operator-program-fleetctl). `AltName::encodable` answers the `x509-cert` text for a DNS name
+  outside ASCII in every build. `certificate_pem` and `request_pem` give the PEM. Ticket 03
+  switched `pki/ml_dsa.rs`'s `name` and `general_name` to return these types, keeping the `--name`
+  refusal verbatim; `pem` there still uses `x509-cert`, and `fleet-tools`' feature still names
+  `dep:ml-dsa` and `dep:x509-cert`. The test
+  `pki::tests::an_ml_dsa_server_certificate_keeps_the_encoding_of_its_names` pins the subject and
+  SAN DER of a server certificate and of its CA; it carries the feature's `cfg` until this ticket.
+- The `cargo tree` criterion below cannot hold as written: `fleet-core` takes `x509-cert` 0.3.1,
+  the version `fleet-pki` uses, through `p12-keystore` (`cms`, `pkcs12`) into every build of
+  `fleet-tools`. Ticket 03 read the criterion for `fleet-server` as "names no `x509-cert` of its
+  own" (DEV-post-quantum-in-tls-pki §2), and the human decides the reading here.
 
 ## Acceptance criteria
 

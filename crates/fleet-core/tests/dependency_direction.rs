@@ -87,9 +87,12 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("issue", Adapter),
             // A host or CA key of either kind, with `rcgen` and, with `post-quantum`, `ml-dsa`.
             ("key", Adapter),
-            // Whether the build carries ML-DSA-65, and its public key, in every build; with
-            // `post-quantum`, `ml-dsa` (DEV-post-quantum-in-tls-pki §4).
+            // Whether the build carries ML-DSA-65, its public key, requests and CA, in every
+            // build; with `post-quantum`, `ml-dsa` (DEV-post-quantum-in-tls-pki §4).
             ("ml_dsa", Adapter),
+            // The subject and the subject alternative names an ML-DSA-65 request and CA take, in
+            // every build and with no dependency (DEV-post-quantum-in-tls-pki §4).
+            ("ml_dsa::names", Adapter),
             // ML-DSA-65 keys, requests and certificates, with `ml-dsa`, `x509-cert` and `ring`,
             // only with `post-quantum` (SEC-agent-plane-ml-dsa-chains).
             ("ml_dsa::linked", Adapter),

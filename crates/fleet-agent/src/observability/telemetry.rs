@@ -2834,7 +2834,6 @@ mod tests {
     /// Verifies: SEC-agent-plane-ml-dsa-chains
     #[test]
     fn telemetry_and_mirrors_accept_a_classical_chain_beside_an_ml_dsa_anchor() {
-        use std::str::FromStr as _;
         fleet_tls::install_ring_provider();
         let dir = tempfile::tempdir().expect("tempdir");
         let ca_key = rcgen::KeyPair::generate().expect("key");
@@ -2850,18 +2849,15 @@ mod tests {
             .signed_by(&leaf_key, &issuer)
             .expect("leaf")
             .pem();
+        let mut subject = fleet_pki::ml_dsa::Subject::new();
+        subject.push_utf8("2.5.4.3", "ML-DSA Server CA");
         let ml_dsa = fleet_pki::ml_dsa::Authority::self_signed(
             fleet_pki::ml_dsa::MlDsaKey::generate().expect("key"),
-            x509_cert::name::Name::from_str("CN=ML-DSA Server CA").expect("name"),
+            &subject,
             std::time::SystemTime::now() + std::time::Duration::from_secs(86_400),
         )
         .expect("ML-DSA CA");
-        let ml_dsa_pem = x509_cert::der::pem::encode_string(
-            "CERTIFICATE",
-            x509_cert::der::pem::LineEnding::LF,
-            ml_dsa.certificate(),
-        )
-        .expect("pem");
+        let ml_dsa_pem = fleet_pki::ml_dsa::certificate_pem(ml_dsa.certificate()).expect("pem");
         let ca_file = dir.path().join("server-ca.pem");
         std::fs::write(&ca_file, format!("{ca_pem}{ml_dsa_pem}")).expect("write");
         let config: ClientConfig = toml::from_str(&format!(

@@ -162,6 +162,7 @@ impl Served {
                 pki.join("client-ca-key.pem").display().to_string(),
             ))
             .expect("client_ca config"),
+            true,
         )
         .expect("client ca")
         .with_validity(time::Duration::seconds(life));

@@ -4,11 +4,10 @@
 //! Verifies: Q-2
 #![no_main]
 
-use std::str::FromStr as _;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
-use fleet_pki::ml_dsa::{Authority, MlDsaKey};
+use fleet_pki::ml_dsa::{Authority, MlDsaKey, Subject};
 use fleet_pki::read;
 use libfuzzer_sys::fuzz_target;
 
@@ -16,9 +15,10 @@ fn ca() -> &'static read::Ca {
     static CA: OnceLock<read::Ca> = OnceLock::new();
     CA.get_or_init(|| {
         let key = MlDsaKey::generate().expect("key");
-        let name = x509_cert::name::Name::from_str("CN=Fuzz ML-DSA Client CA").expect("name");
+        let mut name = Subject::new();
+        name.push_utf8("2.5.4.3", "Fuzz ML-DSA Client CA");
         let not_after = SystemTime::now() + Duration::from_secs(86_400);
-        let authority = Authority::self_signed(key, name, not_after).expect("CA");
+        let authority = Authority::self_signed(key, &name, not_after).expect("CA");
         read::Ca::of(authority.certificate()).expect("CA")
     })
 }

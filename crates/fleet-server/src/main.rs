@@ -774,7 +774,9 @@ async fn serve() {
         .client_ca
         .as_ref()
         .zip(config.tls.as_ref())
-        .map(|(section, tls)| fleet_server::ca::ClientCa::for_server(section, tls, token.as_ref()))
+        .map(|(section, tls)| {
+            fleet_server::ca::ClientCa::for_server(section, tls, token.as_ref(), ml_dsa_65)
+        })
         .transpose()
     {
         Ok(ca) => {

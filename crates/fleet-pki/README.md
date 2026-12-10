@@ -27,11 +27,14 @@ Two features add to it, and neither is on by default:
   minutes before it is signed, a leaf by its role, and the authority that signs with a CA's
   certificate and key. A program that only reads certificates leaves it off and links no issuing
   code.
-- `post-quantum` — the rest of `fleet_pki::ml_dsa`: ML-DSA-65 of FIPS 204 with
+- `post-quantum` — what `fleet_pki::ml_dsa` does: ML-DSA-65 of FIPS 204 with
   [ml-dsa](https://crates.io/crates/ml-dsa) and [x509-cert](https://crates.io/crates/x509-cert):
   the public key verifies, a key in the PKCS#8 `seed` form, hedged signatures, requests read and
-  built, and with `issue` as well a CA that issues ML-DSA-65 certificates. ML-DSA-44 and
-  ML-DSA-87 are refused, naming their set. A default build carries no ML-DSA code.
+  built, and with `issue` as well a CA that issues ML-DSA-65 certificates. The subject and the
+  subject alternative names (DNS names, URIs, IP addresses) are the crate's own `Subject` and
+  `AltName`, and `certificate_pem` and `request_pem` give the PEM of what is built, so a caller
+  names no type of `x509-cert`. ML-DSA-44 and ML-DSA-87 are refused, naming their set. A default
+  build carries no ML-DSA code: each of these fails saying the build carries no ML-DSA-65.
 
 ## Versions
 

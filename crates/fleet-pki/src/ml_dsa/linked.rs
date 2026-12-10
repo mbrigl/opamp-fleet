@@ -1,11 +1,13 @@
 //! The ML-DSA-65 code that links `ml-dsa` and `x509-cert` (SEC-agent-plane-ml-dsa-chains §1 to
-//! §5): only a build with `post-quantum` carries this module, and [`super`] re-exports it.
+//! §5): only a build with `post-quantum` carries this module, and [`super`] calls it.
 //!
 //! - A key is ML-DSA-65 of FIPS 204, read from and written to PKCS#8 in the `seed` form. Its seed
 //!   and its expanded key are wiped on drop, and so is every PEM or DER copy made here
 //!   (SEC-secrets-wiped-client-copies-locked). A signature is the pure variant with an empty
 //!   context, hedged with randomness from `ring`'s system random source.
 //! - A request is read and its self-signature checked with `x509-cert`.
+//! - A [`Subject`] and an [`AltName`] are encoded as `x509-cert` names, each attribute in an RDN
+//!   of its own, in the string types `rcgen` gives a classical subject.
 //! - An ML-DSA CA, only in a build with the feature `issue` as well, builds its own certificate
 //!   and its leaves with `x509-cert`, in the shapes `rcgen` gives the classical ones (`issue`): the
 //!   leaf of a role, the random serial, the life that starts a little before it is signed.
@@ -41,7 +43,7 @@ use x509_cert::ext::pkix::{
 };
 #[cfg(feature = "issue")]
 use x509_cert::ext::{Extension, ToExtension as _};
-use x509_cert::name::Name;
+use x509_cert::name::{Name, RdnSequence, RelativeDistinguishedName};
 use x509_cert::request::{CertReq, ExtensionReq};
 #[cfg(feature = "issue")]
 use x509_cert::serial_number::SerialNumber;
@@ -55,38 +57,12 @@ use zeroize::Zeroizing;
 #[cfg(feature = "issue")]
 use crate::issue::{random_serial, Role, CLOCK_SKEW};
 
-use super::{MlDsaKey, ID_ML_DSA_65};
+use super::{is_ml_dsa_65, MlDsaKey, Request, Subject};
+#[cfg(feature = "issue")]
+use super::{AltName, Leaf};
 
-/// The dotted identifiers of RFC 9881 and the parameter set each names.
-const PARAMETER_SETS: [(&str, &str); 3] = [
-    ("2.16.840.1.101.3.4.3.17", "ML-DSA-44"),
-    (ID_ML_DSA_65, "ML-DSA-65"),
-    ("2.16.840.1.101.3.4.3.19", "ML-DSA-87"),
-];
-
-/// The one parameter set taken (SEC-agent-plane-ml-dsa-chains §1).
-const ML_DSA_65: &str = "ML-DSA-65";
-
-/// Whether the algorithm identifier `oid`, in dotted form, names ML-DSA-65: `Ok(false)` for an
-/// algorithm that is no ML-DSA at all.
-///
-/// # Errors
-/// Returns why `what` is refused when `oid` names ML-DSA-44 or ML-DSA-87, naming the set.
-pub fn is_ml_dsa_65(oid: &str, what: &str) -> Result<bool, String> {
-    match PARAMETER_SETS.iter().find(|(id, _)| *id == oid) {
-        None => Ok(false),
-        Some((_, set)) if *set == ML_DSA_65 => Ok(true),
-        Some((_, set)) => Err(format!("{what} is {set}; only {ML_DSA_65} is taken")),
-    }
-}
-
-/// Whether `signature` is an ML-DSA-65 signature over `message` by the key of the
-/// SubjectPublicKeyInfo `spki` (DER), in the pure variant with an empty context.
-///
-/// # Errors
-/// Returns why it is not: a key that is no ML-DSA-65 key, ML-DSA-44's and ML-DSA-87's named, or a
-/// signature that does not verify.
-pub fn verify(spki: &[u8], message: &[u8], signature: &[u8]) -> Result<(), String> {
+/// [`super::verify`] in a build with `post-quantum`.
+pub(super) fn verify(spki: &[u8], message: &[u8], signature: &[u8]) -> Result<(), String> {
     if signed_by(&verifying_key(spki)?, message, signature) {
         Ok(())
     } else {
@@ -222,25 +198,8 @@ impl MlDsaKey {
     }
 }
 
-/// What an ML-DSA-65 request asks for, its self-signature verified.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Request {
-    /// The key it asks to be certified, as a SubjectPublicKeyInfo (DER).
-    pub key: Vec<u8>,
-    /// The SAN URIs it asks for, in their order.
-    pub uris: Vec<String>,
-}
-
-/// The ML-DSA request `der`, its self-signature verified with ML-DSA-65, or `Ok(None)` for a
-/// request whose key is no ML-DSA key at all, which is the classical reader's.
-///
-/// # Errors
-/// Returns why the request is refused:
-/// - it does not parse, or is not in the one DER encoding its content has;
-/// - its key or its signature algorithm is ML-DSA-44 or ML-DSA-87, naming the set;
-/// - its signature algorithm is not ML-DSA-65 with absent parameters, or its signature does not
-///   verify.
-pub fn request(der: &[u8]) -> Result<Option<Request>, String> {
+/// [`super::request`] in a build with `post-quantum`.
+pub(super) fn request(der: &[u8]) -> Result<Option<Request>, String> {
     let unparsed = || "the certificate signing request does not parse".to_string();
     let request = CertReq::from_der(der).map_err(|_| unparsed())?;
     // The signature is checked over the encoding read, so the request must be that encoding.
@@ -285,14 +244,14 @@ pub fn request(der: &[u8]) -> Result<Option<Request>, String> {
     Ok(Some(Request { key, uris }))
 }
 
-/// A request for `key` naming `subject` and asking for the SAN URIs `uris`, signed with `key`:
-/// what a Client sends to move to ML-DSA (SEC-agent-plane-ml-dsa-chains §13). DER.
-///
-/// # Errors
-/// Returns an error when a URI is no IA5 string, or the request cannot be encoded or signed.
-pub fn build_request(key: &MlDsaKey, subject: Name, uris: &[String]) -> Result<Vec<u8>, String> {
-    let mut builder =
-        RequestBuilder::new(subject).map_err(|e| format!("cannot build the request: {e}"))?;
+/// [`super::build_request`] in a build with `post-quantum`.
+pub(super) fn build_request(
+    key: &MlDsaKey,
+    subject: &Subject,
+    uris: &[String],
+) -> Result<Vec<u8>, String> {
+    let mut builder = RequestBuilder::new(name(subject)?)
+        .map_err(|e| format!("cannot build the request: {e}"))?;
     if !uris.is_empty() {
         let names = uris
             .iter()
@@ -311,39 +270,73 @@ pub fn build_request(key: &MlDsaKey, subject: Name, uris: &[String]) -> Result<V
         .map_err(|e| format!("cannot encode the request: {e}"))
 }
 
-#[cfg(feature = "issue")]
-/// A leaf an ML-DSA CA issues.
-pub struct Leaf {
-    /// What it is for.
-    pub role: Role,
-    /// Its subject.
-    pub subject: Name,
-    /// Its subject alternative names, none for no extension.
-    pub names: Vec<GeneralName>,
-    /// The key it certifies, an ML-DSA-65 SubjectPublicKeyInfo (DER).
-    pub key: Vec<u8>,
-    /// How far its life starts before it is signed; more than [`CLOCK_SKEW`] is taken as
-    /// [`CLOCK_SKEW`].
-    pub skew: Duration,
-    /// When its life ends.
-    pub not_after: SystemTime,
+/// The subject `subject` as `x509-cert` encodes it: each attribute in an RDN of its own, in its
+/// order and its string type.
+///
+/// # Errors
+/// Returns an error when an identifier is no object identifier, or the subject cannot be encoded.
+pub(super) fn name(subject: &Subject) -> Result<Name, String> {
+    use x509_cert::attr::AttributeTypeAndValue;
+    use x509_cert::der::asn1::{Any, ObjectIdentifier};
+    use x509_cert::der::Tag;
+    let unencodable = |e: x509_cert::der::Error| format!("cannot encode the subject: {e}");
+    let mut sequence = RdnSequence::default();
+    for attribute in subject.attributes() {
+        let tag = if attribute.printable {
+            Tag::PrintableString
+        } else {
+            Tag::Utf8String
+        };
+        let mut rdn = RelativeDistinguishedName::default();
+        rdn.insert(AttributeTypeAndValue {
+            oid: ObjectIdentifier::new(&attribute.oid).map_err(|e| e.to_string())?,
+            value: Any::new(tag, attribute.value.as_bytes()).map_err(unencodable)?,
+        })
+        .map_err(unencodable)?;
+        sequence.push(rdn);
+    }
+    Name::from_der(&sequence.to_der().map_err(unencodable)?).map_err(unencodable)
 }
 
+/// The subject alternative name `name` as `x509-cert` encodes it: a DNS name or a URI as an
+/// `IA5String`, an IP address as its four or sixteen octets.
+///
+/// # Errors
+/// Returns the text `x509-cert` refuses a DNS name or a URI outside ASCII with.
 #[cfg(feature = "issue")]
-/// An ML-DSA-65 CA: its certificate and its key.
-pub struct Authority {
+fn general_name(name: &AltName) -> Result<GeneralName, String> {
+    use x509_cert::der::asn1::Ia5String;
+    let encoded = match name {
+        AltName::Dns(dns) => Ia5String::new(dns).map(GeneralName::DnsName),
+        AltName::Uri(uri) => Ia5String::new(uri).map(GeneralName::UniformResourceIdentifier),
+        AltName::Ip(ip) => OctetString::new(match ip {
+            std::net::IpAddr::V4(v4) => v4.octets().to_vec(),
+            std::net::IpAddr::V6(v6) => v6.octets().to_vec(),
+        })
+        .map(GeneralName::IpAddress),
+    };
+    encoded.map_err(|e| e.to_string())
+}
+
+/// `der` as PEM under `label`, lines of 64 characters ending in LF.
+pub(super) fn pem(label: &str, der: &[u8]) -> Result<String, String> {
+    x509_cert::der::pem::encode_string(label, x509_cert::der::pem::LineEnding::LF, der)
+        .map_err(|e| e.to_string())
+}
+
+/// An ML-DSA-65 CA as a build with `post-quantum` holds it: its certificate, its subject and its
+/// key.
+#[cfg(feature = "issue")]
+pub(crate) struct Held {
     certificate: Vec<u8>,
     subject: Name,
     key: MlDsaKey,
 }
 
 #[cfg(feature = "issue")]
-impl Authority {
-    /// The CA of the certificate `der` and its key `key`.
-    ///
-    /// # Errors
-    /// Returns an error when `der` is no certificate or `key` is not its key.
-    pub fn new(der: &[u8], key: MlDsaKey) -> Result<Self, String> {
+impl Held {
+    /// [`super::Authority::new`] in a build with `post-quantum`.
+    pub(super) fn new(der: &[u8], key: MlDsaKey) -> Result<Self, String> {
         let certificate =
             Certificate::from_der(der).map_err(|_| "the CA certificate does not parse")?;
         let spki = certificate
@@ -361,18 +354,13 @@ impl Authority {
         })
     }
 
-    /// A self-signed CA of `key` named `subject`, whose life starts [`CLOCK_SKEW`] before it is
-    /// signed and ends at `not_after`: `CA:TRUE` with a path length of zero, `keyCertSign` and
-    /// `cRLSign`, as the operator program makes a classical CA (SEC-agent-plane-ml-dsa-chains §2).
-    ///
-    /// # Errors
-    /// Returns an error when the system has no secure random source or the certificate cannot be
-    /// built.
-    pub fn self_signed(
+    /// [`super::Authority::self_signed`] in a build with `post-quantum`.
+    pub(super) fn self_signed(
         key: MlDsaKey,
-        subject: Name,
+        subject: &Subject,
         not_after: SystemTime,
     ) -> Result<Self, String> {
+        let subject = name(subject)?;
         let profile = Profile {
             issuer: subject.clone(),
             subject: subject.clone(),
@@ -387,25 +375,24 @@ impl Authority {
         })
     }
 
-    /// The CA's certificate, DER.
-    #[must_use]
-    pub fn certificate(&self) -> &[u8] {
+    /// [`super::Authority::certificate`] in a build with `post-quantum`.
+    pub(super) fn certificate(&self) -> &[u8] {
         &self.certificate
     }
 
-    /// The certificate of `leaf`, signed by this CA, DER: `CA:FALSE`, `digitalSignature` alone,
-    /// the extended key usage of its role alone, and a random serial of its own.
-    ///
-    /// # Errors
-    /// Returns an error when the leaf's key is no ML-DSA-65 key, ML-DSA-44's and ML-DSA-87's
-    /// named, the system has no secure random source, or the certificate cannot be built.
-    pub fn issue(&self, leaf: Leaf) -> Result<Vec<u8>, String> {
+    /// [`super::Authority::issue`] in a build with `post-quantum`.
+    pub(super) fn issue(&self, leaf: Leaf) -> Result<Vec<u8>, String> {
         // An ML-DSA CA certifies ML-DSA-65 keys alone (SEC-agent-plane-ml-dsa-chains §2).
         verifying_key(&leaf.key)?;
+        let names = leaf
+            .names
+            .iter()
+            .map(general_name)
+            .collect::<Result<Vec<_>, _>>()?;
         let profile = Profile {
             issuer: self.subject.clone(),
-            subject: leaf.subject,
-            shape: Shape::Leaf(leaf.role, leaf.names),
+            subject: name(&leaf.subject)?,
+            shape: Shape::Leaf(leaf.role, names),
         };
         let most = Duration::from_secs(CLOCK_SKEW.whole_seconds().unsigned_abs());
         build(
@@ -568,7 +555,6 @@ impl TryCryptoRng for SystemRandom {}
 
 #[cfg(test)]
 mod tests {
-    #[cfg(feature = "issue")]
     use std::str::FromStr as _;
 
     #[cfg(feature = "issue")]
@@ -577,11 +563,20 @@ mod tests {
     use super::*;
     use crate::ml_dsa::verifies;
     #[cfg(feature = "issue")]
+    use crate::ml_dsa::Authority;
+    #[cfg(feature = "issue")]
     use crate::read;
 
     #[cfg(feature = "issue")]
-    fn name(text: &str) -> Name {
+    fn x509_name(text: &str) -> Name {
         Name::from_str(text).expect("a name")
+    }
+
+    /// A subject of the common name `common_name` alone.
+    fn subject_of(common_name: &str) -> Subject {
+        let mut subject = Subject::new();
+        subject.push_utf8("2.5.4.3", common_name);
+        subject
     }
 
     #[cfg(feature = "issue")]
@@ -592,17 +587,15 @@ mod tests {
     #[cfg(feature = "issue")]
     fn ca(common_name: &str) -> Authority {
         let key = MlDsaKey::generate().expect("key");
-        Authority::self_signed(key, name(&format!("CN={common_name}")), in_a_day()).expect("CA")
+        Authority::self_signed(key, &subject_of(common_name), in_a_day()).expect("CA")
     }
 
     #[cfg(feature = "issue")]
     fn client_leaf(key: &MlDsaKey) -> Leaf {
         Leaf {
             role: Role::Client,
-            subject: name("CN=edge-01,O=Customer"),
-            names: vec![GeneralName::UniformResourceIdentifier(
-                x509_cert::der::asn1::Ia5String::new("urn:opamp-fleet:host:edge-01").expect("uri"),
-            )],
+            subject: subject_of("edge-01"),
+            names: vec![AltName::Uri("urn:opamp-fleet:host:edge-01".to_string())],
             key: key.spki().expect("spki"),
             skew: Duration::from_secs(300),
             not_after: in_a_day(),
@@ -737,8 +730,8 @@ mod tests {
     {
         let key = ml_dsa::SigningKey::<P>::from_seed(&ml_dsa::Seed::default());
         let profile = Profile {
-            issuer: name("CN=other"),
-            subject: name("CN=other"),
+            issuer: x509_name("CN=other"),
+            subject: x509_name("CN=other"),
             shape: Shape::Ca,
         };
         let validity = Validity::from_now(Duration::from_secs(3600)).expect("validity");
@@ -750,7 +743,7 @@ mod tests {
                 .expect("certificate")
                 .to_der()
                 .expect("der");
-        let request = RequestBuilder::new(name("CN=other"))
+        let request = RequestBuilder::new(x509_name("CN=other"))
             .expect("builder")
             .build::<_, ml_dsa::Signature<P>>(&key)
             .expect("request")
@@ -807,5 +800,174 @@ mod tests {
         for other_key in [1312, 2592] {
             assert!(!verifies(&vec![0; other_key], b"a message", &signature));
         }
+    }
+
+    /// A subject is encoded as `x509-cert` parses the same attributes: in its order, each in an
+    /// RDN of its own, a country as a `PrintableString` and the rest as `UTF8String`s.
+    /// Verifies: DEV-post-quantum-in-tls-pki
+    #[test]
+    fn a_subject_is_encoded_in_its_order_and_string_types() {
+        let mut subject = Subject::new();
+        subject.push_printable("2.5.4.6", "AT").expect("printable");
+        subject.push_utf8("2.5.4.10", "Kunde GmbH");
+        subject.push_utf8("2.5.4.3", "edge-01");
+        let encoded = name(&subject).expect("a name").to_der().expect("der");
+        // RFC 4514 lists the last RDN first.
+        let parsed = Name::from_str("CN=edge-01,O=Kunde GmbH,C=AT")
+            .expect("a name")
+            .to_der()
+            .expect("der");
+        assert_eq!(encoded, parsed);
+        let mut bad = Subject::new();
+        bad.push_utf8("not an oid", "x");
+        assert!(name(&bad).is_err());
+    }
+
+    /// A DNS name or a URI outside ASCII is refused with the text `x509-cert` gives it, the text
+    /// `AltName::encodable` answers with in every build.
+    /// Verifies: DEV-post-quantum-in-tls-pki
+    #[cfg(feature = "issue")]
+    #[test]
+    fn a_name_outside_ascii_is_refused_with_x509_certs_text() {
+        let der = x509_cert::der::asn1::Ia5String::new("urn:x:ö")
+            .expect_err("refused")
+            .to_string();
+        for name in [
+            AltName::Uri("urn:x:ö".to_string()),
+            AltName::Dns("ö".to_string()),
+        ] {
+            assert_eq!(general_name(&name).expect_err("refused"), der);
+            assert_eq!(name.encodable().expect_err("refused"), der);
+        }
+        let ip = general_name(&AltName::Ip("::1".parse().expect("ip"))).expect("an IP");
+        assert!(matches!(ip, GeneralName::IpAddress(octets) if octets.as_bytes().len() == 16));
+    }
+
+    /// A request built on the crate's own subject reads back with its key and its SAN URIs, and one with a
+    /// flipped bit in its signature, or a request of a classical key, is not taken as ML-DSA-65.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[test]
+    fn an_ml_dsa_request_reads_back_and_a_flipped_signature_is_refused() {
+        let key = MlDsaKey::generate().expect("key");
+        let uris = vec![
+            "urn:opamp-fleet:renewal:v1:AAAA".to_string(),
+            "urn:example:other".to_string(),
+        ];
+        let der = build_request(&key, &subject_of("edge-01"), &uris).expect("request");
+        let read = request(&der).expect("read").expect("an ML-DSA request");
+        assert_eq!(read.key, key.spki().expect("spki"));
+        assert_eq!(read.uris, uris);
+        // The proofs are found in it as in a classical request.
+        assert_eq!(
+            crate::csr::requested_uri(&der, "urn:opamp-fleet:renewal:v1:"),
+            Ok(Some("AAAA".to_string()))
+        );
+        // A bit of the challenge c̃, the signature's first bytes: the hint at its end would be
+        // refused by the decoder before the verification itself runs.
+        let mut flipped = der.clone();
+        let challenge = flipped.len() - 3309;
+        flipped[challenge] ^= 0x01;
+        assert!(request(&flipped)
+            .expect_err("refused")
+            .contains("signature"));
+        assert!(request(b"not a request").is_err());
+
+        let classical = rcgen::KeyPair::generate().expect("key");
+        let classical = rcgen::CertificateParams::new(vec!["edge".to_string()])
+            .expect("params")
+            .serialize_request(&classical)
+            .expect("csr");
+        assert_eq!(request(classical.der()), Ok(None));
+    }
+
+    /// An ML-DSA CA's client leaf is `CA:FALSE`, `digitalSignature`, `clientAuth`, carries a
+    /// 16-byte positive serial and starts a little before it was signed; the CA is recognised as
+    /// its issuer and an impostor CA of the same name is not. The CA itself is `CA:TRUE` with a
+    /// path length of zero.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains
+    #[cfg(feature = "issue")]
+    #[test]
+    fn an_ml_dsa_ca_issues_a_client_leaf_of_the_classical_shape() {
+        use x509_parser::extensions::GeneralName as Parsed;
+        let authority = ca("Fleet ML-DSA Client CA");
+        let key = MlDsaKey::generate().expect("key");
+        let der = authority.issue(client_leaf(&key)).expect("leaf");
+        let leaf = read::certificate(&der).expect("taken");
+        let constraints = leaf.basic_constraints().expect("one").expect("present");
+        assert!(constraints.critical && !constraints.value.ca);
+        let usage = leaf.key_usage().expect("one").expect("present").value;
+        assert!(usage.digital_signature());
+        assert_eq!(usage.flags, 1, "digitalSignature alone");
+        let purposes = leaf
+            .extended_key_usage()
+            .expect("one")
+            .expect("present")
+            .value;
+        assert!(purposes.client_auth && !purposes.server_auth && purposes.other.is_empty());
+        let san = leaf
+            .subject_alternative_name()
+            .expect("one")
+            .expect("present");
+        assert!(matches!(
+            san.value.general_names[..],
+            [Parsed::URI("urn:opamp-fleet:host:edge-01")]
+        ));
+        let serial = leaf.raw_serial();
+        assert_eq!(serial.len(), 16);
+        assert!(serial[0] < 0x80, "positive");
+        let other = authority.issue(client_leaf(&key)).expect("leaf");
+        assert_ne!(
+            read::certificate(&other).expect("taken").raw_serial(),
+            serial
+        );
+        let start = leaf.validity().not_before.timestamp();
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("now")
+            .as_secs();
+        let early = i64::try_from(now).expect("now") - start;
+        assert!((299..=360).contains(&early), "{early}");
+        assert_eq!(
+            leaf.public_key().raw,
+            key.spki().expect("spki").as_slice(),
+            "the leaf certifies the key asked for"
+        );
+
+        let ca_der = authority.certificate();
+        let issuer = read::Ca::of(ca_der).expect("CA");
+        assert!(issuer.issued(&leaf));
+        let impostor = ca("Fleet ML-DSA Client CA");
+        assert_eq!(
+            read::Ca::of(impostor.certificate()).expect("CA").subject,
+            issuer.subject
+        );
+        let forged = impostor.issue(client_leaf(&key)).expect("forged");
+        assert!(!issuer.issued(&read::certificate(&forged).expect("taken")));
+        // A classical CA of the same name neither issued the ML-DSA leaf nor stands in for the
+        // ML-DSA CA with a leaf it signed.
+        let classical_key = rcgen::KeyPair::generate().expect("key");
+        let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).expect("params");
+        params
+            .distinguished_name
+            .push(rcgen::DnType::CommonName, "Fleet ML-DSA Client CA");
+        params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Constrained(0));
+        let classical_cert = params.self_signed(&classical_key).expect("classical CA");
+        let classical = read::Ca::of(classical_cert.der()).expect("CA");
+        assert_eq!(classical.subject, issuer.subject);
+        assert!(!classical.issued(&leaf));
+        let classical_issuer = rcgen::Issuer::new(params, classical_key);
+        let classical_leaf = rcgen::CertificateParams::new(vec!["edge".to_string()])
+            .expect("params")
+            .signed_by(&rcgen::KeyPair::generate().expect("key"), &classical_issuer)
+            .expect("classical leaf");
+        assert!(!issuer.issued(&read::certificate(classical_leaf.der()).expect("taken")));
+
+        let (_, ca_cert) = X509Certificate::from_der(ca_der).expect("CA");
+        let constraints = ca_cert.basic_constraints().expect("one").expect("present");
+        assert!(constraints.value.ca);
+        assert_eq!(constraints.value.path_len_constraint, Some(0));
+        let usage = ca_cert.key_usage().expect("one").expect("present").value;
+        assert!(usage.key_cert_sign() && usage.crl_sign() && !usage.digital_signature());
+        assert!(issuer.issued(&ca_cert), "self-signed");
     }
 }

@@ -59,7 +59,8 @@ fn the_server_signs_with_what_token_init_made() {
         .expect("the audit key");
     let recorded = Arc::new(token::Recorded::default());
     token.set_audit(recorded.clone());
-    let ca = ClientCa::from_config_on(&fragment.client_ca, Some(&token)).expect("the client CA");
+    let ca =
+        ClientCa::from_config_on(&fragment.client_ca, Some(&token), true).expect("the client CA");
     assert!(
         BootstrapCa::from_config_on(&fragment.enrolment, Some(&fragment.client_ca), Some(&token))
             .expect("the bootstrap CA")
@@ -178,6 +179,7 @@ fn a_server_starts_on_both_fragments_of_the_ml_dsa_set_with_the_token() {
         config.client_ca.as_ref().expect("[client_ca]"),
         tls,
         Some(&token),
+        true,
     )
     .expect("the Server signs with both client CAs");
     fleet_server::tls::server_tls(tls, None, config.enrolment.as_ref(), true)

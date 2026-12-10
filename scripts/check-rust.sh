@@ -43,9 +43,9 @@
 # SEC-key-exchange-hybrid-ml-kem §7). So the dependency graph of the default build is held to name
 # neither `ml-dsa` nor `libcrux-ml-kem`, and that of the build with the feature to name both; and
 # the workspace is built, tested and linted both ways: once as it stands, and once with the feature
-# of fleet-pki, fleet-tls, fleet-server and fleet-tools. fleet-core, fleet-transport and
-# opamp-connect have none, and fleet-agent names its own in no code: they decide by the run-time
-# answers of fleet-pki and fleet-tls (DEV-post-quantum-in-tls-pki §2, §5).
+# of fleet-pki, fleet-tls and fleet-tools. fleet-core, fleet-transport and opamp-connect have none,
+# and fleet-agent and fleet-server name their own in no code: they decide by the run-time answers
+# of fleet-pki and fleet-tls (DEV-post-quantum-in-tls-pki §2, §5).
 #
 # The products' development dependencies turn on `post-quantum` of fleet-pki and of fleet-tls, so
 # the default pass tests both with the feature, as every test build of the workspace does. Where
@@ -249,9 +249,10 @@ if ((scoped)); then
   for c in ${AFFECTED[@]+"${AFFECTED[@]}"}; do sel+=(-p "$c"); done
 fi
 # The crates of the post-quantum pass, and the feature of each, as Cargo takes them at the
-# workspace root. fleet-agent keeps a feature that only forwards to fleet-pki and fleet-tls, and
-# names it in no code, so its tests are those of the default pass (DEV-post-quantum-in-tls-pki §2).
-pq_crates=(fleet-pki fleet-tls fleet-server fleet-tools)
+# workspace root. fleet-agent and fleet-server keep a feature that only forwards to fleet-pki and
+# fleet-tls, and name it in no code, so their tests are those of the default pass
+# (DEV-post-quantum-in-tls-pki §2, §3).
+pq_crates=(fleet-pki fleet-tls fleet-tools)
 pq_features="$(printf '%s/post-quantum,' "${pq_crates[@]}")"
 pq_features="${pq_features%,}"
 pq_packs=()
@@ -260,9 +261,8 @@ graph_features="$pq_features"
 # In a scope, the post-quantum pass covers the affected crates of that list, in the order of the
 # members; a crate outside it, such as fleet-util, has no such pass.
 # It turns the feature on in each crate of the list that those crates depend on directly as well,
-# development dependencies included, as the whole run does: a test of fleet-tools runs
-# fleet-server, which fleet-tools' own feature leaves without it. Cargo takes a feature of no
-# crate further away, and a dependency of a dependency takes it through its parent's feature.
+# development dependencies included, as the whole run does. Cargo takes a feature of no crate
+# further away, and a dependency of a dependency takes it through its parent's feature.
 pq_sel=(--workspace)
 if ((scoped)); then
   declare -A declares=() built=()

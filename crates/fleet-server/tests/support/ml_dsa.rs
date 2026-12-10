@@ -1,19 +1,14 @@
-//! ML-DSA-65 CAs and the certificates they issue, built with `fleet-core` and `x509-cert` as the
-//! Server's own ML-DSA client CA builds them (SEC-agent-plane-ml-dsa-chains §3), on the ML-DSA-65
-//! of `fleet-pki`, which the one test build carries (DEV-post-quantum-in-tls-pki §6): the unit
-//! tests of the Server, its integration tests and the Client's interop test each take the part
-//! they need.
+//! ML-DSA-65 CAs and the certificates they issue, built with `fleet-pki` on its own subject and
+//! name types as the Server's own ML-DSA client CA builds them (SEC-agent-plane-ml-dsa-chains §3,
+//! DEV-post-quantum-in-tls-pki §4), on the ML-DSA-65 the one test build carries
+//! (DEV-post-quantum-in-tls-pki §6): the unit tests of the Server, its integration tests and the
+//! Client's interop test each take the part they need.
 #![allow(dead_code)]
 
-use std::str::FromStr as _;
 use std::time::{Duration, SystemTime};
 
 use fleet_pki::issue::Role;
-use fleet_pki::ml_dsa::{Authority, Leaf, MlDsaKey};
-use x509_cert::der::asn1::{Ia5String, OctetString};
-use x509_cert::der::pem::LineEnding;
-use x509_cert::ext::pkix::name::GeneralName;
-use x509_cert::name::Name;
+use fleet_pki::ml_dsa::{AltName, Authority, Leaf, MlDsaKey, Subject};
 
 /// A year, the life of every CA here.
 const YEAR: Duration = Duration::from_secs(365 * 24 * 60 * 60);
@@ -21,8 +16,23 @@ const YEAR: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 /// The PEM of a certificate (DER).
 #[must_use]
 pub fn pem(der: &[u8]) -> String {
-    x509_cert::der::pem::encode_string("CERTIFICATE", LineEnding::LF, der).expect("pem")
+    fleet_pki::ml_dsa::certificate_pem(der).expect("pem")
 }
+
+/// A subject of `attributes`, each an attribute type in dotted form and its value as a
+/// `UTF8String`, in certificate order.
+fn subject(attributes: &[(&str, &str)]) -> Subject {
+    let mut subject = Subject::new();
+    for (oid, value) in attributes {
+        subject.push_utf8(oid, value);
+    }
+    subject
+}
+
+/// The attribute types of the subjects here.
+const CN: &str = "2.5.4.3";
+const O: &str = "2.5.4.10";
+const OU: &str = "2.5.4.11";
 
 /// An ML-DSA-65 CA, self-signed, with its certificate and key as PEM.
 pub struct MlDsaCa {
@@ -43,9 +53,12 @@ impl MlDsaCa {
     pub fn new(common_name: &str) -> Self {
         let key = MlDsaKey::generate().expect("ML-DSA-65 key");
         let key_pem = key.to_pkcs8_pem().expect("key PEM").to_string();
-        let subject = Name::from_str(&format!("CN={common_name}")).expect("name");
-        let authority =
-            Authority::self_signed(key, subject, SystemTime::now() + YEAR).expect("ML-DSA CA");
+        let authority = Authority::self_signed(
+            key,
+            &subject(&[(CN, common_name)]),
+            SystemTime::now() + YEAR,
+        )
+        .expect("ML-DSA CA");
         MlDsaCa {
             cert_pem: pem(authority.certificate()),
             key_pem,
@@ -55,13 +68,13 @@ impl MlDsaCa {
 
     /// A leaf of `role` for a fresh ML-DSA-65 key, named `subject` with the names `names`, that
     /// lives `life`.
-    fn issue(&self, role: Role, subject: &str, names: Vec<GeneralName>, life: Duration) -> Issued {
+    fn issue(&self, role: Role, subject: Subject, names: Vec<AltName>, life: Duration) -> Issued {
         let key = MlDsaKey::generate().expect("ML-DSA-65 key");
         let der = self
             .authority
             .issue(Leaf {
                 role,
-                subject: Name::from_str(subject).expect("name"),
+                subject,
                 names,
                 key: key.spki().expect("spki"),
                 skew: Duration::from_secs(60),
@@ -79,10 +92,10 @@ impl MlDsaCa {
     pub fn server(&self) -> Issued {
         self.issue(
             Role::Server,
-            "CN=localhost",
+            subject(&[(CN, "localhost")]),
             vec![
-                GeneralName::DnsName(Ia5String::new("localhost").expect("dns")),
-                GeneralName::IpAddress(OctetString::new(vec![127, 0, 0, 1]).expect("ip")),
+                AltName::Dns("localhost".to_string()),
+                AltName::Ip([127, 0, 0, 1].into()),
             ],
             YEAR,
         )
@@ -92,13 +105,11 @@ impl MlDsaCa {
     /// (SEC-bootstrap-certificates-and-enrolment §11), living `life`.
     #[must_use]
     pub fn host_for(&self, host: &str, life: Duration) -> Issued {
-        let uri = format!("urn:opamp-fleet:host:{host}");
         self.issue(
             Role::Client,
-            "O=Acme,OU=Vienna,CN=host",
-            vec![GeneralName::UniformResourceIdentifier(
-                Ia5String::new(&uri).expect("uri"),
-            )],
+            // In certificate order: what `O=Acme,OU=Vienna,CN=host` reads in RFC 4514's.
+            subject(&[(CN, "host"), (OU, "Vienna"), (O, "Acme")]),
+            vec![AltName::Uri(format!("urn:opamp-fleet:host:{host}"))],
             life,
         )
     }
@@ -124,15 +135,10 @@ pub fn key_pem() -> String {
 #[must_use]
 pub fn request(common_name: &str) -> (String, String) {
     let key = MlDsaKey::generate().expect("ML-DSA-65 key");
-    let der = fleet_pki::ml_dsa::build_request(
-        &key,
-        Name::from_str(&format!("CN={common_name}")).expect("name"),
-        &[],
-    )
-    .expect("request");
+    let der = fleet_pki::ml_dsa::build_request(&key, &subject(&[(CN, common_name)]), &[])
+        .expect("request");
     (
-        x509_cert::der::pem::encode_string("CERTIFICATE REQUEST", LineEnding::LF, &der)
-            .expect("pem"),
+        fleet_pki::ml_dsa::request_pem(&der).expect("pem"),
         key.to_pkcs8_pem().expect("key PEM").to_string(),
     )
 }
@@ -154,15 +160,10 @@ pub fn renewal_request(renewed_der: &[u8], sign: impl Fn(&[u8]) -> Vec<u8>) -> (
         base64::engine::general_purpose::URL_SAFE_NO_PAD
             .encode(fleet_core::renewal::encode(renewed_der, &signature))
     );
-    let der = fleet_pki::ml_dsa::build_request(
-        &key,
-        Name::from_str("CN=renewal").expect("name"),
-        &[proof],
-    )
-    .expect("request");
+    let der = fleet_pki::ml_dsa::build_request(&key, &subject(&[(CN, "renewal")]), &[proof])
+        .expect("request");
     (
-        x509_cert::der::pem::encode_string("CERTIFICATE REQUEST", LineEnding::LF, &der)
-            .expect("pem"),
+        fleet_pki::ml_dsa::request_pem(&der).expect("pem"),
         key.to_pkcs8_pem().expect("key PEM").to_string(),
     )
 }

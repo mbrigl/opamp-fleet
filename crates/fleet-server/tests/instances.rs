@@ -714,6 +714,7 @@ impl Instance {
                 },
                 &tls,
                 Some(&token),
+                true,
             )
             .expect("the client CA on the token")
         });
@@ -5147,6 +5148,7 @@ fn mark_gateway(instance: &Instance, pki: &Pki, dir: &std::path::Path) {
             path("ca-key.pem"),
         ))
         .expect("client_ca config"),
+        true,
     )
     .expect("client ca");
     let key = KeyPair::generate().expect("key");

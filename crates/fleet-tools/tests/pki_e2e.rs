@@ -90,7 +90,7 @@ async fn a_fleet_made_by_pki_init_admits_an_enrolled_host() {
         )
         .expect("revocations"),
     );
-    let signer = fleet_server::ca::ClientCa::from_config(&fragment.client_ca)
+    let signer = fleet_server::ca::ClientCa::from_config(&fragment.client_ca, true)
         .expect("the client CA pki init made loads");
     // The Server issues the host's bootstrap certificate from the bootstrap CA key pki init gave
     // it, as a PKCS#12 file only (SEC-bootstrap-certificates-and-enrolment §3), and the operator extracts its pair where

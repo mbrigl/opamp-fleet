@@ -858,36 +858,4 @@ mod tests {
             );
         }
     }
-
-    /// A caller that skips the configuration's check and names a lone `[client_ca]` `_ml_dsa`
-    /// key in a build without the feature is refused naming that key. The CA decides by the
-    /// feature until it takes the capability (docs/plan/pq-one-place, ticket 03).
-    /// Verifies: SEC-agent-plane-ml-dsa-chains
-    #[cfg(not(feature = "post-quantum"))]
-    #[test]
-    fn without_the_feature_a_lone_client_ca_ml_dsa_key_is_refused_by_its_name() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let at = |name: &str, content: &str| {
-            let path = dir.path().join(name);
-            std::fs::write(&path, content).expect("write");
-            path
-        };
-        let key = rcgen::KeyPair::generate().expect("key");
-        let mut params =
-            rcgen::CertificateParams::new(vec!["localhost".to_string()]).expect("params");
-        params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
-        params
-            .distinguished_name
-            .push(rcgen::DnType::CommonName, "Fleet Client CA");
-        let cert = at("ca.pem", &params.self_signed(&key).expect("cert").pem());
-        let key = at("ca-key.pem", &key.serialize_pem());
-        let client_ca: crate::config::ClientCaConfig = toml::from_str(&format!(
-            "cert_file = {cert:?}\nkey_file = {key:?}\nkey_file_ml_dsa = \"mk.pem\"\n"
-        ))
-        .expect("[client_ca]");
-        let refused = crate::ca::ClientCa::from_config(&client_ca)
-            .err()
-            .expect("refused");
-        assert!(refused.contains("[client_ca] key_file_ml_dsa"), "{refused}");
-    }
 }
