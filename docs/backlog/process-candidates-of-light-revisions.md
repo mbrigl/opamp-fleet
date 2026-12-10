@@ -38,10 +38,6 @@ its evidence and the date of the revision that found it.
   *Applies to* stay stale until a normalization, so the binding sensor gives a session on a moved
   file only the new crate's record (DEV-ten-crates-drivers-apart §28).
   Drafted: 2026-12-10
-- 2026-12-10, check (Q-2): the reader of a proxy's answer to `CONNECT` in
-  `crates/fleet-transport/src/client/tunnel.rs` parses bytes from the network and has no fuzz
-  target, which Q-2 asks of every such parser. It is bounded to 8 KiB and no panic was found by
-  reading it. Evidence: `fuzz/fuzz_targets/` holds none for it after `http-proxy` closed.
 - 2026-12-10, review or check: the hand-off of #287 says "ARCHITECTURE.md: updated for the
   enrolment listener", but the overview named neither the enrolment listener nor the admission by
   token until the revision of `enrolment-by-token` added them. A review could set each new
