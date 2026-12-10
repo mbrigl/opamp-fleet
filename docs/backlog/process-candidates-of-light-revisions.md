@@ -67,6 +67,7 @@ its evidence and the date of the revision that found it.
   worktree's build it can take that build as fresh where its sources are older. Nor is a target
   directory set by `build.target-dir` in a Cargo configuration read. Evidence: the review of
   ticket 01 of `process-candidates`; the 2026-12-06 incident was a worktree's run.
+  Drafted: 2026-12-10
 - 2026-12-10, plan writing: a criterion and a decision of `pq-one-place` stated what the tree
   holds without a look at it. Criterion 5 of tickets 03 and 04 had `cargo tree -e normal,build`
   name no `x509-cert`, which `fleet-core` takes through `p12-keystore` (read as the ADR decides
@@ -108,15 +109,11 @@ its evidence and the date of the revision that found it.
   `scripts/check-fuzz-targets.sh` could fail a file under `fuzz/seeds/` that `git check-attr text`
   does not read as unset.
 - 2026-12-10, convention: a fuzz target's assertion of a read bound could not fail, since
-  libFuzzer takes the largest seed's length as its longest input when no `-max_len` is given, and
-  the largest seed was the head just past the bound. The review of ticket 03 of
-  `process-candidates` found it (a must-fix); acb1ed98f added a seed past the bound by more than
-  one read. A target that asserts a bound could carry such a seed, or the fuzz check could pass
-  `-max_len`.
-- 2026-12-10, plan writing: `pq-one-place` and `process-candidates`, planned the same day, both
-  changed `scripts/check-rust.sh`; ticket 05 of the first removed the scoped pass whose feature
-  arguments ticket 01 of the second was to hold, and that ticket was rewritten before work
-  (4973c74bc). A spec could name the open specs that change the same files.
+  libFuzzer takes the larger of 4096 bytes and the largest seed's length as its longest input when
+  no `-max_len` is given, and the largest seed was the head just past the bound. The review of
+  ticket 03 of `process-candidates` found it (a must-fix); acb1ed98f added a seed past the bound by
+  more than one read. A target that asserts a bound could carry such a seed, or the fuzz check
+  could pass `-max_len`.
 - 2026-12-10, record: DEV-timed-waits-need-reasons §4 says a line a rename carries over is not
   added; since f1127ed06 `scripts/sensor-timed-waits.sh` reads a line a move carries into another
   file as not added too. A normalization could state the move in the clause.
@@ -126,4 +123,4 @@ entry up
 ([DEV-design-revision-light-by-default §2](../adr/DEV-design-revision-light-by-default.md)): each
 line the human keeps becomes a ticket, and the lines filed or dropped leave the entry. A line
 marked `Drafted:` is a template finding: it stays for the human to send as an issue of the
-template or not, and no ticket is made from it.
+template or not.
