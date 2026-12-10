@@ -3129,6 +3129,64 @@ mod tests {
         }
     }
 
+    /// The names of an ML-DSA-65 server certificate keep their encoding byte for byte when they
+    /// are built on `fleet-pki`'s own subject and name types: the subject an O, an OU and a CN as
+    /// `UTF8String`s, and the DNS name, the IP address and both loopback addresses in that order.
+    /// Its CA's subject is held the same way.
+    /// Verifies: OPS-operator-program-fleetctl, DEV-post-quantum-in-tls-pki
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn an_ml_dsa_server_certificate_keeps_the_encoding_of_its_names() {
+        use x509_parser::extensions::ParsedExtension;
+        let root = tempfile::tempdir().expect("tempdir");
+        let o = options(root.path());
+        init_with(&o, true).expect("init --ml-dsa");
+        let out = root.path().join("gw");
+        server_cert_ml_dsa(
+            &root.path().join("offline"),
+            &["gw.example.com".to_string(), "10.0.0.7".to_string()],
+            &Organization {
+                organization: Some("Acme".to_string()),
+                organizational_unit: Some("Ops".to_string()),
+            },
+            SERVER_DAYS,
+            &out,
+        )
+        .expect("server-cert --ml-dsa");
+        let leaf_der = parsed(&out.join("server-ml-dsa.pem"));
+        let (_, leaf) = X509Certificate::from_der(&leaf_der).expect("leaf");
+        let ca_der = parsed(&root.path().join("offline/server-ca-ml-dsa.pem"));
+        let (_, ca) = X509Certificate::from_der(&ca_der).expect("ca");
+        let san = leaf
+            .extensions()
+            .iter()
+            .find(|e| {
+                matches!(
+                    e.parsed_extension(),
+                    ParsedExtension::SubjectAlternativeName(_)
+                )
+            })
+            .expect("a SAN");
+        assert_eq!(
+            hex::encode(san.value),
+            concat!(
+                "302e820e67772e6578616d706c652e636f6d87040a00000787047f00000187100000000000000000",
+                "0000000000000001",
+            )
+        );
+        assert_eq!(
+            hex::encode(leaf.subject().as_raw()),
+            concat!(
+                "304d310d300b060355040a0c0441636d65310c300a060355040b0c034f7073312e302c0603550403",
+                "0c254f70414d5020466c656574204d4c2d44534120536572766572204365727469666963617465",
+            )
+        );
+        assert_eq!(
+            hex::encode(ca.subject().as_raw()),
+            "30273125302306035504030c1c4f70414d5020466c656574204d4c2d44534120536572766572204341"
+        );
+    }
+
     /// The options of `add-ml-dsa` over a fleet `init` made under `root`.
     #[cfg(feature = "post-quantum")]
     fn add_options(root: &Path) -> AddMlDsaOptions {

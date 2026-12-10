@@ -2933,6 +2933,82 @@ mod tests {
         assert_ends_days_after_issue(&ca, &request, 90);
     }
 
+    /// The subject of an ML-DSA-65 client certificate, DER: the six values of [`six_values`] in
+    /// certificate order, the country a `PrintableString` and the rest `UTF8String`s, then the
+    /// common name the ML-DSA client CA's name gives, each in an RDN of its own.
+    const ML_DSA_SUBJECT: &str = concat!(
+        "3081b8310b30090603550406130241543118301606035504080c0f4f626572c3b673746572726569",
+        "6368310d300b06035504070c044c696e7a31133011060355040a0c0a4b756e646520476d62483112",
+        "3010060355040b0c095765726b204e6f7264312d302b06035504610c2436663163306239652d3261",
+        "34642d346335352d396231652d3064326633613462356336643128302606035504030c1f466c6565",
+        "74204d4c2d44534120436c69656e74204365727469666963617465",
+    );
+
+    /// The subject alternative names of an ML-DSA-65 client certificate for `host-1`, DER: the
+    /// host's URI alone.
+    const ML_DSA_SAN: &str = "301d861b75726e3a6f70616d702d666c6565743a686f73743a686f73742d31";
+
+    /// What an ML-DSA-65 client certificate the Server signs is made of keeps the shape it had
+    /// before its names moved into `fleet-pki`: the subject byte for byte, and the same as the
+    /// classical construction gives the same values; the issuer the CA's subject; the host's URI as
+    /// the one name; and the extensions in `rcgen`'s order with their criticality.
+    /// Verifies: SEC-agent-plane-ml-dsa-chains, DEV-post-quantum-in-tls-pki
+    #[cfg(feature = "post-quantum")]
+    #[test]
+    fn an_ml_dsa_client_certificate_keeps_its_names_and_extensions() {
+        use x509_parser::extensions::ParsedExtension;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (config, tls, ml_dsa) = both_cas(dir.path());
+        let ca = ClientCa::for_server(&config, &tls, None).expect("both CAs");
+        let (request, _) = crate::test_support::ml_dsa_pki::request("edge-01");
+        let signed = ca
+            .sign(&request, "host-1", &six_values(), UseCase::MemberCsr)
+            .expect("signed");
+        let der = cert_der(&signed.pem);
+        let (_, leaf) = X509Certificate::from_der(&der).expect("parses");
+        let subject = hex::encode(leaf.subject().as_raw());
+        let ca_der = cert_der(&ml_dsa.cert_pem);
+        let (_, ca_cert) = X509Certificate::from_der(&ca_der).expect("CA parses");
+        assert_eq!(leaf.issuer().as_raw(), ca_cert.subject().as_raw());
+
+        // The classical construction of the same values under the same common name.
+        let leaf_name = fleet_core::naming::leaf_common_name("Fleet ML-DSA Client CA");
+        let mut params = rcgen::CertificateParams::default();
+        params.distinguished_name = distinguished_name(&crate::bootstrap::carried_attributes(
+            &six_values(),
+            &leaf_name,
+        ))
+        .expect("a name");
+        let classical = params
+            .self_signed(&KeyPair::generate().expect("key"))
+            .expect("classical");
+        let (_, classical) = X509Certificate::from_der(classical.der()).expect("parses");
+        assert_eq!(leaf.subject().as_raw(), classical.subject().as_raw());
+
+        let mut extensions = Vec::new();
+        let mut sans = 0;
+        for extension in leaf.extensions() {
+            if let ParsedExtension::SubjectAlternativeName(_) = extension.parsed_extension() {
+                assert_eq!(hex::encode(extension.value), ML_DSA_SAN);
+                sans += 1;
+            }
+            extensions.push((extension.oid.to_id_string(), extension.critical));
+        }
+        assert_eq!(subject, ML_DSA_SUBJECT);
+        assert_eq!(
+            extensions,
+            [
+                ("2.5.29.17", false),
+                ("2.5.29.15", true),
+                ("2.5.29.37", false),
+                ("2.5.29.14", false),
+                ("2.5.29.19", true),
+            ]
+            .map(|(oid, critical)| (oid.to_string(), critical))
+        );
+        assert_eq!(sans, 1);
+    }
+
     /// Without an ML-DSA pair, a `[client_ca]` CA that `client_ca_file` does not hold still starts,
     /// as before (SEC-agent-plane-ml-dsa-chains §6).
     /// Verifies: SEC-agent-plane-ml-dsa-chains
