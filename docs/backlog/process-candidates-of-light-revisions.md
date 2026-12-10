@@ -67,8 +67,8 @@ its evidence and the date of the revision that found it.
   `tokens - | checks - s | review rounds 0`, though ticket 02 had a review whose seven findings
   were folded in and its pre-push `check-all` took 1202 s. Step 6 of the revision had no
   measures to read for the second revision running.
-  2026-12-10: the `Measures:` lines of #274, #275, #289 and #290 read `tokens -`, and #283, which
-  landed five tickets, has none. Step 6 had no tokens to read for the third revision running.
+  2026-12-10: the `Measures:` lines of #274, #275, #287, #289 and #290 read `tokens -`, and #283,
+  which landed five tickets, has none. Step 6 had no tokens to read for the third revision running.
   Drafted: 2026-12-10
 - 2026-12-10, check: `scripts/sensor-timed-waits.sh` reads a test that a split carries into a new
   file as added, because git sees no rename where the old file stays or the move edits it much.
@@ -105,7 +105,10 @@ its evidence and the date of the revision that found it.
   variables and the structural tests first, which `scripts/test-check-rust.sh` now holds too.
   Evidence: a new `cargo tree` query of `check-rust.sh` failed 4 of its 70 cases (cd17b77f6), and
   its stub changed with `check-rust.sh` in 184dc9a03, 91a75c790, 68c524ef1, 1df1c4c17 and
-  290d2fc55. Its cases on `check-rust.sh` could move into `test-check-rust.sh`.
+  290d2fc55. Its cases on `check-rust.sh` could move into `test-check-rust.sh`. The stubs of
+  `test-check-rust.sh` broke the same way: the platform-proxy check of `http-proxy` ticket 02
+  (e7c57766e) failed 104 of its 227 cases, fixed in cd17b77f6. That check has no self-test case
+  of its failing branch, a follow-up the hand-off of #287 named and nothing filed.
 - 2026-12-10, check (Q-2): the reader of a proxy's answer to `CONNECT` in
   `crates/fleet-transport/src/client/tunnel.rs` parses bytes from the network and has no fuzz
   target, which Q-2 asks of every such parser. It is bounded to 8 KiB and no panic was found by
@@ -115,13 +118,6 @@ its evidence and the date of the revision that found it.
   `enrolment_e2e.rs` searched for the 8 characters of `fleet:` in Base64, which a certificate's PEM
   carried now and then. It was filed as a possible leak (64bd85c46) and fixed as a test defect
   (c19900e50).
-- 2026-12-10, check: the stubs of the self-tests broke again on a new `cargo tree` query of
-  `scripts/check-rust.sh`, as in the line of 2026-12-07. Evidence: the platform-proxy check of
-  `http-proxy` ticket 02 (e7c57766e) failed 104 of 227 cases of `test-check-rust.sh`, fixed in
-  cd17b77f6. The same check has no self-test case of its failing branch, a follow-up the hand-off
-  of #287 named and nothing filed.
-- 2026-12-10, measures: the hand-off of #287 reads `tokens -` again, the third revision running
-  without a token count.
 - 2026-12-10, review or check: the hand-off of #287 says "ARCHITECTURE.md: updated for the
   enrolment listener", but the overview named neither the enrolment listener nor the admission by
   token until the revision of `enrolment-by-token` added them. A review could set each new
@@ -135,8 +131,6 @@ its evidence and the date of the revision that found it.
   PostgreSQL share count by token, item 4 of the review of ticket 01 of `enrolment-by-token`
   (backlog entry `token-enrolment-untested-on-postgres-share-and-without-bootstrap-ca.md`). A
   review could ask, for each fix of a defect it found, which test fails without it.
-- 2026-12-10, measures: the `Measures:` line of #287 reads `tokens -` again, the third revision
-  running without the tokens of its work.
 
 **Idea.** The human decides later which lines become tickets. The next deep revision takes this
 entry up
