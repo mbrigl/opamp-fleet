@@ -32,7 +32,9 @@ const _: () = assert!(size_of::<ml_dsa::EncodedVerifyingKey<ml_dsa::MlDsa65>>() 
 const _: () = assert!(size_of::<ml_dsa::EncodedSignature<ml_dsa::MlDsa65>>() == SIGNATURE_LEN);
 
 /// What reading an ML-DSA-65 key answers in a build without `post-quantum`.
-pub const ABSENT: &str = "this build carries no ML-DSA-65: it is built without the post-quantum \
+#[cfg(not(feature = "post-quantum"))]
+pub(crate) const ABSENT: &str =
+    "this build carries no ML-DSA-65: it is built without the post-quantum \
                           feature";
 
 /// Whether this build carries ML-DSA-65: `true` only with `post-quantum`
@@ -71,8 +73,9 @@ impl PublicKey {
     /// Decodes the raw encoding of FIPS 204 (`pkEncode`).
     ///
     /// # Errors
-    /// Returns an error when `bytes` is not 1 952 bytes long, and [`ABSENT`] in a build without
-    /// `post-quantum`. With it, every encoding of that length is a key.
+    /// Returns an error when `bytes` is not 1 952 bytes long, and one saying the build carries no
+    /// ML-DSA-65 in a build without `post-quantum`. With it, every encoding of that length is a
+    /// key.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() != PUBLIC_KEY_LEN {
             return Err(format!(
@@ -83,6 +86,8 @@ impl PublicKey {
         }
         #[cfg(feature = "post-quantum")]
         {
+            // The length is checked above, so this conversion does not fail; its error stays
+            // mapped rather than unwrapped, as the crate takes no panic on input.
             let encoded = ml_dsa::EncodedVerifyingKey::<ml_dsa::MlDsa65>::try_from(bytes)
                 .map_err(|_| format!("an ML-DSA-65 public key is {PUBLIC_KEY_LEN} bytes"))?;
             Ok(Self(Box::new(ml_dsa::VerifyingKey::decode(&encoded))))
@@ -126,11 +131,26 @@ impl std::fmt::Debug for PublicKey {
 /// hand `fleet-tls`'s verification algorithm. A key or a signature of another length, ML-DSA-44's
 /// or ML-DSA-87's among them, does not verify, and in a build without `post-quantum` nothing does.
 ///
-/// The key is decoded as [`PublicKey`] decodes it, and the signature is checked by the code that
-/// `verify` uses for the key of a SubjectPublicKeyInfo, so the entries cannot drift apart.
+/// The key is decoded as [`PublicKey`] decodes it, without boxing it, since a TLS handshake asks
+/// this once per signature; the signature is checked by the code that `verify` uses for the key
+/// of a SubjectPublicKeyInfo, so the entries cannot drift apart.
 #[must_use]
 pub fn verifies(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
-    PublicKey::from_bytes(public_key).is_ok_and(|key| key.verifies(message, signature))
+    #[cfg(feature = "post-quantum")]
+    return ml_dsa::EncodedVerifyingKey::<ml_dsa::MlDsa65>::try_from(public_key).is_ok_and(
+        |encoded| {
+            linked::signed_by(
+                &ml_dsa::VerifyingKey::<ml_dsa::MlDsa65>::decode(&encoded),
+                message,
+                signature,
+            )
+        },
+    );
+    #[cfg(not(feature = "post-quantum"))]
+    {
+        let _ = (public_key, message, signature);
+        false
+    }
 }
 
 #[cfg(test)]

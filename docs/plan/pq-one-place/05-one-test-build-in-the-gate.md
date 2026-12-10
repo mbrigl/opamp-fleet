@@ -42,6 +42,12 @@ The local gate builds, tests and lints the workspace once, and a check holds the
   `ml-dsa` as a normal dependency, a binary's feature naming a third crate, or a test target
   requiring the feature, when the structural test reads it, then it fails naming the place, each
   case held by a test of its reader; on the tree after ticket 04 it passes.
+- [ ] Given a call outside `#[cfg(test)]` of `ClientConfig::checked`,
+  `PackagesConfig::check_ml_dsa_key`, `Beside::in_dir` or `FloorFile::with_ml_dsa_key` whose
+  capability argument is not `fleet_pki::ml_dsa::available()`, a literal `true` among them, when
+  the structural test reads it, then it fails naming the call; each check that ticket 02 gives
+  the TLS capability is held to `fleet-tls`'s answer the same way. On the tree after ticket 04 it
+  passes.
 - [ ] Given a default graph that names `x509-cert` of `fleet-pki`'s version, when the graph check
   runs, then it fails; today's graph passes it.
 - [ ] Given `scripts/check-interop.sh` and `scripts/check-client-platform.sh`, when they run,

@@ -21,12 +21,12 @@ fleet-tls = { path = "../crates/fleet-tls", features = ["post-quantum"] }
 fleet-agent = { path = "../crates/fleet-agent" }
 fleet-server = { path = "../crates/fleet-server" }
 fleet-core = { path = "../crates/fleet-core" }
-# With `post-quantum`, so the ML-DSA-65 verification of `ml_dsa_verify` is built, the ML-DSA-65
-# renewal proofs of `ml_dsa_renewal_proof` are read through `fleet-core`, which has no feature of
-# its own (DEV-post-quantum-in-tls-pki §2), and the
-# ML-DSA-65 requests and certificates of `ml_dsa_csr` and `ml_dsa_certificate` are read, and
-# with `issue`, so `ml_dsa_certificate` makes the CA it checks against
-# (SEC-agent-plane-ml-dsa-chains §3, DEV-ten-crates-drivers-apart §24).
+# With `post-quantum`, so the ML-DSA-65 verification of `ml_dsa_verify` is built, and the
+# ML-DSA-65 renewal proofs of `ml_dsa_renewal_proof`, requests of `ml_dsa_csr` and certificates of
+# `ml_dsa_certificate` are read; with `issue`, so `ml_dsa_certificate` makes the CA it checks
+# against (SEC-agent-plane-ml-dsa-chains §3, DEV-ten-crates-drivers-apart §24). `fleet-core` reads
+# the renewal proofs through this crate and has no `post-quantum` feature of its own
+# (DEV-post-quantum-in-tls-pki §2).
 fleet-pki = { path = "../crates/fleet-pki", features = ["issue", "post-quantum"] }
 fleet-util = { path = "../crates/fleet-util" }
 prost = "0.14"
