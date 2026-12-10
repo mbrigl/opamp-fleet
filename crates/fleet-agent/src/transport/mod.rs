@@ -171,7 +171,7 @@ async fn flush_owed<S: ReportSink>(engine: &mut Engine, sink: &mut S) -> Result<
 /// 1. A connection-settings offer (SEC-connection-settings-never-plaintext) — verified OpAMP settings end the
 ///    connection; an offer applied in place owes its acknowledgement now.
 /// 2. Ask for a certificate, now that the Server's capabilities are known and an offered
-///    certificate is in force (SEC-admission-by-client-certificate).
+///    certificate is in force (SEC-admission-bootstrap-ca-optional).
 /// 3. The floors are fetched when they are due — at the first reply, once an hour, and within the
 ///    minute before an offer is decided — and a queued download below its floor is refused
 ///    (PKG-versions-high-water-mark-floor §17). Offered packages are downloaded and verified (PKG-signed-packages-and-delivery).
@@ -460,7 +460,7 @@ pub async fn process_connection_offer(
             return OfferOutcome::Applied;
         }
         // The issued certificate is stored only now, after connecting with it proved it works — the
-        // old one stays in force until here (SEC-admission-by-client-certificate).
+        // old one stays in force until here (SEC-admission-bootstrap-ca-optional).
         if let Some(certificate) = &settings.certificate {
             // An enrolment where no issued pair was in force yet, a renewal where one was.
             let renewal = config.is_enrolled();
@@ -521,7 +521,7 @@ pub async fn process_connection_offer(
 }
 
 /// The upstream connection `supervisor.toml` describes, with the client identity in force
-/// (SEC-admission-by-client-certificate).
+/// (SEC-admission-bootstrap-ca-optional).
 ///
 /// # Errors
 /// Returns an error when a TLS file cannot be read.
@@ -555,7 +555,7 @@ fn upstream(config: &ClientConfig) -> Result<Connection, String> {
 /// The same connection with other TLS material — a candidate certificate under test.
 ///
 /// It carries no `Authorization`: the Server admits by the client certificate alone, and this
-/// Client sends no credential upstream (SEC-admission-by-client-certificate §3).
+/// Client sends no credential upstream (SEC-admission-bootstrap-ca-optional §3).
 #[must_use]
 pub fn connection_with(config: &ClientConfig, tls: ClientTls) -> Connection {
     Connection {

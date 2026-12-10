@@ -78,7 +78,14 @@ async fn a_fleet_made_by_pki_init_admits_an_enrolled_host() {
             clock,
             vec![
                 authority(&fragment.client_ca.cert_file, "client"),
-                authority(&fragment.enrolment.bootstrap_ca_file, "bootstrap"),
+                authority(
+                    fragment
+                        .enrolment
+                        .bootstrap_ca_file
+                        .as_ref()
+                        .expect("pki init names the bootstrap CA"),
+                    "bootstrap",
+                ),
             ],
         )
         .expect("revocations"),

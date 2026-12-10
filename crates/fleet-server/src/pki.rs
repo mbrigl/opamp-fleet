@@ -60,7 +60,7 @@ pub fn depended_on(config: &ServerConfig) -> Vec<PathBuf> {
         files.extend(ca.cert_file_ml_dsa.clone());
     }
     if let Some(enrolment) = &config.enrolment {
-        files.push(enrolment.bootstrap_ca_file.clone());
+        files.extend(enrolment.bootstrap_ca_file.clone());
     }
     let mut seen = std::collections::HashSet::new();
     files.retain(|file| seen.insert(file.clone()));
@@ -76,7 +76,7 @@ fn bundles(config: &ServerConfig) -> Vec<PathBuf> {
         files.extend(tls.client_ca_file.clone());
     }
     if let Some(enrolment) = &config.enrolment {
-        files.push(enrolment.bootstrap_ca_file.clone());
+        files.extend(enrolment.bootstrap_ca_file.clone());
     }
     files
 }

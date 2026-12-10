@@ -1308,8 +1308,8 @@ mod tests {
 
     /// A request whose bootstrap certificate another instance revoked is withdrawn when it is
     /// approved, and nothing is signed, whatever the approving instance holds in memory
-    /// (SEC-admission-by-client-certificate §28).
-    /// Verifies: SEC-admission-by-client-certificate
+    /// (SEC-admission-bootstrap-ca-optional §28).
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn an_approval_whose_bootstrap_certificate_the_list_names_signs_nothing() {
         let Some(test) = TestDatabase::named() else {
@@ -2278,7 +2278,7 @@ mod tests {
     /// A register entry that its write refuses in the transaction that decides the request, here
     /// because another instance revoked the bootstrap certificate while the request was signed,
     /// rolls the decision back with it: nothing is registered or decided, the request is
-    /// withdrawn, and the signature is recorded as rolled back (SRV-state-stores-contract-pair §9, SEC-admission-by-client-certificate §28).
+    /// withdrawn, and the signature is recorded as rolled back (SRV-state-stores-contract-pair §9, SEC-admission-bootstrap-ca-optional §28).
     /// Verifies: SRV-state-stores-contract-pair
     #[test]
     fn an_approval_whose_register_entry_is_refused_rolls_its_decision_back() {

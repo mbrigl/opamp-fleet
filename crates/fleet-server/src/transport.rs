@@ -40,12 +40,12 @@ pub use opamp::endpoint::{OPAMP_PATH, PROTOBUF_CONTENT_TYPE};
 const NO_LEASE: &str = "this instance holds no lease it can prove; connect again";
 
 /// `401` without a challenge: the Agent plane admits by certificate, which no header can supply
-/// (SEC-admission-by-client-certificate §1).
+/// (SEC-admission-bootstrap-ca-optional §1).
 fn unauthorized(text: &'static str) -> Response {
     (StatusCode::UNAUTHORIZED, text).into_response()
 }
 
-/// Where a Gateway fetches the revoked certificates it refuses (SEC-admission-by-client-certificate §34).
+/// Where a Gateway fetches the revoked certificates it refuses (SEC-admission-bootstrap-ca-optional §34).
 pub const GATEWAY_REVOCATIONS_PATH: &str = fleet_core::revocation_list::PATH;
 
 /// Where every member fetches the floor of each Agent type (PKG-versions-high-water-mark-floor §15).
@@ -133,7 +133,7 @@ async fn admit_token(
     }
 }
 
-/// The package download route (SEC-admission-by-client-certificate §18), which the root wraps in
+/// The package download route (SEC-admission-bootstrap-ca-optional §18), which the root wraps in
 /// [`guard_download`]. It lives on the Agent plane rather than with the rest of `/api/v1` because
 /// the split between the two planes is by *audience*, not by path.
 pub fn download_router(cases: Arc<AgentCases>) -> Router {
@@ -313,7 +313,7 @@ fn read_chunks(
 }
 
 /// The revoked certificates of the client CA, chains resolved, for a host marked as a Gateway
-/// (SEC-admission-by-client-certificate §34). Admitted as `/v1/opamp` is, by the layer around both; what is checked
+/// (SEC-admission-bootstrap-ca-optional §34). Admitted as `/v1/opamp` is, by the layer around both; what is checked
 /// here is that the member is a Gateway.
 async fn gateway_revocations(State(cases): State<Arc<AgentCases>>, request: Request) -> Response {
     let host = match request.extensions().get::<Peer>() {
@@ -393,7 +393,7 @@ fn over_rate() -> Response {
 }
 
 async fn admit(State(cases): State<Arc<AgentCases>>, mut request: Request, next: Next) -> Response {
-    // An `Authorization` header is not read here or anywhere behind it (SEC-admission-by-client-certificate §1).
+    // An `Authorization` header is not read here or anywhere behind it (SEC-admission-bootstrap-ca-optional §1).
     let peer = peer_ip(&request);
     let websocket = request
         .headers()

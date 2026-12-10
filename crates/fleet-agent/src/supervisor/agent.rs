@@ -676,7 +676,7 @@ impl AgentState {
         }
     }
 
-    /// Queues a certificate signing request for the next report (SEC-admission-by-client-certificate).
+    /// Queues a certificate signing request for the next report (SEC-admission-bootstrap-ca-optional).
     pub fn request_certificate(&mut self, csr: Vec<u8>) {
         self.protocol.request_certificate(csr);
     }

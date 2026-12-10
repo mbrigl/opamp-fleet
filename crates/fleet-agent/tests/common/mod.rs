@@ -6,7 +6,7 @@ use std::time::Duration;
 /// Writes a throwaway self-signed client certificate and key into `dir` and returns the `[tls]`
 /// table that names them, to be appended at the end of a `supervisor.toml`.
 ///
-/// The Client refuses to start without a client certificate (SEC-admission-by-client-certificate). The test Servers serve
+/// The Client refuses to start without a client certificate (SEC-admission-bootstrap-ca-optional). The test Servers serve
 /// plaintext with an open admission and do not check it, so the files only have to exist and
 /// parse.
 #[allow(dead_code)] // each integration-test binary uses a different subset of this support

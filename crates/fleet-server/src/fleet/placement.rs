@@ -143,7 +143,7 @@ impl AppState {
         Ok(state)
     }
 
-    /// Arms the register and the revocation list (SEC-admission-by-client-certificate).
+    /// Arms the register and the revocation list (SEC-admission-bootstrap-ca-optional).
     #[must_use]
     pub fn with_revocations(mut self, revocations: Option<Arc<Revocations>>) -> Self {
         self.revocations = revocations;

@@ -1,4 +1,4 @@
-//! Which TLS material the Client uses (SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate), read from disk and handed to `opamp` as
+//! Which TLS material the Client uses (SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional), read from disk and handed to `opamp` as
 //! [`ClientTls`] (DEV-ten-crates-drivers-apart).
 //!
 //! The decisions are the Client's: an optional CA file that *replaces* the built-in roots, and the
@@ -14,13 +14,13 @@ use zeroize::Zeroizing;
 use crate::config::ClientConfig;
 
 /// The Server-issued client certificate, in the state directory beside the connection settings —
-/// it belongs to the Client's one upstream connection, not to any single Agent (SEC-admission-by-client-certificate).
+/// it belongs to the Client's one upstream connection, not to any single Agent (SEC-admission-bootstrap-ca-optional).
 pub const ISSUED_CERT_FILE: &str = "client-cert.pem";
 /// The private key of [`ISSUED_CERT_FILE`]. Generated on this host and never sent anywhere: what
 /// leaves is a CSR over its public half.
 pub const ISSUED_KEY_FILE: &str = "client-key.pem";
 /// The key a request in flight asks to be certified, kept apart from [`ISSUED_KEY_FILE`] so the
-/// certificate in force keeps its own key until the new one is proved (SEC-admission-by-client-certificate §10).
+/// certificate in force keeps its own key until the new one is proved (SEC-admission-bootstrap-ca-optional §10).
 pub const PENDING_KEY_FILE: &str = "client-key.pending.pem";
 /// An issued certificate staged beside [`PENDING_KEY_FILE`] while the two are put in force, so a
 /// swap cut short is completed at the next start rather than leaving a mismatched pair.
@@ -44,7 +44,7 @@ pub fn client_tls(config: &ClientConfig) -> Result<ClientTls, String> {
 }
 
 /// The same, for a **candidate** identity: an offered certificate is proved by connecting with it
-/// before it is stored (SEC-connection-settings-never-plaintext's MUST, applied to the certificate in SEC-admission-by-client-certificate), so the
+/// before it is stored (SEC-connection-settings-never-plaintext's MUST, applied to the certificate in SEC-admission-bootstrap-ca-optional), so the
 /// certificate under test comes from the offer while its key is the pending one on disk.
 ///
 /// # Errors

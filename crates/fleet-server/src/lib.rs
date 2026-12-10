@@ -60,7 +60,7 @@ use fs::{FsAgentStore, FsBlobStore, FsConfigBackend, FsDeploymentBackend, FsPack
 /// blobs kept as files, or a CA key in a file. A CA key named by its label on a token makes it
 /// alone no more
 /// (SRV-instance-opens-chosen-planes §2,
-/// SEC-admission-by-client-certificate §41).
+/// SEC-admission-bootstrap-ca-optional §41).
 #[must_use]
 pub fn exclusive(config: &config::ServerConfig) -> postgres::Exclusive {
     if config.blobs.s3().is_none() {
@@ -438,9 +438,9 @@ impl bootstrap::BootstrapCertificates {
     }
 }
 
-/// The **Agent plane** (SEC-tls13-bounded-input-capped-waits): the OpAMP endpoint, guarded by Admission (SEC-admission-by-client-certificate), and the
+/// The **Agent plane** (SEC-tls13-bounded-input-capped-waits): the OpAMP endpoint, guarded by Admission (SEC-admission-bootstrap-ca-optional), and the
 /// package download route beside it — behind the same handshake, and reached only with a
-/// certificate of the fleet (SEC-admission-by-client-certificate §18).
+/// certificate of the fleet (SEC-admission-bootstrap-ca-optional §18).
 ///
 /// The download lives here rather than with the rest of `/api/v1` because the split between the
 /// two planes is by *audience*, not by path: this route is the one an Agent calls, and its
@@ -462,7 +462,7 @@ pub fn enrolment_app(state: Arc<AppState>, admission: agent_cases::Admission) ->
 
 /// The **Operator plane** (SEC-tls13-bounded-input-capped-waits): the REST API, its OpenAPI document and docs page, and the
 /// bundled UI — on their own listener, guarded as a whole by `[rest.auth]` when one is configured
-/// (SEC-admission-by-client-certificate). Without it the plane is open, which is what its loopback default is for.
+/// (SEC-admission-bootstrap-ca-optional). Without it the plane is open, which is what its loopback default is for.
 pub fn operator_app(state: Arc<AppState>, auth: Option<operator_cases::OperatorAuth>) -> Router {
     // The plane reaches state through its use cases alone (SRV-two-use-case-layers §5).
     api::router(Arc::new(operator_cases::OperatorCases::new(state, auth)))

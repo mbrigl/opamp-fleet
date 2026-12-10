@@ -406,7 +406,7 @@ pub enum BootstrapFiles {
     Pkcs12(PathBuf),
 }
 
-/// The bootstrap identity (SEC-admission-by-client-certificate) the Client enrols with. Asked for only while the Client is
+/// The bootstrap identity (SEC-admission-bootstrap-ca-optional) the Client enrols with. Asked for only while the Client is
 /// not enrolled, and never copied or written into the file: the questionnaire's enrolment presents
 /// it once, to obtain the certificate the Server issues (SEC-bootstrap-certificates-and-enrolment §16).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1285,7 +1285,7 @@ pub fn ask(
         None
     };
 
-    // The bootstrap identity (SEC-admission-by-client-certificate) a host not yet enrolled enrols with: a PEM certificate and
+    // The bootstrap identity (SEC-admission-bootstrap-ca-optional) a host not yet enrolled enrols with: a PEM certificate and
     // its key, or a PKCS#12 file and its password (SEC-bootstrap-certificates-and-enrolment §16). There is no answer without
     // one, and no question asks for a credential (SEC-bootstrap-certificates-and-enrolment) — the password opens a file on this
     // host and is sent nowhere. An enrolled host renews what it was issued and is not asked.

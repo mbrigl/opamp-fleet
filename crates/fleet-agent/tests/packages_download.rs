@@ -552,7 +552,7 @@ async fn tls_origin(
 /// This Client's certificate goes to its own Server's origin and to no other: the download from it
 /// presents the certificate, and a redirect to another host is refused before that host is reached
 /// (PKG-signed-packages-and-delivery §51).
-/// Verifies: SEC-admission-by-client-certificate, PKG-signed-packages-and-delivery
+/// Verifies: SEC-admission-bootstrap-ca-optional, PKG-signed-packages-and-delivery
 #[tokio::test]
 async fn the_client_certificate_goes_to_the_servers_origin_alone() {
     fleet_tls::install_ring_provider();

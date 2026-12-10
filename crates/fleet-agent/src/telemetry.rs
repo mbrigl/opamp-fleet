@@ -1062,7 +1062,7 @@ impl Telemetry {
     /// Puts the offered destinations in force, replacing whatever was running.
     ///
     /// Returns the destinations it refused, if any, so the caller can report them rather than drop
-    /// them silently — the same honesty the OpAMP settings get (SEC-admission-by-client-certificate).
+    /// them silently — the same honesty the OpAMP settings get (SEC-admission-bootstrap-ca-optional).
     pub fn apply(
         &self,
         settings: &ConnectionSettingsOffers,
@@ -1348,7 +1348,7 @@ fn check(settings: &TelemetryConnectionSettings, field: &str) -> Result<(), Stri
     }
     // An offered certificate *is* honoured (CLT-agent-and-gateway-measures §39) — but only its `cert`, paired with
     // the key this Client already holds. A `private_key` in the offer is a key the Server generated
-    // for us, and SEC-admission-by-client-certificate's rule is that this Client's private key never leaves its host and is
+    // for us, and SEC-admission-bootstrap-ca-optional's rule is that this Client's private key never leaves its host and is
     // never handed to it: that is the whole point of asking for a certificate through a CSR.
     // Refused by name rather than quietly ignored, so a Server issuing pairs learns why nothing
     // happened.
@@ -1456,7 +1456,7 @@ fn exporter_tls(
 /// It goes through `[proxy]` where the proxy's decision carries the destination, as every
 /// connection of the Client does (CLT-proxy-tunnel-in-fleet-transport §2).
 ///
-/// The certificate machinery is SEC-admission-by-client-certificate's, reused as-is (CLT-agent-and-gateway-measures §39): the offered `cert`
+/// The certificate machinery is SEC-admission-bootstrap-ca-optional's, reused as-is (CLT-agent-and-gateway-measures §39): the offered `cert`
 /// is paired with the key already on disk — the one the CSR was made for — because that key is what
 /// proves the certificate belongs to this host, and it never travels.
 ///
@@ -1746,7 +1746,7 @@ mod tests {
     }
 
     /// The same two fields refused on the OpAMP settings are refused here, and for the same
-    /// reasons — named, not dropped in silence (SEC-admission-by-client-certificate, CLT-agent-and-gateway-measures).
+    /// reasons — named, not dropped in silence (SEC-admission-bootstrap-ca-optional, CLT-agent-and-gateway-measures).
     /// Verifies: CLT-agent-and-gateway-measures
     #[test]
     fn offered_tls_settings_are_refused_by_name() {
@@ -1804,7 +1804,7 @@ mod tests {
         telemetry.shutdown();
     }
 
-    /// CLT-agent-and-gateway-measures §39: the offered `certificate` is *honoured*, not refused — the SEC-admission-by-client-certificate
+    /// CLT-agent-and-gateway-measures §39: the offered `certificate` is *honoured*, not refused — the SEC-admission-bootstrap-ca-optional
     /// machinery is reused as-is, which means the offered `cert` is paired with the key this Client
     /// already generated for its CSR. With that key present, an offer naming a certificate builds
     /// an exporter that presents it.
@@ -1881,7 +1881,7 @@ mod tests {
         assert!(!telemetry.reporting());
     }
 
-    /// But a private key *in the offer* is refused by name. SEC-admission-by-client-certificate's rule is that this Client's
+    /// But a private key *in the offer* is refused by name. SEC-admission-bootstrap-ca-optional's rule is that this Client's
     /// private key never leaves its host and is never handed to it — which is the whole reason the
     /// certificate is obtained through a CSR.
     /// Verifies: CLT-agent-and-gateway-measures

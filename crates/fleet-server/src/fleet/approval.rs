@@ -1,4 +1,4 @@
-//! Enrolment and certificates (SRV-state-stores-contract-pair §9, SEC-admission-by-client-certificate, SEC-bootstrap-certificates-and-enrolment): the approval of an
+//! Enrolment and certificates (SRV-state-stores-contract-pair §9, SEC-admission-bootstrap-ca-optional, SEC-bootstrap-certificates-and-enrolment): the approval of an
 //! enrolment and its take-back, the answer an enrolling Agent is given, the issuing and renewal of
 //! a host certificate on the connection the request arrived over, the records of what was issued
 //! and signed, each written with its decision, and the mark of a host as a Gateway (SEC-bootstrap-certificates-and-enrolment §11).
@@ -477,7 +477,7 @@ impl AppState {
 
     /// Signs the request `csr` that `sender` sent over a connection that presented `presented`,
     /// and records it: the claims, what it renews, the rules of its key's kind, the signature and
-    /// the register entry, in that order (SEC-admission-by-client-certificate,
+    /// the register entry, in that order (SEC-admission-bootstrap-ca-optional,
     /// SEC-agent-plane-ml-dsa-chains §14).
     fn sign_and_record(
         &self,
@@ -486,7 +486,7 @@ impl AppState {
         sender: &[u8],
         presented: Option<&Presented>,
     ) -> Result<Signed, Refusal> {
-        // The message's own instance_uid, before any re-key (SEC-admission-by-client-certificate).
+        // The message's own instance_uid, before any re-key (SEC-admission-bootstrap-ca-optional).
         ca.check_claims(csr, sender)?;
         // The Gateway exception comes first (SEC-agent-plane-ml-dsa-chains §14).
         let (predecessor, host, subject, use_case) = self.renews(ca, csr, presented)?;

@@ -444,9 +444,11 @@ enrolment listener, a port of its own beside the Agent plane's, which the Server
 
 ```toml
 [enrolment]
-bootstrap_ca_file = "bootstrap-ca.pem"
 token_listen = "0.0.0.0:4322"
 ```
+
+Keep `bootstrap_ca_file` beside it where hosts enrol with bootstrap certificates too; without it
+the Agent plane trusts the client CA alone.
 
 **Issue a token** in the **Enrolments** tab under **Enrolment tokens**: the customer and the site,
 required, the other subject values, the days it is valid (10 by default, at most 90) and how many

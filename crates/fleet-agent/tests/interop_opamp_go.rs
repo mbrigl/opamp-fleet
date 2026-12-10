@@ -929,7 +929,7 @@ fn our_client_against_go_tls_server(scheme: &str) {
     );
 }
 
-// Verifies: API-protocol-checked-by-two-oracles, SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate
+// Verifies: API-protocol-checked-by-two-oracles, SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 async fn opamp_go_client_against_our_tls_and_admission() {
@@ -1023,7 +1023,7 @@ async fn opamp_go_client_against_our_server_serving_both_chains() {
     go_client_against_both_chains("https").await;
 }
 
-// Verifies: API-protocol-checked-by-two-oracles, SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate
+// Verifies: API-protocol-checked-by-two-oracles, SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional
 #[test]
 #[ignore = "needs a Go toolchain; run with --ignored in the interop job"]
 fn our_client_against_opamp_go_server_requiring_a_client_certificate() {

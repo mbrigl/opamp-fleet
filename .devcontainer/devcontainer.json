@@ -50,7 +50,7 @@
   // System packages the base image does not carry, installed once when the container is created.
   //
   // All are *developer tooling* — nothing shipped depends on them, which is why all but softhsm2
-  // need no ADR (NUC-decisions-are-proposed-then-accepted §2); softhsm2 is SEC-admission-by-client-certificate's below — and each earns
+  // need no ADR (NUC-decisions-are-proposed-then-accepted §2); softhsm2 is SEC-admission-bootstrap-ca-optional's below — and each earns
   // its place:
   //
   //   shellcheck  the shell lint, from the base image's signed Debian archive, so the pre-push
@@ -66,7 +66,7 @@
   //   softhsm2  the PKCS#11 token the tests of the Server's keys on a token run against, as the
   //             CI runner's do; scripts/check-rust.sh and scripts/check-store.sh give it a
   //             configuration and a token directory of their own, outside the repository
-  //             (SEC-admission-by-client-certificate §39).
+  //             (SEC-admission-bootstrap-ca-optional §39).
   //             Without it those tests skip locally.
   //
   // `xwin` installs cargo-xwin, pinned as release.yml pins its cargo tools, and the Windows target

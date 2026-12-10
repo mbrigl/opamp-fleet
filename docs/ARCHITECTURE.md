@@ -45,11 +45,11 @@ than anywhere else, and none beats one that has stopped being true.
 
 - **Operators** drive the fleet through the REST API on the Operator plane, guarded by
   `[rest.auth]` beyond the loopback; the bundled UI uses the same API
-  ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
 - **Clients** reach the Agent plane over OpAMP — WebSocket or plain HTTP — admitted by the client
   certificate in the TLS 1.3 handshake alone
   ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md),
-  SEC-admission-by-client-certificate). A Client in Gateway Mode carries other Clients' Agents over
+  SEC-admission-bootstrap-ca-optional). A Client in Gateway Mode carries other Clients' Agents over
   its own upstream connections and refuses what the Server revoked
   ([CLT-modes-and-gateway](adr/CLT-modes-and-gateway.md)).
 - **Managed Processes** run on the Client's host under a Supervisor each; a Collector reports
@@ -268,7 +268,7 @@ Ten crates in one workspace
   on a PKCS#11 token with `cryptoki` in the adapter `pkcs11`: the module's one context per process,
   the slot of a token by its label, the login, the curve P-256, a key's point and the DER of a
   token's signature
-  ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md)).
+  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
   It reads certificates and requests through `fleet-pki`, the one workspace crate it names, and
   issues none: only its tests turn on `issue`.
 - **`fleet-util`** — what the Client and the operator tool share and the Server does not use
@@ -505,11 +505,11 @@ nowhere and the test does not exempt it.
   modules hold the state behind it: `enrolment`, the operator-opened window, the queue of requests
   an operator approves or rejects through `operator_cases`, and the rejected keys, refused beyond
   the window, and `throttle`, the per-address back-off after repeated failures, which both planes
-  use ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md)).
+  use ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
   `revocation` holds the register of issued certificates, the revocation list and the Hosts —
   each with the subject values of its certificate, its Gateway mark and the Agents bound to it —
   behind the `LedgerStore` port
-  ([SEC-admission-by-client-certificate](adr/SEC-admission-by-client-certificate.md),
+  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md),
   [SRV-fleet-record-agents-hosts](adr/SRV-fleet-record-agents-hosts.md)).
   `agent_rate` holds the token buckets that bound how often an admitted host, an Agent behind a
   marked Gateway, and the Gateway as a whole are heard, in the bounded tables of
@@ -554,7 +554,7 @@ nowhere and the test does not exempt it.
   `server audit-verify --audit-key` runs over either store
   ([SEC-append-only-audit-record](adr/SEC-append-only-audit-record.md)).
 - **Server ports beyond storage** — `fleet` owns `CertificateSigner`, which the local CA in `ca`
-  implements for the CSR flow and the renewal proof (SEC-admission-by-client-certificate), and the
+  implements for the CSR flow and the renewal proof (SEC-admission-bootstrap-ca-optional), and the
   `UseCase` each signature names. The port also answers the `KeyKind` of a request's key and of a
   client CA by its issuer. With them `fleet::approval` decides whether a request for an ML-DSA-65
   key, which `ca` signs with the ML-DSA client CA behind the feature `post-quantum`, is a renewal
@@ -563,7 +563,7 @@ nowhere and the test does not exempt it.
   A CA key in `ca` is a key file or a key on the PKCS#11 token of `pkcs11`, which signs through
   `rcgen`'s `SigningKey` from a pool of four sessions, one `cryptoki` context per module in the
   process, and holds a place in the audit record before it signs
-  (SEC-admission-by-client-certificate);
+  (SEC-admission-bootstrap-ca-optional);
   `opamp-fleetctl`'s `token` makes the keys on it. `fleet` also owns
   `Clock`, which `clock::SystemClock` implements. It owns `Elapsed` too, the time that has passed
   as a lease and a sweep measure it: `PackageStore::with_backend` takes it, and `instance`'s

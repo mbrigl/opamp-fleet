@@ -240,7 +240,7 @@ accepted both on 2026-12-07, their status lines flip in ticket 01, and they supe
 [SEC-writes-held-to-pace-floor](../../adr/SEC-writes-held-to-pace-floor.md),
 [SEC-suites-prefer-256-bit-keys](../../adr/SEC-suites-prefer-256-bit-keys.md),
 [SEC-agent-plane-ml-dsa-chains](../../adr/SEC-agent-plane-ml-dsa-chains.md),
-[SEC-admission-by-client-certificate](../../adr/SEC-admission-by-client-certificate.md),
+[SEC-admission-bootstrap-ca-optional](../../adr/SEC-admission-bootstrap-ca-optional.md),
 [SEC-connection-settings-never-plaintext](../../adr/SEC-connection-settings-never-plaintext.md),
 [API-silent-websocket-is-ended](../../adr/API-silent-websocket-is-ended.md),
 [CLT-gateway-bounds-answered-downstreams](../../adr/CLT-gateway-bounds-answered-downstreams.md),

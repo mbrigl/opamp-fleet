@@ -1,4 +1,4 @@
-//! The listeners' TLS material (SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate), read from the files `[tls]`,
+//! The listeners' TLS material (SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional), read from the files `[tls]`,
 //! `[rest.tls]` and `[enrolment]` name and handed to `fleet-transport`'s listener (DEV-ten-crates-drivers-apart §6).
 //!
 //! What is the Server's here is which material and why. The Agent plane requires a client
@@ -26,15 +26,16 @@ pub struct PlaneTls {
     /// certificate asked (SEC-enrolment-by-token §1).
     pub enrolment: ServerTls,
     pub issuers: Issuers,
-    /// The CAs whose certificates can be revoked (SEC-admission-by-client-certificate §27).
+    /// The CAs whose certificates can be revoked (SEC-admission-bootstrap-ca-optional §27).
     pub authorities: Vec<Authority>,
 }
 
-/// The CAs of both files. Without a bootstrap CA the handshake trusts the client CA alone, so
-/// every certificate it accepted belongs to a member. With one, a member is only a certificate
-/// issued directly by a CA of `client_ca_file` — named as its issuer and signed with its key; any
-/// other — one from the bootstrap CA, or from an intermediate below either, whatever it is named —
-/// may only enrol, so a chain cannot lift a bootstrap certificate into the fleet.
+/// The CAs of both files. A member is only a certificate issued directly by a CA of
+/// `client_ca_file` — named as its issuer and signed with its key. With a bootstrap CA any other —
+/// one from the bootstrap CA, or from an intermediate below either, whatever it is named — may
+/// only enrol, so a chain cannot lift a bootstrap certificate into the fleet; without one it fails
+/// admission (SEC-admission-bootstrap-ca-optional §17). Issuers that name no client CA, as an
+/// admission built without the Server's TLS has, leave membership to the handshake.
 #[derive(Clone, Debug, Default)]
 pub struct Issuers {
     /// The CAs of `client_ca_file`.
@@ -43,7 +44,7 @@ pub struct Issuers {
     bootstrap: Vec<Ca>,
 }
 
-/// What the certificate a connection carries makes it (SEC-admission-by-client-certificate).
+/// What the certificate a connection carries makes it (SEC-admission-bootstrap-ca-optional).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Peer {
     /// A certificate from the client CA: a member of the fleet.
@@ -70,11 +71,19 @@ impl Issuers {
         let Ok((_, parsed)) = X509Certificate::from_der(certificate) else {
             return enrolling(certificate);
         };
-        let member = self.bootstrap.is_empty() || self.members.iter().any(|ca| ca.issued(&parsed));
+        let member = self.members.is_empty() || self.members.iter().any(|ca| ca.issued(&parsed));
         if member {
             return Peer::Member;
         }
         enrolling(certificate)
+    }
+
+    /// Whether a bootstrap CA is configured, so that a certificate no client CA issued directly
+    /// makes an enrolment connection rather than failing admission
+    /// (SEC-admission-bootstrap-ca-optional §17).
+    #[must_use]
+    pub fn has_bootstrap_ca(&self) -> bool {
+        !self.bootstrap.is_empty()
     }
 
     /// What a bootstrap certificate (DER) an enrolment request proves says about itself
@@ -204,10 +213,15 @@ pub fn server_tls(
         None => None,
     };
     let mut authorities = authorities_of("client", &client_cas);
-    let mut issuers = Issuers::default();
-    if let Some(enrolment) = enrolment {
-        let bootstrap_pem = read(&enrolment.bootstrap_ca_file)?;
-        let bootstrap_cas = cas(&enrolment.bootstrap_ca_file, &bootstrap_pem)?;
+    let mut issuers = Issuers {
+        members: client_cas.clone(),
+        bootstrap: Vec::new(),
+    };
+    // The bootstrap CA joins the Agent plane's roots only where `bootstrap_ca_file` names it
+    // (SEC-admission-bootstrap-ca-optional §5, §17).
+    if let Some(bootstrap_ca_file) = enrolment.and_then(|e| e.bootstrap_ca_file.as_ref()) {
+        let bootstrap_pem = read(bootstrap_ca_file)?;
+        let bootstrap_cas = cas(bootstrap_ca_file, &bootstrap_pem)?;
         authorities.extend(authorities_of("bootstrap", &bootstrap_cas));
         if bootstrap_cas.iter().any(|bootstrap| {
             client_cas
@@ -217,7 +231,7 @@ pub fn server_tls(
             return Err(format!(
                 "[enrolment] bootstrap_ca_file {} shares a CA with [tls] client_ca_file — a \
                  bootstrap certificate must be told apart from an issued one",
-                enrolment.bootstrap_ca_file.display()
+                bootstrap_ca_file.display()
             ));
         }
         if !ca_pem.ends_with(b"\n") {
@@ -225,7 +239,6 @@ pub fn server_tls(
         }
         ca_pem.extend_from_slice(&bootstrap_pem);
         issuers.bootstrap = bootstrap_cas;
-        issuers.members = client_cas;
     }
     let operator = ServerTls {
         ml_dsa_identity: None,
@@ -442,7 +455,7 @@ mod tests {
             client_ca_file: Some(path("client-ca.pem", &pem(client))),
         };
         let enrolment = EnrolmentConfig {
-            bootstrap_ca_file: path("bootstrap-ca.pem", &pem(bootstrap)),
+            bootstrap_ca_file: Some(path("bootstrap-ca.pem", &pem(bootstrap))),
             bootstrap_ca_key_file: None,
             bootstrap_ca_key_label: None,
             max_pending_per_bootstrap: crate::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP,
@@ -527,8 +540,8 @@ mod tests {
 
     /// A bootstrap certificate issued through an intermediate is still no member: with a bootstrap
     /// CA configured, membership is a certificate issued directly by the client CA, and nothing
-    /// else (SEC-admission-by-client-certificate §17).
-    /// Verifies: SEC-admission-by-client-certificate
+    /// else (SEC-admission-bootstrap-ca-optional §17).
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_certificate_not_issued_by_the_client_ca_only_enrols() {
         let (client_der, client_subject, client_key) = ca("client CA", None);
@@ -563,8 +576,8 @@ mod tests {
 
     /// An intermediate below the bootstrap CA that copies the client CA's name issues nothing a
     /// member holds: membership is what the client CA's key signed, not a name an issuer can
-    /// take (SEC-admission-by-client-certificate §17).
-    /// Verifies: SEC-admission-by-client-certificate
+    /// take (SEC-admission-bootstrap-ca-optional §17).
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn an_intermediate_named_like_the_client_ca_only_enrols() {
         let (client_der, _, client_key) = ca("client CA", None);

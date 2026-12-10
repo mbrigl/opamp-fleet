@@ -181,7 +181,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("pkcs12", Core),
             ("pkcs12::file", Adapter),
             // What the Server and the operator program do alike on a PKCS#11 token, with
-            // `cryptoki` (SEC-admission-by-client-certificate).
+            // `cryptoki` (SEC-admission-bootstrap-ca-optional).
             ("pkcs11", Adapter),
             ("platform", Core),
             ("rate", Core),

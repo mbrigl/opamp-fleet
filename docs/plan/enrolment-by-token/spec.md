@@ -102,14 +102,14 @@ The Server refuses a client certificate life above 90 days at startup, naming th
 - Enrolment by token through a Gateway; a Gateway still admits no peer without a certificate.
 - A token that replaces the operator's approval.
 - Retiring the bootstrap certificate.
-- Correcting the "fortnight offline" sentence in SEC-admission-by-client-certificate §8; it goes
+- Correcting the "fortnight offline" sentence in SEC-admission-bootstrap-ca-optional §8; it goes
   to the next normalization, as SEC-client-certificate-life-bounded records.
 
 ## ADR impact
 
 - Accepted: SEC-enrolment-by-token.
 - Proposed: SEC-client-certificate-life-bounded, which ticket 06 implements.
-- Bound by: SEC-admission-by-client-certificate, SEC-bootstrap-certificates-and-enrolment,
+- Bound by: SEC-admission-bootstrap-ca-optional, SEC-bootstrap-certificates-and-enrolment,
   SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair, SEC-append-only-audit-record,
   SEC-tls13-bounded-input-capped-waits, CLT-modes-and-gateway, and the `NUC-` records the sensor
   lists for the paths each ticket names.

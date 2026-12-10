@@ -1,4 +1,4 @@
-//! The revoked certificates a Gateway fetches from its Server (CLT-modes-and-gateway, SEC-admission-by-client-certificate): a JSON body
+//! The revoked certificates a Gateway fetches from its Server (CLT-modes-and-gateway, SEC-admission-bootstrap-ca-optional): a JSON body
 //! the Gateway refuses its downstream peers by. Verifies: Q-2
 #![no_main]
 

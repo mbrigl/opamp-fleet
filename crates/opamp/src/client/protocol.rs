@@ -75,7 +75,7 @@ pub struct AgentProtocol {
     settings_offered: bool,
     remote_config_status: Option<RemoteConfigStatus>,
     connection_settings_status: Option<ConnectionSettingsStatus>,
-    /// A certificate signing request to send once (SEC-admission-by-client-certificate).
+    /// A certificate signing request to send once (SEC-admission-bootstrap-ca-optional).
     pending_csr: Option<Vec<u8>>,
     // What the next report owes: a full snapshot, or each part that changed.
     send_full: bool,
@@ -180,7 +180,7 @@ impl AgentProtocol {
         self.send_components_full = true;
     }
 
-    /// Queues a certificate signing request for the next report (SEC-admission-by-client-certificate).
+    /// Queues a certificate signing request for the next report (SEC-admission-bootstrap-ca-optional).
     pub fn request_certificate(&mut self, csr: Vec<u8>) {
         self.pending_csr = Some(csr);
     }

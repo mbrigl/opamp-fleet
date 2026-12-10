@@ -359,7 +359,7 @@ impl Pki {
 
 /// The CAs of instances whose client CA key is on a token: that CA's certificate, its key named
 /// by its label, a bootstrap CA in a file, and the token's settings
-/// (SEC-admission-by-client-certificate).
+/// (SEC-admission-bootstrap-ca-optional).
 struct Signing<'a> {
     token: &'a token::TestToken,
     client_ca_pem: String,
@@ -681,7 +681,7 @@ impl Instance {
             let file = dir.path().join("bootstrap-ca.pem");
             std::fs::write(&file, &signing.bootstrap.ca_pem).expect("write");
             fleet_server::config::EnrolmentConfig {
-                bootstrap_ca_file: file,
+                bootstrap_ca_file: Some(file),
                 bootstrap_ca_key_file: None,
                 bootstrap_ca_key_label: None,
                 max_pending_per_bootstrap:
@@ -1089,7 +1089,7 @@ async fn eventually(within: Duration, condition: impl Fn() -> bool) -> bool {
 /// by its notification or at the latest by the next renewal, and no other session. The wait is
 /// bounded at three renewal intervals, as for a notification missed, leaving a loaded host its
 /// delays.
-/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-by-client-certificate
+/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-bootstrap-ca-optional
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_revocation_on_one_instance_ends_the_session_on_the_other() {
     let Some(schema) = Schema::named() else {
@@ -1340,7 +1340,7 @@ async fn an_instance_of_one_plane_opens_closes_and_drains_that_plane_alone() {
 /// of the Operator plane ends the session of that certificate on the instance of the Agent plane
 /// within one lease renewal interval, as G-20 asks
 /// (SRV-instance-opens-chosen-planes §24).
-/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-by-client-certificate, G-20
+/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-bootstrap-ca-optional, G-20
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_revocation_through_the_operator_plane_instance_ends_the_session_on_the_agent_plane_one()
 {
@@ -2070,7 +2070,7 @@ fn database_address(schema: &Schema) -> SocketAddr {
 /// An instance whose listening connection is cut and restored acts as if everything had changed:
 /// a revocation committed on A while B heard nothing ends B's session of that certificate once B
 /// listens again.
-/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-by-client-certificate
+/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-bootstrap-ca-optional
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_revocation_committed_while_the_listening_connection_was_cut_ends_its_session_once_back()
 {
@@ -2376,7 +2376,7 @@ async fn a_notification_of_an_unknown_kind_has_everything_read_again() {
 
 /// The `ETag` of the Gateways' revocation list one instance answered is answered `304` by
 /// another, and a revocation on either moves it on both.
-/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-by-client-certificate
+/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-bootstrap-ca-optional
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_etag_one_instance_answered_is_answered_304_by_another() {
     let Some(schema) = Schema::named() else {
@@ -2851,7 +2851,7 @@ async fn on_one_token(
 /// both sign renewals: a host renews on A and another on B, each to a certificate the token's key
 /// signed, and each signature is in that instance's record. The hosts' certificates come from the
 /// CA beside it in `client_ca_file`, so each moves to the token's key at its renewal.
-/// Verifies: SEC-admission-by-client-certificate
+/// Verifies: SEC-admission-bootstrap-ca-optional
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_instances_on_one_token_both_sign_renewals() {
     let Some(schema) = Schema::named() else {
@@ -2889,7 +2889,7 @@ async fn two_instances_on_one_token_both_sign_renewals() {
 /// A host enrols through B's Agent plane, over its WebSocket, while A opened the window; it is
 /// approved on A, whose client CA's key is on the token both share, and B hands the certificate to
 /// the connection that asked. The host is admitted on both.
-/// Verifies: SRV-instance-opens-chosen-planes, SEC-bootstrap-certificates-and-enrolment, SEC-admission-by-client-certificate
+/// Verifies: SRV-instance-opens-chosen-planes, SEC-bootstrap-certificates-and-enrolment, SEC-admission-bootstrap-ca-optional
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_enrolment_approved_on_one_instance_is_handed_out_by_the_other() {
     let Some(schema) = Schema::named() else {
@@ -3557,7 +3557,7 @@ async fn a_binding_whose_notice_after_its_commit_is_lost_is_taken_up_at_the_next
 
 /// A renewal registered by another writer, whose notification never arrives while the listening
 /// connection stays up, is taken up by the next lease renewal: so a revocation of the certificate
-/// it renewed, committed by this instance afterwards, refuses the renewal too (SEC-admission-by-client-certificate §28,
+/// it renewed, committed by this instance afterwards, refuses the renewal too (SEC-admission-bootstrap-ca-optional §28,
 /// SRV-state-stores-contract-pair §10).
 /// Verifies: SRV-instance-opens-chosen-planes, SRV-state-stores-contract-pair
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -3878,7 +3878,7 @@ async fn a_restart_requested_through_one_instance_stays_until_the_carrying_insta
 
 /// The ceiling on Agent records holds for the fleet: with room for one, an Agent first heard of
 /// through B is refused once A stored another, and the one A stored keeps reporting through B.
-/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-by-client-certificate
+/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-bootstrap-ca-optional
 #[test]
 fn the_ceiling_on_agent_records_holds_across_instances() {
     use fleet_server::fleet::{AppState, Transport};
@@ -5021,7 +5021,7 @@ async fn a_peer_whose_first_reports_wait_keeps_its_agents_identities_on_its_new_
 /// on two Gateways' connections, whose certificates bind no Agent, and on two connections that
 /// present no host, by the duplicate detection; on two hosts' connections by the binding of the
 /// identity to the host that reported it first. The incumbent keeps its identity each time.
-/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-by-client-certificate
+/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-bootstrap-ca-optional
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_duplicate_on_live_connections_of_different_peers_is_rekeyed() {
     use futures_util::SinkExt;
@@ -5433,7 +5433,7 @@ async fn floors_behind(
 /// holds the revocation list and the floors B holds, a revocation and a floor committed through B
 /// while A was stopped included. The revoked downstream session is ended, a request with its
 /// certificate is refused, and the floors handed down are B's.
-/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-by-client-certificate, PKG-versions-high-water-mark-floor, CLT-modes-and-gateway
+/// Verifies: SRV-instance-opens-chosen-planes, SEC-admission-bootstrap-ca-optional, PKG-versions-high-water-mark-floor, CLT-modes-and-gateway
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_gateway_whose_instance_stopped_serves_the_list_and_the_floors_the_other_holds() {
     let Some(schema) = Schema::named() else {

@@ -150,7 +150,7 @@ impl Pool {
     /// Opens one upstream connection and starts its reader and writer tasks.
     async fn open(&self, uid: InstanceUid) -> Result<mpsc::Sender<Message>, String> {
         // This Gateway's own identity, and no `Authorization`: a downstream peer's is never
-        // forwarded, and nothing is sent in its place (CLT-modes-and-gateway §11, SEC-admission-by-client-certificate).
+        // forwarded, and nothing is sent in its place (CLT-modes-and-gateway §11, SEC-admission-bootstrap-ca-optional).
         let mut upstream = crate::transport::connection(&self.config)?;
         upstream.max_message_size = self.limit;
         // An upstream that sends nothing for a heartbeat interval, not even the pong to a ping

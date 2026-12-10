@@ -422,7 +422,7 @@ fn blobs_to_s3(mut args: impl Iterator<Item = String>) -> ! {
 type Hasher = fn(&str) -> Result<String, String>;
 
 /// The hash `server hash-credential` makes for a scheme: Basic, for an operator's password in
-/// `[rest.auth]`, and nothing else — the Agent plane has no credential (SEC-admission-by-client-certificate §21).
+/// `[rest.auth]`, and nothing else — the Agent plane has no credential (SEC-admission-bootstrap-ca-optional §21).
 fn hasher(scheme: Option<&str>) -> Option<Hasher> {
     match scheme {
         Some("--basic") => Some(fleet_server::credentials::hash_basic),
@@ -430,7 +430,7 @@ fn hasher(scheme: Option<&str>) -> Option<Hasher> {
     }
 }
 
-/// `server hash-credential --basic` (SEC-admission-by-client-certificate §21): reads the password from standard input —
+/// `server hash-credential --basic` (SEC-admission-bootstrap-ca-optional §21): reads the password from standard input —
 /// without echo on a terminal — and prints the entry `server.toml` keeps instead of it.
 fn hash_credential(scheme: Option<String>) -> ! {
     let Some(hash) = hasher(scheme.as_deref()) else {
@@ -640,7 +640,7 @@ async fn serve() {
     info!("{}", opens.startup_line());
 
     // The TLS material first: a Server that cannot serve it does not start, and admission needs
-    // to know which CA issued what (SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate).
+    // to know which CA issued what (SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional).
     let planes = match config
         .tls
         .as_ref()
@@ -697,7 +697,7 @@ async fn serve() {
         info!(database = %database.name(), "keeping the records in PostgreSQL");
     }
     let clock: Arc<dyn fleet_server::fleet::Clock> = Arc::new(fleet_server::clock::SystemClock);
-    // SEC-admission-by-client-certificate: closed until an operator opens it; the window and its queue survive a restart
+    // SEC-admission-bootstrap-ca-optional: closed until an operator opens it; the window and its queue survive a restart
     // (SRV-state-stores-contract-pair §8).
     let enrolment = match config.enrolment.as_ref().map(|section| {
         info!("hosts with a bootstrap certificate may enrol while an operator opens the window");
@@ -743,7 +743,7 @@ async fn serve() {
     }
     // The token the CA keys and the audit key may live on, opened before any key is read from it;
     // a module, token, PIN or key that is not there fails startup, naming it
-    // (SEC-admission-by-client-certificate §35).
+    // (SEC-admission-bootstrap-ca-optional §35).
     let (token, audit_key) = match config
         .pkcs11
         .as_ref()
@@ -773,7 +773,7 @@ async fn serve() {
     {
         Ok(ca) => {
             if let Some(ca) = &ca {
-                // SEC-admission-by-client-certificate.
+                // SEC-admission-bootstrap-ca-optional.
                 info!(
                     validity_days = ca.validity_days(),
                     "signing client certificates for Agents that ask"
@@ -802,6 +802,15 @@ async fn serve() {
                 &records,
                 clock.clone(),
             )
+            .map(|record| {
+                // Without a bootstrap CA issuing one answers 409 naming the setting
+                // (SEC-admission-bootstrap-ca-optional §17).
+                if enrolment.bootstrap_ca_file.is_some() {
+                    record
+                } else {
+                    record.without_ca()
+                }
+            })
         })
     }) {
         None => None,
@@ -828,7 +837,7 @@ async fn serve() {
         // CLT-agent-and-gateway-measures.
         info!("offering the fleet somewhere to send its own telemetry");
     }
-    // What the client CA signed and what is revoked (SEC-admission-by-client-certificate), kept beside the fleet's records.
+    // What the client CA signed and what is revoked (SEC-admission-bootstrap-ca-optional), kept beside the fleet's records.
     let revocations = match records.ledger().and_then(|store| {
         fleet_server::revocation::Revocations::open(store, clock.clone(), planes.3.clone())
     }) {
@@ -1073,7 +1082,7 @@ async fn serve() {
         export.report_every(audit.clone());
     }
     // The token's signatures are written to the record, and a software token says so at every
-    // start (SEC-admission-by-client-certificate §38 and §39).
+    // start (SEC-admission-bootstrap-ca-optional §38 and §39).
     if let Some(token) = &token {
         token.set_audit(audit.clone());
         token.warn_if_software(audit.as_ref());
@@ -1189,7 +1198,7 @@ async fn serve() {
         )
     });
     let agents = opens.agent.then(|| {
-        // The certificate is the whole of admission (SEC-admission-by-client-certificate): the configuration was refused at load
+        // The certificate is the whole of admission (SEC-admission-bootstrap-ca-optional): the configuration was refused at load
         // without the client CA.
         info!("the OpAMP endpoint admits by client certificate");
         fleet_server::agent_app(
@@ -1222,7 +1231,7 @@ async fn serve() {
     // (SRV-instance-opens-chosen-planes §25).
     let operators = opens.operator.then(|| {
         if operator_auth.is_some() {
-            // SEC-admission-by-client-certificate. Both planes serve TLS, so the password never crosses a network in clear
+            // SEC-admission-bootstrap-ca-optional. Both planes serve TLS, so the password never crosses a network in clear
             // (SEC-tls13-bounded-input-capped-waits).
             info!("the REST API and the UI require authentication");
         }
@@ -1586,7 +1595,7 @@ mod tests {
 
     /// `hash-credential` makes an operator's Basic entry and nothing else: the Agent plane has no
     /// credential to hash.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn hash_credential_hashes_a_basic_password_alone() {
         let basic = hasher(Some("--basic")).expect("--basic is a scheme");

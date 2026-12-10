@@ -17,7 +17,7 @@ use crate::fleet::{ConnectionOffer, TelemetryOffer};
 pub const DEFAULT_LISTEN: &str = "127.0.0.1:4320";
 
 /// The default Operator-plane address (SEC-tls13-bounded-input-capped-waits): the port above the protocol's, on loopback.
-/// Loopback because that plane is open until `[rest.auth]` guards it (SEC-admission-by-client-certificate) — until then its
+/// Loopback because that plane is open until `[rest.auth]` guards it (SEC-admission-bootstrap-ca-optional) — until then its
 /// reachability *is* its protection, so publishing it is a line an operator writes deliberately.
 pub const DEFAULT_REST_LISTEN: &str = "127.0.0.1:4321";
 
@@ -48,11 +48,11 @@ pub struct ServerConfig {
     /// `Option` only so that its absence can be named.
     pub tls: Option<TlsConfig>,
     /// Refused at startup: the Agent plane admits by client certificate alone and has no credential
-    /// of its own (SEC-admission-by-client-certificate §1). Read only so that a leftover section can be named.
+    /// of its own (SEC-admission-bootstrap-ca-optional §1). Read only so that a leftover section can be named.
     pub auth: Option<IgnoredAny>,
     /// Optional connection settings offered to the fleet (SEC-connection-settings-never-plaintext); absent means none.
     pub connection_offer: Option<ConnectionOfferConfig>,
-    /// Optional certificate authority for signing Agent CSRs (SEC-admission-by-client-certificate); absent means the Server
+    /// Optional certificate authority for signing Agent CSRs (SEC-admission-bootstrap-ca-optional); absent means the Server
     /// issues nothing and does not declare `AcceptsConnectionSettingsRequest`.
     pub client_ca: Option<ClientCaConfig>,
     /// Optional destinations for the Agents' own telemetry (CLT-agent-and-gateway-measures); absent means none is
@@ -98,9 +98,9 @@ pub struct ServerConfig {
     #[serde(default = "default_stale_after_secs")]
     pub stale_after_secs: u64,
     /// The most Agent records the fleet holds at once. A report bearing a new `instance_uid` past
-    /// this ceiling is refused `Unavailable`, so a peer minting fresh self-asserted UIDs (SEC-admission-by-client-certificate)
+    /// this ceiling is refused `Unavailable`, so a peer minting fresh self-asserted UIDs (SEC-admission-bootstrap-ca-optional)
     /// cannot exhaust memory or disk; existing Agents keep reporting. The real defence against an
-    /// anonymous flood is admission by client certificate (SEC-admission-by-client-certificate) — this is the backstop behind
+    /// anonymous flood is admission by client certificate (SEC-admission-bootstrap-ca-optional) — this is the backstop behind
     /// it. `0` is refused at load: a fleet that can hold no Agent is a misconfiguration, not a
     /// limit.
     #[serde(default = "default_max_agents")]
@@ -125,10 +125,10 @@ pub struct ServerConfig {
     /// answers what the checks at load admitted.
     #[serde(default = "default_planes")]
     pub planes: Vec<String>,
-    /// The bootstrap CA a host enrols with (SEC-admission-by-client-certificate §17); absent means no host enrols, and
+    /// The bootstrap CA a host enrols with (SEC-admission-bootstrap-ca-optional §17); absent means no host enrols, and
     /// an operator provisions every certificate.
     pub enrolment: Option<EnrolmentConfig>,
-    /// How repeated admission failures from one peer address are throttled (SEC-admission-by-client-certificate §19).
+    /// How repeated admission failures from one peer address are throttled (SEC-admission-bootstrap-ca-optional §19).
     #[serde(default)]
     pub admission_throttle: AdmissionThrottleConfig,
     /// How large the audit record grows and how much of it is kept (SEC-append-only-audit-record), and the audit key
@@ -136,7 +136,7 @@ pub struct ServerConfig {
     #[serde(default)]
     pub audit: AuditConfig,
     /// The PKCS#11 token the CA keys and the audit key may live on
-    /// (SEC-admission-by-client-certificate);
+    /// (SEC-admission-bootstrap-ca-optional);
     /// absent, every CA key is a file and there is no audit key.
     pub pkcs11: Option<Pkcs11Config>,
     /// How often an admitted peer may be heard on the Agent plane (SEC-tls13-bounded-input-capped-waits).
@@ -268,7 +268,7 @@ impl AuditExportConfig {
 }
 
 /// The `[pkcs11]` section
-/// (SEC-admission-by-client-certificate §35):
+/// (SEC-admission-bootstrap-ca-optional §35):
 /// the module the Server loads, the token it signs on, and the file of the user PIN.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -971,16 +971,19 @@ impl crate::packages::SignatureVerifier for MlDsa65Verifier {
     }
 }
 
-/// The `[enrolment]` section (SEC-admission-by-client-certificate §17).
+/// The `[enrolment]` section (SEC-admission-bootstrap-ca-optional §17).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnrolmentConfig {
     /// PEM certificate of the CA that issues bootstrap certificates. A certificate from it can
-    /// only enrol: it needs an open enrolment window and an operator's approval.
-    pub bootstrap_ca_file: PathBuf,
+    /// only enrol: it needs an open enrolment window and an operator's approval. Absent, the
+    /// Agent plane trusts the client CA alone and hosts enrol by token
+    /// (SEC-admission-bootstrap-ca-optional §17).
+    #[serde(default)]
+    pub bootstrap_ca_file: Option<PathBuf>,
     /// PEM PKCS#8 key of that CA. With it, or with `bootstrap_ca_key_label`, the Server issues
     /// bootstrap certificates on an operator's request; without either enrolment works with
-    /// bootstrap certificates made elsewhere (SEC-admission-by-client-certificate §17).
+    /// bootstrap certificates made elsewhere (SEC-admission-bootstrap-ca-optional §17).
     #[serde(default)]
     pub bootstrap_ca_key_file: Option<PathBuf>,
     /// The label of that CA's private key on the `[pkcs11]` token, in place of
@@ -1002,7 +1005,7 @@ fn default_max_pending_per_bootstrap() -> usize {
     crate::enrolment::DEFAULT_MAX_PENDING_PER_BOOTSTRAP
 }
 
-/// The `[admission_throttle]` section (SEC-admission-by-client-certificate §19).
+/// The `[admission_throttle]` section (SEC-admission-bootstrap-ca-optional §19).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct AdmissionThrottleConfig {
@@ -1045,7 +1048,7 @@ pub struct RestConfig {
     /// Address and port the REST API, the API docs, and the bundled UI bind.
     #[serde(default = "default_rest_listen")]
     pub listen: SocketAddr,
-    /// Optional Basic authentication over the whole plane (SEC-admission-by-client-certificate); required off the loopback.
+    /// Optional Basic authentication over the whole plane (SEC-admission-bootstrap-ca-optional); required off the loopback.
     pub auth: Option<RestAuthConfig>,
     /// The connections the Operator plane holds at once (SEC-tls13-bounded-input-capped-waits). `0` is refused at load.
     #[serde(default = "default_rest_max_connections")]
@@ -1077,12 +1080,12 @@ impl Default for RestConfig {
     }
 }
 
-/// The `[rest.auth]` section (SEC-admission-by-client-certificate): who may reach the Operator plane. Basic only — the
+/// The `[rest.auth]` section (SEC-admission-bootstrap-ca-optional): who may reach the Operator plane. Basic only — the
 /// audience is a browser and `curl`, and Basic is the one scheme both speak without a login page.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RestAuthConfig {
-    /// Accepted Basic credentials, `user = "<Argon2id hash>"` (SEC-admission-by-client-certificate §21). Several allow
+    /// Accepted Basic credentials, `user = "<Argon2id hash>"` (SEC-admission-bootstrap-ca-optional §21). Several allow
     /// a rotation, or an individual operator's credential to be withdrawn on its own.
     #[serde(default)]
     pub basic_users: BTreeMap<String, String>,
@@ -1101,7 +1104,7 @@ impl std::fmt::Debug for RestAuthConfig {
 }
 
 impl RestAuthConfig {
-    /// The check the Operator plane runs on every request (SEC-admission-by-client-certificate §2).
+    /// The check the Operator plane runs on every request (SEC-admission-bootstrap-ca-optional §2).
     ///
     /// # Errors
     /// Returns an error naming an entry that is not a hash this Server keeps.
@@ -1140,7 +1143,7 @@ impl RestAuthConfig {
 /// The `[connection_offer]` section (SEC-connection-settings-never-plaintext §1): what every Agent declaring
 /// `AcceptsOpAMPConnectionSettings` is offered — a heartbeat interval, an endpoint. Either or both,
 /// but never neither. It carries no credential: the Agent plane admits by client certificate alone
-/// (SEC-admission-by-client-certificate), so an offered credential would be one nothing reads.
+/// (SEC-admission-bootstrap-ca-optional), so an offered credential would be one nothing reads.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConnectionOfferConfig {
@@ -1265,7 +1268,7 @@ pub struct TlsConfig {
     /// PEM private key.
     pub key_file: PathBuf,
     /// PEM bundle of the certificate authorities a **client** certificate must chain to, required
-    /// (SEC-admission-by-client-certificate). The Agent plane asks for the certificate in the TLS handshake, so a peer without
+    /// (SEC-admission-bootstrap-ca-optional). The Agent plane asks for the certificate in the TLS handshake, so a peer without
     /// one, or with one this bundle (or the bootstrap CA of `[enrolment]`) does not verify, never
     /// reaches a route — the package download included. An `Option` only so its absence can be
     /// named at startup.
@@ -1321,7 +1324,7 @@ pub fn ml_dsa_needs_the_feature(key: &str) -> String {
     )
 }
 
-/// The `[client_ca]` section (SEC-admission-by-client-certificate): the certificate authority this Server signs Agent CSRs
+/// The `[client_ca]` section (SEC-admission-bootstrap-ca-optional): the certificate authority this Server signs Agent CSRs
 /// with. Present is what arms the CSR flow — `AcceptsConnectionSettingsRequest` is declared only
 /// while it is, the same "declare what is actually armed" rule `[connection_offer]` follows.
 ///
@@ -1338,7 +1341,7 @@ pub struct ClientCaConfig {
     /// The label of the issuing CA's private key on the `[pkcs11]` token.
     pub key_label: Option<String>,
     /// How long an issued certificate is valid. Short is the point: validity plus renewal bounds a
-    /// certificate nobody noticed was stolen, and revocation ends one that was (SEC-admission-by-client-certificate).
+    /// certificate nobody noticed was stolen, and revocation ends one that was (SEC-admission-bootstrap-ca-optional).
     /// 1 to [`MAX_CLIENT_CERTIFICATE_DAYS`] (SEC-client-certificate-life-bounded).
     #[serde(default = "default_validity_days")]
     pub validity_days: u32,
@@ -1593,7 +1596,7 @@ fn default_max_message_size() -> usize {
 }
 
 /// Long enough that a host offline over a holiday still comes back on a valid certificate, short
-/// enough that a certificate is not a permanent grant (SEC-admission-by-client-certificate).
+/// enough that a certificate is not a permanent grant (SEC-admission-bootstrap-ca-optional).
 /// Three times the Baseline's own default heartbeat of 30 seconds (SRV-fleet-record-agents-hosts): one missed beat is a
 /// lost packet, and a fleet view that flickers is one nobody trusts.
 fn default_stale_after_secs() -> u64 {
@@ -1607,7 +1610,7 @@ pub const MAX_CLIENT_CERTIFICATE_DAYS: u32 = 90;
 
 /// A month: short enough that a certificate stolen unnoticed is good for weeks, not a quarter;
 /// long enough that a host offline for ten days still renews on its own, renewing at two thirds
-/// of the life (SEC-admission-by-client-certificate §8; the ten days correct its fortnight, as
+/// of the life (SEC-admission-bootstrap-ca-optional §8; the ten days correct its fortnight, as
 /// the Context of SEC-client-certificate-life-bounded says).
 fn default_validity_days() -> u32 {
     30
@@ -1801,7 +1804,7 @@ impl ServerConfig {
 
     /// The startup checks every layered document passes, its source aside.
     fn check(&self) -> Result<(), String> {
-        // The Agent plane has no credential of its own (SEC-admission-by-client-certificate §1). A leftover section is
+        // The Agent plane has no credential of its own (SEC-admission-bootstrap-ca-optional §1). A leftover section is
         // refused rather than ignored: an operator is present at a Server upgrade, and a section
         // that silently did nothing would tell them the fleet still needs it.
         if self.auth.is_some() {
@@ -1872,7 +1875,7 @@ impl ServerConfig {
         }
         // Mutual TLS needs a TLS listener to happen on: `client_ca_file` lives inside `[tls]`, so
         // this can only be a `[client_ca]` without one — issuing certificates for a channel that
-        // will never ask for them (SEC-admission-by-client-certificate).
+        // will never ask for them (SEC-admission-bootstrap-ca-optional).
         if self.client_ca.is_some() && self.tls.is_none() {
             return Err(
                 "[client_ca] issues client certificates, which only a TLS listener can ask \
@@ -2040,7 +2043,7 @@ impl ServerConfig {
                     .to_string(),
             );
         };
-        // The certificate is the whole of admission (SEC-admission-by-client-certificate §5 and §6).
+        // The certificate is the whole of admission (SEC-admission-bootstrap-ca-optional §5 and §6).
         if tls.client_ca_file.is_none() {
             return Err(
                 "[tls] client_ca_file is required — every Agent presents a client certificate in \
@@ -2103,6 +2106,34 @@ impl ServerConfig {
             );
         }
         if let Some(enrolment) = &self.enrolment {
+            // One way to enrol at least, and no key without the certificate it belongs to
+            // (SEC-admission-bootstrap-ca-optional §17).
+            if enrolment.bootstrap_ca_file.is_none() && enrolment.token_listen.is_none() {
+                return Err(
+                    "[enrolment] needs bootstrap_ca_file, token_listen or both: hosts enrol by \
+                     bootstrap certificate, by token or by either"
+                        .to_string(),
+                );
+            }
+            if enrolment.bootstrap_ca_file.is_none() {
+                for (key, set) in [
+                    (
+                        "bootstrap_ca_key_file",
+                        enrolment.bootstrap_ca_key_file.is_some(),
+                    ),
+                    (
+                        "bootstrap_ca_key_label",
+                        enrolment.bootstrap_ca_key_label.is_some(),
+                    ),
+                ] {
+                    if set {
+                        return Err(format!(
+                            "[enrolment] {key} is set without bootstrap_ca_file: a key needs the \
+                             certificate it belongs to"
+                        ));
+                    }
+                }
+            }
             if enrolment.bootstrap_ca_key_file.is_some()
                 && enrolment.bootstrap_ca_key_label.is_some()
             {
@@ -2761,8 +2792,8 @@ mod tests {
     }
 
     /// No credential in `server.toml` authenticates on its own: an operator's password in clear is
-    /// refused at startup, the section and the user named and the value never echoed (SEC-admission-by-client-certificate §21).
-    /// Verifies: SEC-admission-by-client-certificate
+    /// refused at startup, the section and the user named and the value never echoed (SEC-admission-bootstrap-ca-optional §21).
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_plaintext_credential_is_refused_naming_its_entry() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2789,8 +2820,8 @@ mod tests {
     }
 
     /// The Agent plane has no credential of its own: a leftover `[auth]` is refused at startup,
-    /// named, with the reason, whatever it holds (SEC-admission-by-client-certificate §1).
-    /// Verifies: SEC-admission-by-client-certificate
+    /// named, with the reason, whatever it holds (SEC-admission-bootstrap-ca-optional §1).
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn an_auth_section_is_refused_at_startup() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2813,7 +2844,7 @@ mod tests {
         ServerConfig::load(&path).expect("no [auth], no refusal");
     }
 
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_weak_argon2id_hash_is_refused() {
         use argon2::password_hash::PasswordHasher as _;
@@ -2831,9 +2862,9 @@ mod tests {
         assert!(err.contains("cheaper"), "{err}");
     }
 
-    /// The Operator plane's own credentials (SEC-admission-by-client-certificate), precomputed into the header values that
+    /// The Operator plane's own credentials (SEC-admission-bootstrap-ca-optional), precomputed into the header values that
     /// authenticate, with the challenge that makes a browser ask rather than give up.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn rest_auth_verifies_its_hashes_and_carries_the_basic_challenge() {
         let cfg: ServerConfig = toml::from_str(&format!(
@@ -2857,7 +2888,7 @@ mod tests {
 
     /// A section that authenticates nobody locks the operator out of their own Server, and a
     /// half-written credential is a mistake rather than an intent — both fail at startup.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn an_unusable_rest_auth_section_is_rejected() {
         let empty: RestAuthConfig = toml::from_str("").expect("parses; emptiness is semantic");
@@ -2871,7 +2902,7 @@ mod tests {
         let err = ServerConfig::load(&path).expect_err("an empty section must fail startup");
         assert!(err.contains("[rest.auth.basic_users]"), "{err}");
 
-        // Bearer is not a scheme this plane has, and a typo fails loudly (DEV-ten-crates-drivers-apart, SEC-admission-by-client-certificate).
+        // Bearer is not a scheme this plane has, and a typo fails loudly (DEV-ten-crates-drivers-apart, SEC-admission-bootstrap-ca-optional).
         assert!(toml::from_str::<ServerConfig>("[rest.auth]\nbearer_tokens = [\"tok\"]").is_err());
     }
 
@@ -2961,7 +2992,7 @@ mod tests {
 
     /// The certificate is the whole of admission: a Server without the client CA does not start,
     /// and neither does an `[enrolment]` without a CA to sign what it approves.
-    /// Verifies: SEC-admission-by-client-certificate, Q-1
+    /// Verifies: SEC-admission-bootstrap-ca-optional, Q-1
     #[test]
     fn the_client_ca_is_required_at_startup() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -2984,6 +3015,83 @@ mod tests {
         .expect("write");
         let err = ServerConfig::load(&path).expect_err("enrolment without a CA");
         assert!(err.contains("[enrolment] needs [client_ca]"), "{err}");
+    }
+
+    /// An `[enrolment]` names a way to enrol: a bootstrap CA, a token listener or both. With
+    /// neither the Server does not start; with either alone it does (SEC-admission-bootstrap-ca-optional §17).
+    /// Verifies: SEC-admission-bootstrap-ca-optional
+    #[test]
+    fn an_enrolment_section_needs_a_bootstrap_ca_or_a_token_listener() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("server.toml");
+        let ca = dir.path().join("ca.pem");
+        let key = dir.path().join("ca-key.pem");
+        for file in [&ca, &key] {
+            std::fs::write(file, "x").expect("write");
+        }
+        let load = |enrolment: &str| {
+            std::fs::write(
+                &path,
+                format!(
+                    "{TLS}[client_ca]\ncert_file = {ca:?}\nkey_file = {key:?}\n[enrolment]\n\
+                     {enrolment}"
+                ),
+            )
+            .expect("write");
+            ServerConfig::load(&path)
+        };
+        let err = load("").expect_err("neither way to enrol");
+        assert!(
+            err.contains("[enrolment] needs bootstrap_ca_file, token_listen"),
+            "{err}"
+        );
+        let tokens = load("token_listen = \"0.0.0.0:4322\"\n").expect("tokens alone");
+        assert!(
+            tokens
+                .enrolment
+                .as_ref()
+                .is_some_and(|enrolment| enrolment.bootstrap_ca_file.is_none()),
+            "a token listener needs no bootstrap CA"
+        );
+        load("bootstrap_ca_file = \"boot.pem\"\n").expect("a bootstrap CA alone");
+        load("bootstrap_ca_file = \"boot.pem\"\ntoken_listen = \"0.0.0.0:4322\"\n").expect("both");
+    }
+
+    /// A key of the bootstrap CA without `bootstrap_ca_file` refuses startup, naming the key
+    /// setting (SEC-admission-bootstrap-ca-optional §17).
+    /// Verifies: SEC-admission-bootstrap-ca-optional
+    #[test]
+    fn a_bootstrap_ca_key_without_its_certificate_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("server.toml");
+        let ca = dir.path().join("ca.pem");
+        let key = dir.path().join("ca-key.pem");
+        for file in [&ca, &key] {
+            std::fs::write(file, "x").expect("write");
+        }
+        for (setting, line) in [
+            (
+                "bootstrap_ca_key_file",
+                "bootstrap_ca_key_file = \"b-key.pem\"\n",
+            ),
+            ("bootstrap_ca_key_label", "bootstrap_ca_key_label = \"b\"\n"),
+        ] {
+            std::fs::write(
+                &path,
+                format!(
+                    "{TLS}[client_ca]\ncert_file = {ca:?}\nkey_file = {key:?}\n[enrolment]\n\
+                     token_listen = \"0.0.0.0:4322\"\n{line}"
+                ),
+            )
+            .expect("write");
+            let err = ServerConfig::load(&path).expect_err(setting);
+            assert!(
+                err.contains(&format!(
+                    "[enrolment] {setting} is set without bootstrap_ca_file"
+                )),
+                "{setting}: {err}"
+            );
+        }
     }
 
     /// `[enrolment] token_listen` on the Agent plane's or the Operator plane's address, without
@@ -3180,7 +3288,7 @@ mod tests {
         assert_eq!(cfg.listen, "127.0.0.1:4320".parse().expect("address"));
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate, Q-1
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional, Q-1
     #[test]
     fn a_server_without_tls_is_refused_at_startup() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -3193,7 +3301,7 @@ mod tests {
         assert!(err.contains("[tls] is required"), "{err}");
     }
 
-    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-admission-by-client-certificate
+    /// Verifies: SEC-tls13-bounded-input-capped-waits, SEC-admission-bootstrap-ca-optional
     #[test]
     fn the_operator_plane_requires_authentication_off_the_loopback() {
         let tls = TLS;
@@ -3829,7 +3937,7 @@ mod tests {
 
     /// CA keys named by their labels on the token leave an instance free to share its database
     /// with others.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn keys_on_the_token_do_not_make_an_instance_alone() {
         let toml = "[blobs]\nstore = \"s3\"\n[blobs.s3]\nendpoint = \"https://s3.example\"\n\
@@ -3847,7 +3955,7 @@ mod tests {
     /// `[client_ca]` names its key as exactly one of a file and a label; a label, there or in
     /// `[enrolment]` or `[audit]`, needs `[pkcs11]`; a key file alone starts without a token on
     /// either store.
-    /// Verifies: SEC-admission-by-client-certificate
+    /// Verifies: SEC-admission-bootstrap-ca-optional
     #[test]
     fn a_ca_key_is_a_file_or_a_label_and_a_label_needs_the_token() {
         let dir = tempfile::tempdir().expect("tempdir");

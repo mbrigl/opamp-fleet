@@ -18,7 +18,7 @@ What the others do, as their documentation says on 2026-12-09:
 Today this fleet enrols by a bootstrap certificate or an enrolment token. An operator approves each
 host by its key's fingerprint. From then on the host presents a certificate of its own on every
 connection, renews it, and the Server can revoke it alone
-([SEC-admission-by-client-certificate](../adr/SEC-admission-by-client-certificate.md),
+([SEC-admission-bootstrap-ca-optional](../adr/SEC-admission-bootstrap-ca-optional.md),
 [SEC-bootstrap-certificates-and-enrolment](../adr/SEC-bootstrap-certificates-and-enrolment.md),
 [SEC-enrolment-by-token](../adr/SEC-enrolment-by-token.md)). Three kinds of deployment do not fit
 that well:

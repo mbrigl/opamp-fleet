@@ -63,7 +63,7 @@ pub const DEFAULT_STALE_AFTER: Duration = Duration::from_secs(90);
 /// The most Agent records the fleet holds when nothing configures a ceiling (see `server.toml`,
 /// `max_agents`). Generous enough that a real fleet never meets it, low enough that the in-memory
 /// map and the per-Agent files it mirrors to disk stay bounded when an unauthenticated endpoint is
-/// flooded with fresh, self-asserted UIDs (SEC-admission-by-client-certificate).
+/// flooded with fresh, self-asserted UIDs (SEC-admission-bootstrap-ca-optional).
 pub const DEFAULT_MAX_AGENTS: usize = 100_000;
 
 /// The heartbeat interval an Agent is held to where this Server offers none: the OpAMP default,
@@ -535,7 +535,7 @@ pub enum KeyKind {
     MlDsa65,
 }
 
-/// The CSR flow's port (SEC-admission-by-client-certificate): what signs an Agent's certificate signing request. The local
+/// The CSR flow's port (SEC-admission-bootstrap-ca-optional): what signs an Agent's certificate signing request. The local
 /// CA ([`ClientCa`](crate::ca::ClientCa)) is the adapter the composition root wires when
 /// `[client_ca]` is configured.
 pub trait CertificateSigner: Send + Sync {
@@ -543,7 +543,7 @@ pub trait CertificateSigner: Send + Sync {
     /// carries `subject` — the values copied from the bootstrap certificate or the predecessor
     /// (CLT-modes-and-gateway §23 and SEC-bootstrap-certificates-and-enrolment §12) — and never the request's. `use_case` is what
     /// asked for it, which the audit entry of a signature with a token key names
-    /// (SEC-admission-by-client-certificate §38).
+    /// (SEC-admission-bootstrap-ca-optional §38).
     ///
     /// # Errors
     /// Returns an error when the request does not parse or cannot be signed.
@@ -569,7 +569,7 @@ pub trait CertificateSigner: Send + Sync {
     /// Returns the `BadRequest` text for a proof that does not parse.
     fn bootstrap_proof_id(&self, csr_pem: &str) -> Result<Option<CertId>, String>;
 
-    /// Checks the request's claims to an `instance_uid` against its sender's (SEC-admission-by-client-certificate).
+    /// Checks the request's claims to an `instance_uid` against its sender's (SEC-admission-bootstrap-ca-optional).
     ///
     /// # Errors
     /// Returns the `BadRequest` text for a request that claims another identity.
@@ -767,10 +767,10 @@ pub struct AppState {
     /// The packages offered to the fleet (PKG-signed-packages-and-delivery); `None` offers nothing and leaves
     /// `OffersPackages` undeclared.
     packages: Option<PackageOffering>,
-    /// The authority that signs Agent CSRs (SEC-admission-by-client-certificate); `None` signs nothing and leaves
+    /// The authority that signs Agent CSRs (SEC-admission-bootstrap-ca-optional); `None` signs nothing and leaves
     /// `AcceptsConnectionSettingsRequest` undeclared.
     client_ca: Option<Box<dyn CertificateSigner>>,
-    /// The enrolment window and its queue (SEC-admission-by-client-certificate); `None` while `[enrolment]` is not set, and no
+    /// The enrolment window and its queue (SEC-admission-bootstrap-ca-optional); `None` while `[enrolment]` is not set, and no
     /// host enrols.
     enrolment: Option<Arc<Enrolment>>,
     /// The bootstrap certificates the Server issued (SEC-bootstrap-certificates-and-enrolment); `None` while `[enrolment]` is not
@@ -779,7 +779,7 @@ pub struct AppState {
     /// The enrolment tokens (SEC-enrolment-by-token); `None` while `[enrolment] token_listen` is
     /// not set.
     enrolment_tokens: Option<Arc<crate::enrolment_token::EnrolmentTokens>>,
-    /// What the client CA signed and what is revoked (SEC-admission-by-client-certificate); `None` only where a test serves
+    /// What the client CA signed and what is revoked (SEC-admission-bootstrap-ca-optional); `None` only where a test serves
     /// without it.
     revocations: Option<Arc<Revocations>>,
     /// The floor of each Agent type (PKG-versions-high-water-mark-floor); `None` only where a test serves without it.
@@ -811,9 +811,9 @@ pub struct AppState {
     /// The most Agent records the fleet holds at once. A report bearing a new `instance_uid` past
     /// this ceiling is refused `Unavailable` rather than admitted, so a peer cycling fresh UIDs —
     /// each of which would pin an in-memory record and a persisted file — cannot exhaust memory or
-    /// disk (a self-asserted UID is free to mint, SEC-admission-by-client-certificate). Existing Agents keep reporting; only
+    /// disk (a self-asserted UID is free to mint, SEC-admission-bootstrap-ca-optional). Existing Agents keep reporting; only
     /// growth past the ceiling is refused. The real defence against a flood is admission by client
-    /// certificate (SEC-admission-by-client-certificate); this is the backstop that bounds what an admitted peer can do.
+    /// certificate (SEC-admission-bootstrap-ca-optional); this is the backstop that bounds what an admitted peer can do.
     max_agents: usize,
     /// How often an instance on a shared store writes the presence of the Agents it carries
     /// (SRV-fleet-record-agents-hosts §4); zero where the store keeps none.
@@ -985,7 +985,7 @@ impl AppState {
     }
 
     /// Sets the most Agent records the fleet holds at once — the backstop against a peer minting
-    /// fresh UIDs to exhaust memory and disk (SEC-admission-by-client-certificate §12).
+    /// fresh UIDs to exhaust memory and disk (SEC-admission-bootstrap-ca-optional §12).
     #[must_use]
     pub fn with_max_agents(mut self, max_agents: usize) -> Self {
         self.max_agents = max_agents;
@@ -1064,7 +1064,7 @@ impl AppState {
         self
     }
 
-    /// Arms the CSR flow (SEC-admission-by-client-certificate); with it the Server declares
+    /// Arms the CSR flow (SEC-admission-bootstrap-ca-optional); with it the Server declares
     /// `AcceptsConnectionSettingsRequest` and signs the requests Agents send.
     #[must_use]
     pub fn with_client_ca(mut self, client_ca: Option<impl CertificateSigner + 'static>) -> Self {
@@ -1072,7 +1072,7 @@ impl AppState {
         self
     }
 
-    /// Arms enrolment (SEC-admission-by-client-certificate): a host with a bootstrap certificate may ask for its first one,
+    /// Arms enrolment (SEC-admission-bootstrap-ca-optional): a host with a bootstrap certificate may ask for its first one,
     /// and an operator decides.
     #[must_use]
     pub fn with_enrolment(mut self, enrolment: Option<Arc<Enrolment>>) -> Self {

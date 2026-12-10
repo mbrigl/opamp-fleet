@@ -34,7 +34,7 @@ fleet-tls.workspace = true
 # audit export are checked, and the listener both planes serve on
 # (DEV-ten-crates-drivers-apart §6, §29).
 fleet-transport = { workspace = true, features = ["server"] }
-# The PKCS#11 primitives the Server and the operator program share (SEC-admission-by-client-certificate).
+# The PKCS#11 primitives the Server and the operator program share (SEC-admission-bootstrap-ca-optional).
 fleet-core = { workspace = true, features = ["pkcs11"] }
 # The client and bootstrap CAs issue through `fleet-pki`'s `issue` (DEV-ten-crates-drivers-apart §24).
 fleet-pki = { workspace = true, features = ["issue"] }
@@ -57,14 +57,14 @@ libc.workspace = true
 flate2.workspace = true
 base64.workspace = true
 constant_time_eq.workspace = true
-# SEC-admission-by-client-certificate: which CA issued the certificate a connection carries — the client CA's member, or the
+# SEC-admission-bootstrap-ca-optional: which CA issued the certificate a connection carries — the client CA's member, or the
 # bootstrap CA's enrolling host. The parser rcgen itself uses, already in the tree.
 x509-parser = { workspace = true, features = ["verify"] }
 # The configuration the listener of `fleet-transport` serves with (DEV-ten-crates-drivers-apart).
 rustls.workspace = true
 rcgen.workspace = true
 # The CA keys and the audit key on a PKCS#11 token, signing through rcgen's `SigningKey`
-# (SEC-admission-by-client-certificate).
+# (SEC-admission-bootstrap-ca-optional).
 cryptoki.workspace = true
 time.workspace = true
 utoipa.workspace = true
