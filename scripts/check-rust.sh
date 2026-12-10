@@ -329,11 +329,12 @@ if ! grep -qE '^reqwest ' <<< "$client_graph"; then
   exit 1
 fi
 client_http="$(grep -E '^(reqwest|hyper-util) ' <<< "$client_graph" || true)"
-if grep -qE '\[([^]]*,)?(system-proxy|client-proxy-system)(,[^]]*)?\]' <<< "$client_http"; then
+proxy_on="$(grep -E '\[([^]]*,)?(system-proxy|client-proxy-system)(,[^]]*)?\]' <<< "$client_http" || true)"
+if [[ -n "$proxy_on" ]]; then
   echo "the Client reads the platform's proxy settings: the normal dependency graph of" \
     "fleet-agent turns on 'system-proxy' of reqwest or 'client-proxy-system' of hyper-util" \
-    "(CLT-proxy-tunnel-in-fleet-transport §8); 'cargo tree -p fleet-agent -e normal,features" \
-    "-i reqwest' shows the path" >&2
+    "(CLT-proxy-tunnel-in-fleet-transport §8), in: $(tr '\n' ';' <<< "$proxy_on" | sed 's/;$//;s/;/; /g');" \
+    "'cargo tree -p fleet-agent -e normal,features -i reqwest' shows the path" >&2
   exit 1
 fi
 # opamp-connect's normal graph with both sides, each line a package.

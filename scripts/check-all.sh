@@ -42,6 +42,9 @@
 # that tree does not run the checks a second time. A tree that changed during the run, or a run on
 # a tree with changes or untracked files, records nothing.
 #
+# A run whose target directory, CARGO_TARGET_DIR, lies outside the checkout touches the checkout's
+# tracked files before any check starts, so no build that another checkout left there is reused.
+#
 # CHECK_ALL_JOBS=<n> runs at most n checks at once, 1 one after another; the default is the
 # number of processors. FLEET_MIN_FREE_GB=<n> is the free space, in GB, the build needs on the
 # file system of its target directory; the default is 20, and 0 turns the guard off.
@@ -85,10 +88,21 @@ if [[ ! "$min_free" =~ ^[0-9]{1,9}$ ]]; then
 fi
 # Read in base 10: a leading zero would make bash read it as octal.
 min_free=$((10#$min_free))
+# The target directory the build writes to. Cargo reads a relative one against the working
+# directory. Its '.' and '..' steps are resolved by name, so it compares with the checkout's path.
+target="${CARGO_TARGET_DIR:-$ROOT/target}"
+[[ "$target" == /* ]] || target="$PWD/$target"
+IFS=/ read -r -a steps <<< "$target"
+target=""
+for step in "${steps[@]}"; do
+  case "$step" in
+    "" | .) ;;
+    ..) target="${target%/*}" ;;
+    *) target+="/$step" ;;
+  esac
+done
+target="${target:-/}"
 if ((min_free > 0)); then
-  target="${CARGO_TARGET_DIR:-$ROOT/target}"
-  # Cargo reads a relative target directory against the working directory.
-  [[ "$target" == /* ]] || target="$PWD/$target"
   probe="$target"
   while [[ ! -d "$probe" ]]; do probe="${probe%/*}"; [[ -n "$probe" ]] || probe=/; done
   free_gb="${CHECK_ALL_FREE_GB:-$(df -Pk "$probe" | awk 'NR == 2 { print int($4 / 1048576) }')}"
@@ -96,6 +110,17 @@ if ((min_free > 0)); then
     echo "check-all: only $free_gb GB free on the file system of $target; the build needs $min_free GB. Reclaim space with 'cargo clean', or by removing target/debug/incremental and old target directories in /tmp, or set FLEET_MIN_FREE_GB lower on a smaller machine." >&2
     exit 1
   fi
+fi
+
+# A target directory outside the checkout may be shared with another checkout of the repository,
+# such as a linked worktree that builds into the main checkout's target. Cargo takes a build that
+# another checkout left there as fresh where this checkout's sources are older than it, and the
+# checks would test that code. So every tracked file is touched before any check starts, and the
+# build compiles each crate of the workspace again.
+if [[ "$target" != "$ROOT"/* ]]; then
+  echo "check-all: the target directory $target lies outside the checkout, so its tracked files" \
+    "were touched first."
+  (cd "$ROOT" && git ls-files -z | xargs -0 touch -c -h --)
 fi
 
 # The paths changed against the merge base with origin/main, else main, read once: the local

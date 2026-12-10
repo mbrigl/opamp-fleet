@@ -7,17 +7,26 @@
 # Each case runs a copy of the check in a throwaway git repository: a workspace of ten crates
 # named as this repository's, with the manifests, the tests and the fuzz manifest the check reads,
 # and a stub `cargo` first on PATH. The stub writes each command it receives to a file and answers
-# the query of the workspace's graph with a fixed resolve, the graph of this repository's crates.
-# A case changes paths on a branch, runs the check, and asserts the commands the stub received and
-# the first line the check printed. Nothing is built. Cases also hold that the check runner passes
-# --changed to the check only in its own changed mode, and that the `checks.yml` workflow runs the
-# check without it. Others hold the runner of the tests: cargo-nextest without a retry, the
-# doctests under 'cargo test --doc', the store and G-20 variables unset for both, a missing or
-# failing cargo-nextest failing the check, the serial group of .config/nextest.toml, and one
-# cargo-nextest version in the Dev Container, the `rust` job and the check's install hint.
+# each 'cargo tree' query of the check by its exact command line, the workspace's graph with a
+# fixed resolve of this repository's crates; it refuses any other query, and a case names each one
+# it refused. A case changes paths on a branch, runs the check, and asserts the commands the stub
+# received and the first line the check printed. Nothing is built. This self-test alone runs the
+# check: scripts/test-check-all.sh stubs it as a whole. Cases also hold that the check runner
+# passes --changed to the check only in its own changed mode, and that the `checks.yml` workflow
+# runs the check without it. Others hold the structural tests before the build, the runner of the
+# tests: cargo-nextest without a retry, the doctests under 'cargo test --doc', the store and G-20
+# variables unset for both and every other variable kept, a missing or failing cargo-nextest
+# failing the check, the serial group of .config/nextest.toml, and one cargo-nextest version in
+# the Dev Container, the `rust` job and the check's install hint.
 #
-# Inputs: scripts/check-rust.sh scripts/lib/ scripts/check-all.sh .github/workflows/checks.yml
-#   .config/nextest.toml .devcontainer/devcontainer.json
+# The stub cannot show how Cargo takes a feature argument, so the last cases run the check on a
+# workspace of path crates under the real cargo, with the toolchain of rust-toolchain.toml: its
+# 'cargo tree' queries are Cargo's, and each build, test and lint is resolved by the real
+# 'cargo tree' of the same selection and features. Nothing is built there either.
+#
+# The runner reads the first '# Inputs:' line alone, so the line below names every input at once.
+#
+# Inputs: scripts/check-rust.sh scripts/lib/ scripts/check-all.sh .github/workflows/checks.yml .config/nextest.toml .devcontainer/devcontainer.json rust-toolchain.toml
 #
 # Usage:
 #     scripts/test-check-rust.sh
@@ -40,6 +49,8 @@ GRAPH_QUERY="tree --workspace --locked -e normal,build,dev --target all --all-fe
 CLIENT_QUERY="tree -p fleet-agent --locked -e normal --target all --all-features --prefix none --format {p} [{f}]"
 OPAMP_QUERY="tree -p opamp-connect --locked -e normal --target all --no-default-features --features client,server --prefix none --format {p}"
 TRANSPORT_QUERY="tree -p fleet-transport --locked -e normal,build --target all --prefix none --format {p}"
+DEFAULT_QUERY="tree --workspace --locked -e normal,build --target all --prefix none"
+PQ_QUERY="$DEFAULT_QUERY --features $PQ"
 # x509_query <version> — the query of the crates that depend on that x509-cert directly.
 x509_query() {
   echo "tree --workspace --locked -e normal,build --target all -i x509-cert@$1 --depth 1 --prefix none --format {p}"
@@ -89,6 +100,14 @@ printf '//! Structural: reads a source.\n' > "$repo/crates/fleet-core/tests/mark
 printf '//! Runs a script.\n//!\n//! Not structural: it runs the script.\nconst D: &str = env!("CARGO_MANIFEST_DIR");\n' \
   > "$repo/crates/fleet-tools/tests/reader.rs"
 printf '//! A test.\n' > "$repo/crates/fleet-server/tests/plain.rs"
+# A second structural test, in a crate the members list before fleet-core though its path sorts
+# after it; one that names the mark below its first line; and a test of a fixture it writes, whose
+# comment names the variable without reading it.
+printf '//! Structural: reads a manifest.\n' > "$repo/crates/fleet-pki/tests/first.rs"
+printf '//! A test.\n//! Structural: no.\n' > "$repo/crates/fleet-core/tests/later.rs"
+# shellcheck disable=SC2016 # the backticks are the comment's
+printf '//! A test of a file it writes; `CARGO_MANIFEST_DIR` is not read here.\n' \
+  > "$repo/crates/fleet-util/tests/fixture.rs"
 printf '[package]\nname = "fuzz"\n\n[dependencies]\n' > "$repo/fuzz/Cargo.toml"
 for m in opamp fleet-agent fleet-server fleet-tls fleet-pki fleet-core fleet-util; do
   printf '%s = { path = "../crates/%s" }\n' "$m" "$m" >> "$repo/fuzz/Cargo.toml"
@@ -136,47 +155,56 @@ cat "$work/graph-default" - > "$work/graph-pq" <<'GRAPH'
 ml-dsa v0.1.0
 libcrux-ml-kem v0.0.4
 GRAPH
+# The stub answers each 'cargo tree' query of the check by its exact command line, from the
+# queries above, and refuses any other: it names the query in $CARGO_UNANSWERED, which a case at
+# the end reads, so a query added to the check without an answer here fails this self-test by
+# name rather than reading as an empty graph.
 cat > "$repo/bin/cargo" <<'STUB'
 #!/bin/sh
 echo "$*" >> "$CARGO_CALLS"
+# Each test run, with the FLEET_ variables it sees, sorted.
 case "$*" in
   "nextest run "* | "test "*" --doc")
-    echo "$* | pg=${FLEET_TEST_POSTGRES_URL:-} s3=${FLEET_TEST_S3_ENDPOINT:-} g20=${FLEET_G20_STACK:-}" \
-      >> "$CARGO_ENVS" ;;
+    echo "$* |$(env | grep '^FLEET_' | sort | sed 's/^/ /' | tr -d '\n')" >> "$CARGO_ENVS" ;;
 esac
+if [ "$*" = "$CARGO_FAILS" ]; then echo "error: the stub fails '$*'" >&2; exit 101; fi
 case "$*" in
   "nextest --version")
     if [ -n "${CARGO_NEXTEST_MISSING:-}" ]; then echo "error: no such command: nextest" >&2; exit 101; fi ;;
   "nextest run "*)
     if [ -n "${CARGO_NEXTEST_FAIL:-}" ]; then echo "error: test run failed" >&2; exit 100; fi ;;
-  "tree "*" -i x509-cert@"*)
+  "$CARGO_Q_X509_OLD" | "$CARGO_Q_X509_NEW")
     if [ -n "${CARGO_X509_FAIL:-}" ]; then echo "error: package ID specification" >&2; exit 101; fi
     if [ -n "${CARGO_X509_EMPTY:-}" ]; then exit 0; fi
-    case "$*" in
-      *"x509-cert@0.2.5 "*) printf 'x509-cert v0.2.5\ntokio-postgres-rustls v0.14.0\n' ;;
-      *"x509-cert@0.3.1 "*)
-        printf 'x509-cert v0.3.1\ncms v0.3.0-rc.2\npkcs12 v0.2.0-rc.0\n'
-        if [ -n "${CARGO_X509_DEP:-}" ]; then echo "$CARGO_X509_DEP"; fi ;;
-    esac ;;
-  *"--depth 1"*) sed "s|@ROOT@|$PWD|g" "$CARGO_GRAPH" ;;
-  "tree --workspace "*"--features "*) sed "s|@ROOT@|/x|g" "$CARGO_GRAPH_PQ" ;;
-  "tree --workspace "*) sed "s|@ROOT@|/x|g" "$CARGO_GRAPH_DEFAULT" ;;
-  "tree -p fleet-agent "*)
+    if [ "$*" = "$CARGO_Q_X509_OLD" ]; then
+      printf 'x509-cert v0.2.5\ntokio-postgres-rustls v0.14.0\n'
+    else
+      printf 'x509-cert v0.3.1\ncms v0.3.0-rc.2\npkcs12 v0.2.0-rc.0\n'
+      if [ -n "${CARGO_X509_DEP:-}" ]; then echo "$CARGO_X509_DEP"; fi
+    fi ;;
+  "$CARGO_Q_GRAPH") sed "s|@ROOT@|$PWD|g" "$CARGO_GRAPH" ;;
+  "$CARGO_Q_PQ") sed "s|@ROOT@|/x|g" "$CARGO_GRAPH_PQ" ;;
+  "$CARGO_Q_DEFAULT") sed "s|@ROOT@|/x|g" "$CARGO_GRAPH_DEFAULT" ;;
+  "$CARGO_Q_CLIENT")
     if [ -n "${CARGO_CLIENT_FAIL:-}" ]; then echo "error: package ID specification" >&2; exit 101; fi
     if [ -n "${CARGO_CLIENT_EMPTY:-}" ]; then exit 0; fi
     echo "fleet-agent v0.8.11 (/x/crates/fleet-agent) [default]"
-    echo "reqwest v0.13.5 [default]"
+    if [ -n "$CARGO_CLIENT_HTTP" ]; then echo "$CARGO_CLIENT_HTTP"; fi
     if [ -n "${CARGO_CLIENT_PKI:-}" ]; then echo "$CARGO_CLIENT_PKI"; fi ;;
-  "tree -p opamp-connect "*)
+  "$CARGO_Q_OPAMP")
     if [ -n "${CARGO_OPAMP_FAIL:-}" ]; then echo "error: package ID specification" >&2; exit 101; fi
     if [ -n "${CARGO_OPAMP_EMPTY:-}" ]; then exit 0; fi
     printf 'opamp-connect v0.1.0 (/x/crates/opamp-connect)\nopamp v0.20.0 (/x/crates/opamp)\nfleet-tls v0.1.0 (/x/crates/fleet-tls)\n'
     if [ -n "${CARGO_OPAMP_PKI:-}" ]; then echo "$CARGO_OPAMP_PKI"; fi ;;
-  "tree -p fleet-transport "*)
+  "$CARGO_Q_TRANSPORT")
     if [ -n "${CARGO_TRANSPORT_FAIL:-}" ]; then echo "error: package ID specification" >&2; exit 101; fi
     if [ -n "${CARGO_TRANSPORT_EMPTY:-}" ]; then exit 0; fi
     echo "fleet-transport v0.1.0 (/x/crates/fleet-transport)"
     if [ -n "${CARGO_TRANSPORT_DEP:-}" ]; then echo "$CARGO_TRANSPORT_DEP"; fi ;;
+  "tree "*)
+    echo "$*" >> "$CARGO_UNANSWERED"
+    echo "stub cargo: no answer to 'cargo $*'" >&2
+    exit 101 ;;
 esac
 exit 0
 STUB
@@ -190,10 +218,11 @@ envs="$work/envs"
 # The commands of the run of the whole workspace, in their order, as the stub receives them.
 whole=(
   "nextest --version"
+  "test --workspace --locked --test first"
   "test --workspace --locked --test marked"
   "build --workspace --locked"
-  "tree --workspace --locked -e normal,build --target all --prefix none"
-  "tree --workspace --locked -e normal,build --target all --prefix none --features $PQ"
+  "$DEFAULT_QUERY"
+  "$PQ_QUERY"
   "$(x509_query 0.2.5)"
   "$(x509_query 0.3.1)"
   "$CLIENT_QUERY"
@@ -244,22 +273,29 @@ branch() {
 }
 
 # rust [args...] — run the copy in the fixture, the stub answering the graph query from $GRAPH,
-# else from the resolve above; the query of the Client's graph with fleet-agent, reqwest and
+# else from the resolve above; the query of the Client's graph with fleet-agent, $CLIENT_HTTP,
+# which is reqwest with its default features where it is unset, and
 # $CLIENT_PKI, with nothing when $CLIENT_EMPTY is set, or failing it when $CLIENT_FAIL is set; and
 # the query of opamp-connect's graph with opamp-connect, opamp, fleet-tls and $OPAMP_PKI, with nothing when $OPAMP_EMPTY
 # is set, or failing it when $OPAMP_FAIL is set; and the query of fleet-transport's graph with
 # fleet-transport and $TRANSPORT_DEP, with nothing when $TRANSPORT_EMPTY is set, or failing it
 # when $TRANSPORT_FAIL is set; and 'cargo nextest' missing when $NEXTEST_MISSING is set, or
-# its run failing when $NEXTEST_FAIL is set. The store and G-20 variables are set, as a
-# developer's may be. Sets OUT to its output, RC to its exit code, CALLS to the commands the stub
-# received, one per line, and ENVS to the test runs, each with the store and G-20 variables it saw.
+# its run failing when $NEXTEST_FAIL is set; and the command $FAILS failing. The store and G-20
+# variables are set, as a developer's may be, one of each store added later among them, and
+# another FLEET_ variable. Sets OUT to its output, RC to its exit code, CALLS to the commands the
+# stub received, one per line, and ENVS to the test runs, each with the FLEET_ variables it saw.
 rust() {
   : > "$calls"
   : > "$envs"
   OUT="$(cd "$repo" && env -i PATH="$repo/bin:$PATH" HOME="$work" CARGO_CALLS="$calls" \
     CARGO_ENVS="$envs" CARGO_NEXTEST_MISSING="${NEXTEST_MISSING:-}" \
     CARGO_NEXTEST_FAIL="${NEXTEST_FAIL:-}" FLEET_TEST_POSTGRES_URL=pg \
-    FLEET_TEST_S3_ENDPOINT=s3 FLEET_G20_STACK=g20 \
+    FLEET_TEST_POSTGRES_ADDED_LATER=x FLEET_TEST_S3_ENDPOINT=s3 FLEET_TEST_S3_ADDED_LATER=x \
+    FLEET_G20_STACK=g20 FLEET_TEST_OTHER=1 CARGO_FAILS="${FAILS:-}" \
+    CARGO_UNANSWERED="$work/unanswered" CARGO_Q_GRAPH="$GRAPH_QUERY" CARGO_Q_DEFAULT="$DEFAULT_QUERY" \
+    CARGO_Q_PQ="$PQ_QUERY" CARGO_Q_CLIENT="$CLIENT_QUERY" CARGO_Q_OPAMP="$OPAMP_QUERY" \
+    CARGO_Q_TRANSPORT="$TRANSPORT_QUERY" CARGO_Q_X509_OLD="$(x509_query 0.2.5)" \
+    CARGO_Q_X509_NEW="$(x509_query 0.3.1)" CARGO_CLIENT_HTTP="${CLIENT_HTTP-reqwest v0.13.5 [default]}" \
     CARGO_GRAPH="${GRAPH:-$work/graph}" CARGO_GRAPH_DEFAULT="${GRAPH_DEFAULT:-$work/graph-default}" \
     CARGO_GRAPH_PQ="${GRAPH_PQ:-$work/graph-pq}" CARGO_X509_DEP="${X509_DEP:-}" \
     CARGO_X509_FAIL="${X509_FAIL:-}" CARGO_X509_EMPTY="${X509_EMPTY:-}" CARGO_CLIENT_PKI="${CLIENT_PKI:-}" \
@@ -294,6 +330,13 @@ rust
 check "without --changed, the check passes" test "$RC" -eq 0
 check "without --changed, the stub receives exactly the commands of the whole run" test "$CALLS" = "$expected"
 [[ "$CALLS" == "$expected" ]] || diff <(echo "$expected") <(echo "$CALLS") | sed 's/^/    /' >&2
+# The structural tests run before the workspace's build, in the order of the members, not of
+# their paths, and with the workspace's features; one not marked on its first line does not run
+# there.
+check "the structural tests run first, by member, then the workspace's build" \
+  test "$(sed -n '2,4p' <<< "$CALLS" | tr '\n' ';')" = \
+  "test --workspace --locked --test first;test --workspace --locked --test marked;build --workspace --locked;"
+not_ran "a test that names the mark below its first line" "test --workspace --locked --test later"
 
 for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml scripts/check-rust.sh \
   scripts/lib/root.sh scripts/lib/softhsm.sh scripts/lib/git.sh scripts/lib/scope.sh; do
@@ -383,8 +426,10 @@ for path in docs/a.md config/examples/y.yaml; do
   ran "$name" "$GRAPH_QUERY"
   ran "$name" "test --workspace --locked --test marked"
   ran "$name" "test --workspace --locked --test reader"
-  ran "$name" "tree --workspace --locked -e normal,build --target all --prefix none"
-  ran "$name" "tree --workspace --locked -e normal,build --target all --prefix none --features $PQ"
+  # A test of a fixture it writes, whose comment names the variable unquoted, reads no tree.
+  not_ran "$name" "test --workspace --locked --test fixture"
+  ran "$name" "$DEFAULT_QUERY"
+  ran "$name" "$PQ_QUERY"
   ran "$name" "fmt --all --check"
   not_ran "$name" "build --workspace --locked"
   not_ran "$name" "nextest run --workspace --locked --retries 0"
@@ -402,6 +447,28 @@ rust --changed
 check "an unmarked test that reads the tree fails a scoped run" test "$RC" -ne 0
 check "an unmarked test that reads the tree is named" grep -qF "crates/fleet-util/tests/unmarked.rs" <<< "$OUT"
 rm "$repo/crates/fleet-util/tests/unmarked.rs"
+
+# The first structural test that fails ends the run: a change they refuse fails without the build.
+branch crates/fleet-tools/src/lib.rs
+FAILS="test --workspace --locked --test first" rust
+check "a structural test that fails ends the check" test "$RC" -ne 0
+check "a structural test that fails ends the run before the workspace's build" \
+  test "$(tail -n 1 <<< "$CALLS")" = "test --workspace --locked --test first"
+# A test that reads the tree through "CARGO_MANIFEST_DIR" without the mark, or left out without a
+# reason, ends the whole run before any cargo run but the query for cargo-nextest.
+reads='fn source() -> String {\n    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));\n'
+reads+='    std::fs::read_to_string(p.join("src/lib.rs")).unwrap()\n}\n'
+for header in '//! Reads the source.\n' '//! Reads the source.\n//!\n//! Not structural:\n'; do
+  branch crates/fleet-tools/src/lib.rs
+  # shellcheck disable=SC2059 # the header and the body are formats of their own
+  printf "$header$reads" > "$repo/crates/fleet-util/tests/reads_source.rs"
+  rust
+  name="a test that reads the tree without the mark"
+  [[ "$header" == *Not* ]] && name="a test that reads the tree, left out without a reason,"
+  check "$name fails the whole run" test "$RC" -ne 0
+  check "$name is named" grep -qF "crates/fleet-util/tests/reads_source.rs" <<< "$OUT"
+  check "$name ends the run before any cargo run" test "$CALLS" = "nextest --version"
+done
 
 # --- one pass, the programs without the feature, the matrices, the token tests and the fuzz check
 
@@ -693,6 +760,38 @@ check "$name: the check fails" test "$RC" -ne 0
 check "$name: it says the query failed" grep -qF "'cargo tree -p fleet-agent' failed" <<< "$OUT"
 not_ran "$name" "nextest run --workspace --locked --retries 0"
 
+# --- the Client's reading of the platform's proxy settings ------------------------------------
+
+# The Client's graph fails the run when it turns on 'system-proxy' of reqwest or
+# 'client-proxy-system' of hyper-util (CLT-proxy-tunnel-in-fleet-transport §8), and names the
+# package that has it; a feature whose name only begins as one of them is another feature.
+while IFS= read -r http; do
+  branch crates/fleet-tools/src/lib.rs
+  CLIENT_HTTP="${http//; /$'\n'}" rust
+  name="the Client's graph with ${http}"
+  check "$name: the check fails" test "$RC" -ne 0
+  check "$name: it says the Client reads the platform's proxy settings" \
+    grep -qF "the Client reads the platform's proxy settings" <<< "$OUT"
+  check "$name: it names what it found" grep -qF "in: ${http##*; }" <<< "$OUT"
+  not_ran "$name" "nextest run --workspace --locked --retries 0"
+done <<'CASES'
+reqwest v0.13.5 [default,system-proxy]
+reqwest v0.13.5 [system-proxy]
+reqwest v0.13.5 [default]; hyper-util v0.1.17 [client,client-proxy-system]
+CASES
+branch crates/fleet-tools/src/lib.rs
+CLIENT_HTTP="reqwest v0.13.5 [default,system-proxy-extra]
+hyper-util v0.1.17 [client,client-proxy]" rust
+check "the Client's graph with features that only begin as the proxy's: the check passes" \
+  test "$RC" -eq 0
+# A graph that names no reqwest must not read as a Client that reads no proxy setting.
+branch crates/fleet-tools/src/lib.rs
+CLIENT_HTTP="" rust
+name="the Client's graph without reqwest"
+check "$name: the check fails" test "$RC" -ne 0
+check "$name: it says the check cannot run" \
+  grep -qF "printed no reqwest, so the check that the Client reads no" <<< "$OUT"
+
 # --- opamp-connect's link to fleet-pki ----------------------------------------------------------
 
 # The normal graph of opamp-connect alone, with both sides, is read in every scope, and fails the
@@ -788,17 +887,24 @@ not_ran "$name" "nextest run --workspace --locked --retries 0"
 # --- the runner of the tests -------------------------------------------------------------------
 
 # Every test run of the pass and of fleet-pki and fleet-tls without the feature, in both modes,
-# sees no store and no G-20 variable, though the developer's environment names them.
+# sees no store and no G-20 variable, though the developer's environment names them: the store
+# steps and check-g20.sh run the tests those name. A store's variables are kept away by their
+# prefix, so one added later is kept away too; any other variable passes.
+stores='FLEET_(TEST_POSTGRES_|TEST_S3_|G20_STACK=)'
 branch crates/fleet-tools/src/lib.rs
 rust
 check "the whole run: six test runs see the variables" test "$(grep -c . <<< "$ENVS")" -eq 6
 check "the whole run: no test run sees a store or G-20 variable" \
-  test "$(grep -cv '| pg= s3= g20=$' <<< "$ENVS")" -eq 0
+  test "$(grep -cE "$stores" <<< "$ENVS")" -eq 0
+check "the whole run: every test run keeps every other variable" \
+  test "$(grep -cvF ' FLEET_TEST_OTHER=1' <<< "$ENVS")" -eq 0
 branch crates/fleet-tls/src/lib.rs
 rust --changed
 check "a scoped run: four test runs see the variables" test "$(grep -c . <<< "$ENVS")" -eq 4
 check "a scoped run: no test run sees a store or G-20 variable" \
-  test "$(grep -cv '| pg= s3= g20=$' <<< "$ENVS")" -eq 0
+  test "$(grep -cE "$stores" <<< "$ENVS")" -eq 0
+check "a scoped run: every test run keeps every other variable" \
+  test "$(grep -cvF ' FLEET_TEST_OTHER=1' <<< "$ENVS")" -eq 0
 check "a scoped run: every cargo-nextest run passes --retries 0" \
   test "$(grep '^nextest run ' <<< "$CALLS" | grep -cv -- ' --retries 0$')" -eq 0
 
@@ -874,5 +980,251 @@ check "the runner in changed mode passes --changed to the check" \
 out="$(FLEET_MIN_FREE_GB=0 bash "$runner/scripts/check-all.sh" 2>&1)"
 check "the runner without --changed runs the check without it" \
   grep -qE 'RAN scripts/check-rust\.sh $' <<< "$out"
+
+# --- the feature arguments under the real cargo -------------------------------------------------
+
+# The stub cannot show how Cargo takes a feature argument. So the check runs once more on a
+# workspace of path crates shaped as this repository's, under the real cargo: each 'cargo tree' it
+# runs is Cargo's, and each build, check, test and lint is resolved by the real 'cargo tree' of
+# the same selection and feature arguments, which refuses what Cargo refuses and builds nothing.
+# The crates of the registry the checks name are path crates of the same names outside it.
+real="$work/real" ext="$work/ext"
+real_cargo="$(command -v cargo)"
+# crate <dir> <name> — a crate with an empty library and the manifest's rest from stdin.
+crate() {
+  mkdir -p "$1/src"
+  { printf '[package]\nname = "%s"\nversion = "0.1.0"\nedition = "2021"\n\n' "$2"; cat; } \
+    > "$1/Cargo.toml"
+  : > "$1/src/lib.rs"
+}
+for c in ml-dsa libcrux-ml-kem x509-cert; do crate "$ext/$c" "$c" < /dev/null; done
+crate "$ext/p12-keystore" p12-keystore <<TOML
+[dependencies]
+x509-cert = { path = "$ext/x509-cert" }
+TOML
+crate "$ext/hyper-util" hyper-util <<'TOML'
+[features]
+client-proxy-system = []
+TOML
+crate "$ext/reqwest" reqwest <<TOML
+[features]
+default = []
+system-proxy = ["hyper-util/client-proxy-system"]
+
+[dependencies]
+hyper-util = { path = "$ext/hyper-util" }
+TOML
+mkdir -p "$real/scripts/lib" "$real/bin"
+cp "$ROOT/scripts/check-rust.sh" "$real/scripts/"
+cp "$ROOT/scripts/lib/root.sh" "$ROOT/scripts/lib/softhsm.sh" "$ROOT/scripts/lib/git.sh" \
+  "$ROOT/scripts/lib/scope.sh" "$real/scripts/lib/"
+cp "$ROOT/rust-toolchain.toml" "$real/"
+{
+  printf '[workspace]\nresolver = "2"\nmembers = ['
+  for m in "${members[@]}"; do printf '"crates/%s"%s' "$m" "$([[ "$m" == fleet-tools ]] || echo ', ')"; done
+  printf ']\n'
+} > "$real/Cargo.toml"
+crate "$real/crates/fleet-pki" fleet-pki <<TOML
+[features]
+issue = []
+post-quantum = ["dep:ml-dsa", "dep:x509-cert"]
+
+[dependencies]
+ml-dsa = { path = "$ext/ml-dsa", optional = true }
+x509-cert = { path = "$ext/x509-cert", optional = true }
+TOML
+crate "$real/crates/fleet-tls" fleet-tls <<TOML
+[features]
+client = []
+post-quantum = ["dep:libcrux-ml-kem", "fleet-pki/post-quantum"]
+
+[dependencies]
+fleet-pki = { path = "../fleet-pki", optional = true }
+libcrux-ml-kem = { path = "$ext/libcrux-ml-kem", optional = true }
+TOML
+crate "$real/crates/fleet-transport" fleet-transport <<'TOML'
+[features]
+response = []
+client = []
+server = []
+TOML
+crate "$real/crates/opamp" opamp < /dev/null
+crate "$real/crates/opamp-connect" opamp-connect <<'TOML'
+[features]
+client = []
+server = []
+
+[dependencies]
+opamp = { path = "../opamp" }
+fleet-tls = { path = "../fleet-tls" }
+fleet-transport = { path = "../fleet-transport" }
+TOML
+crate "$real/crates/fleet-core" fleet-core <<TOML
+[dependencies]
+fleet-pki = { path = "../fleet-pki" }
+p12-keystore = { path = "$ext/p12-keystore" }
+TOML
+crate "$real/crates/fleet-util" fleet-util <<'TOML'
+[dependencies]
+fleet-core = { path = "../fleet-core" }
+TOML
+# The programs' feature forwards to fleet-pki's and fleet-tls's, and their development
+# dependencies turn it on, as DEV-post-quantum-in-tls-pki §3 and §6 decide.
+fwd='post-quantum = ["fleet-pki/post-quantum", "fleet-tls/post-quantum"]'
+dev='[dev-dependencies]
+fleet-pki = { path = "../fleet-pki", features = ["issue", "post-quantum"] }
+fleet-tls = { path = "../fleet-tls", features = ["post-quantum"] }'
+crate "$real/crates/fleet-server" fleet-server <<TOML
+[features]
+$fwd
+
+[dependencies]
+fleet-pki = { path = "../fleet-pki", features = ["issue"] }
+fleet-tls = { path = "../fleet-tls" }
+fleet-core = { path = "../fleet-core" }
+opamp-connect = { path = "../opamp-connect", features = ["server"] }
+
+$dev
+TOML
+crate "$real/crates/fleet-agent" fleet-agent <<TOML
+[features]
+default = ["kind-a", "kind-b"]
+kind-a = []
+kind-b = []
+$fwd
+
+[dependencies]
+fleet-pki = { path = "../fleet-pki" }
+fleet-tls = { path = "../fleet-tls", features = ["client"] }
+fleet-core = { path = "../fleet-core" }
+fleet-util = { path = "../fleet-util" }
+opamp-connect = { path = "../opamp-connect", features = ["client"] }
+reqwest = { path = "$ext/reqwest" }
+
+$dev
+fleet-server = { path = "../fleet-server" }
+TOML
+crate "$real/crates/fleet-tools" fleet-tools <<TOML
+[features]
+$fwd
+
+[dependencies]
+fleet-pki = { path = "../fleet-pki", features = ["issue"] }
+fleet-tls = { path = "../fleet-tls", features = ["client"] }
+fleet-core = { path = "../fleet-core" }
+fleet-util = { path = "../fleet-util" }
+
+$dev
+fleet-agent = { path = "../fleet-agent" }
+TOML
+crate "$real/fuzz" fleet-fuzz <<'TOML'
+[dependencies]
+opamp = { path = "../crates/opamp" }
+fleet-tls = { path = "../crates/fleet-tls", features = ["post-quantum"] }
+
+[workspace]
+TOML
+cat > "$real/bin/cargo" <<'STUB'
+#!/usr/bin/env bash
+# The real cargo for 'cargo tree'; for a build, check, test, run of the tests or lint, the real
+# 'cargo tree' of its selection and feature arguments, once per run for each set of them;
+# formatting and the query for cargo-nextest answer as installed.
+echo "$*" >> "$CARGO_CALLS"
+case "$*" in
+  "tree "*) exec "$REAL_CARGO" "$@" ;;
+  "fmt "* | "nextest --version") exit 0 ;;
+esac
+args=("$@") kept=()
+for ((i = 1; i < ${#args[@]}; i++)); do
+  case "${args[i]}" in
+    --) break ;;
+    -p | --features | --manifest-path) kept+=("${args[i]}" "${args[i + 1]}"); i=$((i + 1)) ;;
+    --workspace | --no-default-features | --all-features | --locked) kept+=("${args[i]}") ;;
+  esac
+done
+grep -qxF -- "${kept[*]}" "$CARGO_SEEN" 2>/dev/null && exit 0
+"$REAL_CARGO" tree "${kept[@]}" --target all --prefix none > /dev/null || exit
+echo "${kept[*]}" >> "$CARGO_SEEN"
+STUB
+chmod +x "$real/bin/cargo"
+# real_env <command...> — the command in the fixture, with the real cargo's homes, offline.
+real_env() {
+  (cd "$real" && env -i PATH="$real/bin:$PATH" HOME="$work" \
+    RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
+    CARGO_NET_OFFLINE=true CARGO_TARGET_DIR="$work/real-target" REAL_CARGO="$real_cargo" \
+    CARGO_CALLS="$calls" CARGO_SEEN="$work/real-seen" "$@")
+}
+real_env "$real_cargo" generate-lockfile --offline -q
+real_env "$real_cargo" generate-lockfile --offline -q --manifest-path fuzz/Cargo.toml
+git -C "$real" init -q -b main
+g "$real" add -A
+g "$real" commit -q -m init
+# real_rust [args...] — run the copy in that fixture; sets OUT, RC and CALLS as rust does.
+real_rust() {
+  : > "$calls"
+  : > "$work/real-seen"
+  OUT="$(real_env bash scripts/check-rust.sh "$@" 2>&1)"
+  RC=$?
+  CALLS="$(cat "$calls")"
+}
+
+real_rust
+name="the whole run under the real cargo"
+check "$name: the check passes" test "$RC" -eq 0
+((RC == 0)) || tail -n 20 <<< "$OUT" | sed 's/^/    /' >&2
+check "$name: it runs the graph with the programs' feature" grep -qxF -- "$PQ_QUERY" <<< "$CALLS"
+check "$name: it runs fleet-pki's tests without the feature" \
+  grep -qxF "nextest run -p fleet-pki --locked --no-default-features --features issue --retries 0" <<< "$CALLS"
+# The graph with the programs' feature has it on where they forward it, and the default graph not.
+read -r -a query <<< "$PQ_QUERY"
+pq_graph="$(real_env "$real_cargo" "${query[@]}" 2>&1)"
+read -r -a query <<< "$DEFAULT_QUERY"
+default_graph="$(real_env "$real_cargo" "${query[@]}" 2>&1)"
+for c in ml-dsa libcrux-ml-kem; do
+  check "the real graph with the programs' feature names $c" grep -q "^$c " <<< "$pq_graph"
+  check "the real default graph names no $c" test "$(grep -c "^$c " <<< "$default_graph")" -eq 0
+done
+# A scope under the real cargo: a change to fleet-tools, which no crate depends on.
+g "$real" switch -q -c feature
+echo '// changed' >> "$real/crates/fleet-tools/src/lib.rs"
+real_rust --changed
+name="a run scoped to a change of fleet-tools under the real cargo"
+check "$name: the check passes" test "$RC" -eq 0
+((RC == 0)) || tail -n 20 <<< "$OUT" | sed 's/^/    /' >&2
+check "$name: the first line names the affected crate" \
+  test "$(head -n 1 <<< "$OUT")" = "check-rust: affected crates: fleet-tools; CI runs the whole workspace."
+git -C "$real" checkout -q -- .
+# A feature the check names that a crate does not declare fails the run with Cargo's refusal, here
+# that of a program's feature in the graph.
+sed -i.orig '/^post-quantum = /d' "$real/crates/fleet-tools/Cargo.toml"
+rm "$real/crates/fleet-tools/Cargo.toml.orig"
+real_rust
+name="fleet-tools without its feature post-quantum under the real cargo"
+check "$name: the check fails" test "$RC" -ne 0
+check "$name: Cargo's refusal names the feature" \
+  grep -qF "post-quantum" <<< "$(grep -i error <<< "$OUT")"
+check "$name: the run ends at the graph with the programs' feature" \
+  test "$(tail -n 1 <<< "$CALLS")" = "$PQ_QUERY"
+git -C "$real" checkout -q -- crates/fleet-tools/Cargo.toml
+# The stand-in refuses what Cargo refuses of a lint: so the lints per feature of the whole run
+# above were resolved, not only answered.
+sed -i.orig '/^response = /d' "$real/crates/fleet-transport/Cargo.toml"
+rm "$real/crates/fleet-transport/Cargo.toml.orig"
+: > "$calls"
+: > "$work/real-seen"
+out="$(real_env cargo clippy -p fleet-transport --all-targets --locked --no-default-features \
+  --features response -- -D warnings 2>&1)"
+check "the stand-in for a lint refuses a feature the crate does not declare" \
+  grep -qF "response" <<< "$(grep -i error <<< "$out")"
+git -C "$real" checkout -q -- crates/fleet-transport/Cargo.toml
+
+# --- the stub's answers -------------------------------------------------------------------------
+
+# Every 'cargo tree' query the check ran in the cases above had its answer in the stub. A query
+# added to the check without one is named here, whatever the cases before made of its refusal.
+check "the stub answers every 'cargo tree' query of the check" test ! -s "$work/unanswered"
+if [[ -s "$work/unanswered" ]]; then
+  sort -u "$work/unanswered" | sed 's/^/    no answer in the stub: cargo /' >&2
+fi
 
 summary "Rust check self-test"
