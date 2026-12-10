@@ -120,7 +120,7 @@ named_in_enforcement() {
         gap = substr(text, 1, RSTART - 1)
         word = substr(text, RSTART + 1, RLENGTH - 2)
         n++; tok[n] = word; before[n] = gap
-        line += gsub(/\n/, "", gap); at[n] = line
+        breaks = gap; line += gsub(/\n/, "", breaks); at[n] = line
         test[n] = word ~ /^[a-z][a-z0-9]*_[a-z0-9]+_[a-z0-9]+_[a-z0-9]+(_[a-z0-9]+)*$/
         text = substr(text, RSTART + RLENGTH)
         if (n > 1 && test[n - 1] && word ~ /^[^ \t]*[^ \t\/]\.[A-Za-z0-9]+$/ \

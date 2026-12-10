@@ -240,6 +240,14 @@ expect fail "an Enforcement naming a test in a file that does not define it" "$d
 expect fail "the finding names the line and the file that defines the test" "$d" \
   "docs/adr/$(adr_id 1).md:12: its Enforcement names 'a_test_in_another_file' in 'tests/c.rs', which does not define it; tests/t.rs does"
 
+d="$(repo named-test-paragraph)"
+spec "$d" "**G-1** — it works."
+adr "$d" 0001 "🟢 accepted" "$(printf '%s\n' "The test \`a_test_in_another_file\` in" "\`tests/c.rs\` decides it.")"
+{ mark "$(adr_id 1)"; mark G-1; echo "fn a_test_in_another_file() {}"; } > "$d/tests/t.rs"
+echo "fn another_test_of_this_file() {}" > "$d/tests/c.rs"
+expect fail "a paragraph that breaks right after 'in' still names the file" "$d" \
+  "[traceability/named-tests:elsewhere] @ a_test_in_another_file @ tests/c.rs"
+
 d="$(repo named-test-run-elsewhere)"
 spec "$d" "**G-1** — it works."
 adr "$d" 0001 "🟢 accepted" \

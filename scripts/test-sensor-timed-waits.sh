@@ -217,6 +217,10 @@ fn moved() {
 fn changed() {
     std::thread::sleep(Duration::from_millis(20));
 }
+
+fn indented() {
+    std::thread::sleep(Duration::from_millis(7));
+}
 RS
 commit "$d" "the tests before the split"
 git -C "${d:?}" tag split
@@ -245,6 +249,10 @@ pub fn run() {}
 mod tests {
     fn changed() {
             std::thread::sleep(Duration::from_millis(25));
+    }
+
+    fn indented() {
+            std::thread::sleep(Duration::from_millis(7));
     }
 }
 RS
