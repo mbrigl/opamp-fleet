@@ -101,8 +101,8 @@ printf '//! Runs a script.\n//!\n//! Not structural: it runs the script.\nconst 
   > "$repo/crates/fleet-tools/tests/reader.rs"
 printf '//! A test.\n' > "$repo/crates/fleet-server/tests/plain.rs"
 # A second structural test, in a crate the members list before fleet-core though its path and
-# its name sort after those of fleet-core's; one that names the mark below its first line; and a test of a fixture it writes, whose
-# comment names the variable without reading it.
+# its name sort after those of fleet-core's; one that names the mark below its first line; and a
+# test of a fixture it writes, whose comment names the variable without reading it.
 printf '//! Structural: reads a manifest.\n' > "$repo/crates/fleet-pki/tests/pki_manifest.rs"
 printf '//! A test.\n//! Structural: no.\n' > "$repo/crates/fleet-core/tests/later.rs"
 # shellcheck disable=SC2016 # the backticks are the comment's

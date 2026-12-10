@@ -72,11 +72,11 @@
 # that depends on one of them by a normal, build or development dependency, transitively, read from
 # 'cargo tree'. A crate is changed by a path in its directory, or by a file outside it that one of
 # its sources compiles in through include_str! or include_bytes!. The pass builds, tests and lints
-# the affected crates. The lints of
-# opamp-connect per feature, the lints of fleet-agent per kind with its test without
-# any, the lints of fleet-pki, of fleet-tls and of fleet-transport per feature, the tests of fleet-pki
-# and of fleet-tls without `post-quantum`, the check of each program without it, and the token tests
-# of fleet-server and of fleet-tools run where that crate is affected. The fuzz targets are checked
+# the affected crates. The lints of opamp-connect per feature, the lints of fleet-agent per kind
+# with its test without any, the lints of fleet-pki, of fleet-tls and of fleet-transport per
+# feature, the tests of fleet-pki and of fleet-tls without `post-quantum`, the check of each
+# program without it, and the token tests of fleet-server and of fleet-tools run where that crate
+# is affected. The fuzz targets are checked
 # where fuzz/ changed or an affected crate is one fuzz/Cargo.toml depends on. The structural tests,
 # the other tests that read the tree where their crate is not affected (the workspace pass runs them
 # where it is), the refusal of an unmarked one, the dependency-graph checks of the post-quantum

@@ -2630,7 +2630,8 @@ const PRODUCTS: &[&str] = &[
 /// code of its own (DEV-post-quantum-in-tls-pki §3).
 const PROGRAMS: &[&str] = &["fleet-agent", "fleet-server", "fleet-tools"];
 
-/// What a program's `post-quantum` feature names, and nothing else (DEV-post-quantum-in-tls-pki §3).
+/// What a program's `post-quantum` feature names, and nothing else
+/// (DEV-post-quantum-in-tls-pki §3).
 const FORWARDING: &[&str] = &["fleet-pki/post-quantum", "fleet-tls/post-quantum"];
 
 /// The crates only `fleet-pki` and `fleet-tls` take, behind the feature: no product names one as a

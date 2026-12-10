@@ -885,8 +885,9 @@ mod tests {
         assert!(matches!(ip, GeneralName::IpAddress(octets) if octets.as_bytes().len() == 16));
     }
 
-    /// A request built on the crate's own subject reads back with its key and its SAN URIs, and one with a
-    /// flipped bit in its signature, or a request of a classical key, is not taken as ML-DSA-65.
+    /// A request built on the crate's own subject reads back with its key and its SAN URIs, and one
+    /// with a flipped bit in its signature, or a request of a classical key, is not taken as
+    /// ML-DSA-65.
     /// Verifies: SEC-agent-plane-ml-dsa-chains
     #[test]
     fn an_ml_dsa_request_reads_back_and_a_flipped_signature_is_refused() {
