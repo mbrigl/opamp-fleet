@@ -89,9 +89,10 @@ fi
 # Read in base 10: a leading zero would make bash read it as octal.
 min_free=$((10#$min_free))
 # The target directory the build writes to. Cargo reads a relative one against the working
-# directory. Its '.' and '..' steps are resolved by name, so it compares with the checkout's path.
+# directory, read without symlinks. Its '.' and '..' steps are resolved by name, so it compares
+# with the checkout's path, as given or without symlinks.
 target="${CARGO_TARGET_DIR:-$ROOT/target}"
-[[ "$target" == /* ]] || target="$PWD/$target"
+[[ "$target" == /* ]] || target="$(pwd -P)/$target"
 IFS=/ read -r -a steps <<< "$target"
 target=""
 for step in "${steps[@]}"; do
@@ -117,7 +118,7 @@ fi
 # another checkout left there as fresh where this checkout's sources are older than it, and the
 # checks would test that code. So every tracked file is touched before any check starts, and the
 # build compiles each crate of the workspace again.
-if [[ "$target" != "$ROOT"/* ]]; then
+if [[ "$target" != "$ROOT"/* && "$target" != "$(cd "$ROOT" && pwd -P)"/* ]]; then
   echo "check-all: the target directory $target lies outside the checkout, so its tracked files" \
     "were touched first."
   (cd "$ROOT" && git ls-files -z | xargs -0 touch -c -h --)

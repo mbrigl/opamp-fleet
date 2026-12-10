@@ -100,10 +100,10 @@ printf '//! Structural: reads a source.\n' > "$repo/crates/fleet-core/tests/mark
 printf '//! Runs a script.\n//!\n//! Not structural: it runs the script.\nconst D: &str = env!("CARGO_MANIFEST_DIR");\n' \
   > "$repo/crates/fleet-tools/tests/reader.rs"
 printf '//! A test.\n' > "$repo/crates/fleet-server/tests/plain.rs"
-# A second structural test, in a crate the members list before fleet-core though its path sorts
-# after it; one that names the mark below its first line; and a test of a fixture it writes, whose
+# A second structural test, in a crate the members list before fleet-core though its path and
+# its name sort after those of fleet-core's; one that names the mark below its first line; and a test of a fixture it writes, whose
 # comment names the variable without reading it.
-printf '//! Structural: reads a manifest.\n' > "$repo/crates/fleet-pki/tests/first.rs"
+printf '//! Structural: reads a manifest.\n' > "$repo/crates/fleet-pki/tests/pki_manifest.rs"
 printf '//! A test.\n//! Structural: no.\n' > "$repo/crates/fleet-core/tests/later.rs"
 # shellcheck disable=SC2016 # the backticks are the comment's
 printf '//! A test of a file it writes; `CARGO_MANIFEST_DIR` is not read here.\n' \
@@ -218,7 +218,7 @@ envs="$work/envs"
 # The commands of the run of the whole workspace, in their order, as the stub receives them.
 whole=(
   "nextest --version"
-  "test --workspace --locked --test first"
+  "test --workspace --locked --test pki_manifest"
   "test --workspace --locked --test marked"
   "build --workspace --locked"
   "$DEFAULT_QUERY"
@@ -335,7 +335,7 @@ check "without --changed, the stub receives exactly the commands of the whole ru
 # there.
 check "the structural tests run first, by member, then the workspace's build" \
   test "$(sed -n '2,4p' <<< "$CALLS" | tr '\n' ';')" = \
-  "test --workspace --locked --test first;test --workspace --locked --test marked;build --workspace --locked;"
+  "test --workspace --locked --test pki_manifest;test --workspace --locked --test marked;build --workspace --locked;"
 not_ran "a test that names the mark below its first line" "test --workspace --locked --test later"
 
 for path in Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml scripts/check-rust.sh \
@@ -450,10 +450,10 @@ rm "$repo/crates/fleet-util/tests/unmarked.rs"
 
 # The first structural test that fails ends the run: a change they refuse fails without the build.
 branch crates/fleet-tools/src/lib.rs
-FAILS="test --workspace --locked --test first" rust
+FAILS="test --workspace --locked --test pki_manifest" rust
 check "a structural test that fails ends the check" test "$RC" -ne 0
 check "a structural test that fails ends the run before the workspace's build" \
-  test "$(tail -n 1 <<< "$CALLS")" = "test --workspace --locked --test first"
+  test "$(tail -n 1 <<< "$CALLS")" = "test --workspace --locked --test pki_manifest"
 # A test that reads the tree through "CARGO_MANIFEST_DIR" without the mark, or left out without a
 # reason, ends the whole run before any cargo run but the query for cargo-nextest.
 reads='fn source() -> String {\n    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));\n'
@@ -990,6 +990,8 @@ check "the runner without --changed runs the check without it" \
 # The crates of the registry the checks name are path crates of the same names outside it.
 real="$work/real" ext="$work/ext"
 real_cargo="$(command -v cargo)"
+check "cargo is on PATH for the cases under the real cargo" test -n "$real_cargo"
+[[ -n "$real_cargo" ]] || summary "Rust check self-test"
 # crate <dir> <name> — a crate with an empty library and the manifest's rest from stdin.
 crate() {
   mkdir -p "$1/src"

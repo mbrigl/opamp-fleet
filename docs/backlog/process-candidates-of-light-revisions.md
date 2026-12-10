@@ -92,6 +92,12 @@ its evidence and the date of the revision that found it.
   `token-enrolment-untested-on-postgres-share-and-without-bootstrap-ca.md`; the enrolment
   store's contract now holds it). A review could ask, for each fix of a defect it
   found, which test fails without it.
+- 2026-12-10, tooling: `scripts/check-all.sh` touches a checkout's tracked files only where its
+  target directory lies outside it, as a linked worktree's in the main checkout's target. The main
+  checkout that builds into its own `target`, shared with the worktrees, is not touched, so after a
+  worktree's build it can take that build as fresh where its sources are older. Nor is a target
+  directory set by `build.target-dir` in a Cargo configuration read. Evidence: the review of
+  ticket 01 of `process-candidates`; the 2026-12-06 incident was a worktree's run.
 
 **Idea.** The human decides later which lines become tickets. The next deep revision takes this
 entry up
