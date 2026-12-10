@@ -251,8 +251,8 @@ None.
 ## Sources / Prior art
 
 - The backlog entry
-  [`docs/backlog/post-quantum-in-one-place.md`](../backlog/post-quantum-in-one-place.md): the
-  count of 2026-12-09, the test counts, and the direction the human agreed with.
+  [`docs/backlog/post-quantum-in-one-place.md`](https://github.com/mbrigl/opamp-fleet/blob/0d020bca9/docs/backlog/post-quantum-in-one-place.md):
+  the count of 2026-12-09, the test counts, and the direction the human agreed with.
 - A research session on commit b1b0f63af, 2026-12-10, read-only: the sites per crate and class,
   the capabilities, the dependencies, the tests of the products under the feature, and the
   scripts and the release. Its notes stay outside the tree.
