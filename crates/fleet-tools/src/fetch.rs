@@ -1897,7 +1897,7 @@ async fn get_optional_within(url: &str, max: u64) -> Result<Option<Vec<u8>>, Str
         return Ok(None);
     }
     Ok(Some(
-        read_within(succeeded(response, url)?, url, max).await?,
+        body_within(succeeded(response, url)?, url, max).await?,
     ))
 }
 

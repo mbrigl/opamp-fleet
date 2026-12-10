@@ -218,5 +218,5 @@ proc-macro2.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
 # On Windows a test builds the `.zip` fixture the Client then installs, as the Unix tests build
-# `.tar.gz` ones; the unpacker itself is `fleet-util`'s (DEV-six-crates-tokio-axum-socket2).
+# `.tar.gz` ones; the unpacker itself is `fleet-util`'s (DEV-ten-crates-drivers-apart).
 zip.workspace = true

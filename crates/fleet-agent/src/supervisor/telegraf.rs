@@ -446,7 +446,8 @@ mod tests {
         }
 
         let program = dir.path().join(PROGRAM);
-        crate::install::write_program(&archive, &program, MEMBER, None).expect("installed");
+        crate::packages::install::write_program(&archive, &program, MEMBER, None)
+            .expect("installed");
         assert_eq!(std::fs::read(&program).expect("read"), b"the program");
     }
 }
