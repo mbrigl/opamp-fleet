@@ -18,7 +18,12 @@
 #   5. Named tests: every name an accepted ADR's '## Enforcement' section gives in backticks that
 #      reads as a test's, lower case words joined by at least three underscores, is defined at the
 #      start of a line of a file that is not Markdown, as a function ('fn <name>') or a field
-#      ('<name>:'); a comment defines nothing. A shorter name is not read.
+#      ('<name>:'); a comment defines nothing. A shorter name is not read. Where the text names
+#      the test's file as "`<name>` in `<path>`", or a run of names joined by ',' and 'and'
+#      before ' in `<path>`', line breaks allowed, the name is defined in that file: a tracked
+#      file whose path is the path or ends in '/<path>'. A path is a backticked word with an
+#      extension; a file named elsewhere in the sentence or the item is not read. Each finding
+#      names the ADR's file and the line that names the test.
 #
 # A criterion that no marker cites is pending work: the check lists it in its closing line and
 # does not fail — nothing in the specification marks the state, so meeting a goal touches the
@@ -101,6 +106,36 @@ else
   done < "$ROOT/$SPEC"
 fi
 
+# named_in_enforcement <ADR file> — each name its '## Enforcement' section gives that reads as a
+# test's, as '<line><TAB><name><TAB><path or nothing>', the path the file it names for the test
+# (see 5. in the header). The section is read as one text, so a name and its path may stand on
+# different lines; each backticked word is a token, and the text between two tokens joins them.
+named_in_enforcement() {
+  awk '
+    /^## Enforcement/ { inside = 1; first = NR }
+    inside { text = text $0 "\n" }
+    END {
+      line = first; n = 0
+      while (match(text, /`[^`\n]*`/)) {
+        gap = substr(text, 1, RSTART - 1)
+        word = substr(text, RSTART + 1, RLENGTH - 2)
+        n++; tok[n] = word; before[n] = gap
+        line += gsub(/\n/, "", gap); at[n] = line
+        test[n] = word ~ /^[a-z][a-z0-9]*_[a-z0-9]+_[a-z0-9]+_[a-z0-9]+(_[a-z0-9]+)*$/
+        text = substr(text, RSTART + RLENGTH)
+        if (n > 1 && test[n - 1] && word ~ /^[^ \t]*[^ \t\/]\.[A-Za-z0-9]+$/ \
+            && gap ~ /^[ \t\n]+in[ \t\n]+$/) {
+          for (k = n - 1; k >= 1 && test[k]; k--) {
+            path[k] = word
+            if (k == 1 || before[k] !~ /^(,|,?[ \t\n]+and)[ \t\n]+$/) break
+          }
+        }
+      }
+      for (k = 1; k <= n; k++) if (test[k]) printf "%d\t%s\t%s\n", at[k], tok[k], path[k]
+    }
+  ' "$1"
+}
+
 # ---------------------------------------------------------------------------------------------
 # 2. ADRs: which exist, which are accepted, which are inactive, which declare an exemption.
 
@@ -119,9 +154,9 @@ while IFS= read -r f; do
     *🟢*)
       accepted+=("$id")
       enforcement="$(sed -n '/^## Enforcement/,$p' "$f")"
-      while IFS= read -r test; do
-        named_tests+=("$test $ADR_DIR/$name")
-      done < <(grep -oE "\`[a-z][a-z0-9]*(_[a-z0-9]+){3,}\`" <<< "$enforcement" | tr -d '`' | sort -u)
+      while IFS=$'\t' read -r lineno test path; do
+        named_tests+=("$test"$'\t'"$ADR_DIR/$name:$lineno"$'\t'"$path")
+      done < <(named_in_enforcement "$f")
       if grep -qE '^\*\*Not mechanically decidable:\*\*' <<< "$enforcement"; then
         if grep -qE '^\*\*Not mechanically decidable:\*\*[[:space:]]*[^[:space:]]' <<< "$enforcement"; then
           exempt+=("$id")
@@ -187,15 +222,29 @@ done < <(git -C "$ROOT" ls-files --cached --others --exclude-standard -z -- scri
 # 5. Named tests: each defined in a file that is not Markdown.
 
 if ((${#named_tests[@]})); then
-  defined="$(git -C "$ROOT" ls-files --cached --others --exclude-standard -z \
-    | (cd "$ROOT" && grep -zv '\.md$' | xargs -0 -r grep -IhoE \
+  declare -A defined_in=()   # name -> each file that defines it, one per line
+  while IFS= read -r hit; do
+    defined_in[${hit#*:}]+="${hit%%:*}"$'\n'
+  done < <(git -C "$ROOT" ls-files --cached --others --exclude-standard -z \
+    | (cd "$ROOT" && grep -zv '\.md$' | xargs -0 -r grep -IHoE \
          '^[[:space:]]*(pub(\([a-z]+\))?[[:space:]]+)?(((async|const|unsafe)[[:space:]]+)*fn[[:space:]]+)?[a-z][a-z0-9_]*[[:space:]]*[(:<]' \
          2>/dev/null) \
-    | sed -E 's/^[[:space:]]*(pub(\([a-z]+\))?[[:space:]]+)?(((async|const|unsafe)[[:space:]]+)*fn[[:space:]]+)?//; s/[[:space:]]*[(:<]$//' \
-    | sort -u)"
+    | sed -E 's/:[[:space:]]*(pub(\([a-z]+\))?[[:space:]]+)?(((async|const|unsafe)[[:space:]]+)*fn[[:space:]]+)?/:/; s/[[:space:]]*[(:<]$//' \
+    | sort -u)
   for entry in "${named_tests[@]}"; do
-    grep -qxF "${entry%% *}" <<< "$defined" \
-      || add_error "${entry#* }: its Enforcement names '${entry%% *}', which no file defines — name the test there is [traceability/named-tests:undefined]"
+    IFS=$'\t' read -r test where path <<< "$entry"
+    if [[ ! -v defined_in["$test"] ]]; then
+      add_error "$where: its Enforcement names '$test', which no file defines — name the test there is [traceability/named-tests:undefined]"
+      continue
+    fi
+    [[ -n "$path" ]] || continue
+    found=0 elsewhere=""
+    while IFS= read -r file; do
+      [[ "$file" == "$path" || "$file" == */"$path" ]] && { found=1; break; }
+      elsewhere+="${elsewhere:+, }$file"
+    done <<< "${defined_in["$test"]%$'\n'}"
+    ((found)) \
+      || add_error "$where: its Enforcement names '$test' in '$path', which does not define it; $elsewhere does — name the file there is [traceability/named-tests:elsewhere]"
   done
 fi
 
