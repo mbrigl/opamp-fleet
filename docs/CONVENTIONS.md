@@ -93,3 +93,22 @@ skimmed. The design revision drops what prevented nothing
 - **A caller tells errors apart by their kind, never by their text** — where a caller answers two
   errors differently, the error carries a kind it matches on. A message is reworded for the
   operator, and a match on its text then answers the wrong status without a test noticing.
+- **A port method that a security decision reads has no default answer** — a trait method whose
+  answer admits, refuses, or revokes is required, so every implementation answers it, a wrapper
+  included. A default answers for an implementation that never asked: `LedgerStore::host_holds`
+  and `read_issued` answered "no" by default, and a wrapper that did not forward them failed open
+  (e9f66e2c0). `CertificateSigner::requested_kind` and `issuer_kind` became required for the same
+  reason (12ffd1ebe).
+- **A migration is judged against the release that runs beside it** — an additive migration
+  names the release before its own as the oldest Server
+  ([SRV-instance-opens-chosen-planes §16](adr/SRV-instance-opens-chosen-planes.md)), and the code
+  that reads its column lives with what that release leaves. Migration 22 named the release that
+  adds the column, then the one before (042439abe, d73265512). A migration whose column a store
+  reads at open extends the "older release" schemas of `crates/fleet-server/tests/instances.rs`,
+  such as `as_0_8_1` and `as_0_8_10`, with that column. Their instances run this build, which
+  reads the column at open: CI's PostgreSQL job was red at 85a9e86f1, fixed only in ebc7877c4.
+- **A test that asserts a secret is absent searches for the whole secret** — it searches for a
+  value that nothing else in the file carries by chance, never for a prefix. The Basic test of
+  `enrolment_e2e.rs` searched for the eight characters of `fleet:` in Base64, which a
+  certificate's PEM carried now and then. It was filed as a leak (64bd85c46) and was a defect of
+  the test (c19900e50).
