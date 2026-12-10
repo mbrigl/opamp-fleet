@@ -333,7 +333,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("supervisor::port", Core),
             ("supervisor::ports", Core),
             ("supervisor::restart", Core),
-            ("update", Core),
+            ("packages::update", Core),
             // The Client's hash-chained record of its security decisions, in files of the state
             // directory (SEC-client-audit-record-chained).
             ("audit", Adapter),
@@ -345,7 +345,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("connection::settings", Adapter),
             ("connection::tls", Adapter),
             ("connection::transport", Adapter),
-            ("floors", Adapter),
+            ("packages::floors", Adapter),
             ("gateway", Adapter),
             ("gateway::cache", Adapter),
             ("gateway::floors", Adapter),
@@ -357,7 +357,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("gateway::revocations", Adapter),
             ("gateway::store", Adapter),
             ("host", Adapter),
-            ("install", Adapter),
+            ("packages::install", Adapter),
             // The locked buffer of the Client's long-lived secrets, with `mlock` through `libc` on
             // Unix and `VirtualLock` on Windows (SEC-secrets-wiped-client-copies-locked).
             ("locked", Adapter),
@@ -390,7 +390,7 @@ const ROLES: &[(&str, &[(&str, Role)])] = &[
             ("telemetry", Adapter),
             // Test-only: the log capture the unit tests share, bound to `tracing_subscriber`.
             ("test_support", Adapter),
-            ("update::installer", Adapter),
+            ("packages::update::installer", Adapter),
             ("win32", Adapter),
             ("win32::acl", Adapter),
             ("win32::files", Adapter),

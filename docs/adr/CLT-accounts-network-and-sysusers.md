@@ -2029,7 +2029,8 @@ These tests carry the marker too, by file:
   `the_default_log_directory_is_kept_where_the_supervisors_root_is_the_state_directory`,
   `the_log_directory_and_its_files_are_the_clients_alone`, `the_record_of_a_panic_follows_no_link`,
   `the_record_of_a_panic_is_owner_only`.
-- `crates/fleet-agent/src/update/installer.rs` (clause 15): `the_self_update_record_is_owner_only`.
+- `crates/fleet-agent/src/packages/update/installer.rs` (clause 15):
+  `the_self_update_record_is_owner_only`.
 - `crates/fleet-agent/src/reconfigure.rs` (clauses 15, 17, 18, 20, 24 and 25):
   `a_start_removes_the_tombstones_again_beside_it`,
   `a_supervisor_a_set_apply_adds_starts_through_the_engines_spawner`,

@@ -164,7 +164,7 @@ pub fn run_foreground(spec: RunSpec) -> Result<(), String> {
         // `KeepAlive{SuccessfulExit:false}` are the only "bring it back" either offers, and a
         // clean exit is precisely what tells them not to (CLT-installed-service-capped-log, CLT-self-update-one-lifecycle).
         tracing::info!("exiting so the service manager starts the newly installed version");
-        std::process::exit(crate::update::EXIT_RESTART_FOR_UPDATE);
+        std::process::exit(crate::packages::update::EXIT_RESTART_FOR_UPDATE);
     }
     Ok(())
 }
@@ -306,8 +306,10 @@ fn ended_before_probation(
     deadline: std::time::Duration,
     error: String,
 ) -> Result<Exit, String> {
-    match crate::update::installer::on_start(state_dir, deadline) {
-        Ok((crate::update::installer::Startup::RolledBack(_), _)) => Ok(Exit::RestartForUpdate),
+    match crate::packages::update::installer::on_start(state_dir, deadline) {
+        Ok((crate::packages::update::installer::Startup::RolledBack(_), _)) => {
+            Ok(Exit::RestartForUpdate)
+        }
         // Counted, or nothing was in flight. Either way this run cannot continue.
         _ => Err(error),
     }
@@ -479,21 +481,26 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // The new version reads its deadline from its own file
     // (CLT-self-update-one-lifecycle §28).
     let deadline = config.probation_deadline();
-    let (startup, record) = crate::update::installer::on_start(&config.state_dir, deadline)?;
+    let (startup, record) =
+        crate::packages::update::installer::on_start(&config.state_dir, deadline)?;
     let (probation, owed_outcome) = match startup {
-        crate::update::installer::Startup::Ordinary => (None, None),
-        crate::update::installer::Startup::OnProbation(marker) => (Some(*marker), None),
-        crate::update::installer::Startup::Outcome(outcome) => (None, Some(*outcome)),
+        crate::packages::update::installer::Startup::Ordinary => (None, None),
+        crate::packages::update::installer::Startup::OnProbation(marker) => (Some(*marker), None),
+        crate::packages::update::installer::Startup::Outcome(outcome) => (None, Some(*outcome)),
         // `current` now names the previous version and this one is not it. Nothing is served
         // from here; the manager restarts and the version it starts reports the failure.
-        crate::update::installer::Startup::RolledBack(_) => return Ok(Exit::RestartForUpdate),
+        crate::packages::update::installer::Startup::RolledBack(_) => {
+            return Ok(Exit::RestartForUpdate)
+        }
     };
     // A version on probation is watched against its deadline from the switch, only while
     // self-update is armed: nothing else commits it (CLT-self-update-one-lifecycle §30).
     let probation_left = probation
         .as_ref()
         .filter(|_| config.self_update_package().is_some())
-        .map(|marker| marker.deadline_left(deadline, crate::update::installer::unix_now()));
+        .map(|marker| {
+            marker.deadline_left(deadline, crate::packages::update::installer::unix_now())
+        });
     // The deadline ends the run as an ordinary stop does, so the Supervisors stop and say goodbye.
     // It is wired in before the Engine is built, so every part of the run sees the one shutdown.
     let past_deadline = Arc::new(AtomicBool::new(false));
@@ -529,8 +536,11 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     // the endpoint as it falls due, and held to by every Agent of this Client. With the ML-DSA-65
     // key, a floor is kept only when both its signatures verify (PKG-signatures-hybrid-ml-dsa §9).
     let floors = Arc::new(
-        crate::floors::FloorFile::open(&config.state_dir, config.package_key().map(<[u8]>::to_vec))
-            .with_ml_dsa_key(config.package_key_ml_dsa().map(<[u8]>::to_vec)),
+        crate::packages::floors::FloorFile::open(
+            &config.state_dir,
+            config.package_key().map(<[u8]>::to_vec),
+        )
+        .with_ml_dsa_key(config.package_key_ml_dsa().map(<[u8]>::to_vec)),
     );
     engine.set_floors(floors.clone());
     // The refusals the Agents decide go on the audit record (SEC-client-audit-record-chained §1).
@@ -547,7 +557,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     }
     if let Some(agent_type) = config.self_update_package() {
         engine.arm_self_update(
-            crate::update::installer::Installer::new(
+            crate::packages::update::installer::Installer::new(
                 config.state_dir.clone(),
                 config.packages.as_ref().and_then(|p| p.archive_key.clone()),
                 probation,
@@ -559,7 +569,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     if let Some(left) = probation_left {
         let watch = engine.watch_probation();
         tokio::spawn(async move {
-            crate::update::installer::watch_deadline(watch, left).await;
+            crate::packages::update::installer::watch_deadline(watch, left).await;
             let _ = deadline_passed.send(());
         });
     }
@@ -578,8 +588,9 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
     let retry_delay = config
         .self_update_package()
         .and_then(|_| config.rollback_retry());
-    let now = crate::update::installer::unix_now();
-    let held = crate::update::installer::hand_over(&config.state_dir, record, retry_delay, now);
+    let now = crate::packages::update::installer::unix_now();
+    let held =
+        crate::packages::update::installer::hand_over(&config.state_dir, record, retry_delay, now);
     // A failed self-update's echo outlasts a restart: every start echoes the recorded one from
     // the first report (CLT-self-update-one-lifecycle §39). Held before an owed outcome
     // is reported, which records the same echo only when none stands.
@@ -608,7 +619,7 @@ pub async fn run_until_shutdown(spec: RunSpec, mut shutdown: Shutdown) -> Result
         let aggregate = hex::decode(&retry.all_packages_hash_hex).unwrap_or_default();
         if let Some(watch) = engine.hold_retry(aggregate, retry.spent) {
             let left = retry.left(delay, now);
-            tokio::spawn(crate::update::installer::watch_retry(watch, left));
+            tokio::spawn(crate::packages::update::installer::watch_retry(watch, left));
         }
     }
     // Own telemetry (CLT-agent-and-gateway-measures) is owned here rather than by a transport loop, because the
@@ -1401,7 +1412,7 @@ mod tests {
     /// Writes a self-update record with a probation in flight into `state_dir`.
     fn marker_in_flight(root: &Path, state_dir: &Path) {
         std::fs::create_dir_all(state_dir).expect("state dir");
-        let marker = crate::update::installer::UpdateMarker {
+        let marker = crate::packages::update::installer::UpdateMarker {
             previous_dir: root.join("previous"),
             new_dir: root.join("new"),
             version: "9.9.9".to_string(),
@@ -1416,7 +1427,7 @@ mod tests {
             retry: false,
             trace: None,
         };
-        let record = crate::update::installer::SelfUpdateRecord {
+        let record = crate::packages::update::installer::SelfUpdateRecord {
             probation: Some(marker),
             ..Default::default()
         };
@@ -1430,7 +1441,7 @@ mod tests {
 
     /// Whether the self-update record in `state_dir` still holds a probation.
     fn on_probation(state_dir: &Path) -> bool {
-        crate::update::installer::load_record(state_dir)
+        crate::packages::update::installer::load_record(state_dir)
             .probation
             .is_some()
     }

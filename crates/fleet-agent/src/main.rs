@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use fleet_agent::cli::{self, Command, ConfigArgs, InstallArgs, ServiceAction};
 use fleet_agent::config::{self, ClientConfig};
+use fleet_agent::packages::update;
 use fleet_agent::service::runtime::{self, RunSpec};
 use fleet_agent::service::{enrol, layout, manager, run_as, windows_rights, ServiceLevel};
-use fleet_agent::update;
 
 fn main() {
     // A panic on any thread is logged and ends the process with exit code 101, so the service

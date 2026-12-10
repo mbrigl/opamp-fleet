@@ -182,7 +182,7 @@ fn under_the_scm(
         Ok(runtime::Exit::RestartForUpdate) => {
             error!("exiting so the SCM starts the newly installed version");
             ServiceExitCode::ServiceSpecific(
-                crate::update::EXIT_RESTART_FOR_UPDATE
+                crate::packages::update::EXIT_RESTART_FOR_UPDATE
                     .try_into()
                     .unwrap_or(SERVICE_SPECIFIC_FAILURE),
             )

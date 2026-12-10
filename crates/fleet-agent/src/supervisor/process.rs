@@ -18,7 +18,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
 use tracing::{info, instrument, warn, Instrument as _};
 
-use crate::install;
+use crate::packages::install;
 use crate::shutdown::Shutdown;
 use crate::supervisor::channel::{log_line, Lines, Stream};
 use crate::supervisor::ports::{

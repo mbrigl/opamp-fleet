@@ -35,8 +35,8 @@ use self_updating::{
 // What the Client exits with to ask its service manager for a restart, and its file name inside a
 // version directory. Imported rather than restated (DEV-ten-crates-drivers-apart §21): a copied constant is a
 // correctness risk that no comment can remove.
+use fleet_agent::packages::update::EXIT_RESTART_FOR_UPDATE;
 use fleet_agent::service::layout::BINARY_FILENAME as CLIENT_BINARY;
-use fleet_agent::update::EXIT_RESTART_FOR_UPDATE;
 
 /// The version directory laid out before the update. Joined one component at a time, never as
 /// `versions/<name>`: this test builds the Windows pointer with `mklink`, a `cmd` builtin that

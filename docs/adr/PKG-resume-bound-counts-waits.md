@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
-- **Applies to:** the package download in `crates/fleet-agent/src/packages.rs`, the Gateway's fetch and its download route in `crates/fleet-agent/src/gateway/cache.rs` and `crates/fleet-agent/src/gateway/mod.rs`, the Server's download route in `crates/fleet-server/src/transport.rs`, the blob read in `crates/fleet-server/src/` behind it, and every document that tells an operator how a download behaves on a link that breaks
+- **Applies to:** the package download in `crates/fleet-agent/src/packages/mod.rs`, the Gateway's fetch and its download route in `crates/fleet-agent/src/gateway/cache.rs` and `crates/fleet-agent/src/gateway/mod.rs`, the Server's download route in `crates/fleet-server/src/transport.rs`, the blob read in `crates/fleet-server/src/` behind it, and every document that tells an operator how a download behaves on a link that breaks
 
 ## Context
 
@@ -109,7 +109,7 @@ download routes.
    - The floor and its grace are one pair of named constants, `PACE_FLOOR_BYTES_PER_SEC` and
      `PACE_GRACE`. Both the Client and the Gateway must read that one pair.
    - The pair lies beside the one resume loop that the Client and the Gateway share, in
-     `crates/fleet-agent/src/packages.rs`. No configuration key sets it.
+     `crates/fleet-agent/src/packages/mod.rs`. No configuration key sets it.
 
 **Out of scope:**
 
@@ -184,7 +184,7 @@ None.
 
 These tests carry `Verifies: PKG-resume-bound-counts-waits`:
 
-- [`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs):
+- [`crates/fleet-agent/src/packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs):
   - `a_broken_body_resumes_with_a_range_and_verifies` (clauses 1 to 3);
   - `a_200_to_a_range_restarts_the_file` (clause 2);
   - `an_attempt_that_fails_after_its_resumes_leaves_no_file` (clause 4);
@@ -209,7 +209,7 @@ These tests carry `Verifies: PKG-resume-bound-counts-waits`:
 
 These tests carry the same marker and run under a paused clock:
 
-- [`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs):
+- [`crates/fleet-agent/src/packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs):
   - `a_download_that_transfers_past_the_bound_and_breaks_still_resumes` (clauses 1, 7). The body
     keeps arriving for longer than 30 minutes, then breaks. The resume is made, and the download
     completes.

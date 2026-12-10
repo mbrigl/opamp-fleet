@@ -661,5 +661,5 @@ Every test below carries `Verifies: SRV-deployments-and-pinned-rollouts`.
 - [`crates/fleet-agent/src/supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs):
   `the_clients_own_offer_is_settled_by_the_version_it_runs_not_by_a_recorded_hash`,
   `a_supervisor_reports_the_version_of_the_package_it_installed`;
-  [`crates/fleet-agent/src/update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs):
+  [`crates/fleet-agent/src/packages/update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs):
   `install_refuses_a_downgrade`.

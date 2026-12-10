@@ -294,13 +294,16 @@ fn panicking_client() {
         None => MESSAGE.to_string(),
     };
     if let Some(state) = std::env::var_os(STATE) {
-        let startup = fleet_agent::update::installer::on_start(
+        let startup = fleet_agent::packages::update::installer::on_start(
             Path::new(&state),
             std::time::Duration::from_secs(1_800),
         );
         if !matches!(
             startup,
-            Ok((fleet_agent::update::installer::Startup::OnProbation(_), _))
+            Ok((
+                fleet_agent::packages::update::installer::Startup::OnProbation(_),
+                _
+            ))
         ) {
             // Not a panic: the hook would end this child with 101 for it too.
             eprintln!("the child did not start on probation: {startup:?}");

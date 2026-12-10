@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-29
 - **Deciders:** Markus Brigl
-- **Applies to:** the audit module `crates/fleet-agent/src/audit.rs` and the chain's link in `crates/fleet-core/src/audit_chain.rs`, the places that take a decision this record lists (the self-update in `crates/fleet-agent/src/update/`, package refusals in `crates/fleet-agent/src/packages.rs`, `crates/fleet-agent/src/engine.rs` and `crates/fleet-agent/src/supervisor/agent.rs`, the remote configuration in `crates/fleet-agent/src/reconfigure.rs`, enrolment and renewal in `crates/fleet-agent/src/connection/csr.rs` and `crates/fleet-agent/src/service/enrol.rs`, the raised log level in `crates/fleet-agent/src/logging.rs`, a panic found at start in `crates/fleet-agent/src/service/runtime.rs`), the `audit verify` subcommand in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/main.rs`, and every document that tells an operator what a Client records about itself
+- **Applies to:** the audit module `crates/fleet-agent/src/audit.rs` and the chain's link in `crates/fleet-core/src/audit_chain.rs`, the places that take a decision this record lists (the self-update in `crates/fleet-agent/src/packages/update/`, package refusals in `crates/fleet-agent/src/packages/mod.rs`, `crates/fleet-agent/src/engine.rs` and `crates/fleet-agent/src/supervisor/agent.rs`, the remote configuration in `crates/fleet-agent/src/reconfigure.rs`, enrolment and renewal in `crates/fleet-agent/src/connection/csr.rs` and `crates/fleet-agent/src/service/enrol.rs`, the raised log level in `crates/fleet-agent/src/logging.rs`, a panic found at start in `crates/fleet-agent/src/service/runtime.rs`), the `audit verify` subcommand in `crates/fleet-agent/src/cli.rs` and `crates/fleet-agent/src/main.rs`, and every document that tells an operator what a Client records about itself
 
 ## Context
 
@@ -119,9 +119,10 @@ Tests that carry `Verifies: SEC-client-audit-record-chained`:
   - `a_torn_last_line_is_kept_and_closed_by_a_chain_broken_entry` (clause 4);
   - `verify_names_the_first_line_that_breaks_the_chain` (clause 5);
   - `a_failed_write_is_a_warning` (clause 6).
-- [`crates/fleet-agent/src/update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs):
+-
+  [`crates/fleet-agent/src/packages/update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs):
   `a_rollback_is_on_the_audit_record` (clause 1).
-- [`crates/fleet-agent/src/packages.rs`](../../crates/fleet-agent/src/packages.rs):
+- [`crates/fleet-agent/src/packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs):
   `a_refused_signature_is_on_the_audit_record` (clause 1).
 
 Further tests carry the marker:

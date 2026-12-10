@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** the clauses this decision hands to CLT-self-update-one-lifecycle and CLT-installed-service-capped-log: the 0.8.8 marker and outcome in crates/fleet-agent/src/update/installer.rs, the `client.toml` check in crates/fleet-agent/src/config/file.rs, the `[self_update]` refusal in crates/fleet-agent/src/config/mod.rs, and the `service` module's description
+- **Applies to:** the clauses this decision hands to CLT-self-update-one-lifecycle and CLT-installed-service-capped-log: the 0.8.8 marker and outcome in crates/fleet-agent/src/packages/update/installer.rs, the `client.toml` check in crates/fleet-agent/src/config/file.rs, the `[self_update]` refusal in crates/fleet-agent/src/config/mod.rs, and the `service` module's description
 - **Supersedes:** [CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md),
   [CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)
 
@@ -86,11 +86,11 @@ None.
 ## Enforcement
 
 - `self_update_e2e.rs` and the installer's tests in
-  [`installer.rs`](../../crates/fleet-agent/src/update/installer.rs) drive a self-update and its
-  rollback with no 0.8.8 file.
+  [`installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs) drive a self-update
+  and its rollback with no 0.8.8 file.
 - `a_self_update_section_fails_the_load_naming_the_packages_key` in
-  [`config.rs`](../../crates/fleet-agent/src/config/mod.rs) loads each form of the section and finds
-  the parser's unknown-field message; the record step renames it to
+  [`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs) loads each form of the section and
+  finds the parser's unknown-field message; the record step renames it to
   `a_self_update_section_fails_the_load_as_unknown`. The record step deletes
   `the_configurations_old_name_beside_the_new_one_is_refused_rather_than_defaulted` with the
   check it drives.

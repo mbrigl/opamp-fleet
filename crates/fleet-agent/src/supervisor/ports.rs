@@ -335,7 +335,7 @@ pub trait AuditRecord: Send + Sync {
 /// The floor of each Agent type this Client keeps (PKG-versions-high-water-mark-floor §17): the highest version below
 /// which the operator signed that nothing of the type is taken. Shared by every Agent of the
 /// Client and kept where no purge reaches it. The filesystem adapter, which also fetches them, is
-/// [`FloorFile`](crate::floors::FloorFile).
+/// [`FloorFile`](crate::packages::floors::FloorFile).
 pub trait PackageFloors: Send + Sync {
     /// The floor of `agent_type`: `Ok(None)` when none is kept, and `Err` with a reason naming the
     /// file when the floors cannot be read — which refuses every package offer, the Client's own

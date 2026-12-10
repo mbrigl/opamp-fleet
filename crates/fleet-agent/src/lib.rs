@@ -18,10 +18,8 @@ pub mod cli;
 pub mod config;
 pub mod connection;
 pub mod engine;
-pub mod floors;
 pub mod gateway;
 pub mod host;
-pub mod install;
 pub mod locked;
 pub mod logging;
 pub mod packages;
@@ -40,7 +38,6 @@ mod test_support;
 #[cfg(test)]
 #[path = "../../fleet-transport/src/client/connect_proxy.rs"]
 mod connect_proxy;
-pub mod update;
 #[cfg(any(windows, test))]
 pub mod win32;
 

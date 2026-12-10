@@ -13,13 +13,13 @@ use opamp::uid::InstanceUid;
 use tokio::sync::{mpsc, watch};
 use tracing::{info, warn};
 
+use crate::packages::update::{SelfInstall, SelfUpdate, SelfUpdater};
 use crate::supervisor::agent::PackageDownload;
 use crate::supervisor::agent::{AgentState, Handled};
 use crate::supervisor::ports::{
     AuditRecord, HighWaterMarks, Measure, PackageFloors, PluginRegistry, ProcessCommand,
     ProcessEvent,
 };
-use crate::update::{SelfInstall, SelfUpdate, SelfUpdater};
 
 /// The Engine index of the Client's own Agent (CLT-self-update-one-lifecycle). It is built first, so a Supervisor's
 /// index is its block's position plus this.
@@ -393,7 +393,7 @@ impl Engine {
         &mut self,
         aggregate: Vec<u8>,
         spent: bool,
-    ) -> Option<crate::update::RetryWatch> {
+    ) -> Option<crate::packages::update::RetryWatch> {
         let watch = self.self_update.hold_retry(aggregate.clone(), spent)?;
         if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
             agent.state.echo_earlier(aggregate);
@@ -638,7 +638,7 @@ impl Engine {
     ///
     /// From here on the Client's own Agent reports its package `Installing`, with the deadline,
     /// until the version commits (CLT-self-update-one-lifecycle §31).
-    pub fn watch_probation(&mut self) -> crate::update::ProbationWatch {
+    pub fn watch_probation(&mut self) -> crate::packages::update::ProbationWatch {
         let watch = self.self_update.watch_probation();
         if let Some(deadline) = self.self_update.probation_deadline() {
             if let Some(agent) = self.agents.get_mut(SELF_AGENT_INDEX) {
@@ -1393,7 +1393,7 @@ pub(crate) mod updating {
     /// A `SelfUpdater` that stages every offer and counts the installs it was asked for.
     pub(crate) struct CountingUpdater(Arc<std::sync::atomic::AtomicUsize>);
 
-    impl crate::update::SelfUpdater for CountingUpdater {
+    impl crate::packages::update::SelfUpdater for CountingUpdater {
         fn install(
             &self,
             staged: &std::path::Path,
@@ -1894,7 +1894,7 @@ mod tests {
     /// Supervisors down.
     type Recorded = Arc<Mutex<Option<(bool, Vec<String>)>>>;
 
-    impl crate::update::SelfUpdater for OnProbation {
+    impl crate::packages::update::SelfUpdater for OnProbation {
         fn install(
             &self,
             staged: &std::path::Path,
@@ -2292,7 +2292,10 @@ mod tests {
         supervisors: usize,
         named: &[&str],
         watched: bool,
-    ) -> (HeldOnProbation, Option<crate::update::ProbationWatch>) {
+    ) -> (
+        HeldOnProbation,
+        Option<crate::packages::update::ProbationWatch>,
+    ) {
         let healthy = Arc::new(Mutex::new(Vec::new()));
         let installs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let commits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -2496,7 +2499,7 @@ mod tests {
     impl Probation {
         /// The Client's own Agent takes its own package, and the run watches the deadline, as a
         /// run on probation with self-update armed does.
-        fn watched(mut self) -> (Self, crate::update::ProbationWatch) {
+        fn watched(mut self) -> (Self, crate::packages::update::ProbationWatch) {
             self.engine.agents[SELF_AGENT_INDEX]
                 .state
                 .accept_packages_named(crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string());
@@ -3226,7 +3229,7 @@ mod tests {
     /// marker of a version on probation, if any; and its `instance_uid` on the wire.
     fn self_updating(
         state: &std::path::Path,
-        probation: Option<crate::update::installer::UpdateMarker>,
+        probation: Option<crate::packages::update::installer::UpdateMarker>,
     ) -> (Engine, Vec<u8>) {
         let mut own = AgentState::new(
             "client".to_string(),
@@ -3236,7 +3239,7 @@ mod tests {
         .expect("agent");
         own.accept_packages_named(crate::supervisor::agent::CLIENT_AGENT_TYPE.to_string());
         let mut engine = Engine::new(vec![own]);
-        engine.arm_self_update(crate::update::installer::Installer::new(
+        engine.arm_self_update(crate::packages::update::installer::Installer::new(
             state.to_path_buf(),
             None,
             probation,
@@ -3253,8 +3256,8 @@ mod tests {
         state: &std::path::Path,
         aggregate: &[u8],
         now: u64,
-    ) -> crate::update::installer::UpdateRetry {
-        let outcome = crate::update::installer::UpdateOutcome {
+    ) -> crate::packages::update::installer::UpdateRetry {
+        let outcome = crate::packages::update::installer::UpdateOutcome {
             version: "2.0.0".to_string(),
             package_hash_hex: "abcd".to_string(),
             all_packages_hash_hex: hex::encode(aggregate),
@@ -3268,9 +3271,9 @@ mod tests {
             aggregate.to_vec(),
             Err(outcome.error.clone().expect("an error")),
         );
-        let mut record = crate::update::installer::load_record(state);
+        let mut record = crate::packages::update::installer::load_record(state);
         record.outcome = Some(outcome);
-        crate::update::installer::hand_over(
+        crate::packages::update::installer::hand_over(
             state,
             record,
             Some(std::time::Duration::from_secs(21_600)),
@@ -3281,13 +3284,15 @@ mod tests {
     }
 
     /// The retry the self-update record in `state` holds.
-    fn recorded_retry(state: &std::path::Path) -> Option<crate::update::installer::UpdateRetry> {
-        crate::update::installer::load_record(state).retry
+    fn recorded_retry(
+        state: &std::path::Path,
+    ) -> Option<crate::packages::update::installer::UpdateRetry> {
+        crate::packages::update::installer::load_record(state).retry
     }
 
     /// The echo the self-update record in `state` holds.
     fn recorded_echo(state: &std::path::Path) -> Option<Vec<u8>> {
-        crate::update::installer::load_record(state).echoed()
+        crate::packages::update::installer::load_record(state).echoed()
     }
 
     /// The `server_provided_all_packages_hash` of the Client Agent's next report.
@@ -3339,7 +3344,7 @@ mod tests {
         let watch = engine
             .hold_retry(b"agg".to_vec(), retry.spent)
             .expect("an unspent retry is watched");
-        tokio::spawn(crate::update::installer::watch_retry(
+        tokio::spawn(crate::packages::update::installer::watch_retry(
             watch,
             retry.left(DELAY, 1_000),
         ));
@@ -3415,7 +3420,7 @@ mod tests {
 
         // The retried version on probation commits, and the spent retry goes with the marker.
         let committing = tempfile::tempdir().expect("tempdir");
-        let marker = crate::update::installer::UpdateMarker {
+        let marker = crate::packages::update::installer::UpdateMarker {
             previous_dir: committing.path().join("previous"),
             new_dir: committing.path().join("new"),
             version: "2.0.0".to_string(),
@@ -3430,12 +3435,12 @@ mod tests {
             retry: false,
             trace: None,
         };
-        let spent = crate::update::installer::UpdateRetry {
+        let spent = crate::packages::update::installer::UpdateRetry {
             all_packages_hash_hex: hex::encode(b"agg"),
             rolled_back_at: 1_000,
             spent: true,
         };
-        let record = crate::update::installer::SelfUpdateRecord {
+        let record = crate::packages::update::installer::SelfUpdateRecord {
             probation: Some(marker.clone()),
             retry: Some(spent),
             ..Default::default()
@@ -3576,7 +3581,7 @@ mod tests {
             let watch = engine
                 .hold_retry(b"agg".to_vec(), retry.spent)
                 .expect("an unspent retry is watched");
-            tokio::spawn(crate::update::installer::watch_retry(
+            tokio::spawn(crate::packages::update::installer::watch_retry(
                 watch,
                 retry.left(DELAY, 1_000),
             ));

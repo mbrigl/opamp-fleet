@@ -2481,7 +2481,7 @@ mod tests {
         let path = dir.path().join("supervisor.toml");
         let state = dir.path().join("state");
         std::fs::create_dir_all(&state).expect("state");
-        let rollback = crate::update::installer::UpdateOutcome {
+        let rollback = crate::packages::update::installer::UpdateOutcome {
             version: "2.0.0".to_string(),
             package_hash_hex: "abcd".to_string(),
             all_packages_hash_hex: "ef01".to_string(),
@@ -2505,15 +2505,19 @@ mod tests {
         .expect("write");
         let config = ClientConfig::load(&path).expect("zero is not refused");
         assert_eq!(config.rollback_retry(), None, "zero turns the retry off");
-        let record = crate::update::installer::SelfUpdateRecord {
+        let record = crate::packages::update::installer::SelfUpdateRecord {
             outcome: Some(rollback),
             ..Default::default()
         };
-        let held =
-            crate::update::installer::hand_over(&state, record, config.rollback_retry(), 1_000);
+        let held = crate::packages::update::installer::hand_over(
+            &state,
+            record,
+            config.rollback_retry(),
+            1_000,
+        );
         assert_eq!(held.retry, None);
         assert!(
-            crate::update::installer::load_record(&state)
+            crate::packages::update::installer::load_record(&state)
                 .retry
                 .is_none(),
             "no retry is recorded"

@@ -690,8 +690,8 @@ nowhere and the test does not exempt it.
   (`with_left`), and deletes it once the certificate is stored
   ([CLT-msi-enrols-in-one-step](adr/CLT-msi-enrols-in-one-step.md)). What else runs under the
   Client's or the process account — the self-update's and a Supervisor's program staging through
-  `install`, the Gateway's package cache, and the second service's purge on Windows, which goes
-  by path — works by path in directories that account owns and no other account may write.
+  `packages::install`, the Gateway's package cache, and the second service's purge on Windows, which
+  goes by path — works by path in directories that account owns and no other account may write.
 - **Client configuration** — `config` is what `supervisor.toml` may say and the rules it must meet
   ([DEV-ten-crates-drivers-apart](adr/DEV-ten-crates-drivers-apart.md));
   `config::file` reads it from disk, makes
@@ -786,14 +786,14 @@ nowhere and the test does not exempt it.
   under `<state dir>/audit/`, and `supervisor audit verify` walks it
   ([SEC-client-audit-record-chained](adr/SEC-client-audit-record-chained.md)). The adapters that
   take a decision write its entry; a core module hands its decision to the adapter that calls it.
-- **Client self-update** — `update` is the Client updating itself
+- **Client self-update** — `packages::update` is the Client updating itself
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
   It owns the port
   `SelfUpdater` and
   `SelfUpdate`, the state the Engine keeps about it: armed or not, probation committed, restart
-  due. `update::installer` implements the port on the version directories and holds the start-up
-  check of the process that follows an install. The run watches the probation deadline beside
-  the transport. A deadline that passes before the commit rolls the version back
+  due. `packages::update::installer` implements the port on the version directories and holds the
+  start-up check of the process that follows an install. The run watches the probation deadline
+  beside the transport. A deadline that passes before the commit rolls the version back
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)). The
   commit needs the Server's reply and the Supervisors the marker names healthy again; the Engine
   tells `SelfUpdate` when they are. Until then the marker records the reply and the Supervisors
@@ -809,7 +809,7 @@ nowhere and the test does not exempt it.
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)), and the
   echo of a failed one
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
-  `update::installer` keeps the probation, the owed outcome, the retry and the echo in one
+  `packages::update::installer` keeps the probation, the owed outcome, the retry and the echo in one
   record, `self-update.json` in the state directory. Each step replaces it whole by one atomic
   write, and a start reads it once
   ([CLT-self-update-one-lifecycle](adr/CLT-self-update-one-lifecycle.md)).
@@ -884,7 +884,7 @@ due and keeps the highest that verifies
 ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)); a Client
 holding both package keys fetches `/v1/package-floors/ml-dsa-65` instead and keeps a floor only
 when both signatures verify. The Client's own
-package goes through `update` instead: a version
+package goes through `packages::update` instead: a version
 directory beside the running one, a self-check, the `current` pointer moved, and a restart on
 probation that commits or rolls back.
 

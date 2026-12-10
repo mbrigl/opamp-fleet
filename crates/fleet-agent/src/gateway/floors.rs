@@ -22,7 +22,7 @@ use crate::config::ClientConfig;
 use crate::shutdown::Shutdown;
 
 /// The body of floors the Gateway last fetched from one route, shared by every downstream request
-/// of that route: [`crate::floors::PATH`] by default, [`crate::floors::PATH_ML_DSA`] for
+/// of that route: [`crate::packages::floors::PATH`] by default, [`crate::packages::floors::PATH_ML_DSA`] for
 /// [`Relayed::pairs`].
 #[derive(Clone, Default)]
 pub struct Relayed {
@@ -32,7 +32,7 @@ pub struct Relayed {
 
 impl Relayed {
     /// The floors with both signatures, fetched from and served on
-    /// [`crate::floors::PATH_ML_DSA`] (PKG-signatures-hybrid-ml-dsa §12).
+    /// [`crate::packages::floors::PATH_ML_DSA`] (PKG-signatures-hybrid-ml-dsa §12).
     #[must_use]
     pub fn pairs() -> Self {
         Relayed {
@@ -44,9 +44,9 @@ impl Relayed {
     /// The route this body is fetched from and served on.
     fn path(&self) -> &'static str {
         if self.pairs {
-            crate::floors::PATH_ML_DSA
+            crate::packages::floors::PATH_ML_DSA
         } else {
-            crate::floors::PATH
+            crate::packages::floors::PATH
         }
     }
 
@@ -54,13 +54,13 @@ impl Relayed {
     /// fetch keeps it, and is logged.
     pub async fn update(&self, config: &ClientConfig) {
         let path = self.path();
-        match crate::floors::fetch_from(config, path)
+        match crate::packages::floors::fetch_from(config, path)
             .await
             .and_then(|body| {
                 if self.pairs {
-                    crate::floors::parse_pairs(&body).map(|floors| floors.len())
+                    crate::packages::floors::parse_pairs(&body).map(|floors| floors.len())
                 } else {
-                    crate::floors::parse(&body).map(|floors| floors.len())
+                    crate::packages::floors::parse(&body).map(|floors| floors.len())
                 }
                 .map(|count| (count, body))
                 .map_err(|e| format!("an unreadable body: {e}"))
@@ -120,8 +120,11 @@ pub struct Downstream {
 /// The floors route on the downstream listener.
 pub fn router(downstream: Arc<Downstream>) -> axum::Router {
     axum::Router::new()
-        .route(crate::floors::PATH, axum::routing::get(serve))
-        .route(crate::floors::PATH_ML_DSA, axum::routing::get(serve_pairs))
+        .route(crate::packages::floors::PATH, axum::routing::get(serve))
+        .route(
+            crate::packages::floors::PATH_ML_DSA,
+            axum::routing::get(serve_pairs),
+        )
         .with_state(downstream)
 }
 
@@ -210,11 +213,11 @@ mod tests {
         let up = pairs_up.clone();
         let app = axum::Router::new()
             .route(
-                crate::floors::PATH,
+                crate::packages::floors::PATH,
                 axum::routing::get(move || async move { alone }),
             )
             .route(
-                crate::floors::PATH_ML_DSA,
+                crate::packages::floors::PATH_ML_DSA,
                 axum::routing::get(move || {
                     let up = *up.lock().expect("lock");
                     async move {
@@ -255,7 +258,7 @@ mod tests {
                     rustls::pki_types::CertificateDer::from(member),
                 )));
                 let state = axum::extract::State(downstream);
-                let response = if path == crate::floors::PATH {
+                let response = if path == crate::packages::floors::PATH {
                     serve(state, request).await
                 } else {
                     serve_pairs(state, request).await
@@ -268,7 +271,7 @@ mod tests {
             }
         };
         assert_eq!(
-            ask(crate::floors::PATH_ML_DSA).await.0,
+            ask(crate::packages::floors::PATH_ML_DSA).await.0,
             StatusCode::SERVICE_UNAVAILABLE,
             "nothing fetched yet"
         );
@@ -277,18 +280,18 @@ mod tests {
             relayed.update(&config).await;
         }
         assert_eq!(
-            ask(crate::floors::PATH).await,
+            ask(crate::packages::floors::PATH).await,
             (StatusCode::OK, alone.to_string())
         );
         assert_eq!(
-            ask(crate::floors::PATH_ML_DSA).await,
+            ask(crate::packages::floors::PATH_ML_DSA).await,
             (StatusCode::OK, pair.to_string())
         );
 
         *pairs_up.lock().expect("lock") = false;
         downstream.pairs.update(&config).await;
         assert_eq!(
-            ask(crate::floors::PATH_ML_DSA).await,
+            ask(crate::packages::floors::PATH_ML_DSA).await,
             (StatusCode::OK, pair.to_string()),
             "a failed fetch keeps what was held"
         );
@@ -302,8 +305,11 @@ mod tests {
         let app = router(downstream.clone());
         tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
         for (path, status) in [
-            (crate::floors::PATH, StatusCode::UNAUTHORIZED),
-            (crate::floors::PATH_ML_DSA, StatusCode::UNAUTHORIZED),
+            (crate::packages::floors::PATH, StatusCode::UNAUTHORIZED),
+            (
+                crate::packages::floors::PATH_ML_DSA,
+                StatusCode::UNAUTHORIZED,
+            ),
             ("/v1/package-floors/ed448", StatusCode::NOT_FOUND),
         ] {
             let answered = reqwest::get(format!("http://{gateway}{path}"))

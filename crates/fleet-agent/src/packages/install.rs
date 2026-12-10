@@ -3,7 +3,7 @@
 //! The Client installs programs in two quite different ways: a Managed Process is replaced by a
 //! Supervisor that outlives it (PKG-signed-packages-and-delivery), and the Client's own binary is staged beside the running
 //! version and reached by a restart (CLT-self-update-one-lifecycle). Those two lifecycles are genuinely different and
-//! stay where they are — `supervisor::process` owns the first, [`crate::update`] the second.
+//! stay where they are — `supervisor::process` owns the first, [`crate::packages::update`] the second.
 //!
 //! What they share is the step in the middle, and they shared it by writing it twice: unpack the
 //! artifact — raw bytes or an archive holding the program (PKG-signed-packages-and-delivery) — to a path, make the result

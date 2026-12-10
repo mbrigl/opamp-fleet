@@ -958,7 +958,7 @@ service and which native packages deliver. The program:
   - [`cli.rs`](../../crates/fleet-agent/src/cli.rs):
     `install_takes_an_endpoint_without_a_terminal`,
     `an_endpoint_and_interactive_are_refused_together`;
-  - [`config.rs`](../../crates/fleet-agent/src/config/mod.rs):
+  - [`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
     `a_leftover_auth_section_is_ignored_with_a_notice`, shared with
     [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md);
   - [`tests/enrolment_e2e.rs`](../../crates/fleet-agent/tests/enrolment_e2e.rs):
@@ -1013,7 +1013,7 @@ service and which native packages deliver. The program:
 - [`supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs) (clauses 4, 6, 7):
   `the_clients_own_agent_type_is_the_one_name_this_program_has`,
   `the_clients_own_agent_reports_its_type_and_its_configured_name_separately`.
-- [`config.rs`](../../crates/fleet-agent/src/config/mod.rs) (clause 8):
+- [`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs) (clause 8):
   `the_configurations_old_name_beside_the_new_one_is_refused_rather_than_defaulted`.
 - The install's enrolment (clause 26):
   - `config/init.rs`: `an_unasked_install_enrols_with_the_pair_beside_the_program_until_enrolled`.

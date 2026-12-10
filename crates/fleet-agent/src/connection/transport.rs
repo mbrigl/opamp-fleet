@@ -38,7 +38,7 @@ pub(crate) struct Upstream<'a> {
     /// provisioned rather than a bootstrap certificate.
     pub enrolment_refused: bool,
     /// The floors this Client keeps and fetches (PKG-versions-high-water-mark-floor §17); `None` while it enrols.
-    pub floors: Option<&'a crate::floors::FloorFile>,
+    pub floors: Option<&'a crate::packages::floors::FloorFile>,
 }
 
 /// Whether this Client enrols over plain HTTP (CLT-modes-and-gateway §24): it holds no certificate the
@@ -188,7 +188,7 @@ pub async fn after_reply<S: ReportSink>(
     telemetry: &crate::telemetry::Telemetry,
     sink: &mut S,
     enrolling: bool,
-    floors: Option<&crate::floors::FloorFile>,
+    floors: Option<&crate::packages::floors::FloorFile>,
 ) -> AfterReply {
     match process_connection_offer(engine, config, telemetry).await {
         OfferOutcome::Reconnect => return AfterReply::Reconnect,
@@ -211,9 +211,9 @@ pub async fn after_reply<S: ReportSink>(
     }
     if let Some(floors) = floors {
         let due = if engine.has_package_downloads() {
-            crate::floors::FRESH
+            crate::packages::floors::FRESH
         } else {
-            crate::floors::REFRESH
+            crate::packages::floors::REFRESH
         };
         floors.update_older_than(config, due).await;
         for refused in engine.hold_downloads_to_floors() {
@@ -588,7 +588,7 @@ pub async fn run(
     config: &mut ClientConfig,
     shutdown: &mut Shutdown,
     telemetry: &crate::telemetry::Telemetry,
-    floors: Option<&crate::floors::FloorFile>,
+    floors: Option<&crate::packages::floors::FloorFile>,
 ) -> Result<RunOutcome, String> {
     let connection = upstream(config)?;
     let mut session = Upstream {

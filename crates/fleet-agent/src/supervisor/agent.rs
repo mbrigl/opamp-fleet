@@ -3661,8 +3661,9 @@ mod tests {
     #[test]
     fn unreadable_floors_refuse_every_supervisor_offer() {
         let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join(crate::floors::FILE), "{").expect("write");
-        let floors = std::sync::Arc::new(crate::floors::FloorFile::open(dir.path(), None));
+        std::fs::write(dir.path().join(crate::packages::floors::FILE), "{").expect("write");
+        let floors =
+            std::sync::Arc::new(crate::packages::floors::FloorFile::open(dir.path(), None));
         let mut agent = AgentState::supervised(
             "otelcol".to_string(),
             "otelcol".to_string(),
@@ -3681,7 +3682,7 @@ mod tests {
         let status = &statuses.packages["otelcol"];
         assert_eq!(status.status, PackageStatusEnum::InstallFailed as i32);
         assert!(
-            status.error_message.contains(crate::floors::FILE),
+            status.error_message.contains(crate::packages::floors::FILE),
             "{}",
             status.error_message
         );

@@ -57,7 +57,7 @@ All of them sit behind the features all the same.
    the reconnect stay in `opamp-connect`.
 4. The backoff stays in `fleet-transport`. It is not the connection's alone: the Server's S3 store
    (`s3.rs`) and its fleet state (`fleet.rs`, `fleet/held.rs`), and the Client's package
-   downloads (`packages.rs`) and Supervisor restarts (`supervisor/process.rs`) take it.
+   downloads (`packages/mod.rs`) and Supervisor restarts (`supervisor/process.rs`) take it.
 
 **The version.** [DEV-nine-crates-transport-apart §2](DEV-nine-crates-transport-apart.md) holds
 `opamp`'s `MAJOR.MINOR` to the Baseline's and lets a breaking change wait for the next Baseline.

@@ -41,7 +41,7 @@ use sha2::{Digest, Sha256};
 use tracing::{info, warn};
 
 use super::{RetryWatch, SelfInstall, SelfUpdater, SELF_CHECK_TOKEN};
-use crate::install;
+use crate::packages::install;
 use crate::service::layout::{self, HeldLayout, Layout, BINARY_FILENAME};
 use crate::supervisor::ports::PackageFloors;
 

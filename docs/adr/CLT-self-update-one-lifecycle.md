@@ -3,7 +3,7 @@
 - **Status:** ⚪ superseded by CLT-leftovers-of-old-releases-dropped
 - **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
-- **Applies to:** crates/fleet-agent/src/update/ (mod.rs and installer.rs) and the self-update record `self-update.json` in the state directory, the held self-update, the echo and the report of the Client Agent's package in crates/fleet-agent/src/engine.rs, the Client Agent in crates/fleet-agent/src/supervisor/ with agent.rs, agent/packages.rs and agent/remote_config.rs, the start of a run in crates/fleet-agent/src/service/runtime.rs, the `self_update`, `probation_deadline_secs` and `rollback_retry_secs` keys of `[packages]` and their checks in crates/fleet-agent/src/config/mod.rs, the refusal of a `[self_update]` section, the self-update flags of `service install`, the questionnaire's handling of the consent in crates/fleet-agent/src/config/init.rs, the MSI `SELFUPDATE` property, the startup notice on a missing `[packages] verification_key`, the audit entries that end a self-update, the Server's offer gate `packages_offer` in crates/fleet-server/src/fleet/delivery.rs and `aggregate_hash` in crates/fleet-server/src/packages.rs as far as they decide whether a set is offered again, and every document that tells an operator when a Client updates itself, what it reports, when it rolls back, and what the state directory holds about a self-update
+- **Applies to:** crates/fleet-agent/src/packages/update/ (mod.rs and installer.rs) and the self-update record `self-update.json` in the state directory, the held self-update, the echo and the report of the Client Agent's package in crates/fleet-agent/src/engine.rs, the Client Agent in crates/fleet-agent/src/supervisor/ with agent.rs, agent/packages.rs and agent/remote_config.rs, the start of a run in crates/fleet-agent/src/service/runtime.rs, the `self_update`, `probation_deadline_secs` and `rollback_retry_secs` keys of `[packages]` and their checks in crates/fleet-agent/src/config/mod.rs, the refusal of a `[self_update]` section, the self-update flags of `service install`, the questionnaire's handling of the consent in crates/fleet-agent/src/config/init.rs, the MSI `SELFUPDATE` property, the startup notice on a missing `[packages] verification_key`, the audit entries that end a self-update, the Server's offer gate `packages_offer` in crates/fleet-server/src/fleet/delivery.rs and `aggregate_hash` in crates/fleet-server/src/packages.rs as far as they decide whether a set is offered again, and every document that tells an operator when a Client updates itself, what it reports, when it rolls back, and what the state directory holds about a self-update
 
 ## Context
 
@@ -752,7 +752,7 @@ None.
 - `crates/fleet-util/src/nofollow.rs`, read: `HeldDir::write` writes a temporary file, syncs it
   and renames it over the name; `HeldDir::sync` syncs the directory on Unix and does nothing on
   Windows.
-- The tag `version/0.8.8`, `crates/fleet-agent/src/update/installer.rs`: the marker and the
+- The tag `version/0.8.8`, `crates/fleet-agent/src/packages/update/installer.rs`: the marker and the
   outcome that version writes and reads.
 - POSIX `rename()`, which replaces the target in one step for a reader of the directory. Recalled,
   not read again for this record.
@@ -831,7 +831,7 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
 - The Client Agent and the consent (clauses 1 to 3):
   - `self_update_consent_stands_by_default_and_is_narrowed_to_the_agent_type` and
     `a_self_update_section_fails_the_load_naming_the_packages_key`
-    ([`config.rs`](../../crates/fleet-agent/src/config/mod.rs));
+    ([`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs));
   - `the_self_agent_refuses_a_package_not_named_after_its_agent_type`
     ([`supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs));
   - `without_a_verification_key_no_agent_takes_packages`
@@ -847,8 +847,8 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
 - The offer, the signature and the probe (clauses 4 to 6):
   - `install_refuses_a_downgrade`, `install_refuses_a_version_that_would_escape_the_layout`, the
     `the_probe_refuses_*` tests and `the_probe_ignores_the_commit_a_build_came_from`
-    ([`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs));
-  - `signature_policy_is_enforced` ([`packages.rs`](../../crates/fleet-agent/src/packages.rs));
+    ([`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs));
+  - `signature_policy_is_enforced` ([`packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs));
   - `an_unsigned_offer_or_an_unkeyed_client_fetches_nothing`
     ([`tests/packages_download.rs`](../../crates/fleet-agent/tests/packages_download.rs));
   - `a_set_at_the_running_version_reaches_nobody` and
@@ -876,7 +876,7 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
   [`connection/transport.rs`](../../crates/fleet-agent/src/connection/transport.rs).
 - The record (clauses 17 to 20, 24 to 26, 35, 37). Each test of a former crash window writes the
   record as one step leaves it and calls `on_start_as`, the start's seam. The tests live in
-  [`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs):
+  [`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs):
   - `the_self_update_record_is_owner_only` (clause 17);
   - `a_write_cut_short_before_the_rename_leaves_the_record_as_it_was` (clause 18);
   - `the_end_of_a_probation_leaves_its_outcome_and_no_probation` (clauses 19, 20): one write ends a
@@ -905,7 +905,7 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
     `a_new_version_that_does_not_stay_up_is_rolled_back`,
     `committing_replaces_the_marker_with_an_installed_outcome` and
     `a_marker_without_a_switch_time_gets_one_on_start` (clause 22)
-    ([`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs));
+    ([`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs));
   - `a_reply_alone_does_not_commit_while_a_named_supervisor_is_down`,
     `the_commit_follows_once_every_named_supervisor_is_healthy` and
     `a_supervisor_not_named_in_the_marker_never_holds_the_commit`
@@ -926,18 +926,18 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
     on Windows via [`service-smoke.yml`](../../.github/workflows/service-smoke.yml).
 - The deadline and its cause (clauses 28 to 30, 33):
   - `a_probation_deadline_of_zero_is_refused` (clause 28)
-    ([`config.rs`](../../crates/fleet-agent/src/config/mod.rs));
+    ([`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs));
   - `a_start_past_the_deadline_points_current_back` (clause 29),
     `the_watch_passes_when_the_deadline_runs_out` (clause 30) under a paused clock,
     `the_outcome_of_a_deadline_rollback_names_the_deadline`,
     `a_deadline_rollback_after_a_reply_names_the_supervisors`,
     `a_deadline_rollback_after_a_reply_with_no_supervisor_down_names_the_server` and
     `a_rollback_cut_short_before_the_pointer_moved_is_done_again` (clause 33)
-    ([`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs));
+    ([`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs));
   - `the_marker_records_the_reply_and_the_supervisors_down_until_the_deadline` (clause 33),
     `a_run_on_probation_without_a_reply_rolls_back_at_the_deadline` and
     `a_reply_before_the_deadline_commits_and_ends_the_watch` (clause 30)
-    ([`update/mod.rs`](../../crates/fleet-agent/src/update/mod.rs));
+    ([`update/mod.rs`](../../crates/fleet-agent/src/packages/update/mod.rs));
   - `the_marker_records_the_named_supervisors_still_down_after_a_reply` and
     `a_graceful_stop_on_probation_neither_commits_nor_records` (clause 33)
     ([`engine.rs`](../../crates/fleet-agent/src/engine.rs));
@@ -952,7 +952,7 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
     ([`engine.rs`](../../crates/fleet-agent/src/engine.rs));
   - `the_deadline_of_a_probation_is_its_switch_plus_the_deadline_in_utc` (clause 31) and
     `a_rollback_after_an_offer_on_probation_reports_the_failure_and_its_echo` (clause 34)
-    ([`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs));
+    ([`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs));
   - `an_outcome_of_an_earlier_process_echoes_the_offer_it_was_made_on` (clause 36)
     ([`supervisor/agent.rs`](../../crates/fleet-agent/src/supervisor/agent.rs));
   - `a_version_offered_on_probation_installs_after_the_commit` (clauses 10, 12) and
@@ -967,7 +967,7 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
     `a_second_rollback_of_the_same_offer_writes_no_retry` (clauses 45, 46),
     `a_rollback_of_the_retry_is_final_though_its_retry_file_is_gone` (clauses 43, 45) and
     `a_marker_without_the_mark_reads_as_not_a_retry` (clause 46)
-    ([`update/installer.rs`](../../crates/fleet-agent/src/update/installer.rs));
+    ([`update/installer.rs`](../../crates/fleet-agent/src/packages/update/installer.rs));
   - `a_start_with_a_recorded_echo_echoes_it_in_the_first_report` (clause 39),
     `a_start_with_an_unspent_retry_echoes_its_aggregate` (clause 42),
     `the_echo_is_withdrawn_once_after_the_delay` (clause 44) under a paused clock,
@@ -978,7 +978,7 @@ The tests carry `Verifies: CLT-self-update-one-lifecycle`.
   - `the_client_echoes_the_recorded_failure_from_its_first_report` (clause 39)
     ([`tests/runtime_wiring.rs`](../../crates/fleet-agent/tests/runtime_wiring.rs));
   - `a_rollback_retry_of_zero_turns_the_retry_off` (clause 40)
-    ([`config.rs`](../../crates/fleet-agent/src/config/mod.rs));
+    ([`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs));
   - `a_withdrawn_echo_is_offered_the_set_again` (clause 44),
     `the_same_version_assigned_again_is_not_offered_past_its_echo` and
     `a_new_version_is_offered_past_the_echo_of_a_rolled_back_one` (clause 48)

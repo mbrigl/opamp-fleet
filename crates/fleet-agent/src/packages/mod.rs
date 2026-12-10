@@ -4,6 +4,10 @@
 //! verification; what the origin rule protects is what a download exposes — the offered headers and
 //! this Client's certificate — and that a host never reaches past its Server for software.
 
+pub mod floors;
+pub mod install;
+pub mod update;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 

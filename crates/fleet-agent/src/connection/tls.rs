@@ -394,9 +394,10 @@ mod tests {
         let _: fn(
             std::path::PathBuf,
             Option<Locked<String>>,
-            Option<crate::update::installer::UpdateMarker>,
+            Option<crate::packages::update::installer::UpdateMarker>,
             std::time::Duration,
-        ) -> crate::update::installer::Installer = crate::update::installer::Installer::new;
+        ) -> crate::packages::update::installer::Installer =
+            crate::packages::update::installer::Installer::new;
         let _ = (
             handed_on,
             kept,

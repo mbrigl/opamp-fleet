@@ -195,7 +195,7 @@ impl Default for Timings {
             header_read_timeout: HEADER_READ_TIMEOUT,
             revocation_refresh: REVOCATION_REFRESH,
             revocation_max_age: REVOCATION_MAX_AGE,
-            floors_refresh: crate::floors::REFRESH,
+            floors_refresh: crate::packages::floors::REFRESH,
         }
     }
 }
