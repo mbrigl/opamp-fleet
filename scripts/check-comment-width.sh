@@ -16,7 +16,9 @@
 #   - a line that a rename or a move carries over, its text unchanged but for the spaces around
 #     it, is not added; a move is read as the timed waits sensor reads one, by a line the diff
 #     removes elsewhere, one for each;
-#   - a line the change edits is added, and has to fit.
+#   - a line the change edits in place, in a hunk that replaces as many lines as it adds, passes
+#     where the line it replaces was already wider than 100 columns, so that a map that renames an
+#     identifier across the tree asks no wrap; any other line the change edits has to fit.
 # It is a heuristic: a line of a here-document in a shell file that starts with '#' reads as a
 # comment.
 #
@@ -63,20 +65,30 @@ while IFS= read -r hit; do
   wide+=("$hit")
 done < <(LC_ALL=C awk '
   function bare(t) { sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t); return t }
+  function width(t,   rest) { rest = t; return length(t) - gsub(/[\200-\277]/, "", rest) }
+  # count <range> — the lines of a range of a hunk header, <start>,<count> or <start> alone.
+  function count(range) { return (range ~ /,/) ? substr(range, index(range, ",") + 1) + 0 : 1 }
   FNR == 1 { input++ }
   /^@@/    { hunk = 1 }
   /^diff / { hunk = 0 }
   input == 1 { if (hunk && /^-/) removed[bare(substr($0, 2))]++; next }
   !hunk && /^\+\+\+ / { file = substr($0, 7); sub(/\t$/, "", file); next }
-  /^@@/ { match($0, /\+[0-9]+/); line = substr($0, RSTART + 1, RLENGTH - 1) + 0; next }
+  /^@@/ {
+    match($0, /\+[0-9]+/); line = substr($0, RSTART + 1, RLENGTH - 1) + 0
+    split($0, ranges, " "); same = count(ranges[2]) == count(ranges[3]); minus = plus = 0
+    next
+  }
+  hunk && /^-/ { was[++minus] = width(substr($0, 2)); next }
   hunk && /^\+/ {
-    text = substr($0, 2); at = line++
+    text = substr($0, 2); at = line++; plus++
     body = bare(text)
     if (file ~ /\.rs$/) { if (!sub(/^\/\/[\/!]?/, "", body)) next }
     else if (body ~ /^# (Inputs:|shellcheck )/ || !sub(/^#+/, "", body)) next
-    rest = text
-    columns = length(text) - gsub(/[\200-\277]/, "", rest)
+    columns = width(text)
     if (columns <= 100) next
+    # A line that a hunk of as many lines as it replaces puts in the place of one already wider
+    # than 100 columns was wide before: an identifier a map renames in place asks no wrap.
+    if (same && was[plus] > 100) next
     # A link is one word, whatever its text holds; a line without a space outside its links
     # cannot break.
     sub(/^[ \t]+/, "", body)

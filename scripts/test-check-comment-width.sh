@@ -9,9 +9,9 @@
 # and the line a reader would meet (docs/CONVENTIONS.md, "A comment wraps at 100 columns"): a
 # comment or doc line over 100 columns that a change adds to Rust or shell code fails, named by
 # file and line; one of 100 columns, one that cannot break, a line of code, and a wide comment that
-# stood before, a rename or a move carries over, pass. Last, base and head the same commit, an
-# argument the check does not read, and the lines of scripts/check-all.sh and
-# .github/workflows/checks.yml that run it.
+# stood before, a rename or a move carries over, or an edit in place keeps, pass. Last, base and
+# head the same commit, an argument the check does not read, and the lines of scripts/check-all.sh
+# and .github/workflows/checks.yml that run it.
 #
 # Inputs: scripts/check-comment-width.sh scripts/lib/ scripts/check-all.sh .github/workflows/checks.yml
 #
@@ -146,6 +146,28 @@ expect 1 "a wide comment edited by the change fails" "$d" "crates/x/src/new.rs:8
   before
 expect 1 "one that stood before, a rename or a move carries over, passes" "$d" \
   "1 comment line(s) added over 100 columns" before
+
+# A map renames an identifier in place: a hunk of as many lines as it replaces keeps a line that
+# was already wide; a line it widens past 100, or a hunk that adds more than it removes, does not.
+d="$(repo edited-in-place)"
+mkdir -p "$d/crates/x/src"
+{
+  wide 110 "// A comment that cites OLD-name"
+  echo "fn a() {}"
+  wide 98 "// A comment that cites OLD-name"
+  echo "fn b() {}"
+  wide 105 "// A comment that cites OLD-name too"
+} > "$d/crates/x/src/lib.rs"
+commit "$d" "comments that cite an identifier"
+git -C "${d:?}" tag cited
+sed -i 's/OLD-name/NEW-and-longer-name/' "$d/crates/x/src/lib.rs"
+sed -i '$a // and a second line' "$d/crates/x/src/lib.rs"
+commit "$d" "the identifier renamed in place"
+expect 1 "a line widened past 100 by an edit in place fails" "$d" \
+  "crates/x/src/lib.rs:3: 109 columns" cited
+expect 1 "a wide line a larger hunk replaces fails" "$d" "crates/x/src/lib.rs:5: 116 columns" cited
+expect 1 "a line already wide that an edit in place keeps wide passes" "$d" \
+  "2 comment line(s) added over 100 columns" cited
 
 d="$(repo same-commit)"
 expect 0 "base and head the same commit" "$d" "base and head are the same commit"
