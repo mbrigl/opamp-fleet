@@ -122,6 +122,21 @@ its evidence and the date of the revision that found it.
   of #287 named and nothing filed.
 - 2026-12-10, measures: the hand-off of #287 reads `tokens -` again, the third revision running
   without a token count.
+- 2026-12-10, review or check: the hand-off of #287 says "ARCHITECTURE.md: updated for the
+  enrolment listener", but the overview named neither the enrolment listener nor the admission by
+  token until the revision of `enrolment-by-token` added them. A review could set each new
+  listener, plane, or admission path of a change against the overview's bullet for it.
+- 2026-12-10, review: #287 merged with "the heads after the fixes were not reviewed again", for
+  three tickets of `enrolment-by-token` among others.
+  [`AGENTS.md` §5](../../AGENTS.md#5-quality-bar--definition-of-done) binds only a review of the
+  whole branch at its head after a rework.
+- 2026-12-10, review: a review finding of a product defect was fixed without a regression test,
+  though [`AGENTS.md` §5](../../AGENTS.md#5-quality-bar--definition-of-done) asks for one: the
+  PostgreSQL share count by token, item 4 of the review of ticket 01 of `enrolment-by-token`
+  (backlog entry `token-enrolment-untested-on-postgres-share-and-without-bootstrap-ca.md`). A
+  review could ask, for each fix of a defect it found, which test fails without it.
+- 2026-12-10, measures: the `Measures:` line of #287 reads `tokens -` again, the third revision
+  running without the tokens of its work.
 
 **Idea.** The human decides later which lines become tickets. The next deep revision takes this
 entry up

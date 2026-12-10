@@ -479,9 +479,15 @@ nowhere and the test does not exempt it.
   material each plane serves with — the Agent plane requiring a client certificate in the
   handshake, the Operator plane asking for none and serving `[rest.tls]`'s certificate when the
   section is present
-  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)) — and
-  tells a member's certificate from a bootstrap one by its
-  issuer. Behind the feature `post-quantum`, the Agent plane also serves the ML-DSA chain of
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)), and the
+  enrolment listener serving the Agent plane's certificate and asking for no client certificate
+  ([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)) — and
+  tells a member's certificate, one a CA of `client_ca_file` issued directly, from a bootstrap
+  one; without `[enrolment] bootstrap_ca_file` there is no bootstrap one, and any other fails
+  admission ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
+  The enrolment listener is a third listener of an instance that opens the Agent plane, at
+  `[enrolment] token_listen`, and opens no plane of its own. Behind the feature `post-quantum`,
+  the Agent plane also serves the ML-DSA chain of
   `[tls] cert_file_ml_dsa` beside the classical one, and `client_ca_file` may hold the ML-DSA
   client CA ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
   `tls` reads the files of both planes on every instance, whichever it opens. An instance
@@ -501,11 +507,18 @@ nowhere and the test does not exempt it.
   every member the floors on `/v1/package-floors`
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), and those
   signed with both keys on `/v1/package-floors/ml-dsa-65`
-  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). Two core
+  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). On the enrolment
+  listener, `transport::enrolment_router` serves `/v1/opamp` alone, and `AgentCases::admit_token`
+  reads the `Authorization: Bearer` token before any body, then the window; the CSR of an admitted
+  request is filed as an enrolment connection's is, under the token as its requester, and counts
+  toward the token's `max_hosts` in the same step
+  ([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)). Three core
   modules hold the state behind it: `enrolment`, the operator-opened window, the queue of requests
-  an operator approves or rejects through `operator_cases`, and the rejected keys, refused beyond
-  the window, and `throttle`, the per-address back-off after repeated failures, which both planes
-  use ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
+  an operator approves or rejects through `operator_cases`, each requested by a bootstrap
+  certificate or a token, and the rejected keys, refused beyond the window; `enrolment_token`,
+  the tokens the operator issues, lists and deletes; and `throttle`, the per-address back-off
+  after repeated failures, which both planes and the enrolment listener use
+  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
   `revocation` holds the register of issued certificates, the revocation list and the Hosts —
   each with the subject values of its certificate, its Gateway mark and the Agents bound to it —
   behind the `LedgerStore` port
@@ -889,6 +902,12 @@ rejected before its request arrives — and the certificate it
 gets names a new host and carries the subject values `tls` read from the bootstrap certificate
 and `ca` checked again, never the CSR's; every renewal carries the predecessor's
 ([SEC-bootstrap-certificates-and-enrolment](adr/SEC-bootstrap-certificates-and-enrolment.md)).
+A host may instead ask with an enrolment token, which the Server shows once at its issue and
+keeps only as a hash: the token goes to the enrolment listener, never through a Gateway; its
+request waits in the same queue, and its certificate carries the token's subject values. A fleet
+whose hosts all enrol by token sets no bootstrap CA at all
+([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md),
+[SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
 A renewal of a certificate the register holds takes its Host and subject values from the register,
 and is refused when the certificate carries another key than the register's entry. A certificate
 outside the register renews under the Host derived from its issuer and serial, never its SAN's
@@ -899,6 +918,10 @@ registered: `service::enrol` runs the Client's own Agent over the ordinary `tran
 bootstrap pair, or the identity a `bootstrap.p12` opened to, until the issued certificate is in
 the state directory
 ([SEC-bootstrap-certificates-and-enrolment](adr/SEC-bootstrap-certificates-and-enrolment.md)).
+With `--enrolment-token-file`, the install copies the token into the state directory and starts
+the service, and the service's start enrols with it (`service::enrol::with_token`) against
+`[enrolment] endpoint`, then deletes the token file once its issued certificate has connected
+([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)).
 From then on the Client renews at two thirds of the certificate's life,
 proving with the old key which certificate it renews. A revocation closes the sessions it
 concerns at once, on every instance by its notification, and follows every renewal.
