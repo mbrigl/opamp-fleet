@@ -1,8 +1,9 @@
-//! The channel on Windows (CLT-accounts-network-and-sysusers §19): a named pipe whose security descriptor grants the
-//! Client's account and nobody else ([`crate::platform::win32::pipe_sddl`]), a client identified by its
-//! token and a server by the pipe's owner and its process, held open while the Client checks it,
-//! a job object for every program the second service starts, and the DACLs that close the second
-//! service's process and threads to the process account (CLT-accounts-network-and-sysusers).
+//! The channel on Windows (CLT-accounts-network-and-sysusers §19): a named pipe whose security
+//! descriptor grants the Client's account and nobody else ([`crate::platform::win32::pipe_sddl`]),
+//! a client identified by its token and a server by the pipe's owner and its process, held open
+//! while the Client checks it, a job object for every program the second service starts, and the
+//! DACLs that close the second service's process and threads to the process account
+//! (CLT-accounts-network-and-sysusers).
 //!
 //! Windows has no signals: a stop ends a program's job, and a signal is refused. A kind that would
 //! reload its agent by a signal reloads it by a restart there, as it does without a process account
@@ -503,8 +504,8 @@ pub(super) fn purge(supervisor: &str, dir: &Path, shared: &[PathBuf]) -> Result<
 
 /// The directories directly beneath `dir`, by their names, links and junctions left out: where the
 /// second service looks for what the process account wrote under a tombstone. Unix names the
-/// Client's directories its group writes; on Windows what the process account may write is
-/// granted by ACL ([`crate::platform::storage`]), which the service's own walk meets, so every directory is
+/// Client's directories its group writes; on Windows what the process account may write is granted
+/// by ACL ([`crate::platform::storage`]), which the service's own walk meets, so every directory is
 /// named and the walk passes over what holds nothing of its own.
 ///
 /// # Errors

@@ -696,10 +696,10 @@ pub fn copy_ca_beside(
 /// refusal never repeats what the file holds.
 ///
 /// The file is read as a privileged enrolment reads one, with `roots` and `state_dir` as the
-/// account's: a regular file of at most [`crate::connection::tls::MAX_PEM_BYTES`], so a FIFO or a device the
-/// service's account placed at the name never holds this step up, and through no link the account
-/// placed in its directories, such as one at the copy an earlier answer left in the data root
-/// (CLT-accounts-network-and-sysusers §11).
+/// account's: a regular file of at most [`crate::connection::tls::MAX_PEM_BYTES`], so a FIFO or a
+/// device the service's account placed at the name never holds this step up, and through no link
+/// the account placed in its directories, such as one at the copy an earlier answer left in the
+/// data root (CLT-accounts-network-and-sysusers §11).
 fn read_certificates(
     path: &Path,
     roots: &[&Path],

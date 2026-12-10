@@ -332,7 +332,9 @@ ones, and let the operator retire the classical client CA.
         [SRV-state-stores-contract-pair §9](SRV-state-stores-contract-pair.md);
       - the register holds no ML-DSA certificate of that Host, and no move of it waits;
       - every other rule of signing holds.
-    - Every other move waits in the pending queue for an operator. These are:
+    - Every other move waits in the pending queue for an operator. Until the fleet's move to
+      ML-DSA, which the human deferred on 2026-12-06, the Server answers such a move `BadRequest`
+      instead, and no queue holds it. These are:
       - a move from a certificate the register does not hold;
       - a move from a chain rooted in a certificate the Server did not sign, such as one an
         operator provisioned. Its first move waits once for an approval;
@@ -407,6 +409,9 @@ ones, and let the operator retire the classical client CA.
       ([OPS-operator-program-fleetctl §15](OPS-operator-program-fleetctl.md)).
     - A host takes `server-cas.pem` as its `server-ca.pem`, by an edit or a reinstall (clause 13).
 19. **The operator retires the classical client CA, and nothing retires it automatically.**
+    - This clause waits for the fleet's move to ML-DSA, which the human deferred on 2026-12-06.
+      Until then `server pki status` prints no summary of the move, `retire-classical-client-ca`
+      is not built, and `[client_ca]` keeps its classical key (clause 6).
     - `server pki status` opens the configured store read-only and reads the register of signed
       certificates.
     - For each client CA it prints the number of valid host certificates it issued.

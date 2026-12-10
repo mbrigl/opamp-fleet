@@ -1824,8 +1824,9 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
     whose peer is not the Client's account (`a_peer_of_another_uid_is_refused`). Closing the
     Client's connection stops every program the second service started
     (`closing_the_connection_stops_the_whole_process_group`).
-  - In `crates/fleet-agent/src/platform/storage.rs` and `csr.rs`: the modes and owning accounts of
-    clause 21, and that the Client's key stays `0600` and owned by the Client. The tests are
+  - In `crates/fleet-agent/src/platform/storage.rs` and
+    `crates/fleet-agent/src/connection/csr.rs`: the modes and owning accounts of clause 21, and
+    that the Client's key stays `0600` and owned by the Client. The tests are
     `with_a_process_account_its_group_reads_only_what_it_runs_on` and
     `with_a_process_account_the_request_and_the_certificate_are_owner_only`.
   - `crates/fleet-agent/tests/service_smoke.rs`
@@ -1932,7 +1933,7 @@ Tests that carry `Verifies: CLT-accounts-network-and-sysusers`:
     - The process and thread DACLs are the ones clause 19 names, and read back as such. A second
       service whose process or a thread carries another DACL does not listen. The Client refuses a
       peer whose process it cannot open, and one whose process has ended once the SCM has
-      answered. The tests are `win32.rs`
+      answered. The tests are `platform/win32.rs`
       `the_second_services_process_and_threads_leave_its_account_only_asking_and_waiting`, and
       `supervisor/channel/windows.rs`
       `a_second_service_listens_only_once_closed_to_the_process_account`,

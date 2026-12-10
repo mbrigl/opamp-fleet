@@ -21,9 +21,10 @@ pub(super) const LAUNCHD_EXIT_TIMEOUT: std::time::Duration = std::time::Duration
 pub(super) const LAUNCHD_POLL: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// Creates the directory of the second service's socket, or takes the one there, and gives it to
-/// the process account and its group, `0750`: only the process account writes it, and the
-/// Client's account, a member of that group (CLT-accounts-network-and-sysusers §21), reaches the socket. On macOS
-/// `service install` does this, as root, for what systemd's `RuntimeDirectory=` does for the unit.
+/// the process account and its group, `0750`: only the process account writes it, and the Client's
+/// account, a member of that group (CLT-accounts-network-and-sysusers §21), reaches the socket. On
+/// macOS `service install` does this, as root, for what systemd's `RuntimeDirectory=` does for the
+/// unit.
 ///
 /// The directory is made and opened through its held parent, without following a link, and changed
 /// through its own handle, so nothing placed at its name is followed. Its mode is set after its
@@ -166,10 +167,10 @@ pub(super) fn launchd_pid(print: &str) -> Option<u32> {
     })
 }
 
-/// The process the service manager runs as the second service (CLT-accounts-network-and-sysusers §19): launchd the
-/// job's `pid`, read from `launchctl print`, whose output launchd does not promise as an interface.
-/// `None` where launchd holds no such job (`launchctl` exits 113, "Could not find service"), or
-/// holds it without a process.
+/// The process the service manager runs as the second service (CLT-accounts-network-and-sysusers
+/// §19): launchd the job's `pid`, read from `launchctl print`, whose output launchd does not
+/// promise as an interface. `None` where launchd holds no such job (`launchctl` exits 113, "Could
+/// not find service"), or holds it without a process.
 ///
 /// # Errors
 /// Returns an error if `launchctl` cannot be run, or fails otherwise.
@@ -271,7 +272,8 @@ pub(super) fn load_removed_job(level: ServiceLevel, label: &ServiceLabel) -> Res
     }
 }
 
-/// Stops and deregisters a launchd job, and waits until launchd holds it no more (CLT-accounts-network-and-sysusers §16).
+/// Stops and deregisters a launchd job, and waits until launchd holds it no more
+/// (CLT-accounts-network-and-sysusers §16).
 ///
 /// A failed stop is passed over only where launchd holds no such job — one registered `Disabled`
 /// and never started is not loaded, and `launchctl stop` does not know it; a loaded job that

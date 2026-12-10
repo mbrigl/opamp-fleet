@@ -43,7 +43,8 @@ Five facts shape the decision:
 This record narrowed
 [SEC-tls13-bounded-input-capped-waits §5](SEC-tls13-bounded-input-capped-waits.md), which keeps
 TLS 1.3 alone, rustls, the three suites, `ring` for everything but one group, no OpenSSL and no
-`aws-lc-rs`. The human chose to narrow rather than supersede on 2026-12-05, after the precedent of
+`aws-lc-rs`. (SEC-agent-plane-ml-dsa-chains later took the ML-DSA signatures to `ml-dsa` too.)
+The human chose to narrow rather than supersede on 2026-12-05, after the precedent of
 [PKG-resume-bound-counts-waits](PKG-resume-bound-counts-waits.md). The rules by which it narrowed
 clauses of other records now stand in those clauses:
 

@@ -250,7 +250,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
    - The classical key is exactly one of `key_file`, a PKCS#8 PEM file, or `key_label`, the label
      of a private key object on the `[pkcs11]` token. Naming both or neither fails startup, naming
      the two keys.
-   - `[client_ca]` may name an ML-DSA pair beside the classical key, never in its place
+   - `[client_ca]` may name an ML-DSA pair beside the classical key. The pair in its place waits
+     for the deferred move of the fleet to ML-DSA
      ([SEC-agent-plane-ml-dsa-chains §6](SEC-agent-plane-ml-dsa-chains.md)).
    - The key is its own, never the listener's, because the CA key is the fleet's trust anchor.
    - The Server declares `AcceptsConnectionSettingsRequest` only while the section is present.
@@ -262,8 +263,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
    - The Server signs a CSR at once on a connection whose certificate chains to the client CA. A
      CSR on an enrolment connection waits for an operator
      ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
-   - A move to ML-DSA waits for an operator too
-     ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)) in two cases:
+   - A move to ML-DSA waits for an operator too, once the deferred move of the fleet is under way
+     ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)), in two cases:
      - its chain is not rooted in an approved enrolment;
      - it is not the Host's first move.
    - The Server refuses a renewal of either kind when the register holds the renewed certificate

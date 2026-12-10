@@ -211,6 +211,22 @@ None.
   one would build both programs. A development dependency never enters a release build.
 - **The release builds in CI only.** The human keeps the local gate full. A release build that
   fails only in CI, after a push, is what the local build is there to catch for a changed program.
+- **The local run of the whole workspace,** as the gate ran before 2026-12-07. It finds every
+  failure before a push. A branch that changed one crate, or none, waited up to half an hour, and
+  CI runs the same again on the pull request.
+- **Separate repositories per crate.** Each repository would build only its own crate. A change
+  across the crates, such as the ML-DSA work that touched every crate, would split into several
+  pull requests in a fixed order, and the one lockfile and the one toolchain of
+  [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md) would come apart.
+- **Only the changed crates, without the crates that depend on them.** It runs least. A change to
+  `fleet-core` that breaks `fleet-server` would pass locally and fail only in CI.
+- **A compiler cache such as sccache.** It spares a compile that ran before with the same inputs.
+  The workspace's incremental target directory already spares most of those. It spares no test
+  run, and it adds a tool to the Dev Container. It stays open beside this decision.
+- **A tool that computes the affected projects, such as `nx affected`.** It does what clause 5
+  does, for many build systems. It adds a Node.js tool to a lean Dev Container
+  ([NUC-container-hides-host-daemon](NUC-container-hides-host-daemon.md)), where Cargo already
+  reports the graph.
 
 ## Sources / Prior art
 

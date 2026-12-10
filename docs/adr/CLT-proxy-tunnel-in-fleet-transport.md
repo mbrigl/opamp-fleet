@@ -183,7 +183,8 @@ We will tunnel each connection the Client opens off the loopback through the HTT
    - The Client reads the proxy's response head up to 8 KiB. A longer head fails the attempt.
    - On a WebSocket, a byte that arrives past the head before the TLS handshake fails the attempt.
    - On HTTPS, `hyper-util` drops the bytes that arrive in the same read as the 200 head. The TLS
-     handshake that follows authenticates the Server as on a direct connection.
+     handshake that follows authenticates the Server as on a direct connection. The human accepted
+     this on 2026-12-07.
    - On a WebSocket, the Client resolves the proxy's name within one interval of
      [API-silent-websocket-is-ended §3](API-silent-websocket-is-ended.md). It tries each address
      of the proxy in turn.

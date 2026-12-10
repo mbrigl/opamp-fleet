@@ -549,9 +549,9 @@ fn upstream(config: &ClientConfig) -> Result<Connection, String> {
     if let Some((endpoint, token)) = config.enrolling_by_token() {
         endpoint.clone_into(&mut connection.endpoint);
         // `opamp-connect` takes the value as its own string, wiped when the connection is dropped:
-        // the copy is made here, at the call, and is not locked (SEC-secrets-wiped-client-copies-locked
-        // §3). Sized before it is filled, so no growth leaves a copy behind
-        // (SEC-secrets-wiped-client-copies-locked §2).
+        // the copy is made here, at the call, and is not locked
+        // (SEC-secrets-wiped-client-copies-locked §3). Sized before it is filled, so no growth
+        // leaves a copy behind (SEC-secrets-wiped-client-copies-locked §2).
         const SCHEME: &str = "Bearer ";
         let mut value = String::with_capacity(SCHEME.len() + token.len());
         value.push_str(SCHEME);

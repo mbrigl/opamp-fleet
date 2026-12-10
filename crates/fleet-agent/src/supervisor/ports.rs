@@ -314,8 +314,9 @@ pub trait HighWaterMarks: Send + Sync {
 }
 
 /// The Client's record of its security decisions (SEC-client-audit-record-chained §1), as an
-/// Agent's decisions reach it. The filesystem adapter is [`AuditFile`](crate::observability::audit::AuditFile).
-/// `agent` names a Supervisor; `None` is the Client's own Agent.
+/// Agent's decisions reach it. The filesystem adapter is
+/// [`AuditFile`](crate::observability::audit::AuditFile). `agent` names a Supervisor; `None` is the
+/// Client's own Agent.
 pub trait AuditRecord: Send + Sync {
     /// A package offer refused before anything is downloaded: `check` names the check that
     /// refused it, and `package` and `version` what was offered, empty where the offer named none.
@@ -423,9 +424,10 @@ pub struct OsInfo {
     pub build_id: Option<String>,
 }
 
-/// What the host says about itself — the Baseline's `os.*` and `host.*` (CLT-agent-and-gateway-measures) — and the
-/// time by its clock. Each fact is best effort: what the platform cannot answer is `None` and is
-/// then not reported at all. The platform adapter is [`SystemHost`](crate::platform::host::SystemHost).
+/// What the host says about itself — the Baseline's `os.*` and `host.*`
+/// (CLT-agent-and-gateway-measures) — and the time by its clock. Each fact is best effort: what the
+/// platform cannot answer is `None` and is then not reported at all. The platform adapter is
+/// [`SystemHost`](crate::platform::host::SystemHost).
 pub trait HostFacts: Send + Sync {
     /// The operating system's own description of itself.
     fn os(&self) -> &OsInfo;

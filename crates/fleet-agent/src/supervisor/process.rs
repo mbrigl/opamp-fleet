@@ -50,8 +50,8 @@ pub struct ProcessSpec {
     /// **Before every spawn, not once at install**, so a directory removed under a running fleet
     /// comes back on the next restart rather than taking the Supervisor down. Each lies beneath the
     /// Supervisor's `data` root and is made, with every directory on the way, by
-    /// [`crate::platform::storage::create_data_dir`]: what an agent writes about a host is not for every
-    /// local user to read. One outside `data` fails the spawn.
+    /// [`crate::platform::storage::create_data_dir`]: what an agent writes about a host is not for
+    /// every local user to read. One outside `data` fails the spawn.
     ///
     /// The program's own directories are **not** listed here — the install creates those
     /// ([`InstallTarget::prepare`]). This is for what the agent writes at run time, which lives

@@ -95,9 +95,10 @@ only when both signatures verify.
      alone.
 6. **The Server may hold it too, and only reports.**
    - `server.toml` may name `[packages] verification_key_ml_dsa`. With it, the Server checks each
-     ML-DSA signature as [PKG-signed-packages-and-delivery §19](PKG-signed-packages-and-delivery.md)
-     does for Ed25519:
-     - an entry's when it is written and when the store is loaded;
+     ML-DSA signature:
+     - an entry's when it is written and when the store is loaded, as
+       [PKG-signed-packages-and-delivery §19](PKG-signed-packages-and-delivery.md) does for
+       Ed25519;
      - a floor's when it is written and when the floors are listed.
    - It stores an invalid one and warns. The Client decides.
 
@@ -288,7 +289,7 @@ None.
 
 ## Enforcement
 
-Tests that will cite this record with `Verifies: PKG-signatures-hybrid-ml-dsa`:
+Tests that cite this record with `Verifies: PKG-signatures-hybrid-ml-dsa`:
 
 - in `crates/fleet-agent/src/packages/mod.rs`, that a Client with both keys takes an offer whose two
   signatures verify, refuses one where either fails, and refuses an Ed25519 signature alone before

@@ -97,11 +97,14 @@ here is any of these:
 3. **A copy is made only where a library takes ownership.** Where a crate demands an owned
    `String` or `Vec<u8>` of a secret, the code makes the copy at that call and nowhere earlier.
    While this project's code holds a crate's own type that implements `Zeroize`, such as
-   `PrivateKeyDer`, it wraps that value in `Zeroizing`.
+   `PrivateKeyDer`, it wraps that value in `Zeroizing`. The credentials this project's transport
+   crates hold for a connection, `opamp_connect::client::Connection::authorization` and
+   `fleet_transport::proxy::Proxy`'s `Proxy-Authorization`, are such copies: wiped when dropped,
+   and not locked.
 4. **What a library keeps is not wiped.** The following lie outside the reach of this project's
    code, and this decision makes no claim about them:
    - the keys `ring` holds inside `rcgen::KeyPair` and inside a rustls configuration;
-   - the copies `reqwest` and `p12-keystore` make;
+   - the copies `reqwest`, `http`'s `HeaderValue` and `p12-keystore` make;
    - the PostgreSQL password `tokio_postgres::Config::password` copies;
    - the S3 secret access key `AmazonS3Builder::with_secret_access_key` keeps;
    - the token the Managed Process receives.

@@ -14,8 +14,8 @@ pub(super) fn agents_socket_dir() -> PathBuf {
 pub const AGENTS_STOP_TIMEOUT_SECS: u32 = 30;
 
 /// What `service-manager` is handed as the unit's text: the Client's own systemd **system** unit
-/// (CLT-accounts-network-and-sysusers §7) where systemd is the native manager, and nothing — the crate's own
-/// rendering — for the user scope and every other manager.
+/// (CLT-accounts-network-and-sysusers §7) where systemd is the native manager, and nothing — the
+/// crate's own rendering — for the user scope and every other manager.
 pub(super) fn unit_contents(spec: &InstallSpec, systemd: bool) -> Result<Option<String>, String> {
     if !systemd || spec.level != ServiceLevel::System {
         return Ok(None);
@@ -23,20 +23,22 @@ pub(super) fn unit_contents(spec: &InstallSpec, systemd: bool) -> Result<Option<
     systemd_unit(spec, spec.run_as.as_deref().unwrap_or(ROOT)).map(Some)
 }
 
-/// What every system unit carries (CLT-accounts-network-and-sysusers §8): `/sys/fs/cgroup` becomes read-only. It does
-/// not imply `NoNewPrivileges=`, and no supported agent writes the cgroup tree itself.
+/// What every system unit carries (CLT-accounts-network-and-sysusers §8): `/sys/fs/cgroup` becomes
+/// read-only. It does not imply `NoNewPrivileges=`, and no supported agent writes the cgroup tree
+/// itself.
 pub(super) const EVERY_SYSTEM_UNIT: &[&str] = &["ProtectControlGroups=yes"];
 
-/// What a unit that runs as root carries on top (CLT-accounts-network-and-sysusers §8). Root holds `CAP_SYS_ADMIN`,
-/// so none of these implies `no_new_privs` there; under any other account each one would, and
-/// `sudo` and every setuid helper a Managed Process uses would stop working.
+/// What a unit that runs as root carries on top (CLT-accounts-network-and-sysusers §8). Root holds
+/// `CAP_SYS_ADMIN`, so none of these implies `no_new_privs` there; under any other account each one
+/// would, and `sudo` and every setuid helper a Managed Process uses would stop working.
 pub(super) const ROOT_UNIT: &[&str] = &[
     "ProtectKernelTunables=yes",
     "LockPersonality=yes",
     "RestrictRealtime=yes",
 ];
 
-/// The systemd system unit the Client registers for `account` (CLT-accounts-network-and-sysusers §7 and §8).
+/// The systemd system unit the Client registers for `account` (CLT-accounts-network-and-sysusers §7
+/// and §8).
 ///
 /// `ExecStart=` quotes the program and every argument, so any absolute path reaches the program as
 /// it was given. `Restart=` and `RestartSec=` say what [`RESTART_POLICY`] says. `User=` always
@@ -59,11 +61,11 @@ pub fn systemd_unit(spec: &InstallSpec, account: &str) -> Result<String, String>
     // connection, so its unit waits for nothing.
     let _ = writeln!(unit, "Wants=network-online.target");
     let _ = writeln!(unit, "After=network-online.target");
-    // The second service is started first (CLT-accounts-network-and-sysusers §17): `After=` orders both, and `Wants=`
-    // pulls it in at boot and on every start of the Client. Not `Requires=`: a second service that
-    // fails, or is stopped on its own, leaves the Client running — it still reports to the Server,
-    // its Supervisors report that their programs do not start, and it reaches the service again
-    // once the manager has restarted it.
+    // The second service is started first (CLT-accounts-network-and-sysusers §17): `After=` orders
+    // both, and `Wants=` pulls it in at boot and on every start of the Client. Not `Requires=`: a
+    // second service that fails, or is stopped on its own, leaves the Client running — it still
+    // reports to the Server, its Supervisors report that their programs do not start, and it
+    // reaches the service again once the manager has restarted it.
     if spec.agents.is_some() {
         let agents = agents_service_name();
         let _ = writeln!(unit, "Wants={agents}.service");
@@ -85,13 +87,14 @@ pub fn systemd_unit(spec: &InstallSpec, account: &str) -> Result<String, String>
     Ok(unit)
 }
 
-/// The second service's systemd system unit (CLT-accounts-network-and-sysusers §17): the same program as the Client's,
-/// under the process account, with the directives CLT-accounts-network-and-sysusers §8 sets for that account.
+/// The second service's systemd system unit (CLT-accounts-network-and-sysusers §17): the same
+/// program as the Client's, under the process account, with the directives
+/// CLT-accounts-network-and-sysusers §8 sets for that account.
 ///
 /// `RuntimeDirectory=` is where its socket lives: systemd creates it for the process account at
 /// every start, `0750`, so only that account and its group — the Client's account is in it
-/// (CLT-accounts-network-and-sysusers §21) — reach the socket, and removes it at the stop. `TimeoutStopSec=` outlasts
-/// the service's own stop of its programs.
+/// (CLT-accounts-network-and-sysusers §21) — reach the socket, and removes it at the stop.
+/// `TimeoutStopSec=` outlasts the service's own stop of its programs.
 ///
 /// # Errors
 /// Returns an error if a path is not UTF-8, or if the account name holds a character that would
@@ -285,8 +288,8 @@ pub(super) fn systemd_main_pid(show: &str) -> Option<u32> {
     show.trim().parse::<u32>().ok().filter(|pid| *pid != 0)
 }
 
-/// The process the service manager runs as the second service (CLT-accounts-network-and-sysusers §19): systemd the
-/// unit's `MainPID`, through its system bus. `None` where it runs none.
+/// The process the service manager runs as the second service (CLT-accounts-network-and-sysusers
+/// §19): systemd the unit's `MainPID`, through its system bus. `None` where it runs none.
 ///
 /// # Errors
 /// Returns why systemd could not be asked.
@@ -517,9 +520,9 @@ mod tests {
 
     /// The second service runs the same program under the process account, as `run --agents`
     /// serving the Client's uid, with its socket in a runtime directory only the account and its
-    /// group reach, and the directives CLT-accounts-network-and-sysusers §8 gives a unit that is not root.
-    /// Not on Windows, which registers no second service: the socket is a Unix path, and a Windows
-    /// build joins it with its own separator.
+    /// group reach, and the directives CLT-accounts-network-and-sysusers §8 gives a unit that is
+    /// not root. Not on Windows, which registers no second service: the socket is a Unix path, and
+    /// a Windows build joins it with its own separator.
     /// Verifies: CLT-accounts-network-and-sysusers
     #[cfg(unix)]
     #[test]
@@ -743,8 +746,9 @@ mod tests {
         );
     }
 
-    /// One level under the platform's base, named after the product — no `client` level asserting
-    /// a name the file contradicts, and no level holding the constant `default` (CLT-installed-service-capped-log).
+    /// One level under the platform's base, named after the product — no `client` level asserting a
+    /// name the file contradicts, and no level holding the constant `default`
+    /// (CLT-installed-service-capped-log).
     /// Verifies: CLT-installed-service-capped-log
     #[cfg(target_os = "linux")]
     #[test]

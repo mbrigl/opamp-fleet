@@ -564,12 +564,10 @@ Both binaries hold their configuration to a strict parse.
     - What a certificate means to this project stays in `fleet-core`: the host URI and its
       reading, the proofs, the naming and the ending rule.
 
-28. **A citation names today's path.**
-    - An ADR names the path its code has today.
-    - An ADR that still names a moved path governs the code at the new path until a normalization
-      restates it. The Context lists the paths the crate splits moved.
-    - A session that touches a moved path must read the ADRs that bind the old path. The binding
-      sensor matches paths alone.
+28. **An ADR that names a moved path governs the code at its new path.** Until a normalization
+    restates the record, the map of the Context holds for every ADR in force. A session that
+    touches a new path must read the ADRs that bind the old path. The binding sensor matches paths
+    alone.
 
 29. **`fleet-transport` holds the listener and the connect every end shares, below any protocol.**
     It took these from `opamp`:
@@ -796,13 +794,14 @@ None.
   would carry a prebuilt `rustls::ClientConfig` and `reqwest::Client`, and the listener a prebuilt
   `ServerConfig`, or a trait would hand them over. It keeps `opamp` free of a second crate of this
   workspace, which a registry user may prefer. Not chosen: the TLS 1.3 floor of clause 4 holds today
-  because `opamp` builds the configuration itself. Handed one, it would hold only where the
+  because `opamp-connect` builds the configuration itself. Handed one, it would hold only where the
   application keeps it. The human chose the direct dependency on 2026-12-07. The abstraction can
   still come in a later record when a user asks for it.
-- **`fleet-tls` depends on `fleet-pki` in every build.** Rejected: a classical build of `opamp`
-  would link `rcgen` and `x509-parser` for ML-DSA code it does not carry.
+- **`fleet-tls` depends on `fleet-pki` in every build.** Rejected: a classical build of
+  `opamp-connect` would link `rcgen` and `x509-parser` for ML-DSA code it does not carry.
 - **`fleet-tls` without a `client` feature.** Simpler. Rejected: `opamp`'s `server` feature would
-  then link `reqwest` and `webpki-roots`, which it does not today.
+  then link `reqwest` and `webpki-roots`, which it does not today. (The features were `opamp`'s
+  then and are `opamp-connect`'s now.)
 - **Keep `fleet_core::x509` and `opamp::tls` as modules that re-export the new crates.** The paths
   other ADRs name would stay true. Rejected for the reason clause 16 gives for `fleet-util`: an item
   would have two paths in use, and an ADR's *Applies to* would name a shim.
@@ -989,7 +988,8 @@ None.
   restates them, and clause 28 governs meanwhile. The normalization of 2026-12-10 restated every
   record in force.
 - Negative / trade-offs: the integration branches under `feat/` move their imports and paths by the
-  map in the Context when they are next rebased.
+  map in the Context, and by the map of the Client's regrouped modules in the hand-off of the
+  normalization of 2026-12-10, when they are next rebased.
 - Follow-ups: the first `cargo publish` of each crate; an abstraction of the TLS in `opamp-connect`
   if a registry user asks for one; traits over the transport and the clock if a user of another
   stack asks for them; neutral names for `fleet-transport` and `fleet-tls` once an outside user is

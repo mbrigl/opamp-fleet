@@ -1052,9 +1052,9 @@ impl Tree {
 ///   again under the same name gets afresh — and the Client's account owns it and the directory
 ///   it is in, the Supervisors' root;
 /// - `dir` itself is no link, and a link on the way to the Supervisors' root is followed only
-///   where root or the Client's account owns it, as the Client follows it
-///   ([`crate::platform::storage::handle::open_beneath`]) — never one of the process account's, this
-///   service's own;
+/// where root or the Client's account owns it, as the Client follows it
+/// ([`crate::platform::storage::handle::open_beneath`]) — never one of the process account's, this
+/// service's own;
 /// - each of `shared` is a path beneath it, of plain names alone;
 /// - no link is followed beneath `dir`, and an entry, a link included, is removed as what it is;
 /// - only what this service's account owns is removed.
@@ -1657,12 +1657,12 @@ impl Channel {
     }
 
     /// Asks the service to remove what the process account wrote in each of `removed` — the
-    /// Supervisor's name and its directory — and the Client cannot remove itself (CLT-accounts-network-and-sysusers §20),
-    /// one request per Supervisor: the service looks for its own entries in the
-    /// directories the Client shares for writing beneath the directory
-    /// ([`crate::platform::storage::handle::shared_for_writing`]). A file the process account owns in a
-    /// directory of the Client's is the Client's to remove too, and the purge that follows removes
-    /// it where the service did not.
+    /// Supervisor's name and its directory — and the Client cannot remove itself
+    /// (CLT-accounts-network-and-sysusers §20), one request per Supervisor: the service looks for
+    /// its own entries in the directories the Client shares for writing beneath the directory
+    /// ([`crate::platform::storage::handle::shared_for_writing`]). A file the process account owns
+    /// in a directory of the Client's is the Client's to remove too, and the purge that follows
+    /// removes it where the service did not.
     ///
     /// All of them are asked at once and waited for [`PURGE_ANSWER`] together, reaching the
     /// service included, however many there are: one apply waits for the service once.

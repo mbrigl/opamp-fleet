@@ -70,8 +70,8 @@ one pinned version, the doctests under `cargo test --doc`.
    - A test that fails once fails the run.
 4. **The serial group.**
    - `.config/nextest.toml` must declare one test group with `max-threads = 1`.
-   - The group holds a test only while a hidden order dependence keeps it from running beside the
-     others. The group names each by its binary and its name.
+   - The group must hold the tests that fail under cargo-nextest when run beside the others, each
+     named by its binary and its name.
    - The tests of `gateway_tls` and `packages` that installed no rustls provider install it
      themselves since `cca3d8478`, and `audit_export` takes a port reserved across processes since
      `7366316ab`. The group held the seven tests of `self_update_e2e` from the adoption of
@@ -144,8 +144,9 @@ None.
   CI's `rust` job and every local run of the whole workspace.
 - Positive: cargo-nextest runs each test in a process of its own. A new test that leans on another
   test's state fails at once instead of hiding.
-- Negative: the serial group stays declared while it holds no test, so a known defect has a place to
-  go. Only an ADR may put a test in it.
+- Negative: the serial group is a known defect that the record carries. The group is to be retired
+  test by test, and the whole group with the last fix. The last test left it in `93296254b`; the
+  declaration of clause 4 still stands, and retiring it is open.
 - Negative: the toolchain gains a tool to keep current. Its version has to move in two places at
   once, and a container created before a bump keeps its old binary.
 - Negative: each pass runs the tests in two steps, cargo-nextest and `cargo test --doc`.

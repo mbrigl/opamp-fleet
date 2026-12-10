@@ -212,7 +212,8 @@ find the bootstrap identity beside its program and enrol with it.
      Client learns that it may send one.
    - The CSR enters a pending queue keyed by its public key, so a re-sent CSR joins its own entry.
      The Client keeps its pending key and re-sends the same CSR until it is answered.
-   - The queue also holds the moves to ML-DSA that wait for an operator
+   - Once the deferred move of the fleet to ML-DSA is under way, the queue also holds the moves
+     that wait for an operator
      ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)). A member sends a
      move on its own connection, with the window open or closed.
    - The queue holds at most 1024 requests, enrolments and moves together.
@@ -261,8 +262,9 @@ find the bootstrap identity beside its program and enrol with it.
       request to a host.
     - Renewal by an Agent that holds a certificate from the client CA stays automatic
       ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)) and never
-      enters the queue. The one exception is a move to ML-DSA that the Server does not sign at
-      once ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)).
+      enters the queue. The one exception, once the deferred move of the fleet to ML-DSA is under
+      way, is a move that the Server does not sign at once
+      ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)).
     - The list and the Enrolments tab show such a move with its fields of
       [SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md). An enrolment's entry
       carries the `kind` `enrolment` and keeps its fields. The same routes decide both kinds.

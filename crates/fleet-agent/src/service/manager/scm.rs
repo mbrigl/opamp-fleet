@@ -1,5 +1,5 @@
-//! The Windows SCM backend of the service lifecycle (CLT-installed-service-capped-log): what the SCM
-//! is asked and reports, its command line, and the machine `Path` entry of a system install
+//! The Windows SCM backend of the service lifecycle (CLT-installed-service-capped-log): what the
+//! SCM is asked and reports, its command line, and the machine `Path` entry of a system install
 //! (CLT-windows-path-through-current).
 
 use super::*;
@@ -240,10 +240,10 @@ pub(super) fn user_registered_arguments() -> Result<Option<Vec<String>>, String>
     Ok(None)
 }
 
-/// Stops the Client, then the second service, and waits until each has stopped and its process
-/// has ended — the second service's programs with it (CLT-accounts-network-and-sysusers §19) — so that nothing runs
-/// under an account whose rights an install is about to change or take away, or a registration it
-/// is about to rewrite. Returns which ran.
+/// Stops the Client, then the second service, and waits until each has stopped and its process has
+/// ended — the second service's programs with it (CLT-accounts-network-and-sysusers §19) — so that
+/// nothing runs under an account whose rights an install is about to change or take away, or a
+/// registration it is about to rewrite. Returns which ran.
 ///
 /// # Errors
 /// Returns why one could not be stopped, or that one had not ended within the bound of a stop,
@@ -264,8 +264,8 @@ pub fn halt_for_change(level: ServiceLevel) -> Result<Halted, HaltError> {
     )
 }
 
-/// The process the service manager runs as the second service (CLT-accounts-network-and-sysusers §19): the SCM the
-/// service's process id (`QueryServiceStatusEx`). `None` where it runs none.
+/// The process the service manager runs as the second service (CLT-accounts-network-and-sysusers
+/// §19): the SCM the service's process id (`QueryServiceStatusEx`). `None` where it runs none.
 ///
 /// # Errors
 /// Returns why the SCM could not be asked.

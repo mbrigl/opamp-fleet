@@ -77,7 +77,7 @@ None.
   would know.
 - **Warn only.** The Server would start and issue as configured. Q-7 says a certificate *shall*
   end within 90 days, and a warning lets one live longer.
-- **Supersede SEC-admission-bootstrap-ca-optional with a record that carries the bound.** That
+- **Supersede the admission record of the time with a record that carries the bound.** That
   record decides admission, the Operator plane's guard, the revocation list and where the CA keys
   live. Restating all of it to add one bound is heavy, and a normalization restates the record
   anyway.

@@ -22,8 +22,8 @@ use crate::config::ClientConfig;
 use crate::shutdown::Shutdown;
 
 /// The body of floors the Gateway last fetched from one route, shared by every downstream request
-/// of that route: [`crate::packages::floors::PATH`] by default, [`crate::packages::floors::PATH_ML_DSA`] for
-/// [`Relayed::pairs`].
+/// of that route: [`crate::packages::floors::PATH`] by default,
+/// [`crate::packages::floors::PATH_ML_DSA`] for [`Relayed::pairs`].
 #[derive(Clone, Default)]
 pub struct Relayed {
     body: Arc<RwLock<Option<Vec<u8>>>>,

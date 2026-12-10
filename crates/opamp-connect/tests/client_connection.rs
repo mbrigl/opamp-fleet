@@ -150,7 +150,9 @@ fn connection(endpoint: String, pki: &Pki, identity: Option<Identity>) -> Connec
 fn described(endpoint: String, tls: ClientTls) -> Connection {
     Connection {
         endpoint,
-        authorization: Some(zeroize::Zeroizing::new("Bearer secret".to_string())),
+        authorization: Some(opamp_connect::client::connection::Zeroizing::new(
+            "Bearer secret".to_string(),
+        )),
         tls,
         max_message_size: 4096,
         heartbeat: None,

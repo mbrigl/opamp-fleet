@@ -224,7 +224,8 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
      ([SEC-agent-plane-ml-dsa-chains §18](SEC-agent-plane-ml-dsa-chains.md)).
    - `opamp-fleetctl pki retire-classical-client-ca` writes a client CA file and a `[client_ca]`
      fragment without the classical client CA
-     ([SEC-agent-plane-ml-dsa-chains §19](SEC-agent-plane-ml-dsa-chains.md)).
+     ([SEC-agent-plane-ml-dsa-chains §19](SEC-agent-plane-ml-dsa-chains.md)). It waits for the
+     deferred move of the fleet to ML-DSA and is not built yet.
    - `opamp-fleetctl pki status` says when the certificates in the offline directory end.
      `server pki status` says when those of the Server host end.
    - The Server's command runs and exits before the Server starts serving, like
@@ -450,7 +451,8 @@ exception is `gpgv`, for an upstream that signs with OpenPGP.
     - Each prints every certificate with its subject, its serial, its end and the days left.
     - Each exits `0` when no certificate is ending in the sense of clause 21, `1` when one is, and
       `2` when one has ended. A monitoring job may so run it.
-    - `server pki status` also prints the register's summary of the move to ML-DSA
+    - Once the deferred move of the fleet to ML-DSA is under way, `server pki status` also prints
+      the register's summary of the move
       ([SEC-agent-plane-ml-dsa-chains §19](SEC-agent-plane-ml-dsa-chains.md)). A Host still on a
       classical certificate changes no exit code. A store it cannot read makes it exit `1` at least,
       the code of an ending certificate.
