@@ -781,21 +781,17 @@ async fn a_token_file_the_client_cannot_delete_is_named_in_a_warning() {
     assert!(file.exists(), "the file stays");
 }
 
-/// Whether the certificate the Client holds names the client CA in `dir` as its issuer.
+/// Whether the certificate the Client holds names the client CA in `dir` as its issuer and
+/// carries the CA's signature.
 fn issued_by_the_client_ca(state_dir: &Path, dir: &Path) -> bool {
-    let subject_of = |path: &Path, issuer: bool| {
-        let pem = std::fs::read(path).expect("a certificate");
-        let (_, block) = x509_parser::pem::parse_x509_pem(&pem).expect("PEM");
-        let cert = block.parse_x509().expect("a certificate").to_owned();
-        let name = if issuer {
-            cert.issuer().as_raw()
-        } else {
-            cert.subject().as_raw()
-        };
-        name.to_vec()
-    };
-    subject_of(&state_dir.join("client-cert.pem"), true)
-        == subject_of(&dir.join("client-ca.pem"), false)
+    let held = std::fs::read(state_dir.join("client-cert.pem")).expect("the held certificate");
+    let ca = std::fs::read(dir.join("client-ca.pem")).expect("the client CA");
+    let (_, held) = x509_parser::pem::parse_x509_pem(&held).expect("PEM");
+    let (_, ca) = x509_parser::pem::parse_x509_pem(&ca).expect("PEM");
+    let held = held.parse_x509().expect("a certificate");
+    let ca = ca.parse_x509().expect("a certificate");
+    held.issuer().as_raw() == ca.subject().as_raw()
+        && held.verify_signature(Some(ca.public_key())).is_ok()
 }
 
 /// A Server whose `[enrolment]` names `token_listen` and no `bootstrap_ca_file`
@@ -849,7 +845,8 @@ async fn a_fleet_without_a_bootstrap_ca_enrols_by_token_and_admits_the_issued_ce
 /// and the Agent plane refuses it: no certificate is issued, no Agent appears, and a connection
 /// with what the Client holds — no client certificate — is refused in the handshake
 /// (SEC-admission-bootstrap-ca-optional §17). Over `https://`, whose poll of a second brings the
-/// rejection; a WebSocket reconnects after a lost connection at a random delay of up to 30 s.
+/// rejection; the Server ends an enrolling WebSocket on its rejection, and the Client reconnects
+/// after a random delay of up to 30 s.
 /// Verifies: SEC-admission-bootstrap-ca-optional, SEC-enrolment-by-token
 #[tokio::test(flavor = "multi_thread")]
 async fn a_fleet_without_a_bootstrap_ca_admits_nothing_of_a_rejected_token_request() {
