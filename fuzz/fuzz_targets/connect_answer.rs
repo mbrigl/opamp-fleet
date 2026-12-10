@@ -117,7 +117,8 @@ fuzz_target!(|data: &[u8]| {
                 "a tunnel opened with bytes past the head read"
             );
             assert!(
-                answer.starts_with(b"HTTP/1.1 200") || answer.starts_with(b"HTTP/1.0 200"),
+                (answer.starts_with(b"HTTP/1.1 200") || answer.starts_with(b"HTTP/1.0 200"))
+                    && matches!(answer[12], b' ' | b'\r' | b'\n'),
                 "a tunnel opened on an answer that is no 200"
             );
         }
@@ -128,6 +129,10 @@ fuzz_target!(|data: &[u8]| {
             assert!(
                 end.is_some(),
                 "an unended head was refused as an answer: {message}"
+            );
+            assert!(
+                !message.contains("past 8192 bytes"),
+                "a head within the limit was refused as too long: {message}"
             );
             assert!(
                 !message.contains("QWxh"),
