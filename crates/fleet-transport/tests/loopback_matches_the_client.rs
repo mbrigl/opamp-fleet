@@ -1,11 +1,13 @@
 //! The host the loopback rule reads is the host the client connects to: `host_of` is set against
-//! the URL parser reqwest connects with, over URLs that split by hand and by WHATWG differently.
+//! the URL parsers the clients connect with, reqwest's (WHATWG) and `http::Uri`, which the
+//! WebSocket driver and the OTLP exporter take, over URLs that split by hand and by them
+//! differently.
 
 use fleet_transport::loopback::{check_url, host_of};
 
-/// Every URL the rule accepts as plaintext names the same loopback host to the client's parser
+/// Every URL the rule accepts as plaintext names the same loopback host to each client's parser
 /// (specification Q-1), and every URL whose host the rule reads as a loopback IP, the host that
-/// bypasses a proxy, is one the client connects to on the loopback too
+/// never goes through a proxy, is one the client connects to on the loopback too
 /// (CLT-proxy-tunnel-in-fleet-transport §3).
 /// Verifies: SEC-connection-settings-never-plaintext, CLT-proxy-tunnel-in-fleet-transport, Q-1
 #[test]
@@ -52,6 +54,18 @@ fn the_loopback_rule_reads_the_host_the_client_connects_to() {
                 on_loopback,
                 "{url}: read as the loopback, the client connects to {client_host:?}"
             );
+        }
+        #[cfg(feature = "client")]
+        if fleet_transport::loopback::is_plaintext(url) && check_url(url).is_ok() {
+            if let Ok(uri) = url.parse::<tokio_tungstenite::tungstenite::http::Uri>() {
+                let host = uri
+                    .host()
+                    .map(|host| host.trim_start_matches('[').trim_end_matches(']'));
+                assert!(
+                    matches!(host, Some("127.0.0.1" | "::1")),
+                    "{url} was accepted, and http::Uri reads {host:?}"
+                );
+            }
         }
         if fleet_transport::loopback::is_plaintext(url) && check_url(url).is_ok() {
             let client_host =
