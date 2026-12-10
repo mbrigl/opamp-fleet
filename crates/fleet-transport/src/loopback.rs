@@ -32,10 +32,13 @@ pub fn is_plaintext(url: &str) -> bool {
 }
 
 /// The host of `url`, without credentials or port; a bracketed IPv6 host keeps its brackets off.
+/// The authority ends where the client's URL parser (WHATWG, for `http`, `https`, `ws` and
+/// `wss`) ends it: at `/`, `\`, `?` or `#`. So `http://evil.example\@127.0.0.1/` is
+/// `evil.example`, as the client would connect.
 #[must_use]
 pub fn host_of(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = rest.split(['/', '\\', '?', '#']).next().unwrap_or("");
     let host_port = authority
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);
@@ -102,5 +105,21 @@ mod tests {
         ] {
             assert!(check_url(url).is_err(), "{url} was accepted");
         }
+    }
+
+    /// A backslash ends the authority, as the client's URL parser ends it, so a plaintext URL
+    /// that names the loopback behind one is refused (specification Q-1).
+    /// Verifies: SEC-connection-settings-never-plaintext, Q-1
+    #[test]
+    fn a_backslash_does_not_hide_a_host_behind_the_loopback() {
+        for url in [
+            "http://evil.example\\@127.0.0.1/",
+            "ws://evil.example\\@127.0.0.1:4320/v1/opamp",
+            "http://evil.example\\@[::1]/x",
+        ] {
+            assert!(check_url(url).is_err(), "{url} was accepted");
+        }
+        assert_eq!(host_of("http://evil.example\\@127.0.0.1/"), "evil.example");
+        assert_eq!(host_of("https://a\\b@127.0.0.1:443/"), "a");
     }
 }

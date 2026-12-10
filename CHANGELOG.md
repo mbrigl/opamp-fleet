@@ -311,6 +311,16 @@ carries a date once its tag exists.
 
 ### Fixed
 
+- **A backslash no longer hides a remote host behind the loopback rule**
+  ([SEC-connection-settings-never-plaintext](docs/adr/SEC-connection-settings-never-plaintext.md),
+  Q-1). `ws://` and `http://` are allowed to `127.0.0.1` and `::1` alone, but the check ended a
+  URL's host at `/`, `?` or `#` only, while the HTTP client of the Server's `[audit.export]` and
+  `[blobs.s3]` and of the Client's `http://` endpoint, for OpAMP or for enrolment, also ends it at
+  `\`. So `http://evil.example\@127.0.0.1/` passed as loopback there, and the connection went in
+  plaintext to `evil.example`. A `ws://` endpoint and the telemetry endpoints refused such a URL
+  when connecting already. The check now ends the host where those clients do. **What to do:**
+  nothing; a configuration that writes such a URL fails at start now, naming it.
+
 - **An HTTP/2 response its peer strands behind a lowered window ends its connection**
   ([SEC-writes-held-to-pace-floor §1](docs/adr/SEC-writes-held-to-pace-floor.md)). After a
   response body ended, h2 could still queue its last frames. A peer that then lowered its stream

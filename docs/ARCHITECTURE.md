@@ -9,7 +9,7 @@
 > **Kept current by:** Markus Brigl. A document everyone may edit and nobody owns is
 > the one that goes stale.
 >
-> **Last design revision:** 2026-12-06, due after 50 changes. The revision that took the count
+> **Last design revision:** 2026-12-10, due after 50 changes. The revision that took the count
 > moves the date; the number is this project's to set; a sensor counts the changes outside
 > `docs/` since the commit that set the date and says when the next is due
 > ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
@@ -479,9 +479,15 @@ nowhere and the test does not exempt it.
   material each plane serves with — the Agent plane requiring a client certificate in the
   handshake, the Operator plane asking for none and serving `[rest.tls]`'s certificate when the
   section is present
-  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)) — and
-  tells a member's certificate from a bootstrap one by its
-  issuer. Behind the feature `post-quantum`, the Agent plane also serves the ML-DSA chain of
+  ([SEC-tls13-bounded-input-capped-waits](adr/SEC-tls13-bounded-input-capped-waits.md)), and the
+  enrolment listener serving the Agent plane's certificate and asking for no client certificate
+  ([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)) — and
+  tells a member's certificate, one a CA of `client_ca_file` issued directly, from a bootstrap
+  one; without `[enrolment] bootstrap_ca_file` there is no bootstrap one, and any other fails
+  admission ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
+  The enrolment listener is a third listener of an instance that opens the Agent plane, at
+  `[enrolment] token_listen`, and opens no plane of its own. Behind the feature `post-quantum`,
+  the Agent plane also serves the ML-DSA chain of
   `[tls] cert_file_ml_dsa` beside the classical one, and `client_ca_file` may hold the ML-DSA
   client CA ([SEC-agent-plane-ml-dsa-chains](adr/SEC-agent-plane-ml-dsa-chains.md)).
   `tls` reads the files of both planes on every instance, whichever it opens. An instance
@@ -501,11 +507,18 @@ nowhere and the test does not exempt it.
   every member the floors on `/v1/package-floors`
   ([PKG-versions-high-water-mark-floor](adr/PKG-versions-high-water-mark-floor.md)), and those
   signed with both keys on `/v1/package-floors/ml-dsa-65`
-  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). Two core
+  ([PKG-signatures-hybrid-ml-dsa](adr/PKG-signatures-hybrid-ml-dsa.md)). On the enrolment
+  listener, `transport::enrolment_router` serves `/v1/opamp` alone, and `AgentCases::admit_token`
+  reads the `Authorization: Bearer` token before any body, then the window; the CSR of an admitted
+  request is filed as an enrolment connection's is, under the token as its requester, and counts
+  toward the token's `max_hosts` in the same step
+  ([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)). Three core
   modules hold the state behind it: `enrolment`, the operator-opened window, the queue of requests
-  an operator approves or rejects through `operator_cases`, and the rejected keys, refused beyond
-  the window, and `throttle`, the per-address back-off after repeated failures, which both planes
-  use ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
+  an operator approves or rejects through `operator_cases`, each requested by a bootstrap
+  certificate or a token, and the rejected keys, refused beyond the window; `enrolment_token`,
+  the tokens the operator issues, lists and deletes; and `throttle`, the per-address back-off
+  after repeated failures, which both planes and the enrolment listener use
+  ([SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
   `revocation` holds the register of issued certificates, the revocation list and the Hosts —
   each with the subject values of its certificate, its Gateway mark and the Agents bound to it —
   behind the `LedgerStore` port
@@ -664,8 +677,13 @@ nowhere and the test does not exempt it.
   (`service::enrol::prepare`). A run that answered the questionnaire or
   `--endpoint` hands the enrolment the endpoint and the CA certificates it copied
   (`config_init::Answered`), which stand in for what the file says by then; the answered CA file
-  itself is read as the enrolment reads one, and only its certificates are kept. `--endpoint` over a
-  kept file refuses the enrolment where the file names another endpoint. With `--no-wait` the
+  itself is read as the enrolment reads one, and only its certificates are kept. With `--proxy` and
+  Basic, the install copies `--proxy-password-file` owner-only into the data root as
+  `proxy-password`, the new file's `[proxy] password_file` names the copy, and the enrolment the
+  run answered goes through the answered proxy; a kept file takes none of the proxy options
+  ([CLT-proxy-tunnel-in-fleet-transport](adr/CLT-proxy-tunnel-in-fleet-transport.md)).
+  `--endpoint` over a kept file refuses the enrolment where the file names another endpoint. With
+  `--no-wait` the
   install connects to nothing: `service::enrol::leave` writes the identity it read into the state
   directory, owner-only, and starts the service. The service's start reads it back once, at most
   64 KiB (`take_left`), enrols with it through the install's loop before any Supervisor
@@ -884,6 +902,12 @@ rejected before its request arrives — and the certificate it
 gets names a new host and carries the subject values `tls` read from the bootstrap certificate
 and `ca` checked again, never the CSR's; every renewal carries the predecessor's
 ([SEC-bootstrap-certificates-and-enrolment](adr/SEC-bootstrap-certificates-and-enrolment.md)).
+A host may instead ask with an enrolment token, which the Server shows once at its issue and
+keeps only as a hash: the token goes to the enrolment listener, never through a Gateway; its
+request waits in the same queue, and its certificate carries the token's subject values. A fleet
+whose hosts all enrol by token sets no bootstrap CA at all
+([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md),
+[SEC-admission-bootstrap-ca-optional](adr/SEC-admission-bootstrap-ca-optional.md)).
 A renewal of a certificate the register holds takes its Host and subject values from the register,
 and is refused when the certificate carries another key than the register's entry. A certificate
 outside the register renews under the Host derived from its issuer and serial, never its SAN's
@@ -894,6 +918,10 @@ registered: `service::enrol` runs the Client's own Agent over the ordinary `tran
 bootstrap pair, or the identity a `bootstrap.p12` opened to, until the issued certificate is in
 the state directory
 ([SEC-bootstrap-certificates-and-enrolment](adr/SEC-bootstrap-certificates-and-enrolment.md)).
+With `--enrolment-token-file`, the install copies the token into the state directory and starts
+the service, and the service's start enrols with it (`service::enrol::with_token`) against
+`[enrolment] endpoint`, then deletes the token file once its issued certificate has connected
+([SEC-enrolment-by-token](adr/SEC-enrolment-by-token.md)).
 From then on the Client renews at two thirds of the certificate's life,
 proving with the old key which certificate it renews. A revocation closes the sessions it
 concerns at once, on every instance by its notification, and follows every renewal.
@@ -932,7 +960,12 @@ the `.deb`, `.rpm` and `.msi` from `packaging/`, and the Server's image
 ([OPS-releases-glibc-floor-installers](adr/OPS-releases-glibc-floor-installers.md)). It renders
 `install.sh`, `install.ps1` and the winget manifest with the release's checksums
 ([CLT-install-script-and-winget](adr/CLT-install-script-and-winget.md),
-[CLT-install-script-holds-its-msi](adr/CLT-install-script-holds-its-msi.md)). The Linux packages
+[CLT-install-script-holds-its-msi](adr/CLT-install-script-holds-its-msi.md)). Both scripts fetch
+the release through the proxy their `--proxy` or `-Proxy` names. `install.sh` passes the proxy
+options on to `service install`; `install.ps1` passes them to the `.msi` as `PROXY`, `NOPROXY`,
+`PROXYUSERNAME` and `PROXYPASSWORDFILE`, which the `.msi` hands to `service install`
+([CLT-proxy-tunnel-in-fleet-transport](adr/CLT-proxy-tunnel-in-fleet-transport.md)). The Linux
+packages
 ship `sysusers.conf`, which declares the service's account to `systemd-sysusers`
 ([CLT-accounts-network-and-sysusers](adr/CLT-accounts-network-and-sysusers.md)).
 
