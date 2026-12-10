@@ -545,8 +545,8 @@ name="a change to fleet-tls"
 check "$name: the check passes" test "$RC" -eq 0
 ran "$name" "nextest run -p fleet-tls --locked --features $PQ --retries 0 -E package(=fleet-tls)"
 ran "$name" "test -p fleet-tls --locked --features $PQ --doc"
-check "$name: the default list is not read" \
-  test "$(grep -cxF "nextest list -p fleet-tls -p opamp-connect -p fleet-server -p fleet-agent -p fleet-tools --locked -T oneline" <<< "$CALLS")" -eq 0
+check "$name: the default list is not read, only the list of the build with the feature" \
+  test "$(grep -c '^nextest list ' <<< "$CALLS")" -eq 1
 check "$name: the count takes no test of a crate of the cryptography outside the pass" \
   grep -qxF "check-rust: the post-quantum pass runs 1 tests, those the feature changes; CI runs every test of both passes." <<< "$OUT"
 
@@ -564,9 +564,9 @@ for crate in fleet-core opamp fleet-transport opamp-connect; do
 done
 not_ran "a change to fleet-core" "nextest run -p fleet-pki --locked --no-default-features --features issue --retries 0"
 
-# The feature reaches only the direct dependencies: Cargo refuses a feature of a crate further
-# away, which takes it through its parent's own feature. A resolve in which fleet-tls depends on
-# no crate of the pass: a change to it turns the feature on in fleet-tls alone.
+# The feature reaches the affected crates of the pass and their direct dependencies, and no other
+# crate of the pass. A resolve in which fleet-tls depends on no crate of the pass: a change to it
+# turns the feature on in fleet-tls alone, not in fleet-pki.
 awk '/^0/ { block = $1 } !(block == "0fleet-tls" && /^1fleet-pki /)' "$work/graph" > "$work/graph-chain"
 branch crates/fleet-tls/src/lib.rs
 GRAPH="$work/graph-chain" rust --changed

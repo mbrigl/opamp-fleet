@@ -757,8 +757,9 @@ fn keygen_into(dir: &Path, ml_dsa: bool) -> Result<String, String> {
 
 /// The ML-DSA-65 key a seed file from `keygen --ml-dsa` holds, derived by `fleet-pki`. The seed
 /// is read into a buffer wiped on drop, and the key wipes itself when it is dropped
-/// (SEC-secrets-wiped-client-copies-locked). In a build without ML-DSA-65 the options that reach
-/// here are refused first, and `fleet-pki` would refuse the seed.
+/// (SEC-secrets-wiped-client-copies-locked). The length is checked here, so the refusal names the
+/// file; `fleet-pki` checks it again. In a build without ML-DSA-65 the options that reach here are
+/// refused first.
 fn load_ml_dsa_key(path: &Path) -> Result<MlDsaKey, String> {
     let bytes = std::fs::read(path)
         .map(Zeroizing::new)

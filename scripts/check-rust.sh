@@ -429,8 +429,9 @@ if in_scope fleet-tls; then
 fi
 # With --changed, the post-quantum pass tests what the feature changes
 # (DEV-local-pq-tests-what-differs §11): every test and doctest of the crates whose cryptography and
-# handshake it changes, and in the other crates the tests the build with the feature lists alone.
-# Each list is read with the selection of its own pass, so it shares that pass's build. Without
+# handshake it changes, and in the other crates the tests the build with the feature lists alone;
+# while the pass holds fleet-pki and fleet-tls alone, there is no other crate, and the list of the
+# default build is not read. Each list is read with the selection of its own pass, so it shares that pass's build. Without
 # --changed, as CI runs it, the pass runs every test.
 pq_crypto=(fleet-pki fleet-tls)
 if ((${#pq_packs[@]})) && ((changed_mode)); then

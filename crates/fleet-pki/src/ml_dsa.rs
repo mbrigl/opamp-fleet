@@ -213,10 +213,9 @@ impl MlDsaKey {
     /// The key a 32-byte seed derives; fails, as the build carries no ML-DSA-65.
     ///
     /// # Errors
-    /// Returns an error when `seed` is not [`SEED_LEN`] bytes long, and else that the build
-    /// carries no ML-DSA-65.
+    /// Returns that the build carries no ML-DSA-65.
     pub fn from_seed(seed: &[u8]) -> Result<Self, String> {
-        check_seed(seed)?;
+        let _ = seed;
         Err(ABSENT.to_string())
     }
 
@@ -258,15 +257,6 @@ impl MlDsaKey {
     pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, String> {
         let _ = message;
         match self.0 {}
-    }
-}
-
-/// Refuses a seed that is not [`SEED_LEN`] bytes long, in every build.
-fn check_seed(seed: &[u8]) -> Result<(), String> {
-    if seed.len() == SEED_LEN {
-        Ok(())
-    } else {
-        Err(format!("a seed is {SEED_LEN} bytes, not {}", seed.len()))
     }
 }
 
@@ -522,7 +512,8 @@ mod tests {
     }
 
     /// Without the feature no signing key is made, fresh, from its 32-byte seed or read from a
-    /// PKCS#8 `seed` form, and a key file of ML-DSA-65 is no key at all; the identifier is still told apart by its name.
+    /// PKCS#8 `seed` form, and a key file of ML-DSA-65 is no key at all; the identifier is still
+    /// told apart by its name.
     /// Verifies: DEV-post-quantum-in-tls-pki
     #[cfg(not(feature = "post-quantum"))]
     #[test]
@@ -539,16 +530,11 @@ mod tests {
             ABSENT
         );
         assert!(crate::key::Key::generate_ml_dsa_65().is_err());
-        // A package key from its seed: refused for the build, and a seed of another length is
-        // refused by its length, as in a build with the feature. `public_key` and `sign` take a
+        // A package key from its seed is refused for the build. `public_key` and `sign` take a
         // key, and none is made.
         assert_eq!(
             MlDsaKey::from_seed(&[7; SEED_LEN]).expect_err("absent"),
             ABSENT
-        );
-        assert_eq!(
-            MlDsaKey::from_seed(&[7; 31]).expect_err("short"),
-            "a seed is 32 bytes, not 31"
         );
         assert!(names_ml_dsa_65(ID_ML_DSA_65));
         assert!(!names_ml_dsa_65("2.16.840.1.101.3.4.3.17"));

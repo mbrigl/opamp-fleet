@@ -113,7 +113,13 @@ impl MlDsaKey {
     /// # Errors
     /// Returns an error when `seed` is not [`super::SEED_LEN`] bytes long.
     pub fn from_seed(seed: &[u8]) -> Result<Self, String> {
-        super::check_seed(seed)?;
+        if seed.len() != super::SEED_LEN {
+            return Err(format!(
+                "a seed is {} bytes, not {}",
+                super::SEED_LEN,
+                seed.len()
+            ));
+        }
         let mut held = Zeroizing::new(ml_dsa::Seed::default());
         held.copy_from_slice(seed);
         Ok(Self(Box::new(ml_dsa::SigningKey::from_seed(&held))))
