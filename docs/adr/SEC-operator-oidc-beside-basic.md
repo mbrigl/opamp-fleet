@@ -3,51 +3,51 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-11-15
 - **Deciders:** Markus Brigl
-- **Applies to:** the OpAMP endpoint and both transports in `crates/fleet-server/src/transport.rs` and `crates/fleet-agent/src/transport/`, TLS in `crates/opamp/src/tls.rs`, `crates/fleet-server/src/tls.rs` and `crates/fleet-agent/src/tls.rs`, the plaintext rule in `crates/opamp/src/client/connection.rs`, the reconnect delays in `crates/opamp/src/client/backoff.rs` and `crates/opamp/src/client/ws.rs`, the wait an `Unavailable` names in `crates/opamp/src/client/protocol.rs`, how every listener binds and serves and how it reads a request body or a WebSocket message in `crates/opamp/src/server/`, the package upload in `crates/fleet-server/src/api.rs`, `crates/fleet-server/src/listen.rs` and `main.rs`, the `rustls` features in `Cargo.toml`, the `listen`, `max_connections`, `max_new_connections_per_sec`, `[rest]`, `[tls]` and `[rest.tls]` keys of `server.toml` and their parsing and startup checks in `crates/fleet-server/src/config.rs`, the certificates `server pki status` lists and the running Server watches in `crates/fleet-server/src/pki.rs`, `config/server.toml`, the message limit in `crates/fleet-server/src/agent_rate.rs`, `on_message` and `on_unreadable` of the Server's handler, the enrolment refusals in `enrol` of `crates/fleet-server/src/agent_cases.rs`, the download guard `admit_download` in `crates/fleet-server/src/transport.rs` and `crates/fleet-server/src/agent_cases.rs`, every `Unavailable` reply in `crates/fleet-server/src/agent_cases.rs`, `crates/fleet-server/src/fleet/session.rs` and `crates/fleet-server/src/fleet/approval.rs`, the `[agent_rate_limit]` section of `server.toml` and its startup warning, the `agent_rate.throttled` audit event, every outbound connection the Server opens, and every document that tells an operator which certificate the Operator plane serves or how a browser or `opamp-fleetctl` trusts it; admission on `/v1/opamp`, the package download route and `/v1/gateway/revocations` in `crates/fleet-server/src/transport.rs`, their guard and the list's composition in `crates/fleet-server/src/agent_cases.rs`, the list's path and body in `crates/fleet-core/src/revocation_list.rs`, `crates/fleet-server/src/tls.rs` and `crates/fleet-server/src/ca.rs`, the Operator plane's credential and guard in `crates/fleet-server/src/credentials.rs`, `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/operator_cases.rs`, admission throttling in `crates/fleet-server/src/throttle.rs`, the WebSocket session loop and the close frame `crates/opamp/src/server.rs` sends, the serial numbers `crates/fleet-server/src/ca.rs` assigns, the revocation list in `crates/fleet-server/src/revocation.rs` and `crates/fleet-server/src/fs/revocation.rs`, the `/api/v1/revocations` route, the reading of a CSR in `crates/fleet-server/src/ca.rs` and its handling in `crates/fleet-server/src/fleet/approval.rs`, the Client's identity, CSR and renewal in `crates/fleet-agent/src/config.rs`, `crates/fleet-agent/src/tls.rs` and `crates/fleet-agent/src/csr.rs`, the identity it presents on a download in `crates/fleet-agent/src/packages.rs`, the `[tls]`, `[client_ca]`, `[enrolment]`, `[admission_throttle]` and `[rest.auth]` sections of `server.toml`, the `[tls]` section of `supervisor.toml`, an `[auth]` section in either file, the Server's `hash-credential` and `pki status` commands in `crates/fleet-server/src/main.rs`, the `CertificateSigner` port in `crates/fleet-server/src/fleet.rs` and every PKCS#11 adapter beside the local CA in `crates/fleet-server/src/pkcs11.rs` and `crates/fleet-core/src/pkcs11.rs`, the signing of bootstrap certificates in `crates/fleet-server/src/bootstrap.rs`, the `[pkcs11]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, the `pki init`, `pki token-init` and `pki bootstrap-ca` commands in `crates/fleet-tools/src/pki.rs`, the `cryptoki` dependency of the Server and of `crates/fleet-tools` in `Cargo.toml` and `deny.toml`, SoftHSM2 with its `softhsm2.conf` and token directory in the Dev Container and on the CI runner, `docs/ARCHITECTURE.md`, and every document that tells an operator where the CA keys live; the Operator plane's guard and its `401` in `crates/fleet-server/src/api.rs`, the token validation and the issuer's key cache beside it, the actor of every Operator-plane audit entry, the sign-in of the bundled UI under `crates/fleet-server/static/`, the Operator plane's Content Security Policy, the `[rest.auth.oidc]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, the `jsonwebtoken` dependency in `Cargo.toml` and `deny.toml`, the outbound connection to the issuer, and every document that tells an operator how to sign in
-- **Supersedes:** [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md), [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)
+- **Applies to:** the OpAMP endpoint and both transports in `crates/fleet-server/src/transport.rs` and `crates/fleet-agent/src/connection/transport.rs`, TLS in `crates/fleet-tls/src/lib.rs`, `crates/fleet-server/src/tls.rs` and `crates/fleet-agent/src/connection/tls.rs`, the plaintext rule in `crates/fleet-transport/src/loopback.rs` and `crates/opamp-connect/src/client/connection.rs`, the reconnect delays in `crates/fleet-transport/src/client/backoff.rs` and `crates/opamp-connect/src/client/ws.rs`, the wait an `Unavailable` names in `crates/opamp/src/client/protocol.rs`, how every listener binds and serves and how it reads a request body or a WebSocket message in `crates/fleet-transport/src/server/` and `crates/opamp-connect/src/server.rs`, the package upload in `crates/fleet-server/src/api.rs`, `crates/fleet-server/src/listen.rs` and `main.rs`, the `rustls` features in `Cargo.toml`, the `listen`, `max_connections`, `max_new_connections_per_sec`, `[rest]`, `[tls]` and `[rest.tls]` keys of `server.toml` and their parsing and startup checks in `crates/fleet-server/src/config.rs`, the certificates `server pki status` lists and the running Server watches in `crates/fleet-server/src/pki.rs`, `config/server.toml`, the message limit in `crates/fleet-server/src/agent_rate.rs`, `on_message` and `on_unreadable` of the Server's handler, the enrolment refusals in `enrol` of `crates/fleet-server/src/agent_cases.rs`, the download guard `admit_download` in `crates/fleet-server/src/transport.rs` and `crates/fleet-server/src/agent_cases.rs`, every `Unavailable` reply in `crates/fleet-server/src/agent_cases.rs`, `crates/fleet-server/src/fleet/session.rs` and `crates/fleet-server/src/fleet/approval.rs`, the `[agent_rate_limit]` section of `server.toml` and its startup warning, the `agent_rate.throttled` audit event, every outbound connection the Server opens, and every document that tells an operator which certificate the Operator plane serves or how a browser or `opamp-fleetctl` trusts it; admission on `/v1/opamp`, the package download route and `/v1/gateway/revocations` in `crates/fleet-server/src/transport.rs`, their guard and the list's composition in `crates/fleet-server/src/agent_cases.rs`, the list's path and body in `crates/fleet-core/src/revocation_list.rs`, `crates/fleet-server/src/tls.rs` and `crates/fleet-server/src/ca.rs`, the Operator plane's credential and guard in `crates/fleet-server/src/credentials.rs`, `crates/fleet-server/src/api.rs` and `crates/fleet-server/src/operator_cases.rs`, admission throttling in `crates/fleet-server/src/throttle.rs`, the WebSocket session loop and the close frame `crates/opamp-connect/src/server.rs` sends, the serial numbers `crates/fleet-server/src/ca.rs` assigns, the revocation list in `crates/fleet-server/src/revocation.rs` and `crates/fleet-server/src/fs/revocation.rs`, the `/api/v1/revocations` route, the reading of a CSR in `crates/fleet-server/src/ca.rs` and its handling in `crates/fleet-server/src/fleet/approval.rs`, the Client's identity, CSR and renewal in `crates/fleet-agent/src/config/mod.rs`, `crates/fleet-agent/src/connection/tls.rs` and `crates/fleet-agent/src/connection/csr.rs`, the identity it presents on a download in `crates/fleet-agent/src/packages/mod.rs`, the `[tls]`, `[client_ca]`, `[enrolment]`, `[admission_throttle]` and `[rest.auth]` sections of `server.toml`, the `[tls]` section of `supervisor.toml`, an `[auth]` section in either file, the Server's `hash-credential` and `pki status` commands in `crates/fleet-server/src/main.rs`, the `CertificateSigner` port in `crates/fleet-server/src/fleet.rs` and every PKCS#11 adapter beside the local CA in `crates/fleet-server/src/pkcs11.rs` and `crates/fleet-core/src/pkcs11.rs`, the signing of bootstrap certificates in `crates/fleet-server/src/bootstrap.rs` and the reading of the bootstrap CA's key in `crates/fleet-server/src/main.rs`, the `[pkcs11]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, the `pki init`, `pki token-init` and `pki bootstrap-ca` commands in `crates/fleet-tools/src/pki.rs`, the `cryptoki` dependency of the Server and of `crates/fleet-tools` in `Cargo.toml` and `deny.toml`, SoftHSM2 with its `softhsm2.conf` and token directory in the Dev Container and on the CI runner, `docs/ARCHITECTURE.md`, and every document that tells an operator where the CA keys live, or which settings `[enrolment]` needs; the Operator plane's guard and its `401` in `crates/fleet-server/src/api.rs`, the token validation and the issuer's key cache beside it, the actor of every Operator-plane audit entry, the sign-in of the bundled UI under `crates/fleet-server/static/`, the Operator plane's Content Security Policy, the `[rest.auth.oidc]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, the `jsonwebtoken` dependency in `Cargo.toml` and `deny.toml`, the outbound connection to the issuer, and every document that tells an operator how to sign in
+- **Supersedes:** [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md), [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)
 
 ## Context
 
 This ADR carries every clause of
 [SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md) and
-[SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md) and changes three of
+[SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) and changes three of
 them, so that the Operator plane also signs in with OpenID Connect beside Basic:
 
 - the guard of the Operator plane
-  ([SEC-admission-by-client-certificate §13](SEC-admission-by-client-certificate.md));
+  ([SEC-admission-bootstrap-ca-optional §13](SEC-admission-bootstrap-ca-optional.md));
 - the rule that its credential carries no rights
-  ([SEC-admission-by-client-certificate §16](SEC-admission-by-client-certificate.md));
+  ([SEC-admission-bootstrap-ca-optional §16](SEC-admission-bootstrap-ca-optional.md));
 - the purposes the Server dials out for
   ([SEC-tls13-bounded-input-capped-waits §21](SEC-tls13-bounded-input-capped-waits.md)).
 
 It adds five clauses: the bearer token, the issuer's keys, the library, the bundled UI's sign-in,
 and the audit of who acted. The two fold into one ADR because two things change together: the
-guard of the Operator plane, which SEC-admission-by-client-certificate decides, and the outbound
+guard of the Operator plane, which SEC-admission-bootstrap-ca-optional decides, and the outbound
 connection to the issuer, which SEC-tls13-bounded-input-capped-waits bounds.
 
 **Clause map.** SEC-tls13-bounded-input-capped-waits's clauses keep their numbers, and
-SEC-admission-by-client-certificate's follow them, each its old number plus 29. On acceptance, a
+SEC-admission-bootstrap-ca-optional's follow them, each its old number plus 29. On acceptance, a
 citation of SEC-tls13-bounded-input-capped-waits §*n* moves to §*n* of this ADR, and one of
-SEC-admission-by-client-certificate §*n* to §*n* + 29.
+SEC-admission-bootstrap-ca-optional §*n* to §*n* + 29.
 
 | Old clauses | Clauses here | Change |
 |---|---|---|
 | SEC-tls13-bounded-input-capped-waits §1–§20 and §22–§29 | 1–20 and 22–29 | none |
 | SEC-tls13-bounded-input-capped-waits §21 | 21 | the issuer is a fourth purpose of the Server's outbound connections |
-| SEC-admission-by-client-certificate §1–§12 | 30–41 | none |
-| SEC-admission-by-client-certificate §13 | 42 | the Operator plane is guarded by Basic, OIDC or both |
-| SEC-admission-by-client-certificate §14 and §15 | 43 and 44 | none |
-| SEC-admission-by-client-certificate §16 | 45 | the operators' credentials, a Basic credential and a token, carry no rights |
-| SEC-admission-by-client-certificate §17–§41 | 46–70 | none |
+| SEC-admission-bootstrap-ca-optional §1–§12 | 30–41 | none |
+| SEC-admission-bootstrap-ca-optional §13 | 42 | the Operator plane is guarded by Basic, OIDC or both |
+| SEC-admission-bootstrap-ca-optional §14 and §15 | 43 and 44 | none |
+| SEC-admission-bootstrap-ca-optional §16 | 45 | the operators' credentials, a Basic credential and a token, carry no rights |
+| SEC-admission-bootstrap-ca-optional §17–§41 | 46–70 | none |
 | none | 71–75 | new: the bearer token, the issuer's keys, the library, the bundled UI, the audit |
 
 The Operator plane is guarded as a whole by `[rest.auth]`, Basic only
-([SEC-admission-by-client-certificate §13](SEC-admission-by-client-certificate.md)).
+([SEC-admission-bootstrap-ca-optional §13](SEC-admission-bootstrap-ca-optional.md)).
 Every route, the UI at `/` included, answers `401` with
 `WWW-Authenticate: Basic realm="opamp"`, and the browser's native prompt is the login. The
 operators' credential is the only one and carries no roles
-([SEC-admission-by-client-certificate §16](SEC-admission-by-client-certificate.md)).
-SEC-admission-by-client-certificate rejected pluggable authenticators for its own change and named
+([SEC-admission-bootstrap-ca-optional §16](SEC-admission-bootstrap-ca-optional.md)).
+SEC-admission-bootstrap-ca-optional rejected pluggable authenticators for its own change and named
 the plane's guard as the seam where one could be added later.
 
 Companies that run a fleet sign their people in through an identity provider. Basic credentials
@@ -231,9 +231,9 @@ Forces that shape the rate limit:
   [`opamp::client::protocol`](../../crates/opamp/src/client/protocol.rs) turns it into a wait,
   the `retry_info` or 30 s without one.
   - On a WebSocket the Client closes the connection, waits, and reconnects with a full report from
-    every Agent it carries ([`ws.rs`](../../crates/opamp/src/client/ws.rs)).
+    every Agent it carries ([`ws.rs`](../../crates/opamp-connect/src/client/ws.rs)).
   - On plain HTTP it waits and resumes its routine reports
-    ([`http.rs`](../../crates/opamp/src/client/http.rs)).
+    ([`http.rs`](../../crates/opamp-connect/src/client/http.rs)).
 - **A refused message loses nothing.** The Server detects a gap in `sequence_num` and answers the
   next message it processes with `ReportFullState` (`fleet/session.rs`). The Baseline's *Retrying
   Messages* section lets a Client keep one up-to-date message of each kind rather than a queue.
@@ -253,6 +253,25 @@ Forces that shape the rate limit:
   entry could not be queued in the next entry's `unrecorded_before`.
 
 ### Admission and revocation
+
+**A fleet that enrols by token alone needs no bootstrap CA.**
+[SEC-enrolment-by-token §1](SEC-enrolment-by-token.md) puts `token_listen` into the `[enrolment]`
+section of `server.toml`. Were `bootstrap_ca_file` required there, an operator who enrols every
+host by token would still have to make a bootstrap CA. The Agent plane would then trust that CA in
+every handshake, though no host ever presents a certificate from it. A root that nobody needs is
+still a root: whoever holds its key, or a certificate it issued, reaches the enrolment path of the
+Agent plane. Q-1, *Secure by default*, asks for no more trust than a configuration uses.
+
+**What the human decided on 2026-12-09.**
+
+- `[enrolment]` needs `bootstrap_ca_file` or `token_listen`, or both. Without a bootstrap CA no
+  bootstrap certificate passes the handshake, the Agent plane trusts the client CA alone, and a
+  host enrols by token.
+- Without a bootstrap CA, `POST /api/v1/bootstrap-certificates` answers `409`, naming
+  `bootstrap_ca_file`, as it answers today for a missing key.
+- A key setting of the bootstrap CA without `bootstrap_ca_file` fails startup, naming the setting.
+- Without a bootstrap CA, a certificate that no CA of the client CA file issued directly fails
+  admission, rather than becoming a member's (decided on 2026-12-10 with the acceptance).
 
 G-17 asks that every connection a Client opens to the Server be TLS 1.3 with a client certificate
 in its handshake. It asks that the Server admit an Agent only over an unrevoked certificate of the
@@ -334,7 +353,7 @@ whatever it carries.
 records how it is met. This project's Client puts its `service.instance.name` in the common name
 and no `instance_uid` anywhere, so it never triggers that check. A peer implementation may, and
 interoperability with one is a stated target
-([API-protocol-pinned-interop-checked](API-protocol-pinned-interop-checked.md)). The difficulty is
+([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)). The difficulty is
 recognising a claim without reading an ordinary descriptive subject as one. The Baseline's
 `instance_uid` is 16 bytes and SHOULD be a UUID v7. Its textual form is the canonical
 8-4-4-4-12 hexadecimal form of RFC 9562, which a host name or a product name does not take by
@@ -415,9 +434,10 @@ Operator plane, beyond the loopback, with Basic credentials kept only as a hash,
 from an OpenID Connect provider that the Server validates against the provider's keys, or both,
 with the bundled UI as a public client that holds its tokens in memory and with neither credential
 deciding what an operator may do, refuse a CSR whose `instance_uid` claims are not all its sender's,
-end each WebSocket session once the certificate that admitted it is revoked or expires, and keep
-each CA key in a file or on a token the Server reaches over PKCS#11, generated there and never
-leaving it, built and tested against SoftHSM2.
+end each WebSocket session once the certificate that admitted it is revoked or expires, keep each
+CA key in a file or on a token the Server reaches over PKCS#11, generated there and never leaving
+it, built and tested against SoftHSM2, and trust a bootstrap CA only where the fleet enrols by
+bootstrap certificate.
 
 LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never loopback,
 `localhost` included.
@@ -452,8 +472,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
    - an oversized message closes a WebSocket with `1009`;
    - an oversized reply is discarded rather than sent.
 
-   The shared helpers that implement this live in `crates/opamp`
-   ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)).
+   The shared helpers that implement this live in `crates/opamp`, `crates/opamp-connect` and
+   `crates/fleet-transport` ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
 
 4. **Reconnection belongs to the Client's transport layer, and a fleet comes back spread out.**
    - The first reconnect after an established connection is lost — cut, or closed by a Server
@@ -487,12 +507,19 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 5. **TLS is TLS 1.3 alone, on rustls with the `ring` provider, everywhere; no OpenSSL, no system
    TLS library.** `reqwest` requires the `tls12` feature of `rustls`, so the code holds the floor
    where it builds every configuration rather than in the build.
-   - `opamp::tls::provider()` is the `ring` provider with the three TLS 1.3 suites and nothing
+   - `fleet_tls::provider()` is the `ring` provider with the three TLS 1.3 suites and nothing
      else: `TLS13_AES_256_GCM_SHA384`, `TLS13_AES_128_GCM_SHA256` and
      `TLS13_CHACHA20_POLY1305_SHA256`.
+   - In a build with `post-quantum`, the provider also offers the hybrid key exchange group
+     X25519MLKEM768 first, with ML-KEM-768 from `libcrux-ml-kem`
+     ([SEC-key-exchange-hybrid-ml-kem §5](SEC-key-exchange-hybrid-ml-kem.md)). `ring` provides
+     every other group.
+   - In a build with `post-quantum`, the provider also verifies and signs ML-DSA-65 with `ml-dsa`
+     ([SEC-agent-plane-ml-dsa-chains §3](SEC-agent-plane-ml-dsa-chains.md)). `ring` makes and
+     checks every other signature.
    - Every rustls configuration of both ends is built from it with the protocol versions pinned
      to TLS 1.3
-     ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)).
+     ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
    - Each binary installs it process-wide at startup, and every `reqwest` client is built with a
      minimum of TLS 1.3.
    - This covers every connection: OpAMP, the REST API, downloads, mirrors, own telemetry and the
@@ -507,10 +534,10 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
      Server's instruction.
 
 6. **Plaintext on LOOPBACK alone, refused at startup elsewhere.** A listener without TLS is
-   accepted only on a LOOPBACK address. `opamp`'s `Listener::serve` refuses a plaintext listener
-   on any other address, and `opamp::client::connection` refuses `ws://` or `http://` to any other
-   host. Each end refuses such a configuration at startup with a message naming the setting. It
-   never warns and continues.
+   accepted only on a LOOPBACK address. `fleet-transport`'s `Listener::serve` refuses a plaintext
+   listener on any other address, and `opamp_connect::client` refuses `ws://` or `http://` to any
+   other host. Each end refuses such a configuration at startup with a message naming the
+   setting. It never warns and continues.
 
 7. **Two planes, each on a listener of its own, split by audience rather than by path.**
 
@@ -525,7 +552,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
    so that the plane's own settings live inside it: its authentication
    (clause 42) and its
    connection cap. Unknown keys are refused as everywhere
-   ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)). The router is
+   ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)). The router is
    split accordingly: `fleet_server::agent_app(state, admission)` and
    `fleet_server::operator_app(state, auth)`.
 
@@ -581,8 +608,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 
 15. **Every plane's server is built in one place, and 30 seconds bound the time to a
     connection's first request and to each HTTP/1 header read.** `listen::plane` serves each
-    plane an instance opens on `opamp::server::listen`
-    ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)), which serves
+    plane an instance opens on `fleet_transport::server::listen`
+    ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)), which serves
     plain and TLS through `axum_server`. Its `bounded` sets `HEADER_READ_TIMEOUT`, 30 seconds and
     hyper's own default, in two places on every listener:
     - as the HTTP/1 `header_read_timeout`, with `hyper_util::rt::TokioTimer` installed on the
@@ -594,7 +621,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     `axum_server` 0.9 installs a timer itself but turns the header-read timeout off. So the
     listener sets the timer and both timeouts, and rests on no default of the library. The
     timeout is a setting of the listener, `with_header_read_timeout`, so a test can drive it short.
-    `hyper-util` is a dependency of `opamp`'s `server` feature for this.
+    `hyper-util` is a dependency of `fleet-transport`'s `server` feature for this.
 
 16. **The TLS handshake deadline is stated, not inherited.** `TLS_HANDSHAKE_TIMEOUT` is 10 seconds
     on the acceptor of each plane the instance opens. It is `axum_server`'s default value, named in
@@ -618,16 +645,17 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       announced in the headers but never sent is therefore bounded as one that stops.
     - A body that falls behind is answered `408`, and whatever was staged from it is removed. A
       WebSocket message that falls behind closes its connection with `1008`.
-    - The floor holds on every listener `opamp`'s server serves: the Agent plane, the Operator
-      plane, the Gateway endpoint and the Supervisor Endpoint. It holds for every route, the
-      package upload included, and on both HTTP versions.
+    - The floor holds on every listener `fleet-transport`'s server serves: the Agent plane, the
+      Operator plane, the Gateway endpoint and the Supervisor Endpoint. It holds for every route,
+      the package upload included, and on both HTTP versions.
     - The two values are named constants, the same everywhere. A knob is added when an
       installation needs a value other than these, not before.
 
 19. **A connection cap per plane.** `max_connections` caps the Agent plane (default 10 000) and
     `[rest] max_connections` the Operator plane (default 256). `0` is refused at startup.
-    - The accept loop of `opamp`'s listener applies the cap. A connection past the cap is closed on
-      accept, before the TLS handshake, while the connections already established keep working.
+    - The accept loop of `fleet-transport`'s listener applies the cap. A connection past the cap is
+      closed on accept, before the TLS handshake, while the connections already established keep
+      working.
     - A fleet larger than the default raises the key together with the process's file-descriptor
       limit.
     - Where several instances serve one fleet
@@ -636,8 +664,8 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       stored, for the whole fleet. A fleet with more connections than one instance's cap is spread
       over enough instances, or the cap is raised.
 
-20. **HTTP/2 is bounded on every listener.** `opamp`'s listener sets the HTTP/2 builder of every
-    listener it serves, so every TLS listener, where ALPN offers `h2`, carries the bounds.
+20. **HTTP/2 is bounded on every listener.** `fleet-transport`'s listener sets the HTTP/2 builder of
+    every listener it serves, so every TLS listener, where ALPN offers `h2`, carries the bounds.
     - `H2_MAX_CONCURRENT_STREAMS` is 100 per connection.
     - A keep-alive ping is sent every `H2_KEEP_ALIVE_INTERVAL` (30 s).
     - A peer that leaves one unanswered for `H2_KEEP_ALIVE_TIMEOUT` (20 s) is dropped.
@@ -805,7 +833,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       them ([SEC-connection-settings-never-plaintext](SEC-connection-settings-never-plaintext.md)).
     - The Client logs a `401` as an admission failure and retries with the transport's backoff.
     - The communication layer refuses `ws://` and `http://` to a host that is not LOOPBACK
-      ([DEV-six-crates-tokio-axum-socket2 §8](DEV-six-crates-tokio-axum-socket2.md)).
+      ([DEV-ten-crates-drivers-apart §8](DEV-ten-crates-drivers-apart.md)).
 33. **What the Server offers reaches only admitted members.** The Server sends a
     connection-settings offer, and a `[telemetry_offer]` carrying headers, only on a connection
     whose certificate the client CA issued. An enrolment connection
@@ -814,8 +842,11 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 34. **Client certificates on both transports, required in the TLS handshake.**
     - `[tls] client_ca_file` in `server.toml` is required. The Server refuses a configuration
       without it at startup, naming the key.
-    - The Agent plane's listener verifies with `ClientAuth::Required` in `opamp`. Its roots are the
-      client CA and, while `[enrolment]` is configured, the bootstrap CA (clause 46).
+    - The Agent plane's listener verifies with `ClientAuth::Required` in `fleet-transport`. Its
+      roots are the client CA and, while `[enrolment]` names a `bootstrap_ca_file`, the bootstrap CA
+      (clause 46).
+    - The client CA file may hold a classical and an ML-DSA client CA
+      ([SEC-agent-plane-ml-dsa-chains §6](SEC-agent-plane-ml-dsa-chains.md)).
     - A peer presenting no certificate, or one that chains to neither, fails the handshake and
       reaches no handler.
     - `PeerCertificate` carries the handshake's certificate into the request. `/v1/opamp` still
@@ -838,11 +869,17 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       directory's ACL ([CLT-installed-service-capped-log](CLT-installed-service-capped-log.md)).
 37. **The Server signs CSRs as a local CA while `[client_ca]` is configured.**
     - `[client_ca]` names `cert_file`, `validity_days` and the CA's key.
-    - `validity_days` defaults to 30, and `0` is refused. A month bounds what a certificate stolen
-      unnoticed is good for, and a host offline for a fortnight still renews on its own.
-    - The key is exactly one of `key_file`, a PKCS#8 PEM file, or `key_label`, the label of a
-      private key object on the `[pkcs11]` token. Naming both or neither fails startup, naming the
-      two keys.
+    - `validity_days` defaults to 30. `0` is refused, and so is a value above 90
+      ([SEC-client-certificate-life-bounded §1](SEC-client-certificate-life-bounded.md)).
+    - A month bounds what a certificate stolen unnoticed is good for. Renewal starts at two thirds
+      of the life (clause 39), so a host has the last ten days of a 30-day certificate to renew on
+      its own.
+    - The classical key is exactly one of `key_file`, a PKCS#8 PEM file, or `key_label`, the label
+      of a private key object on the `[pkcs11]` token. Naming both or neither fails startup, naming
+      the two keys.
+    - `[client_ca]` may name an ML-DSA pair beside the classical key. The pair in its place waits
+      for the deferred move of the fleet to ML-DSA
+      ([SEC-agent-plane-ml-dsa-chains §6](SEC-agent-plane-ml-dsa-chains.md)).
     - The key is its own, never the listener's, because the CA key is the fleet's trust anchor.
     - The Server declares `AcceptsConnectionSettingsRequest` only while the section is present.
     - A Client that holds no Server-issued certificate, or holds one in its renewal window,
@@ -853,6 +890,12 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     - The Server signs a CSR at once on a connection whose certificate chains to the client CA. A
       CSR on an enrolment connection waits for an operator
       ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
+    - A move to ML-DSA waits for an operator too, once the deferred move of the fleet is under way
+      ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)), in two cases:
+      - its chain is not rooted in an approved enrolment;
+      - it is not the Host's first move.
+    - The Server refuses a renewal of either kind when the register holds the renewed certificate
+      under another key. This holds in every build (the human, 2026-12-05).
     - The Server answers a CSR that does not parse, or that arrives while no `[client_ca]` is
       configured, with a `ServerErrorResponse` of type `BadRequest`.
     - The issued certificate travels back as an ordinary connection-settings offer with no private
@@ -940,22 +983,35 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     no rights.** Neither reaches an Agent's host. Every authenticated operator can do everything the
     plane offers. The Server reads no role, group or scope from a token to decide what a request may
     do.
-46. **Enrolment has a CA of its own.**
-    - `[enrolment] bootstrap_ca_file` in `server.toml` names the CA that issues bootstrap
-      certificates. Exactly one of `bootstrap_ca_key_file`, PKCS#8 PEM, or
-      `bootstrap_ca_key_label`, a private key object on the `[pkcs11]` token, names its key.
-    - The handshake accepts a certificate from the client CA or the bootstrap CA (clause 34).
-    - While `[enrolment]` is set, a connection is a member's only when a CA in `client_ca_file`
-      issued its certificate directly. Any other is an enrolment connection, from the bootstrap CA
-      or from an intermediate below either CA. So no chain lifts a bootstrap certificate into the
-      fleet.
+46. **Enrolment has a CA of its own, where hosts enrol by bootstrap certificate.**
+    - `[enrolment]` in `server.toml` names `bootstrap_ca_file`, `token_listen`
+      ([SEC-enrolment-by-token §1](SEC-enrolment-by-token.md)), or both. A section with neither
+      fails startup, naming both keys.
+    - `[enrolment] bootstrap_ca_file` names the CA that issues bootstrap certificates. Exactly one
+      of `bootstrap_ca_key_file`, PKCS#8 PEM, or `bootstrap_ca_key_label`, a private key object on
+      the `[pkcs11]` token, names its key.
+    - The handshake accepts a certificate from the client CA or, while `bootstrap_ca_file` is set,
+      from the bootstrap CA (clause 34).
+    - A connection is a member's only when a CA in `client_ca_file` issued its certificate
+      directly. While `bootstrap_ca_file` is set, any other is an enrolment connection, from the
+      bootstrap CA or from an intermediate below either CA. So no chain lifts a bootstrap
+      certificate into the fleet.
+    - Without `bootstrap_ca_file`, a certificate that no CA in `client_ca_file` issued directly
+      fails admission. A fleet whose members hold certificates below an intermediate lists that
+      intermediate in `client_ca_file`.
     - The Server refuses to start on any of these:
       - a bootstrap CA that shares a certificate with `client_ca_file`;
       - a bootstrap CA key that is the client CA's key or does not match `bootstrap_ca_file`;
       - both or neither of the two key settings when the Server is to issue;
+      - either key setting without `bootstrap_ca_file`, naming the key setting;
+      - an `[enrolment]` with neither `bootstrap_ca_file` nor `token_listen`;
       - an `[enrolment]` without `[client_ca]`.
     - Without either key setting, enrolment works with bootstrap certificates made elsewhere. The
       Server then answers `POST /api/v1/bootstrap-certificates` with `409`, naming the missing key.
+    - Without `bootstrap_ca_file`, the Agent plane trusts the client CA alone, as without
+      `[enrolment]`, and no bootstrap certificate passes its handshake. A host enrols by token on
+      the enrolment listener ([SEC-enrolment-by-token](SEC-enrolment-by-token.md)). The Server
+      answers `POST /api/v1/bootstrap-certificates` with `409`, naming `bootstrap_ca_file`.
     - Without `[enrolment]` no bootstrap certificate passes the handshake, and a host gets its
       first certificate from an operator.
 47. **The package download is reached with a client certificate.** Its route on the Agent plane
@@ -1105,7 +1161,9 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     - A PKCS#11 key implements `rcgen`'s `SigningKey`. The Server reads its public half from the
       token once.
     - Each signature is one `C_Sign` with `CKM_ECDSA` over the SHA-256 the Server computes. Its
-      `r || s` is encoded as the DER `ECDSA-Sig-Value` X.509 asks for.
+      `r || s` is encoded as the DER `ECDSA-Sig-Value` X.509 asks for. That holds for every token
+      key, because no ML-DSA key is on the token
+      ([SEC-agent-plane-ml-dsa-chains §5](SEC-agent-plane-ml-dsa-chains.md)).
     - The Server makes the certificate's contents, its serial and its validity as with a key file.
     - The adapter sits behind the `CertificateSigner` port, and behind a signer port of the same
       shape for bootstrap certificates and audit checkpoints. A separate signing service may later
@@ -1182,6 +1240,10 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
       HSM, or no CA key on the Server at all, the certificates then being issued outside it. The
       Server cannot tell which host a token's files are on, so keeping a SoftHSM2 token's
       instances on its host is the operator's. The Server does not copy keys between tokens.
+    - A certificate issued outside the Server is not in the register. Its first renewal by the
+      Server lands under the Host derived from its issuer and serial. The Host its SAN names does
+      not count (the human, 2026-12-05;
+      [SEC-bootstrap-certificates-and-enrolment §11](SEC-bootstrap-certificates-and-enrolment.md)).
     - [SEC-append-only-audit-record §16](SEC-append-only-audit-record.md) decides the audit key's
       label, which every instance on one database names alike.
 
@@ -1254,7 +1316,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
 - Response compression on plain HTTP.
 - A connection cap on the Client's own listeners. The Gateway endpoint's cap is
   [CLT-gateway-bounds-answered-downstreams](CLT-gateway-bounds-answered-downstreams.md)'s. The
-  Supervisor Endpoint carries the bounds of `opamp`'s listener and no cap.
+  Supervisor Endpoint carries the bounds of `fleet-transport`'s listener and no cap.
 - A rate limit on the Operator plane, guarded by the Operator plane's authentication and the
   failed-admission throttle of clause 48.
 - A rate limit of the Server on the Gateway's downstream endpoint. The Gateway forwards the
@@ -1283,7 +1345,7 @@ LOOPBACK below means the IP literals `127.0.0.1` and `::1`. A host name is never
     decides;
   - counting failed TLS handshakes, and the `Unavailable` answer of an overloaded Server, which
     belong to the connection caps;
-  - enrolment by a per-host token, which a fleet that outgrows approval one host at a time may need;
+  - enrolment by a token, which [SEC-enrolment-by-token](SEC-enrolment-by-token.md) decides;
   - binding the issued certificate to the `instance_uid` (the certificate proves membership and its
     host, not an Agent's identity);
   - the Client putting its `instance_uid` into its own CSR;
@@ -1454,7 +1516,7 @@ None.
   default is a knob nobody turns.
 - **The bound as a shared layer in `crates/opamp`.** It is one framework's builder knob in one
   binary; the Client's outbound transports have no counterpart
-  ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)).
+  ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
 - **HTTP/2 bounds and connection caps as `server.toml` keys alike.** A cap depends on the size of
   the fleet, so an operator must be able to raise it. The HTTP/2 numbers depend on the protocol's
   use, which is the same in every installation.
@@ -1557,7 +1619,8 @@ None.
   in HTTP, so the handshake would have to admit peers without a certificate. A listener has one
   client-certificate rule, so that means an optional certificate for the whole Agent plane or a
   third listener for enrolment. A token for the whole fleet has to be distributed exactly as the
-  bootstrap certificate is.
+  bootstrap certificate is. The human later chose the third listener, with a token per host
+  ([SEC-enrolment-by-token](SEC-enrolment-by-token.md)).
 - **A single-use token per host instead of the window and the approval.** Issuing the token would
   be the approval, and automation would fetch one per host. Not chosen: the handshake would again
   admit peers without a certificate, every host would need a secret of its own delivered to it, and
@@ -1700,6 +1763,24 @@ None.
 - **`cryptoki`'s alternatives** (`pkcs11`, `rust-pkcs11`). Older wrappers, unmaintained or with
   raw bindings only. Rejected for `cryptoki`.
 
+- **`bootstrap_ca_file` required in every `[enrolment]`.** The record that
+  SEC-admission-bootstrap-ca-optional replaced chose it on 2026-11-08, when `[enrolment]` held the
+  bootstrap CA alone. Its handshake trusted the bootstrap CA while `[enrolment]` was set, and on
+  2026-12-08 the human kept the key required and
+  recorded the cost as a backlog entry. It did not stand once enrolment by token shared the
+  section: a fleet that enrols by token trusts a root in every Agent-plane handshake that no host
+  of it uses (Q-1). Rejected on 2026-12-09.
+- **A section of its own for enrolment by token,** beside `[enrolment]`. Rejected by the human on
+  2026-12-09: it separates the two ways more plainly, but moves `token_listen` and
+  `max_pending_per_bootstrap`, which both ways share, and changes the configuration of every
+  installation that enrols by token today.
+- **`404` for `POST /api/v1/bootstrap-certificates` without a bootstrap CA,** as a route that does
+  not exist. Rejected by the human on 2026-12-09: it tells the operator nothing about why, while
+  the `409` for a missing key already names the setting to add.
+- **A key setting without `bootstrap_ca_file` warned about and ignored.** Rejected by the human on
+  2026-12-09: a key without its certificate is a mistake in the configuration, and every other
+  check of clause 46 refuses startup and names the setting.
+
 ## Sources / Prior art
 
 ### Signing in with OpenID Connect
@@ -1821,11 +1902,11 @@ None.
     `RETRY_AFTER`;
   - [`fleet/session.rs`](../../crates/fleet-server/src/fleet/session.rs): the `sequence_num` gap;
   - [`audit_log.rs`](../../crates/fleet-server/src/audit_log.rs): the `unrecorded_before` count;
-  - [`server.rs`](../../crates/opamp/src/server.rs): the `Handler` dispatch;
+  - [`server.rs`](../../crates/opamp-connect/src/server.rs): the `Handler` dispatch;
   - the Client's handling of `Unavailable` in
     [`protocol.rs`](../../crates/opamp/src/client/protocol.rs),
-    [`ws.rs`](../../crates/opamp/src/client/ws.rs) and
-    [`http.rs`](../../crates/opamp/src/client/http.rs);
+    [`ws.rs`](../../crates/opamp-connect/src/client/ws.rs) and
+    [`http.rs`](../../crates/opamp-connect/src/client/http.rs);
   - its routing by `instance_uid` in [`engine.rs`](../../crates/fleet-agent/src/engine.rs);
   - the Gateway's per-exchange `Downstream` in
     [`gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs) and its downward routing in
@@ -1921,6 +2002,11 @@ None.
 - The code as it stands: `CertificateSigner` in `crates/fleet-server/src/fleet.rs`, the local CA
   in `crates/fleet-server/src/ca.rs`, bootstrap issuance in `crates/fleet-server/src/bootstrap.rs`,
   key generation in `crates/fleet-tools/src/pki.rs`.
+- Read on 2026-12-09 at `c28797340`: `EnrolmentConfig` in `crates/fleet-server/src/config.rs`,
+  `server_tls` and `Issuers::classify` in `crates/fleet-server/src/tls.rs`, and the bootstrap key
+  in `crates/fleet-server/src/main.rs`.
+- The backlog entry *A fleet that enrols by token alone still needs a bootstrap CA*, recorded on
+  2026-12-08, which SEC-admission-bootstrap-ca-optional closed.
 
 ## Consequences
 
@@ -2121,7 +2207,21 @@ None.
 - Negative / trade-offs: a compromised Server can still have the token sign while it runs; the
   audit entries of clause 67 and the export of
   [SEC-append-only-audit-record §15](SEC-append-only-audit-record.md) are what show it afterwards.
-- Follow-ups: enrolment by a per-host token; a strict per-Agent identity mode; an external-CA
+- Positive: a fleet that enrols by token alone trusts the client CA alone on the Agent plane; no
+  bootstrap CA it does not use can be lost or misused (Q-1).
+- Negative / trade-offs: an operator who enrols by token and later wants bootstrap certificates
+  too adds `bootstrap_ca_file` and restarts the Server; the Gateways that relay enrolment by
+  bootstrap certificate need its public certificate too
+  ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+- Negative / trade-offs: a fleet without a bootstrap CA whose members hold certificates below an
+  intermediate of the client CA loses them at the upgrade until it lists the intermediate in
+  `client_ca_file`.
+- Follow-ups: the operator manual's `[enrolment]` examples, which show `bootstrap_ca_file` beside
+  `token_listen`, and a configuration example of a fleet that enrols by token alone.
+- Follow-ups: the bootstrap CA's end that
+  [OPS-operator-program-fleetctl §21](OPS-operator-program-fleetctl.md) reads and warns about holds
+  only where `bootstrap_ca_file` is set.
+- Follow-ups: a strict per-Agent identity mode; an external-CA
   backend; running the `instance_uid` claim check against opamp-go in the interoperability suite.
 - Follow-ups: revocation by Agent as a convenience in the bundled UI; shortening certificate
   validity once renewal is proven; bounding issuance per Agent rather than per chain, which needs a
@@ -2182,16 +2282,18 @@ The transports and the message size limit (clauses 1 to 3):
 - [`crates/fleet-server/tests/ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
   `a_framed_report_is_answered`, `an_oversized_frame_closes_the_connection_with_1009`
   (clauses 1, 3).
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `scheme_selects_the_transport`, `rejects_an_unknown_scheme_and_unknown_keys` (clause 2);
   [`crates/fleet-agent/tests/http_transport_e2e.rs`](../../crates/fleet-agent/tests/http_transport_e2e.rs):
   `a_configuration_rollout_reaches_a_polling_client` (clause 2).
-- [`crates/opamp/src/websocket.rs`](../../crates/opamp/src/websocket.rs):
+- [`crates/fleet-transport/src/websocket.rs`](../../crates/fleet-transport/src/websocket.rs):
   `every_websocket_reads_into_a_small_buffer_under_the_configured_limit` (clause 3). Both ends
   build their WebSocket configuration there, with the configured limit.
-- [`crates/opamp/tests/client_connection.rs`](../../crates/opamp/tests/client_connection.rs):
+-
+  [`crates/opamp-connect/tests/client_connection.rs`](../../crates/opamp-connect/tests/client_connection.rs):
   `a_websocket_message_larger_than_the_read_buffer_arrives_whole` (clause 3).
-- [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp/tests/server_endpoint.rs):
+-
+  [`crates/opamp-connect/tests/server_endpoint.rs`](../../crates/opamp-connect/tests/server_endpoint.rs):
   `an_oversized_message_left_unread_is_answered_by_a_graceful_close` (clause 3). The peer reads
   the `1009` close, not a reset.
 -
@@ -2201,27 +2303,28 @@ The transports and the message size limit (clauses 1 to 3):
 
 Reconnection, the cap on a named wait, and the bound on new connections (clause 4):
 
-- [`crates/opamp/src/client/backoff.rs`](../../crates/opamp/src/client/backoff.rs):
+-
+  [`crates/fleet-transport/src/client/backoff.rs`](../../crates/fleet-transport/src/client/backoff.rs):
   `backoff_doubles_and_caps_within_its_jittered_bounds`,
   `two_backoffs_do_not_produce_the_same_ladder`,
   `the_first_reconnect_after_a_lost_connection_is_drawn_over_thirty_seconds` and
   `a_named_wait_is_floored_at_the_next_step`;
-- [`crates/opamp/src/client/ws.rs`](../../crates/opamp/src/client/ws.rs):
+- [`crates/opamp-connect/src/client/ws.rs`](../../crates/opamp-connect/src/client/ws.rs):
   `a_refused_upgrade_waits_its_retry_after_or_the_next_step`,
-  `a_named_wait_past_the_cap_waits_the_cap`,
+  `a_named_wait_past_the_cap_waits_the_cap`, `an_unavailable_of_a_day_waits_the_cap`,
   `an_honoured_unavailable_waits_the_named_wait_and_draws_nothing_on_top` and
   `consecutive_unavailables_grow_along_the_backoff_until_a_reply_is_handled`;
-- [`crates/opamp/src/client/http.rs`](../../crates/opamp/src/client/http.rs):
+- [`crates/opamp-connect/src/client/http.rs`](../../crates/opamp-connect/src/client/http.rs):
   `refusals_that_name_no_wait_are_polled_at_growing_intervals`;
-- [`crates/opamp/src/client/protocol.rs`](../../crates/opamp/src/client/protocol.rs):
-  `an_unavailable_of_a_day_waits_the_cap`;
-- [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+-
+  [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs):
   `new_connections_past_the_rate_are_answered_503_with_a_spread_retry_after`, at a rate of 20;
   `a_tls_connection_past_the_rate_is_answered_503_over_http_1_1`;
   `a_tls_connection_past_the_rate_that_sends_the_http2_preface_is_closed` and
   `a_plain_connection_past_the_rate_that_sends_the_http2_preface_is_closed`: a connection past
   the rate that speaks HTTP/2 anyway gets no answer and is closed;
-- [`crates/opamp/src/server/listen.rs`](../../crates/opamp/src/server/listen.rs):
+-
+  [`crates/fleet-transport/src/server/listen.rs`](../../crates/fleet-transport/src/server/listen.rs):
   `the_bucket_takes_its_rate_and_refills_at_it`, the rate of 200 a second without a listener;
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
   `the_new_connection_rate_and_the_drain_are_bounded`, the default of 200 and the refused `0`.
@@ -2235,19 +2338,22 @@ TLS 1.3 alone and plaintext on LOOPBACK alone (clauses 2, 5 and 6):
   build in the Dev Container, which has no cmake.
   [`crates/fleet-server/tests/mutual_tls.rs`](../../crates/fleet-server/tests/mutual_tls.rs)
   exercises the rustls stack on both ends.
-- [`crates/opamp/src/tls.rs`](../../crates/opamp/src/tls.rs):
+- [`crates/fleet-tls/src/lib.rs`](../../crates/fleet-tls/src/lib.rs):
   `the_provider_offers_tls_1_3_suites_alone` (clause 5);
-  [`crates/opamp/src/endpoint.rs`](../../crates/opamp/src/endpoint.rs):
+  [`crates/fleet-transport/src/loopback.rs`](../../crates/fleet-transport/src/loopback.rs):
   `only_the_loopback_literals_are_loopback` (clause 6).
-- [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+-
+  [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs):
   `a_client_offering_only_tls_1_2_is_refused` (clause 5),
   `a_plaintext_listener_off_the_loopback_is_refused` (clause 6).
-- [`crates/opamp/tests/client_connection.rs`](../../crates/opamp/tests/client_connection.rs):
+-
+  [`crates/opamp-connect/tests/client_connection.rs`](../../crates/opamp-connect/tests/client_connection.rs):
   `a_tls12_only_server_fails_the_handshake` (clause 5).
-- [`crates/opamp/src/client/connection.rs`](../../crates/opamp/src/client/connection.rs):
+-
+  [`crates/opamp-connect/src/client/connection.rs`](../../crates/opamp-connect/src/client/connection.rs):
   `plaintext_is_refused_off_the_loopback_literals` and
   `plaintext_off_the_loopback_is_refused_before_connecting` (clauses 2, 6).
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `the_default_endpoint_is_wss_on_the_loopback`,
   `a_plaintext_endpoint_off_the_loopback_is_refused_at_startup` (clause 2).
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
@@ -2318,46 +2424,51 @@ Connection setup, the drain, the pace floor, the connection cap and HTTP/2 (clau
   `a_connection_that_never_finishes_its_headers_is_hung_up_on`,
   `an_established_session_outlives_the_header_bound` (clauses 15, 18).
 - Clause 15's first-request bound, with the bound driven short, in
-  [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+  [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs):
   `a_peer_silent_before_its_first_request_is_hung_up_on`,
   `a_peer_silent_after_the_tls_handshake_is_hung_up_on`.
-- Clause 18's floor, over real connections to `opamp`'s listener with the floor driven short. The
-  tests run in real time, since a paused clock fires a socket's timeouts at once.
-  [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+- Clause 18's floor, over real connections to `fleet-transport`'s listener with the floor driven
+  short. The tests run in real time, since a paused clock fires a socket's timeouts at once.
+  [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs):
   `a_body_that_never_arrives_is_answered_408`, `a_body_that_trickles_is_answered_408`,
-  `a_slow_body_above_the_floor_is_taken_whole`,
+  `a_slow_body_above_the_floor_is_taken_whole`;
+  [`crates/opamp-connect/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs):
   `a_websocket_message_that_trickles_closes_with_1008`,
   `a_message_kept_open_by_pings_between_its_fragments_closes_with_1008`,
   `an_idle_websocket_stays_open`;
   [`crates/fleet-server/tests/packages.rs`](../../crates/fleet-server/tests/packages.rs):
   `an_upload_that_stops_is_answered_408_and_leaves_nothing_staged`, on the Operator plane.
 - The end of a session after its close, in
-  [`crates/opamp/src/server.rs`](../../crates/opamp/src/server.rs), each also marked
+  [`crates/opamp-connect/src/server.rs`](../../crates/opamp-connect/src/server.rs), each also marked
   `Verifies: SEC-writes-held-to-pace-floor`. The drain after the close is
   [SEC-writes-held-to-pace-floor §7](SEC-writes-held-to-pace-floor.md)'s:
   - `a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time` and
     `a_peer_that_floods_after_the_close_is_dropped_after_the_drain_bytes`, after the `1009` close
     of clause 3;
   - `a_session_ended_by_a_revocation_reads_on_after_its_1008_close`.
-- Clause 17, in [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs):
+- Clause 17, in
+  [`crates/opamp-connect/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs):
   `a_spread_drain_closes_the_sessions_over_its_window` and
   `a_drain_cuts_a_stuck_websocket_session_at_its_deadline`;
   [`crates/fleet-server/tests/ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
   `a_shutdown_closes_the_websocket_sessions_before_serve_returns`;
   [`crates/fleet-server/tests/shutdown_signal.rs`](../../crates/fleet-server/tests/shutdown_signal.rs):
   `sigterm_shuts_the_server_down_gracefully`.
-- Clause 19: in [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs),
-  `connections_past_the_cap_are_refused_while_established_ones_keep_working` and
+- Clause 19: in
+  [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs),
+  `connections_past_the_cap_are_refused_while_established_ones_keep_working`;
+  in
+  [`crates/opamp-connect/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs),
   `a_websocket_session_holds_its_place_of_the_cap`;
   in [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs),
   `max_connections_defaults_per_plane_and_zero_is_refused`.
 - Clause 20, with the frames written by hand, since the workspace has no HTTP/2 client:
   - `an_http2_peer_is_offered_a_hundred_streams_at_most` in
-    [`crates/opamp/tests/server_listen.rs`](../../crates/opamp/tests/server_listen.rs): the
-    listener's `SETTINGS` frame carries `SETTINGS_MAX_CONCURRENT_STREAMS` of 100;
+    [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs):
+    the listener's `SETTINGS` frame carries `SETTINGS_MAX_CONCURRENT_STREAMS` of 100;
   - `an_http2_peer_that_answers_no_ping_is_dropped` in
-    [`crates/opamp/src/server/listen.rs`](../../crates/opamp/src/server/listen.rs), with both
-    keep-alive bounds driven short;
+    [`crates/fleet-transport/src/server/listen.rs`](../../crates/fleet-transport/src/server/listen.rs),
+    with both keep-alive bounds driven short;
   - `a_listener_pings_http2_every_thirty_seconds_and_waits_twenty` in the same file: a listener
     built without the test's seam carries the stated keep-alive bounds.
 
@@ -2457,12 +2568,15 @@ clause 17.
 
 Where a test below also covers a clause another ADR carries, that ADR is named beside it.
 
-The tests named below as carrying `Verifies: SEC-admission-by-client-certificate` carry it today.
+The tests named below as carrying `Verifies: SEC-admission-bootstrap-ca-optional` carry it today.
 On acceptance their markers move to `Verifies: SEC-operator-oidc-beside-basic`.
 
 - [`crates/fleet-server/src/config.rs`](../../crates/fleet-server/src/config.rs):
   - `an_auth_section_is_refused_at_startup` (clause 30);
   - `the_client_ca_is_required_at_startup` (clauses 34, 46);
+  - `an_enrolment_section_needs_a_bootstrap_ca_or_a_token_listener` and
+    `a_bootstrap_ca_key_without_its_certificate_is_refused` (clause 46), added with
+    SEC-admission-bootstrap-ca-optional;
   - `rest_auth_verifies_its_hashes_and_carries_the_basic_challenge`,
     `an_unusable_rest_auth_section_is_rejected`,
     `the_operator_plane_requires_authentication_off_the_loopback` (clause 42);
@@ -2476,6 +2590,11 @@ On acceptance their markers move to `Verifies: SEC-operator-oidc-beside-basic`.
   - `a_csr_is_answered_with_an_issued_certificate`,
     `a_csr_to_a_server_that_signs_nothing_is_a_bad_request` (clause 37);
   - `a_bootstrap_ca_sharing_its_subject_with_the_client_ca_is_refused` (clause 46);
+  - `without_a_bootstrap_ca_a_bootstrap_certificate_fails_the_handshake` and
+    `without_a_bootstrap_ca_issuing_one_answers_409_naming_the_setting` (clauses 34, 46), added
+    with SEC-admission-bootstrap-ca-optional;
+  - `without_a_bootstrap_ca_a_certificate_below_an_intermediate_fails_admission` (clauses 35, 46),
+    added with SEC-admission-bootstrap-ca-optional;
   - `a_bootstrap_certificate_is_refused_outside_an_enrolment_window` (clauses 38, 48; the enrolment
     connection,
     [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
@@ -2504,9 +2623,9 @@ On acceptance their markers move to `Verifies: SEC-operator-oidc-beside-basic`.
   `the_table_is_bounded_and_drops_the_oldest` (clause 48).
 - [`crates/fleet-server/src/main.rs`](../../crates/fleet-server/src/main.rs):
   `hash_credential_hashes_a_basic_password_alone` (clause 50).
-- [`crates/fleet-agent/src/config.rs`](../../crates/fleet-agent/src/config.rs):
+- [`crates/fleet-agent/src/config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs):
   `a_leftover_auth_section_is_ignored_with_a_notice` (clause 32);
-  [`crates/fleet-agent/src/config_file.rs`](../../crates/fleet-agent/src/config_file.rs):
+  [`crates/fleet-agent/src/config/file.rs`](../../crates/fleet-agent/src/config/file.rs):
   `admission_needs_a_client_identity_and_nothing_else` (clause 34).
 - [`crates/fleet-server/src/tls.rs`](../../crates/fleet-server/src/tls.rs):
   `a_certificate_not_issued_by_the_client_ca_only_enrols` (clauses 35, 46; the enrolment connection,
@@ -2534,7 +2653,7 @@ On acceptance their markers move to `Verifies: SEC-operator-oidc-beside-basic`.
   [`crates/fleet-agent/tests/certificate_renewal_e2e.rs`](../../crates/fleet-agent/tests/certificate_renewal_e2e.rs):
   `a_client_renews_each_certificate_before_it_expires` (clauses 37, 39; the renewal proof,
   [CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
-- [`crates/fleet-agent/src/csr.rs`](../../crates/fleet-agent/src/csr.rs):
+- [`crates/fleet-agent/src/connection/csr.rs`](../../crates/fleet-agent/src/connection/csr.rs):
   `a_client_without_a_certificate_asks_and_keeps_its_key` (clause 37; the enrolment connection,
   [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
   `the_private_key_is_written_owner_only`, `an_issued_certificate_becomes_the_identity`,
@@ -2604,7 +2723,7 @@ On acceptance their markers move to `Verifies: SEC-operator-oidc-beside-basic`.
 - The tests that [SRV-instance-opens-chosen-planes](SRV-instance-opens-chosen-planes.md) names
   verify clauses 61 and 63 across instances.
 
-Tests that carry `Verifies: SEC-admission-by-client-certificate` verify the CA keys on a token
+Tests that carry `Verifies: SEC-admission-bootstrap-ca-optional` verify the CA keys on a token
 (clauses 37, 46 and 64 to 70), against SoftHSM2 where a token is needed:
 
 - A host certificate and a bootstrap certificate signed through a SoftHSM2 token verify against
@@ -2635,13 +2754,14 @@ Tests that carry `Verifies: SEC-admission-by-client-certificate` verify the CA k
   64, 70). [SEC-append-only-audit-record](SEC-append-only-audit-record.md) carries the check of the
   audit key's label across instances.
 
-Further tests carry `Verifies: SEC-admission-by-client-certificate`:
+Further tests carry `Verifies: SEC-admission-bootstrap-ca-optional`:
 
-- [`crates/fleet-agent/src/config_file.rs`](../../crates/fleet-agent/src/config_file.rs):
+- [`crates/fleet-agent/src/config/file.rs`](../../crates/fleet-agent/src/config/file.rs):
   `redaction_masks_credential_values_and_keeps_everything_else`.
-- [`crates/fleet-agent/src/connection.rs`](../../crates/fleet-agent/src/connection.rs):
+-
+  [`crates/fleet-agent/src/connection/settings.rs`](../../crates/fleet-agent/src/connection/settings.rs):
   `verify_sends_no_authorization_even_when_one_is_offered`.
-- [`crates/fleet-agent/src/csr.rs`](../../crates/fleet-agent/src/csr.rs):
+- [`crates/fleet-agent/src/connection/csr.rs`](../../crates/fleet-agent/src/connection/csr.rs):
   `a_stale_staged_certificate_is_never_paired_with_another_key`,
   `a_swap_cut_short_recovers_to_a_matching_pair`,
   `accept_cut_short_at_any_step_recovers_to_a_matching_pair` and
@@ -2668,14 +2788,14 @@ Further tests carry `Verifies: SEC-admission-by-client-certificate`:
   `our_client_against_opamp_go_server_requiring_a_client_certificate`.
 - [`crates/fleet-agent/tests/service_smoke.rs`](../../crates/fleet-agent/tests/service_smoke.rs):
   `an_install_enrols_with_a_bootstrap_p12_and_the_service_runs_on_the_issued_certificate`.
-- [`crates/fleet-core/src/csr.rs`](../../crates/fleet-core/src/csr.rs):
-  `a_request_is_exactly_one_pem_block`.
 - [`crates/fleet-core/src/pkcs11.rs`](../../crates/fleet-core/src/pkcs11.rs):
   `a_raw_signature_becomes_der` and `the_point_is_read_wrapped_or_bare`.
 - [`crates/fleet-core/src/renewal.rs`](../../crates/fleet-core/src/renewal.rs):
   `a_length_past_the_content_does_not_parse` and
   `a_proof_round_trips_and_a_torn_one_does_not_parse`.
-- [`crates/fleet-core/src/x509.rs`](../../crates/fleet-core/src/x509.rs):
+- [`crates/fleet-pki/src/csr.rs`](../../crates/fleet-pki/src/csr.rs):
+  `a_request_is_exactly_one_pem_block`.
+- [`crates/fleet-pki/src/lib.rs`](../../crates/fleet-pki/src/lib.rs):
   `a_serial_is_named_one_way`.
 - [`crates/fleet-server/src/agent_cases.rs`](../../crates/fleet-server/src/agent_cases.rs):
   `the_gateways_list_body_keeps_its_bytes`.

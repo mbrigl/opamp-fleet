@@ -51,7 +51,7 @@ secret.
 
 1. **One endpoint, off by default.** With `[mcp]` in `server.toml` the Operator plane serves `/mcp`
    over MCP's Streamable HTTP transport, revision 2026-07-28, through `rmcp`'s server mounted as an
-   axum route ([DEV-six-crates-tokio-axum-socket2 §13](DEV-six-crates-tokio-axum-socket2.md)).
+   axum route ([DEV-ten-crates-drivers-apart §13](DEV-ten-crates-drivers-apart.md)).
    Without `[mcp]` the route does not exist. The Server keeps no state between
    requests: no session, no standalone stream; a `GET` or `DELETE` on `/mcp` is answered `405`. It
    offers tools only — no resources, prompts, sampling or elicitation.
@@ -60,7 +60,7 @@ secret.
    body and connection bounds of
    [SEC-tls13-bounded-input-capped-waits §15, §18 and §19](SEC-tls13-bounded-input-capped-waits.md),
    the throttle of
-   [SEC-admission-by-client-certificate §19](SEC-admission-by-client-certificate.md),
+   [SEC-admission-bootstrap-ca-optional §19](SEC-admission-bootstrap-ca-optional.md),
    and the guard of
    [SEC-operator-oidc-beside-basic §42](SEC-operator-oidc-beside-basic.md)
    — Basic credentials in the `Authorization` header, a bearer token validated as
@@ -69,7 +69,7 @@ secret.
    `Host` names neither a DNS name nor an address of the Operator plane's certificate is answered
    `403`. The MCP client's self-reported `clientInfo` is a label, never an identity.
    SEC-operator-oidc-beside-basic supersedes SEC-tls13-bounded-input-capped-waits and
-   SEC-admission-by-client-certificate; if it is accepted, the bounds become
+   SEC-admission-bootstrap-ca-optional; if it is accepted, the bounds become
    SEC-operator-oidc-beside-basic §15, §18 and §19, and the throttle
    SEC-operator-oidc-beside-basic §48.
 
