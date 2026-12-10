@@ -1127,7 +1127,7 @@ fn repack_appimage_with(
 /// The one absolute link the repacked GLPI tree keeps, the host loader's of upstream's default
 /// runtime, by the path and target the `glpi` kind names (CLT-glpi-agent-kind §6). It is
 /// stated here, not taken from the kind: the kind is the Client's, and the tool depends on neither
-/// end (DEV-six-crates-tokio-axum-socket2 §22). Two tests hold both sides to the same link
+/// end (DEV-ten-crates-drivers-apart §22). Two tests hold both sides to the same link
 /// (CLT-plugins-act-through-the-core §26):
 /// `the_glpi_tree_keeps_the_link_the_kind_names` here, `the_defaults_are_the_artifacts` in the kind.
 const GLPI_TREE_LINKS: &[KeptLink] = &[KeptLink {

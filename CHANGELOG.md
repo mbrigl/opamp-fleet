@@ -43,6 +43,51 @@ carries a date once its tag exists.
 
 ## [0.8.12] - 2026-12-12
 
+### Added
+
+- **The GLPI Agent is managed by the fleet again** — the Supervisor kind `glpi` that 0.5.3 removed
+  is back, compiled into the Client by default as the `glpi` feature
+  ([CLT-glpi-agent-kind](docs/adr/CLT-glpi-agent-kind.md)). A block is `type = "glpi"` and `name`,
+  the same on Linux and Windows; the kind derives the command line and keeps the agent's state in
+  `${supervisor_dir}/data/agent-state`, outside the tree an update replaces, which the Client makes
+  before every spawn. The agent's Deploy task is off: the kind starts it with `--no-task=deploy`,
+  which no Configuration overrides, so no GLPI server can make it run installers. The agent forks
+  its tasks, so on Linux and macOS it runs in a process group of its own, and a stop ends the group.
+  The agent reports the version of its banner without the package revision, written as SemVer (`GLPI
+  Agent (1.19-1)` reports `1.19.0`), also after a later repack of that release, and nothing else
+  about itself. The recipe is [docs/manual/glpi-agent.md](docs/manual/glpi-agent.md). **What to
+  do:** nothing, unless you run the GLPI Agent. Its full inventory needs root on Linux and an
+  administrator on Windows. On Linux, where the packages run the Client under its own account,
+  choose root for such a host with `sudo opamp-fleet service install --run-as root` and restart the
+  service. On Windows, where a first registration runs the Client as the virtual account `NT
+  SERVICE\opamp-fleet`, choose `LocalSystem` with `opamp-fleet service install --run-as
+  LocalSystem`. A re-registration keeps the account. A host with a process account runs the agent
+  under that account, which is never root or `LocalSystem`
+  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)), so a GLPI
+  Agent that needs either runs on a host without one. Its log is
+  `${supervisor_dir}/data/agent-log/glpi-agent.log`, beside `agent-state`; both are the kind's data
+  directories, which the process account may write. On a host that ran the kind of 0.5.2, which
+  kept both directly in `${supervisor_dir}`, move `agent-state` to `data/agent-state` before the
+  block returns, so the agent keeps its `deviceid` and the GLPI server sees the same asset; the old
+  `agent-log` can go.
+  - **`opamp-fleetctl package fetch --agent glpi-agent`** takes the official portable Windows zip
+    as published and builds the Linux artifact deterministically from the official AppImage,
+    whose file system it extracts once with `unsquashfs` (squashfs-tools 4.5.1 or later, checked
+    before use; older versions write outside their destination), without running the
+    AppImage, so no fleet host needs FUSE; a host with glibc newer than 2.27 runs the agent on its
+    own C library, through the one link the tree keeps, to `/lib64/ld-linux-x86-64.so.2`, and an
+    older host on the glibc 2.27 the AppImage bundles; both are amd64, and Linux arm64 is not
+    supported because upstream publishes no AppImage for it. The agent menu names the platforms,
+    and the version question still shows the last three releases, since the GLPI Agent versions
+    in two parts (`1.15`). The release is fetched under upstream's tag and uploaded as the SemVer
+    Package version (`1.19` becomes `1.19.0`). The upload also stores the default configuration
+    `glpi-agent-conf` from `config/examples/`, left untouched where the Server already holds it;
+    edit its `server =` line before you roll it out. Upstream signs none of its assets, so the
+    `.sha256` of the same release is the only check of both downloads; an AppImage whose file
+    system holds more than 10 000 inodes is refused before anything is extracted. The
+    Configuration chooses the GLPI server, which then drives every task but Deploy: on a host where
+    the Server must not choose it, list the Supervisor in `[supervisors] remote_config_disabled`.
+
 ### Changed
 
 - **The Client's log targets name its modules by their new places.** The Client's modules are
@@ -440,51 +485,6 @@ carries a date once its tag exists.
   wrong key in four thousand failed as a broken archive, `Broken or unsupported archive: no
   Header`, because sevenz-rust2 0.27 checks no CRC over the header it decrypts. Such a failure now
   names the wrong key, as every other one does.
-
-### Added
-
-- **The GLPI Agent is managed by the fleet again** — the Supervisor kind `glpi` that 0.5.3 removed
-  is back, compiled into the Client by default as the `glpi` feature
-  ([CLT-glpi-agent-kind](docs/adr/CLT-glpi-agent-kind.md)). A block is `type = "glpi"` and `name`,
-  the same on Linux and Windows; the kind derives the command line and keeps the agent's state in
-  `${supervisor_dir}/data/agent-state`, outside the tree an update replaces, which the Client makes
-  before every spawn. The agent's Deploy task is off: the kind starts it with `--no-task=deploy`,
-  which no Configuration overrides, so no GLPI server can make it run installers. The agent forks
-  its tasks, so on Linux and macOS it runs in a process group of its own, and a stop ends the group.
-  The agent reports the version of its banner without the package revision, written as SemVer (`GLPI
-  Agent (1.19-1)` reports `1.19.0`), also after a later repack of that release, and nothing else
-  about itself. The recipe is [docs/manual/glpi-agent.md](docs/manual/glpi-agent.md). **What to
-  do:** nothing, unless you run the GLPI Agent. Its full inventory needs root on Linux and an
-  administrator on Windows. On Linux, where the packages run the Client under its own account,
-  choose root for such a host with `sudo opamp-fleet service install --run-as root` and restart the
-  service. On Windows, where a first registration runs the Client as the virtual account `NT
-  SERVICE\opamp-fleet`, choose `LocalSystem` with `opamp-fleet service install --run-as
-  LocalSystem`. A re-registration keeps the account. A host with a process account runs the agent
-  under that account, which is never root or `LocalSystem`
-  ([CLT-accounts-network-and-sysusers](docs/adr/CLT-accounts-network-and-sysusers.md)), so a GLPI
-  Agent that needs either runs on a host without one. Its log is
-  `${supervisor_dir}/data/agent-log/glpi-agent.log`, beside `agent-state`; both are the kind's data
-  directories, which the process account may write. On a host that ran the kind of 0.5.2, which
-  kept both directly in `${supervisor_dir}`, move `agent-state` to `data/agent-state` before the
-  block returns, so the agent keeps its `deviceid` and the GLPI server sees the same asset; the old
-  `agent-log` can go.
-  - **`opamp-fleetctl package fetch --agent glpi-agent`** takes the official portable Windows zip
-    as published and builds the Linux artifact deterministically from the official AppImage,
-    whose file system it extracts once with `unsquashfs` (squashfs-tools 4.5.1 or later, checked
-    before use; older versions write outside their destination), without running the
-    AppImage, so no fleet host needs FUSE; a host with glibc newer than 2.27 runs the agent on its
-    own C library, through the one link the tree keeps, to `/lib64/ld-linux-x86-64.so.2`, and an
-    older host on the glibc 2.27 the AppImage bundles; both are amd64, and Linux arm64 is not
-    supported because upstream publishes no AppImage for it. The agent menu names the platforms,
-    and the version question still shows the last three releases, since the GLPI Agent versions
-    in two parts (`1.15`). The release is fetched under upstream's tag and uploaded as the SemVer
-    Package version (`1.19` becomes `1.19.0`). The upload also stores the default configuration
-    `glpi-agent-conf` from `config/examples/`, left untouched where the Server already holds it;
-    edit its `server =` line before you roll it out. Upstream signs none of its assets, so the
-    `.sha256` of the same release is the only check of both downloads; an AppImage whose file
-    system holds more than 10 000 inodes is refused before anything is extracted. The
-    Configuration chooses the GLPI server, which then drives every task but Deploy: on a host where
-    the Server must not choose it, list the Supervisor in `[supervisors] remote_config_disabled`.
 
 ## [0.8.10] - 2026-12-03
 
