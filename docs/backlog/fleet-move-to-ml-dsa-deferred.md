@@ -16,7 +16,9 @@ and not worked:
   take the exempt form of ticket 02;
 - 07, a Gateway that carries ML-DSA chains on both legs;
 - 09, the count of classical certificates in `server pki status` and the retirement of the
-  classical client CA, with `[client_ca] cert_file` made optional.
+  classical client CA, with `[client_ca] cert_file` made optional. With it, `[client_ca]` may name
+  the ML-DSA pair in place of the classical key; until then the Server refuses a section without
+  `key_file` or `key_label` (SEC-agent-plane-ml-dsa-chains §6, human 2026-12-10).
 
 Until then a move the Server does not sign at once is answered `BadRequest`
 (`MOVE_NOT_AT_ONCE`). No Client makes an ML-DSA key, so no move shows in a fleet.

@@ -107,9 +107,9 @@ REST API under `/api/v1` with a generated OpenAPI document the Server's contract
    - The Server serves the API on the Operator plane
      ([SEC-tls13-bounded-input-capped-waits §7](SEC-tls13-bounded-input-capped-waits.md)).
    - The API sits behind the plane's authentication
-     ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+     ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
    - It sits beside the rendered docs page
-     ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)).
+     ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
 
 **Out of scope:**
 

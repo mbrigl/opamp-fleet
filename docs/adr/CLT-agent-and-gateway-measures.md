@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-30
 - **Deciders:** Markus Brigl
-- **Applies to:** AgentDescription building and the fold of a Managed Process's description in `crates/fleet-agent/src/supervisor/agent.rs` and `crates/fleet-agent/src/supervisor/agent/description.rs`, the host attributes in `crates/fleet-agent/src/platform/host.rs`, the Agent type resolution in `crates/fleet-agent/src/supervisor/block.rs` and `crates/fleet-agent/src/supervisor/mod.rs`, the attribute keys in `crates/opamp/src/attributes.rs`, `[attributes]`, `service_namespace` and a `[[supervisor]]` block's `service_name` in `supervisor.toml`, the fleet view's name and network columns; `crates/fleet-agent/src/observability/telemetry.rs`, the telemetry half of `crates/fleet-agent/src/connection/settings.rs`, the events the Client counts in the Runner's measures in `crates/fleet-agent/src/supervisor/process.rs`, `crates/fleet-agent/src/engine.rs`, `crates/fleet-agent/src/connection/transport.rs`, `crates/fleet-agent/src/packages/update/installer.rs` and `crates/fleet-agent/src/service/runtime.rs`, the `disconnected` hook of the drivers in `crates/opamp/src/client/`, the downstream connections, refusals and download route of a Gateway in `crates/fleet-agent/src/gateway/mod.rs` and `crates/fleet-agent/src/gateway/cache.rs`, the package download in `crates/fleet-agent/src/packages/mod.rs` and its caller in `crates/fleet-agent/src/connection/transport.rs`, the output of a Managed Process as the runner in `crates/fleet-agent/src/supervisor/process.rs` and the channel in `crates/fleet-agent/src/supervisor/channel.rs` log it, the operation spans in the Client's transport, engine, reconfigure, packages, update (`crates/fleet-agent/src/packages/update/`) and Supervisor modules, the Server's `[telemetry_offer]` (`crates/fleet-server/src/config.rs`, `crates/fleet-server/src/fleet.rs`), the OpenTelemetry crates in `Cargo.toml`, every document that lists the metrics a Client reports, and every document that tells an operator where an Agent's type comes from or what a Managed Process or `[attributes]` contributes to an Agent's description
+- **Applies to:** AgentDescription building and the fold of a Managed Process's description in `crates/fleet-agent/src/supervisor/agent.rs` and `crates/fleet-agent/src/supervisor/agent/description.rs`, the host attributes in `crates/fleet-agent/src/platform/host.rs`, the Agent type resolution in `crates/fleet-agent/src/supervisor/block.rs` and `crates/fleet-agent/src/supervisor/mod.rs`, the attribute keys in `crates/opamp/src/attributes.rs` and the `supervisor.*` keys in `crates/fleet-core/src/attributes.rs`, `[attributes]`, `service_namespace` and a `[[supervisor]]` block's `service_name` in `supervisor.toml`, the fleet view's name and network columns; `crates/fleet-agent/src/observability/telemetry.rs`, the telemetry half of `crates/fleet-agent/src/connection/settings.rs`, the events the Client counts in the Runner's measures in `crates/fleet-agent/src/supervisor/process.rs`, `crates/fleet-agent/src/engine.rs`, `crates/fleet-agent/src/connection/transport.rs`, `crates/fleet-agent/src/packages/update/installer.rs` and `crates/fleet-agent/src/service/runtime.rs`, the `disconnected` hook in `crates/opamp/src/client/mod.rs` and the drivers in `crates/opamp-connect/src/client/` that call it, the downstream connections, refusals and download route of a Gateway in `crates/fleet-agent/src/gateway/mod.rs` and `crates/fleet-agent/src/gateway/cache.rs`, the package download in `crates/fleet-agent/src/packages/mod.rs` and its caller in `crates/fleet-agent/src/connection/transport.rs`, the output of a Managed Process as the runner in `crates/fleet-agent/src/supervisor/process.rs` and the channel in `crates/fleet-agent/src/supervisor/channel.rs` log it, the operation spans in the Client's transport, engine, reconfigure, packages, update (`crates/fleet-agent/src/packages/update/`) and Supervisor modules, the Server's `[telemetry_offer]` (`crates/fleet-server/src/config.rs`, `crates/fleet-server/src/fleet.rs`), the OpenTelemetry crates in `Cargo.toml`, every document that lists the metrics a Client reports, and every document that tells an operator where an Agent's type comes from or what a Managed Process or `[attributes]` contributes to an Agent's description
 
 ## Context
 
@@ -132,7 +132,7 @@ OpenTelemetry context, so the log appender picks up the trace context with no fe
 
 **OTLP has a reference implementation, and it is the standard's own.** This project vendors the
 OpAMP schema because it owns that wire contract
-([API-protocol-pinned-interop-checked](API-protocol-pinned-interop-checked.md)). OTLP is not its
+([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)). OTLP is not its
 protocol: its wire format, semantic conventions and versioning are maintained upstream, and
 `opentelemetry-otlp` is where that maintenance lands.
 
@@ -143,7 +143,7 @@ address space ([RFC 1918](https://www.rfc-editor.org/rfc/rfc1918)'s three IPv4 r
 [RFC 4193](https://www.rfc-editor.org/rfc/rfc4193)'s `fc00::/7`) is not routable across the public
 internet, but a stream sent into it crosses every switch, VLAN and tenant between the host and the
 Collector. A name is not an address: `localhost` resolves wherever the host's resolver says.
-[DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md) draws the same line for
+[DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md) draws the same line for
 the OpAMP connection, at the literals `127.0.0.1` and `::1`, and builds every rustls configuration
 for TLS 1.3 alone.
 
@@ -154,8 +154,8 @@ moved but never ended, short of deleting state on each host. The one widely depl
 implements these fields, `opampsupervisor`, reads them otherwise. It builds its own-telemetry
 section from each received message alone, drops a signal whose endpoint is absent or empty, and
 logs "Disabling own telemetry pipeline in the config" when nothing is left. It enters that path only
-when the message names at least one of the three. `opamp-go` is this project's behavioural oracle
-([API-protocol-pinned-interop-checked](API-protocol-pinned-interop-checked.md)); the literal
+when the message names at least one of the three. `opamp-go` is the oracle of both ends
+([API-protocol-checked-by-two-oracles §9](API-protocol-checked-by-two-oracles.md)); the literal
 reading would leave both ends unable to drive each other.
 
 How an offer is applied, acknowledged and persisted is
@@ -343,7 +343,7 @@ telemetry and measures to the destinations the Server offers.
     - `tracing-opentelemetry` joins them at the version built against them: `0.34` against
       `opentelemetry` `0.33`. That pairing is a decision, not a range to widen.
     - No OTLP schema is vendored
-      ([API-protocol-pinned-interop-checked](API-protocol-pinned-interop-checked.md) covers OpAMP
+      ([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md) covers OpAMP
       only).
 
 13. **Names come from the standard where it has them.**
@@ -586,7 +586,7 @@ telemetry and measures to the destinations the Server offers.
       plaintext.
     - It speaks TLS 1.3 alone, with TLS 1.3 as its minimum and the three TLS 1.3 suites of the ring
       provider. Every rustls configuration of this project does the same
-      ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)).
+      ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
     - A destination that speaks only TLS 1.2 or older fails the handshake, and that export fails.
     - The client carries a 5 s timeout, half the reporting interval. Neither the periodic reader nor
       a client handed to `opentelemetry-otlp` bounds an export. A destination that stops answering
@@ -656,7 +656,7 @@ telemetry and measures to the destinations the Server offers.
     - The Client honours an offered `certificate`. The exporter presents its `cert`, paired with
       the key this Client generated for its CSR.
     - That is the client-certificate machinery of
-      [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md), reused as-is.
+      [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md), reused as-is.
     - The Client refuses a `private_key` in the offer by name. The private key of a host's client
       certificate is made on the host and never leaves it.
     - The Client accepts no private key from the Server, and the Server hands none (specification,
@@ -891,7 +891,7 @@ None.
 - **Admit `localhost` by name.** It is loopback by convention
   ([RFC 6761](https://www.rfc-editor.org/rfc/rfc6761)), but what it resolves to is the host
   resolver's answer, not the URL's, and the OpAMP connection refuses it for the same reason
-  ([DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md)).
+  ([DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md)).
 - **Resolve names and admit those that resolve to the loopback.** The answer would depend on what
   DNS said when the offer arrived, and the name can be re-pointed afterwards without any offer
   changing.
@@ -1138,7 +1138,7 @@ These tests verify this record:
   `attributes_describe_the_host_and_a_block_no_longer_tags_one_agent`,
   `non_string_attributes_are_rejected`,
   `an_attribute_in_the_supervisors_namespace_is_refused_by_name` (clauses 1, 10).
-- [`crates/opamp/src/attributes.rs`](../../crates/opamp/src/attributes.rs):
+- [`crates/fleet-core/src/attributes.rs`](../../crates/fleet-core/src/attributes.rs):
   `the_kind_prefix_lies_in_the_supervisors_namespace` (clause 10).
 -
   [`crates/fleet-agent/tests/collector_extension_e2e.rs`](../../crates/fleet-agent/tests/collector_extension_e2e.rs):
@@ -1192,7 +1192,7 @@ These tests verify this record:
     `an_offered_private_key_is_refused_by_name` (clause 39).
 - [`crates/fleet-agent/src/engine.rs`](../../crates/fleet-agent/src/engine.rs):
   `a_measure_is_handed_on_with_its_agents_names` (clause 15).
-- [`crates/opamp/src/client/ws.rs`](../../crates/opamp-connect/src/client/ws.rs):
+- [`crates/opamp-connect/src/client/ws.rs`](../../crates/opamp-connect/src/client/ws.rs):
   `a_lost_connection_is_told_to_the_session` (clause 15).
 -
   [`crates/fleet-agent/src/supervisor/process.rs`](../../crates/fleet-agent/src/supervisor/process.rs):

@@ -35,7 +35,7 @@ Gateway it is the Gateway's. A plain-HTTP Agent has no socket to close. Silence 
 only from an Agent that promised to report periodically, which is what `ReportsHeartbeat` is.
 
 **What "forget" can mean.** A client certificate is issued to a Host, never to an Agent
-([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). Nothing the Server
+([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). Nothing the Server
 holds can stop one Agent from connecting again. A re-offered configuration is not free either: the
 Collector plugin restarts its Managed Process when a configuration arrives, so dropping the gates of
 a live Agent bounces its process.
@@ -318,7 +318,7 @@ We will hold the fleet record by these rules:
       what is offered to any Agent.
     - A certificate that names no host speaks for no Agent and fetches nothing.
     - A Client whose Server signs CSRs holds a host certificate after its first connection
-      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). An operator
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). An operator
       who provisions certificates by hand names the host with that SAN URI.
     - In addition, each Agent record names the Host it last arrived over. That is its own Host on a
       direct connection, and the Gateway's Host behind a Gateway. The record names it for the fleet
@@ -328,7 +328,7 @@ We will hold the fleet record by these rules:
       (`urn:opamp-fleet:host:<id>`).
     - A request that presents no certificate at all exists only behind `Admission::open`. That
       admission serves tests and loopback development, and no Server configuration serves it
-      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). Such a
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). Such a
       request is not tested for an offer, just as it is not tested at admission.
 
 17. **`PUT /api/v1/agents/{instance_uid}/labels` sets an Agent's labels, whole.**
@@ -568,7 +568,7 @@ We will hold the fleet record by these rules:
 - [opamp-go](https://github.com/open-telemetry/opamp-go) example server: it keeps its agent map in
   memory and offers no persistence design to follow.
 - On the host a certificate names, renewal, and that a Gateway hides its downstream certificates:
-  [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md);
+  [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md);
   [CLT-plugins-act-through-the-core](CLT-plugins-act-through-the-core.md) on `supervisor.kind.*`;
   [CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md): `host.name`, `host.id`,
   `host.ip` and `host.mac` are reported attributes.

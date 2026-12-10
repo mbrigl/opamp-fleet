@@ -77,7 +77,7 @@ bootstrap identity the install left it.
      puts on the host. `EndpointDlg` says that they are added to `supervisor.toml` afterwards, or
      through `service install --interactive` from an elevated prompt. It mentions no credential,
      because the Client reads none
-     ([SEC-admission-by-client-certificate §3](SEC-admission-by-client-certificate.md)).
+     ([SEC-admission-bootstrap-ca-optional §3](SEC-admission-bootstrap-ca-optional.md)).
 2. **The bootstrap password stands on no command line and in no property.** It always comes as a
    file, and `BOOTSTRAPPASSWORDFILE` and `-BootstrapPasswordFile` name only that file. A bootstrap
    identity is never built into the binary; it lies in the directory `FLEETFILES` names.

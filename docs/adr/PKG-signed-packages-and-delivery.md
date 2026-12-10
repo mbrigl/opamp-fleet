@@ -1,7 +1,7 @@
 # PKG-signed-packages-and-delivery: Packages, signatures, and delivery
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-12-03
+- **Date:** 2026-12-10
 - **Deciders:** Markus Brigl
 - **Applies to:** `crates/fleet-server/src/packages.rs`, `crates/fleet-server/src/fs/packages.rs`, `crates/fleet-server/src/deployments.rs`, the package, signature, Deployment-package routes of `crates/fleet-server/src/api.rs`, the download route of `crates/fleet-server/src/transport.rs` with the handler `download_package`, its guard and artifact in `crates/fleet-server/src/agent_cases.rs`, the package limits and the `[packages]` section of `server.toml` in `crates/fleet-server/src/config.rs`, the package assignment in `crates/fleet-server/src/fleet.rs` and `crates/fleet-server/src/agent_store.rs`, the `download.refused` audit entry, the platform table in `crates/fleet-core/src/platform.rs` and `crates/opamp/src/attributes.rs`, the `host.arch` the Client reports, the Packages and Deployments tabs of the bundled UI in `crates/fleet-server/static/index.html`, the signing file `opamp-fleet-signing-v1`, the `package sign` command of `opamp-fleetctl` in `crates/fleet-tools/src/package.rs` and `crates/fleet-tools/src/signing.rs`, the Gateway's package cache in `crates/fleet-agent/src/gateway/` and its directory under the Client's `state_dir`, `crates/fleet-agent/src/packages/mod.rs`, `crates/fleet-util/src/archive.rs`, `crates/fleet-agent/src/packages/install.rs`, `crates/fleet-agent/src/supervisor/process.rs`, the `member` a kind states in `KindDefaults` in `crates/fleet-agent/src/supervisor/ports.rs`, the package handling in `crates/fleet-agent/src/supervisor/agent.rs`, the `[packages]` and `[updates]` sections, the `[gateway] package_cache_bytes` key and the `program_path` and `retain_previous_secs` keys of `supervisor.toml` in `crates/fleet-agent/src/config/mod.rs`, `crates/fleet-core/src/package.rs`, the kept-link rule in `crates/fleet-util/src/tree.rs`, and every document that tells an operator how to add, sign or deliver an artifact
 
@@ -342,18 +342,28 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
 
 18. **The signature lives on the entry, and the wire carries no field of its own for it.**
     - `PUT|DELETE /api/v1/packages/{agent_type}/{version}/entries/{os}/{arch}/signature` writes or
-      removes the hex Ed25519 signature, as `opamp-fleetctl package sign` prints it.
+      removes the entry's signatures, as `opamp-fleetctl package sign` prints them:
+      - `signature`, the hex Ed25519 signature, which a write must carry;
+      - `signature_ml_dsa`, the hex ML-DSA-65 signature, which a write may carry. The pair is
+        written as given, so a write without it removes a stored one
+        ([PKG-signatures-hybrid-ml-dsa §10](PKG-signatures-hybrid-ml-dsa.md)).
     - The Server answers `404` to a signature for an entry that does not exist. It answers `400`
       to an empty or malformed one.
-    - Writing new bytes to an entry removes its signature, because a signature covers the hash.
+    - Writing new bytes to an entry removes both signatures, because a signature covers the hash.
     - The Server refuses a signature write on a Package assigned to an Agent with `409`. It
       refuses any other write to its entries the same way
       ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md), writes to an
       assigned Package).
     - What an Agent receives in `DownloadableFile.signature` is the signature of the entry for its
-      Platform.
+      Platform:
+      - an Agent that reports `opamp_fleet.package.signature = ed25519+ml-dsa-65` receives both, 3
+        373 bytes, the Ed25519 signature first
+        ([PKG-signatures-hybrid-ml-dsa §8](PKG-signatures-hybrid-ml-dsa.md),
+        [PKG-signatures-hybrid-ml-dsa §11](PKG-signatures-hybrid-ml-dsa.md));
+      - every other Agent receives the 64 bytes of the Ed25519 signature alone.
     - An entry without a signature is no candidate. The Agent is offered nothing for it, and the
-      fleet view says the signature is missing.
+      fleet view says the signature is missing. For an Agent that receives both, the same holds for
+      an entry without an ML-DSA signature.
     - One signature serves every Deployment that holds the Package.
 
 19. **The Server checks a signature when it holds the operator's public key, and only reports.**
@@ -510,7 +520,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     - The download is reached through the same TLS handshake as `/v1/opamp`. So the Client
       presents its client certificate to its own Server's origin and to no other host.
     - What the handshake requires of that certificate is the admission decision's
-      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
     - The Server serves the route on that one listener only. The Operator plane answers it `404`.
     - The OpenAPI document is generated from the Operator plane's routes and does not carry it.
       The manual documents it as the Agent plane's.
@@ -548,7 +558,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
       - a malformed identity or Platform token is `400`, which concerns syntax and reveals nothing
         about the store;
       - admission refusals are `401`: no member certificate, a bootstrap certificate, a revoked
-        certificate ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+        certificate ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
 
 38. **The handler decides, after it has parsed the request.**
     - `download_package` parses the identity (`PackageId::new`) and the Platform
@@ -561,7 +571,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
       register (`Revocations::speaks_for`) and the Agent records under the fleet lock.
     - Only after that does it look for the file.
     - `admit_download` keeps only admission
-      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)) and records
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)) and records
       `download.admitted`.
     - The Server records a request that fails the offered test as `download.refused`, outcome
       `refused`, with check `not offered`.
@@ -570,9 +580,9 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     - It goes through the refusal aggregation of
       [SEC-append-only-audit-record](SEC-append-only-audit-record.md).
     - It does not count toward the admission throttle
-      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). The
-      handshake succeeded, so the refusal is not a guess at a credential. Counting it would
-      throttle every member behind the same address.
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). The handshake
+      succeeded, so the refusal is not a guess at a credential. Counting it would throttle every
+      member behind the same address.
 
 39. **Each download request is counted against the requesting host's rate.**
     - It costs one token from that host's bucket
@@ -696,7 +706,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
     - The Server's rate limit answers `429` with `Retry-After: 30`
       ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md)).
     - Its admission throttle answers `429` with the seconds of back-off left
-      ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+      ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
     - The Client waits out a `429` or `503` from that origin with a `Retry-After` in seconds. It
       then sends the download again.
     - Each wait is the `Retry-After`, at least 1 second and at most 60 seconds.
@@ -795,7 +805,7 @@ swapped in by rename, health-gated and rolled back only to a real predecessor.
       download route is reached through the Agent plane's TLS handshake. It stays outside the
       credential check
       ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md),
-      [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)).
+      [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)).
     - An identity belongs to the Server, not to whoever hosts an artifact.
 
 52. **Verification decides, and the signature is mandatory.**
@@ -1699,7 +1709,7 @@ Each test below carries a `Verifies:` marker citing this decision
   (`an_absolute_url_on_another_origin_is_refused_without_a_fetch` in
   [`packages/mod.rs`](../../crates/fleet-agent/src/packages/mod.rs)). A `supervisor.toml` with
   `[packages] allowed_sources` fails startup naming the key
-  (`allowed_sources_fails_the_load_naming_the_key_as_removed` in
+  (`allowed_sources_fails_the_load_naming_the_key_as_unknown` in
   [`config/mod.rs`](../../crates/fleet-agent/src/config/mod.rs)).
 - The Gateway caches an artifact offered as the Server's path
   (`the_servers_path_is_cached_and_an_absolute_url_is_neither_fetched_nor_served` in

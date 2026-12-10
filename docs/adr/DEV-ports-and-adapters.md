@@ -25,8 +25,8 @@ deciding once:
   erodes first.
 
 The workspace and its toolchain are decided in
-[DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md). The structural test that
-keeps the shape lives beside the code it reads.
+[DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md). The structural test that keeps the
+shape lives beside the code it reads.
 
 ## Decision
 

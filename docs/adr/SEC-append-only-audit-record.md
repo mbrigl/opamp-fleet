@@ -13,7 +13,7 @@ Every security measure of the Server decides something about a peer:
 - an enrolment request and its approval;
 - a certificate issued or renewed;
 - a revocation and the sessions it ended
-  ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md),
+  ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md),
   [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md));
 - a rollout ([SRV-deployments-and-pinned-rollouts](SRV-deployments-and-pinned-rollouts.md));
 - a package outcome an Agent reports
@@ -26,7 +26,7 @@ when, who approved a host, or whether a record was removed. It needs exactly one
 decision, refusals included, and the refusals are the half that is easy to omit.
 
 The Agent plane admits by client certificate alone
-([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)). There is no fleet
+([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)). There is no fleet
 credential to offer, rotate or revoke, and none for the record to cover. Certificate issuance is a
 security decision like any other and waits for its record as admission does.
 
@@ -90,8 +90,8 @@ store are not only those who hold the Server's host: a database administrator, a
 standby copy of the database. A key that signs the record is no help when it lives on the same
 host as the record, since whoever can rewrite the record can read the key and re-sign. A key on a
 PKCS#11 token cannot be read
-([SEC-admission-by-client-certificate §35](SEC-admission-by-client-certificate.md),
-[SEC-admission-by-client-certificate §37](SEC-admission-by-client-certificate.md)), so
+([SEC-admission-bootstrap-ca-optional §35](SEC-admission-bootstrap-ca-optional.md),
+[SEC-admission-bootstrap-ca-optional §37](SEC-admission-bootstrap-ca-optional.md)), so
 whoever holds the store but not the token cannot sign. A signature on every entry would put the
 token in the path of every admission. A signature on the heads at intervals bounds what can be
 rewritten unseen to one interval, off the decision path. With several Server instances on one
@@ -364,11 +364,11 @@ token.
       `SubjectPublicKeyInfo`;
     - `sig`: the signature, as a DER `ECDSA-Sig-Value` in base64. It is ECDSA P-256 over the
       SHA-256 of the entry's line as written without `sig`. One `C_Sign` makes it, as
-      [SEC-admission-by-client-certificate §37](SEC-admission-by-client-certificate.md) makes every
+      [SEC-admission-bootstrap-ca-optional §37](SEC-admission-bootstrap-ca-optional.md) makes every
       signature.
 
     The entry is the audit entry that
-    [SEC-admission-by-client-certificate §38](SEC-admission-by-client-certificate.md) asks for every
+    [SEC-admission-bootstrap-ca-optional §38](SEC-admission-bootstrap-ca-optional.md) asks for every
     signature. It chains as any other entry: its `prev` covers it, and the next entry covers its
     hash. Checkpoints are rotated and pruned with the record:
     - An `audit.rotated` or `audit.pruned` entry that removes checkpoints names, besides what it
@@ -546,8 +546,8 @@ token.
 - A configurable checkpoint interval.
 - What the export's receiver does with the entries.
 - The token itself, its `[pkcs11]` section and SoftHSM2, which
-  [SEC-admission-by-client-certificate §35](SEC-admission-by-client-certificate.md) to
-  [SEC-admission-by-client-certificate §41](SEC-admission-by-client-certificate.md) decide.
+  [SEC-admission-bootstrap-ca-optional §35](SEC-admission-bootstrap-ca-optional.md) to
+  [SEC-admission-bootstrap-ca-optional §41](SEC-admission-bootstrap-ca-optional.md) decide.
 - Where the record is kept, its permissions, its writing, and how long it goes back, which are
   [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md)'s.
 - Reading the record on the Operator plane. Without a rights model every operator who passes the
@@ -710,7 +710,7 @@ token.
   only against a checkpoint that left the store.
 - Negative / trade-offs: a compromised Server can have the token sign whatever it wrote. The export
   and the log copy show that afterwards, beside the `pkcs11.signed` entries of
-  [SEC-admission-by-client-certificate §38](SEC-admission-by-client-certificate.md).
+  [SEC-admission-bootstrap-ca-optional §38](SEC-admission-bootstrap-ca-optional.md).
 - Negative / trade-offs: a checkpoint entry a minute while the fleet is busy, and a read of every
   chain's head per checkpoint on PostgreSQL.
 - Follow-ups: reading the record through the REST API; handing checkpoints to a witness or
@@ -720,7 +720,7 @@ token.
 ## Enforcement
 
 Tests that carry `Verifies: SEC-append-only-audit-record`, against SoftHSM2
-([SEC-admission-by-client-certificate §39](SEC-admission-by-client-certificate.md)) where a token
+([SEC-admission-bootstrap-ca-optional §39](SEC-admission-bootstrap-ca-optional.md)) where a token
 is needed:
 
 - `crates/fleet-server/src/audit_log.rs` tests: `each_entry_carries_the_hash_of_the_one_before`,

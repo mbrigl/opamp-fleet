@@ -20,7 +20,7 @@ Under the Client's own account it reads everything the Client reads: the whole `
 the Client's private key `client-key.pem`, the `config/` of every other Supervisor, and the
 Client's environment through `/proc`. It can rewrite its own `program/` and so outlast the next
 package. With the Client's key it can present itself to the Server for any `instance_uid` of its
-host ([SEC-admission-by-client-certificate §12](SEC-admission-by-client-certificate.md)).
+host ([SEC-admission-bootstrap-ca-optional §12](SEC-admission-bootstrap-ca-optional.md)).
 
 The specification places a Managed Process and its account, where a process account is
 registered, below the Client's account on its host: it must not gain the Client's key, program, or
@@ -507,7 +507,7 @@ placed.
       prints an alternative for writing the file by hand. It names the endpoint together with
       `[tls] cert_file` and `key_file`, the identity the operator adds before the start. It names
       no credential and no `[auth]` section, because the Client reads none
-      ([SEC-admission-by-client-certificate §3](SEC-admission-by-client-certificate.md)).
+      ([SEC-admission-bootstrap-ca-optional §3](SEC-admission-bootstrap-ca-optional.md)).
 
     On Windows the stop and the start go as follows. So nothing runs under an account whose rights
     the install changes or takes away, nor under a registration it rewrites:

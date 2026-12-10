@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-11-21
 - **Deciders:** Markus Brigl
-- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/held.rs`, the sessions in `crates/fleet-server/src/transport.rs` and their guard in `crates/fleet-server/src/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/revocation.rs`, the per-instance tables of `crates/fleet-server/src/agent_rate.rs` and `crates/fleet-server/src/throttle.rs`, the package floors in `crates/fleet-server/src/floors.rs` and `crates/fleet-server/src/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/opamp/src/client/ws.rs`, the audit port in `crates/fleet-server/src/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
+- **Applies to:** the in-memory fleet and its push in `crates/fleet-server/src/fleet.rs`, what one instance holds of it in `crates/fleet-server/src/fleet/held.rs`, the sessions in `crates/fleet-server/src/transport.rs` and their guard in `crates/fleet-server/src/agent_cases.rs`, the ports, the PostgreSQL adapters and the change signals of the enrolment window and its queue in `crates/fleet-server/src/enrolment.rs` and of the certificate register, the revocation list and the Hosts in `crates/fleet-server/src/revocation.rs`, the per-instance tables of `crates/fleet-server/src/agent_rate.rs` and `crates/fleet-server/src/throttle.rs`, the package floors in `crates/fleet-server/src/floors.rs` and `crates/fleet-server/src/postgres/floors.rs`, the PostgreSQL adapters of Configurations, Deployments and Packages in `crates/fleet-server/src/postgres/`, the PostgreSQL adapters and their schema, the presence batches in `crates/fleet-server/src/instance.rs`, the WebSocket driver in `crates/opamp-connect/src/client/ws.rs` and the opening of a WebSocket in `crates/fleet-transport/src/client/ws.rs`, the audit port in `crates/fleet-server/src/audit.rs` and its PostgreSQL adapter where an instance closes the chain of a lapsed lease, the `[database]` section of `server.toml` and its parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, `docs/ARCHITECTURE.md`, the operator manual's sections on replication, load balancing and rolling updates in `docs/manual/server.md`, the `planes` key of `server.toml` and its parsing and startup checks in `crates/fleet-server/src/config.rs`, the binding, serving, closing and draining of the planes in `crates/fleet-server/src/instance.rs`, `crates/fleet-server/src/listen.rs` and `main.rs`, the use-case modules the composition root builds, the lease record in `crates/fleet-server/src/postgres/lease.rs` and its schema, the startup log, `scripts/check-g20.sh` and `crates/fleet-server/tests/g20.rs`, and every document that tells an operator how to run several instances or how to probe one
 
 ## Context
 
@@ -35,7 +35,7 @@ process carries (clause 8). Three in-process signals tell live sessions that som
   change, or a restart;
 - the revocation list's `subscribe`, which every WebSocket session's guard waits on to end itself
   when its certificate is revoked
-  ([SEC-admission-by-client-certificate §32](SEC-admission-by-client-certificate.md));
+  ([SEC-admission-bootstrap-ca-optional §32](SEC-admission-bootstrap-ca-optional.md));
 - the enrolment queue's `subscribe`, which hands an approved certificate to the connection that
   asked for it.
 
@@ -45,7 +45,7 @@ persisted. On PostgreSQL it is persisted with the id of the instance that holds 
 [SRV-fleet-record-agents-hosts §6](SRV-fleet-record-agents-hosts.md)). The rate limits and the
 admission throttle are tables in memory
 ([SEC-tls13-bounded-input-capped-waits §28](SEC-tls13-bounded-input-capped-waits.md),
-[SEC-admission-by-client-certificate §19](SEC-admission-by-client-certificate.md)). Duplicate
+[SEC-admission-bootstrap-ca-optional §19](SEC-admission-bootstrap-ca-optional.md)). Duplicate
 detection tells two connections of one `instance_uid` apart by a connection id that only this
 process hands out.
 
@@ -452,7 +452,7 @@ Operator plane or both, as the `planes` key of its configuration names.
       - While the move is not known, a report under the old identity of which the instance holds no
         record is answered `Unavailable` and creates none.
 
-11. **[SEC-admission-by-client-certificate §32](SEC-admission-by-client-certificate.md) decides it:
+11. **[SEC-admission-bootstrap-ca-optional §32](SEC-admission-bootstrap-ca-optional.md) decides it:
     A revocation ends the sessions it concerns, and only those, on every instance.**
 
 12. **Caches are read again, not updated.**
@@ -671,7 +671,7 @@ Operator plane or both, as the `planes` key of its configuration names.
       trust.
     - A Gateway is not refused for sending all its pool connections from one address:
       - the admission throttle counts failures only
-        ([SEC-admission-by-client-certificate §19](SEC-admission-by-client-certificate.md)), and a
+        ([SEC-admission-bootstrap-ca-optional §19](SEC-admission-bootstrap-ca-optional.md)), and a
         Gateway's own certificate does not fail;
       - the rate limits key on its host and on each `instance_uid`
         ([SEC-tls13-bounded-input-capped-waits §28](SEC-tls13-bounded-input-capped-waits.md));
@@ -687,7 +687,7 @@ Operator plane or both, as the `planes` key of its configuration names.
       ([SRV-configuration-toml-and-environment §3](SRV-configuration-toml-and-environment.md),
       [SRV-configuration-toml-and-environment §4](SRV-configuration-toml-and-environment.md)).
     - A release that does not know `planes` refuses it as an unknown key
-      ([DEV-six-crates-tokio-axum-socket2 §23](DEV-six-crates-tokio-axum-socket2.md)).
+      ([DEV-ten-crates-drivers-apart §23](DEV-ten-crates-drivers-apart.md)).
     - The operator must not set `planes` before every instance of the fleet runs a release that
       knows it. Until then every instance opens both planes, also during a rolling update
       (clause 16).
@@ -792,9 +792,9 @@ None.
   reaches without holding it in a file. Clause 2 forbids the file.
 - **A notification drops the cached entry, and its next use reads it again.** The revocation list
   ends the sessions it concerns as it changes
-  ([SEC-admission-by-client-certificate §32](SEC-admission-by-client-certificate.md)). A list read
-  only on its next use would leave a revoked session open until some admission or request reads
-  it. Clause 12 reads again at once what a notification concerns.
+  ([SEC-admission-bootstrap-ca-optional §32](SEC-admission-bootstrap-ca-optional.md)). A list read
+  only on its next use would leave a revoked session open until some admission or request reads it.
+  Clause 12 reads again at once what a notification concerns.
 - **A kept put-back follows a re-key through another instance.** The instance that keeps it cannot
   learn the new identity. The store records no move, a notice names the old identity alone
   (clause 9), and only the instance that made a re-key holds both. A record of the move, a notice
@@ -1494,12 +1494,13 @@ marked Q-2 carry `Verifies: Q-2` besides.
 - in `crates/fleet-server/tests/ws_transport.rs`:
   - `a_message_is_not_answered_while_the_lease_is_lapsed_by_its_clock`;
   - `nothing_is_pushed_while_the_lease_is_lapsed_by_its_clock`;
-- in `crates/opamp/src/client/ws.rs`:
+- in `crates/fleet-transport/src/client/ws.rs`:
   - `a_connection_from_a_named_address_reaches_the_server_from_it`;
+- in `crates/opamp-connect/src/client/ws.rs`:
   - `a_lost_connection_logs_the_delay_it_drew_and_waits_it`;
   - `a_reconnect_on_verified_settings_waits_for_the_servers_close`;
   - `a_reconnect_waits_no_longer_than_the_bound_for_a_silent_server`;
-- in `crates/opamp/tests/server_endpoint.rs`:
+- in `crates/opamp-connect/tests/server_endpoint.rs`:
   - `a_plain_http_reply_past_the_limit_is_reported_unsent`.
 
 **Not mechanically decidable:** the operator's side of clauses 14, 15 and 17: the balancer's

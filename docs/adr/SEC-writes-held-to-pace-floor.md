@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-03
 - **Deciders:** Markus Brigl
-- **Applies to:** every write a listener of `opamp`'s server makes to a peer: the response bodies, the WebSocket sends and close frames of `serve_socket`, and the listener's settings in `crates/opamp/src/server.rs` and `crates/opamp/src/server/`; the package download (`read_chunks`) and the `Outbound` of the Server's `Session` in `crates/fleet-server/src/transport.rs` and `crates/fleet-server/src/agent_cases.rs`; the listeners `crates/fleet-server/src/listen.rs` builds; and the `write.stalled` audit event
+- **Applies to:** every write a listener of `fleet-transport`'s server makes to a peer: the response bodies and the listener's settings in `crates/fleet-transport/src/server/`, and the WebSocket sends and close frames of `serve_socket` in `crates/opamp-connect/src/server.rs`; the package download (`read_chunks`) and the `Outbound` of the Server's `Session` in `crates/fleet-server/src/transport.rs` and `crates/fleet-server/src/agent_cases.rs`; the listeners `crates/fleet-server/src/listen.rs` builds; and the `write.stalled` audit event
 
 ## Context
 
@@ -58,17 +58,18 @@ takes about 27 hours. Six connections at that pace would hold the pool for a day
 pace limits what a stalled peer holds. Only a download that holds no thread while it waits keeps
 the pool free.
 
-**The WebSocket send.** The session loop `serve_socket` in `crates/opamp/src/server.rs` sends each
-reply and each message sent unasked through `send_framed`. It sends four close frames itself:
-`1001` at a shutdown, `1008` below the pace, `1009` past the limit, and an ended outbound side's
-close. A peer that sends reports and reads nothing fills its TCP receive window. Each send then
-waits for as long as the connection stays open. While a send waits, the loop polls nothing else:
+**The WebSocket send.** The session loop `serve_socket` in `crates/opamp-connect/src/server.rs`
+sends each reply and each message sent unasked through `send_framed`. It sends four close frames
+itself: `1001` at a shutdown, `1008` below the pace, `1009` past the limit, and an ended outbound
+side's close. A peer that sends reports and reads nothing fills its TCP receive window. Each send
+then waits for as long as the connection stays open. While a send waits, the loop polls nothing
+else:
 
 - the pace check of
   [SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md) stops;
 - the `Guard`, which ends a session on revocation or expiry
-  ([SEC-admission-by-client-certificate §32](SEC-admission-by-client-certificate.md),
-  [SEC-admission-by-client-certificate §33](SEC-admission-by-client-certificate.md)), runs only
+  ([SEC-admission-bootstrap-ca-optional §32](SEC-admission-bootstrap-ca-optional.md),
+  [SEC-admission-bootstrap-ca-optional §33](SEC-admission-bootstrap-ca-optional.md)), runs only
   inside `next_push`;
 - `next_closing` stops, so only the drain's cut of
   [SEC-tls13-bounded-input-capped-waits §17](SEC-tls13-bounded-input-capped-waits.md) would end
@@ -81,7 +82,7 @@ revoked certificate's session is never ended.
 implements `cut` and ends a downstream peer whose queue fills
 ([CLT-gateway-bounds-answered-downstreams §3](CLT-gateway-bounds-answered-downstreams.md)).
 [API-silent-websocket-is-ended](API-silent-websocket-is-ended.md) ends a peer that falls silent,
-not a send that waits. This record bounds such a send on the listeners of `opamp`'s server.
+not a send that waits. This record bounds such a send on the listeners `fleet-transport` serves.
 
 **A deadline does not fit a send.** The Server's message limit is 64 MiB by default. A deadline
 long enough for such a message over a slow link leaves a stalled send in place for minutes. A
@@ -195,7 +196,7 @@ connection that falls below it.
 - how the Gateway's own download route in `crates/fleet-agent/src/gateway/cache.rs` reads its
   cached file, which clause 3 does not bind and
   [PKG-signed-packages-and-delivery](PKG-signed-packages-and-delivery.md) decides. Its writes are
-  held to the floor by clause 1, since it is served on `opamp`'s listener;
+  held to the floor by clause 1, since it is served on `fleet-transport`'s listener;
 - the Gateway's refusal measure for a cut on its endpoint
   ([CLT-agent-and-gateway-measures](CLT-agent-and-gateway-measures.md));
 - recording the read floor's `408` and `1008` in the audit record;
@@ -254,9 +255,10 @@ None.
   `8192 + 4096 * 100`.
 - tokio 1.54, `runtime::Builder::max_blocking_threads`, 512 by default:
   <https://docs.rs/tokio/1.54.1/tokio/runtime/struct.Builder.html#method.max_blocking_threads>.
-- `crates/opamp/src/server.rs`, `send_or_cut`, `next_cut` and the close frames of `serve_socket`;
-  `crates/opamp/src/server/pace.rs`, the read floor and `FrameMeter`;
-  `crates/opamp/src/server/listen.rs`, `answering_past_the_cap` and the stream wrapper `Counted`.
+- `crates/opamp-connect/src/server.rs`, `send_or_cut`, `next_cut` and the close frames of
+  `serve_socket`; `crates/fleet-transport/src/server/pace.rs`, the read floor and `FrameMeter`;
+  `crates/fleet-transport/src/server/listen.rs`, `answering_past_the_cap` and the stream wrapper
+  `Counted`.
 - [API-silent-websocket-is-ended](API-silent-websocket-is-ended.md), its follow-up on a blocked
   send; [CLT-gateway-bounds-answered-downstreams](CLT-gateway-bounds-answered-downstreams.md), the
   Gateway's `cut`.
@@ -293,9 +295,9 @@ None.
   than the floor may be cut when its connection's send buffer has grown, up to about 20 KiB/s.
 - Negative / trade-offs: a chunk read on demand adds the latency of one read from the store to the
   download.
-- Negative / trade-offs: `opamp`'s listener gains a setting for the cut's callback. It is an
-  addition, not a break, under
-  [DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md).
+- Negative / trade-offs: `fleet-transport`'s listener gains a setting for the cut's callback. It is
+  an addition, not a break, under
+  [DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md).
 - Follow-ups: the Gateway's refusal measure has no reason for a write below the floor. The read
   floor's cuts reach no audit record.
 
@@ -303,7 +305,8 @@ None.
 
 These tests carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
 
-- [`crates/opamp/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs),
+-
+  [`crates/fleet-transport/tests/server_listen.rs`](../../crates/fleet-transport/tests/server_listen.rs),
   against a listener whose floor `with_pace` drives short:
   - `a_response_its_peer_does_not_read_ends_with_its_connection` (clauses 1, 2). The peer speaks
     HTTP/1.1 and reads nothing of a large body.
@@ -315,21 +318,34 @@ These tests carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
   - `a_body_that_waits_on_its_source_before_each_chunk_is_judged_by_its_peer_time` (clauses 1,
     2). The peer opens an HTTP/2 stream's window far below the floor;
   - `the_last_slice_of_an_http2_body_its_peer_opens_a_byte_at_a_time_is_cut` (clauses 1, 2). A
-    body of one slice is judged as every slice before the last;
+    body of one slice is judged as every slice before the last.
+-
+  [`crates/opamp-connect/tests/server_listen.rs`](../../crates/opamp-connect/tests/server_listen.rs),
+  against a listener whose floor `with_pace` drives short:
   - `a_websocket_peer_that_reads_nothing_is_cut_below_the_floor` (clauses 1, 2);
   - `a_close_frame_its_peer_does_not_take_ends_the_session_below_the_floor` (clauses 1, 2);
   - `each_cut_is_told_to_the_application_with_the_peer` (clause 5).
-- [`crates/opamp/src/server/listen.rs`](../../crates/fleet-transport/src/server/listen.rs):
+-
+  [`crates/fleet-transport/src/server/listen.rs`](../../crates/fleet-transport/src/server/listen.rs):
   - `a_held_connection_is_woken_for_writing_at_the_floor` (clause 6), on Linux;
   - `an_http2_stream_whose_peer_stops_reading_queues_about_two_slices` (clauses 1, 2). A stalled
     HTTP/2 stream holds less than two slices, not hyper's default of 400 KiB.
-- [`crates/opamp/src/server/pace.rs`](../../crates/fleet-transport/src/server/pace.rs):
+  - `an_http2_peer_that_strands_a_response_behind_a_lowered_window_is_cut`,
+    `an_http2_peer_that_ends_its_request_and_strands_the_response_is_cut` and
+    `an_http2_peer_that_strands_a_response_while_it_reads_another_is_cut` (clauses 1, 2). The peer
+    leaves a response's tail stranded behind a stream window it keeps closed.
+  - `an_http2_peer_that_takes_the_whole_response_keeps_its_connection` and
+    `a_real_http2_client_reading_above_the_floor_keeps_its_connection` (clause 1).
+- [`crates/fleet-transport/src/server/pace.rs`](../../crates/fleet-transport/src/server/pace.rs):
   - `bytes_taken_before_a_write_waits_do_not_count_for_its_first_window` (clause 1);
   - `a_body_window_paused_after_its_end_is_judged_without_its_clock` (clause 1). A window that ran
     whole is judged on the next turn, though its body then waits on its source.
-- [`crates/opamp/src/server.rs`](../../crates/opamp-connect/src/server.rs):
+  - `a_stranded_tail_is_cut_whatever_the_peer_takes_of_another_stream` (clauses 1, 2). Each
+    blocked stream is judged on its own data.
+- [`crates/opamp-connect/src/server.rs`](../../crates/opamp-connect/src/server.rs):
   - `a_1009_close_at_decode_its_peer_does_not_take_ends_when_the_connection_is_cut` (clause 4).
-- [`crates/opamp/tests/server_endpoint.rs`](../../crates/opamp-connect/tests/server_endpoint.rs):
+-
+  [`crates/opamp-connect/tests/server_endpoint.rs`](../../crates/opamp-connect/tests/server_endpoint.rs):
   - `a_send_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut` (clause 4);
   - `a_close_frame_blocked_on_a_peer_that_reads_nothing_ends_when_the_connection_is_cut`
     (clause 4), for each of `1001`, `1008` and `1009`.
@@ -352,7 +368,7 @@ These tests carry `Verifies: SEC-writes-held-to-pace-floor, Q-2`:
 
 These tests carry `Verifies: SEC-tls13-bounded-input-capped-waits, SEC-writes-held-to-pace-floor`
 and decide clause 7. They live
-in [`crates/opamp/src/server.rs`](../../crates/opamp-connect/src/server.rs):
+in [`crates/opamp-connect/src/server.rs`](../../crates/opamp-connect/src/server.rs):
 
 - `a_peer_that_trickles_after_the_close_is_dropped_within_the_drain_time`: the drain ends after
   its time;

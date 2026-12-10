@@ -34,7 +34,7 @@ to a context that its callers may name. Each helper went to a file that already 
 ADRs that bind a file by their *Applies to* still bind it:
 
 - `fleet/approval.rs` holds the issuing of certificates. Four ADRs bind it by that file:
-  [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md),
+  [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md),
   [SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md),
   [CLT-modes-and-gateway](CLT-modes-and-gateway.md) and
   [SRV-state-stores-contract-pair](SRV-state-stores-contract-pair.md). `session` therefore ranks

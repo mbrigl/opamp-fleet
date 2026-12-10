@@ -9,7 +9,7 @@
 
 A Client presents a client certificate upstream. The Server issues it, and the Client renews it
 at two thirds of its validity
-([SEC-admission-by-client-certificate §10](SEC-admission-by-client-certificate.md)). An operator
+([SEC-admission-bootstrap-ca-optional §10](SEC-admission-bootstrap-ca-optional.md)). An operator
 may also provision one under `[tls]`, which the Client does not renew. A Gateway serves a
 certificate of its own to the hosts behind it (`[gateway.tls]`,
 [CLT-modes-and-gateway](CLT-modes-and-gateway.md)).

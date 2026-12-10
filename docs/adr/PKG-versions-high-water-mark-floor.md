@@ -438,9 +438,8 @@ None.
   reserved name. It needs no route, but it gives a protocol field a second meaning that another
   OpAMP implementation would read as a package. Rejected.
 - **A `CustomMessage`.** It is `[Development]` in the Baseline and not implemented here
-  ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)
-  rejects it for the revocation
-  list for the same reason). Rejected.
+  ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) rejects it for the
+  revocation list for the same reason). Rejected.
 - **A floor file on the host alone.** It needs no Server, but every host would need configuration
   management the fleet does not have. Rejected.
 - **A floor the Server may lower by a later signed statement with a sequence number.** A floor that

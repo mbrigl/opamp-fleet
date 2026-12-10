@@ -14,12 +14,11 @@ effective configuration is coloured; the Configuration editor is not.
 
 Forces:
 
-- The Server ships only a rudimentary UI for basic operation (Non-Goal *Shipping a production UI*
-  of [`docs/SPECIFICATION.md`](../SPECIFICATION.md)). That UI is static assets embedded in the
-  Server binary, plain HTML, CSS and JS, with **no frontend toolchain**, neither in the Dev
-  Container nor in CI
-  ([DEV-six-crates-tokio-axum-socket2 §14](DEV-six-crates-tokio-axum-socket2.md)). Redoc is
-  vendored as one pre-built file and named in `NOTICE`; that is the precedent.
+- The Server ships only a rudimentary UI for basic operation (Non-Goal *Shipping a production UI* of
+  [`docs/SPECIFICATION.md`](../SPECIFICATION.md)). That UI is static assets embedded in the Server
+  binary, plain HTML, CSS and JS, with **no frontend toolchain**, neither in the Dev Container nor
+  in CI ([DEV-ten-crates-drivers-apart §14](DEV-ten-crates-drivers-apart.md)). Redoc is vendored as
+  one pre-built file and named in `NOTICE`; that is the precedent.
 - The Operator plane's CSP is `script-src 'self'` plus the hashes of the inline scripts, and no
   `'wasm-unsafe-eval'`. TextMate grammars are written for the Oniguruma regex engine, which usually
   runs as WebAssembly. Allowing WebAssembly would weaken the policy (Q-1).
@@ -49,7 +48,7 @@ and SHA-256. Its colours come from each look's stylesheet.
    - `scripts/vendor-shiki.sh` rebuilds it. A developer runs it on their own machine, and only
      when the version is to change.
    - CI and the Dev Container need no `node`. The bundled UI keeps no frontend toolchain
-     ([DEV-six-crates-tokio-axum-socket2 §14](DEV-six-crates-tokio-axum-socket2.md)).
+     ([DEV-ten-crates-drivers-apart §14](DEV-ten-crates-drivers-apart.md)).
    - The Server embeds the file and serves it from its own origin as `/shiki.js`, like the
      stylesheets.
    - The CSP does not change. `script-src 'self'` covers the file, and nothing needs WebAssembly
@@ -110,9 +109,9 @@ and SHA-256. Its colours come from each look's stylesheet.
 - **Loading Shiki from a CDN.** It needs no vendoring. It breaks the UI on a host without internet,
   hands the page to a third party, and would need the CSP opened to that origin.
 - **A Node.js toolchain in CI that builds the file on every build.** It keeps the file reproducible
-  at all times. [DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md) rejects
-  this cost for a UI the specification keeps rudimentary (Non-Goal *Shipping a production UI*), and
-  the pinned hash (clause 2) catches an unreviewed change.
+  at all times. [DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md) rejects this cost
+  for a UI the specification keeps rudimentary (Non-Goal *Shipping a production UI*), and the pinned
+  hash (clause 2) catches an unreviewed change.
 - **Colouring on the Server.** Shiki could run there through a JavaScript runtime or a Rust port
   of TextMate (`syntect`). It adds a dependency to the Server binary for a display concern, and
   its colours would not follow the look.
@@ -123,10 +122,10 @@ and SHA-256. Its colours come from each look's stylesheet.
   `@shikijs/engine-javascript` and `@shikijs/langs`. The CSS-variables theme comes from Shiki's
   core, so `@shikijs/themes` is not bundled.
 - Shiki documentation: the JavaScript regex engine and the CSS-variables theme.
-- [DEV-six-crates-tokio-axum-socket2 §14](DEV-six-crates-tokio-axum-socket2.md) on the bundled UI
-  without a frontend toolchain, and that record's alternative "A frontend framework and bundler for
-  the UI"; `NOTICE` (Redoc
-  vendored as a pre-built file); the Operator plane's CSP in `crates/fleet-server/src/api.rs`.
+- [DEV-ten-crates-drivers-apart §14](DEV-ten-crates-drivers-apart.md) on the bundled UI without a
+  frontend toolchain, and that record's alternative "A frontend framework and bundler for the UI";
+  `NOTICE` (Redoc vendored as a pre-built file); the Operator plane's CSP in
+  `crates/fleet-server/src/api.rs`.
 
 ## Consequences
 

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
-- **Applies to:** the order of the cipher suites of `opamp::tls::provider()` in `crates/opamp/src/tls.rs`, how a listener chooses the suite in `ServerTls::rustls_config` and `Listener::with_tls` in `crates/opamp/src/server/listen.rs`, and every document that names the TLS 1.3 suites or their order
+- **Applies to:** the order of the cipher suites of `fleet_tls::provider()` in `crates/fleet-tls/src/lib.rs`, how a listener chooses the suite in `ServerTls::rustls_config` and `Listener::with_tls` in `crates/fleet-transport/src/server/listen.rs`, and every document that names the TLS 1.3 suites or their order
 
 ## Context
 
@@ -38,13 +38,14 @@ Five facts shape the decision:
   `TLS_AES_128_GCM_SHA256` first on hardware with AES instructions. opamp-go, and the OpenTelemetry
   Collector's OpAMP extension through it, speak Go's TLS. Without a server order, the preference
   would hold only between this project's own two ends.
-- **The suites already stand in this order in part.** `opamp::tls::provider()` lists AES-256-GCM
-  first today, because `ring`'s own default list does. No test holds the order, and no record
-  explains it, so a reader could reorder it to the common AES-128-first form without noticing a
+- **The suites stood in this order in part before this record.** `fleet_tls::provider()` listed
+  AES-256-GCM first, because `ring`'s own default list does. No test held the order, and no record
+  explained it, so a reader could reorder it to the common AES-128-first form without noticing a
   loss.
 
-The order costs no dependency. The `post-quantum` feature gates a dependency, `libcrux-ml-kem`, and
-nothing else needs it. So the order holds in every build, with the feature and without.
+The order costs no dependency. The `post-quantum` feature gates `libcrux-ml-kem` and the ML-DSA
+code of `fleet-pki`, and the order needs neither. So the order holds in every build, with the
+feature and without.
 
 ## Decision
 
@@ -52,7 +53,7 @@ We will order the TLS 1.3 suites as AES-256-GCM, ChaCha20-Poly1305, AES-128-GCM 
 and every listener will choose by that order.
 
 1. **The order is AES-256-GCM, then ChaCha20-Poly1305, then AES-128-GCM.**
-   - `opamp::tls::provider()` must list `TLS13_AES_256_GCM_SHA384`,
+   - `fleet_tls::provider()` must list `TLS13_AES_256_GCM_SHA384`,
      `TLS13_CHACHA20_POLY1305_SHA256` and `TLS13_AES_128_GCM_SHA256`, in this order.
    - The two suites with a 256-bit key stand before the one with a 128-bit key.
    - AES-256-GCM stands first, because CNSA 2.0 names it and ChaCha20-Poly1305 is not in CNSA 2.0.
@@ -176,11 +177,11 @@ None.
 
 Tests that cite this record with `Verifies: SEC-suites-prefer-256-bit-keys`:
 
-- in `crates/opamp/src/tls.rs`, that `provider()` lists AES-256-GCM, ChaCha20-Poly1305 and
+- in `crates/fleet-tls/src/lib.rs`, that `provider()` lists AES-256-GCM, ChaCha20-Poly1305 and
   AES-128-GCM in this order, in a build with the feature and without;
-- in `crates/opamp/src/server/listen.rs`, each with this project's client configuration or a
-  client of a given suite list against a listener of `ServerTls::rustls_config`, the handshake run
-  in memory:
+- in `crates/fleet-transport/src/server/listen.rs`, each with this project's client configuration
+  or a client of a given suite list against a listener of `ServerTls::rustls_config`, the
+  handshake run in memory:
   - that this project's client and listener negotiate `TLS13_AES_256_GCM_SHA384`;
   - that a client offering AES-128-GCM first, as Go does, still gets `TLS13_AES_256_GCM_SHA384`;
   - that a client offering ChaCha20-Poly1305 and AES-128-GCM gets ChaCha20-Poly1305;

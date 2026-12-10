@@ -1,7 +1,7 @@
 # SRV-state-stores-contract-pair: The Server's state lives under one data directory or in PostgreSQL and S3, one store per domain, an approval records its certificate with its decision, and the schema drops a column only a release after none names it
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-12-03
+- **Date:** 2026-12-05
 - **Deciders:** Markus Brigl
 - **Applies to:** every storage port in `crates/fleet-server/src/` (`agent_store.rs`, `configs.rs`, `deployments.rs`, `packages.rs`, `blobs.rs`, `bootstrap.rs`, `enrolment.rs`, `revocation.rs`, `audit.rs`) and every adapter under `crates/fleet-server/src/fs/`, `crates/fleet-server/src/postgres/` and `crates/fleet-server/src/s3.rs`, the embedded schema and its migrations, the wiring in `crates/fleet-server/src/lib.rs` and `crates/fleet-server/src/main.rs`, `data_dir`, the `[blobs]` and `[database]` sections and the `[audit]` keys `max_file_bytes`, `keep_files` and `retain_days` of `server.toml` and their parsing in `crates/fleet-server/src/config.rs`, `config/server.toml`, the `server migrate`, `server migrate-to-postgres` and `server blobs-to-s3` commands, the `object_store`, `tokio-postgres`, `deadpool-postgres` and `tokio-postgres-rustls` dependencies in `Cargo.toml` and `deny.toml`, the S3 and PostgreSQL adapters' tests and the CI jobs that run them, the rustfs and postgres services in `observability/compose.yaml` and their forward into the Dev Container, the approval of an enrolment request in `crates/fleet-server/src/fleet/approval.rs` and `crates/fleet-server/src/api.rs` and the audit entries it writes, `docs/ARCHITECTURE.md`, and every document that names where the Server keeps its state
 
@@ -239,11 +239,18 @@ approved certificate with its decision.
      - With the filesystem store they are in `data_dir/enrolment.json`, with PostgreSQL in the
        database.
      - An approved request is persisted with its certificate.
+     - A pending move is persisted with its `kind`, the renewed certificate and that certificate's
+       end, in `data_dir/enrolment.json` and in the PostgreSQL table
+       ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)). The migration that
+       adds them to the table names the release before it as the oldest Server that understands it
+       ([SRV-instance-opens-chosen-planes §16](SRV-instance-opens-chosen-planes.md)).
      - A restart keeps an open window open until its end and keeps its requests.
      - A window whose end has passed is closed when it is loaded.
    - When the window closes, the Server closes every enrolment connection.
-     - Every pending request expires, an approved one whose certificate the host has not yet
-       collected included. That host enrols again in the next window.
+     - Every pending enrolment request expires, an approved one whose certificate the host has not
+       yet collected included. That host enrols again in the next window.
+     - A pending move outlives the window. It expires as
+       [SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md) decides.
      - The rejected keys outlive the window. The same port persists them
        ([SEC-bootstrap-certificates-and-enrolment §16](SEC-bootstrap-certificates-and-enrolment.md)).
 
@@ -258,6 +265,11 @@ approved certificate with its decision.
      - on a renewal, the certificate it renewed, its **predecessor**.
    - The predecessor is the certificate the CSR's renewal proof names
      ([CLT-modes-and-gateway](CLT-modes-and-gateway.md)).
+     - The register names a registered certificate as a predecessor only when the renewed
+       certificate carries the key the entry holds.
+     - A new entry's Host and subject values come from the predecessor's entry.
+     - The human chose these two rules on 2026-12-05
+       ([SEC-agent-plane-ml-dsa-chains §14](SEC-agent-plane-ml-dsa-chains.md)).
      - Without a proof it is the certificate the connection presented, which is never a Gateway
        host's.
      - It is never the `instance_uid` the message names. That value is self-asserted, and a chain
@@ -274,6 +286,9 @@ approved certificate with its decision.
      decision that is not written therefore leaves neither.
      - With PostgreSQL they are written in the transaction that decides the request. That
        transaction holds the request's row from before the signature until it commits.
+     - A decision asked through another instance while one holds the request's row signs nothing and
+       decides nothing. That instance answers it `409`: a rejection at once, an approval once its
+       wait for the row outlasts `lock_timeout`. Once the request is decided, it answers `404`.
      - With the filesystem store the decision is written first, then the entry and the Host. The
        certificate is offered once both are written.
      - On the filesystem store an entry that cannot be written takes the decision back.
@@ -337,13 +352,13 @@ approved certificate with its decision.
       - The transaction of every revocation and every lift increments it.
       - So does the transaction of every change to the register: an entry written for a renewal
         or an approval, and one the prune removes.
-      - What [SEC-admission-by-client-certificate §28](SEC-admission-by-client-certificate.md)
+      - What [SEC-admission-bootstrap-ca-optional §28](SEC-admission-bootstrap-ca-optional.md)
         revokes depends on the register as much as on the list. An instance that missed the
         notification of an entry therefore finds the version moved.
       - An instance never takes its own next write of the list as naming a register it does not
         hold.
       - Every instance reads the same version. It is the `ETag` of the Gateways' list
-        ([SEC-admission-by-client-certificate §34](SEC-admission-by-client-certificate.md)). An
+        ([SEC-admission-bootstrap-ca-optional §34](SEC-admission-bootstrap-ca-optional.md)). An
         instance compares it at each renewal of its lease
         ([SRV-instance-opens-chosen-planes §10](SRV-instance-opens-chosen-planes.md)).
     - A certificate entry is dropped with its register entry once neither the certificate nor any
@@ -374,11 +389,11 @@ approved certificate with its decision.
       deletes the entry
       ([SEC-bootstrap-certificates-and-enrolment](SEC-bootstrap-certificates-and-enrolment.md)).
     - A revocation with the authority `bootstrap` removes the file before it is answered. Lifting
-      the revocation ([SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md))
+      the revocation ([SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md))
       does not bring the file back.
     - The Server keeps at most 10 000 valid entries. It answers a request beyond that `409`.
     - A bootstrap certificate is revoked as
-      [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md) states for
+      [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md) states for
       revocation, with the authority `bootstrap`.
     - The audit records these acts
       ([SEC-append-only-audit-record](SEC-append-only-audit-record.md)):
@@ -1109,7 +1124,7 @@ None.
   `LedgerStore`), their adapters under `crates/fleet-server/src/fs/` and
   `crates/fleet-server/src/postgres/`, the S3 adapter, `server migrate` in
   `crates/fleet-server/src/main.rs` and `crates/fleet-server/src/migrate.rs`, and the TLS 1.3
-  provider in `crates/opamp/src/tls.rs`.
+  provider in `crates/fleet-tls/src/lib.rs`.
 
 ## Consequences
 

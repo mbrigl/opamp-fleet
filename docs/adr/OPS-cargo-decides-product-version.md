@@ -16,9 +16,9 @@ The version a binary carries bears load in several places at once:
 - the self-update compares an offered version with what a staged binary reports
   ([CLT-self-update-one-lifecycle](CLT-self-update-one-lifecycle.md)).
 
-The version resolution and its helper do not belong in the publishable `opamp` crate
-([DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md)). That crate
-carries the protocol and nothing of this project's own.
+The version resolution and its helper do not belong in a publishable crate, such as `opamp`
+([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)). Those crates carry nothing of
+this project's own.
 
 Forces:
 
@@ -51,9 +51,9 @@ We will take the version number from `Cargo.toml`. The build script of the inter
 - the build metadata is provenance that is recorded everywhere and compared nowhere.
 
 1. **`Cargo.toml` decides the number.**
-   - The base is `[workspace.package] version`, the product's release number. The `opamp` crate
-     does not carry it
-     ([DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md)).
+   - The base is `[workspace.package] version`, the product's release number. No publishable crate
+     carries it: `opamp` carries the Baseline's `MAJOR.MINOR`, and the others carry their own
+     versions ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)).
    - Cargo hands it to the build script as `CARGO_PKG_VERSION`.
    - Bumping it is an ordinary reviewed commit.
    - The grammar is strict semantic versioning: exactly three non-negative integers without leading
@@ -218,10 +218,10 @@ None.
   duplicates the tag grammar and the failure modes where they can drift.
 - **A crate holding only build support.** A further crate for one function, where a shared crate
   already sits between the two ends
-  ([DEV-six-crates-tokio-axum-socket2 §11](DEV-six-crates-tokio-axum-socket2.md)).
+  ([DEV-ten-crates-drivers-apart §11](DEV-ten-crates-drivers-apart.md)).
 - **The resolution in the `opamp` crate.** A crate fetched from a registry is never inside a git
   checkout, so it would not build for anyone else
-  ([DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md)).
+  ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)).
 - **Keep comparing the full string and document `%2B`.** It treats an unusable interface as a
   training problem.
 - **Compare the base only, dropping the pre-release too.** An offer of `0.1.1` would be satisfied
@@ -236,8 +236,8 @@ None.
   as one pair.
 - **No prefix (`PRODUCT_VERSION`).** Common in other toolchains, so an ambient value would set the
   version. `OPAMP_` is the prefix the build uses for `OPAMP_BASELINE`
-  ([DEV-six-crates-tokio-axum-socket2 §1](DEV-six-crates-tokio-axum-socket2.md)). It names the
-  protocol, not the product, so it holds in every variant.
+  ([DEV-ten-crates-drivers-apart §1](DEV-ten-crates-drivers-apart.md)). It names the protocol, not
+  the product, so it holds in every variant.
 
 ## Sources / Prior art
 

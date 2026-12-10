@@ -1,9 +1,9 @@
 # API-silent-websocket-is-ended: A WebSocket on which nothing arrives for one heartbeat interval is ended by the end that opened it
 
 - **Status:** 🟢 accepted
-- **Date:** 2026-11-07
+- **Date:** 2026-12-07
 - **Deciders:** Markus Brigl
-- **Applies to:** how long a WebSocket the Agent's end opens may stay silent: the driver in `crates/opamp/src/client/ws.rs` (`run`, `run_from` and `serve`), the Gateway's upstream pool in `crates/fleet-agent/src/gateway/pool.rs`, every other WebSocket an Agent, a Client or a Gateway opens to a Server, and the reading of a WebSocket by the endpoint in `crates/opamp/src/server.rs` (`serve_socket`) the Server, the Supervisor Endpoint and the Gateway's endpoint share
+- **Applies to:** how long a WebSocket the Agent's end opens may stay silent: the driver in `crates/opamp-connect/src/client/ws.rs` (`run`, `run_from` and `serve`), the opening of a WebSocket and `Silence` with `Liveness` in `crates/fleet-transport/src/client/ws.rs`, the Gateway's upstream pool in `crates/fleet-agent/src/gateway/pool.rs`, every other WebSocket an Agent, a Client or a Gateway opens to a Server, and the reading of a WebSocket by the endpoint in `crates/opamp-connect/src/server.rs` (`serve_socket`) the Server, the Supervisor Endpoint and the Gateway's endpoint share
 
 ## Context
 
@@ -23,18 +23,18 @@ two heartbeat intervals, 90 seconds at the defaults. Q-2 asks that every wait an
 peer can grow be capped. A connection on which a peer sends nothing is such a wait. The messages
 a peer sends ahead of their answers form such a queue.
 
-Without a bound of its own, nothing ends such a connection. The WebSocket driver of `crates/opamp`
-sends a routine report per Agent every heartbeat interval and waits for nothing. The Gateway's
-upstream pool forwards what its Agents send and waits for nothing either. Opening a connection
-needs a bound too: a TCP connection that a frozen process's kernel accepted, or that a balancer
-still sends to, waits for a TLS answer that never comes. Plain HTTP is bounded already: every
-exchange has `HTTP_TIMEOUT`, 30 seconds.
+Without a bound of its own, nothing ends such a connection. The WebSocket driver of
+`crates/opamp-connect` sends a routine report per Agent every heartbeat interval and waits for
+nothing. The Gateway's upstream pool forwards what its Agents send and waits for nothing either.
+Opening a connection needs a bound too: a TCP connection that a frozen process's kernel accepted, or
+that a balancer still sends to, waits for a TLS answer that never comes. Plain HTTP is bounded
+already: every exchange has `HTTP_TIMEOUT`, 30 seconds.
 
 Every conforming peer answers a WebSocket ping: RFC 6455 says an endpoint that receives a Ping must
-send a Pong. It needs nothing of OpAMP. So it holds against any Server the `opamp` crate talks to,
-with heartbeats or without. It also holds on a Gateway's pool connection, which carries other
-Agents' reports and has no heartbeat of its own. The Server's rate limit counts messages handed to
-its handler
+send a Pong. It needs nothing of OpAMP. So it holds against any Server the `opamp-connect` crate
+talks to, with heartbeats or without. It also holds on a Gateway's pool connection, which carries
+other Agents' reports and has no heartbeat of its own. The Server's rate limit counts messages
+handed to its handler
 ([SEC-tls13-bounded-input-capped-waits §24](SEC-tls13-bounded-input-capped-waits.md)). Its pace
 floor judges data frames
 ([SEC-tls13-bounded-input-capped-waits §18](SEC-tls13-bounded-input-capped-waits.md)). A ping is
@@ -44,11 +44,9 @@ The heartbeat interval is the operator's measure of how often an Agent is heard 
 stated in it. A bound that follows it keeps the failover inside G-20 whatever the operator sets. It
 costs one ping per connection per interval at most, since anything that arrives counts.
 
-The Baseline versions the `opamp` crate
-([DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md)). A new field on its
-public settings
-would break its interface and wait for the next Baseline. The heartbeat is already a field of
-the driver's settings.
+The driver's crate, `opamp-connect`, carries its own version below 1.0
+([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)). A new field on its public
+settings would break its interface. The heartbeat is already a field of the driver's settings.
 
 ## Decision
 
@@ -85,6 +83,9 @@ silent once nothing has arrived on it for one heartbeat interval:
      WebSocket ends it too.
    - This holds wherever a WebSocket is opened: by the driver, by the Gateway's pool, and by the
      probe of an offered endpoint.
+   - Through a proxy, the Client resolves the proxy's name, not the endpoint's. The bounds then hold
+     for each address of the proxy
+     ([CLT-proxy-tunnel-in-fleet-transport §6](CLT-proxy-tunnel-in-fleet-transport.md)).
    - An attempt that reaches no address fails with the last address's failure. It is retried with
      the next backoff step.
 
@@ -98,21 +99,23 @@ silent once nothing has arrived on it for one heartbeat interval:
 5. **Nothing at the TCP level.** The code must set no TCP keepalive and no TCP user timeout.
 
 6. **No existing interface changes.**
-   - No public function or setting of `crates/opamp` changes. The bounds come from the heartbeat
-     already in the settings.
-   - `ws::Silence` is public, so that the Gateway's pool derives the same bounds.
-   - `ws::run_from` is public. It is `run` with every connection opened from a local address the
-     caller names
+   - No public function or setting of the driver's crate, `crates/opamp-connect`, changes. The
+     bounds come from the heartbeat already in the settings.
+   - `fleet_transport::client::ws::Silence` and `opamp_connect::client::ws::silence_of` are public,
+     so that the Gateway's pool derives the same bounds.
+   - `opamp_connect::client::ws::run_from` is public. It is `run` with every connection opened from
+     a local address the caller names
      ([SRV-instance-opens-chosen-planes §20](SRV-instance-opens-chosen-planes.md)).
    - Both are additions, not breaks under
-     [DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md).
+     [DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md).
    - `Connection::connect_websocket` keeps its signature. It fails once the bounds of clause 3 have
      passed.
 
 7. **The end that listens answers a ping while it handles a message.**
    - The Server, the Supervisor Endpoint and the Gateway's endpoint share the endpoint of
-     `crates/opamp`. It reads a WebSocket on while it handles one of its messages. So a stall of
-     the handling, on the disk, the database's pool or a lock, ends no connection for silence.
+     `crates/opamp-connect`. It reads a WebSocket on while it handles one of its messages. So a
+     stall of the handling, on the disk, the database's pool or a lock, ends no connection for
+     silence.
    - The messages read meanwhile wait. The endpoint hands them to the handler one at a time, in
      the order they arrived. Their replies go out in that order.
    - Once eight messages wait, or as many bytes as the message limit, the endpoint reads the
@@ -138,8 +141,8 @@ None.
 ## Alternatives considered
 
 - **An answer awaited for each heartbeat.** Our Server answers every message. But nobody has
-  established that every OpAMP Server answers every message on a WebSocket, and the `opamp` crate
-  talks to any Server. Without heartbeats there would be no check at all. A Gateway's pool
+  established that every OpAMP Server answers every message on a WebSocket, and the `opamp-connect`
+  crate talks to any Server. Without heartbeats there would be no check at all. A Gateway's pool
   connection has no heartbeat of its own to await an answer to.
 - **Fixed values.** Ten seconds to the ping and twenty to the end notice a frozen instance sooner.
   But they also end the connections of an instance that is merely slow, and send a fleet that is
@@ -160,9 +163,9 @@ None.
 - **The addresses raced, as Happy Eyeballs does (RFC 8305).** A dead first address costs less than
   an interval. But each attempt opens several connections at once and needs a staggering of its
   own. Trying the addresses in turn is simpler and bounded too.
-- **A new field on the driver's settings.** It would break the `opamp` crate's interface
-  ([DEV-six-crates-tokio-axum-socket2 §2](DEV-six-crates-tokio-axum-socket2.md)) and gives
-  nothing the heartbeat does not.
+- **A new field on the driver's settings.** It would break the `opamp-connect` crate's interface
+  ([DEV-ten-crates-drivers-apart §2](DEV-ten-crates-drivers-apart.md)) and gives nothing the
+  heartbeat does not.
 
 ## Sources / Prior art
 
@@ -219,11 +222,12 @@ None.
 
 ## Enforcement
 
-- [`crates/opamp/src/client/ws.rs`](../../crates/opamp-connect/src/client/ws.rs):
+- [`crates/opamp-connect/src/client/ws.rs`](../../crates/opamp-connect/src/client/ws.rs):
   - `a_connection_on_which_nothing_arrives_for_a_heartbeat_interval_is_ended` (clauses 1, 4);
   - `a_server_that_answers_only_pings_keeps_the_connection` (clauses 1, 2);
   - `the_bounds_follow_the_heartbeat_and_are_thirty_seconds_without_one` (clause 2);
-  - `a_session_busy_for_longer_than_an_interval_keeps_a_live_connection` (clause 1);
+  - `a_session_busy_for_longer_than_an_interval_keeps_a_live_connection` (clause 1).
+- [`crates/fleet-transport/src/client/ws.rs`](../../crates/fleet-transport/src/client/ws.rs):
   - `the_pong_is_given_the_rest_of_the_interval_from_its_ping` (clause 1);
   - `an_upgrade_that_is_never_answered_fails_within_the_bound`,
     `an_address_not_reached_within_its_interval_gives_way_to_the_next`,
@@ -231,8 +235,8 @@ None.
     `an_http_answer_on_the_first_address_ends_the_attempt`,
     `an_answer_that_is_no_http_on_the_first_address_ends_the_attempt` and
     `the_tls_server_name_is_the_endpoints_name` (clause 3).
-- [`crates/opamp/src/client/connection.rs`](../../crates/opamp-connect/src/client/connection.rs):
-  `a_probe_of_an_endpoint_that_never_answers_fails_within_the_bound` (clause 3).
+- `a_probe_of_an_endpoint_that_never_answers_fails_within_the_bound` (clause 3), in
+  [`crates/opamp-connect/src/client/connection.rs`](../../crates/opamp-connect/src/client/connection.rs).
 - [`crates/fleet-agent/src/gateway/mod.rs`](../../crates/fleet-agent/src/gateway/mod.rs):
   - `an_upstream_connection_on_which_nothing_arrives_is_ended_and_its_agents_placed_anew`
     (clauses 1, 4);
@@ -241,7 +245,7 @@ None.
   - `an_ended_upstream_connection_is_closed_towards_the_server` (clause 4).
 - [`crates/fleet-server/tests/ws_transport.rs`](../../crates/fleet-server/tests/ws_transport.rs):
   `the_server_answers_a_ping_with_a_pong` (the Server's side of clause 1).
-- [`crates/opamp/src/server.rs`](../../crates/opamp-connect/src/server.rs) (clause 7):
+- [`crates/opamp-connect/src/server.rs`](../../crates/opamp-connect/src/server.rs) (clause 7):
   - `a_ping_is_answered_while_a_message_is_handled`;
   - `the_messages_of_one_connection_are_handled_one_at_a_time_and_answered_in_order`;
   - `a_connection_with_eight_messages_waiting_is_read_no_further_until_one_is_handled` (Q-2);

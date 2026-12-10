@@ -4,9 +4,11 @@
 - **Date:** 2026-12-09
 - **Deciders:** Markus Brigl
 - **Applies to:** docs/CONFORMANCE.md, crates/opamp/build.rs, crates/opamp/proto/, scripts/check-protocol-baseline.sh, interop/, crates/fleet-agent/tests/interop_opamp_go.rs, crates/fleet-agent/tests/interop_collector.rs, scripts/check-interop.sh, scripts/lib/otelcol.sh, scripts/install_tools.sh, .github/workflows/interop.yml, and every change that adds or alters protocol behaviour
-- **Supersedes:** [API-protocol-pinned-interop-checked](API-protocol-pinned-interop-checked.md)
 
 ## Context
+
+Until 2026-12-09 `opamp-go` was the only oracle. Clauses 1 to 17 keep the numbers they had then.
+Clause 9 names two oracles since, and clauses 18 to 21 add the Collector.
 
 The [specification](../SPECIFICATION.md) commits to implementing OpAMP in full and in step with
 upstream (G-12, G-13), and puts the security of the link first (Q-1). Three properties of the
@@ -20,10 +22,10 @@ protocol and of this project make that commitment impossible to keep by good int
   required, and neither side may assume a capability the other has not declared. So "we implement
   OpAMP" is not a statement an operator can act on. It needs a per-capability record of what is
   live and how mature it is upstream.
-- **The two ends share their reading.** The Client and the Server are tested against each other
-  end to end. But both depend on `crates/opamp` and were written from the same sentences. A
-  misread MUST is symmetric: two peers that agree perfectly and are both wrong. Only another
-  implementation finds that class of defect.
+- **The two ends share their reading.** The Client and the Server are tested against each other end
+  to end. But both depend on `crates/opamp` and `crates/opamp-connect` and were written from the
+  same sentences. A misread MUST is symmetric: two peers that agree perfectly and are both wrong.
+  Only another implementation finds that class of defect.
 
 The build has constraints of its own:
 
@@ -40,11 +42,11 @@ The oracle meets three further facts:
   release the project pins, implements `opamp-spec` `v0.20.0`, the Baseline itself. An oracle
   that reads an older specification than the Baseline returns whenever either side moves. So the
   duty to write the gap down stays.
-- **Plaintext runs alone check the endpoint as a test builds it, not as it ships.** They run on
-  the loopback with an open admission, as the rest of the suite does. The shipped Server refuses
+- **Plaintext runs alone check the endpoint as a test builds it, not as it ships.** They run on the
+  loopback with an open admission, as the rest of the suite does. The shipped Server refuses
   plaintext beyond the loopback. It admits by a client certificate in a TLS 1.3 handshake alone
   ([SEC-tls13-bounded-input-capped-waits](SEC-tls13-bounded-input-capped-waits.md),
-  [SEC-admission-by-client-certificate](SEC-admission-by-client-certificate.md)), and the Client
+  [SEC-admission-bootstrap-ca-optional](SEC-admission-bootstrap-ca-optional.md)), and the Client
   presents one on both transports. Every installation depends on whether `opamp-go` can speak to
   that endpoint, and ours to an `opamp-go` Server that requires the same.
 - **Not every scenario of the list is observable on both ends.** `opamp-go`'s plain-HTTP Client
@@ -216,7 +218,8 @@ We will pin one released `opamp-spec` version as the Protocol Baseline, test bot
       old release again.
     - No check warns of a newer Collector release.
 20. **The Collector scenario runs the manual's configuration.**
-    - The real Client binary runs a Collector Supervisor on the real Server, in the test's process.
+    - The real Server runs in the test's process. The real Client binary runs as a child process and
+      runs a Collector Supervisor on it.
     - The Supervisor starts `otelcol-contrib` on a configuration whose `extensions.opamp` block is
       the one [`client-supervisors.md`](../manual/client-supervisors.md) shows. The token reaches
       the header through `${env:OPAMP_SUPERVISOR_TOKEN}`.
@@ -293,9 +296,9 @@ None.
 - **Keep the stand-in for G-16 alone.** It stays as the fast test of every pull request. But it
   reads the protocol as the endpoint does, and it cannot tell whether the manual's configuration
   works.
-- **A separate ADR for the Collector oracle.** Clause 9 of the superseded ADR named `opamp-go` the
-  only oracle. An accepted ADR is changed only by superseding it, so a second record would
-  contradict the first.
+- **`opamp-go` as the only oracle,** as clause 9 decided until 2026-12-09. It keeps one oracle to
+  pin and to move. It leaves the Supervisor Endpoint to the stand-in, with the gap the alternative
+  above names.
 - **The Collector scenario on every pull request.** It catches a break at once. But every pull
   request would download a few hundred megabytes and depend on GitHub's release assets. The
   extension's releases move on their own schedule, not with our commits.
@@ -353,8 +356,8 @@ None.
     requires `opamp-go` `v0.23.0`.
 - The releases of
   [`opentelemetry-collector-releases`](https://github.com/open-telemetry/opentelemetry-collector-releases/releases):
-  the `otelcol-contrib` archives, one per platform. `scripts/install_tools.sh` pins `v0.157.0` by
-  the SHA-256 of each archive today.
+  the `otelcol-contrib` archives, one per platform. `scripts/lib/otelcol.sh` pins `v0.157.0` by the
+  SHA-256 of each archive today, and `scripts/install_tools.sh` installs from it.
 
 ## Consequences
 

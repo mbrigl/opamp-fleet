@@ -21,7 +21,7 @@ Process takes one of three integration paths ([`docs/GLOSSARY.md`](../GLOSSARY.m
 The specification asks for a hexagonal core. The supervision domain is written against two Ports:
 the Server-facing side speaking OpAMP, and the Managed-Process side (lifecycle, configuration,
 health). Plugins are the adapters, so a new process type is a new Plugin (G-8).
-[DEV-six-crates-tokio-axum-socket2](DEV-six-crates-tokio-axum-socket2.md) keeps such seams as
+[DEV-ten-crates-drivers-apart](DEV-ten-crates-drivers-apart.md) keeps such seams as
 modules until a need makes them crates, and requires a typo in the hand-edited TOML to fail loudly
 at startup. serde cannot combine `#[serde(flatten)]` with `deny_unknown_fields`
 (serde-rs/serde#1547), so a block whose kind-specific keys sit beside the common ones cannot be one
@@ -463,7 +463,7 @@ core grants.
     - An operator cannot state one: `[attributes]` refuses every `supervisor.*` key at startup
       ([CLT-agent-and-gateway-measures §10](CLT-agent-and-gateway-measures.md)).
     - `AvailableComponents` is not used for this. The message is *Development* in the pinned
-      Baseline ([API-protocol-pinned-interop-checked](API-protocol-pinned-interop-checked.md)), and
+      Baseline ([API-protocol-checked-by-two-oracles](API-protocol-checked-by-two-oracles.md)), and
       Selectors do not match it.
 
 25. **A kind binds itself to one artifact's shape.** The derived paths are those of the artifact
@@ -942,12 +942,15 @@ None.
   `the_fleets_timing_reaches_a_supervisor_that_says_nothing`,
   `a_build_carries_exactly_the_wrapped_kinds_its_features_name`,
   `a_kind_left_out_of_the_build_is_an_unknown_type`.
-- `scripts/check-rust.sh` lints `fleet-agent` on Linux without any wrapped kind, and with each
-  wrapped kind its `[features]` table names alone. It runs the tests without any wrapped kind. A
-  smaller build thus stays compiling, and
-  `a_build_carries_exactly_the_wrapped_kinds_its_features_name` decides something.
-- `fleet-agent` carries no wrapped kind today. Its `[features]` table holds `default` alone, so the
-  script lints no wrapped kind alone.
+- `scripts/check-rust.sh` lints `fleet-agent` on Linux with each wrapped kind its `[features]`
+  table names alone. While that table names at least one wrapped kind, it also lints `fleet-agent`
+  without any wrapped kind and runs its tests so
+  ([DEV-local-pq-tests-what-differs §6](DEV-local-pq-tests-what-differs.md)). A smaller build thus
+  stays compiling, and `a_build_carries_exactly_the_wrapped_kinds_its_features_name` decides
+  something.
+- `fleet-agent` carries no wrapped kind today. Its `[features]` table holds `default` and
+  `post-quantum` alone, so the script lints no wrapped kind alone. The default pass builds, lints
+  and tests the build without a kind.
 - Windows and macOS lint the default build only. Whoever builds a smaller build there checks it.
 - A wrapped kind's own ADR names the tests that show, with that kind:
   - that its block needs neither a program nor a type;
